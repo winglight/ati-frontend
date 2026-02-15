@@ -60,6 +60,34 @@ export interface TradeLogAiGenerateResponse {
   };
 }
 
+export interface TradeLogAiProcessingEvent {
+  type: 'processing';
+  message?: string;
+  stage?: string;
+}
+
+export interface TradeLogAiResultEvent {
+  type: 'result';
+  payload: Record<string, unknown>;
+  llm?: {
+    ok?: boolean;
+    error?: string | null;
+    log_id?: string | null;
+    model?: string | null;
+    duration_ms?: number | null;
+  } | null;
+}
+
+export interface TradeLogAiErrorEvent {
+  type: 'error';
+  message: string;
+}
+
+export type TradeLogAiStreamEvent =
+  | TradeLogAiProcessingEvent
+  | TradeLogAiResultEvent
+  | TradeLogAiErrorEvent;
+
 export class LlmApiError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -147,8 +175,134 @@ export const generateTradeLogByAi = async (
     current_log?: Record<string, unknown> | null;
   }
 ): Promise<TradeLogAiGenerateResponse> =>
-  requestJson<TradeLogAiGenerateResponse>('/trade_logs/ai/generate', token, {
+  new Promise<TradeLogAiGenerateResponse>((resolve, reject) => {
+    let settled = false;
+    streamTradeLogByAiGenerate(token, payload, {
+      onEvent: (event) => {
+        if (event.type === 'result' && !settled) {
+          settled = true;
+          resolve({
+            payload: event.payload,
+            llm: {
+              ok: Boolean(event.llm?.ok),
+              error: event.llm?.error ?? null,
+              log_id: event.llm?.log_id ?? null,
+              model: event.llm?.model ?? null,
+              duration_ms: event.llm?.duration_ms ?? null
+            }
+          });
+        }
+        if (event.type === 'error' && !settled) {
+          settled = true;
+          reject(new LlmApiError(event.message));
+        }
+      }
+    }).catch((error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    });
+  });
+
+const parseTradeLogAiStreamLine = (line: string): TradeLogAiStreamEvent | null => {
+  try {
+    const payload = JSON.parse(line) as Record<string, unknown>;
+    const type = String(payload.type ?? '').trim().toLowerCase();
+    if (type === 'processing') {
+      return {
+        type: 'processing',
+        message: typeof payload.message === 'string' ? payload.message : undefined,
+        stage: typeof payload.stage === 'string' ? payload.stage : undefined
+      };
+    }
+    if (type === 'result') {
+      return {
+        type: 'result',
+        payload:
+          payload.payload && typeof payload.payload === 'object'
+            ? (payload.payload as Record<string, unknown>)
+            : {},
+        llm: payload.llm && typeof payload.llm === 'object' ? (payload.llm as TradeLogAiResultEvent['llm']) : null
+      };
+    }
+    if (type === 'error') {
+      return {
+        type: 'error',
+        message: typeof payload.message === 'string' ? payload.message : 'AI 生成失败'
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const streamTradeLogByAiGenerate = async (
+  token: string,
+  payload: {
+    period_type: 'daily' | 'weekly' | 'monthly' | 'yearly';
+    date: string;
+    current_log?: Record<string, unknown> | null;
+  },
+  options: {
+    onEvent: (event: TradeLogAiStreamEvent) => void;
+  }
+): Promise<void> => {
+  const response = await fetch(resolveRequestUrl('/trade_logs/ai/generate'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      Accept: 'application/x-ndjson',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
     body: JSON.stringify(payload)
   });
+
+  if (response.status === 401) {
+    throw new LlmApiError('认证已过期，请重新登录', response.status);
+  }
+  if (!response.ok) {
+    const text = await response.text();
+    throw new LlmApiError(text || 'AI 生成请求失败', response.status);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new LlmApiError('浏览器不支持流式响应');
+  }
+
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (!value) {
+      continue;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const text = line.trim();
+      if (!text) {
+        continue;
+      }
+      const event = parseTradeLogAiStreamLine(text);
+      if (event) {
+        options.onEvent(event);
+      }
+    }
+  }
+
+  const tail = buffer.trim();
+  if (tail) {
+    const event = parseTradeLogAiStreamLine(tail);
+    if (event) {
+      options.onEvent(event);
+    }
+  }
+};

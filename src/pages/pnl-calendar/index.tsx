@@ -20,7 +20,7 @@ import {
   type TradeLogPayload,
   type TradeLogRecord
 } from '@services/tradeLogsApi';
-import { generateTradeLogByAi } from '@services/llmApi';
+import { streamTradeLogByAiGenerate } from '@services/llmApi';
 import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
@@ -173,7 +173,10 @@ function PnLCalendarPage() {
   const [showLogSidebar, setShowLogSidebar] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logAiGenerating, setLogAiGenerating] = useState(false);
+  const [logAiMessage, setLogAiMessage] = useState<string | null>(null);
+  const [logAiMessageLevel, setLogAiMessageLevel] = useState<'info' | 'error' | 'success'>('info');
   const [logAiViewerOpen, setLogAiViewerOpen] = useState(false);
+  const logAiRequestSeqRef = useRef(0);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
 
@@ -876,6 +879,7 @@ function PnLCalendarPage() {
   };
 
   const handleOpenLog = (log: TradeLogRecord) => {
+    setLogAiMessage(null);
     setLogDate(log.date);
     setActiveLog(log);
     setLogModalMode('view');
@@ -884,6 +888,7 @@ function PnLCalendarPage() {
   };
 
   const handleEditLog = (log: TradeLogRecord) => {
+    setLogAiMessage(null);
     setLogDate(log.date);
     setActiveLog(log);
     setLogModalMode('edit');
@@ -892,6 +897,7 @@ function PnLCalendarPage() {
   };
 
   const handleCreateLog = () => {
+    setLogAiMessage(null);
     const targetDate = logDate ?? selectedDate ?? formatDateKey(new Date());
     setLogDate(targetDate);
     setActiveLog(null);
@@ -901,6 +907,7 @@ function PnLCalendarPage() {
   };
 
   const handleOpenLogForDate = (date: string, log?: TradeLogRecord | null) => {
+    setLogAiMessage(null);
     setLogDate(date);
     setActiveLog(log ?? null);
     setLogModalMode(log ? 'view' : 'create');
@@ -969,25 +976,64 @@ function PnLCalendarPage() {
     if (!token) {
       return;
     }
+    const requestSeq = logAiRequestSeqRef.current + 1;
+    logAiRequestSeqRef.current = requestSeq;
     setLogAiGenerating(true);
-    generateTradeLogByAi(token, {
-      period_type: payload.type,
-      date: payload.date,
-      current_log: payload.current as unknown as Record<string, unknown>
-    })
-      .then((response) => {
-        const generated = (response.payload ?? {}) as unknown as TradeLogRecord;
-        setActiveLog((previous) => ({
-          ...(previous ?? {}),
-          ...generated,
-          id: payload.logId ?? previous?.id
-        }));
+    setLogAiMessage('AI 正在分析中，请稍候…');
+    setLogAiMessageLevel('info');
+    streamTradeLogByAiGenerate(
+      token,
+      {
+        period_type: payload.type,
+        date: payload.date,
+        current_log: payload.current as unknown as Record<string, unknown>
+      },
+      {
+        onEvent: (event) => {
+          if (requestSeq !== logAiRequestSeqRef.current) {
+            return;
+          }
+          if (event.type === 'processing') {
+            setLogAiMessage(event.message?.trim() || 'AI 正在分析中，请稍候…');
+            setLogAiMessageLevel('info');
+            return;
+          }
+          if (event.type === 'error') {
+            setLogAiMessage(event.message || 'AI 生成失败，请稍后重试');
+            setLogAiMessageLevel('error');
+            return;
+          }
+          const generated = (event.payload ?? {}) as unknown as TradeLogRecord;
+          setActiveLog((previous) => ({
+            ...(previous ?? {}),
+            ...generated,
+            id: payload.logId ?? previous?.id
+          }));
+          const ok = Boolean(event.llm?.ok);
+          if (ok) {
+            setLogAiMessage('AI 生成完成，结果已填充');
+            setLogAiMessageLevel('success');
+          } else {
+            setLogAiMessage(event.llm?.error || 'AI 返回结果异常，请检查日志');
+            setLogAiMessageLevel('error');
+          }
+        }
+      }
+    )
+      .then(() => {
+        // no-op: form update is handled by streamed result event
       })
       .catch(() => {
-        // ignore errors
+        if (requestSeq !== logAiRequestSeqRef.current) {
+          return;
+        }
+        setLogAiMessage('AI 生成失败，请稍后重试');
+        setLogAiMessageLevel('error');
       })
       .finally(() => {
-        setLogAiGenerating(false);
+        if (requestSeq === logAiRequestSeqRef.current) {
+          setLogAiGenerating(false);
+        }
       });
   };
 
@@ -997,8 +1043,11 @@ function PnLCalendarPage() {
   };
 
   const handleCloseLogModal = () => {
+    logAiRequestSeqRef.current += 1;
     setLogModalOpen(false);
     setActiveLog(null);
+    setLogAiGenerating(false);
+    setLogAiMessage(null);
   };
 
   const handleDateInputChange = (key: 'start' | 'end') => (event: ChangeEvent<HTMLInputElement>) => {
@@ -1625,6 +1674,8 @@ function PnLCalendarPage() {
         onGenerateAi={handleGenerateLogAi}
         onOpenAiLogs={() => setLogAiViewerOpen(true)}
         aiGenerating={logAiGenerating}
+        aiMessage={logAiMessage}
+        aiMessageLevel={logAiMessageLevel}
       />
       <LlmLogViewerModal
         open={logAiViewerOpen}
