@@ -3474,7 +3474,15 @@ const normalizeMetadataOption = (entry: unknown): ScreenerMetadataOption | null 
   }
   if (entry && typeof entry === 'object') {
     const record = entry as Record<string, unknown>;
-    const rawValue = record.value ?? record.code ?? record.name ?? record.id ?? record.key ?? '';
+    const rawValue =
+      record.value ??
+      record.code ??
+      record.name ??
+      record.id ??
+      record.key ??
+      record.scan_code ??
+      record.scanCode ??
+      '';
     const rawLabel =
       record.label ??
       record.displayName ??
@@ -3587,7 +3595,9 @@ const parseScreenerMetadataPayload = (
   const payloadRecord = payload as Record<string, unknown>;
   const instrumentTypes = normalizeMetadataOptions(payloadRecord.instrumentTypes);
   const locationCodes = normalizeMetadataOptions(payloadRecord.locationCodes);
-  const scanCodesFromPayload = normalizeMetadataOptions(payloadRecord.scanCodes);
+  const scanCodesFromPayload = normalizeMetadataOptions(
+    payloadRecord.scanCodes ?? payloadRecord.scan_codes
+  );
   const filterDefinitions = normalizeFilterDefinitions(payloadRecord.filterDefinitions);
   if (
     instrumentTypes.length ||
