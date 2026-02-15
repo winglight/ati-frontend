@@ -20,7 +20,7 @@ import {
   type TradeLogPayload,
   type TradeLogRecord
 } from '@services/tradeLogsApi';
-import { streamTradeLogByAiGenerate } from '@services/llmApi';
+import { fetchLlmLogs, streamTradeLogByAiGenerate } from '@services/llmApi';
 import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
@@ -149,6 +149,69 @@ const sortTradeLogs = (logs: TradeLogRecord[]): TradeLogRecord[] =>
     }
     return 0;
   });
+
+const toMultilineText = (value: unknown): string | null => {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
+  }
+  if (Array.isArray(value) || (value && typeof value === 'object')) {
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return null;
+};
+
+const normalizeAiPayloadToLogRecord = (payload: Record<string, unknown>): TradeLogRecord => {
+  const payloadType = typeof payload.type === 'string' ? payload.type : 'daily';
+  const normalizedType: TradeLogRecord['type'] =
+    payloadType === 'weekly' || payloadType === 'monthly' || payloadType === 'yearly'
+      ? payloadType
+      : 'daily';
+  const stats = payload.stats && typeof payload.stats === 'object'
+    ? (payload.stats as Record<string, unknown>)
+    : null;
+  const tradesCountFromStats = typeof stats?.realized_trade_events === 'number'
+    ? stats.realized_trade_events
+    : typeof stats?.total_orders_in_range === 'number'
+      ? stats.total_orders_in_range
+      : undefined;
+  const tradesCount = typeof payload.trades_count === 'number'
+    ? payload.trades_count
+    : tradesCountFromStats;
+
+  return {
+    date: typeof payload.date === 'string' ? payload.date : '',
+    type: normalizedType,
+    trades_count: typeof tradesCount === 'number' ? tradesCount : undefined,
+    overall_feeling: toMultilineText(payload.overall_feeling),
+    fact_record: toMultilineText(payload.fact_record),
+    learning_points: toMultilineText(payload.learning_points),
+    improvement_direction: toMultilineText(payload.improvement_direction),
+    self_affirmation: toMultilineText(payload.self_affirmation),
+    system_strategy_improvement: toMultilineText(payload.system_strategy_improvement),
+    associated_trades: Array.isArray(payload.associated_trades) ? payload.associated_trades : undefined,
+    llm_log_id: typeof payload.llm_log_id === 'string' ? payload.llm_log_id : null
+  };
+};
+
+const hasMeaningfulAiContent = (record: TradeLogRecord): boolean => {
+  if ((record.overall_feeling ?? '').trim()) return true;
+  if ((record.fact_record ?? '').trim()) return true;
+  if ((record.learning_points ?? '').trim()) return true;
+  if ((record.improvement_direction ?? '').trim()) return true;
+  if ((record.self_affirmation ?? '').trim()) return true;
+  if ((record.system_strategy_improvement ?? '').trim()) return true;
+  if (Array.isArray(record.associated_trades) && record.associated_trades.length > 0) return true;
+  if (typeof record.trades_count === 'number' && Number.isFinite(record.trades_count)) return true;
+  return false;
+};
 
 function PnLCalendarPage() {
   const token = useAppSelector((state) => state.auth.token);
@@ -978,6 +1041,8 @@ function PnLCalendarPage() {
     }
     const requestSeq = logAiRequestSeqRef.current + 1;
     logAiRequestSeqRef.current = requestSeq;
+    let hasResultEvent = false;
+    let pendingStreamError: string | null = null;
     setLogAiGenerating(true);
     setLogAiMessage('AI 正在分析中，请稍候…');
     setLogAiMessageLevel('info');
@@ -999,20 +1064,83 @@ function PnLCalendarPage() {
             return;
           }
           if (event.type === 'error') {
-            setLogAiMessage(event.message || 'AI 生成失败，请稍后重试');
-            setLogAiMessageLevel('error');
+            pendingStreamError = (event.message || '').trim() || 'AI 生成失败，请稍后重试';
+            if (!hasResultEvent) {
+              setLogAiMessage('AI 返回阶段信息，正在继续处理…');
+              setLogAiMessageLevel('info');
+            }
             return;
           }
-          const generated = (event.payload ?? {}) as unknown as TradeLogRecord;
-          setActiveLog((previous) => ({
+          hasResultEvent = true;
+          const generatedRaw = (event.payload ?? {}) as Record<string, unknown>;
+          const generated = normalizeAiPayloadToLogRecord(generatedRaw);
+          const logIdFromEvent = event.llm?.log_id ?? generated.llm_log_id ?? null;
+          const mergedWithPrevious = (previous: TradeLogRecord | null): TradeLogRecord => ({
             ...(previous ?? {}),
             ...generated,
-            id: payload.logId ?? previous?.id
-          }));
+            id: payload.logId ?? previous?.id,
+            llm_log_id: logIdFromEvent ?? previous?.llm_log_id ?? null
+          });
+          setActiveLog((previous) => mergedWithPrevious(previous));
           const ok = Boolean(event.llm?.ok);
-          if (ok) {
+          const hasGeneratedFields = hasMeaningfulAiContent(generated);
+          if (ok && hasGeneratedFields) {
             setLogAiMessage('AI 生成完成，结果已填充');
             setLogAiMessageLevel('success');
+            return;
+          }
+
+          if (!hasGeneratedFields && logIdFromEvent && token) {
+            fetchLlmLogs(token, { limit: 80, module: 'pnl_review' })
+              .then((logs) => {
+                if (requestSeq !== logAiRequestSeqRef.current) {
+                  return;
+                }
+                const matched = logs.items.find((item) => item.id === logIdFromEvent);
+                const responsePayload = matched?.response_payload ?? null;
+                const responseJson =
+                  responsePayload && typeof responsePayload === 'object'
+                    ? (responsePayload['json'] as unknown)
+                    : undefined;
+                const responseText =
+                  responsePayload && typeof responsePayload === 'object'
+                    ? (responsePayload['text'] as unknown)
+                    : undefined;
+                const fromLog = responseJson && typeof responseJson === 'object'
+                  ? normalizeAiPayloadToLogRecord(responseJson as Record<string, unknown>)
+                  : normalizeAiPayloadToLogRecord(
+                      (() => {
+                        if (typeof responseText !== 'string' || !responseText.trim()) {
+                          return {};
+                        }
+                        try {
+                          return JSON.parse(responseText) as Record<string, unknown>;
+                        } catch {
+                          return {};
+                        }
+                      })()
+                    );
+                if (hasMeaningfulAiContent(fromLog)) {
+                  setActiveLog((previous) => ({
+                    ...(previous ?? {}),
+                    ...fromLog,
+                    id: payload.logId ?? previous?.id,
+                    llm_log_id: logIdFromEvent ?? previous?.llm_log_id ?? null
+                  }));
+                  setLogAiMessage('已从 AI 日志回填结果');
+                  setLogAiMessageLevel('success');
+                  return;
+                }
+                setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
+                setLogAiMessageLevel('error');
+              })
+              .catch(() => {
+                if (requestSeq !== logAiRequestSeqRef.current) {
+                  return;
+                }
+                setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
+                setLogAiMessageLevel('error');
+              });
           } else {
             setLogAiMessage(event.llm?.error || 'AI 返回结果异常，请检查日志');
             setLogAiMessageLevel('error');
@@ -1021,7 +1149,13 @@ function PnLCalendarPage() {
       }
     )
       .then(() => {
-        // no-op: form update is handled by streamed result event
+        if (requestSeq !== logAiRequestSeqRef.current) {
+          return;
+        }
+        if (!hasResultEvent && pendingStreamError) {
+          setLogAiMessage(pendingStreamError);
+          setLogAiMessageLevel('error');
+        }
       })
       .catch(() => {
         if (requestSeq !== logAiRequestSeqRef.current) {

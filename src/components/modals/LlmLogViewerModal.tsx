@@ -29,6 +29,7 @@ const formatTimestamp = (value: string | null | undefined): string => {
 function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalProps) {
   const token = useAppSelector((state) => state.auth.token);
   const [items, setItems] = useState<LlmLogEntry[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +41,9 @@ function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalPr
     setError(null);
     fetchLlmLogs(token, { module, limit: 30 })
       .then((response) => {
-        setItems(response.items ?? []);
+        const rows = response.items ?? [];
+        setItems(rows);
+        setSelectedId(rows[0]?.id ?? null);
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : '加载 AI 日志失败');
@@ -50,6 +53,8 @@ function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalPr
       });
   }, [module, open, token]);
 
+  const selected = items.find((entry) => entry.id === selectedId) ?? null;
+
   return (
     <Modal open={open} onClose={onClose} title={title ?? 'AI 调用日志'} size="lg">
       <div className={styles.container}>
@@ -57,31 +62,52 @@ function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalPr
         {error ? <div className={styles.error}>{error}</div> : null}
         {!loading && !error && items.length === 0 ? <div className={styles.empty}>暂无日志</div> : null}
         {!loading && !error && items.length > 0 ? (
-          <div className={styles.list}>
-            {items.map((entry) => (
-              <article key={entry.id} className={styles.item}>
-                <div className={styles.metaRow}>
-                  <span>{formatTimestamp(entry.timestamp)}</span>
-                  <span className={styles.badge}>{entry.status}</span>
-                  <span>{entry.model ?? '—'}</span>
-                  <span>{entry.duration_ms ? `${entry.duration_ms} ms` : '—'}</span>
-                </div>
-                <div className={styles.sectionTitle}>请求</div>
-                <pre className={styles.codeBlock}>
-                  {JSON.stringify(entry.request_payload ?? {}, null, 2)}
-                </pre>
-                <div className={styles.sectionTitle}>响应</div>
-                <pre className={styles.codeBlock}>
-                  {JSON.stringify(entry.response_payload ?? {}, null, 2)}
-                </pre>
-                {entry.error ? (
-                  <>
-                    <div className={styles.sectionTitle}>错误</div>
-                    <pre className={styles.codeBlock}>{entry.error}</pre>
-                  </>
-                ) : null}
-              </article>
-            ))}
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>状态</th>
+                  <th>模型</th>
+                  <th>耗时(ms)</th>
+                  <th>日志ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((entry) => (
+                  <tr
+                    key={entry.id}
+                    className={entry.id === selectedId ? styles.rowActive : undefined}
+                    onClick={() => setSelectedId(entry.id)}
+                  >
+                    <td>{formatTimestamp(entry.timestamp)}</td>
+                    <td className={styles.badge}>{entry.status}</td>
+                    <td>{entry.model ?? '—'}</td>
+                    <td>{entry.duration_ms ? `${entry.duration_ms}` : '—'}</td>
+                    <td className={styles.idCell}>{entry.id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {!loading && !error && selected ? (
+          <div className={styles.detailPanel}>
+            <div className={styles.sectionTitle}>请求</div>
+            <pre className={styles.codeBlock}>
+              {JSON.stringify(selected.request_payload ?? {}, null, 2)}
+            </pre>
+            <div className={styles.sectionTitle}>响应</div>
+            <pre className={styles.codeBlock}>
+              {JSON.stringify(selected.response_payload ?? {}, null, 2)}
+            </pre>
+            {selected.error ? (
+              <>
+                <div className={styles.sectionTitle}>错误</div>
+                <pre className={styles.codeBlock}>{selected.error}</pre>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
