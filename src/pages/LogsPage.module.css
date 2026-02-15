@@ -55,6 +55,12 @@
   display: flex;
   gap: var(--spacing-sm);
   align-items: center;
+  flex-wrap: nowrap;
+}
+
+.searchInput {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .primaryButton {
@@ -124,6 +130,7 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   transition: background 0.2s ease;
+  height: 40px;
 }
 
 .resetButton:hover:not(:disabled) {
