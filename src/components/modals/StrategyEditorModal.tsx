@@ -1574,9 +1574,17 @@ function StrategyEditorModal({
     });
     const instrumentTokens = resolveInstrumentTokens(formState.screenerInstrument);
     if (!instrumentTokens.length) {
-      return [];
+      return formState.screenerScanCode.trim()
+        ? [
+            {
+              value: formState.screenerScanCode.trim(),
+              label: formState.screenerScanCode.trim(),
+              description: null
+            }
+          ]
+        : [];
     }
-    return filtered.filter((option) => {
+    const matched = filtered.filter((option) => {
       const instruments = option.instruments ?? [];
       if (!instruments.length) {
         return true;
@@ -1593,7 +1601,29 @@ function StrategyEditorModal({
         });
       });
     });
-  }, [formState.screenerInstrument, screenerMetadata?.scanCodes, resolveInstrumentTokens]);
+    const hasMatch = matched.some(
+      (option) =>
+        normalizedOptionText(option.value) === normalizedOptionText(formState.screenerScanCode) ||
+        normalizedOptionText(option.label) === normalizedOptionText(formState.screenerScanCode)
+    );
+    if (formState.screenerScanCode.trim() && !hasMatch) {
+      return [
+        ...matched,
+        {
+          value: formState.screenerScanCode.trim(),
+          label: formState.screenerScanCode.trim(),
+          description: null
+        }
+      ];
+    }
+    return matched.length ? matched : filtered;
+  }, [
+    formState.screenerInstrument,
+    formState.screenerScanCode,
+    normalizedOptionText,
+    screenerMetadata?.scanCodes,
+    resolveInstrumentTokens
+  ]);
   const screenerFilterMap = useMemo(() => {
     return screenerFilterDefinitions.reduce<Record<string, ScreenerFilterDefinition>>((acc, definition) => {
       acc[definition.name] = definition;
@@ -1700,15 +1730,6 @@ function StrategyEditorModal({
 
   useEffect(() => {
     if (!formState.screenerScanCode.trim()) {
-      return;
-    }
-    if (!screenerScanCodeOptions.length) {
-      if (screenerInstrumentTokens.length) {
-        setFormState((previous) => ({
-          ...previous,
-          screenerScanCode: ''
-        }));
-      }
       return;
     }
     const normalized = normalizedOptionText(formState.screenerScanCode);
