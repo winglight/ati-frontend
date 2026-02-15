@@ -271,11 +271,19 @@ function LogsPage() {
                 <input
                   id="searchText"
                   type="text"
-                  className={styles.input}
+                  className={`${styles.input} ${styles.searchInput}`}
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="模块、请求 ID、关键字…"
                 />
+                <button
+                  type="button"
+                  className={styles.resetButton}
+                  onClick={handleResetFilters}
+                  disabled={isLoading}
+                >
+                  重置
+                </button>
                 <button
                   type="button"
                   className={styles.primaryButton}
@@ -306,14 +314,6 @@ function LogsPage() {
                 );
               })}
             </div>
-            <button
-              type="button"
-              className={styles.resetButton}
-              onClick={handleResetFilters}
-              disabled={isLoading}
-            >
-              重置
-            </button>
           </div>
 
           {logsState.error ? (
