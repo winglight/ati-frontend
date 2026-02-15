@@ -24,7 +24,13 @@ function LogSidebar({
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
 
   const formatLogType = (type: TradeLogRecord['type']): string =>
-    type === 'weekly' ? t('pnl_calendar.logs.type_weekly') : t('pnl_calendar.logs.type_daily');
+    type === 'weekly'
+      ? t('pnl_calendar.logs.type_weekly')
+      : type === 'monthly'
+        ? '月复盘'
+        : type === 'yearly'
+          ? '年复盘'
+          : t('pnl_calendar.logs.type_daily');
 
   const formatLogSummary = (log: TradeLogRecord): string => {
     if (log.type === 'weekly') {

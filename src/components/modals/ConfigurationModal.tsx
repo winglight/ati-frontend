@@ -13,23 +13,25 @@ import {
   stopIbGateway
 } from '@services/systemApi';
 import {
-  fetchScreenerAiConfig,
-  saveScreenerAiConfig,
-  type ScreenerAiConfig
-} from '@services/screenerAiApi';
+  fetchLlmConfig,
+  fetchLlmTemplates,
+  saveLlmConfig,
+  saveLlmTemplates,
+  type LlmProviderConfig,
+  type LlmPromptTemplate
+} from '@services/llmApi';
 
 interface ConfigurationModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const DEFAULT_SCREENER_AI_CONFIG: ScreenerAiConfig = {
+const DEFAULT_LLM_CONFIG: LlmProviderConfig = {
   url: '',
   token: '',
-  model: 'gpt-4',
-  timeout_seconds: 120,
-  is_new_session: true,
-  attach_filter_list_file: false
+  model: 'gpt-4o-mini',
+  timeout_seconds: 90,
+  is_new_session: true
 };
 
 const formatTimestamp = (value: string | null | undefined): string => {
@@ -60,12 +62,13 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     consecutive_loss_days_threshold: 2,
     halt_duration_days: 1
   });
-  const [screenerAiLoading, setScreenerAiLoading] = useState(false);
-  const [screenerAiSaving, setScreenerAiSaving] = useState(false);
-  const [screenerAiForm, setScreenerAiForm] = useState<ScreenerAiConfig>(
-    DEFAULT_SCREENER_AI_CONFIG
+  const [llmLoading, setLlmLoading] = useState(false);
+  const [llmSaving, setLlmSaving] = useState(false);
+  const [llmConfigForm, setLlmConfigForm] = useState<LlmProviderConfig>(
+    DEFAULT_LLM_CONFIG
   );
-  const [screenerAiUpdatedAt, setScreenerAiUpdatedAt] = useState<string | null>(null);
+  const [llmUpdatedAt, setLlmUpdatedAt] = useState<string | null>(null);
+  const [llmTemplates, setLlmTemplates] = useState<LlmPromptTemplate[]>([]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeActionLoading, setRuntimeActionLoading] = useState(false);
   const [runtimeStatus, setRuntimeStatus] = useState<{
@@ -102,20 +105,22 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         .catch(() => {})
         .finally(() => setGlobalRiskLoading(false));
 
-      setScreenerAiLoading(true);
-      fetchScreenerAiConfig(token)
-        .then((response) => {
-          setScreenerAiForm({
-            ...DEFAULT_SCREENER_AI_CONFIG,
-            ...(response.config ?? {})
+      setLlmLoading(true);
+      Promise.all([fetchLlmConfig(token), fetchLlmTemplates(token)])
+        .then(([configResponse, templatesResponse]) => {
+          setLlmConfigForm({
+            ...DEFAULT_LLM_CONFIG,
+            ...(configResponse.config ?? {})
           });
-          setScreenerAiUpdatedAt(response.updated_at ?? null);
+          setLlmTemplates(templatesResponse.templates ?? []);
+          setLlmUpdatedAt(configResponse.updated_at ?? templatesResponse.updated_at ?? null);
         })
         .catch(() => {
-          setScreenerAiForm(DEFAULT_SCREENER_AI_CONFIG);
-          setScreenerAiUpdatedAt(null);
+          setLlmConfigForm(DEFAULT_LLM_CONFIG);
+          setLlmTemplates([]);
+          setLlmUpdatedAt(null);
         })
-        .finally(() => setScreenerAiLoading(false));
+        .finally(() => setLlmLoading(false));
     }
   }, [dispatch, infoStatus, servicesStatus, open, token]);
 
@@ -173,8 +178,8 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     }
   };
 
-  const updateScreenerAi = (patch: Partial<ScreenerAiConfig>) => {
-    setScreenerAiForm((prev) => ({ ...prev, ...patch }));
+  const updateLlmConfig = (patch: Partial<LlmProviderConfig>) => {
+    setLlmConfigForm((prev) => ({ ...prev, ...patch }));
   };
 
   const refreshRuntimeStatus = async () => {
@@ -218,18 +223,22 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     }
   };
 
-  const saveScreenerAi = async () => {
+  const saveLlm = async () => {
     if (!token) return;
-    setScreenerAiSaving(true);
+    setLlmSaving(true);
     try {
-      const response = await saveScreenerAiConfig(token, screenerAiForm);
-      setScreenerAiForm({
-        ...DEFAULT_SCREENER_AI_CONFIG,
-        ...(response.config ?? screenerAiForm)
+      const [configResponse, templateResponse] = await Promise.all([
+        saveLlmConfig(token, llmConfigForm),
+        saveLlmTemplates(token, llmTemplates)
+      ]);
+      setLlmConfigForm({
+        ...DEFAULT_LLM_CONFIG,
+        ...(configResponse.config ?? llmConfigForm)
       });
-      setScreenerAiUpdatedAt(response.updated_at ?? null);
+      setLlmTemplates(templateResponse.templates ?? llmTemplates);
+      setLlmUpdatedAt(configResponse.updated_at ?? templateResponse.updated_at ?? null);
     } finally {
-      setScreenerAiSaving(false);
+      setLlmSaving(false);
     }
   };
 
@@ -383,18 +392,18 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>Screener AI 配置</div>
+          <div className={styles.sectionTitle}>统一 LLM 配置与模板</div>
           <div className={styles.sectionSubtitle}>
-            配置自然语言转筛选条件所需的 AI 接口。上次更新：{formatTimestamp(screenerAiUpdatedAt)}
+            Screener 与复盘共享该配置。上次更新：{formatTimestamp(llmUpdatedAt)}
           </div>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
               <span className={styles.infoLabel}>API URL</span>
               <input
                 className={styles.input}
-                value={screenerAiForm.url}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) => updateScreenerAi({ url: event.target.value })}
+                value={llmConfigForm.url}
+                disabled={llmLoading || llmSaving}
+                onChange={(event) => updateLlmConfig({ url: event.target.value })}
                 placeholder="http://localhost:8000/chat"
               />
             </div>
@@ -402,9 +411,9 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               <span className={styles.infoLabel}>Token</span>
               <input
                 className={styles.input}
-                value={screenerAiForm.token}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) => updateScreenerAi({ token: event.target.value })}
+                value={llmConfigForm.token}
+                disabled={llmLoading || llmSaving}
+                onChange={(event) => updateLlmConfig({ token: event.target.value })}
                 placeholder="Bearer Token"
               />
             </div>
@@ -412,10 +421,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               <span className={styles.infoLabel}>Model</span>
               <input
                 className={styles.input}
-                value={screenerAiForm.model}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) => updateScreenerAi({ model: event.target.value })}
-                placeholder="gpt-4"
+                value={llmConfigForm.model}
+                disabled={llmLoading || llmSaving}
+                onChange={(event) => updateLlmConfig({ model: event.target.value })}
+                placeholder="gpt-4o-mini"
               />
             </div>
             <div className={styles.infoCard}>
@@ -425,35 +434,73 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                 min={1}
                 max={600}
                 className={styles.input}
-                value={screenerAiForm.timeout_seconds}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) => updateScreenerAi({ timeout_seconds: Math.max(1, Number(event.target.value) || 120) })}
+                value={llmConfigForm.timeout_seconds}
+                disabled={llmLoading || llmSaving}
+                onChange={(event) =>
+                  updateLlmConfig({ timeout_seconds: Math.max(1, Number(event.target.value) || 90) })
+                }
               />
             </div>
             <div className={styles.infoCard}>
               <span className={styles.infoLabel}>每次新会话</span>
               <input
                 type="checkbox"
-                checked={screenerAiForm.is_new_session}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) => updateScreenerAi({ is_new_session: event.target.checked })}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>附带完整 IB 字段清单文件</span>
-              <input
-                type="checkbox"
-                checked={screenerAiForm.attach_filter_list_file}
-                disabled={screenerAiLoading || screenerAiSaving}
-                onChange={(event) =>
-                  updateScreenerAi({ attach_filter_list_file: event.target.checked })
-                }
+                checked={llmConfigForm.is_new_session}
+                disabled={llmLoading || llmSaving}
+                onChange={(event) => updateLlmConfig({ is_new_session: event.target.checked })}
               />
             </div>
           </div>
+          <div className={styles.infoGrid}>
+            {llmTemplates.map((item, index) => (
+              <div className={styles.infoCard} key={`${item.id}-${index}`}>
+                <span className={styles.infoLabel}>模板 {item.id}</span>
+                <input
+                  className={styles.input}
+                  value={item.module}
+                  disabled={llmLoading || llmSaving}
+                  onChange={(event) =>
+                    setLlmTemplates((prev) =>
+                      prev.map((entry, idx) =>
+                        idx === index ? { ...entry, module: event.target.value } : entry
+                      )
+                    )
+                  }
+                  placeholder="module"
+                />
+                <input
+                  className={styles.input}
+                  value={item.name}
+                  disabled={llmLoading || llmSaving}
+                  onChange={(event) =>
+                    setLlmTemplates((prev) =>
+                      prev.map((entry, idx) =>
+                        idx === index ? { ...entry, name: event.target.value } : entry
+                      )
+                    )
+                  }
+                  placeholder="模板名称"
+                />
+                <textarea
+                  className={styles.input}
+                  value={item.template}
+                  disabled={llmLoading || llmSaving}
+                  onChange={(event) =>
+                    setLlmTemplates((prev) =>
+                      prev.map((entry, idx) =>
+                        idx === index ? { ...entry, template: event.target.value } : entry
+                      )
+                    )
+                  }
+                  placeholder="Prompt 模板"
+                  rows={6}
+                />
+              </div>
+            ))}
+          </div>
           <div className={styles.actions}>
-            <button className={styles.actionButton} disabled={screenerAiSaving} onClick={saveScreenerAi}>
-              {screenerAiSaving ? '保存中…' : '保存'}
+            <button className={styles.actionButton} disabled={llmSaving} onClick={saveLlm}>
+              {llmSaving ? '保存中…' : '保存'}
             </button>
           </div>
         </div>

@@ -28,12 +28,11 @@ import {
   type ScreenerMetadata
 } from '@services/strategyApi';
 import {
-  fetchScreenerAiLogs,
   streamScreenerAiGenerate,
-  type ScreenerAiConditionsResult,
-  type ScreenerAiLogEntry
+  type ScreenerAiConditionsResult
 } from '@services/screenerAiApi';
 import { FieldHelp } from '@components/FieldHelp';
+import LlmLogViewerModal from './LlmLogViewerModal';
 
 interface StrategyEditorModalProps {
   open: boolean;
@@ -146,21 +145,6 @@ const formatParameterValue = (value: unknown): string => {
     return value ? 'true' : 'false';
   }
   return String(value);
-};
-
-const formatJsonPreview = (value: unknown, maxChars = 1200): string => {
-  if (value === null || value === undefined) {
-    return '';
-  }
-  try {
-    const text = JSON.stringify(value, null, 2);
-    if (text.length <= maxChars) {
-      return text;
-    }
-    return `${text.slice(0, maxChars)}\n...`;
-  } catch {
-    return '';
-  }
 };
 
 const fileToDataUri = (file: File): Promise<string> =>
@@ -813,8 +797,7 @@ function StrategyEditorModal({
   const [screenerAiGenerating, setScreenerAiGenerating] = useState(false);
   const [screenerAiRawResponse, setScreenerAiRawResponse] = useState('');
   const [screenerAiError, setScreenerAiError] = useState<string | null>(null);
-  const [screenerAiLogs, setScreenerAiLogs] = useState<ScreenerAiLogEntry[]>([]);
-  const [screenerAiLogsLoading, setScreenerAiLogsLoading] = useState(false);
+  const [screenerAiLogsOpen, setScreenerAiLogsOpen] = useState(false);
 
   const availableTemplates = useMemo(() => {
     const merged: StrategyTemplateItem[] = [];
@@ -884,8 +867,7 @@ function StrategyEditorModal({
       setScreenerAiGenerating(false);
       setScreenerAiRawResponse('');
       setScreenerAiError(null);
-      setScreenerAiLogs([]);
-      setScreenerAiLogsLoading(false);
+      setScreenerAiLogsOpen(false);
       return;
     }
 
@@ -941,8 +923,7 @@ function StrategyEditorModal({
     setScreenerAiGenerating(false);
     setScreenerAiRawResponse('');
     setScreenerAiError(null);
-    setScreenerAiLogs([]);
-    setScreenerAiLogsLoading(false);
+    setScreenerAiLogsOpen(false);
   }, [open, strategy]);
 
   useEffect(() => {
@@ -1325,28 +1306,6 @@ function StrategyEditorModal({
     []
   );
 
-  const refreshScreenerAiLogs = useCallback(async () => {
-    if (!token || !open || !isScreener) {
-      return;
-    }
-    setScreenerAiLogsLoading(true);
-    try {
-      const response = await fetchScreenerAiLogs(token, { limit: 10 });
-      setScreenerAiLogs(Array.isArray(response.items) ? response.items : []);
-    } catch {
-      setScreenerAiLogs([]);
-    } finally {
-      setScreenerAiLogsLoading(false);
-    }
-  }, [isScreener, open, token]);
-
-  useEffect(() => {
-    if (!open || !isScreener || !token) {
-      return;
-    }
-    void refreshScreenerAiLogs();
-  }, [isScreener, open, refreshScreenerAiLogs, token]);
-
   const appendScreenerAiImages = useCallback(
     async (files: File[]) => {
       const imageFiles = files.filter((file) => file.type.startsWith('image/'));
@@ -1447,7 +1406,6 @@ function StrategyEditorModal({
       setScreenerAiError(message);
     } finally {
       setScreenerAiGenerating(false);
-      void refreshScreenerAiLogs();
     }
   };
 
@@ -1895,7 +1853,8 @@ function StrategyEditorModal({
   };
 
   return (
-    <Modal
+    <>
+      <Modal
       open={open}
       title={strategy ? t('modals.strategy_editor.title_edit') : t('modals.strategy_editor.title_new')}
       size="lg"
@@ -2274,50 +2233,16 @@ function StrategyEditorModal({
                 />
               </label>
               <div className={styles.sectionHeader}>
-                <h4 className={styles.sectionTitle}>当日最近 10 条日志</h4>
+                <h4 className={styles.sectionTitle}>AI 日志</h4>
                 <button
                   type="button"
                   className={styles.refreshButton}
-                  onClick={() => {
-                    void refreshScreenerAiLogs();
-                  }}
-                  disabled={screenerAiLogsLoading}
+                  onClick={() => setScreenerAiLogsOpen(true)}
                 >
-                  {screenerAiLogsLoading ? '刷新中…' : '刷新'}
+                  查看日志
                 </button>
               </div>
-              {!screenerAiLogs.length ? (
-                <div className={styles.sectionHint}>暂无日志</div>
-              ) : (
-                <div className={styles.aiLogList}>
-                  {screenerAiLogs.map((entry) => (
-                    <div key={entry.id} className={styles.aiLogItem}>
-                      <div className={styles.aiLogMeta}>
-                        <span>{entry.timestamp}</span>
-                        <span>{entry.status}</span>
-                        <span>{entry.duration_ms != null ? `${entry.duration_ms}ms` : '-'}</span>
-                      </div>
-                      {entry.error ? <div className={styles.aiLogError}>{entry.error}</div> : null}
-                      {entry.request_payload ? (
-                        <div>
-                          <div className={styles.fieldTip}>Request</div>
-                          <pre className={styles.aiLogPayload}>
-                            {formatJsonPreview(entry.request_payload)}
-                          </pre>
-                        </div>
-                      ) : null}
-                      {entry.response_payload ? (
-                        <div>
-                          <div className={styles.fieldTip}>Response</div>
-                          <pre className={styles.aiLogPayload}>
-                            {formatJsonPreview(entry.response_payload)}
-                          </pre>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div className={styles.sectionHint}>点击“查看日志”在弹窗中查看 screener AI 调用记录。</div>
             </section>
 
             <section className={styles.section}>
@@ -2544,7 +2469,14 @@ function StrategyEditorModal({
           </button>
         </div>
       </form>
-    </Modal>
+      </Modal>
+      <LlmLogViewerModal
+        open={screenerAiLogsOpen}
+        module="screener"
+        title="Screener AI 日志"
+        onClose={() => setScreenerAiLogsOpen(false)}
+      />
+    </>
   );
 }
 
