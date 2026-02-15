@@ -29,6 +29,8 @@ interface LogModalProps {
   onGenerateAi: (payload: { type: TradeLogType; date: string; current: TradeLogPayload; logId?: number }) => void;
   onOpenAiLogs: () => void;
   aiGenerating?: boolean;
+  aiMessage?: string | null;
+  aiMessageLevel?: 'info' | 'error' | 'success';
 }
 
 interface LogFormState {
@@ -175,7 +177,9 @@ function LogModal({
   onEdit,
   onGenerateAi,
   onOpenAiLogs,
-  aiGenerating = false
+  aiGenerating = false,
+  aiMessage = null,
+  aiMessageLevel = 'info'
 }: LogModalProps) {
   const { t } = useTranslation();
   const [form, setForm] = useState<LogFormState>(() =>
@@ -583,6 +587,18 @@ function LogModal({
             </div>
           </div>
         )}
+
+        {aiMessage ? (
+          <div
+            className={clsx(styles.logAiMessage, {
+              [styles.logAiMessageInfo]: aiMessageLevel === 'info',
+              [styles.logAiMessageError]: aiMessageLevel === 'error',
+              [styles.logAiMessageSuccess]: aiMessageLevel === 'success'
+            })}
+          >
+            {aiMessage}
+          </div>
+        ) : null}
 
         <div className={styles.logFormActions}>
           {mode === 'view' ? (

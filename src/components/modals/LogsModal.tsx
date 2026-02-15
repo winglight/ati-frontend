@@ -462,14 +462,23 @@ function LogsModal({ open, onClose }: LogsModalProps) {
               <label className={styles.label} htmlFor="logSearch">
                 {t('logs.modal.filters.search')}
               </label>
-              <input
-                id="logSearch"
-                className={styles.input}
-                type="text"
-                placeholder={t('logs.modal.placeholders.search')}
-                value={searchInput}
-                onChange={(event) => scheduleApply(() => setSearchInput(event.target.value))}
-              />
+              <div className={styles.searchRow}>
+                <input
+                  id="logSearch"
+                  className={`${styles.input} ${styles.searchInput}`}
+                  type="text"
+                  placeholder={t('logs.modal.placeholders.search')}
+                  value={searchInput}
+                  onChange={(event) => scheduleApply(() => setSearchInput(event.target.value))}
+                />
+                <button
+                  type="button"
+                  className={`${styles.secondaryButton} ${styles.searchButton}`}
+                  onClick={handleReset}
+                >
+                  {t('logs.modal.actions.reset')}
+                </button>
+              </div>
             </div>
           </div>
           {rangeSelect === 'custom' ? (
@@ -500,12 +509,6 @@ function LogsModal({ open, onClose }: LogsModalProps) {
               </div>
             </div>
           ) : null}
-          <div className={styles.actionsRow}>
-            <button type="button" className={styles.secondaryButton} onClick={handleReset}>
-              {t('logs.modal.actions.reset')}
-            </button>
-            <span className={styles.autoHint}>{t('logs.modal.hints.auto_refresh')}</span>
-          </div>
         </div>
         <div className={styles.secondaryBar}>
           <div className={styles.pagination}>

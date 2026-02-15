@@ -49,7 +49,6 @@
       },
       "placeholders": { "request": "Request ID / Trace", "search": "Keyword / Regex" },
       "actions": { "reset": "Reset" },
-      "hints": { "auto_refresh": "Filters auto-apply and refresh" },
       "pagination": { "prev": "Previous", "next": "Next" },
       "tail": { "auto_follow": "Auto tail" },
       "status": {

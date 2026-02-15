@@ -50,6 +50,21 @@
   gap: 0.75rem;
 }
 
+.searchRow {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.searchInput {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.searchButton {
+  white-space: nowrap;
+}
+
 .primaryButton,
 .secondaryButton {
   border-radius: 8px;
