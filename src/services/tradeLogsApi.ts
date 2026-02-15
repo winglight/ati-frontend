@@ -1,6 +1,6 @@
 import { resolveRequestUrl } from './config.js';
 
-export type TradeLogType = 'daily' | 'weekly';
+export type TradeLogType = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 export interface TradeLogRecord {
   id?: number;
@@ -28,6 +28,8 @@ export interface TradeLogRecord {
   next_mistake_to_avoid?: string | null;
   next_specific_actions?: string | null;
   weekly_affirmation?: string | null;
+  system_strategy_improvement?: string | null;
+  llm_log_id?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -49,6 +51,8 @@ export interface TradeLogPayload {
   next_mistake_to_avoid?: string | null;
   next_specific_actions?: string | null;
   weekly_affirmation?: string | null;
+  system_strategy_improvement?: string | null;
+  llm_log_id?: string | null;
 }
 
 export interface TradeLogIdentity {
@@ -200,7 +204,10 @@ const normalizeTradeLog = (payload: unknown): TradeLogRecord | null => {
   }
   const record = payload as Record<string, unknown>;
   const typeValue = normalizeString(record.type);
-  const type = typeValue === 'weekly' ? 'weekly' : 'daily';
+  const type: TradeLogType =
+    typeValue === 'weekly' || typeValue === 'monthly' || typeValue === 'yearly'
+      ? typeValue
+      : 'daily';
 
   return {
     id: normalizeNumber(record.id) ?? undefined,
@@ -228,6 +235,8 @@ const normalizeTradeLog = (payload: unknown): TradeLogRecord | null => {
     next_mistake_to_avoid: normalizeString(record.next_mistake_to_avoid),
     next_specific_actions: normalizeString(record.next_specific_actions),
     weekly_affirmation: normalizeString(record.weekly_affirmation),
+    system_strategy_improvement: normalizeString(record.system_strategy_improvement),
+    llm_log_id: normalizeString(record.llm_log_id),
     created_at: normalizeString(record.created_at),
     updated_at: normalizeString(record.updated_at)
   };

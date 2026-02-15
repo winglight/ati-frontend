@@ -71,7 +71,7 @@ const initialState: LogsState = {
   latestSequence: null,
   streamStatus: 'idle',
   streamError: null,
-  autoTail: true
+  autoTail: false
 };
 
 const logsSlice = createSlice({

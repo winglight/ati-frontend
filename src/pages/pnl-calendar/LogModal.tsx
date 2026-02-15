@@ -26,6 +26,9 @@ interface LogModalProps {
   onClose: () => void;
   onSave: (payload: TradeLogPayload, logId?: number) => void;
   onEdit: () => void;
+  onGenerateAi: (payload: { type: TradeLogType; date: string; current: TradeLogPayload; logId?: number }) => void;
+  onOpenAiLogs: () => void;
+  aiGenerating?: boolean;
 }
 
 interface LogFormState {
@@ -51,6 +54,8 @@ interface LogFormState {
   nextMistakeToAvoid: string;
   nextSpecificActions: string;
   weeklyAffirmation: string;
+  systemStrategyImprovement: string;
+  llmLogId: string;
 }
 
 const formatAssociatedTrades = (value: unknown): string => {
@@ -152,7 +157,9 @@ const getInitialFormState = (
     nextGoodHabit: log?.next_good_habit ?? '',
     nextMistakeToAvoid: log?.next_mistake_to_avoid ?? '',
     nextSpecificActions: log?.next_specific_actions ?? '',
-    weeklyAffirmation: log?.weekly_affirmation ?? ''
+    weeklyAffirmation: log?.weekly_affirmation ?? '',
+    systemStrategyImprovement: log?.system_strategy_improvement ?? '',
+    llmLogId: log?.llm_log_id ?? ''
   };
 };
 
@@ -165,7 +172,10 @@ function LogModal({
   weeklyDefaults,
   onClose,
   onSave,
-  onEdit
+  onEdit,
+  onGenerateAi,
+  onOpenAiLogs,
+  aiGenerating = false
 }: LogModalProps) {
   const { t } = useTranslation();
   const [form, setForm] = useState<LogFormState>(() =>
@@ -235,6 +245,7 @@ function LogModal({
       payload.learning_points = form.learningPoints || null;
       payload.improvement_direction = form.improvementDirection || null;
       payload.self_affirmation = form.selfAffirmation || null;
+      payload.system_strategy_improvement = form.systemStrategyImprovement || null;
     } else {
       payload.success_planned_trades = parseMultiSelect(form.successPlannedTrades);
       payload.mistake_violated_plans = parseMultiSelect(form.mistakeViolatedPlans);
@@ -243,9 +254,35 @@ function LogModal({
       payload.next_mistake_to_avoid = form.nextMistakeToAvoid || null;
       payload.next_specific_actions = form.nextSpecificActions || null;
       payload.weekly_affirmation = form.weeklyAffirmation || null;
+      payload.system_strategy_improvement = form.systemStrategyImprovement || null;
     }
+    payload.llm_log_id = form.llmLogId || null;
 
     onSave(payload, log?.id);
+  };
+
+  const handleGenerateAi = () => {
+    const currentPayload: TradeLogPayload = {
+      date: form.date,
+      type: form.type,
+      associated_trades: parseAssociatedTrades(form.associatedTrades),
+      trades_count: resolveNumber(form.tradesCount),
+      overall_feeling: form.overallFeeling || null,
+      fact_record: form.factRecord || null,
+      learning_points: form.learningPoints || null,
+      improvement_direction: form.improvementDirection || null,
+      self_affirmation: form.selfAffirmation || null,
+      success_planned_trades: parseMultiSelect(form.successPlannedTrades),
+      mistake_violated_plans: parseMultiSelect(form.mistakeViolatedPlans),
+      mistake_emotional_factors: parseMultiSelect(form.mistakeEmotionalFactors),
+      next_good_habit: form.nextGoodHabit || null,
+      next_mistake_to_avoid: form.nextMistakeToAvoid || null,
+      next_specific_actions: form.nextSpecificActions || null,
+      weekly_affirmation: form.weeklyAffirmation || null,
+      system_strategy_improvement: form.systemStrategyImprovement || null,
+      llm_log_id: form.llmLogId || null
+    };
+    onGenerateAi({ type: form.type, date: form.date, current: currentPayload, logId: log?.id });
   };
 
   const renderWeeklyMetrics = () => (
@@ -323,6 +360,8 @@ function LogModal({
             >
               <option value="daily">{t('pnl_calendar.logs.type_daily')}</option>
               <option value="weekly">{t('pnl_calendar.logs.type_weekly')}</option>
+              <option value="monthly">月复盘</option>
+              <option value="yearly">年复盘</option>
             </select>
           </div>
           <div className={styles.logFormGroup}>
@@ -437,6 +476,18 @@ function LogModal({
                 disabled={readOnly}
               />
             </div>
+            <div className={styles.logFormGroup}>
+              <label className={styles.logFormLabel} htmlFor="trade-log-system-strategy-improvement">
+                系统及策略改进建议（Markdown）
+              </label>
+              <textarea
+                id="trade-log-system-strategy-improvement"
+                className={styles.logFormTextarea}
+                value={form.systemStrategyImprovement}
+                onChange={handleFieldChange('systemStrategyImprovement')}
+                disabled={readOnly}
+              />
+            </div>
           </div>
         ) : (
           <div className={styles.logSection}>
@@ -518,6 +569,18 @@ function LogModal({
                 disabled={readOnly}
               />
             </div>
+            <div className={styles.logFormGroup}>
+              <label className={styles.logFormLabel} htmlFor="trade-log-system-strategy-improvement-daily">
+                系统及策略改进建议（Markdown）
+              </label>
+              <textarea
+                id="trade-log-system-strategy-improvement-daily"
+                className={styles.logFormTextarea}
+                value={form.systemStrategyImprovement}
+                onChange={handleFieldChange('systemStrategyImprovement')}
+                disabled={readOnly}
+              />
+            </div>
           </div>
         )}
 
@@ -527,12 +590,26 @@ function LogModal({
               <button type="button" className={styles.logSecondaryButton} onClick={onEdit}>
                 {t('pnl_calendar.log_modal.actions.edit')}
               </button>
+              <button type="button" className={styles.logSecondaryButton} onClick={onOpenAiLogs}>
+                AI 日志
+              </button>
               <button type="button" className={styles.logPrimaryButton} onClick={onClose}>
                 {t('pnl_calendar.log_modal.actions.close')}
               </button>
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className={styles.logSecondaryButton}
+                onClick={handleGenerateAi}
+                disabled={aiGenerating}
+              >
+                {aiGenerating ? 'AI 生成中…' : 'AI 生成'}
+              </button>
+              <button type="button" className={styles.logSecondaryButton} onClick={onOpenAiLogs}>
+                AI 日志
+              </button>
               <button
                 type="submit"
                 className={clsx(styles.logPrimaryButton, {

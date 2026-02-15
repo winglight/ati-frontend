@@ -357,7 +357,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
       applyDebounceRef.current = null;
     }
     dispatch(resetFilters());
-    dispatch(setAutoTail(true));
+    dispatch(setAutoTail(false));
     setModuleSelect('all');
     setRangeSelect('today');
     setLevelSelect('all');

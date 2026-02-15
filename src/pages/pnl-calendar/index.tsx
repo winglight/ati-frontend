@@ -20,6 +20,8 @@ import {
   type TradeLogPayload,
   type TradeLogRecord
 } from '@services/tradeLogsApi';
+import { generateTradeLogByAi } from '@services/llmApi';
+import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
   'mon',
@@ -170,6 +172,8 @@ function PnLCalendarPage() {
   const [logDate, setLogDate] = useState<string | null>(null);
   const [showLogSidebar, setShowLogSidebar] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [logAiGenerating, setLogAiGenerating] = useState(false);
+  const [logAiViewerOpen, setLogAiViewerOpen] = useState(false);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
 
@@ -896,6 +900,14 @@ function PnLCalendarPage() {
     setShowLogSidebar(true);
   };
 
+  const handleOpenLogForDate = (date: string, log?: TradeLogRecord | null) => {
+    setLogDate(date);
+    setActiveLog(log ?? null);
+    setLogModalMode(log ? 'view' : 'create');
+    setLogModalOpen(true);
+    setShowLogSidebar(true);
+  };
+
   const handleDeleteLog = (log: TradeLogRecord) => {
     if (!token || log.id === undefined) {
       return;
@@ -903,7 +915,14 @@ function PnLCalendarPage() {
     const confirmed = window.confirm(
       t('pnl_calendar.logs.confirm_delete', {
         date: log.date,
-        type: log.type === 'weekly' ? t('pnl_calendar.logs.weekly') : t('pnl_calendar.logs.daily')
+        type:
+          log.type === 'weekly'
+            ? t('pnl_calendar.logs.weekly')
+            : log.type === 'monthly'
+              ? '月复盘'
+              : log.type === 'yearly'
+                ? '年复盘'
+                : t('pnl_calendar.logs.daily')
       })
     );
     if (!confirmed) {
@@ -938,6 +957,37 @@ function PnLCalendarPage() {
       })
       .catch(() => {
         // ignore errors
+      });
+  };
+
+  const handleGenerateLogAi = (payload: {
+    type: 'daily' | 'weekly' | 'monthly' | 'yearly';
+    date: string;
+    current: TradeLogPayload;
+    logId?: number;
+  }) => {
+    if (!token) {
+      return;
+    }
+    setLogAiGenerating(true);
+    generateTradeLogByAi(token, {
+      period_type: payload.type,
+      date: payload.date,
+      current_log: payload.current as unknown as Record<string, unknown>
+    })
+      .then((response) => {
+        const generated = (response.payload ?? {}) as unknown as TradeLogRecord;
+        setActiveLog((previous) => ({
+          ...(previous ?? {}),
+          ...generated,
+          id: payload.logId ?? previous?.id
+        }));
+      })
+      .catch(() => {
+        // ignore errors
+      })
+      .finally(() => {
+        setLogAiGenerating(false);
       });
   };
 
@@ -1203,9 +1253,40 @@ function PnLCalendarPage() {
                 }
                 const dayData = dayMap.get(date);
                 const hasTrades = Boolean(dayData && dayData.tradeCount > 0);
+                const dayLog = tradeLogs.find((log) => log.type === 'daily' && log.date === date) ?? null;
                 const cellContent = (
                   <>
-                    <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
+                    <div className={styles.dayHeader}>
+                      <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
+                      {hasTrades ? (
+                        <div className={styles.dayHeaderActions}>
+                          <span className={styles.dayBadge}>
+                            {t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}
+                          </span>
+                          <button
+                            type="button"
+                            className={styles.logButton}
+                            aria-label={dayLog ? t('pnl_calendar.logs.open') : t('pnl_calendar.logs.create')}
+                            title={dayLog ? t('pnl_calendar.logs.open') : t('pnl_calendar.logs.create')}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleOpenLogForDate(date, dayLog);
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M5 5h14v14H5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                              <path
+                                d="M8 9h8M8 13h8M8 17h5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.6"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                     <div
                       className={clsx(styles.dayPnl, {
                         [styles.positive]: dayData && dayData.netPnl > 0,
@@ -1214,6 +1295,17 @@ function PnLCalendarPage() {
                     >
                       {dayData ? formatPnlValue(dayData.netPnl) : null}
                     </div>
+                    {hasTrades ? (
+                      <div className={styles.dayMeta}>
+                        <span className={styles.dayMetaPrimary}>
+                          {t('pnl_calendar.calendar.summary_trades_symbols')}: {dayData?.tradeCount ?? 0} /{' '}
+                          {dayData?.symbolCount ?? 0}
+                        </span>
+                        <span className={styles.dayMetaSecondary}>
+                          {t('pnl_calendar.calendar.summary_win_rate')}: {formatPercent(dayData?.winRate ?? null)}
+                        </span>
+                      </div>
+                    ) : null}
                   </>
                 );
 
@@ -1530,6 +1622,15 @@ function PnLCalendarPage() {
         onClose={handleCloseLogModal}
         onSave={handleSaveLog}
         onEdit={() => setLogModalMode('edit')}
+        onGenerateAi={handleGenerateLogAi}
+        onOpenAiLogs={() => setLogAiViewerOpen(true)}
+        aiGenerating={logAiGenerating}
+      />
+      <LlmLogViewerModal
+        open={logAiViewerOpen}
+        module="pnl_review"
+        title="复盘 AI 日志"
+        onClose={() => setLogAiViewerOpen(false)}
       />
     </div>
   );

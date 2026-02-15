@@ -1153,10 +1153,14 @@
   }
 
   .dayMeta {
-    font-size: 11px;
+    display: none;
   }
 
   .dayMetaSecondary {
+    display: none;
+  }
+
+  .dayBadge {
     display: none;
   }
 

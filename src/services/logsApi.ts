@@ -64,6 +64,7 @@ export interface LogsResponsePayload {
   entries?: LogEntryPayload[] | null;
   pagination?: LogsPaginationPayload | null;
   available_levels?: string[] | null;
+  available_modules?: string[] | null;
   filters?: LogsFiltersPayload | null;
   source?: { path?: string | null; paths?: string[] | null; updated_at?: string | null } | null;
   generated_at?: string | null;
@@ -280,7 +281,11 @@ export const fetchLogs = async (params: LogQueryParams = {}): Promise<LogQueryRe
   const computedLatestSequence =
     latestSequence ?? (normalizedEntries.length > 0 ? normalizedEntries[0].sequence : null);
   const availableModules = collectModules(
-    sourcePaths,
+    Array.isArray(payload.available_modules)
+      ? payload.available_modules.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0
+        )
+      : sourcePaths,
     normalizeString(payload.source?.path),
     normalizedEntries
   );
@@ -339,6 +344,7 @@ interface LogStreamResponsePayload {
   latest_sequence?: number | null;
   has_more?: boolean | null;
   available_levels?: string[] | null;
+  available_modules?: string[] | null;
   filters?: LogsFiltersPayload | null;
   source?: { path?: string | null; paths?: string[] | null; updated_at?: string | null } | null;
   generated_at?: string | null;
@@ -362,7 +368,11 @@ export const streamLogs = async (params: LogStreamParams = {}): Promise<LogStrea
       : null;
   const normalizedEntries = entries.map(mapEntry);
   const availableModules = collectModules(
-    sourcePaths,
+    Array.isArray(payload.available_modules)
+      ? payload.available_modules.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0
+        )
+      : sourcePaths,
     normalizeString(payload.source?.path),
     normalizedEntries
   );
