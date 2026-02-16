@@ -39,6 +39,11 @@ export interface DomRuntimeMetricsViewModel {
   stopLossPrice: number | null;
   takeProfitEnabled: boolean | null;
   takeProfitPrice: number | null;
+  guardrailBlocking: boolean;
+  guardrailReasonCode: string | null;
+  guardrailReason: string | null;
+  guardrailBlockedUntil: string | null;
+  guardrailRemainingSeconds: number | null;
   dataFeedLogs: RuntimeLogEntry[];
 }
 
@@ -2282,6 +2287,13 @@ const buildDomRuntimeMetricsEntry = (
   const summary =
     snapshot?.summary ?? (snapshot?.dom_runtime as Record<string, unknown> | undefined) ?? null;
   const getSummaryValue = (key: string): unknown => (summary ? summary[key] : undefined);
+  const summaryGuardrail = isPlainObject(getSummaryValue('guardrail'))
+    ? (getSummaryValue('guardrail') as Record<string, unknown>)
+    : null;
+  const snapshotGuardrail = isPlainObject((snapshot as Record<string, unknown> | null)?.['guardrail'])
+    ? ((snapshot as Record<string, unknown>)['guardrail'] as Record<string, unknown>)
+    : null;
+  const guardrail = snapshotGuardrail ?? summaryGuardrail;
   const fallbackDataPush =
     options.includeSnapshotDataPush !== false
       ? (snapshot?.data_push ??
@@ -2445,6 +2457,20 @@ const buildDomRuntimeMetricsEntry = (
     getSummaryValue('take_profit_price')
   );
 
+  const guardrailBlocking = pickBoolean(
+    guardrail?.is_blocking,
+    guardrail?.blocking,
+    guardrail?.active
+  ) ?? false;
+  const guardrailReasonCode = pickString(guardrail?.reason_code, guardrail?.code);
+  const guardrailReason = pickString(guardrail?.reason, guardrailReasonCode);
+  const guardrailBlockedUntil = parseDomTimestamp(guardrail?.blocked_until);
+  const guardrailRemainingSeconds = pickNumber(
+    guardrail?.remaining_seconds,
+    guardrail?.remainingSeconds,
+    guardrail?.cooldown_remaining_seconds
+  );
+
   const dataFeedLogsRaw = parseDataFeedLogs(
     batchPhaseLogs,
     logsSource,
@@ -2505,6 +2531,11 @@ const buildDomRuntimeMetricsEntry = (
     stopLossPrice,
     takeProfitEnabled,
     takeProfitPrice,
+    guardrailBlocking,
+    guardrailReasonCode,
+    guardrailReason,
+    guardrailBlockedUntil,
+    guardrailRemainingSeconds,
     dataFeedLogs
   };
 };
