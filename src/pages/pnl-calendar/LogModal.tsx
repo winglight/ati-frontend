@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import clsx from 'clsx';
 import Modal from '@components/modals/Modal';
 import styles from './PnLCalendarPage.module.css';
@@ -29,6 +29,7 @@ interface LogModalProps {
   onGenerateAi: (payload: { type: TradeLogType; date: string; current: TradeLogPayload; logId?: number }) => void;
   onOpenAiLogs: () => void;
   aiGenerating?: boolean;
+  saving?: boolean;
   aiMessage?: string | null;
   aiMessageLevel?: 'info' | 'error' | 'success';
 }
@@ -178,10 +179,12 @@ function LogModal({
   onGenerateAi,
   onOpenAiLogs,
   aiGenerating = false,
+  saving = false,
   aiMessage = null,
   aiMessageLevel = 'info'
 }: LogModalProps) {
   const { t } = useTranslation();
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [form, setForm] = useState<LogFormState>(() =>
     getInitialFormState(log, date, dailyDefaults, weeklyDefaults)
   );
@@ -192,6 +195,25 @@ function LogModal({
     }
     setForm(getInitialFormState(log, date, dailyDefaults, weeklyDefaults));
   }, [open, mode, log, date, dailyDefaults, weeklyDefaults]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const resizeAll = () => {
+      const container = formRef.current;
+      if (!container) {
+        return;
+      }
+      const textareas = Array.from(container.querySelectorAll('textarea'));
+      textareas.forEach((textarea) => {
+        textarea.style.height = 'auto';
+        textarea.style.height = `${textarea.scrollHeight}px`;
+      });
+    };
+    const frame = requestAnimationFrame(resizeAll);
+    return () => cancelAnimationFrame(frame);
+  }, [open, form, mode]);
 
   const readOnly = mode === 'view';
   const isWeekly = form.type === 'weekly';
@@ -208,10 +230,16 @@ function LogModal({
       : undefined;
   }, [log, mode, t]);
 
-  const handleFieldChange = (key: keyof LogFormState) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const value = event.target.value;
-    setForm((prev) => ({ ...prev, [key]: value }));
-  };
+  const handleFieldChange =
+    (key: keyof LogFormState) =>
+    (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      const value = event.target.value;
+      if (event.target instanceof HTMLTextAreaElement) {
+        event.target.style.height = 'auto';
+        event.target.style.height = `${event.target.scrollHeight}px`;
+      }
+      setForm((prev) => ({ ...prev, [key]: value }));
+    };
 
   const handleTypeChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const nextType = event.target.value as TradeLogType;
@@ -232,6 +260,10 @@ function LogModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    handleSave();
+  };
+
+  const handleSave = () => {
     if (readOnly) {
       return;
     }
@@ -336,7 +368,7 @@ function LogModal({
       onClose={onClose}
       size="lg"
     >
-      <form className={styles.logForm} onSubmit={handleSubmit}>
+      <form ref={formRef} className={styles.logForm} onSubmit={handleSubmit}>
         <div className={styles.logFormRow}>
           <div className={styles.logFormGroup}>
             <label className={styles.logFormLabel} htmlFor="trade-log-date">
@@ -387,7 +419,9 @@ function LogModal({
 
         {isWeekly ? (
           <div className={styles.logSection}>
-            <h4 className={styles.logSectionTitle}>{t('pnl_calendar.log_modal.weekly_section')}</h4>
+            <div className={styles.logSectionHeader}>
+              <h4 className={styles.logSectionTitle}>{t('pnl_calendar.log_modal.weekly_section')}</h4>
+            </div>
             {renderWeeklyMetrics()}
             <div className={styles.logFormGrid}>
               <div className={styles.logFormGroup}>
@@ -495,9 +529,9 @@ function LogModal({
           </div>
         ) : (
           <div className={styles.logSection}>
-            <h4 className={styles.logSectionTitle}>{t('pnl_calendar.log_modal.daily_section')}</h4>
-            <div className={styles.logFormGrid}>
-              <div className={styles.logFormGroup}>
+            <div className={styles.logSectionHeader}>
+              <h4 className={styles.logSectionTitle}>{t('pnl_calendar.log_modal.daily_section')}</h4>
+              <div className={styles.logSectionTradeCount}>
                 <label className={styles.logFormLabel} htmlFor="trade-log-trades-count">
                   {t('pnl_calendar.log_modal.daily.trades_count')}
                 </label>
@@ -511,19 +545,18 @@ function LogModal({
                   disabled={readOnly}
                 />
               </div>
-              <div className={styles.logFormGroup}>
-                <label className={styles.logFormLabel} htmlFor="trade-log-feeling">
-                  {t('pnl_calendar.log_modal.daily.overall_feeling')}
-                </label>
-                <input
-                  id="trade-log-feeling"
-                  type="text"
-                  className={styles.logFormInput}
-                  value={form.overallFeeling}
-                  onChange={handleFieldChange('overallFeeling')}
-                  disabled={readOnly}
-                />
-              </div>
+            </div>
+            <div className={styles.logFormGroup}>
+              <label className={styles.logFormLabel} htmlFor="trade-log-feeling">
+                {t('pnl_calendar.log_modal.daily.overall_feeling')}
+              </label>
+              <textarea
+                id="trade-log-feeling"
+                className={styles.logFormTextarea}
+                value={form.overallFeeling}
+                onChange={handleFieldChange('overallFeeling')}
+                disabled={readOnly}
+              />
             </div>
             <div className={styles.logFormGroup}>
               <label className={styles.logFormLabel} htmlFor="trade-log-fact">
@@ -627,13 +660,14 @@ function LogModal({
                 AI 日志
               </button>
               <button
-                type="submit"
+                type="button"
                 className={clsx(styles.logPrimaryButton, {
                   [styles.logPrimaryButtonDisabled]: readOnly
                 })}
-                disabled={readOnly}
+                disabled={readOnly || saving}
+                onClick={handleSave}
               >
-                {t('pnl_calendar.log_modal.actions.save')}
+                {saving ? '保存中…' : t('pnl_calendar.log_modal.actions.save')}
               </button>
               <button type="button" className={styles.logSecondaryButton} onClick={onClose}>
                 {t('pnl_calendar.log_modal.actions.cancel')}
