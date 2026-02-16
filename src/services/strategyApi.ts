@@ -15,6 +15,7 @@ import type {
   StrategyRiskLogCheck,
   StrategyRuntimeDetail,
   StrategyRuntimeSnapshotData,
+  StrategyRuntimeScheduleState,
   StrategyRunnerStatus,
   StrategyPerformanceCharts,
   StrategyPnLCalendar,
@@ -257,6 +258,7 @@ export interface StrategyRuntimePayload {
   snapshot?: Record<string, unknown> | null;
   runtime_snapshot?: Record<string, unknown> | null;
   runtimeSnapshot?: Record<string, unknown> | null;
+  schedule_state?: Record<string, unknown> | null;
   trigger_count?: number | null;
   last_triggered_at?: string | null;
 }
@@ -287,6 +289,7 @@ export interface StrategyRuntimeResponsePayload {
   snapshot?: Record<string, unknown> | null;
   runtime_snapshot?: Record<string, unknown> | null;
   runtimeSnapshot?: Record<string, unknown> | null;
+  schedule_state?: Record<string, unknown> | null;
   trigger_count?: number | null;
   last_triggered_at?: string | null;
 }
@@ -1415,6 +1418,11 @@ const mapRuntimeSummary = (
         summary[key] = toStringOrNull(value);
         break;
       }
+      case 'next_open_at': {
+        const raw = toStringOrNull(value);
+        summary.next_open_at = raw ? normalizeTimestampToUtc(raw) ?? raw : null;
+        break;
+      }
       default: {
         if (value === null || value === undefined) {
           summary[key] = null;
@@ -1604,6 +1612,32 @@ const mapRunnerStatus = (value: unknown): StrategyRunnerStatus | null => {
   return { ready, reason };
 };
 
+const mapRuntimeScheduleState = (value: unknown): StrategyRuntimeScheduleState | null => {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const state: StrategyRuntimeScheduleState = {};
+  for (const [key, entry] of Object.entries(record)) {
+    switch (key) {
+      case 'is_market_open':
+      case 'is_available_now': {
+        state[key] = toBooleanOrNull(entry);
+        break;
+      }
+      case 'next_open_at': {
+        const raw = toStringOrNull(entry);
+        state.next_open_at = raw ? normalizeTimestampToUtc(raw) ?? raw : null;
+        break;
+      }
+      default: {
+        state[key] = entry;
+      }
+    }
+  }
+  return Object.keys(state).length ? state : null;
+};
+
 const mapRuntimeDetailFromPayload = (
   strategyId: string,
   payload?: StrategyRuntimePayload | StrategyRuntimeResponsePayload | null
@@ -1625,6 +1659,10 @@ const mapRuntimeDetailFromPayload = (
     typeof payload === 'object' && payload !== null
       ? (payload as Record<string, unknown>).runner_status
       : null;
+  const scheduleStatePayload =
+    typeof payload === 'object' && payload !== null
+      ? (payload as Record<string, unknown>).schedule_state
+      : null;
   try {
     console.debug('[RuntimeAPI][raw]', {
       strategyId: canonicalId,
@@ -1644,6 +1682,7 @@ const mapRuntimeDetailFromPayload = (
       enabled: toBoolean(statusPayload?.enabled, false)
     },
     snapshot: mapRuntimeSnapshot(snapshotPayload),
+    scheduleState: mapRuntimeScheduleState(scheduleStatePayload),
     runnerStatus: mapRunnerStatus(runnerStatusPayload),
     triggerCount,
     lastTriggeredAt: typeof payload?.last_triggered_at === 'string' ? payload.last_triggered_at : null

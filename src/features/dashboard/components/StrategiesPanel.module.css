@@ -309,6 +309,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-sm);
@@ -350,6 +351,11 @@
 .runtimeTime {
   font-size: 0.78rem;
   color: var(--color-text-tertiary);
+}
+
+.runtimeNextOpen {
+  font-size: 0.76rem;
+  color: var(--color-text-secondary);
 }
 
 /* Receiving status colors */

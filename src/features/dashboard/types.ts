@@ -396,6 +396,14 @@ export interface StrategyRuntimeSummary {
   sell_signals?: number | null;
   data_label?: string | null;
   data_label_display?: string | null;
+  next_open_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface StrategyRuntimeScheduleState {
+  is_market_open?: boolean | null;
+  is_available_now?: boolean | null;
+  next_open_at?: string | null;
   [key: string]: unknown;
 }
 
@@ -417,6 +425,7 @@ export interface StrategyRuntimeDetail {
   strategyId: string;
   status: { active: boolean; enabled: boolean };
   snapshot: StrategyRuntimeSnapshotData;
+  scheduleState?: StrategyRuntimeScheduleState | null;
   runnerStatus?: StrategyRunnerStatus | null;
   triggerCount?: number | null;
   lastTriggeredAt?: string | null;
