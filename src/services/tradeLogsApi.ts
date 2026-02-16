@@ -71,13 +71,26 @@ const resolveIdentityHeaders = (identity?: TradeLogIdentity): Record<string, str
   if (!identity) {
     return {};
   }
+  const toLatin1HeaderValue = (value: string | number | null | undefined): string | null => {
+    if (value === null || value === undefined) {
+      return null;
+    }
+    const text = `${value}`.trim();
+    if (!text) {
+      return null;
+    }
+    for (let index = 0; index < text.length; index += 1) {
+      if (text.charCodeAt(index) > 255) {
+        return null;
+      }
+    }
+    return text;
+  };
   const headers: Record<string, string> = {};
-  if (identity.userId !== null && identity.userId !== undefined && `${identity.userId}`.trim()) {
-    headers['X-User-Id'] = `${identity.userId}`.trim();
-  }
-  if (identity.accountId !== null && identity.accountId !== undefined && `${identity.accountId}`.trim()) {
-    headers['X-Account-Id'] = `${identity.accountId}`.trim();
-  }
+  const userIdHeader = toLatin1HeaderValue(identity.userId);
+  const accountIdHeader = toLatin1HeaderValue(identity.accountId);
+  if (userIdHeader) headers['X-User-Id'] = userIdHeader;
+  if (accountIdHeader) headers['X-Account-Id'] = accountIdHeader;
   return headers;
 };
 

@@ -2,6 +2,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  background: #f8fafc;
+  border: 1px solid #d9e4ef;
+  border-radius: 14px;
+  padding: 12px;
 }
 
 .empty {
@@ -14,10 +18,12 @@
 }
 
 .tableWrap {
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle, #d0dbe8);
   border-radius: 12px;
   max-height: 40vh;
   overflow: auto;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
 }
 
 .table {
@@ -29,16 +35,19 @@
 .table thead th {
   position: sticky;
   top: 0;
-  background: var(--panel-muted);
+  background: #eef4fb;
   z-index: 1;
   text-align: left;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle, #d0dbe8);
+  color: #334155;
+  font-weight: 700;
 }
 
 .table tbody td {
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+  color: #0f172a;
 }
 
 .table tbody tr {
@@ -46,11 +55,11 @@
 }
 
 .table tbody tr:hover {
-  background: var(--panel-muted);
+  background: #f5f9ff;
 }
 
 .rowActive {
-  background: var(--color-primary-soft);
+  background: #dbeafe;
 }
 
 .badge {
@@ -65,25 +74,27 @@
 }
 
 .detailPanel {
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle, #d0dbe8);
   border-radius: 12px;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  background: #ffffff;
 }
 
 .sectionTitle {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: #475569;
+  font-weight: 700;
 }
 
 .codeBlock {
   margin: 0;
   padding: 10px;
-  background: var(--panel-muted);
+  background: #f8fafc;
   border-radius: 10px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle, #dbe5f0);
   max-height: 220px;
   overflow: auto;
   font-size: 12px;
