@@ -1264,6 +1264,43 @@ const isBrokenSubscriptionCause = (causeCode: string | null, cause: string | nul
   return false;
 };
 
+const formatGuardrailReasonText = (reasonCode: string | null, reason: string | null): string => {
+  if (typeof reason === 'string' && reason.trim()) {
+    return reason.trim();
+  }
+  const normalized = normalizeDescriptor(reasonCode);
+  const fallbackMap: Record<string, string> = {
+    cooldown_active: '冷却中',
+    manual_lockout: '手动锁定',
+    intent_pause: '策略暂停入场',
+    outside_allowed_window: '不在允许交易时段',
+    low_volatility: '波动低于阈值',
+    wide_spread: '点差高于阈值',
+    thin_depth: '盘口深度不足',
+    data_quality_red: '数据质量异常'
+  };
+  if (normalized && fallbackMap[normalized]) {
+    return fallbackMap[normalized];
+  }
+  return reasonCode ?? 'Guardrail 拦截中';
+};
+
+const formatGuardrailRemaining = (seconds: number | null, blockedUntil: string | null): string | null => {
+  if (typeof seconds === 'number' && Number.isFinite(seconds)) {
+    const remaining = Math.max(0, Math.round(seconds));
+    if (remaining < 60) {
+      return `${remaining}s`;
+    }
+    const minutes = Math.floor(remaining / 60);
+    const restSeconds = remaining % 60;
+    if (restSeconds === 0) {
+      return `${minutes}m`;
+    }
+    return `${minutes}m ${restSeconds}s`;
+  }
+  return blockedUntil;
+};
+
 const formatNumber = (value: MetricValue, fractionDigits = 2): string => {
   if (value === null || value === undefined) {
     return '—';
@@ -2922,6 +2959,21 @@ function StrategyDetailPanel({
   );
   const domReceivingIsOff =
     primaryDomRuntimeMetrics.isReceivingData === false && !primaryDomRuntimeMetrics.awaitingData;
+  const renderGuardrailStatus = (metrics: DomRuntimeMetricsViewModel): JSX.Element | null => {
+    if (!metrics.guardrailBlocking) {
+      return null;
+    }
+    const reasonText = formatGuardrailReasonText(metrics.guardrailReasonCode, metrics.guardrailReason);
+    const remainingText = formatGuardrailRemaining(
+      metrics.guardrailRemainingSeconds,
+      metrics.guardrailBlockedUntil
+    );
+    return (
+      <div className={styles.runtimeMetricHint}>
+        {`Guardrail 拦截中：${reasonText}${remainingText ? ` · 剩余 ${remainingText}` : ''}`}
+      </div>
+    );
+  };
 
   const renderSubscriptionStatus = (metrics: DomRuntimeMetricsViewModel): JSX.Element | null => {
     if (!metrics.subscriptionStatuses.length) {
@@ -5663,6 +5715,7 @@ function StrategyDetailPanel({
                                   {cardHintText ? (
                                     <div className={styles.runtimeMetricHint}>{cardHintText}</div>
                                   ) : null}
+                                  {renderGuardrailStatus(metrics)}
                                   {showResubscribe ? (
                                     <div className={styles.resubscribeControls}>
                                       <label
@@ -5882,6 +5935,7 @@ function StrategyDetailPanel({
                           {receivingHintText ? (
                             <div className={styles.runtimeMetricHint}>{receivingHintText}</div>
                           ) : null}
+                          {renderGuardrailStatus(primaryDomRuntimeMetrics)}
                           {receivingResubscribeEligible ? (
                             <div className={styles.resubscribeControls}>
                               <label className={styles.resubscribeLabel} htmlFor="resubscribe-conid">
