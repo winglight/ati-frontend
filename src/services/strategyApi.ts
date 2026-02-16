@@ -773,9 +773,8 @@ const toStrategyStatus = (payload: StrategyRecordPayload): StrategyItem['status'
   if (payload.active) {
     return 'running';
   }
-  if (payload.enabled) {
-    return 'starting';
-  }
+  // Enabled but not active usually means "scheduled/waiting for market open",
+  // not "starting". Keep "starting" only for explicit backend state values.
   return 'stopped';
 };
 
