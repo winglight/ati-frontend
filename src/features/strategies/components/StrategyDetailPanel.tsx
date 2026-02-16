@@ -52,6 +52,11 @@ import DynamicOrbRuntimePanel from './DynamicOrbRuntimePanel';
 import { DEFAULT_TIMEZONE as DEFAULT_SCHEDULE_TIMEZONE, getTimezoneOptions } from '../utils/timezoneOptions';
 import { buildPeriodRange, buildZonedDate, getLocalTimezone, getZonedDateParts } from '../utils/dateAggregation';
 import {
+  formatNextOpenAt,
+  formatNextOpenCountdown,
+  resolveRuntimeNextOpenAt
+} from '../utils/nextOpen';
+import {
   buildDomRuntimeMetrics,
   DomRuntimeMetricsViewModel,
   buildKlineRuntimeMetrics,
@@ -1888,6 +1893,7 @@ function StrategyDetailPanel({
   const [resubscribeConId, setResubscribeConId] = useState<string>('');
   const [resubscribeConIdDirty, setResubscribeConIdDirty] = useState<boolean>(false);
   const [ordersPage, setOrdersPage] = useState<number>(1);
+  const [runtimeNowMs, setRuntimeNowMs] = useState<number>(() => Date.now());
   const lastLoadedOrdersPageRef = useRef<number | null>(null);
   const resubscribeStrategyIdRef = useRef<string | null>(null);
   const [loadedRisk, setLoadedRisk] = useState<boolean>(false);
@@ -2177,6 +2183,15 @@ function StrategyDetailPanel({
   const scheduleTimezoneEditorRef = useRef<HTMLSelectElement | null>(null);
   const lastSubmittedParameterRef = useRef<{ name: string; label: string } | null>(null);
   const previousParameterStatusRef = useRef<RequestStatus>(parameterStatus);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRuntimeNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const baselineSummary = useMemo(() => {
     if (!strategy?.id) {
@@ -3323,6 +3338,20 @@ function StrategyDetailPanel({
         ? '待调度'
         : '未启用'
     : '未加载';
+  const runtimeNextOpenAt = resolveRuntimeNextOpenAt(runtimeDetail);
+  const runtimeNextOpenText = formatNextOpenAt(
+    runtimeNextOpenAt,
+    'zh-CN',
+    DEFAULT_SCHEDULE_TIMEZONE
+  );
+  const runtimeNextOpenCountdown = formatNextOpenCountdown(runtimeNextOpenAt, runtimeNowMs);
+  const runtimeNextOpenHint =
+    runtimeDetail &&
+    runtimeDetail.status.active !== true &&
+    runtimeNextOpenText &&
+    runtimeNextOpenCountdown
+      ? `下次开盘 ${runtimeNextOpenText} (${runtimeNextOpenCountdown})`
+      : null;
   const runnerStatus = runtimeDetail?.runnerStatus ?? null;
   const runnerReady = runnerStatus == null ? true : Boolean(runnerStatus.ready);
   const runnerStatusReason =
@@ -5553,6 +5582,7 @@ function StrategyDetailPanel({
                     {t('strategies.runtime.ui.status_prefix')} {runtimeStatusText} · {t(
                       'strategies.runtime.ui.last_refresh_prefix'
                     )} {formatTimestamp(runtimeRefreshedAt)}
+                    {runtimeNextOpenHint ? ` · ${runtimeNextOpenHint}` : ''}
                   </div>
                 </div>
                 <div className={styles.runtimeActions}>

@@ -14,6 +14,11 @@ import type {
 import { resolveStrategyKind, isScreenerStrategy } from '../../strategies/utils/strategyKind';
 import { buildDomRuntimeMetrics, buildKlineRuntimeMetrics } from '@features/strategies/components/runtimeMetrics';
 import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '../../../utils/timezone.js';
+import {
+  formatNextOpenAt,
+  formatNextOpenCountdown,
+  resolveRuntimeNextOpenAt
+} from '@features/strategies/utils/nextOpen';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { resyncStrategySubscription } from '@store/thunks/strategies';
 import { addToast } from '@store/slices/toastSlice';
@@ -266,9 +271,19 @@ function StrategiesPanel({
   const { t } = useTranslation();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
   const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
   const statusLabelMap = buildStatusLabelMap(t);
   const modeLabelMap = buildModeLabelMap(t);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
   const actionOptions = useMemo(
     () =>
       [
@@ -479,6 +494,14 @@ function StrategiesPanel({
                 ? styles.runtimeStatusOff
                 : styles.runtimeStatusLinking;
             const runtimeRefreshedAt = runtime?.snapshot?.refreshedAt ?? null;
+            const nextOpenAt = resolveRuntimeNextOpenAt(runtime);
+            const nextOpenCountdown = formatNextOpenCountdown(nextOpenAt, nowMs);
+            const nextOpenText = formatNextOpenAt(nextOpenAt, DISPLAY_LOCALE, DEFAULT_MARKET_TIMEZONE);
+            const showNextOpen =
+              Boolean(nextOpenAt) &&
+              runtime?.status?.active !== true &&
+              Boolean(nextOpenText) &&
+              Boolean(nextOpenCountdown);
             const resyncStatus = subscriptionResyncStatus?.[strategy.id] ?? 'idle';
             const resyncPending = resyncStatus === 'loading';
 
@@ -756,6 +779,11 @@ function StrategiesPanel({
                     )
                   )}
                   <span className={styles.runtimeTime}>@ {formatTimestamp(runtimeRefreshedAt)}</span>
+                  {showNextOpen ? (
+                    <span className={styles.runtimeNextOpen}>
+                      下次开盘 {nextOpenText} ({nextOpenCountdown})
+                    </span>
+                  ) : null}
                 </div>
                 <div className={styles.actionsRow}>
                   <div style={{ display: 'flex', flexDirection: 'column', marginRight: 'auto' }}>
