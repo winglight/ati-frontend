@@ -53,12 +53,64 @@ const initialState: NotificationsState = {
 const sortByTimestampDesc = (a: NotificationItem, b: NotificationItem) =>
   new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
 
+const RISK_ALERT_THROTTLE_MS = 60_000;
+
+const toMillis = (value: string | undefined): number => {
+  if (!value) {
+    return 0;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const buildThrottleKey = (item: NotificationItem): string => {
+  const channel = item.channel ?? '';
+  const event = item.event ?? '';
+  return `${channel}|${item.severity}|${item.title}|${item.message}|${event}`;
+};
+
 const notificationsSlice = createSlice({
   name: 'notifications',
   initialState,
   reducers: {
     pushNotification(state, action: PayloadAction<NotificationItem>) {
       const incoming = { ...action.payload, read: action.payload.read ?? false };
+      const incomingThrottleKey = buildThrottleKey(incoming);
+      const incomingTs = toMillis(incoming.timestamp);
+      const existingIndex = state.items.findIndex((item) => {
+        if ((item.channel ?? '') !== 'risk.alert') {
+          return false;
+        }
+        if (buildThrottleKey(item) !== incomingThrottleKey) {
+          return false;
+        }
+        const existingTs = toMillis(item.timestamp);
+        if (!existingTs || !incomingTs) {
+          return true;
+        }
+        return Math.abs(incomingTs - existingTs) <= RISK_ALERT_THROTTLE_MS;
+      });
+
+      if (existingIndex !== -1) {
+        const existing = state.items[existingIndex];
+        const refreshedTimestamp =
+          incomingTs > toMillis(existing.timestamp) ? incoming.timestamp : existing.timestamp;
+        const merged: NotificationItem = {
+          ...existing,
+          ...incoming,
+          id: existing.id,
+          timestamp: refreshedTimestamp,
+          read: false
+        };
+        state.items.splice(existingIndex, 1);
+        state.items.unshift(merged);
+        if (!state.unreadIds.includes(existing.id)) {
+          state.unreadIds.unshift(existing.id);
+          state.unreadCount += 1;
+        }
+        return;
+      }
+
       state.items = [incoming, ...state.items].slice(0, 30);
       if (!incoming.read && !state.unreadIds.includes(incoming.id)) {
         state.unreadIds.unshift(incoming.id);

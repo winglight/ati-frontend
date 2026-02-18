@@ -1,0 +1,61 @@
+import notificationsReducer, { markNotificationRead, pushNotification } from './notificationsSlice';
+
+const assert = (condition: unknown, message: string): void => {
+  if (!condition) {
+    throw new Error(message);
+  }
+};
+
+const runTests = () => {
+  const initialState = notificationsReducer(undefined, { type: 'init' });
+  assert(initialState.items.length === 0, '初始通知列表应为空');
+
+  const first = notificationsReducer(
+    initialState,
+    pushNotification({
+      id: 'n1',
+      severity: 'warning',
+      title: '风险告警 · MES',
+      message: 'Add-on orders are disabled while position is open',
+      timestamp: '2026-02-18T01:00:00.000Z',
+      channel: 'risk.alert',
+      event: 'strategy.order.blocked'
+    })
+  );
+  assert(first.items.length === 1, '首次通知应成功写入');
+
+  const readOnce = notificationsReducer(first, markNotificationRead('n1'));
+  assert(readOnce.items[0]?.read === true, '通知应可标记为已读');
+
+  const throttled = notificationsReducer(
+    readOnce,
+    pushNotification({
+      id: 'n2',
+      severity: 'warning',
+      title: '风险告警 · MES',
+      message: 'Add-on orders are disabled while position is open',
+      timestamp: '2026-02-18T01:00:20.000Z',
+      channel: 'risk.alert',
+      event: 'strategy.order.blocked'
+    })
+  );
+  assert(throttled.items.length === 1, '节流窗口内重复通知不应新增');
+  assert(throttled.items[0]?.timestamp === '2026-02-18T01:00:20.000Z', '节流命中后应刷新通知时间');
+  assert(throttled.items[0]?.read === false, '节流命中后应恢复未读状态');
+
+  const outsideWindow = notificationsReducer(
+    throttled,
+    pushNotification({
+      id: 'n3',
+      severity: 'warning',
+      title: '风险告警 · MES',
+      message: 'Add-on orders are disabled while position is open',
+      timestamp: '2026-02-18T01:01:31.000Z',
+      channel: 'risk.alert',
+      event: 'strategy.order.blocked'
+    })
+  );
+  assert(outsideWindow.items.length === 2, '超过节流窗口后应新增通知');
+};
+
+runTests();
