@@ -9,6 +9,7 @@ import LoadingIndicator from '@components/layout/LoadingIndicator';
 
 const OrdersPage = lazy(() => import('@pages/OrdersPage'));
 const RiskRulesPage = lazy(() => import('@pages/RiskRulesPage'));
+const ExitEnginePage = lazy(() => import('@pages/ExitEnginePage'));
 const StrategiesPage = lazy(() => import('@pages/StrategiesPage'));
 const SettingsPage = lazy(() => import('@pages/SettingsPage'));
 const LogsPage = lazy(() => import('@pages/LogsPage'));
@@ -66,6 +67,11 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/risk-rules',
     element: <RiskRulesPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/exit-engine',
+    element: <ExitEnginePage />,
     errorElement: <RouteError />
   },
   {

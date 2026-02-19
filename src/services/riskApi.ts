@@ -678,3 +678,126 @@ export const fetchGlobalRiskStatus = async (
 ): Promise<GlobalRiskStatusResponse> => {
   return fetchJson<GlobalRiskStatusResponse>('/risk/global-status', token, { method: 'GET' });
 };
+
+export interface ExitIntentItem {
+  id: string;
+  timestamp: string;
+  symbol?: string | null;
+  strategy_id?: string | number | null;
+  action: string;
+  side?: string | null;
+  quantity?: number | null;
+  target_position?: number | null;
+  reason?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ExitSymbolSummaryItem {
+  symbol: string;
+  settings: {
+    rule_id?: string | null;
+    enabled?: boolean;
+    stop_loss_price?: number | null;
+    take_profit_price?: number | null;
+    stop_loss_offset?: number | null;
+    take_profit_offset?: number | null;
+    rule_type?: string | null;
+  };
+  runtime: {
+    position_qty?: number | null;
+    aggregated_target_position?: number | null;
+    target_gap?: number | null;
+    avg_cost?: number | null;
+    market_price?: number | null;
+    daily_atr?: number | null;
+    session_progress?: number | null;
+    updated_at?: string | null;
+  };
+  stats: {
+    strategy_signals_processed?: number;
+    exit_price_updates?: number;
+    risk_events?: number;
+    triggered_orders?: number;
+    intercepted_orders?: number;
+    blocked_orders?: number;
+  };
+}
+
+export interface ExitEngineSummaryResponse {
+  items: ExitSymbolSummaryItem[];
+  logs: Array<{
+    timestamp: string;
+    symbol?: string | null;
+    event: string;
+    level: string;
+    details?: Record<string, unknown>;
+  }>;
+  orders: Array<{
+    timestamp: string;
+    symbol?: string | null;
+    rule_id?: string | null;
+    action?: string | null;
+    side?: string | null;
+    quantity?: number | null;
+    order_id?: number | string | null;
+    status?: string | null;
+  }>;
+  intents: ExitIntentItem[];
+  timestamp?: string | null;
+}
+
+export interface ExitSettingsInput {
+  symbol: string;
+  enabled: boolean;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
+  stop_loss_offset?: number | null;
+  take_profit_offset?: number | null;
+  rule_type?: string;
+  notes?: string | null;
+}
+
+export const fetchExitEngineSummary = async (
+  token: string,
+  { symbol, limit = 100 }: { symbol?: string; limit?: number } = {}
+): Promise<ExitEngineSummaryResponse> => {
+  const searchParams = new URLSearchParams();
+  if (symbol) {
+    searchParams.set('symbol', symbol);
+  }
+  if (limit > 0) {
+    searchParams.set('limit', String(limit));
+  }
+  const query = searchParams.toString();
+  const endpoint = query ? `/risk/exit/summary?${query}` : '/risk/exit/summary';
+  return fetchJson<ExitEngineSummaryResponse>(endpoint, token, { method: 'GET' });
+};
+
+export const saveExitSettings = async (
+  token: string,
+  input: ExitSettingsInput
+): Promise<void> => {
+  await fetchJson<Record<string, unknown>>('/risk/exit/settings', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+};
+
+export const publishExitIntent = async (
+  token: string,
+  input: {
+    symbol: string;
+    strategy_id?: string | number | null;
+    action: string;
+    side?: string | null;
+    quantity?: number | null;
+    target_position?: number | null;
+    reason?: string | null;
+    metadata?: Record<string, unknown>;
+  }
+): Promise<ExitIntentItem> => {
+  return fetchJson<ExitIntentItem>('/risk/exit/intents', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+};
