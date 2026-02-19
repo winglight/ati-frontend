@@ -568,12 +568,17 @@
 .weekSummaryCell {
   background: #e2e8f0;
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 12px;
-  min-height: 160px;
+  border-radius: 10px;
+  padding: 6px 4px;
+  min-height: 56px;
+  aspect-ratio: 1 / 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
 }
 
 .weekSummaryTitle {
