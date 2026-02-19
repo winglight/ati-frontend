@@ -73,6 +73,49 @@ const QUICK_RANGES = [
 ];
 const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 
+const shiftDateKey = (dateKey: string, offsetDays: number): string => {
+  const [yearRaw, monthRaw, dayRaw] = dateKey.split('-');
+  const year = Number(yearRaw);
+  const month = Number(monthRaw);
+  const day = Number(dayRaw);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    return dateKey;
+  }
+  const shifted = new Date(Date.UTC(year, month - 1, day));
+  shifted.setUTCDate(shifted.getUTCDate() + offsetDays);
+  return shifted.toISOString().slice(0, 10);
+};
+
+const normalizeBusinessTradeDate = (dateKey: string): string => {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) {
+    return dateKey;
+  }
+  const parts = getZonedDateParts(parsed, PNL_TIMEZONE);
+  const weekday = new Date(parts.year, parts.month - 1, parts.day).getDay();
+  if (weekday === 0) {
+    return shiftDateKey(dateKey, 1);
+  }
+  if (weekday === 6) {
+    return shiftDateKey(dateKey, -1);
+  }
+  return dateKey;
+};
+
+const resolveTradeDateKey = (trade: PnLCalendarTrade): string => {
+  const datetime = trade.DateTime ?? null;
+  if (datetime) {
+    const parsed = new Date(datetime);
+    if (!Number.isNaN(parsed.valueOf())) {
+      return normalizeBusinessTradeDate(formatDateKey(parsed, PNL_TIMEZONE));
+    }
+  }
+  if (trade.TradeDate) {
+    return normalizeBusinessTradeDate(trade.TradeDate);
+  }
+  return '';
+};
+
 const resolveTradeDurationMinutes = (openTime?: string | null, closeTime?: string | null): number | null => {
   if (!openTime || !closeTime) {
     return null;
@@ -449,7 +492,7 @@ function PnLCalendarPage() {
     const symbolQuery = isPrefix ? trimmedSymbol.slice(0, -1) : trimmedSymbol;
 
     return allTrades.filter((trade) => {
-      const date = trade.TradeDate;
+      const date = resolveTradeDateKey(trade);
       if ((dateRange.start || dateRange.end) && !date) {
         return false;
       }
@@ -490,10 +533,10 @@ function PnLCalendarPage() {
     >();
 
     filteredTrades.forEach((trade) => {
-      if (!trade.TradeDate) {
+      const date = resolveTradeDateKey(trade);
+      if (!date) {
         return;
       }
-      const date = trade.TradeDate;
       const symbol = trade.Symbol || '—';
       const instrument = trade.Instrument ?? null;
       const key = `${date}__${symbol}`;
@@ -914,8 +957,9 @@ function PnLCalendarPage() {
         }
       }
 
-      if (trade.TradeDate) {
-        const parsed = parseDateKey(trade.TradeDate);
+      const tradeDateKey = resolveTradeDateKey(trade);
+      if (tradeDateKey) {
+        const parsed = parseDateKey(tradeDateKey);
         if (parsed) {
           const weekStart = startOfWeek(parsed);
           const weekKey = formatDateKey(weekStart, PNL_TIMEZONE);
