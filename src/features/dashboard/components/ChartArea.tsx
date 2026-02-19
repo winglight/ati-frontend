@@ -115,7 +115,7 @@ function ChartArea({ symbol, timeframe, bars, ticker, availability }: ChartAreaP
 
   const availabilityText = (() => {
     if (!availability) {
-      return 'NaN';
+      return '—';
     }
     if (availability.status === 'missing') {
       if (availability.pendingBackfill) {

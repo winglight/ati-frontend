@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { useTranslation } from '@i18n';
 import type { PointerEvent as ReactPointerEvent, WheelEvent } from 'react';
 import type { MarketBar, TradeMarker } from '../types';
-import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '../../../utils/timezone.js';
+import { formatWithTimezone } from '../../../utils/timezone.js';
 import styles from './ChartArea.module.css';
 
 export interface PriceOverlay {
@@ -22,8 +22,6 @@ interface CandlestickChartProps {
   tradeMarkers?: TradeMarker[];
   intervalSeconds?: number | null;
 }
-
-const CHART_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 
 const mapRange = (value: number, minValue: number, maxValue: number, size: number): number => {
   if (minValue === maxValue) {
@@ -69,7 +67,7 @@ const formatTime = (timestamp: string | number, locale: string): string => {
           minute: '2-digit'
         },
         locale,
-        CHART_TIMEZONE
+        null
       )
     : formatWithTimezone(
         date,
@@ -78,7 +76,7 @@ const formatTime = (timestamp: string | number, locale: string): string => {
           minute: '2-digit'
         },
         locale,
-        CHART_TIMEZONE
+        null
       );
 
   return formatted ?? '--:--';
@@ -618,10 +616,10 @@ function CandlestickChart({
           const close = bar.close ?? bar.open ?? 0;
           const high = bar.high ?? Math.max(open, close);
           const low = bar.low ?? Math.min(open, close);
-          const yHigh = mapRange(high, effectiveMin, effectiveMax, priceHeight);
-          const yLow = mapRange(low, effectiveMin, effectiveMax, priceHeight);
-          const yOpen = mapRange(open, effectiveMin, effectiveMax, priceHeight);
-          const yClose = mapRange(close, effectiveMin, effectiveMax, priceHeight);
+          const yHigh = mapRange(high, paddedMin, paddedMax, priceHeight);
+          const yLow = mapRange(low, paddedMin, paddedMax, priceHeight);
+          const yOpen = mapRange(open, paddedMin, paddedMax, priceHeight);
+          const yClose = mapRange(close, paddedMin, paddedMax, priceHeight);
           const positive = close >= open;
           const volume = bar.volume ?? 0;
           const volumeHeightScaled = maxVolume > 0 ? (volume / maxVolume) * (volumeHeight - 12) : 0;
@@ -836,7 +834,7 @@ function CandlestickChart({
                       second: '2-digit'
                     },
                     currentLocale,
-                    CHART_TIMEZONE
+                    null
                   ) ?? '--:--:--'
                 )
               : '--:--:--'}
