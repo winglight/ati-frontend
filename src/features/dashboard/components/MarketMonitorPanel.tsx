@@ -145,7 +145,7 @@ const formatVolume = (value: number | null | undefined): string => {
 
 const formatTimeRange = (value: MarketAvailability | null): string => {
   if (!value) {
-    return 'NaN';
+    return '—';
   }
   if (value.status === 'missing') {
     if (value.pendingBackfill) {

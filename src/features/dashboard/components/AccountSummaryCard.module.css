@@ -2,6 +2,8 @@
   max-height: 32vh;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .metaRow {
@@ -124,6 +126,11 @@
 }
 
 @media (max-width: 720px) {
+  .card {
+    max-height: none;
+    overflow: visible;
+  }
+
   .metricsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

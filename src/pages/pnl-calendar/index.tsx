@@ -10,8 +10,14 @@ import ChartsSection from './ChartsSection';
 import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
 import LogModal from './LogModal';
-import { formatDateKey, getMonthLayout } from '@features/strategies/utils/dateAggregation';
+import {
+  buildZonedDate,
+  formatDateKey,
+  getMonthLayout,
+  getZonedDateParts
+} from '@features/strategies/utils/dateAggregation';
 import { extractBaseSymbol } from '@utils/symbols';
+import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '@utils/timezone';
 import {
   createTradeLog,
   deleteTradeLog,
@@ -65,6 +71,7 @@ const QUICK_RANGES = [
   { key: 'quarter', labelKey: 'pnl_calendar.filters.range_quarter' },
   { key: 'ytd', labelKey: 'pnl_calendar.filters.range_ytd' }
 ];
+const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 
 const resolveTradeDurationMinutes = (openTime?: string | null, closeTime?: string | null): number | null => {
   if (!openTime || !closeTime) {
@@ -86,18 +93,25 @@ const resolveNetRoi = (netPnl: number, absPnl: number): number | null => {
 };
 
 const parseDateKey = (value: string): Date | null => {
-  const parsed = new Date(`${value}T00:00:00`);
+  const [yearRaw, monthRaw, dayRaw] = value.split('-');
+  const year = Number(yearRaw);
+  const month = Number(monthRaw);
+  const day = Number(dayRaw);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    return null;
+  }
+  const parsed = buildZonedDate({ year, month: month - 1, date: day }, PNL_TIMEZONE);
   return Number.isNaN(parsed.valueOf()) ? null : parsed;
 };
 
 const buildMonthWeeks = (year: number, monthIndex: number): (string | null)[][] => {
-  const { leadingWeekday, totalDays } = getMonthLayout(year, monthIndex);
+  const { leadingWeekday, totalDays } = getMonthLayout(year, monthIndex, PNL_TIMEZONE);
   const cells: (string | null)[] = [];
   for (let index = 0; index < leadingWeekday; index += 1) {
     cells.push(null);
   }
   for (let day = 1; day <= totalDays; day += 1) {
-    const dateKey = formatDateKey(new Date(year, monthIndex, day));
+    const dateKey = formatDateKey(buildZonedDate({ year, month: monthIndex, date: day }, PNL_TIMEZONE), PNL_TIMEZONE);
     cells.push(dateKey);
   }
   const trailing = (7 - (cells.length % 7 || 7)) % 7;
@@ -111,25 +125,38 @@ const buildMonthWeeks = (year: number, monthIndex: number): (string | null)[][] 
   return weeks;
 };
 
-const formatDateInput = (value: Date): string => formatDateKey(value);
+const formatDateInput = (value: Date): string => formatDateKey(value, PNL_TIMEZONE);
+
+const startOfDayInPnlTimezone = (value: Date): Date => {
+  const parts = getZonedDateParts(value, PNL_TIMEZONE);
+  return buildZonedDate({ year: parts.year, month: parts.month - 1, date: parts.day }, PNL_TIMEZONE);
+};
 
 const startOfWeek = (value: Date): Date => {
-  const day = value.getDay();
+  const dayStart = startOfDayInPnlTimezone(value);
+  const parts = getZonedDateParts(dayStart, PNL_TIMEZONE);
+  const day = new Date(parts.year, parts.month - 1, parts.day).getDay();
   const offset = (day + 6) % 7;
-  const start = new Date(value);
-  start.setDate(value.getDate() - offset);
-  start.setHours(0, 0, 0, 0);
-  return start;
+  const start = new Date(dayStart);
+  start.setUTCDate(start.getUTCDate() - offset);
+  return startOfDayInPnlTimezone(start);
 };
 
-const startOfMonth = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), 1);
+const startOfMonth = (value: Date): Date => {
+  const parts = getZonedDateParts(value, PNL_TIMEZONE);
+  return buildZonedDate({ year: parts.year, month: parts.month - 1, date: 1 }, PNL_TIMEZONE);
+};
 
 const startOfQuarter = (value: Date): Date => {
-  const quarterStartMonth = Math.floor(value.getMonth() / 3) * 3;
-  return new Date(value.getFullYear(), quarterStartMonth, 1);
+  const parts = getZonedDateParts(value, PNL_TIMEZONE);
+  const quarterStartMonth = Math.floor((parts.month - 1) / 3) * 3;
+  return buildZonedDate({ year: parts.year, month: quarterStartMonth, date: 1 }, PNL_TIMEZONE);
 };
 
-const startOfYear = (value: Date): Date => new Date(value.getFullYear(), 0, 1);
+const startOfYear = (value: Date): Date => {
+  const parts = getZonedDateParts(value, PNL_TIMEZONE);
+  return buildZonedDate({ year: parts.year, month: 0, date: 1 }, PNL_TIMEZONE);
+};
 
 const formatChartLabel = (value: string): string => value.slice(5);
 
@@ -246,7 +273,10 @@ function PnLCalendarPage() {
   const [activeRangeKey, setActiveRangeKey] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailGroupKey, setDetailGroupKey] = useState<string | null>(null);
-  const [monthAnchor, setMonthAnchor] = useState<Date>(() => new Date());
+  const [monthAnchor, setMonthAnchor] = useState<Date>(() => {
+    const nowParts = getZonedDateParts(new Date(), PNL_TIMEZONE);
+    return buildZonedDate({ year: nowParts.year, month: nowParts.month - 1, date: 1 }, PNL_TIMEZONE);
+  });
   const monthLockedRef = useRef(false);
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -288,11 +318,24 @@ function PnLCalendarPage() {
     if (!value) {
       return t('pnl_calendar.common.empty');
     }
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.valueOf())) {
+    const formatted = formatWithTimezone(
+      value,
+      {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      },
+      locale,
+      PNL_TIMEZONE
+    );
+    if (!formatted) {
       return value;
     }
-    return parsed.toLocaleString(locale, { hour12: false });
+    return formatted;
   };
 
   const formatInstrument = (value?: string | null): string => {
@@ -566,8 +609,15 @@ function PnLCalendarPage() {
   }, [dayMap, selectedDate]);
 
   const logRange = useMemo(() => {
-    const monthStart = formatDateKey(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1));
-    const monthEnd = formatDateKey(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0));
+    const anchorParts = getZonedDateParts(monthAnchor, PNL_TIMEZONE);
+    const monthStart = formatDateKey(
+      buildZonedDate({ year: anchorParts.year, month: anchorParts.month - 1, date: 1 }, PNL_TIMEZONE),
+      PNL_TIMEZONE
+    );
+    const monthEnd = formatDateKey(
+      buildZonedDate({ year: anchorParts.year, month: anchorParts.month, date: 0 }, PNL_TIMEZONE),
+      PNL_TIMEZONE
+    );
     return {
       start: dateRange.start || monthStart,
       end: dateRange.end || monthEnd
@@ -616,8 +666,9 @@ function PnLCalendarPage() {
     };
   }, [logRange, token, tradeLogIdentity]);
 
-  const monthYear = monthAnchor.getFullYear();
-  const monthIndex = monthAnchor.getMonth();
+  const anchorParts = getZonedDateParts(monthAnchor, PNL_TIMEZONE);
+  const monthYear = anchorParts.year;
+  const monthIndex = anchorParts.month - 1;
   const monthLabel = `${monthYear}-${String(monthIndex + 1).padStart(2, '0')}`;
   const monthWeeks = useMemo(() => buildMonthWeeks(monthYear, monthIndex), [monthYear, monthIndex]);
 
@@ -659,10 +710,10 @@ function PnLCalendarPage() {
       return [];
     }
     const weekStart = startOfWeek(parsed);
-    const weekStartKey = formatDateKey(weekStart);
+    const weekStartKey = formatDateKey(weekStart, PNL_TIMEZONE);
     const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    const weekEndKey = formatDateKey(weekEnd);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 6);
+    const weekEndKey = formatDateKey(weekEnd, PNL_TIMEZONE);
     return filteredTrades
       .filter((trade) => trade.TradeDate && trade.TradeDate >= weekStartKey && trade.TradeDate <= weekEndKey)
       .map((trade) => trade.TransactionID);
@@ -673,7 +724,7 @@ function PnLCalendarPage() {
     const netPnl = logDay?.netPnl ?? 0;
     const associatedTrades = logDay?.trades.map((trade) => trade.TransactionID) ?? [];
     return {
-      date: logDate ?? formatDateKey(new Date()),
+      date: logDate ?? formatDateKey(new Date(), PNL_TIMEZONE),
       tradesCount: tradeCount,
       overallFeeling: deriveOverallFeeling(netPnl, tradeCount),
       associatedTrades
@@ -838,7 +889,7 @@ function PnLCalendarPage() {
       if (trade.DateTime) {
         const tradeTime = new Date(trade.DateTime);
         if (!Number.isNaN(tradeTime.valueOf())) {
-          const hour = tradeTime.getHours();
+          const hour = getZonedDateParts(tradeTime, PNL_TIMEZONE).hour;
           hourStats[hour].net += pnl;
           hourStats[hour].trades += 1;
           if (pnl > 0) {
@@ -864,10 +915,10 @@ function PnLCalendarPage() {
       }
 
       if (trade.TradeDate) {
-        const parsed = new Date(`${trade.TradeDate}T00:00:00`);
-        if (!Number.isNaN(parsed.valueOf())) {
+        const parsed = parseDateKey(trade.TradeDate);
+        if (parsed) {
           const weekStart = startOfWeek(parsed);
-          const weekKey = formatDateKey(weekStart);
+          const weekKey = formatDateKey(weekStart, PNL_TIMEZONE);
           if (!weekMap.has(weekKey)) {
             weekMap.set(weekKey, { net: 0, trades: 0, wins: 0, losses: 0, profitAmount: 0, lossAmount: 0 });
           }
@@ -985,7 +1036,7 @@ function PnLCalendarPage() {
 
   const handleCreateLog = () => {
     setLogAiMessage(null);
-    const targetDate = logDate ?? selectedDate ?? formatDateKey(new Date());
+    const targetDate = logDate ?? selectedDate ?? formatDateKey(new Date(), PNL_TIMEZONE);
     setLogDate(targetDate);
     setActiveLog(null);
     setLogModalMode('create');
@@ -1294,9 +1345,8 @@ function PnLCalendarPage() {
   };
 
   const handleQuickRangeSelect = (key: string) => {
-    const today = new Date();
+    const today = startOfDayInPnlTimezone(new Date());
     const end = new Date(today);
-    end.setHours(0, 0, 0, 0);
     let start = new Date(today);
 
     switch (key) {
@@ -1308,7 +1358,7 @@ function PnLCalendarPage() {
         break;
       case 'last30':
         start = new Date(today);
-        start.setDate(today.getDate() - 29);
+        start.setUTCDate(today.getUTCDate() - 29);
         break;
       case 'quarter':
         start = startOfQuarter(today);
@@ -1329,7 +1379,7 @@ function PnLCalendarPage() {
   };
 
   const handleNavigateMonth = (offset: number) => {
-    const newDate = new Date(monthYear, monthIndex + offset, 1);
+    const newDate = buildZonedDate({ year: monthYear, month: monthIndex + offset, date: 1 }, PNL_TIMEZONE);
     setMonthAnchor(newDate);
     monthLockedRef.current = true;
   };
@@ -1504,7 +1554,12 @@ function PnLCalendarPage() {
             {t('pnl_calendar.calendar.prev_month')}
           </button>
           <span className={styles.monthLabel}>
-            {monthAnchor.toLocaleDateString(locale, { year: 'numeric', month: '2-digit' })}
+            {formatWithTimezone(
+              monthAnchor,
+              { year: 'numeric', month: '2-digit' },
+              locale,
+              PNL_TIMEZONE
+            ) ?? ''}
           </span>
           <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(1)}>
             {t('pnl_calendar.calendar.next_month')}
