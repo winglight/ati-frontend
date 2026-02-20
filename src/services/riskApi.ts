@@ -590,6 +590,12 @@ export const updateRiskRule = async (
   return response.rule;
 };
 
+export const deleteRiskRuleById = async (token: string, ruleId: string): Promise<void> => {
+  await fetchJson<Record<string, unknown>>(`/risk/rules/${encodeURIComponent(ruleId)}`, token, {
+    method: 'DELETE'
+  });
+};
+
 export const fetchRiskRules = async (token: string): Promise<RiskRuleListResponse> => {
   return fetchJson<RiskRuleListResponse>('/risk/rules', token, { method: 'GET' });
 };
@@ -696,12 +702,40 @@ export interface ExitSymbolSummaryItem {
   symbol: string;
   settings: {
     rule_id?: string | null;
+    active_rule_id?: string | null;
     enabled?: boolean;
     stop_loss_price?: number | null;
     take_profit_price?: number | null;
     stop_loss_offset?: number | null;
     take_profit_offset?: number | null;
     rule_type?: string | null;
+    exit_mode?: string | null;
+    template_id?: string | null;
+    stop_loss_mode?: string | null;
+    take_profit_mode?: string | null;
+    trailing_enabled?: boolean | null;
+    trailing_offset?: number | null;
+    break_even_enabled?: boolean | null;
+    break_even_trigger_r?: number | null;
+    partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+    rules?: Array<{
+      rule_id?: string | null;
+      enabled?: boolean;
+      stop_loss_price?: number | null;
+      take_profit_price?: number | null;
+      stop_loss_offset?: number | null;
+      take_profit_offset?: number | null;
+      rule_type?: string | null;
+      exit_mode?: string | null;
+      template_id?: string | null;
+      stop_loss_mode?: string | null;
+      take_profit_mode?: string | null;
+      trailing_enabled?: boolean | null;
+      trailing_offset?: number | null;
+      break_even_enabled?: boolean | null;
+      break_even_trigger_r?: number | null;
+      partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+    }> | null;
   };
   runtime: {
     position_qty?: number | null;
@@ -746,15 +780,62 @@ export interface ExitEngineSummaryResponse {
   timestamp?: string | null;
 }
 
+export interface ExitTemplateRecord {
+  id: string;
+  name: string;
+  description?: string | null;
+  enabled: boolean;
+  settings: Record<string, unknown>;
+}
+
+export interface ExitTemplateInput {
+  id?: string | null;
+  name: string;
+  description?: string | null;
+  enabled?: boolean;
+  exit_mode?: string;
+  stop_loss_mode?: string;
+  take_profit_mode?: string;
+  stop_loss_offset?: number | null;
+  take_profit_offset?: number | null;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
+  trailing_enabled?: boolean | null;
+  trailing_offset?: number | null;
+  break_even_enabled?: boolean | null;
+  break_even_trigger_r?: number | null;
+  partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+}
+
 export interface ExitSettingsInput {
+  rule_id?: string | null;
   symbol: string;
   enabled: boolean;
+  template_id?: string | null;
   stop_loss_price?: number | null;
   take_profit_price?: number | null;
   stop_loss_offset?: number | null;
   take_profit_offset?: number | null;
+  exit_mode?: string | null;
+  stop_loss_mode?: string | null;
+  take_profit_mode?: string | null;
+  trailing_enabled?: boolean | null;
+  trailing_offset?: number | null;
+  break_even_enabled?: boolean | null;
+  break_even_trigger_r?: number | null;
+  partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
   rule_type?: string;
   notes?: string | null;
+}
+
+export interface ExitEngineMigrationStatus {
+  completed: boolean;
+  completed_at?: string | null;
+}
+
+export interface ExitEngineMigrationResult extends ExitEngineMigrationStatus {
+  migrated_symbols?: string[];
+  migrated_count?: number;
 }
 
 export const fetchExitEngineSummary = async (
@@ -780,6 +861,60 @@ export const saveExitSettings = async (
   await fetchJson<Record<string, unknown>>('/risk/exit/settings', token, {
     method: 'POST',
     body: JSON.stringify(input)
+  });
+};
+
+export const activateExitRule = async (
+  token: string,
+  ruleId: string
+): Promise<Record<string, unknown>> => {
+  const payload = await fetchJson<Record<string, unknown>>(
+    `/risk/exit/rules/${encodeURIComponent(ruleId)}/activate`,
+    token,
+    {
+      method: 'POST'
+    }
+  );
+  return payload;
+};
+
+export const fetchExitEngineMigrationStatus = async (
+  token: string
+): Promise<ExitEngineMigrationStatus> => {
+  return fetchJson<ExitEngineMigrationStatus>('/risk/exit/migration', token, {
+    method: 'GET'
+  });
+};
+
+export const runExitEngineMigration = async (
+  token: string
+): Promise<ExitEngineMigrationResult> => {
+  return fetchJson<ExitEngineMigrationResult>('/risk/exit/migration', token, {
+    method: 'POST'
+  });
+};
+
+export const fetchExitTemplates = async (token: string): Promise<ExitTemplateRecord[]> => {
+  const payload = await fetchJson<{ items?: ExitTemplateRecord[] }>('/risk/exit/templates', token, {
+    method: 'GET'
+  });
+  return Array.isArray(payload.items) ? payload.items : [];
+};
+
+export const saveExitTemplate = async (
+  token: string,
+  input: ExitTemplateInput
+): Promise<ExitTemplateRecord | null> => {
+  const payload = await fetchJson<{ item?: ExitTemplateRecord | null }>('/risk/exit/templates', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+  return payload.item ?? null;
+};
+
+export const deleteExitTemplate = async (token: string, templateId: string): Promise<void> => {
+  await fetchJson<Record<string, unknown>>(`/risk/exit/templates/${encodeURIComponent(templateId)}`, token, {
+    method: 'DELETE'
   });
 };
 

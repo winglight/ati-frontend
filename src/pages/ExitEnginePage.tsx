@@ -1,14 +1,29 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
 import { useAppSelector } from '@store/hooks';
 import {
+  activateExitRule,
+  deleteExitTemplate,
+  deleteRiskRuleById,
+  fetchExitEngineMigrationStatus,
   fetchExitEngineSummary,
+  fetchExitTemplates,
+  runExitEngineMigration,
   saveExitSettings,
+  saveExitTemplate,
   type ExitEngineSummaryResponse,
-  type ExitSymbolSummaryItem
+  type ExitSymbolSummaryItem,
+  type ExitTemplateInput,
+  type ExitTemplateRecord
 } from '@services/riskApi';
+import { listOrders } from '@services/ordersApi';
+import {
+  isAuthenticationFailureCloseEvent,
+  subscribeWebSocket,
+  type WebSocketSubscription
+} from '@services/websocketHub';
 import styles from './ExitEnginePage.module.css';
 
 const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
@@ -17,6 +32,124 @@ const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
   orders: [],
   intents: [],
   timestamp: null
+};
+
+type WizardStep = 1 | 2 | 3;
+
+type AssetFormState = {
+  ruleId: string;
+  symbol: string;
+  templateId: string;
+  enabled: boolean;
+  stopLossMode: string;
+  takeProfitMode: string;
+  stopLossOffset: string;
+  takeProfitOffset: string;
+  stopLossPrice: string;
+  takeProfitPrice: string;
+  trailingEnabled: boolean;
+  trailingOffset: string;
+  breakEvenEnabled: boolean;
+  breakEvenTriggerR: string;
+  partial1R: string;
+  partial1Fraction: string;
+  partial2R: string;
+  partial2Fraction: string;
+};
+
+type TemplateFormState = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  exitMode: string;
+  stopLossMode: string;
+  takeProfitMode: string;
+  stopLossPrice: string;
+  takeProfitPrice: string;
+  stopLossOffset: string;
+  takeProfitOffset: string;
+  trailingEnabled: boolean;
+  trailingOffset: string;
+  breakEvenEnabled: boolean;
+  breakEvenTriggerR: string;
+  partial1R: string;
+  partial1Fraction: string;
+  partial2R: string;
+  partial2Fraction: string;
+};
+
+type ExitOrderRow = ExitEngineSummaryResponse['orders'][number];
+type CloseOrderRow = ExitOrderRow & {
+  strategy?: string | null;
+  reason?: string | null;
+  details?: Record<string, unknown> | null;
+};
+
+const EMPTY_TEMPLATE_FORM: TemplateFormState = {
+  id: '',
+  name: '',
+  description: '',
+  enabled: true,
+  exitMode: 'fixed_rr',
+  stopLossMode: 'offset',
+  takeProfitMode: 'rr',
+  stopLossPrice: '',
+  takeProfitPrice: '',
+  stopLossOffset: '',
+  takeProfitOffset: '',
+  trailingEnabled: false,
+  trailingOffset: '',
+  breakEvenEnabled: false,
+  breakEvenTriggerR: '',
+  partial1R: '',
+  partial1Fraction: '',
+  partial2R: '',
+  partial2Fraction: ''
+};
+
+const EMPTY_ASSET_FORM: AssetFormState = {
+  ruleId: '',
+  symbol: '',
+  templateId: '',
+  enabled: true,
+  stopLossMode: 'inherit',
+  takeProfitMode: 'inherit',
+  stopLossOffset: '',
+  takeProfitOffset: '',
+  stopLossPrice: '',
+  takeProfitPrice: '',
+  trailingEnabled: false,
+  trailingOffset: '',
+  breakEvenEnabled: false,
+  breakEvenTriggerR: '',
+  partial1R: '',
+  partial1Fraction: '',
+  partial2R: '',
+  partial2Fraction: ''
+};
+
+const EXIT_MODE_LABEL: Record<string, string> = {
+  fixed_rr: '固定 RR',
+  atr: 'ATR',
+  trail_atr: '追踪 ATR',
+  strategy_exit: '策略信号退出'
+};
+
+const STOP_MODE_LABEL: Record<string, string> = {
+  fixed_price: '固定价格',
+  offset: '偏移',
+  atr: 'ATR',
+  inherit: '继承模板'
+};
+
+const TP_MODE_LABEL: Record<string, string> = {
+  fixed_price: '固定价格',
+  offset: '偏移',
+  rr: 'RR',
+  partial: '分批',
+  atr: 'ATR',
+  inherit: '继承模板'
 };
 
 function toNumberOrNull(value: string): number | null {
@@ -31,101 +164,885 @@ function toNumberOrNull(value: string): number | null {
   return numeric;
 }
 
+function toText(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function toBool(value: unknown): boolean {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  if (typeof value === 'string') {
+    const lowered = value.trim().toLowerCase();
+    return lowered === 'true' || lowered === '1' || lowered === 'yes';
+  }
+  return false;
+}
+
+function parseTemplateForm(form: TemplateFormState): ExitTemplateInput {
+  return {
+    id: form.id || undefined,
+    name: form.name.trim(),
+    description: form.description.trim() || null,
+    enabled: form.enabled,
+    exit_mode: form.exitMode,
+    stop_loss_mode: form.stopLossMode,
+    take_profit_mode: form.takeProfitMode,
+    stop_loss_price: toNumberOrNull(form.stopLossPrice),
+    take_profit_price: toNumberOrNull(form.takeProfitPrice),
+    stop_loss_offset: toNumberOrNull(form.stopLossOffset),
+    take_profit_offset: toNumberOrNull(form.takeProfitOffset),
+    trailing_enabled: form.trailingEnabled,
+    trailing_offset: toNumberOrNull(form.trailingOffset),
+    break_even_enabled: form.breakEvenEnabled,
+    break_even_trigger_r: toNumberOrNull(form.breakEvenTriggerR),
+    partial_take_profits: [
+      { mode: 'partial', r: toNumberOrNull(form.partial1R), fraction: toNumberOrNull(form.partial1Fraction) },
+      { mode: 'partial', r: toNumberOrNull(form.partial2R), fraction: toNumberOrNull(form.partial2Fraction) }
+    ].filter((item) => item.r !== null || item.fraction !== null)
+  };
+}
+
+function modeLabel(value: string | null | undefined, fallback = '-') {
+  const key = (value ?? '').trim();
+  if (!key) {
+    return fallback;
+  }
+  return EXIT_MODE_LABEL[key] ?? key;
+}
+
+function stopModeLabel(value: string | null | undefined) {
+  const key = (value ?? '').trim();
+  if (!key) {
+    return '-';
+  }
+  return STOP_MODE_LABEL[key] ?? key;
+}
+
+function tpModeLabel(value: string | null | undefined) {
+  const key = (value ?? '').trim();
+  if (!key) {
+    return '-';
+  }
+  return TP_MODE_LABEL[key] ?? key;
+}
+
+function formatPrice(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '-';
+  }
+  return value.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function parseTimestamp(input: string | null | undefined): Date | null {
+  const text = (input ?? '').trim();
+  if (!text) {
+    return null;
+  }
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return date;
+}
+
+function isTodayTimestamp(input: string | null | undefined): boolean {
+  const date = parseTimestamp(input);
+  if (!date) {
+    return false;
+  }
+  const now = new Date();
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  );
+}
+
+function looksLikeExitOrder(order: {
+  source?: string | null;
+  notes?: string | null;
+  ruleId?: string | null;
+  raw?: Record<string, unknown>;
+}): boolean {
+  const raw = order.raw ?? {};
+  const metadata = (raw.metadata ?? {}) as Record<string, unknown>;
+  const actionToken = toText(raw.action ?? metadata.action).toLowerCase();
+  const noteToken = toText(order.notes).toLowerCase();
+  const sourceToken = toText(order.source).toLowerCase();
+  const ruleToken = toText(order.ruleId).toLowerCase();
+
+  if (toBool(raw.close_position) || toBool(raw.reduce_only) || toBool(metadata.close_position) || toBool(metadata.reduce_only)) {
+    return true;
+  }
+  if (actionToken.includes('close') || actionToken.includes('flatten') || actionToken.includes('reduce') || actionToken.includes('exit')) {
+    return true;
+  }
+  if (noteToken.includes('strategy_exit') || noteToken.includes('risk') || noteToken.includes('tp') || noteToken.includes('sl')) {
+    return true;
+  }
+  if (sourceToken.includes('risk') || sourceToken.includes('exit')) {
+    return true;
+  }
+  if (ruleToken.includes('strategy_exit') || ruleToken.includes('target:') || ruleToken.includes('intent:')) {
+    return true;
+  }
+  return false;
+}
+
+function extractOrderStrategy(order: CloseOrderRow): string | null {
+  const details = (order.details ?? {}) as Record<string, unknown>;
+  const values = [
+    order.strategy,
+    details.strategy_name,
+    details.strategy,
+    details.strategy_id,
+    details.owner_strategy,
+  ];
+  for (const value of values) {
+    const text = toText(value).trim();
+    if (text) {
+      return text;
+    }
+  }
+  return null;
+}
+
+function extractOrderReason(order: CloseOrderRow): string | null {
+  const details = (order.details ?? {}) as Record<string, unknown>;
+  const values = [
+    order.reason,
+    details.exit_reason,
+    details.reason,
+    details.trigger_reason,
+    details.intent,
+    details.action,
+    order.action,
+  ];
+  for (const value of values) {
+    const text = toText(value).trim();
+    if (text) {
+      return text;
+    }
+  }
+  return null;
+}
+
+function toCloseOrderRow(item: ExitOrderRow): CloseOrderRow {
+  return {
+    ...item,
+    strategy: null,
+    reason: toText(item.action) || null,
+    details: null
+  };
+}
+
+function mergeOrders(primary: CloseOrderRow[], fallback: CloseOrderRow[]): CloseOrderRow[] {
+  const merged = [...primary, ...fallback];
+  const dedup = new Map<string, CloseOrderRow>();
+  for (const item of merged) {
+    const key = `${toText(item.order_id)}|${toText(item.symbol)}|${toText(item.timestamp)}|${toText(item.action)}`;
+    if (!dedup.has(key)) {
+      dedup.set(key, item);
+    }
+  }
+  return Array.from(dedup.values()).sort((a, b) => toText(b.timestamp).localeCompare(toText(a.timestamp)));
+}
+
+function resolveTemplateSettings(template: ExitTemplateRecord | null | undefined): Record<string, unknown> {
+  return (template?.settings ?? {}) as Record<string, unknown>;
+}
+
+function resolveStops(
+  item: ExitSymbolSummaryItem,
+  template: ExitTemplateRecord | null | undefined
+): { stopLoss: number | null; takeProfit: number | null; stopMode: string; takeMode: string } {
+  const runtime = item.runtime;
+  const settings = item.settings;
+  const templateSettings = resolveTemplateSettings(template);
+
+  const positionQty = Number(runtime.position_qty ?? 0) || 0;
+  const direction = positionQty > 0 ? 1 : positionQty < 0 ? -1 : 1;
+  const basePrice = Number(runtime.avg_cost ?? runtime.market_price ?? 0) || null;
+  const atrValue = Number(runtime.daily_atr ?? 0) || null;
+
+  const stopMode = toText(settings.stop_loss_mode || templateSettings.stop_loss_mode || 'offset');
+  const takeMode = toText(settings.take_profit_mode || templateSettings.take_profit_mode || 'rr');
+
+  const stopOffset =
+    Number(settings.stop_loss_offset ?? templateSettings.stop_loss_offset ?? NaN);
+  const takeOffset =
+    Number(settings.take_profit_offset ?? templateSettings.take_profit_offset ?? NaN);
+  const exitMode = toText(settings.exit_mode || templateSettings.exit_mode || settings.rule_type || 'strategy_exit');
+
+  let stopLoss = settings.stop_loss_price ?? null;
+  if (stopLoss === null && basePrice !== null) {
+    if (stopMode === 'atr' && atrValue !== null) {
+      const multiplier = Number.isFinite(stopOffset) ? stopOffset : 1;
+      stopLoss = basePrice - direction * atrValue * multiplier;
+    } else if (Number.isFinite(stopOffset)) {
+      stopLoss = basePrice - direction * stopOffset;
+    } else if ((exitMode === 'fixed_rr' || exitMode === 'atr' || exitMode === 'trail_atr') && atrValue !== null) {
+      stopLoss = basePrice - direction * atrValue;
+    } else if (positionQty !== 0) {
+      const fallbackRisk = Math.max(Math.abs(basePrice) * 0.001, 0.25);
+      stopLoss = basePrice - direction * fallbackRisk;
+    }
+  }
+
+  let takeProfit = settings.take_profit_price ?? null;
+  if (takeProfit === null && basePrice !== null) {
+    if (takeMode === 'atr' && atrValue !== null) {
+      const multiplier = Number.isFinite(takeOffset) ? takeOffset : 1;
+      takeProfit = basePrice + direction * atrValue * multiplier;
+    } else if (takeMode === 'rr' && stopLoss !== null) {
+      const riskUnit = Math.abs(basePrice - stopLoss);
+      const rr = Number.isFinite(takeOffset) ? takeOffset : 2;
+      takeProfit = basePrice + direction * riskUnit * rr;
+    } else if ((takeMode === 'partial' || takeMode === 'rr') && stopLoss !== null) {
+      const riskUnit = Math.abs(basePrice - stopLoss);
+      takeProfit = basePrice + direction * riskUnit * 1.5;
+    } else if (Number.isFinite(takeOffset)) {
+      takeProfit = basePrice + direction * takeOffset;
+    }
+  }
+
+  return { stopLoss, takeProfit, stopMode, takeMode };
+}
+
+type ExitRuleSnapshot = {
+  rule_id?: string | null;
+  enabled?: boolean;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
+  stop_loss_offset?: number | null;
+  take_profit_offset?: number | null;
+  rule_type?: string | null;
+  exit_mode?: string | null;
+  template_id?: string | null;
+  stop_loss_mode?: string | null;
+  take_profit_mode?: string | null;
+  trailing_enabled?: boolean | null;
+  trailing_offset?: number | null;
+  break_even_enabled?: boolean | null;
+  break_even_trigger_r?: number | null;
+  partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+};
+
+type ActionIconType = 'edit' | 'apply' | 'delete';
+
+function ActionIcon({ type }: { type: ActionIconType }) {
+  if (type === 'edit') {
+    return (
+      <svg viewBox="0 0 16 16" className={styles.iconGlyph} aria-hidden="true">
+        <path d="M11.8 1.8a1.5 1.5 0 0 1 2.1 2.1L6.2 11.6l-3.2.8.8-3.2 7.9-7.4zM10.7 2.9l2.4 2.4" />
+      </svg>
+    );
+  }
+  if (type === 'apply') {
+    return (
+      <svg viewBox="0 0 16 16" className={styles.iconGlyph} aria-hidden="true">
+        <path d="M3.2 8.4l3.1 3.1 6.5-6.6" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" className={styles.iconGlyph} aria-hidden="true">
+      <path d="M2.5 4.5h11M6.2 4.5v-1a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1M5.2 6.2v6.1M8 6.2v6.1M10.8 6.2v6.1M4.3 13.3h7.4a1 1 0 0 0 1-1V4.5H3.3v7.8a1 1 0 0 0 1 1z" />
+    </svg>
+  );
+}
+
 function ExitEnginePage() {
   const token = useAppSelector((state) => state.auth.token);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
+  const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
+  const [historicalExitOrders, setHistoricalExitOrders] = useState<CloseOrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    symbol: '',
-    enabled: true,
-    stopLossPrice: '',
-    takeProfitPrice: '',
-    stopLossOffset: '',
-    takeProfitOffset: ''
-  });
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [savingAsset, setSavingAsset] = useState(false);
+  const [migrating, setMigrating] = useState(false);
+  const [migrationCompleted, setMigrationCompleted] = useState(false);
+  const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [wizardStep, setWizardStep] = useState<WizardStep>(1);
+  const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
+  const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
 
-  const aggregate = useMemo(() => {
-    return summary.items.reduce(
-      (acc, item) => {
-        acc.strategySignals += item.stats.strategy_signals_processed ?? 0;
-        acc.exitUpdates += item.stats.exit_price_updates ?? 0;
-        acc.triggeredOrders += item.stats.triggered_orders ?? 0;
-        acc.interceptedOrders += item.stats.intercepted_orders ?? 0;
-        acc.blockedOrders += item.stats.blocked_orders ?? 0;
-        return acc;
-      },
-      {
-        strategySignals: 0,
-        exitUpdates: 0,
-        triggeredOrders: 0,
-        interceptedOrders: 0,
-        blockedOrders: 0
+  const templateMap = useMemo(() => {
+    const map = new Map<string, ExitTemplateRecord>();
+    for (const item of templates) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [templates]);
+
+  useEffect(() => {
+    setTemplateForm((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      if (prev.exitMode === 'fixed_rr') {
+        if (next.takeProfitMode !== 'rr') {
+          next.takeProfitMode = 'rr';
+          changed = true;
+        }
+        if (!['offset', 'fixed_price'].includes(next.stopLossMode)) {
+          next.stopLossMode = 'offset';
+          changed = true;
+        }
       }
-    );
-  }, [summary.items]);
+      if (prev.exitMode === 'atr' || prev.exitMode === 'trail_atr') {
+        if (next.stopLossMode !== 'atr') {
+          next.stopLossMode = 'atr';
+          changed = true;
+        }
+        if (next.takeProfitMode !== 'atr') {
+          next.takeProfitMode = 'atr';
+          changed = true;
+        }
+      }
+      if (prev.exitMode === 'trail_atr' && next.trailingEnabled !== true) {
+        next.trailingEnabled = true;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [templateForm.exitMode]);
 
-  const refresh = async () => {
+  const fetchHistoricalCloseOrders = useCallback(async (): Promise<CloseOrderRow[]> => {
+    if (!token) {
+      return [];
+    }
+    const ordersResult = await listOrders(token, { pageSize: 300 });
+    const rows = ordersResult.items
+      .filter((order) => looksLikeExitOrder(order))
+      .map((order) => {
+        const raw = order.raw ?? {};
+        const metadata = (raw.metadata ?? {}) as Record<string, unknown>;
+        const action = toText(raw.action || metadata.action || metadata.intent || 'close_position') || 'close_position';
+        const reason = toText(
+          metadata.exit_reason ||
+            metadata.reason ||
+            metadata.trigger_reason ||
+            metadata.intent ||
+            metadata.action ||
+            order.notes ||
+            action
+        );
+        const strategy = toText(
+          order.strategyName ||
+            order.strategy ||
+            metadata.strategy_name ||
+            metadata.strategy ||
+            metadata.strategy_id
+        );
+        return {
+          timestamp: order.executedAt ?? order.updatedAt ?? order.createdAt ?? '',
+          symbol: order.symbol,
+          rule_id: order.ruleId ?? null,
+          action,
+          quantity: order.quantity,
+          order_id: order.id,
+          status: order.status,
+          strategy: strategy || null,
+          reason: reason || null,
+          details: {
+            ...raw,
+            metadata,
+            raw_status: order.rawStatus ?? null,
+            source: order.source,
+            notes: order.notes ?? null
+          }
+        } as CloseOrderRow;
+      });
+    return mergeOrders([], rows).slice(0, 250);
+  }, [token]);
+
+  const refreshMigrationStatus = useCallback(async () => {
     if (!token) {
       return;
     }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchExitEngineSummary(token, { limit: 200 });
-      setSummary(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '加载 Exit Engine 数据失败');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const migration = await fetchExitEngineMigrationStatus(token);
+    setMigrationCompleted(Boolean(migration.completed));
+    setMigrationCompletedAt(migration.completed_at ?? null);
   }, [token]);
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const refreshAll = useCallback(
+    async ({ withLoading = true }: { withLoading?: boolean } = {}) => {
+      if (!token) {
+        return;
+      }
+      if (withLoading) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const [summaryData, templateData, closeOrders] = await Promise.all([
+          fetchExitEngineSummary(token, { limit: 200 }),
+          fetchExitTemplates(token),
+          fetchHistoricalCloseOrders()
+        ]);
+
+        setSummary(summaryData);
+        setTemplates(templateData);
+        setHistoricalExitOrders(closeOrders);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '加载 Exit Engine 数据失败');
+      } finally {
+        if (withLoading) {
+          setLoading(false);
+        }
+      }
+    },
+    [token, fetchHistoricalCloseOrders]
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        await Promise.all([refreshAll({ withLoading: true }), refreshMigrationStatus()]);
+      } catch (_error) {
+        return;
+      }
+    })();
+  }, [refreshAll, refreshMigrationStatus]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    let handle: WebSocketSubscription | null = null;
+    handle = subscribeWebSocket({
+      name: 'ws',
+      tokenProvider: () => token,
+      onOpen: () => {
+        setWsConnected(true);
+        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+      },
+      onMessage: (raw) => {
+        try {
+          const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
+          if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
+            const payload = envelope.payload as ExitEngineSummaryResponse;
+            setSummary(payload);
+          }
+        } catch (_error) {
+          return;
+        }
+      },
+      onClose: (event) => {
+        setWsConnected(false);
+        if (isAuthenticationFailureCloseEvent(event)) {
+          return;
+        }
+      },
+      onError: () => {
+        setWsConnected(false);
+      }
+    });
+    return () => {
+      handle?.dispose();
+    };
+  }, [token]);
+
+  const summaryCloseOrders = useMemo(
+    () => (summary.orders ?? []).map((item) => toCloseOrderRow(item)),
+    [summary.orders]
+  );
+  const mergedOrders = useMemo(
+    () => mergeOrders(summaryCloseOrders, historicalExitOrders),
+    [summaryCloseOrders, historicalExitOrders]
+  );
+  const todayOrders = useMemo(
+    () => mergedOrders.filter((item) => isTodayTimestamp(item.timestamp)),
+    [mergedOrders]
+  );
+  const todayLogs = useMemo(
+    () => summary.logs.filter((item) => isTodayTimestamp(item.timestamp)),
+    [summary.logs]
+  );
+  const todayIntents = useMemo(
+    () => summary.intents.filter((item) => isTodayTimestamp(item.timestamp)),
+    [summary.intents]
+  );
+
+  const aggregate = useMemo(() => {
+    const fromIntents = todayIntents.length;
+    const fromExitUpdates = todayLogs.filter((item) => {
+      const token = toText(item.event).toLowerCase();
+      return token.includes('update') || token.includes('price');
+    }).length;
+    const fromTriggered = todayOrders.length;
+    const fromIntercepted = todayLogs.filter((item) =>
+      toText(item.event).toLowerCase().includes('intercept')
+    ).length;
+    const fromBlocked = todayLogs.filter((item) => {
+      const token = toText(item.event).toLowerCase();
+      return token.includes('block') || token.includes('reject') || token.includes('ignored');
+    }).length;
+
+    return {
+      strategySignals: fromIntents,
+      exitUpdates: fromExitUpdates,
+      triggeredOrders: fromTriggered,
+      interceptedOrders: fromIntercepted,
+      blockedOrders: fromBlocked
+    };
+  }, [todayIntents.length, todayLogs, todayOrders.length]);
+
+  const intentsBySymbol = useMemo(() => {
+    const map = new Map<string, { strategies: string[]; action: string | null }>();
+    for (const intent of summary.intents ?? []) {
+      const symbol = (intent.symbol ?? '').toUpperCase();
+      if (!symbol) {
+        continue;
+      }
+      const strategy = toText(intent.strategy_id);
+      const current = map.get(symbol) ?? { strategies: [], action: null };
+      if (strategy && !current.strategies.includes(strategy)) {
+        current.strategies.push(strategy);
+      }
+      if (!current.action && intent.action) {
+        current.action = intent.action;
+      }
+      map.set(symbol, current);
+    }
+    return map;
+  }, [summary.intents]);
+
+  const runtimeCards = useMemo(() => {
+    return summary.items.map((item) => {
+      const templateId = toText(item.settings.template_id);
+      const template = templateMap.get(templateId);
+      const resolved = resolveStops(item, template);
+      const source = intentsBySymbol.get(item.symbol);
+      return {
+        symbol: item.symbol,
+        templateId,
+        templateName: template?.name ?? '-',
+        exitMode: modeLabel(toText(item.settings.exit_mode || template?.settings.exit_mode || item.settings.rule_type || 'strategy_exit')),
+        positionQty: item.runtime.position_qty ?? 0,
+        marketPrice: item.runtime.market_price ?? null,
+        stopLoss: resolved.stopLoss,
+        takeProfit: resolved.takeProfit,
+        stopMode: stopModeLabel(resolved.stopMode),
+        takeMode: tpModeLabel(resolved.takeMode),
+        signalSource: source?.strategies.length ? source.strategies.join(', ') : '无'
+      };
+    });
+  }, [summary.items, templateMap, intentsBySymbol]);
+
+  const appliedRules = useMemo(() => {
+    const rows: Array<{
+      symbol: string;
+      runtimeItem: ExitSymbolSummaryItem;
+      rule: ExitRuleSnapshot;
+    }> = [];
+    for (const item of summary.items) {
+      const rules = Array.isArray(item.settings.rules)
+        ? (item.settings.rules as ExitRuleSnapshot[])
+        : [];
+      if (rules.length > 0) {
+        for (const rule of rules) {
+          rows.push({ symbol: item.symbol, runtimeItem: item, rule });
+        }
+        continue;
+      }
+      if (item.settings.rule_id) {
+        rows.push({
+          symbol: item.symbol,
+          runtimeItem: item,
+          rule: {
+            rule_id: item.settings.rule_id,
+            enabled: item.settings.enabled,
+            stop_loss_price: item.settings.stop_loss_price,
+            take_profit_price: item.settings.take_profit_price,
+            stop_loss_offset: item.settings.stop_loss_offset,
+            take_profit_offset: item.settings.take_profit_offset,
+            rule_type: item.settings.rule_type,
+            exit_mode: item.settings.exit_mode,
+            template_id: item.settings.template_id,
+            stop_loss_mode: item.settings.stop_loss_mode,
+            take_profit_mode: item.settings.take_profit_mode,
+            trailing_enabled: item.settings.trailing_enabled,
+            trailing_offset: item.settings.trailing_offset,
+            break_even_enabled: item.settings.break_even_enabled,
+            break_even_trigger_r: item.settings.break_even_trigger_r,
+            partial_take_profits: item.settings.partial_take_profits
+          }
+        });
+      }
+    }
+    rows.sort((a, b) => Number(Boolean(b.rule.enabled)) - Number(Boolean(a.rule.enabled)));
+    return rows;
+  }, [summary.items]);
+
+  const selectedRuntime = useMemo(
+    () => summary.items.find((item) => item.symbol === assetForm.symbol) ?? null,
+    [summary.items, assetForm.symbol]
+  );
+
+  const selectedTemplate = useMemo(
+    () => templateMap.get(assetForm.templateId) ?? null,
+    [templateMap, assetForm.templateId]
+  );
+
+  const preview = useMemo(() => {
+    if (!selectedRuntime) {
+      return { resolvedSl: null, resolvedTp: null, marketPrice: null };
+    }
+    const template = selectedTemplate;
+    const fallbackSettings = resolveTemplateSettings(template);
+
+    const draft: ExitSymbolSummaryItem = {
+      ...selectedRuntime,
+      settings: {
+        ...selectedRuntime.settings,
+        template_id: assetForm.templateId || null,
+        stop_loss_mode: assetForm.stopLossMode === 'inherit' ? toText(fallbackSettings.stop_loss_mode) : assetForm.stopLossMode,
+        take_profit_mode: assetForm.takeProfitMode === 'inherit' ? toText(fallbackSettings.take_profit_mode) : assetForm.takeProfitMode,
+        stop_loss_price: toNumberOrNull(assetForm.stopLossPrice),
+        take_profit_price: toNumberOrNull(assetForm.takeProfitPrice),
+        stop_loss_offset: toNumberOrNull(assetForm.stopLossOffset),
+        take_profit_offset: toNumberOrNull(assetForm.takeProfitOffset)
+      }
+    };
+
+    const resolved = resolveStops(draft, template);
+    return {
+      resolvedSl: resolved.stopLoss,
+      resolvedTp: resolved.takeProfit,
+      marketPrice: selectedRuntime.runtime.market_price ?? null
+    };
+  }, [assetForm, selectedRuntime, selectedTemplate]);
+
+  const templateIsAtrFamily =
+    templateForm.exitMode === 'atr' || templateForm.exitMode === 'trail_atr';
+  const templateForceTrailing = templateForm.exitMode === 'trail_atr';
+  const templateStopByPrice = templateForm.stopLossMode === 'fixed_price';
+  const templateTakeByPrice = templateForm.takeProfitMode === 'fixed_price';
+
+  const loadTemplateForEdit = (item: ExitTemplateRecord) => {
+    const settings = item.settings ?? {};
+    const partials = Array.isArray(settings.partial_take_profits)
+      ? (settings.partial_take_profits as Array<Record<string, unknown>>)
+      : [];
+    setTemplateForm({
+      id: item.id,
+      name: item.name,
+      description: item.description ?? '',
+      enabled: item.enabled,
+      exitMode: toText(settings.exit_mode || 'fixed_rr'),
+      stopLossMode: toText(settings.stop_loss_mode || 'offset'),
+      takeProfitMode: toText(settings.take_profit_mode || 'rr'),
+      stopLossPrice: toText(settings.stop_loss_price),
+      takeProfitPrice: toText(settings.take_profit_price),
+      stopLossOffset: toText(settings.stop_loss_offset),
+      takeProfitOffset: toText(settings.take_profit_offset),
+      trailingEnabled: Boolean(settings.trailing_enabled),
+      trailingOffset: toText(settings.trailing_offset),
+      breakEvenEnabled: Boolean(settings.break_even_enabled),
+      breakEvenTriggerR: toText(settings.break_even_trigger_r),
+      partial1R: toText(partials[0]?.r),
+      partial1Fraction: toText(partials[0]?.fraction),
+      partial2R: toText(partials[1]?.r),
+      partial2Fraction: toText(partials[1]?.fraction)
+    });
+    setTemplateModalOpen(true);
+  };
+
+  const handleSaveTemplate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token) {
       return;
     }
-    const symbol = form.symbol.trim().toUpperCase();
-    if (!symbol) {
-      setError('请填写资产代码');
+    if (!templateForm.name.trim()) {
+      setError('模板名称不能为空');
       return;
     }
-    setSaving(true);
+    setSavingTemplate(true);
     setError(null);
     try {
+      await saveExitTemplate(token, parseTemplateForm(templateForm));
+      setTemplateForm(EMPTY_TEMPLATE_FORM);
+      setTemplateModalOpen(false);
+      await refreshAll({ withLoading: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存模板失败');
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (id: string) => {
+    if (!token) {
+      return;
+    }
+    setError(null);
+    try {
+      await deleteExitTemplate(token, id);
+      if (assetForm.templateId === id) {
+        setAssetForm((prev) => ({ ...prev, templateId: '' }));
+      }
+      await refreshAll({ withLoading: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除模板失败');
+    }
+  };
+
+  const handleLoadAsset = (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
+    const settings = ruleOverride ?? item.settings;
+    const partials = Array.isArray(settings.partial_take_profits) ? settings.partial_take_profits : [];
+    setAssetForm({
+      ruleId: toText(settings.rule_id),
+      symbol: item.symbol,
+      templateId: toText(settings.template_id),
+      enabled: Boolean(settings.enabled ?? true),
+      stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
+      takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
+      stopLossOffset: toText(settings.stop_loss_offset),
+      takeProfitOffset: toText(settings.take_profit_offset),
+      stopLossPrice: toText(settings.stop_loss_price),
+      takeProfitPrice: toText(settings.take_profit_price),
+      trailingEnabled: Boolean(settings.trailing_enabled),
+      trailingOffset: toText(settings.trailing_offset),
+      breakEvenEnabled: Boolean(settings.break_even_enabled),
+      breakEvenTriggerR: toText(settings.break_even_trigger_r),
+      partial1R: toText(partials[0]?.r),
+      partial1Fraction: toText(partials[0]?.fraction),
+      partial2R: toText(partials[1]?.r),
+      partial2Fraction: toText(partials[1]?.fraction)
+    });
+    setWizardStep(1);
+  };
+
+  const handleSaveAssetSettings = async () => {
+    if (!token) {
+      return;
+    }
+    const symbol = assetForm.symbol.trim().toUpperCase();
+    if (!symbol) {
+      setError('请选择资产');
+      return;
+    }
+    if (!assetForm.templateId.trim()) {
+      setError('请选择退出模板后再保存资产应用');
+      return;
+    }
+    if (!selectedTemplate) {
+      setError('模板不存在或已被删除，请重新选择模板');
+      return;
+    }
+    setSavingAsset(true);
+    setError(null);
+    try {
+      const selectedTemplateSettings = resolveTemplateSettings(selectedTemplate);
       await saveExitSettings(token, {
+        rule_id: assetForm.ruleId || null,
         symbol,
-        enabled: form.enabled,
-        stop_loss_price: toNumberOrNull(form.stopLossPrice),
-        take_profit_price: toNumberOrNull(form.takeProfitPrice),
-        stop_loss_offset: toNumberOrNull(form.stopLossOffset),
-        take_profit_offset: toNumberOrNull(form.takeProfitOffset),
+        enabled: assetForm.enabled,
+        template_id: assetForm.templateId || null,
+        stop_loss_mode: assetForm.stopLossMode === 'inherit' ? null : assetForm.stopLossMode,
+        take_profit_mode: assetForm.takeProfitMode === 'inherit' ? null : assetForm.takeProfitMode,
+        stop_loss_price: toNumberOrNull(assetForm.stopLossPrice),
+        take_profit_price: toNumberOrNull(assetForm.takeProfitPrice),
+        stop_loss_offset: toNumberOrNull(assetForm.stopLossOffset),
+        take_profit_offset: toNumberOrNull(assetForm.takeProfitOffset),
+        exit_mode: toText(selectedTemplateSettings.exit_mode || null),
+        trailing_enabled: assetForm.trailingEnabled,
+        trailing_offset: toNumberOrNull(assetForm.trailingOffset),
+        break_even_enabled: assetForm.breakEvenEnabled,
+        break_even_trigger_r: toNumberOrNull(assetForm.breakEvenTriggerR),
+        partial_take_profits: [
+          {
+            mode: 'partial',
+            r: toNumberOrNull(assetForm.partial1R),
+            fraction: toNumberOrNull(assetForm.partial1Fraction)
+          },
+          {
+            mode: 'partial',
+            r: toNumberOrNull(assetForm.partial2R),
+            fraction: toNumberOrNull(assetForm.partial2Fraction)
+          }
+        ].filter((item) => item.r !== null || item.fraction !== null),
         rule_type: 'strategy_exit'
       });
-      setForm((prev) => ({ ...prev, symbol }));
-      await refresh();
+      await refreshAll({ withLoading: false });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存退出设置失败');
+      setError(err instanceof Error ? err.message : '保存资产应用失败');
     } finally {
-      setSaving(false);
+      setSavingAsset(false);
+    }
+  };
+
+  const handleDeleteAssetSettings = async (ruleId?: string | null) => {
+    if (!token || !ruleId) {
+      return;
+    }
+    try {
+      await deleteRiskRuleById(token, String(ruleId));
+      await refreshAll({ withLoading: false });
+      if (assetForm.symbol && selectedRuntime?.settings.rule_id === ruleId) {
+        setAssetForm(EMPTY_ASSET_FORM);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除资产退出设置失败');
+    }
+  };
+
+  const handleActivateRule = async (
+    symbol: string,
+    ruleId?: string | null,
+    currentlyEnabled?: boolean
+  ) => {
+    if (!token || !ruleId || currentlyEnabled) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `将切换 ${symbol} 的生效规则为 ${ruleId}。系统会自动禁用该资产其他已启用规则，是否继续？`
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await activateExitRule(token, ruleId);
+      await refreshAll({ withLoading: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '切换规则失败');
+    }
+  };
+
+  const handleMigration = async () => {
+    if (!token) {
+      return;
+    }
+    setMigrating(true);
+    setError(null);
+    try {
+      await runExitEngineMigration(token);
+      await Promise.all([refreshAll({ withLoading: false }), refreshMigrationStatus()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '执行迁移失败');
+    } finally {
+      setMigrating(false);
     }
   };
 
   if (!token) {
     return <RouteError status={401} message="缺少登录状态" />;
   }
-
   if (loading) {
     return <LoadingIndicator message="正在加载 Exit Engine 状态..." />;
   }
-
   if (error && summary.items.length === 0) {
     return <RouteError status={500} message={error} />;
   }
@@ -133,75 +1050,501 @@ function ExitEnginePage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Exit Engine 方案A"
-        description="按资产维护 SL/TP，并实时查看退出引擎状态、统计与日志。"
-        actions={[{ label: '刷新', variant: 'outline', onClick: () => void refresh() }]}
+        title="Exit Engine"
+        description="模板定义退出规则；资产应用模板后由引擎结合持仓、行情和策略信号计算并执行退出。"
+        actions={[
+          {
+            label: '刷新',
+            variant: 'outline',
+            onClick: () => {
+              void refreshAll({ withLoading: true });
+              void refreshMigrationStatus();
+            }
+          },
+          {
+            label: migrating ? '迁移中...' : migrationCompleted ? '已迁移' : '导入/迁移',
+            variant: migrationCompleted ? 'outline' : 'primary',
+            onClick: () => void handleMigration(),
+            disabled: migrating
+          }
+        ]}
       />
 
+      <div className={styles.syncStatus}>
+        推送通道：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 迁移：{migrationCompleted ? '已完成' : '未完成'}
+        {migrationCompletedAt ? `（${migrationCompletedAt}）` : ''} · 数据范围：仅当天
+      </div>
+
       <div className={styles.cards}>
-        <article className={styles.card}>
-          <h3>策略信号处理</h3>
-          <strong>{aggregate.strategySignals}</strong>
-        </article>
-        <article className={styles.card}>
-          <h3>退出价格更新</h3>
-          <strong>{aggregate.exitUpdates}</strong>
-        </article>
-        <article className={styles.card}>
-          <h3>触发订单</h3>
-          <strong>{aggregate.triggeredOrders}</strong>
-        </article>
-        <article className={styles.card}>
-          <h3>拦截订单</h3>
-          <strong>{aggregate.interceptedOrders}</strong>
-        </article>
-        <article className={styles.card}>
-          <h3>阻断订单</h3>
-          <strong>{aggregate.blockedOrders}</strong>
-        </article>
+        <article className={styles.card}><h3>策略信号处理</h3><strong>{aggregate.strategySignals}</strong></article>
+        <article className={styles.card}><h3>退出价格更新</h3><strong>{aggregate.exitUpdates}</strong></article>
+        <article className={styles.card}><h3>触发订单</h3><strong>{aggregate.triggeredOrders}</strong></article>
+        <article className={styles.card}><h3>拦截订单</h3><strong>{aggregate.interceptedOrders}</strong></article>
+        <article className={styles.card}><h3>阻断订单</h3><strong>{aggregate.blockedOrders}</strong></article>
       </div>
 
       <section className={styles.panel}>
-        <h3>资产退出设置</h3>
-        <form className={styles.form} onSubmit={onSubmit}>
-          <input
-            placeholder="Symbol (如 MES)"
-            value={form.symbol}
-            onChange={(event) => setForm((prev) => ({ ...prev, symbol: event.target.value }))}
-          />
-          <input
-            placeholder="SL Price"
-            value={form.stopLossPrice}
-            onChange={(event) => setForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))}
-          />
-          <input
-            placeholder="TP Price"
-            value={form.takeProfitPrice}
-            onChange={(event) => setForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))}
-          />
-          <input
-            placeholder="SL Offset"
-            value={form.stopLossOffset}
-            onChange={(event) => setForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))}
-          />
-          <input
-            placeholder="TP Offset"
-            value={form.takeProfitOffset}
-            onChange={(event) => setForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))}
-          />
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={form.enabled}
-              onChange={(event) => setForm((prev) => ({ ...prev, enabled: event.target.checked }))}
-            />
-            启用
-          </label>
-          <button type="submit" disabled={saving}>
-            {saving ? '保存中...' : '保存设置'}
+        <div className={styles.sectionHeader}>
+          <h3>退出模板（规则层）</h3>
+          <button
+            type="button"
+            className={styles.plusButton}
+            onClick={() => {
+              setTemplateForm(EMPTY_TEMPLATE_FORM);
+              setTemplateModalOpen(true);
+            }}
+            aria-label="创建模板"
+            title="创建模板"
+          >
+            +
           </button>
-        </form>
-        {error ? <p className={styles.error}>{error}</p> : null}
+        </div>
+
+        <table className={`${styles.table} ${styles.assetRulesTable}`}>
+          <thead>
+            <tr>
+              <th>模板ID</th>
+              <th>名称</th>
+              <th>退出模式</th>
+              <th>SL/TP</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {templates.map((item) => (
+              <tr key={item.id}>
+                <td>{item.id}</td>
+                <td>{item.name}</td>
+                <td>{modeLabel(toText(item.settings.exit_mode))}</td>
+                <td>{stopModeLabel(toText(item.settings.stop_loss_mode))} / {tpModeLabel(toText(item.settings.take_profit_mode))}</td>
+                <td>{item.enabled ? '启用' : '停用'}</td>
+                <td>
+                  <button
+                    type="button"
+                    onClick={() => loadTemplateForEdit(item)}
+                    className={`${styles.linkButton} ${styles.iconButton}`}
+                    aria-label="编辑模板"
+                    title="编辑模板"
+                  >
+                    <ActionIcon type="edit" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteTemplate(item.id)}
+                    className={`${styles.linkButton} ${styles.iconButton}`}
+                    aria-label="删除模板"
+                    title="删除模板"
+                  >
+                    <ActionIcon type="delete" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {templateModalOpen ? (
+        <div className={styles.modalBackdrop} onClick={() => setTemplateModalOpen(false)}>
+          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h4>{templateForm.id ? '编辑退出模板' : '创建退出模板'}</h4>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setTemplateModalOpen(false)}
+              >
+                关闭
+              </button>
+            </div>
+            <form className={styles.wizard} onSubmit={handleSaveTemplate}>
+              <div className={styles.group}>
+                <h4>1. 基础</h4>
+                <div className={styles.grid3}>
+                  <input
+                    placeholder="模板名称"
+                    value={templateForm.name}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, name: event.target.value }))}
+                  />
+                  <input
+                    placeholder="模板描述"
+                    value={templateForm.description}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, description: event.target.value }))}
+                  />
+                  <select
+                    value={templateForm.exitMode}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, exitMode: event.target.value }))}
+                  >
+                    <option value="fixed_rr">固定 RR</option>
+                    <option value="atr">ATR</option>
+                    <option value="trail_atr">追踪 ATR</option>
+                  </select>
+                </div>
+                <div className={styles.hint}>
+                  当前模式：{modeLabel(templateForm.exitMode)}。
+                  {templateForm.exitMode === 'fixed_rr'
+                    ? ' TP 模式固定为 RR，SL 建议用偏移或固定价格。'
+                    : templateForm.exitMode === 'atr'
+                      ? ' SL/TP 模式自动使用 ATR。'
+                      : ' SL/TP 自动使用 ATR，并强制启用追踪止损。'}
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>2. SL/TP 规则</h4>
+                <div className={styles.grid3}>
+                  <select
+                    value={templateForm.stopLossMode}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossMode: event.target.value }))}
+                    disabled={templateIsAtrFamily}
+                  >
+                    <option value="fixed_price">SL 固定价格</option>
+                    <option value="offset">SL 偏移</option>
+                    <option value="atr">SL ATR</option>
+                  </select>
+                  <select
+                    value={templateForm.takeProfitMode}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitMode: event.target.value }))}
+                    disabled={templateIsAtrFamily || templateForm.exitMode === 'fixed_rr'}
+                  >
+                    <option value="fixed_price">TP 固定价格</option>
+                    <option value="offset">TP 偏移</option>
+                    <option value="rr">TP RR 倍数</option>
+                    <option value="partial">TP 分批</option>
+                    <option value="atr">TP ATR</option>
+                  </select>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={templateForm.enabled}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, enabled: event.target.checked }))}
+                    />
+                    启用模板
+                  </label>
+                </div>
+                <div className={styles.grid4}>
+                  {templateStopByPrice ? (
+                    <input
+                      placeholder="SL 固定价格"
+                      value={templateForm.stopLossPrice}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))}
+                    />
+                  ) : (
+                    <input
+                      placeholder={templateForm.stopLossMode === 'atr' ? 'SL ATR 倍数' : 'SL 偏移'}
+                      value={templateForm.stopLossOffset}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))}
+                    />
+                  )}
+                  {templateTakeByPrice ? (
+                    <input
+                      placeholder="TP 固定价格"
+                      value={templateForm.takeProfitPrice}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))}
+                    />
+                  ) : (
+                    <input
+                      placeholder={templateForm.takeProfitMode === 'rr' ? 'TP RR 倍数' : templateForm.takeProfitMode === 'atr' ? 'TP ATR 倍数' : 'TP 偏移'}
+                      value={templateForm.takeProfitOffset}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))}
+                    />
+                  )}
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={templateForm.trailingEnabled}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))}
+                      disabled={templateForceTrailing}
+                    />
+                    {templateForceTrailing ? '追踪止损（已锁定）' : '追踪止损'}
+                  </label>
+                  <input
+                    placeholder="Trailing Offset"
+                    value={templateForm.trailingOffset}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingOffset: event.target.value }))}
+                    disabled={!templateForm.trailingEnabled}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>3. 分批/保本</h4>
+                <div className={styles.grid4}>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={templateForm.breakEvenEnabled}
+                      onChange={(event) => setTemplateForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))}
+                    />
+                    保本触发
+                  </label>
+                  <input
+                    placeholder="保本触发 R"
+                    value={templateForm.breakEvenTriggerR}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))}
+                  />
+                  <input
+                    placeholder="分批1: R"
+                    value={templateForm.partial1R}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial1R: event.target.value }))}
+                  />
+                  <input
+                    placeholder="分批1: 比例"
+                    value={templateForm.partial1Fraction}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))}
+                  />
+                  <input
+                    placeholder="分批2: R"
+                    value={templateForm.partial2R}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial2R: event.target.value }))}
+                  />
+                  <input
+                    placeholder="分批2: 比例"
+                    value={templateForm.partial2Fraction}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.actionsRow}>
+                <button type="submit" disabled={savingTemplate}>
+                  {savingTemplate ? '保存中...' : templateForm.id ? '更新模板' : '创建模板'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    setTemplateForm(EMPTY_TEMPLATE_FORM);
+                    setTemplateModalOpen(false);
+                  }}
+                >
+                  取消
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeader}>
+          <h3>资产应用（运行层）</h3>
+          <span>将模板应用到资产，并生成实时 SL/TP 与退出行为</span>
+        </div>
+
+        <div className={styles.stepRow}>
+          {[1, 2, 3].map((step) => (
+            <button
+              key={step}
+              type="button"
+              className={step === wizardStep ? styles.stepActive : styles.stepButton}
+              onClick={() => setWizardStep(step as WizardStep)}
+            >
+              {step === 1 ? '选资产/模板' : step === 2 ? '设定覆盖项' : '预览并保存'}
+            </button>
+          ))}
+        </div>
+
+        {wizardStep === 1 ? (
+          <div className={styles.grid3}>
+            <select
+              value={assetForm.symbol}
+              onChange={(event) =>
+                setAssetForm((prev) => ({ ...prev, symbol: event.target.value, ruleId: '' }))
+              }
+            >
+              <option value="">选择资产</option>
+              {summary.items.map((item) => (
+                <option key={item.symbol} value={item.symbol}>{item.symbol}</option>
+              ))}
+            </select>
+            <select value={assetForm.templateId} onChange={(event) => setAssetForm((prev) => ({ ...prev, templateId: event.target.value }))}>
+              <option value="">选择模板</option>
+              {templates.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+            <label className={styles.inlineCheckbox}>
+              <input type="checkbox" checked={assetForm.enabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, enabled: event.target.checked }))} />
+              启用资产退出
+            </label>
+          </div>
+        ) : null}
+
+        {wizardStep === 2 ? (
+          <>
+            <div className={styles.grid4}>
+              <select value={assetForm.stopLossMode} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossMode: event.target.value }))}>
+                <option value="inherit">SL 继承模板</option>
+                <option value="fixed_price">SL 固定价格</option>
+                <option value="offset">SL 偏移</option>
+                <option value="atr">SL ATR</option>
+              </select>
+              <select value={assetForm.takeProfitMode} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitMode: event.target.value }))}>
+                <option value="inherit">TP 继承模板</option>
+                <option value="fixed_price">TP 固定价格</option>
+                <option value="offset">TP 偏移</option>
+                <option value="rr">TP RR</option>
+                <option value="partial">TP 分批</option>
+                <option value="atr">TP ATR</option>
+              </select>
+              <input placeholder="SL 偏移/ATR倍数" value={assetForm.stopLossOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))} />
+              <input placeholder="TP 偏移/RR/ATR倍数" value={assetForm.takeProfitOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))} />
+              <input placeholder="SL 固定价格(可选)" value={assetForm.stopLossPrice} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))} />
+              <input placeholder="TP 固定价格(可选)" value={assetForm.takeProfitPrice} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))} />
+              <label className={styles.inlineCheckbox}>
+                <input type="checkbox" checked={assetForm.trailingEnabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))} />
+                追踪止损
+              </label>
+              <input placeholder="Trailing Offset" value={assetForm.trailingOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, trailingOffset: event.target.value }))} />
+            </div>
+            <div className={styles.grid4}>
+              <label className={styles.inlineCheckbox}>
+                <input type="checkbox" checked={assetForm.breakEvenEnabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))} />
+                启用保本触发
+              </label>
+              <input placeholder="保本触发 R" value={assetForm.breakEvenTriggerR} onChange={(event) => setAssetForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))} />
+              <input placeholder="分批1: R" value={assetForm.partial1R} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial1R: event.target.value }))} />
+              <input placeholder="分批1: 比例" value={assetForm.partial1Fraction} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))} />
+              <input placeholder="分批2: R" value={assetForm.partial2R} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial2R: event.target.value }))} />
+              <input placeholder="分批2: 比例" value={assetForm.partial2Fraction} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))} />
+            </div>
+          </>
+        ) : null}
+
+        {wizardStep === 3 ? (
+          <div className={styles.previewPanel}>
+            <div>资产：{assetForm.symbol || '-'}</div>
+            <div>模板：{selectedTemplate?.name ?? '-'}</div>
+            <div>预计市价：{formatPrice(preview.marketPrice)}</div>
+            <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
+            <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
+            <div>策略信号退出：启用（反向信号优先由引擎判断为减仓或平仓）</div>
+            <div className={styles.actionsRow}>
+              <button type="button" onClick={() => void handleSaveAssetSettings()} disabled={savingAsset}>
+                {savingAsset ? '保存中...' : '保存资产应用'}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void handleDeleteAssetSettings(selectedRuntime?.settings.rule_id)}
+              >
+                删除资产应用
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <table className={`${styles.table} ${styles.runtimeStatusTable}`}>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>规则ID</th>
+              <th>状态</th>
+              <th>模板</th>
+              <th>退出模式</th>
+              <th>SL</th>
+              <th>TP</th>
+              <th>触发策略</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {appliedRules.map(({ symbol, runtimeItem, rule }) => {
+              const effectiveItem: ExitSymbolSummaryItem = {
+                ...runtimeItem,
+                settings: {
+                  ...runtimeItem.settings,
+                  ...rule
+                }
+              };
+              const template = templateMap.get(toText(rule.template_id));
+              const stop = resolveStops(effectiveItem, template);
+              const source = intentsBySymbol.get(symbol);
+              const isEnabled = Boolean(rule.enabled);
+              return (
+                <tr key={`${symbol}-${toText(rule.rule_id)}`}>
+                  <td>{symbol}</td>
+                  <td>{rule.rule_id ?? '-'}</td>
+                  <td>{isEnabled ? '已生效（同资产其余规则自动禁用）' : '未生效（同资产已有生效规则）'}</td>
+                  <td>{template?.name ?? '-'}</td>
+                  <td>{modeLabel(toText(rule.exit_mode || template?.settings.exit_mode || rule.rule_type || 'strategy_exit'))}</td>
+                  <td>{formatPrice(stop.stopLoss)}</td>
+                  <td>{formatPrice(stop.takeProfit)}</td>
+                  <td>{source?.strategies.length ? source.strategies.join(', ') : '-'}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={`${styles.linkButton} ${styles.iconButton}`}
+                      onClick={() => handleLoadAsset(runtimeItem, rule)}
+                      aria-label="编辑规则"
+                      title="编辑规则"
+                    >
+                      <ActionIcon type="edit" />
+                    </button>
+                    {!isEnabled ? (
+                      <button
+                        type="button"
+                        className={`${styles.linkButton} ${styles.iconButton}`}
+                        onClick={() => void handleActivateRule(symbol, rule.rule_id, isEnabled)}
+                        aria-label="应用规则"
+                        title="应用规则"
+                      >
+                        <ActionIcon type="apply" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={`${styles.linkButton} ${styles.iconButton}`}
+                      onClick={() => void handleDeleteAssetSettings(rule.rule_id)}
+                      aria-label="删除规则"
+                      title="删除规则"
+                    >
+                      <ActionIcon type="delete" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      <section className={styles.panel}>
+        <h3>资产运行卡片</h3>
+        <div className={styles.runtimeCards}>
+          {runtimeCards.map((item) => (
+            <article key={item.symbol} className={styles.runtimeCard}>
+              <div className={styles.runtimeHeader}>
+                <strong>{item.symbol}</strong>
+                <span>{item.templateName}</span>
+              </div>
+              <div className={styles.runtimeGrid}>
+                <span>退出模式：{item.exitMode}</span>
+                <span>SL模式：{item.stopMode}</span>
+                <span>TP模式：{item.takeMode}</span>
+                <span>信号来源：{item.signalSource}</span>
+                <span>持仓：{item.positionQty}</span>
+                <span>市价：{formatPrice(item.marketPrice)}</span>
+                <span>SL：{item.stopLoss === null ? '待配置' : formatPrice(item.stopLoss)}</span>
+                <span>TP：{item.takeProfit === null ? '待配置' : formatPrice(item.takeProfit)}</span>
+              </div>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => {
+                  const source = summary.items.find((entry) => entry.symbol === item.symbol);
+                  if (source) {
+                    handleLoadAsset(source);
+                  }
+                }}
+              >
+                编辑资产应用
+              </button>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className={styles.panel}>
@@ -210,42 +1553,48 @@ function ExitEnginePage() {
           <thead>
             <tr>
               <th>Symbol</th>
-              <th>SL/TP</th>
+              <th>模板</th>
+              <th>退出模式</th>
+              <th>信号来源</th>
+              <th>SL</th>
+              <th>TP</th>
               <th>持仓</th>
-              <th>目标仓位</th>
               <th>最新价</th>
-              <th>信号</th>
-              <th>更新</th>
               <th>触发</th>
               <th>拦截</th>
             </tr>
           </thead>
           <tbody>
-            {summary.items.map((item: ExitSymbolSummaryItem) => (
-              <tr key={item.symbol}>
-                <td>{item.symbol}</td>
-                <td>
-                  SL:{' '}
-                  {item.settings.stop_loss_price ?? item.settings.stop_loss_offset ?? '-'} / TP:{' '}
-                  {item.settings.take_profit_price ?? item.settings.take_profit_offset ?? '-'}
-                </td>
-                <td>{item.runtime.position_qty ?? 0}</td>
-                <td>{item.runtime.aggregated_target_position ?? '-'}</td>
-                <td>{item.runtime.market_price ?? '-'}</td>
-                <td>{item.stats.strategy_signals_processed ?? 0}</td>
-                <td>{item.stats.exit_price_updates ?? 0}</td>
-                <td>{item.stats.triggered_orders ?? 0}</td>
-                <td>{item.stats.intercepted_orders ?? 0}</td>
-              </tr>
-            ))}
+            {summary.items.map((item) => {
+              const source = intentsBySymbol.get(item.symbol);
+              const template = templateMap.get(toText(item.settings.template_id));
+              const stop = resolveStops(item, template);
+              return (
+                <tr key={item.symbol}>
+                  <td>{item.symbol}</td>
+                  <td>{template?.name ?? '-'}</td>
+                  <td>{modeLabel(toText(item.settings.exit_mode || template?.settings.exit_mode || item.settings.rule_type || 'strategy_exit'))}</td>
+                  <td>
+                    {source?.strategies.length ? source.strategies.join(', ') : '-'}
+                    {source?.action ? ` (${source.action})` : ''}
+                  </td>
+                  <td>{formatPrice(stop.stopLoss)}</td>
+                  <td>{formatPrice(stop.takeProfit)}</td>
+                  <td>{item.runtime.position_qty ?? 0}</td>
+                  <td>{formatPrice(item.runtime.market_price ?? null)}</td>
+                  <td>{item.stats.triggered_orders ?? 0}</td>
+                  <td>{item.stats.intercepted_orders ?? 0}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
 
       <section className={styles.panel}>
-        <h3>风险/退出日志</h3>
+        <h3>风控/退出日志</h3>
         <ul className={styles.logs}>
-          {summary.logs.slice(0, 60).map((item, index) => (
+          {summary.logs.slice(0, 80).map((item, index) => (
             <li key={`${item.timestamp}-${index}`}>
               <span>{item.timestamp}</span>
               <span>{item.symbol ?? '-'}</span>
@@ -256,34 +1605,72 @@ function ExitEnginePage() {
       </section>
 
       <section className={styles.panel}>
-        <h3>平仓订单</h3>
+        <h3>平仓订单（真实订单源，仅当天）</h3>
         <table className={styles.table}>
           <thead>
             <tr>
               <th>时间</th>
               <th>Symbol</th>
               <th>动作</th>
-              <th>方向</th>
               <th>数量</th>
+              <th>策略</th>
+              <th>退出原因</th>
               <th>订单ID</th>
               <th>状态</th>
             </tr>
           </thead>
           <tbody>
-            {summary.orders.slice(0, 60).map((item, index) => (
-              <tr key={`${item.timestamp}-${index}`}>
-                <td>{item.timestamp}</td>
+            {todayOrders.slice(0, 120).map((item, index) => (
+              <tr key={`${item.timestamp}-${item.order_id}-${index}`}>
+                <td>{item.timestamp || '-'}</td>
                 <td>{item.symbol ?? '-'}</td>
                 <td>{item.action ?? '-'}</td>
-                <td>{item.side ?? '-'}</td>
                 <td>{item.quantity ?? '-'}</td>
-                <td>{item.order_id ?? '-'}</td>
+                <td>{extractOrderStrategy(item) ?? '-'}</td>
+                <td className={styles.reasonCell}>{extractOrderReason(item) ?? '-'}</td>
+                <td>
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => setSelectedOrder(item)}
+                  >
+                    {item.order_id ?? '-'}
+                  </button>
+                </td>
                 <td>{item.status ?? '-'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
+
+      {selectedOrder ? (
+        <div className={styles.modalBackdrop} onClick={() => setSelectedOrder(null)}>
+          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h4>订单详情</h4>
+              <button type="button" className={styles.secondaryButton} onClick={() => setSelectedOrder(null)}>
+                关闭
+              </button>
+            </div>
+            <div className={styles.modalGrid}>
+              <span>订单ID：{selectedOrder.order_id ?? '-'}</span>
+              <span>时间：{selectedOrder.timestamp ?? '-'}</span>
+              <span>资产：{selectedOrder.symbol ?? '-'}</span>
+              <span>动作：{selectedOrder.action ?? '-'}</span>
+              <span>数量：{selectedOrder.quantity ?? '-'}</span>
+              <span>状态：{selectedOrder.status ?? '-'}</span>
+              <span>策略：{extractOrderStrategy(selectedOrder) ?? '-'}</span>
+              <span>退出原因：{extractOrderReason(selectedOrder) ?? '-'}</span>
+            </div>
+            <pre className={styles.detailsPre}>
+              {JSON.stringify(selectedOrder.details ?? {}, null, 2)}
+            </pre>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? <div className={styles.error}>{error}</div> : null}
     </div>
   );
 }
