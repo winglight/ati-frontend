@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -64,6 +64,24 @@ type AssetFormState = {
   partial2R: string;
   partial2Fraction: string;
 };
+
+type AssetNumericField =
+  | 'reverseSignalMinHoldSeconds'
+  | 'reverseSignalCooldownSeconds'
+  | 'reverseSignalConfirmTicks'
+  | 'reverseSignalMaxTriggersPerWindow'
+  | 'reverseSignalWindowSeconds'
+  | 'reverseSignalMinFavorablePnl'
+  | 'stopLossOffset'
+  | 'takeProfitOffset'
+  | 'stopLossPrice'
+  | 'takeProfitPrice'
+  | 'trailingOffset'
+  | 'breakEvenTriggerR'
+  | 'partial1R'
+  | 'partial1Fraction'
+  | 'partial2R'
+  | 'partial2Fraction';
 
 type TemplateFormState = {
   id: string;
@@ -397,6 +415,11 @@ function resolveStops(
   const runtime = item.runtime;
   const settings = item.settings;
   const templateSettings = resolveTemplateSettings(template);
+  if (settings.enabled === false) {
+    const stopMode = toText(settings.stop_loss_mode || templateSettings.stop_loss_mode || 'offset');
+    const takeMode = toText(settings.take_profit_mode || templateSettings.take_profit_mode || 'rr');
+    return { stopLoss: null, takeProfit: null, stopMode, takeMode };
+  }
 
   const positionQty = Number(runtime.position_qty ?? 0) || 0;
   const direction = positionQty > 0 ? 1 : positionQty < 0 ? -1 : 1;
@@ -410,15 +433,17 @@ function resolveStops(
     Number(settings.stop_loss_offset ?? templateSettings.stop_loss_offset ?? NaN);
   const takeOffset =
     Number(settings.take_profit_offset ?? templateSettings.take_profit_offset ?? NaN);
+  const stopDistance = Number.isFinite(stopOffset) ? Math.abs(stopOffset) : NaN;
+  const takeDistance = Number.isFinite(takeOffset) ? Math.abs(takeOffset) : NaN;
   const exitMode = toText(settings.exit_mode || templateSettings.exit_mode || settings.rule_type || 'strategy_exit');
 
   let stopLoss = settings.stop_loss_price ?? null;
   if (stopLoss === null && basePrice !== null) {
     if (stopMode === 'atr' && atrValue !== null) {
-      const multiplier = Number.isFinite(stopOffset) ? stopOffset : 1;
+      const multiplier = Number.isFinite(stopDistance) ? stopDistance : 1;
       stopLoss = basePrice - direction * atrValue * multiplier;
-    } else if (Number.isFinite(stopOffset)) {
-      stopLoss = basePrice - direction * stopOffset;
+    } else if (Number.isFinite(stopDistance)) {
+      stopLoss = basePrice - direction * stopDistance;
     } else if ((exitMode === 'fixed_rr' || exitMode === 'atr' || exitMode === 'trail_atr') && atrValue !== null) {
       stopLoss = basePrice - direction * atrValue;
     } else if (positionQty !== 0) {
@@ -430,17 +455,17 @@ function resolveStops(
   let takeProfit = settings.take_profit_price ?? null;
   if (takeProfit === null && basePrice !== null) {
     if (takeMode === 'atr' && atrValue !== null) {
-      const multiplier = Number.isFinite(takeOffset) ? takeOffset : 1;
+      const multiplier = Number.isFinite(takeDistance) ? takeDistance : 1;
       takeProfit = basePrice + direction * atrValue * multiplier;
     } else if (takeMode === 'rr' && stopLoss !== null) {
       const riskUnit = Math.abs(basePrice - stopLoss);
-      const rr = Number.isFinite(takeOffset) ? takeOffset : 2;
+      const rr = Number.isFinite(takeDistance) ? takeDistance : 2;
       takeProfit = basePrice + direction * riskUnit * rr;
     } else if ((takeMode === 'partial' || takeMode === 'rr') && stopLoss !== null) {
       const riskUnit = Math.abs(basePrice - stopLoss);
       takeProfit = basePrice + direction * riskUnit * 1.5;
-    } else if (Number.isFinite(takeOffset)) {
-      takeProfit = basePrice + direction * takeOffset;
+    } else if (Number.isFinite(takeDistance)) {
+      takeProfit = basePrice + direction * takeDistance;
     }
   }
 
@@ -474,13 +499,184 @@ type ExitRuleSnapshot = {
   reverse_signal_min_favorable_pnl?: number | null;
 };
 
-type ActionIconType = 'edit' | 'apply' | 'delete';
+type ActionIconType = 'edit' | 'settings' | 'apply' | 'delete';
+
+type AssetFieldSpec = {
+  label: string;
+  defaultValue: string;
+  range: string;
+};
+
+const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
+  reverseSignalMinHoldSeconds: {
+    label: '最短持仓秒数',
+    defaultValue: '180',
+    range: '0 ~ 86400'
+  },
+  reverseSignalCooldownSeconds: {
+    label: '反向冷却秒数',
+    defaultValue: '180',
+    range: '0 ~ 86400'
+  },
+  reverseSignalConfirmTicks: {
+    label: '确认信号次数',
+    defaultValue: '2',
+    range: '1 ~ 20（整数）'
+  },
+  reverseSignalMaxTriggersPerWindow: {
+    label: '窗口最大触发次数',
+    defaultValue: '3',
+    range: '1 ~ 100（整数）'
+  },
+  reverseSignalWindowSeconds: {
+    label: '统计窗口秒数',
+    defaultValue: '900',
+    range: '1 ~ 86400'
+  },
+  reverseSignalMinFavorablePnl: {
+    label: '最小正收益(货币)',
+    defaultValue: '12',
+    range: '0 ~ 1000000'
+  },
+  stopLossOffset: {
+    label: 'SL 偏移/ATR倍数',
+    defaultValue: '模板继承',
+    range: '>= 0'
+  },
+  takeProfitOffset: {
+    label: 'TP 偏移/RR/ATR倍数',
+    defaultValue: '模板继承',
+    range: '>= 0'
+  },
+  stopLossPrice: {
+    label: 'SL 固定价格',
+    defaultValue: '模板继承',
+    range: '> 0'
+  },
+  takeProfitPrice: {
+    label: 'TP 固定价格',
+    defaultValue: '模板继承',
+    range: '> 0'
+  },
+  trailingOffset: {
+    label: 'Trailing Offset',
+    defaultValue: '模板继承',
+    range: '>= 0'
+  },
+  breakEvenTriggerR: {
+    label: '保本触发 R',
+    defaultValue: '模板继承',
+    range: '>= 0'
+  },
+  partial1R: {
+    label: '分批1: R',
+    defaultValue: '空',
+    range: '> 0'
+  },
+  partial1Fraction: {
+    label: '分批1: 比例',
+    defaultValue: '空',
+    range: '0 ~ 1'
+  },
+  partial2R: {
+    label: '分批2: R',
+    defaultValue: '空',
+    range: '> 0'
+  },
+  partial2Fraction: {
+    label: '分批2: 比例',
+    defaultValue: '空',
+    range: '0 ~ 1'
+  }
+};
+
+function withAssetFieldHint(
+  field: keyof typeof ASSET_FIELD_SPECS,
+  fallbackPlaceholder: string
+): string {
+  const spec = ASSET_FIELD_SPECS[field];
+  if (!spec) {
+    return fallbackPlaceholder;
+  }
+  return `${spec.label}（默认: ${spec.defaultValue}，范围: ${spec.range}）`;
+}
+
+function validateAssetForm(form: AssetFormState): string | null {
+  const nonNegativeFields: AssetNumericField[] = [
+    'reverseSignalMinHoldSeconds',
+    'reverseSignalCooldownSeconds',
+    'reverseSignalMinFavorablePnl',
+    'stopLossOffset',
+    'takeProfitOffset',
+    'trailingOffset',
+    'breakEvenTriggerR'
+  ];
+  for (const key of nonNegativeFields) {
+    const value = toNumberOrNull(form[key]);
+    if (value !== null && value < 0) {
+      return `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 >= 0`;
+    }
+  }
+
+  const positiveFields: AssetNumericField[] = ['stopLossPrice', 'takeProfitPrice'];
+  for (const key of positiveFields) {
+    const value = toNumberOrNull(form[key]);
+    if (value !== null && value <= 0) {
+      return `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 > 0`;
+    }
+  }
+
+  const confirmTicks = toNumberOrNull(form.reverseSignalConfirmTicks);
+  if (
+    confirmTicks !== null &&
+    (!Number.isInteger(confirmTicks) || confirmTicks < 1 || confirmTicks > 20)
+  ) {
+    return '确认信号次数必须是 1~20 的整数';
+  }
+
+  const maxTriggers = toNumberOrNull(form.reverseSignalMaxTriggersPerWindow);
+  if (
+    maxTriggers !== null &&
+    (!Number.isInteger(maxTriggers) || maxTriggers < 1 || maxTriggers > 100)
+  ) {
+    return '窗口最大触发次数必须是 1~100 的整数';
+  }
+
+  const windowSeconds = toNumberOrNull(form.reverseSignalWindowSeconds);
+  if (windowSeconds !== null && (windowSeconds <= 0 || windowSeconds > 86400)) {
+    return '统计窗口秒数必须在 1~86400 之间';
+  }
+
+  const partialFractions = [toNumberOrNull(form.partial1Fraction), toNumberOrNull(form.partial2Fraction)];
+  for (const value of partialFractions) {
+    if (value !== null && (value < 0 || value > 1)) {
+      return '分批比例必须在 0~1 之间';
+    }
+  }
+
+  const partialRs = [toNumberOrNull(form.partial1R), toNumberOrNull(form.partial2R)];
+  for (const value of partialRs) {
+    if (value !== null && value <= 0) {
+      return '分批 R 必须 > 0';
+    }
+  }
+
+  return null;
+}
 
 function ActionIcon({ type }: { type: ActionIconType }) {
   if (type === 'edit') {
     return (
       <svg viewBox="0 0 16 16" className={styles.iconGlyph} aria-hidden="true">
         <path d="M11.8 1.8a1.5 1.5 0 0 1 2.1 2.1L6.2 11.6l-3.2.8.8-3.2 7.9-7.4zM10.7 2.9l2.4 2.4" />
+      </svg>
+    );
+  }
+  if (type === 'settings') {
+    return (
+      <svg viewBox="0 0 16 16" className={styles.iconGlyph} aria-hidden="true">
+        <path d="M8 2.3l1 .2.5 1 1.1.3.9-.6 1 .6-.1 1.1.7.9-.5 1 .5 1-.7.9.1 1.1-1 .6-.9-.6-1.1.3-.5 1-1 .2-1-.2-.5-1-1.1-.3-.9.6-1-.6.1-1.1-.7-.9.5-1-.5-1 .7-.9-.1-1.1 1-.6.9.6 1.1-.3.5-1 1-.2z" />
+        <circle cx="8" cy="8" r="2.1" />
       </svg>
     );
   }
@@ -515,7 +711,9 @@ function ExitEnginePage() {
   const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
+  const [assetSettingsModalOpen, setAssetSettingsModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
+  const assetTemplateSeedRef = useRef<string>('');
 
   const templateMap = useMemo(() => {
     const map = new Map<string, ExitTemplateRecord>();
@@ -715,10 +913,25 @@ function ExitEnginePage() {
   );
 
   const aggregate = useMemo(() => {
+    const statsTotals = summary.items.reduce(
+      (acc, item) => {
+        acc.strategySignals += Number(item.stats.strategy_signals_processed ?? 0);
+        acc.exitUpdates += Number(item.stats.exit_price_updates ?? 0);
+        acc.triggered += Number(item.stats.triggered_orders ?? 0);
+        acc.intercepted += Number(item.stats.intercepted_orders ?? 0);
+        acc.blocked += Number(item.stats.blocked_orders ?? 0);
+        return acc;
+      },
+      { strategySignals: 0, exitUpdates: 0, triggered: 0, intercepted: 0, blocked: 0 }
+    );
+
     const fromIntents = todayIntents.length;
+    const fromIntentLogs = todayLogs.filter((item) =>
+      toText(item.event).toLowerCase().includes('strategy.intent')
+    ).length;
     const fromExitUpdates = todayLogs.filter((item) => {
       const token = toText(item.event).toLowerCase();
-      return token.includes('update') || token.includes('price');
+      return token.includes('update') || token.includes('price') || token.includes('settings');
     }).length;
     const fromTriggered = todayOrders.length;
     const fromIntercepted = todayLogs.filter((item) =>
@@ -728,15 +941,29 @@ function ExitEnginePage() {
       const token = toText(item.event).toLowerCase();
       return token.includes('block') || token.includes('reject') || token.includes('ignored');
     }).length;
+    const fromConfiguredLevels = summary.items.filter((item) => {
+      const s = item.settings;
+      return (
+        s.stop_loss_price != null ||
+        s.take_profit_price != null ||
+        s.stop_loss_offset != null ||
+        s.take_profit_offset != null
+      );
+    }).length;
 
     return {
-      strategySignals: fromIntents,
-      exitUpdates: fromExitUpdates,
-      triggeredOrders: fromTriggered,
-      interceptedOrders: fromIntercepted,
-      blockedOrders: fromBlocked
+      strategySignals: Math.max(
+        fromIntents,
+        fromIntentLogs,
+        fromTriggered,
+        statsTotals.strategySignals
+      ),
+      exitUpdates: Math.max(fromExitUpdates, fromConfiguredLevels, statsTotals.exitUpdates),
+      triggeredOrders: Math.max(fromTriggered, statsTotals.triggered),
+      interceptedOrders: Math.max(fromIntercepted, statsTotals.intercepted),
+      blockedOrders: Math.max(fromBlocked, statsTotals.blocked)
     };
-  }, [todayIntents.length, todayLogs, todayOrders.length]);
+  }, [summary.items, todayIntents.length, todayLogs, todayOrders.length]);
 
   const intentsBySymbol = useMemo(() => {
     const map = new Map<string, { strategies: string[]; action: string | null }>();
@@ -834,13 +1061,89 @@ function ExitEnginePage() {
     () => templateMap.get(assetForm.templateId) ?? null,
     [templateMap, assetForm.templateId]
   );
+  const selectedTemplateSettings = useMemo(
+    () => resolveTemplateSettings(selectedTemplate),
+    [selectedTemplate]
+  );
+  const inheritedStopMode = toText(selectedTemplateSettings.stop_loss_mode || 'offset');
+  const inheritedTakeMode = toText(selectedTemplateSettings.take_profit_mode || 'rr');
+  const inheritedStopOffset = toText(selectedTemplateSettings.stop_loss_offset);
+  const inheritedTakeOffset = toText(selectedTemplateSettings.take_profit_offset);
+  const inheritedStopPrice = toText(selectedTemplateSettings.stop_loss_price);
+  const inheritedTakePrice = toText(selectedTemplateSettings.take_profit_price);
+
+  const applyTemplateDefaultsToAssetForm = useCallback(
+    (form: AssetFormState, templateSettings: Record<string, unknown>): AssetFormState => {
+      const templateTrailingEnabled = Boolean(templateSettings.trailing_enabled);
+      const templateBreakEvenEnabled = Boolean(templateSettings.break_even_enabled);
+      const templatePartials = Array.isArray(templateSettings.partial_take_profits)
+        ? (templateSettings.partial_take_profits as Array<Record<string, unknown>>)
+        : [];
+      return {
+        ...form,
+        stopLossPrice: form.stopLossPrice.trim() || toText(templateSettings.stop_loss_price),
+        takeProfitPrice: form.takeProfitPrice.trim() || toText(templateSettings.take_profit_price),
+        stopLossOffset: form.stopLossOffset.trim() || toText(templateSettings.stop_loss_offset),
+        takeProfitOffset: form.takeProfitOffset.trim() || toText(templateSettings.take_profit_offset),
+        trailingEnabled: templateTrailingEnabled,
+        trailingOffset: form.trailingOffset.trim() || toText(templateSettings.trailing_offset),
+        breakEvenEnabled: templateBreakEvenEnabled,
+        breakEvenTriggerR: form.breakEvenTriggerR.trim() || toText(templateSettings.break_even_trigger_r),
+        partial1R: form.partial1R.trim() || toText(templatePartials[0]?.r),
+        partial1Fraction: form.partial1Fraction.trim() || toText(templatePartials[0]?.fraction),
+        partial2R: form.partial2R.trim() || toText(templatePartials[1]?.r),
+        partial2Fraction: form.partial2Fraction.trim() || toText(templatePartials[1]?.fraction)
+      };
+    },
+    []
+  );
+
+  const handleStopLossModeChange = useCallback(
+    (mode: string) => {
+      setAssetForm((prev) => {
+        const next: AssetFormState = { ...prev, stopLossMode: mode };
+        if (mode === 'inherit') {
+          return next;
+        }
+        if (mode === 'fixed_price') {
+          if (!next.stopLossPrice.trim() && inheritedStopMode === 'fixed_price' && inheritedStopPrice.trim()) {
+            next.stopLossPrice = inheritedStopPrice;
+          }
+        } else if (!next.stopLossOffset.trim() && inheritedStopMode !== 'fixed_price' && inheritedStopOffset.trim()) {
+          next.stopLossOffset = inheritedStopOffset;
+        }
+        return next;
+      });
+    },
+    [inheritedStopMode, inheritedStopOffset, inheritedStopPrice]
+  );
+
+  const handleTakeProfitModeChange = useCallback(
+    (mode: string) => {
+      setAssetForm((prev) => {
+        const next: AssetFormState = { ...prev, takeProfitMode: mode };
+        if (mode === 'inherit') {
+          return next;
+        }
+        if (mode === 'fixed_price') {
+          if (!next.takeProfitPrice.trim() && inheritedTakeMode === 'fixed_price' && inheritedTakePrice.trim()) {
+            next.takeProfitPrice = inheritedTakePrice;
+          }
+        } else if (!next.takeProfitOffset.trim() && inheritedTakeMode !== 'fixed_price' && inheritedTakeOffset.trim()) {
+          next.takeProfitOffset = inheritedTakeOffset;
+        }
+        return next;
+      });
+    },
+    [inheritedTakeMode, inheritedTakeOffset, inheritedTakePrice]
+  );
 
   const preview = useMemo(() => {
     if (!selectedRuntime) {
       return { resolvedSl: null, resolvedTp: null, marketPrice: null };
     }
     const template = selectedTemplate;
-    const fallbackSettings = resolveTemplateSettings(template);
+    const fallbackSettings = selectedTemplateSettings;
 
     const draft: ExitSymbolSummaryItem = {
       ...selectedRuntime,
@@ -862,7 +1165,7 @@ function ExitEnginePage() {
       resolvedTp: resolved.takeProfit,
       marketPrice: selectedRuntime.runtime.market_price ?? null
     };
-  }, [assetForm, selectedRuntime, selectedTemplate]);
+  }, [assetForm, selectedRuntime, selectedTemplate, selectedTemplateSettings]);
 
   const templateIsAtrFamily =
     templateForm.exitMode === 'atr' || templateForm.exitMode === 'trail_atr';
@@ -938,13 +1241,22 @@ function ExitEnginePage() {
     }
   };
 
-  const handleLoadAsset = (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
+  const applyAssetFormFromRuntime = (
+    item: ExitSymbolSummaryItem,
+    ruleOverride?: ExitRuleSnapshot | null
+  ) => {
     const settings = ruleOverride ?? item.settings;
-    const partials = Array.isArray(settings.partial_take_profits) ? settings.partial_take_profits : [];
+    const templateId = toText(settings.template_id);
+    const templateSettings = resolveTemplateSettings(templateMap.get(templateId));
+    const partials = Array.isArray(settings.partial_take_profits) && settings.partial_take_profits.length > 0
+      ? settings.partial_take_profits
+      : (Array.isArray(templateSettings.partial_take_profits)
+        ? (templateSettings.partial_take_profits as Array<Record<string, unknown>>)
+        : []);
     setAssetForm({
       ruleId: toText(settings.rule_id),
       symbol: item.symbol,
-      templateId: toText(settings.template_id),
+      templateId,
       enabled: Boolean(settings.enabled ?? true),
       strategySignalExitEnabled:
         settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
@@ -959,84 +1271,142 @@ function ExitEnginePage() {
       reverseSignalMinFavorablePnl: toText(settings.reverse_signal_min_favorable_pnl),
       stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
       takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
-      stopLossOffset: toText(settings.stop_loss_offset),
-      takeProfitOffset: toText(settings.take_profit_offset),
-      stopLossPrice: toText(settings.stop_loss_price),
-      takeProfitPrice: toText(settings.take_profit_price),
-      trailingEnabled: Boolean(settings.trailing_enabled),
-      trailingOffset: toText(settings.trailing_offset),
-      breakEvenEnabled: Boolean(settings.break_even_enabled),
-      breakEvenTriggerR: toText(settings.break_even_trigger_r),
+      stopLossOffset: toText(settings.stop_loss_offset ?? templateSettings.stop_loss_offset),
+      takeProfitOffset: toText(settings.take_profit_offset ?? templateSettings.take_profit_offset),
+      stopLossPrice: toText(settings.stop_loss_price ?? templateSettings.stop_loss_price),
+      takeProfitPrice: toText(settings.take_profit_price ?? templateSettings.take_profit_price),
+      trailingEnabled: settings.trailing_enabled == null
+        ? Boolean(templateSettings.trailing_enabled)
+        : Boolean(settings.trailing_enabled),
+      trailingOffset: toText(settings.trailing_offset ?? templateSettings.trailing_offset),
+      breakEvenEnabled: settings.break_even_enabled == null
+        ? Boolean(templateSettings.break_even_enabled)
+        : Boolean(settings.break_even_enabled),
+      breakEvenTriggerR: toText(settings.break_even_trigger_r ?? templateSettings.break_even_trigger_r),
       partial1R: toText(partials[0]?.r),
       partial1Fraction: toText(partials[0]?.fraction),
       partial2R: toText(partials[1]?.r),
       partial2Fraction: toText(partials[1]?.fraction)
     });
+  };
+
+  useEffect(() => {
+    const templateId = assetForm.templateId.trim();
+    if (!templateId) {
+      assetTemplateSeedRef.current = '';
+      return;
+    }
+    const template = templateMap.get(templateId);
+    if (!template) {
+      return;
+    }
+    const templateSettings = resolveTemplateSettings(template);
+    setAssetForm((prev) => {
+      if (prev.templateId.trim() !== templateId) {
+        return prev;
+      }
+      const shouldForceReload = assetTemplateSeedRef.current !== templateId;
+      if (
+        !shouldForceReload &&
+        (
+          prev.trailingOffset.trim() ||
+          prev.breakEvenTriggerR.trim() ||
+          prev.partial1R.trim() ||
+          prev.partial1Fraction.trim() ||
+          prev.partial2R.trim() ||
+          prev.partial2Fraction.trim()
+        )
+      ) {
+        return prev;
+      }
+      assetTemplateSeedRef.current = templateId;
+      return applyTemplateDefaultsToAssetForm(prev, templateSettings);
+    });
+  }, [assetForm.templateId, templateMap, applyTemplateDefaultsToAssetForm]);
+
+  const handleLoadAsset = (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
+    applyAssetFormFromRuntime(item, ruleOverride);
     setWizardStep(1);
   };
 
-  const handleSaveAssetSettings = async () => {
+  const handleOpenAssetSettingsModal = (
+    item: ExitSymbolSummaryItem,
+    ruleOverride?: ExitRuleSnapshot | null
+  ) => {
+    applyAssetFormFromRuntime(item, ruleOverride);
+    setAssetSettingsModalOpen(true);
+  };
+
+  const handleSaveAssetSettings = async (): Promise<boolean> => {
     if (!token) {
-      return;
+      return false;
     }
     const symbol = assetForm.symbol.trim().toUpperCase();
     if (!symbol) {
       setError('请选择资产');
-      return;
+      return false;
     }
     if (!assetForm.templateId.trim()) {
       setError('请选择退出模板后再保存资产应用');
-      return;
+      return false;
     }
     if (!selectedTemplate) {
       setError('模板不存在或已被删除，请重新选择模板');
-      return;
+      return false;
+    }
+    const validationError = validateAssetForm(assetForm);
+    if (validationError) {
+      setError(validationError);
+      return false;
     }
     setSavingAsset(true);
     setError(null);
     try {
       const selectedTemplateSettings = resolveTemplateSettings(selectedTemplate);
+      const mergedForm = applyTemplateDefaultsToAssetForm(assetForm, selectedTemplateSettings);
       await saveExitSettings(token, {
-        rule_id: assetForm.ruleId || null,
+        rule_id: mergedForm.ruleId || null,
         symbol,
-        enabled: assetForm.enabled,
-        template_id: assetForm.templateId || null,
-        stop_loss_mode: assetForm.stopLossMode === 'inherit' ? null : assetForm.stopLossMode,
-        take_profit_mode: assetForm.takeProfitMode === 'inherit' ? null : assetForm.takeProfitMode,
-        stop_loss_price: toNumberOrNull(assetForm.stopLossPrice),
-        take_profit_price: toNumberOrNull(assetForm.takeProfitPrice),
-        stop_loss_offset: toNumberOrNull(assetForm.stopLossOffset),
-        take_profit_offset: toNumberOrNull(assetForm.takeProfitOffset),
+        enabled: mergedForm.enabled,
+        template_id: mergedForm.templateId || null,
+        stop_loss_mode: mergedForm.stopLossMode === 'inherit' ? null : mergedForm.stopLossMode,
+        take_profit_mode: mergedForm.takeProfitMode === 'inherit' ? null : mergedForm.takeProfitMode,
+        stop_loss_price: toNumberOrNull(mergedForm.stopLossPrice),
+        take_profit_price: toNumberOrNull(mergedForm.takeProfitPrice),
+        stop_loss_offset: toNumberOrNull(mergedForm.stopLossOffset),
+        take_profit_offset: toNumberOrNull(mergedForm.takeProfitOffset),
         exit_mode: toText(selectedTemplateSettings.exit_mode || null),
-        trailing_enabled: assetForm.trailingEnabled,
-        trailing_offset: toNumberOrNull(assetForm.trailingOffset),
-        break_even_enabled: assetForm.breakEvenEnabled,
-        break_even_trigger_r: toNumberOrNull(assetForm.breakEvenTriggerR),
-        strategy_signal_exit_enabled: assetForm.strategySignalExitEnabled,
-        reverse_signal_policy: assetForm.reverseSignalPolicy || 'close_only',
-        reverse_signal_min_hold_seconds: toNumberOrNull(assetForm.reverseSignalMinHoldSeconds),
-        reverse_signal_cooldown_seconds: toNumberOrNull(assetForm.reverseSignalCooldownSeconds),
-        reverse_signal_confirm_ticks: toNumberOrNull(assetForm.reverseSignalConfirmTicks),
-        reverse_signal_max_triggers_per_window: toNumberOrNull(assetForm.reverseSignalMaxTriggersPerWindow),
-        reverse_signal_window_seconds: toNumberOrNull(assetForm.reverseSignalWindowSeconds),
-        reverse_signal_min_favorable_pnl: toNumberOrNull(assetForm.reverseSignalMinFavorablePnl),
+        trailing_enabled: mergedForm.trailingEnabled,
+        trailing_offset: toNumberOrNull(mergedForm.trailingOffset),
+        break_even_enabled: mergedForm.breakEvenEnabled,
+        break_even_trigger_r: toNumberOrNull(mergedForm.breakEvenTriggerR),
+        strategy_signal_exit_enabled: mergedForm.strategySignalExitEnabled,
+        reverse_signal_policy: mergedForm.reverseSignalPolicy || 'close_only',
+        reverse_signal_min_hold_seconds: toNumberOrNull(mergedForm.reverseSignalMinHoldSeconds),
+        reverse_signal_cooldown_seconds: toNumberOrNull(mergedForm.reverseSignalCooldownSeconds),
+        reverse_signal_confirm_ticks: toNumberOrNull(mergedForm.reverseSignalConfirmTicks),
+        reverse_signal_max_triggers_per_window: toNumberOrNull(mergedForm.reverseSignalMaxTriggersPerWindow),
+        reverse_signal_window_seconds: toNumberOrNull(mergedForm.reverseSignalWindowSeconds),
+        reverse_signal_min_favorable_pnl: toNumberOrNull(mergedForm.reverseSignalMinFavorablePnl),
         partial_take_profits: [
           {
             mode: 'partial',
-            r: toNumberOrNull(assetForm.partial1R),
-            fraction: toNumberOrNull(assetForm.partial1Fraction)
+            r: toNumberOrNull(mergedForm.partial1R),
+            fraction: toNumberOrNull(mergedForm.partial1Fraction)
           },
           {
             mode: 'partial',
-            r: toNumberOrNull(assetForm.partial2R),
-            fraction: toNumberOrNull(assetForm.partial2Fraction)
+            r: toNumberOrNull(mergedForm.partial2R),
+            fraction: toNumberOrNull(mergedForm.partial2Fraction)
           }
         ].filter((item) => item.r !== null || item.fraction !== null),
         rule_type: 'strategy_exit'
       });
       await refreshAll({ withLoading: false });
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存资产应用失败');
+      return false;
     } finally {
       setSavingAsset(false);
     }
@@ -1498,13 +1868,13 @@ function ExitEnginePage() {
               />
             </div>
             <div className={styles.grid4}>
-              <select value={assetForm.stopLossMode} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossMode: event.target.value }))}>
+              <select value={assetForm.stopLossMode} onChange={(event) => handleStopLossModeChange(event.target.value)}>
                 <option value="inherit">SL 继承模板</option>
                 <option value="fixed_price">SL 固定价格</option>
                 <option value="offset">SL 偏移</option>
                 <option value="atr">SL ATR</option>
               </select>
-              <select value={assetForm.takeProfitMode} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitMode: event.target.value }))}>
+              <select value={assetForm.takeProfitMode} onChange={(event) => handleTakeProfitModeChange(event.target.value)}>
                 <option value="inherit">TP 继承模板</option>
                 <option value="fixed_price">TP 固定价格</option>
                 <option value="offset">TP 偏移</option>
@@ -1512,10 +1882,50 @@ function ExitEnginePage() {
                 <option value="partial">TP 分批</option>
                 <option value="atr">TP ATR</option>
               </select>
-              <input placeholder="SL 偏移/ATR倍数" value={assetForm.stopLossOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))} />
-              <input placeholder="TP 偏移/RR/ATR倍数" value={assetForm.takeProfitOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))} />
-              <input placeholder="SL 固定价格(可选)" value={assetForm.stopLossPrice} onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))} />
-              <input placeholder="TP 固定价格(可选)" value={assetForm.takeProfitPrice} onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))} />
+              {assetForm.stopLossMode === 'inherit' ? (
+                <input
+                  readOnly
+                  value={
+                    inheritedStopMode === 'fixed_price'
+                      ? `模板SL: 固定价格 ${inheritedStopPrice || '-'}`
+                      : `模板SL: ${stopModeLabel(inheritedStopMode)} ${inheritedStopOffset || '-'}`
+                  }
+                />
+              ) : assetForm.stopLossMode === 'fixed_price' ? (
+                <input
+                  placeholder={withAssetFieldHint('stopLossPrice', 'SL 固定价格')}
+                  value={assetForm.stopLossPrice}
+                  onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))}
+                />
+              ) : (
+                <input
+                  placeholder={withAssetFieldHint('stopLossOffset', 'SL 偏移/ATR倍数')}
+                  value={assetForm.stopLossOffset}
+                  onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))}
+                />
+              )}
+              {assetForm.takeProfitMode === 'inherit' ? (
+                <input
+                  readOnly
+                  value={
+                    inheritedTakeMode === 'fixed_price'
+                      ? `模板TP: 固定价格 ${inheritedTakePrice || '-'}`
+                      : `模板TP: ${tpModeLabel(inheritedTakeMode)} ${inheritedTakeOffset || '-'}`
+                  }
+                />
+              ) : assetForm.takeProfitMode === 'fixed_price' ? (
+                <input
+                  placeholder={withAssetFieldHint('takeProfitPrice', 'TP 固定价格')}
+                  value={assetForm.takeProfitPrice}
+                  onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))}
+                />
+              ) : (
+                <input
+                  placeholder={withAssetFieldHint('takeProfitOffset', 'TP 偏移/RR/ATR倍数')}
+                  value={assetForm.takeProfitOffset}
+                  onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))}
+                />
+              )}
               <label className={styles.inlineCheckbox}>
                 <input type="checkbox" checked={assetForm.trailingEnabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))} />
                 追踪止损
@@ -1603,6 +2013,15 @@ function ExitEnginePage() {
                     <button
                       type="button"
                       className={`${styles.linkButton} ${styles.iconButton}`}
+                      onClick={() => handleOpenAssetSettingsModal(runtimeItem, rule)}
+                      aria-label="设置规则"
+                      title="设置规则"
+                    >
+                      <ActionIcon type="settings" />
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.linkButton} ${styles.iconButton}`}
                       onClick={() => handleLoadAsset(runtimeItem, rule)}
                       aria-label="编辑规则"
                       title="编辑规则"
@@ -1636,6 +2055,320 @@ function ExitEnginePage() {
           </tbody>
         </table>
       </section>
+
+      {assetSettingsModalOpen ? (
+        <div className={styles.modalBackdrop} onClick={() => setAssetSettingsModalOpen(false)}>
+          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h4>资产应用设置</h4>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setAssetSettingsModalOpen(false)}
+              >
+                关闭
+              </button>
+            </div>
+
+            <div className={styles.wizard}>
+              <div className={styles.group}>
+                <h4>1. 资产与模板</h4>
+                <div className={styles.grid3}>
+                  <select
+                    value={assetForm.symbol}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, symbol: event.target.value, ruleId: '' }))
+                    }
+                  >
+                    <option value="">选择资产</option>
+                    {summary.items.map((item) => (
+                      <option key={item.symbol} value={item.symbol}>
+                        {item.symbol}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={assetForm.templateId}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, templateId: event.target.value }))
+                    }
+                  >
+                    <option value="">选择模板</option>
+                    {templates.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.enabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, enabled: event.target.checked }))
+                      }
+                    />
+                    启用资产退出
+                  </label>
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>2. 策略反向信号控制</h4>
+                <div className={styles.grid4}>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.strategySignalExitEnabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, strategySignalExitEnabled: event.target.checked }))
+                      }
+                    />
+                    策略反向信号可触发退出
+                  </label>
+                  <select
+                    value={assetForm.reverseSignalPolicy}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalPolicy: event.target.value }))
+                    }
+                  >
+                    <option value="ignore">忽略反向信号</option>
+                    <option value="reduce_only">仅减仓</option>
+                    <option value="close_only">仅平仓</option>
+                    <option value="reduce_then_close">先减后平</option>
+                  </select>
+                  <input
+                    placeholder={withAssetFieldHint('reverseSignalMinHoldSeconds', '最短持仓秒数')}
+                    value={assetForm.reverseSignalMinHoldSeconds}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalMinHoldSeconds: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('reverseSignalCooldownSeconds', '反向冷却秒数')}
+                    value={assetForm.reverseSignalCooldownSeconds}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalCooldownSeconds: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('reverseSignalConfirmTicks', '确认信号次数')}
+                    value={assetForm.reverseSignalConfirmTicks}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalConfirmTicks: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint(
+                      'reverseSignalMaxTriggersPerWindow',
+                      '窗口最大触发次数'
+                    )}
+                    value={assetForm.reverseSignalMaxTriggersPerWindow}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({
+                        ...prev,
+                        reverseSignalMaxTriggersPerWindow: event.target.value
+                      }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('reverseSignalWindowSeconds', '统计窗口秒数')}
+                    value={assetForm.reverseSignalWindowSeconds}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalWindowSeconds: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('reverseSignalMinFavorablePnl', '最小正收益(货币)')}
+                    value={assetForm.reverseSignalMinFavorablePnl}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, reverseSignalMinFavorablePnl: event.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>3. SL/TP 覆盖</h4>
+                <div className={styles.grid4}>
+                  <select
+                    value={assetForm.stopLossMode}
+                    onChange={(event) => handleStopLossModeChange(event.target.value)}
+                  >
+                    <option value="inherit">SL 继承模板</option>
+                    <option value="fixed_price">SL 固定价格</option>
+                    <option value="offset">SL 偏移</option>
+                    <option value="atr">SL ATR</option>
+                  </select>
+                  <select
+                    value={assetForm.takeProfitMode}
+                    onChange={(event) => handleTakeProfitModeChange(event.target.value)}
+                  >
+                    <option value="inherit">TP 继承模板</option>
+                    <option value="fixed_price">TP 固定价格</option>
+                    <option value="offset">TP 偏移</option>
+                    <option value="rr">TP RR</option>
+                    <option value="partial">TP 分批</option>
+                    <option value="atr">TP ATR</option>
+                  </select>
+                  {assetForm.stopLossMode === 'inherit' ? (
+                    <input
+                      readOnly
+                      value={
+                        inheritedStopMode === 'fixed_price'
+                          ? `模板SL: 固定价格 ${inheritedStopPrice || '-'}`
+                          : `模板SL: ${stopModeLabel(inheritedStopMode)} ${inheritedStopOffset || '-'}`
+                      }
+                    />
+                  ) : assetForm.stopLossMode === 'fixed_price' ? (
+                    <input
+                      placeholder={withAssetFieldHint('stopLossPrice', 'SL 固定价格')}
+                      value={assetForm.stopLossPrice}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))
+                      }
+                    />
+                  ) : (
+                    <input
+                      placeholder={withAssetFieldHint('stopLossOffset', 'SL 偏移/ATR倍数')}
+                      value={assetForm.stopLossOffset}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))
+                      }
+                    />
+                  )}
+                  {assetForm.takeProfitMode === 'inherit' ? (
+                    <input
+                      readOnly
+                      value={
+                        inheritedTakeMode === 'fixed_price'
+                          ? `模板TP: 固定价格 ${inheritedTakePrice || '-'}`
+                          : `模板TP: ${tpModeLabel(inheritedTakeMode)} ${inheritedTakeOffset || '-'}`
+                      }
+                    />
+                  ) : assetForm.takeProfitMode === 'fixed_price' ? (
+                    <input
+                      placeholder={withAssetFieldHint('takeProfitPrice', 'TP 固定价格')}
+                      value={assetForm.takeProfitPrice}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))
+                      }
+                    />
+                  ) : (
+                    <input
+                      placeholder={withAssetFieldHint('takeProfitOffset', 'TP 偏移/RR/ATR倍数')}
+                      value={assetForm.takeProfitOffset}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))
+                      }
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>4. 追踪 / 保本 / 分批</h4>
+                <div className={styles.grid4}>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.trailingEnabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))
+                      }
+                    />
+                    追踪止损
+                  </label>
+                  <input
+                    placeholder={withAssetFieldHint('trailingOffset', 'Trailing Offset')}
+                    value={assetForm.trailingOffset}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, trailingOffset: event.target.value }))
+                    }
+                  />
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.breakEvenEnabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))
+                      }
+                    />
+                    启用保本触发
+                  </label>
+                  <input
+                    placeholder={withAssetFieldHint('breakEvenTriggerR', '保本触发 R')}
+                    value={assetForm.breakEvenTriggerR}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('partial1R', '分批1: R')}
+                    value={assetForm.partial1R}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, partial1R: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('partial1Fraction', '分批1: 比例')}
+                    value={assetForm.partial1Fraction}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('partial2R', '分批2: R')}
+                    value={assetForm.partial2R}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, partial2R: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('partial2Fraction', '分批2: 比例')}
+                    value={assetForm.partial2Fraction}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className={styles.previewPanel}>
+                <div>资产：{assetForm.symbol || '-'}</div>
+                <div>模板：{selectedTemplate?.name ?? '-'}</div>
+                <div>预计市价：{formatPrice(preview.marketPrice)}</div>
+                <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
+                <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
+              </div>
+
+              <div className={styles.actionsRow}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void (async () => {
+                      const ok = await handleSaveAssetSettings();
+                      if (ok) {
+                        setAssetSettingsModalOpen(false);
+                      }
+                    })();
+                  }}
+                  disabled={savingAsset}
+                >
+                  {savingAsset ? '保存中...' : '保存设置'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setAssetSettingsModalOpen(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <section className={styles.panel}>
         <h3>资产运行卡片</h3>

@@ -362,4 +362,30 @@ const renderPanel = (
   }
 })();
 
+(() => {
+  const position: PositionItem = {
+    id: 'pos-fixed-short',
+    symbol: 'MES',
+    direction: 'short',
+    quantity: -2,
+    avgPrice: 6870,
+    markPrice: null,
+    pnl: 0,
+    multiplier: 1
+  };
+  const rule: RiskRuleItem = {
+    id: 'rule-fixed-short',
+    dbId: null,
+    symbol: 'MES',
+    type: 'fixed',
+    enabled: true,
+    stopLossOffset: -20,
+    takeProfitOffset: -40
+  };
+  const stop = resolveRiskPrice(rule, 'stopLoss', position, 6860, null);
+  const takeProfit = resolveRiskPrice(rule, 'takeProfit', position, 6860, null);
+  assert(stop === 6890, 'short stop-loss should use absolute offset and stay above avg price');
+  assert(takeProfit === 6830, 'short take-profit should use absolute offset and stay below avg price');
+})();
+
 console.log('MarketMonitorPanel connection state and trailing logic tests passed');
