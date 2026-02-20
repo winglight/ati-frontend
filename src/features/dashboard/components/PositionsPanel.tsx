@@ -154,7 +154,9 @@ const WATCHLIST_QUOTE_REFRESH_MS = 15000;
 interface PositionsPanelProps {
   positions: PositionItem[];
   symbols?: SymbolInfo[];
+  exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
   onSelectSymbol: (symbol: string) => void;
+  onOpenExitEngineDetails?: () => void;
   onConfigureRiskRule: (position: PositionItem) => void;
   onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
   onQuickReversePosition?: (symbol: string, position: PositionItem) => void;
@@ -275,11 +277,13 @@ const formatSignedValue = (value: number, text: string, signed = false): string 
 function PositionsPanel({
   positions,
   symbols,
+  exitTargets = {},
   onSelectSymbol,
+  onOpenExitEngineDetails,
   onConfigureRiskRule,
   onQuickClosePosition,
   onQuickReversePosition,
-  onRefresh,
+  onRefresh: _onRefresh,
   quickCloseStatus = 'idle',
   quickCloseError,
   quickReverseStatus = 'idle',
@@ -316,7 +320,9 @@ function PositionsPanel({
   const watchlistToolbarRef = useRef<HTMLDivElement | null>(null);
   const quoteRequestInFlightRef = useRef(false);
 
-  const actions: PanelAction[] = [onRefresh ? { label: t('dashboard.positions.actions.refresh'), onClick: onRefresh } : null].filter(Boolean) as PanelAction[];
+  const actions: PanelAction[] = [
+    onOpenExitEngineDetails ? { label: 'EE', onClick: onOpenExitEngineDetails } : null
+  ].filter(Boolean) as PanelAction[];
 
   const isClosingPosition = quickCloseStatus === 'loading';
   const isReversingPosition = quickReverseStatus === 'loading';
@@ -629,6 +635,7 @@ function PositionsPanel({
     return (
       <div className={styles.cardsList}>
         {positions.map((position, index) => {
+          const target = exitTargets[position.symbol.trim().toUpperCase()] ?? null;
           const quantityValue = position.quantity ?? 0;
           const absoluteQuantity = Math.abs(quantityValue);
           const avgPrice = position.avgPrice ?? 0;
@@ -643,13 +650,28 @@ function PositionsPanel({
           return (
             <article key={position.id} className={styles.positionCard}>
               <div className={styles.positionHeader}>
-                <button
-                  type="button"
-                  className={styles.symbolButton}
-                  onClick={() => onSelectSymbol(position.symbol)}
-                >
-                  {position.symbol}
-                </button>
+                <div className={styles.positionHeaderMain}>
+                  <button
+                    type="button"
+                    className={`${styles.symbolButton} ${
+                      position.direction === 'long' ? styles.symbolButtonLong : styles.symbolButtonShort
+                    }`}
+                    onClick={() => onSelectSymbol(position.symbol)}
+                  >
+                    {position.symbol}
+                  </button>
+                  <div className={styles.inlineSummary}>
+                    <span className={styles.inlineQuantity}>{position.quantity.toLocaleString()}</span>
+                    <span
+                      className={`${styles.inlinePnl} ${
+                        position.pnl >= 0 ? styles.pnlPositive : styles.pnlNegative
+                      }`}
+                    >
+                      <span className={styles.pnlAmount}>{position.pnl.toFixed(2)}</span>
+                      <span className={styles.pnlPercent}>{pnlPercentLabel}</span>
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
                   className={styles.riskButtonInline}
@@ -657,18 +679,15 @@ function PositionsPanel({
                 >
                   {t('dashboard.positions.configure_risk')}
                 </button>
-                <span
-                  className={`${styles.directionTag} ${
-                    position.direction === 'long' ? styles.directionLong : styles.directionShort
-                  }`}
-                >
-                  {position.direction === 'long' ? t('dashboard.positions.direction.long') : t('dashboard.positions.direction.short')}
-                </span>
               </div>
               <div className={styles.positionDetails}>
                 <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.quantity')}</span>
-                  <span className={styles.detailValue}>{position.quantity.toLocaleString()}</span>
+                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.mark_price')}</span>
+                  <span className={styles.detailValue}>
+                    {formatPriceWithTick(position.markPrice, position.symbol, {
+                      tickSize: resolveTickSize(position.symbol, symbols)
+                    })}
+                  </span>
                 </div>
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>{t('dashboard.positions.labels.avg_price')}</span>
@@ -681,22 +700,19 @@ function PositionsPanel({
                   </span>
                 </div>
                 <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.mark_price')}</span>
+                  <span className={styles.detailLabel}>SL价格</span>
                   <span className={styles.detailValue}>
-                    {formatPriceWithTick(position.markPrice, position.symbol, {
+                    {formatPriceWithTick(target?.sl ?? null, position.symbol, {
                       tickSize: resolveTickSize(position.symbol, symbols)
                     })}
                   </span>
                 </div>
-                <div className={`${styles.detailItem} ${styles.pnlItem}`}>
-                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.pnl')}</span>
-                  <span
-                    className={`${styles.detailValue} ${
-                      position.pnl >= 0 ? styles.pnlPositive : styles.pnlNegative
-                    }`}
-                  >
-                    <span className={styles.pnlAmount}>{position.pnl.toFixed(2)}</span>
-                    <span className={styles.pnlPercent}>{pnlPercentLabel}</span>
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>TP价格</span>
+                  <span className={styles.detailValue}>
+                    {formatPriceWithTick(target?.tp ?? null, position.symbol, {
+                      tickSize: resolveTickSize(position.symbol, symbols)
+                    })}
                   </span>
                 </div>
               </div>

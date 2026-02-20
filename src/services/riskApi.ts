@@ -725,6 +725,7 @@ export interface ExitSymbolSummaryItem {
     reverse_signal_confirm_ticks?: number | null;
     reverse_signal_max_triggers_per_window?: number | null;
     reverse_signal_window_seconds?: number | null;
+    reverse_signal_min_favorable_pnl?: number | null;
     rules?: Array<{
       rule_id?: string | null;
       enabled?: boolean;
@@ -749,6 +750,7 @@ export interface ExitSymbolSummaryItem {
       reverse_signal_confirm_ticks?: number | null;
       reverse_signal_max_triggers_per_window?: number | null;
       reverse_signal_window_seconds?: number | null;
+      reverse_signal_min_favorable_pnl?: number | null;
     }> | null;
   };
   runtime: {
@@ -845,6 +847,7 @@ export interface ExitSettingsInput {
   reverse_signal_confirm_ticks?: number | null;
   reverse_signal_max_triggers_per_window?: number | null;
   reverse_signal_window_seconds?: number | null;
+  reverse_signal_min_favorable_pnl?: number | null;
   rule_type?: string;
   notes?: string | null;
 }

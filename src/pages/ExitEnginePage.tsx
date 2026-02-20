@@ -48,6 +48,7 @@ type AssetFormState = {
   reverseSignalConfirmTicks: string;
   reverseSignalMaxTriggersPerWindow: string;
   reverseSignalWindowSeconds: string;
+  reverseSignalMinFavorablePnl: string;
   stopLossMode: string;
   takeProfitMode: string;
   stopLossOffset: string;
@@ -127,6 +128,7 @@ const EMPTY_ASSET_FORM: AssetFormState = {
   reverseSignalConfirmTicks: '',
   reverseSignalMaxTriggersPerWindow: '',
   reverseSignalWindowSeconds: '',
+  reverseSignalMinFavorablePnl: '',
   stopLossMode: 'inherit',
   takeProfitMode: 'inherit',
   stopLossOffset: '',
@@ -469,6 +471,7 @@ type ExitRuleSnapshot = {
   reverse_signal_confirm_ticks?: number | null;
   reverse_signal_max_triggers_per_window?: number | null;
   reverse_signal_window_seconds?: number | null;
+  reverse_signal_min_favorable_pnl?: number | null;
 };
 
 type ActionIconType = 'edit' | 'apply' | 'delete';
@@ -953,6 +956,7 @@ function ExitEnginePage() {
       reverseSignalConfirmTicks: toText(settings.reverse_signal_confirm_ticks),
       reverseSignalMaxTriggersPerWindow: toText(settings.reverse_signal_max_triggers_per_window),
       reverseSignalWindowSeconds: toText(settings.reverse_signal_window_seconds),
+      reverseSignalMinFavorablePnl: toText(settings.reverse_signal_min_favorable_pnl),
       stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
       takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
       stopLossOffset: toText(settings.stop_loss_offset),
@@ -1015,6 +1019,7 @@ function ExitEnginePage() {
         reverse_signal_confirm_ticks: toNumberOrNull(assetForm.reverseSignalConfirmTicks),
         reverse_signal_max_triggers_per_window: toNumberOrNull(assetForm.reverseSignalMaxTriggersPerWindow),
         reverse_signal_window_seconds: toNumberOrNull(assetForm.reverseSignalWindowSeconds),
+        reverse_signal_min_favorable_pnl: toNumberOrNull(assetForm.reverseSignalMinFavorablePnl),
         partial_take_profits: [
           {
             mode: 'partial',
@@ -1482,6 +1487,13 @@ function ExitEnginePage() {
                 value={assetForm.reverseSignalWindowSeconds}
                 onChange={(event) =>
                   setAssetForm((prev) => ({ ...prev, reverseSignalWindowSeconds: event.target.value }))
+                }
+              />
+              <input
+                placeholder="最小正收益(货币)"
+                value={assetForm.reverseSignalMinFavorablePnl}
+                onChange={(event) =>
+                  setAssetForm((prev) => ({ ...prev, reverseSignalMinFavorablePnl: event.target.value }))
                 }
               />
             </div>

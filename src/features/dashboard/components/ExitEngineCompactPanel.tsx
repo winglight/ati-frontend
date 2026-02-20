@@ -18,6 +18,7 @@ interface ExitEngineCompactPanelProps {
   onOpenDetails: () => void;
   onSelectSymbol?: (symbol: string) => void;
   onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null }>) => void;
+  hidden?: boolean;
 }
 
 const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
@@ -85,7 +86,8 @@ function ExitEngineCompactPanel({
   token,
   onOpenDetails,
   onSelectSymbol,
-  onItemsChange
+  onItemsChange,
+  hidden = false
 }: ExitEngineCompactPanelProps) {
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
@@ -261,6 +263,10 @@ function ExitEngineCompactPanel({
       handle?.dispose();
     };
   }, [token]);
+
+  if (hidden) {
+    return null;
+  }
 
   return (
     <section className={styles.panel}>
