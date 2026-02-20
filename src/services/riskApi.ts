@@ -718,6 +718,13 @@ export interface ExitSymbolSummaryItem {
     break_even_enabled?: boolean | null;
     break_even_trigger_r?: number | null;
     partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+    strategy_signal_exit_enabled?: boolean | null;
+    reverse_signal_policy?: string | null;
+    reverse_signal_min_hold_seconds?: number | null;
+    reverse_signal_cooldown_seconds?: number | null;
+    reverse_signal_confirm_ticks?: number | null;
+    reverse_signal_max_triggers_per_window?: number | null;
+    reverse_signal_window_seconds?: number | null;
     rules?: Array<{
       rule_id?: string | null;
       enabled?: boolean;
@@ -735,6 +742,13 @@ export interface ExitSymbolSummaryItem {
       break_even_enabled?: boolean | null;
       break_even_trigger_r?: number | null;
       partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+      strategy_signal_exit_enabled?: boolean | null;
+      reverse_signal_policy?: string | null;
+      reverse_signal_min_hold_seconds?: number | null;
+      reverse_signal_cooldown_seconds?: number | null;
+      reverse_signal_confirm_ticks?: number | null;
+      reverse_signal_max_triggers_per_window?: number | null;
+      reverse_signal_window_seconds?: number | null;
     }> | null;
   };
   runtime: {
@@ -824,6 +838,13 @@ export interface ExitSettingsInput {
   break_even_enabled?: boolean | null;
   break_even_trigger_r?: number | null;
   partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+  strategy_signal_exit_enabled?: boolean | null;
+  reverse_signal_policy?: string | null;
+  reverse_signal_min_hold_seconds?: number | null;
+  reverse_signal_cooldown_seconds?: number | null;
+  reverse_signal_confirm_ticks?: number | null;
+  reverse_signal_max_triggers_per_window?: number | null;
+  reverse_signal_window_seconds?: number | null;
   rule_type?: string;
   notes?: string | null;
 }
