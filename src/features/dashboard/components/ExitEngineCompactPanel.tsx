@@ -16,6 +16,8 @@ import styles from './ExitEngineCompactPanel.module.css';
 interface ExitEngineCompactPanelProps {
   token: string | null;
   onOpenDetails: () => void;
+  onSelectSymbol?: (symbol: string) => void;
+  onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null }>) => void;
 }
 
 const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
@@ -64,7 +66,27 @@ function formatLocalHourMinute(value: string | null | undefined): string {
   });
 }
 
-function ExitEngineCompactPanel({ token, onOpenDetails }: ExitEngineCompactPanelProps) {
+function toNumberOrNull(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text) {
+      return null;
+    }
+    const parsed = Number(text);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function ExitEngineCompactPanel({
+  token,
+  onOpenDetails,
+  onSelectSymbol,
+  onItemsChange
+}: ExitEngineCompactPanelProps) {
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
   const [migrationCompleted, setMigrationCompleted] = useState(false);
@@ -103,26 +125,78 @@ function ExitEngineCompactPanel({ token, onOpenDetails }: ExitEngineCompactPanel
 
   const items = useMemo(() => {
     return summary.items.slice(0, 4).map((item) => {
+      const activeRuleId = item.settings.active_rule_id ?? item.settings.rule_id ?? null;
+      const rules = Array.isArray(item.settings.rules) ? item.settings.rules : [];
+      const activeRule =
+        rules.find((candidate) => candidate.rule_id === activeRuleId) ??
+        rules.find((candidate) => candidate.enabled) ??
+        null;
+      const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
+      const templateSettings = (templateId ? templates.find((entry) => entry.id === templateId)?.settings : null) ?? {};
       const qty = Number(item.runtime.position_qty ?? 0);
       const direction = qty > 0 ? 1 : qty < 0 ? -1 : 1;
       const basePrice = Number(item.runtime.avg_cost ?? item.runtime.market_price ?? 0) || null;
-      const slFromOffset =
-        basePrice !== null && item.settings.stop_loss_offset != null
-          ? basePrice - direction * Number(item.settings.stop_loss_offset)
-          : null;
-      const tpFromOffset =
-        basePrice !== null && item.settings.take_profit_offset != null
-          ? basePrice + direction * Number(item.settings.take_profit_offset)
-          : null;
+      const atrValue = toNumberOrNull(item.runtime.daily_atr);
+      const stopLossMode =
+        activeRule?.stop_loss_mode ??
+        item.settings.stop_loss_mode ??
+        (typeof templateSettings.stop_loss_mode === 'string' ? templateSettings.stop_loss_mode : 'offset');
+      const takeProfitMode =
+        activeRule?.take_profit_mode ??
+        item.settings.take_profit_mode ??
+        (typeof templateSettings.take_profit_mode === 'string' ? templateSettings.take_profit_mode : 'rr');
+
+      const stopLossPriceRaw =
+        toNumberOrNull(activeRule?.stop_loss_price) ??
+        toNumberOrNull(item.settings.stop_loss_price) ??
+        toNumberOrNull(templateSettings.stop_loss_price);
+      const takeProfitPriceRaw =
+        toNumberOrNull(activeRule?.take_profit_price) ??
+        toNumberOrNull(item.settings.take_profit_price) ??
+        toNumberOrNull(templateSettings.take_profit_price);
+      const stopLossOffset =
+        toNumberOrNull(activeRule?.stop_loss_offset) ??
+        toNumberOrNull(item.settings.stop_loss_offset) ??
+        toNumberOrNull(templateSettings.stop_loss_offset);
+      const takeProfitOffset =
+        toNumberOrNull(activeRule?.take_profit_offset) ??
+        toNumberOrNull(item.settings.take_profit_offset) ??
+        toNumberOrNull(templateSettings.take_profit_offset);
+
+      let sl = stopLossPriceRaw;
+      if (sl === null && basePrice !== null) {
+        if (stopLossMode === 'atr' && atrValue !== null) {
+          sl = basePrice - direction * atrValue * (stopLossOffset ?? 1);
+        } else if (stopLossOffset !== null) {
+          sl = basePrice - direction * stopLossOffset;
+        }
+      }
+
+      let tp = takeProfitPriceRaw;
+      if (tp === null && basePrice !== null) {
+        if (takeProfitMode === 'atr' && atrValue !== null) {
+          tp = basePrice + direction * atrValue * (takeProfitOffset ?? 1);
+        } else if (takeProfitMode === 'rr' && sl !== null) {
+          const riskUnit = Math.abs(basePrice - sl);
+          tp = basePrice + direction * riskUnit * (takeProfitOffset ?? 2);
+        } else if (takeProfitOffset !== null) {
+          tp = basePrice + direction * takeProfitOffset;
+        }
+      }
+
       return {
         symbol: item.symbol,
-        templateName: templateNameMap.get(item.settings.template_id ?? '') ?? '未绑定模板',
+        templateName: templateNameMap.get(templateId) ?? '未绑定模板',
         exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
-        sl: item.settings.stop_loss_price ?? slFromOffset,
-        tp: item.settings.take_profit_price ?? tpFromOffset
+        sl,
+        tp
       };
     });
-  }, [summary.items, templateNameMap]);
+  }, [summary.items, templateNameMap, templates]);
+
+  useEffect(() => {
+    onItemsChange?.(items.map((item) => ({ symbol: item.symbol, sl: item.sl, tp: item.tp })));
+  }, [items, onItemsChange]);
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -229,15 +303,21 @@ function ExitEngineCompactPanel({ token, onOpenDetails }: ExitEngineCompactPanel
           {items.map((item) => (
             <div key={item.symbol} className={styles.assetCard}>
               <div className={styles.assetHeader}>
-                <span className={styles.symbol}>{item.symbol}</span>
+                <button
+                  type="button"
+                  className={styles.symbolButton}
+                  onClick={() => onSelectSymbol?.(item.symbol)}
+                >
+                  {item.symbol}
+                </button>
                 <div className={styles.badges}>
                   <span className={styles.mode}>{item.templateName}</span>
                   <span className={styles.mode}>{item.exitMode}</span>
                 </div>
               </div>
               <div className={styles.assetBody}>
-                <span>SL: {formatPrice(item.sl)}</span>
-                <span>TP: {formatPrice(item.tp)}</span>
+                <span className={styles.slValue}>SL: {formatPrice(item.sl)}</span>
+                <span className={styles.tpValue}>TP: {formatPrice(item.tp)}</span>
               </div>
             </div>
           ))}
