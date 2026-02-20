@@ -48,6 +48,7 @@ interface MarketMonitorPanelProps {
   onSaveRiskRule: (input: SaveRiskRuleArgs) => void;
   onToggleRiskRule: (rule: RiskRuleItem, enabled: boolean) => void;
   onRetryConnection: () => void;
+  exitTarget?: { sl: number | null; tp: number | null } | null;
 }
 
 type DurationKey = '1H' | '3H' | '1D' | '1W' | '1M';
@@ -444,9 +445,10 @@ const computeDistribution = (
   onTimeframeChange,
     onToggleMonitor,
     onDurationChange,
-    onSaveRiskRule,
-    onToggleRiskRule,
-    onRetryConnection
+  onSaveRiskRule,
+  onToggleRiskRule,
+    onRetryConnection,
+  exitTarget = null
   }: MarketMonitorPanelProps) {
   const { t } = useTranslation();
 
@@ -758,7 +760,7 @@ const computeDistribution = (
         id: 'take-profit',
         price: takeProfitPrice,
         label: `TP ${formatNumber(takeProfitPrice)}`,
-        color: '#60a5fa',
+        color: '#22c55e',
         dashed: true,
         draggable: Boolean(fixedRule && position),
         onDrag: fixedRule
@@ -769,9 +771,31 @@ const computeDistribution = (
           : undefined
       });
     }
+    const exitSl = exitTarget?.sl;
+    if (exitSl != null && Number.isFinite(exitSl) && !next.some((overlay) => overlay.id === 'stop-loss')) {
+      next.push({
+        id: 'exit-stop-loss',
+        price: exitSl,
+        label: `SL ${formatNumber(exitSl)}`,
+        color: '#dc2626',
+        dashed: true
+      });
+    }
+    const exitTp = exitTarget?.tp;
+    if (exitTp != null && Number.isFinite(exitTp) && !next.some((overlay) => overlay.id === 'take-profit')) {
+      next.push({
+        id: 'exit-take-profit',
+        price: exitTp,
+        label: `TP ${formatNumber(exitTp)}`,
+        color: '#22c55e',
+        dashed: true
+      });
+    }
     return next;
   }, [
     effectiveLastPrice,
+    exitTarget?.sl,
+    exitTarget?.tp,
     fixedRule,
     hasPosition,
     position,

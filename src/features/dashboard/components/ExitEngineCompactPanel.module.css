@@ -100,9 +100,24 @@
   margin-bottom: 0.3rem;
 }
 
-.symbol {
+.symbolButton {
+  border: none;
+  background: linear-gradient(135deg, #e0eaff, #c7d9ff);
+  color: var(--color-primary-dark);
+  cursor: pointer;
+  padding: 0.28rem 0.78rem;
+  border-radius: 999px;
+  font: inherit;
   font-weight: 700;
-  color: var(--color-text-primary);
+  letter-spacing: 0.02em;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.symbolButton:hover,
+.symbolButton:focus {
+  background: linear-gradient(135deg, #d2e2ff, #bcd1ff);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
 }
 
 .badges {
@@ -127,4 +142,12 @@
   gap: 0.4rem;
   font-size: 0.74rem;
   color: var(--color-text-secondary);
+}
+
+.slValue {
+  color: #dc2626;
+}
+
+.tpValue {
+  color: #16a34a;
 }

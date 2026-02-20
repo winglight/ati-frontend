@@ -296,6 +296,9 @@ function DashboardPage() {
   const orderEntrySubmissionRef = useRef(false);
   const [accountAnalyticsOpen, setAccountAnalyticsOpen] = useState(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
+  const [exitOverlayTargets, setExitOverlayTargets] = useState<
+    Record<string, { sl: number | null; tp: number | null }>
+  >({});
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
@@ -847,6 +850,21 @@ function DashboardPage() {
     window.location.assign('/exit-engine');
   }, []);
 
+  const handleExitItemsChange = useCallback(
+    (items: Array<{ symbol: string; sl: number | null; tp: number | null }>) => {
+      const next: Record<string, { sl: number | null; tp: number | null }> = {};
+      for (const item of items) {
+        const key = item.symbol.trim().toUpperCase();
+        if (!key) {
+          continue;
+        }
+        next[key] = { sl: item.sl, tp: item.tp };
+      }
+      setExitOverlayTargets(next);
+    },
+    []
+  );
+
   const handleRefreshOrders = useCallback(() => {
     void dispatch(fetchOrders({ page: ordersState.page, pageSize: ORDERS_DEFAULT_PAGE_SIZE }));
   }, [dispatch, ordersState.page]);
@@ -1275,7 +1293,12 @@ function DashboardPage() {
             />
           </div>
           <div className={styles.panelSlot}>
-            <ExitEngineCompactPanel token={token} onOpenDetails={handleOpenExitEngineDetails} />
+            <ExitEngineCompactPanel
+              token={token}
+              onOpenDetails={handleOpenExitEngineDetails}
+              onSelectSymbol={handleSelectSymbol}
+              onItemsChange={handleExitItemsChange}
+            />
           </div>
           <div className={styles.panelSlot}>
             <RiskRulesPanel
@@ -1321,6 +1344,7 @@ function DashboardPage() {
                 onSaveRiskRule={handleSubmitRiskRule}
                 onToggleRiskRule={handleToggleInlineRiskRule}
                 onRetryConnection={handleRetryRealtimeConnection}
+                exitTarget={exitOverlayTargets[effectiveSymbol.trim().toUpperCase()] ?? null}
               />
             </div>
           ) : null}
