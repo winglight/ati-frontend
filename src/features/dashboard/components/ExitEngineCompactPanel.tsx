@@ -133,6 +133,7 @@ function ExitEngineCompactPanel({
         rules.find((candidate) => candidate.rule_id === activeRuleId) ??
         rules.find((candidate) => candidate.enabled) ??
         null;
+      const ruleEnabled = Boolean(activeRule?.enabled ?? item.settings.enabled);
       const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
       const templateSettings = (templateId ? templates.find((entry) => entry.id === templateId)?.settings : null) ?? {};
       const qty = Number(item.runtime.position_qty ?? 0);
@@ -164,25 +165,27 @@ function ExitEngineCompactPanel({
         toNumberOrNull(activeRule?.take_profit_offset) ??
         toNumberOrNull(item.settings.take_profit_offset) ??
         toNumberOrNull(templateSettings.take_profit_offset);
+      const stopDistance = stopLossOffset != null ? Math.abs(stopLossOffset) : null;
+      const takeDistance = takeProfitOffset != null ? Math.abs(takeProfitOffset) : null;
 
-      let sl = stopLossPriceRaw;
+      let sl = ruleEnabled ? stopLossPriceRaw : null;
       if (sl === null && basePrice !== null) {
         if (stopLossMode === 'atr' && atrValue !== null) {
-          sl = basePrice - direction * atrValue * (stopLossOffset ?? 1);
-        } else if (stopLossOffset !== null) {
-          sl = basePrice - direction * stopLossOffset;
+          sl = basePrice - direction * atrValue * (stopDistance ?? 1);
+        } else if (stopDistance !== null) {
+          sl = basePrice - direction * stopDistance;
         }
       }
 
-      let tp = takeProfitPriceRaw;
+      let tp = ruleEnabled ? takeProfitPriceRaw : null;
       if (tp === null && basePrice !== null) {
         if (takeProfitMode === 'atr' && atrValue !== null) {
-          tp = basePrice + direction * atrValue * (takeProfitOffset ?? 1);
+          tp = basePrice + direction * atrValue * (takeDistance ?? 1);
         } else if (takeProfitMode === 'rr' && sl !== null) {
           const riskUnit = Math.abs(basePrice - sl);
-          tp = basePrice + direction * riskUnit * (takeProfitOffset ?? 2);
-        } else if (takeProfitOffset !== null) {
-          tp = basePrice + direction * takeProfitOffset;
+          tp = basePrice + direction * riskUnit * (takeDistance ?? 2);
+        } else if (takeDistance !== null) {
+          tp = basePrice + direction * takeDistance;
         }
       }
 

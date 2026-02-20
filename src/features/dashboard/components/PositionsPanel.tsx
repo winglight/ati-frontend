@@ -701,7 +701,7 @@ function PositionsPanel({
                 </div>
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>SL价格</span>
-                  <span className={styles.detailValue}>
+                  <span className={`${styles.detailValue} ${styles.slPriceValue}`}>
                     {formatPriceWithTick(target?.sl ?? null, position.symbol, {
                       tickSize: resolveTickSize(position.symbol, symbols)
                     })}
@@ -709,7 +709,7 @@ function PositionsPanel({
                 </div>
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>TP价格</span>
-                  <span className={styles.detailValue}>
+                  <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>
                     {formatPriceWithTick(target?.tp ?? null, position.symbol, {
                       tickSize: resolveTickSize(position.symbol, symbols)
                     })}

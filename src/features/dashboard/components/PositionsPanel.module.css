@@ -158,6 +158,14 @@
   color: var(--color-text-primary);
 }
 
+.slPriceValue {
+  color: #dc2626;
+}
+
+.tpPriceValue {
+  color: #16a34a;
+}
+
 .pnlAmount {
   display: inline;
 }

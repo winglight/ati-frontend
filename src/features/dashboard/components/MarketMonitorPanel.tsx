@@ -18,8 +18,7 @@ import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
 import { formatPriceWithTick } from '../utils/priceFormatting';
 import {
-  directionalOffsetFromPrice,
-  priceFromDirectionalOffset
+  directionalOffsetFromPrice
 } from '../../../utils/riskDefaults';
 
 
@@ -316,7 +315,14 @@ export const resolveRiskPrice = (
   if (direction !== 'long' && direction !== 'short') {
     return null;
   }
-  return priceFromDirectionalOffset(base, offset, direction);
+  const distance = Math.abs(offset);
+  if (distance <= 0) {
+    return null;
+  }
+  if (type === 'stopLoss') {
+    return direction === 'long' ? base - distance : base + distance;
+  }
+  return direction === 'long' ? base + distance : base - distance;
 };
 
 interface DistributionMarker {
