@@ -70,10 +70,37 @@
   gap: 0.75rem;
 }
 
+.positionHeaderMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.inlineSummary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.inlineQuantity {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.inlinePnl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
 .symbolButton {
   border: none;
-  background: linear-gradient(135deg, #e0eaff, #c7d9ff);
-  color: var(--color-primary-dark);
+  color: var(--color-text-primary);
   cursor: pointer;
   padding: 0.35rem 0.9rem;
   border-radius: 999px;
@@ -83,35 +110,20 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
+.symbolButtonLong {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  color: #166534;
+}
+
+.symbolButtonShort {
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
+  color: #991b1b;
+}
+
 .symbolButton:hover,
 .symbolButton:focus {
-  background: linear-gradient(135deg, #d2e2ff, #bcd1ff);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
-}
-
-.directionTag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.directionLong {
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.directionShort {
-  background: rgba(248, 113, 113, 0.12);
-  color: #b91c1c;
-  border: 1px solid rgba(248, 113, 113, 0.35);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
 }
 
 .positionDetails {
@@ -146,15 +158,8 @@
   color: var(--color-text-primary);
 }
 
-.pnlItem .detailValue {
-  font-size: 1.05rem;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-
 .pnlAmount {
-  display: block;
+  display: inline;
 }
 
 .pnlPositive {
@@ -167,8 +172,8 @@
 
 .pnlPercent {
   margin-left: 0;
-  margin-top: 0.1rem;
-  font-size: 0.8rem;
+  margin-top: 0;
+  font-size: 0.78rem;
   font-weight: 500;
   color: var(--color-text-tertiary);
 }

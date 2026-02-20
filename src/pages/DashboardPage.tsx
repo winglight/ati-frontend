@@ -1268,7 +1268,9 @@ function DashboardPage() {
             <PositionsPanel
               positions={positions}
               symbols={symbols}
+              exitTargets={exitOverlayTargets}
               onSelectSymbol={handleSelectSymbol}
+              onOpenExitEngineDetails={handleOpenExitEngineDetails}
               onConfigureRiskRule={handleConfigureRiskRule}
               onQuickClosePosition={handleQuickClosePosition}
               onQuickReversePosition={handleQuickReversePosition}
@@ -1290,14 +1292,6 @@ function DashboardPage() {
               onDeleteWatchlistItem={handleDeleteWatchlistItem}
               onMoveWatchlistItem={handleMoveWatchlistItem}
               loadWatchlistQuote={handleLoadWatchlistQuote}
-            />
-          </div>
-          <div className={styles.panelSlot}>
-            <ExitEngineCompactPanel
-              token={token}
-              onOpenDetails={handleOpenExitEngineDetails}
-              onSelectSymbol={handleSelectSymbol}
-              onItemsChange={handleExitItemsChange}
             />
           </div>
           <div className={styles.panelSlot}>
@@ -1376,6 +1370,13 @@ function DashboardPage() {
           </div>
         </section>
       </div>
+      <ExitEngineCompactPanel
+        hidden
+        token={token}
+        onOpenDetails={handleOpenExitEngineDetails}
+        onSelectSymbol={handleSelectSymbol}
+        onItemsChange={handleExitItemsChange}
+      />
       <AccountAnalyticsModal
         open={accountAnalyticsOpen}
         onClose={handleCloseAccountAnalytics}
