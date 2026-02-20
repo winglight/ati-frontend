@@ -14,6 +14,7 @@ import type {
   WatchlistGroup
 } from '@features/dashboard/types';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
+import ExitEngineCompactPanel from '@features/dashboard/components/ExitEngineCompactPanel';
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
 import RiskRulesPanel from '@features/dashboard/components/RiskRulesPanel';
 import StrategiesPanel from '@features/dashboard/components/StrategiesPanel';
@@ -842,6 +843,10 @@ function DashboardPage() {
     void dispatch(refreshAccountPositions());
   }, [dispatch]);
 
+  const handleOpenExitEngineDetails = useCallback(() => {
+    window.location.assign('/exit-engine');
+  }, []);
+
   const handleRefreshOrders = useCallback(() => {
     void dispatch(fetchOrders({ page: ordersState.page, pageSize: ORDERS_DEFAULT_PAGE_SIZE }));
   }, [dispatch, ordersState.page]);
@@ -1268,6 +1273,9 @@ function DashboardPage() {
               onMoveWatchlistItem={handleMoveWatchlistItem}
               loadWatchlistQuote={handleLoadWatchlistQuote}
             />
+          </div>
+          <div className={styles.panelSlot}>
+            <ExitEngineCompactPanel token={token} onOpenDetails={handleOpenExitEngineDetails} />
           </div>
           <div className={styles.panelSlot}>
             <RiskRulesPanel

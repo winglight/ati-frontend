@@ -55,10 +55,25 @@ const formatLastEvent = (timestamp?: string | null): string => {
 };
 
 const formatRuleTypeLabel = (rule: RiskRuleItem): string => {
+  const notes = (rule.notes ?? '').toLowerCase();
+  if (!rule.symbol && notes.includes('template_name')) {
+    return '模板';
+  }
   if (rule.type === 'atr_trailing') {
     return 'ATR 跟踪';
   }
   return rule.type === 'trailing' ? '价格跟踪' : '固定';
+};
+
+const formatRuleSymbolLabel = (rule: RiskRuleItem, globalLabel: string): string => {
+  if (rule.symbol) {
+    return rule.symbol;
+  }
+  const notes = (rule.notes ?? '').toLowerCase();
+  if (notes.includes('template_name')) {
+    return '模板';
+  }
+  return globalLabel;
 };
 
 function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh }: RiskRulesPanelProps) {
@@ -88,7 +103,7 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
               <tr key={rule.id}>
                 <td>
                   <button type="button" className={styles.ruleButton} onClick={() => onViewRule(rule)}>
-                    {rule.symbol ?? t('dashboard.risk_rules.global')}
+                    {formatRuleSymbolLabel(rule, t('dashboard.risk_rules.global'))}
                   </button>
                 </td>
                 <td className={rule.enabled ? styles.enabled : styles.disabled}>
