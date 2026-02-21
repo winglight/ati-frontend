@@ -42,6 +42,8 @@ type AssetFormState = {
   templateId: string;
   enabled: boolean;
   strategySignalExitEnabled: boolean;
+  domSignalExitEnabled: boolean;
+  candleSignalExitEnabled: boolean;
   reverseSignalPolicy: string;
   reverseSignalMinHoldSeconds: string;
   reverseSignalCooldownSeconds: string;
@@ -140,6 +142,8 @@ const EMPTY_ASSET_FORM: AssetFormState = {
   templateId: '',
   enabled: true,
   strategySignalExitEnabled: true,
+  domSignalExitEnabled: true,
+  candleSignalExitEnabled: true,
   reverseSignalPolicy: 'close_only',
   reverseSignalMinHoldSeconds: '',
   reverseSignalCooldownSeconds: '',
@@ -490,6 +494,8 @@ type ExitRuleSnapshot = {
   break_even_trigger_r?: number | null;
   partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
   strategy_signal_exit_enabled?: boolean | null;
+  dom_signal_exit_enabled?: boolean | null;
+  candle_signal_exit_enabled?: boolean | null;
   reverse_signal_policy?: string | null;
   reverse_signal_min_hold_seconds?: number | null;
   reverse_signal_cooldown_seconds?: number | null;
@@ -1262,6 +1268,14 @@ function ExitEnginePage() {
         settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
           ? true
           : Boolean(settings.strategy_signal_exit_enabled),
+      domSignalExitEnabled:
+        settings.dom_signal_exit_enabled === null || settings.dom_signal_exit_enabled === undefined
+          ? true
+          : Boolean(settings.dom_signal_exit_enabled),
+      candleSignalExitEnabled:
+        settings.candle_signal_exit_enabled === null || settings.candle_signal_exit_enabled === undefined
+          ? true
+          : Boolean(settings.candle_signal_exit_enabled),
       reverseSignalPolicy: toText(settings.reverse_signal_policy || 'close_only'),
       reverseSignalMinHoldSeconds: toText(settings.reverse_signal_min_hold_seconds),
       reverseSignalCooldownSeconds: toText(settings.reverse_signal_cooldown_seconds),
@@ -1381,6 +1395,8 @@ function ExitEnginePage() {
         break_even_enabled: mergedForm.breakEvenEnabled,
         break_even_trigger_r: toNumberOrNull(mergedForm.breakEvenTriggerR),
         strategy_signal_exit_enabled: mergedForm.strategySignalExitEnabled,
+        dom_signal_exit_enabled: mergedForm.domSignalExitEnabled,
+        candle_signal_exit_enabled: mergedForm.candleSignalExitEnabled,
         reverse_signal_policy: mergedForm.reverseSignalPolicy || 'close_only',
         reverse_signal_min_hold_seconds: toNumberOrNull(mergedForm.reverseSignalMinHoldSeconds),
         reverse_signal_cooldown_seconds: toNumberOrNull(mergedForm.reverseSignalCooldownSeconds),
@@ -1813,6 +1829,26 @@ function ExitEnginePage() {
                 />
                 策略反向信号可触发退出
               </label>
+              <label className={styles.inlineCheckbox}>
+                <input
+                  type="checkbox"
+                  checked={assetForm.domSignalExitEnabled}
+                  onChange={(event) =>
+                    setAssetForm((prev) => ({ ...prev, domSignalExitEnabled: event.target.checked }))
+                  }
+                />
+                DOM 策略信号开关
+              </label>
+              <label className={styles.inlineCheckbox}>
+                <input
+                  type="checkbox"
+                  checked={assetForm.candleSignalExitEnabled}
+                  onChange={(event) =>
+                    setAssetForm((prev) => ({ ...prev, candleSignalExitEnabled: event.target.checked }))
+                  }
+                />
+                Candle 策略信号开关
+              </label>
               <select
                 value={assetForm.reverseSignalPolicy}
                 onChange={(event) =>
@@ -1955,7 +1991,8 @@ function ExitEnginePage() {
             <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
             <div>
               策略信号退出：
-              {assetForm.strategySignalExitEnabled ? '启用' : '禁用'}（策略：{reverseSignalPolicyLabel(assetForm.reverseSignalPolicy)})
+              {assetForm.strategySignalExitEnabled ? '启用' : '禁用'}
+              （DOM: {assetForm.domSignalExitEnabled ? '启用' : '禁用'} / Candle: {assetForm.candleSignalExitEnabled ? '启用' : '禁用'} / 策略：{reverseSignalPolicyLabel(assetForm.reverseSignalPolicy)})
             </div>
             <div className={styles.actionsRow}>
               <button type="button" onClick={() => void handleSaveAssetSettings()} disabled={savingAsset}>
@@ -2125,6 +2162,26 @@ function ExitEnginePage() {
                       }
                     />
                     策略反向信号可触发退出
+                  </label>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.domSignalExitEnabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, domSignalExitEnabled: event.target.checked }))
+                      }
+                    />
+                    DOM 策略信号开关
+                  </label>
+                  <label className={styles.inlineCheckbox}>
+                    <input
+                      type="checkbox"
+                      checked={assetForm.candleSignalExitEnabled}
+                      onChange={(event) =>
+                        setAssetForm((prev) => ({ ...prev, candleSignalExitEnabled: event.target.checked }))
+                      }
+                    />
+                    Candle 策略信号开关
                   </label>
                   <select
                     value={assetForm.reverseSignalPolicy}
