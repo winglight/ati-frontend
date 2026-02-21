@@ -719,6 +719,8 @@ export interface ExitSymbolSummaryItem {
     break_even_trigger_r?: number | null;
     partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
     strategy_signal_exit_enabled?: boolean | null;
+    dom_signal_exit_enabled?: boolean | null;
+    candle_signal_exit_enabled?: boolean | null;
     reverse_signal_policy?: string | null;
     reverse_signal_min_hold_seconds?: number | null;
     reverse_signal_cooldown_seconds?: number | null;
@@ -744,6 +746,8 @@ export interface ExitSymbolSummaryItem {
       break_even_trigger_r?: number | null;
       partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
       strategy_signal_exit_enabled?: boolean | null;
+      dom_signal_exit_enabled?: boolean | null;
+      candle_signal_exit_enabled?: boolean | null;
       reverse_signal_policy?: string | null;
       reverse_signal_min_hold_seconds?: number | null;
       reverse_signal_cooldown_seconds?: number | null;
@@ -841,6 +845,8 @@ export interface ExitSettingsInput {
   break_even_trigger_r?: number | null;
   partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
   strategy_signal_exit_enabled?: boolean | null;
+  dom_signal_exit_enabled?: boolean | null;
+  candle_signal_exit_enabled?: boolean | null;
   reverse_signal_policy?: string | null;
   reverse_signal_min_hold_seconds?: number | null;
   reverse_signal_cooldown_seconds?: number | null;
