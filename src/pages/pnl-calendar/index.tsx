@@ -17,7 +17,7 @@ import {
   getZonedDateParts
 } from '@features/strategies/utils/dateAggregation';
 import { extractBaseSymbol } from '@utils/symbols';
-import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '@utils/timezone';
+import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone, normalizeTimestampToUtc } from '@utils/timezone';
 import {
   createTradeLog,
   deleteTradeLog,
@@ -102,13 +102,20 @@ const normalizeBusinessTradeDate = (dateKey: string): string => {
   return dateKey;
 };
 
+const parseTradeTimestamp = (value?: string | null): Date | null => {
+  if (!value) {
+    return null;
+  }
+  const normalized = normalizeTimestampToUtc(value) ?? value;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.valueOf()) ? null : parsed;
+};
+
 const resolveTradeDateKey = (trade: PnLCalendarTrade): string => {
   const datetime = trade.DateTime ?? null;
-  if (datetime) {
-    const parsed = new Date(datetime);
-    if (!Number.isNaN(parsed.valueOf())) {
-      return normalizeBusinessTradeDate(formatDateKey(parsed, PNL_TIMEZONE));
-    }
+  const parsed = parseTradeTimestamp(datetime);
+  if (parsed) {
+    return normalizeBusinessTradeDate(formatDateKey(parsed, PNL_TIMEZONE));
   }
   if (trade.TradeDate) {
     return normalizeBusinessTradeDate(trade.TradeDate);
@@ -120,8 +127,8 @@ const resolveTradeDurationMinutes = (openTime?: string | null, closeTime?: strin
   if (!openTime || !closeTime) {
     return null;
   }
-  const open = new Date(openTime).valueOf();
-  const close = new Date(closeTime).valueOf();
+  const open = parseTradeTimestamp(openTime)?.valueOf() ?? Number.NaN;
+  const close = parseTradeTimestamp(closeTime)?.valueOf() ?? Number.NaN;
   if (Number.isNaN(open) || Number.isNaN(close) || close < open) {
     return null;
   }
@@ -407,7 +414,7 @@ function PnLCalendarPage() {
 
   const formatDayNumber = (date: string): string => {
     const parsed = parseDateKey(date);
-    return parsed ? String(parsed.getDate()) : date.split('-').pop() ?? date;
+    return parsed ? String(getZonedDateParts(parsed, PNL_TIMEZONE).day) : date.split('-').pop() ?? date;
   };
 
   const deriveOverallFeeling = useCallback((netPnl: number, tradeCount: number): string => {
@@ -798,8 +805,8 @@ function PnLCalendarPage() {
       }
 
       if (trade.OpenDateTime && trade.DateTime) {
-        const openTime = new Date(trade.OpenDateTime).valueOf();
-        const closeTime = new Date(trade.DateTime).valueOf();
+        const openTime = parseTradeTimestamp(trade.OpenDateTime)?.valueOf() ?? Number.NaN;
+        const closeTime = parseTradeTimestamp(trade.DateTime)?.valueOf() ?? Number.NaN;
         if (!Number.isNaN(openTime) && !Number.isNaN(closeTime) && closeTime >= openTime) {
           durationSum += (closeTime - openTime) / 60000;
           durationCount += 1;
@@ -914,8 +921,8 @@ function PnLCalendarPage() {
     filteredTrades.forEach((trade) => {
       const pnl = trade.FifoPnlRealized ?? 0;
       if (trade.OpenDateTime && trade.DateTime) {
-        const openTime = new Date(trade.OpenDateTime).valueOf();
-        const closeTime = new Date(trade.DateTime).valueOf();
+        const openTime = parseTradeTimestamp(trade.OpenDateTime)?.valueOf() ?? Number.NaN;
+        const closeTime = parseTradeTimestamp(trade.DateTime)?.valueOf() ?? Number.NaN;
         if (!Number.isNaN(openTime) && !Number.isNaN(closeTime) && closeTime >= openTime) {
           const duration = (closeTime - openTime) / 60000;
           const bucketIndex = durationBuckets.findIndex((bucket) => duration >= bucket.min && duration < bucket.max);
@@ -930,8 +937,8 @@ function PnLCalendarPage() {
       }
 
       if (trade.DateTime) {
-        const tradeTime = new Date(trade.DateTime);
-        if (!Number.isNaN(tradeTime.valueOf())) {
+        const tradeTime = parseTradeTimestamp(trade.DateTime);
+        if (tradeTime) {
           const hour = getZonedDateParts(tradeTime, PNL_TIMEZONE).hour;
           hourStats[hour].net += pnl;
           hourStats[hour].trades += 1;

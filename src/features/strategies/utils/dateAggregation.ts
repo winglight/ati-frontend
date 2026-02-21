@@ -72,6 +72,10 @@ const getDateParts = (value: DateLike, timeZone: string): ZonedDateParts => {
   };
 };
 
+const toMondayBasedWeekday = (sundayBasedWeekday: number): number => {
+  return (sundayBasedWeekday + 6) % 7;
+};
+
 const computeOffsetMs = (timeZone: string, date: Date): number => {
   const parts = getDateParts(date, timeZone);
   const zonedTime = Date.UTC(
@@ -125,7 +129,7 @@ export const getMonthLayout = (
   const zone = resolveLocalTimezone(timezoneValue);
   const anchor = buildZonedDate({ year, month: monthIndex, date: 1 }, zone);
   const parts = getDateParts(anchor, zone);
-  const leadingWeekday = new Date(parts.year, parts.month - 1, parts.day).getDay();
+  const leadingWeekday = toMondayBasedWeekday(new Date(parts.year, parts.month - 1, parts.day).getDay());
   const totalDays = new Date(parts.year, parts.month, 0).getDate();
   return { leadingWeekday, totalDays };
 };
@@ -159,13 +163,13 @@ const resolvePeriodStart = (period: string, timezoneValue?: string | null, nowIn
   const zone = resolveLocalTimezone(timezoneValue);
   const now = startOfDay(nowInput ?? Date.now(), zone);
   const nowParts = getDateParts(now, zone);
-  const weekday = new Date(nowParts.year, nowParts.month - 1, nowParts.day).getDay();
+  const weekday = toMondayBasedWeekday(new Date(nowParts.year, nowParts.month - 1, nowParts.day).getDay());
 
   switch (period) {
     case 'day':
       return now;
     case 'week': {
-      const offset = weekday === 0 ? -6 : 1 - weekday;
+      const offset = -weekday;
       return addDays(now, offset);
     }
     case 'month':
