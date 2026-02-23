@@ -2,7 +2,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
-import { useAppSelector } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { addToast } from '@store/slices/toastSlice';
 import {
   activateExitRule,
   deleteExitTemplate,
@@ -772,6 +773,7 @@ function ActionIcon({ type }: { type: ActionIconType }) {
 }
 
 function ExitEnginePage() {
+  const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
@@ -788,6 +790,10 @@ function ExitEnginePage() {
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
   const [assetSettingsModalOpen, setAssetSettingsModalOpen] = useState(false);
+  const [assetSaveFeedback, setAssetSaveFeedback] = useState<{
+    variant: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
   const assetTemplateSeedRef = useRef<string>('');
 
@@ -1495,38 +1501,44 @@ function ExitEnginePage() {
     ruleOverride?: ExitRuleSnapshot | null
   ) => {
     applyAssetFormFromRuntime(item, ruleOverride);
+    setAssetSaveFeedback(null);
     setAssetSettingsModalOpen(true);
   };
 
   const handleCreateAssetSettingsModal = () => {
     setAssetForm(EMPTY_ASSET_FORM);
+    setAssetSaveFeedback(null);
     setAssetSettingsModalOpen(true);
   };
 
   const handleSaveAssetSettings = async (): Promise<boolean> => {
-    if (!token) {
+    const fail = (message: string): false => {
+      setError(message);
+      setAssetSaveFeedback({ variant: 'error', message });
+      dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
       return false;
+    };
+
+    if (!token) {
+      return fail('登录状态已失效，请重新登录后再保存');
     }
     const symbol = assetForm.symbol.trim().toUpperCase();
     if (!symbol) {
-      setError('请选择资产');
-      return false;
+      return fail('请选择资产');
     }
     if (!assetForm.templateId.trim()) {
-      setError('请选择退出模板后再保存资产应用');
-      return false;
+      return fail('请选择退出模板后再保存资产应用');
     }
     if (!selectedTemplate) {
-      setError('模板不存在或已被删除，请重新选择模板');
-      return false;
+      return fail('模板不存在或已被删除，请重新选择模板');
     }
     const validationError = validateAssetForm(assetForm);
     if (validationError) {
-      setError(validationError);
-      return false;
+      return fail(validationError);
     }
     setSavingAsset(true);
     setError(null);
+    setAssetSaveFeedback(null);
     try {
       const selectedTemplateSettings = resolveTemplateSettings(selectedTemplate);
       const mergedForm = applyTemplateDefaultsToAssetForm(assetForm, selectedTemplateSettings);
@@ -1580,9 +1592,15 @@ function ExitEnginePage() {
         rule_type: 'strategy_exit'
       });
       await refreshAll({ withLoading: false });
+      const successMessage = `资产 ${symbol} 设置保存成功`;
+      setAssetSaveFeedback({ variant: 'success', message: successMessage });
+      dispatch(addToast({ message: successMessage, variant: 'success', preventDuplicates: true }));
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存资产应用失败');
+      const message = err instanceof Error ? err.message : '保存资产应用失败';
+      setError(message);
+      setAssetSaveFeedback({ variant: 'error', message });
+      dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
       return false;
     } finally {
       setSavingAsset(false);
@@ -2340,6 +2358,17 @@ function ExitEnginePage() {
                 <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
                 <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
               </div>
+              {assetSaveFeedback ? (
+                <div
+                  className={`${styles.saveFeedback} ${
+                    assetSaveFeedback.variant === 'success'
+                      ? styles.saveFeedbackSuccess
+                      : styles.saveFeedbackError
+                  }`}
+                >
+                  {assetSaveFeedback.message}
+                </div>
+              ) : null}
 
               <div className={styles.actionsRow}>
                 <button
