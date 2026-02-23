@@ -20,6 +20,11 @@ import {
   type LlmProviderConfig,
   type LlmPromptTemplate
 } from '@services/llmApi';
+import {
+  fetchDomGuardrailsConfig,
+  saveDomGuardrailsConfig,
+  type DomGuardrailsConfig
+} from '@services/guardrailsApi';
 
 interface ConfigurationModalProps {
   open: boolean;
@@ -32,6 +37,36 @@ const DEFAULT_LLM_CONFIG: LlmProviderConfig = {
   model: 'gpt-4o-mini',
   timeout_seconds: 90,
   is_new_session: true
+};
+
+const DEFAULT_DOM_GUARDRAILS_CONFIG: DomGuardrailsConfig = {
+  dom_guardrails_dom_enabled: true,
+  dom_guardrails_candle_enabled: false,
+  dom_guardrails_entry_enabled: true,
+  dom_guardrails_entry_timezone: 'America/New_York',
+  dom_guardrails_entry_windows: ['07:00-16:00'],
+  dom_guardrails_min_entry_vol_ticks: 0.8,
+  dom_guardrails_max_spread_ticks: 2.0,
+  dom_guardrails_min_total_depth: 0,
+  dom_guardrails_manual_enabled: true,
+  dom_guardrails_manual_cooldown_seconds: 300,
+  dom_guardrails_post_exit_cooldown_seconds: 30,
+  dom_guardrails_data_quality_enabled: true,
+  dom_guardrails_block_on_dq_red: true,
+  dom_guardrails_adaptive_sltp_enabled: true,
+  dom_guardrails_adaptive_sltp_k_sl: 2.0,
+  dom_guardrails_adaptive_sltp_min_sl_ticks: 4.0,
+  dom_guardrails_adaptive_sltp_max_sl_ticks: 40.0,
+  dom_guardrails_adaptive_rr: 2.0,
+  dom_guardrails_progress_enabled: true,
+  dom_guardrails_progress_min_hold_seconds: 120,
+  dom_guardrails_progress_grace_seconds: 30,
+  dom_guardrails_progress_min_ticks: 2,
+  dom_guardrails_progress_max_hold_seconds: 300,
+  dom_guardrails_partial_tp_enabled: true,
+  dom_guardrails_partial_tp_levels_r: [1.0, 2.0],
+  dom_guardrails_partial_tp_fractions: [0.5, 0.5],
+  dom_guardrails_intent_enabled: true
 };
 
 const formatTimestamp = (value: string | null | undefined): string => {
@@ -69,6 +104,12 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   );
   const [llmUpdatedAt, setLlmUpdatedAt] = useState<string | null>(null);
   const [llmTemplates, setLlmTemplates] = useState<LlmPromptTemplate[]>([]);
+  const [guardrailsLoading, setGuardrailsLoading] = useState(false);
+  const [guardrailsSaving, setGuardrailsSaving] = useState(false);
+  const [guardrailsUpdatedAt, setGuardrailsUpdatedAt] = useState<string | null>(null);
+  const [guardrailsForm, setGuardrailsForm] = useState<DomGuardrailsConfig>(
+    DEFAULT_DOM_GUARDRAILS_CONFIG
+  );
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeActionLoading, setRuntimeActionLoading] = useState(false);
   const [runtimeStatus, setRuntimeStatus] = useState<{
@@ -104,6 +145,18 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         .then((settings) => setGlobalRiskForm(settings))
         .catch(() => {})
         .finally(() => setGlobalRiskLoading(false));
+
+      setGuardrailsLoading(true);
+      fetchDomGuardrailsConfig(token)
+        .then((response) => {
+          setGuardrailsForm({ ...DEFAULT_DOM_GUARDRAILS_CONFIG, ...(response.config ?? {}) });
+          setGuardrailsUpdatedAt(response.updated_at ?? null);
+        })
+        .catch(() => {
+          setGuardrailsForm(DEFAULT_DOM_GUARDRAILS_CONFIG);
+          setGuardrailsUpdatedAt(null);
+        })
+        .finally(() => setGuardrailsLoading(false));
 
       setLlmLoading(true);
       Promise.all([fetchLlmConfig(token), fetchLlmTemplates(token)])
@@ -180,6 +233,22 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
 
   const updateLlmConfig = (patch: Partial<LlmProviderConfig>) => {
     setLlmConfigForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateGuardrails = (patch: Partial<DomGuardrailsConfig>) => {
+    setGuardrailsForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const saveGuardrails = async () => {
+    if (!token) return;
+    setGuardrailsSaving(true);
+    try {
+      const response = await saveDomGuardrailsConfig(token, guardrailsForm);
+      setGuardrailsForm({ ...DEFAULT_DOM_GUARDRAILS_CONFIG, ...(response.config ?? {}) });
+      setGuardrailsUpdatedAt(response.updated_at ?? null);
+    } finally {
+      setGuardrailsSaving(false);
+    }
   };
 
   const refreshRuntimeStatus = async () => {
@@ -388,6 +457,352 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           </div>
           <div className={styles.actions}>
             <button className={styles.actionButton} disabled={globalRiskSaving} onClick={saveGlobalRisk}>保存</button>
+          </div>
+        </div>
+
+        <div className={styles.section}>
+          <div className={styles.sectionTitle}>开仓 Guardrail（系统级）</div>
+          <div className={styles.sectionSubtitle}>
+            DOM/Candle 开仓限制参数。上次更新：{formatTimestamp(guardrailsUpdatedAt)}
+          </div>
+          <div className={styles.infoGrid}>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>DOM 策略 Guardrail 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_dom_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_dom_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Candle 策略 Guardrail 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_candle_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_candle_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>开仓拦截开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_entry_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_entry_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>时区</span>
+              <input
+                className={styles.input}
+                value={guardrailsForm.dom_guardrails_entry_timezone}
+                disabled={guardrailsLoading || guardrailsSaving}
+                onChange={(e) => updateGuardrails({ dom_guardrails_entry_timezone: e.target.value })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>允许时间窗（逗号分隔）</span>
+              <input
+                className={styles.input}
+                value={guardrailsForm.dom_guardrails_entry_windows.join(',')}
+                disabled={guardrailsLoading || guardrailsSaving}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_entry_windows: e.target.value
+                      .split(',')
+                      .map((item) => item.trim())
+                      .filter(Boolean)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>最小波动阈值（ticks）</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_min_entry_vol_ticks}
+                onChange={(e) =>
+                  updateGuardrails({ dom_guardrails_min_entry_vol_ticks: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>最大点差（ticks）</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_max_spread_ticks}
+                onChange={(e) =>
+                  updateGuardrails({ dom_guardrails_max_spread_ticks: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>最小总深度</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_min_total_depth}
+                onChange={(e) =>
+                  updateGuardrails({ dom_guardrails_min_total_depth: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>人工干预锁定开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_manual_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_manual_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>人工冷却秒数</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_manual_cooldown_seconds}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_manual_cooldown_seconds: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>退出后冷却秒数</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_post_exit_cooldown_seconds}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_post_exit_cooldown_seconds: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>数据质量拦截开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_data_quality_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_data_quality_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>DQ=RED 时拦截</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_block_on_dq_red}
+                onChange={(e) => updateGuardrails({ dom_guardrails_block_on_dq_red: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Adaptive SLTP 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_adaptive_sltp_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_adaptive_sltp_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Adaptive K_SL</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_adaptive_sltp_k_sl}
+                onChange={(e) =>
+                  updateGuardrails({ dom_guardrails_adaptive_sltp_k_sl: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Adaptive 最小 SL ticks</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_adaptive_sltp_min_sl_ticks}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_adaptive_sltp_min_sl_ticks: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Adaptive 最大 SL ticks</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_adaptive_sltp_max_sl_ticks}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_adaptive_sltp_max_sl_ticks: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Adaptive RR</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_adaptive_rr}
+                onChange={(e) =>
+                  updateGuardrails({ dom_guardrails_adaptive_rr: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Progress 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_progress_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_progress_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Progress 最小持仓秒数</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_progress_min_hold_seconds}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_progress_min_hold_seconds: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Progress Grace 秒数</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_progress_grace_seconds}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_progress_grace_seconds: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Progress 最小 ticks</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_progress_min_ticks}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_progress_min_ticks: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Progress 最大持仓秒数</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={guardrailsLoading || guardrailsSaving}
+                value={guardrailsForm.dom_guardrails_progress_max_hold_seconds}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_progress_max_hold_seconds: Math.max(0, Number(e.target.value) || 0)
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Partial TP 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_partial_tp_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_partial_tp_enabled: e.target.checked })}
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Partial TP Levels R（逗号分隔）</span>
+              <input
+                className={styles.input}
+                value={guardrailsForm.dom_guardrails_partial_tp_levels_r.join(',')}
+                disabled={guardrailsLoading || guardrailsSaving}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_partial_tp_levels_r: e.target.value
+                      .split(',')
+                      .map((item) => Number(item.trim()))
+                      .filter((item) => Number.isFinite(item))
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Partial TP Fractions（逗号分隔）</span>
+              <input
+                className={styles.input}
+                value={guardrailsForm.dom_guardrails_partial_tp_fractions.join(',')}
+                disabled={guardrailsLoading || guardrailsSaving}
+                onChange={(e) =>
+                  updateGuardrails({
+                    dom_guardrails_partial_tp_fractions: e.target.value
+                      .split(',')
+                      .map((item) => Number(item.trim()))
+                      .filter((item) => Number.isFinite(item))
+                  })
+                }
+              />
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>Intent Command 开关</span>
+              <input
+                type="checkbox"
+                disabled={guardrailsLoading || guardrailsSaving}
+                checked={guardrailsForm.dom_guardrails_intent_enabled}
+                onChange={(e) => updateGuardrails({ dom_guardrails_intent_enabled: e.target.checked })}
+              />
+            </div>
+          </div>
+          <div className={styles.actions}>
+            <button className={styles.actionButton} disabled={guardrailsSaving} onClick={saveGuardrails}>
+              {guardrailsSaving ? '保存中…' : '保存'}
+            </button>
           </div>
         </div>
 

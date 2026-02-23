@@ -65,6 +65,11 @@ const formatRuleTypeLabel = (rule: RiskRuleItem): string => {
   return rule.type === 'trailing' ? '价格跟踪' : '固定';
 };
 
+const isTemplateRule = (rule: RiskRuleItem): boolean => {
+  const notes = (rule.notes ?? '').toLowerCase();
+  return !rule.symbol && notes.includes('template_name');
+};
+
 const formatRuleSymbolLabel = (rule: RiskRuleItem, globalLabel: string): string => {
   if (rule.symbol) {
     return rule.symbol;
@@ -107,7 +112,11 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
                   </button>
                 </td>
                 <td className={rule.enabled ? styles.enabled : styles.disabled}>
-                  {rule.enabled ? t('dashboard.risk_rules.status.enabled') : t('dashboard.risk_rules.status.disabled')}
+                  {isTemplateRule(rule)
+                    ? '—'
+                    : rule.enabled
+                      ? t('dashboard.risk_rules.status.enabled')
+                      : t('dashboard.risk_rules.status.disabled')}
                 </td>
                 <td>{formatRuleTypeLabel(rule)}</td>
                 <td>{formatPositionLimit(rule.positionLimit)}</td>
@@ -150,8 +159,13 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
                           rule.enabled ? styles.toggleDisable : styles.toggleEnable
                         )}
                         onClick={() => onToggleRule(rule)}
+                        disabled={isTemplateRule(rule)}
                       >
-                        {rule.enabled ? t('dashboard.risk_rules.actions.disable') : t('dashboard.risk_rules.actions.enable')}
+                        {isTemplateRule(rule)
+                          ? '—'
+                          : rule.enabled
+                            ? t('dashboard.risk_rules.actions.disable')
+                            : t('dashboard.risk_rules.actions.enable')}
                       </button>
                     ) : null}
                   </div>
