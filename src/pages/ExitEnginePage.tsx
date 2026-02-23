@@ -794,7 +794,7 @@ function ExitEnginePage() {
   const templateMap = useMemo(() => {
     const map = new Map<string, ExitTemplateRecord>();
     for (const item of templates) {
-      map.set(item.id, item);
+      map.set(String(item.id), item);
     }
     return map;
   }, [templates]);
@@ -1210,7 +1210,7 @@ function ExitEnginePage() {
   );
 
   const selectedTemplate = useMemo(
-    () => templateMap.get(assetForm.templateId) ?? null,
+    () => templateMap.get(String(assetForm.templateId)) ?? null,
     [templateMap, assetForm.templateId]
   );
   const selectedTemplateSettings = useMemo(
@@ -1399,7 +1399,7 @@ function ExitEnginePage() {
   ) => {
     const settings = ruleOverride ?? item.settings;
     const templateId = toText(settings.template_id);
-    const templateSettings = resolveTemplateSettings(templateMap.get(templateId));
+    const templateSettings = resolveTemplateSettings(templateMap.get(String(templateId)));
     const positionLimit =
       settings.position_limit && typeof settings.position_limit === 'object'
         ? settings.position_limit
@@ -1462,7 +1462,7 @@ function ExitEnginePage() {
       assetTemplateSeedRef.current = '';
       return;
     }
-    const template = templateMap.get(templateId);
+    const template = templateMap.get(String(templateId));
     if (!template) {
       return;
     }
@@ -2067,7 +2067,7 @@ function ExitEnginePage() {
                   >
                     <option value="">选择模板</option>
                     {templates.map((item) => (
-                      <option key={item.id} value={item.id}>
+                      <option key={String(item.id)} value={String(item.id)}>
                         {item.name}
                       </option>
                     ))}
