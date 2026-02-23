@@ -215,6 +215,25 @@ function toNumberOrNull(value: string): number | null {
   return numeric;
 }
 
+function fractionRatioToPercentText(value: unknown): string {
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+  const numeric = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(numeric)) {
+    return '';
+  }
+  return String(numeric <= 1 ? numeric * 100 : numeric);
+}
+
+function percentTextToFractionRatio(value: string): number | null {
+  const numeric = toNumberOrNull(value);
+  if (numeric === null) {
+    return null;
+  }
+  return numeric > 1 ? numeric / 100 : numeric;
+}
+
 function toText(value: unknown): string {
   return value === null || value === undefined ? '' : String(value);
 }
@@ -251,8 +270,8 @@ function parseTemplateForm(form: TemplateFormState): ExitTemplateInput {
     break_even_enabled: form.breakEvenEnabled,
     break_even_trigger_r: toNumberOrNull(form.breakEvenTriggerR),
     partial_take_profits: [
-      { mode: 'partial', r: toNumberOrNull(form.partial1R), fraction: toNumberOrNull(form.partial1Fraction) },
-      { mode: 'partial', r: toNumberOrNull(form.partial2R), fraction: toNumberOrNull(form.partial2Fraction) }
+      { mode: 'partial', r: toNumberOrNull(form.partial1R), fraction: percentTextToFractionRatio(form.partial1Fraction) },
+      { mode: 'partial', r: toNumberOrNull(form.partial2R), fraction: percentTextToFractionRatio(form.partial2Fraction) }
     ].filter((item) => item.r !== null || item.fraction !== null)
   };
 }
@@ -648,7 +667,7 @@ const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
   partial1Fraction: {
     label: '分批1: 比例',
     defaultValue: '空',
-    range: '0 ~ 1'
+    range: '0 ~ 100(%)'
   },
   partial2R: {
     label: '分批2: R',
@@ -658,7 +677,7 @@ const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
   partial2Fraction: {
     label: '分批2: 比例',
     defaultValue: '空',
-    range: '0 ~ 1'
+    range: '0 ~ 100(%)'
   }
 };
 
@@ -727,8 +746,8 @@ function validateAssetForm(form: AssetFormState): string | null {
 
   const partialFractions = [toNumberOrNull(form.partial1Fraction), toNumberOrNull(form.partial2Fraction)];
   for (const value of partialFractions) {
-    if (value !== null && (value < 0 || value > 1)) {
-      return '分批比例必须在 0~1 之间';
+    if (value !== null && (value < 0 || value > 100)) {
+      return '分批比例必须在 0~100 之间';
     }
   }
 
@@ -1201,9 +1220,31 @@ function ExitEnginePage() {
         ? (templateSettings.partial_take_profits as Array<{ r?: unknown; fraction?: unknown }>)
         : [];
       append('分批1 R', rulePartials[0]?.r, templatePartials[0]?.r);
-      append('分批1 比例', rulePartials[0]?.fraction, templatePartials[0]?.fraction);
+      append(
+        '分批1 比例',
+        rulePartials[0]?.fraction,
+        templatePartials[0]?.fraction,
+        (value) => {
+          const numeric = typeof value === 'number' ? value : Number(String(value).trim());
+          if (!Number.isFinite(numeric)) {
+            return toText(value);
+          }
+          return `${numeric <= 1 ? numeric * 100 : numeric}%`;
+        }
+      );
       append('分批2 R', rulePartials[1]?.r, templatePartials[1]?.r);
-      append('分批2 比例', rulePartials[1]?.fraction, templatePartials[1]?.fraction);
+      append(
+        '分批2 比例',
+        rulePartials[1]?.fraction,
+        templatePartials[1]?.fraction,
+        (value) => {
+          const numeric = typeof value === 'number' ? value : Number(String(value).trim());
+          if (!Number.isFinite(numeric)) {
+            return toText(value);
+          }
+          return `${numeric <= 1 ? numeric * 100 : numeric}%`;
+        }
+      );
 
       return chunks.join(', ');
     },
@@ -1248,9 +1289,9 @@ function ExitEnginePage() {
         breakEvenEnabled: templateBreakEvenEnabled,
         breakEvenTriggerR: form.breakEvenTriggerR.trim() || toText(templateSettings.break_even_trigger_r),
         partial1R: form.partial1R.trim() || toText(templatePartials[0]?.r),
-        partial1Fraction: form.partial1Fraction.trim() || toText(templatePartials[0]?.fraction),
+        partial1Fraction: form.partial1Fraction.trim() || fractionRatioToPercentText(templatePartials[0]?.fraction),
         partial2R: form.partial2R.trim() || toText(templatePartials[1]?.r),
-        partial2Fraction: form.partial2Fraction.trim() || toText(templatePartials[1]?.fraction)
+        partial2Fraction: form.partial2Fraction.trim() || fractionRatioToPercentText(templatePartials[1]?.fraction)
       };
     },
     []
@@ -1353,9 +1394,9 @@ function ExitEnginePage() {
       breakEvenEnabled: Boolean(settings.break_even_enabled),
       breakEvenTriggerR: toText(settings.break_even_trigger_r),
       partial1R: toText(partials[0]?.r),
-      partial1Fraction: toText(partials[0]?.fraction),
+      partial1Fraction: fractionRatioToPercentText(partials[0]?.fraction),
       partial2R: toText(partials[1]?.r),
-      partial2Fraction: toText(partials[1]?.fraction)
+      partial2Fraction: fractionRatioToPercentText(partials[1]?.fraction)
     });
     setTemplateModalOpen(true);
   };
@@ -1456,9 +1497,9 @@ function ExitEnginePage() {
         : Boolean(settings.break_even_enabled),
       breakEvenTriggerR: toText(settings.break_even_trigger_r ?? templateSettings.break_even_trigger_r),
       partial1R: toText(partials[0]?.r),
-      partial1Fraction: toText(partials[0]?.fraction),
+      partial1Fraction: fractionRatioToPercentText(partials[0]?.fraction),
       partial2R: toText(partials[1]?.r),
-      partial2Fraction: toText(partials[1]?.fraction)
+      partial2Fraction: fractionRatioToPercentText(partials[1]?.fraction)
     });
   };
 
@@ -1581,12 +1622,12 @@ function ExitEnginePage() {
           {
             mode: 'partial',
             r: toNumberOrNull(mergedForm.partial1R),
-            fraction: toNumberOrNull(mergedForm.partial1Fraction)
+            fraction: percentTextToFractionRatio(mergedForm.partial1Fraction)
           },
           {
             mode: 'partial',
             r: toNumberOrNull(mergedForm.partial2R),
-            fraction: toNumberOrNull(mergedForm.partial2Fraction)
+            fraction: percentTextToFractionRatio(mergedForm.partial2Fraction)
           }
         ].filter((item) => item.r !== null || item.fraction !== null),
         rule_type: 'strategy_exit'
