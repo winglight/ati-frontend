@@ -727,6 +727,24 @@ const computeDistribution = (
   const changePercentInline =
     changePercentDisplay === '—' ? changePercentDisplay : `(${changePercentDisplay})`;
 
+  const exitStopLossPrice =
+    exitTarget?.sl != null && Number.isFinite(exitTarget.sl) ? exitTarget.sl : null;
+  const exitTakeProfitPrice =
+    exitTarget?.tp != null && Number.isFinite(exitTarget.tp) ? exitTarget.tp : null;
+  // Keep chart overlays consistent with the position card by preferring Exit Engine targets.
+  const overlayStopLossPrice =
+    hasPosition && exitStopLossPrice != null
+      ? exitStopLossPrice
+      : hasPosition && riskRuleActive && stopLossPrice != null && Number.isFinite(stopLossPrice)
+        ? stopLossPrice
+        : null;
+  const overlayTakeProfitPrice =
+    hasPosition && exitTakeProfitPrice != null
+      ? exitTakeProfitPrice
+      : hasPosition && riskRuleActive && takeProfitPrice != null && Number.isFinite(takeProfitPrice)
+        ? takeProfitPrice
+        : null;
+
   const overlays = useMemo<PriceOverlay[]>(() => {
     const next: PriceOverlay[] = [];
     if (effectiveLastPrice !== null && Number.isFinite(effectiveLastPrice)) {
@@ -745,11 +763,11 @@ const computeDistribution = (
         color: '#c084fc'
       });
     }
-    if (hasPosition && riskRuleActive && stopLossPrice != null && Number.isFinite(stopLossPrice)) {
+    if (overlayStopLossPrice != null) {
       next.push({
         id: 'stop-loss',
-        price: stopLossPrice,
-        label: `SL ${formatNumber(stopLossPrice)}`,
+        price: overlayStopLossPrice,
+        label: `SL ${formatNumber(overlayStopLossPrice)}`,
         color: '#f87171',
         dashed: true,
         draggable: Boolean(fixedRule && position),
@@ -761,11 +779,11 @@ const computeDistribution = (
           : undefined
       });
     }
-    if (hasPosition && riskRuleActive && takeProfitPrice != null && Number.isFinite(takeProfitPrice)) {
+    if (overlayTakeProfitPrice != null) {
       next.push({
         id: 'take-profit',
-        price: takeProfitPrice,
-        label: `TP ${formatNumber(takeProfitPrice)}`,
+        price: overlayTakeProfitPrice,
+        label: `TP ${formatNumber(overlayTakeProfitPrice)}`,
         color: '#22c55e',
         dashed: true,
         draggable: Boolean(fixedRule && position),
@@ -777,37 +795,13 @@ const computeDistribution = (
           : undefined
       });
     }
-    const exitSl = exitTarget?.sl;
-    if (exitSl != null && Number.isFinite(exitSl) && !next.some((overlay) => overlay.id === 'stop-loss')) {
-      next.push({
-        id: 'exit-stop-loss',
-        price: exitSl,
-        label: `SL ${formatNumber(exitSl)}`,
-        color: '#dc2626',
-        dashed: true
-      });
-    }
-    const exitTp = exitTarget?.tp;
-    if (exitTp != null && Number.isFinite(exitTp) && !next.some((overlay) => overlay.id === 'take-profit')) {
-      next.push({
-        id: 'exit-take-profit',
-        price: exitTp,
-        label: `TP ${formatNumber(exitTp)}`,
-        color: '#22c55e',
-        dashed: true
-      });
-    }
     return next;
   }, [
     effectiveLastPrice,
-    exitTarget?.sl,
-    exitTarget?.tp,
     fixedRule,
-    hasPosition,
+    overlayStopLossPrice,
+    overlayTakeProfitPrice,
     position,
-    riskRuleActive,
-    stopLossPrice,
-    takeProfitPrice,
     t
   ]);
 

@@ -704,6 +704,16 @@ export interface ExitSymbolSummaryItem {
     rule_id?: string | null;
     active_rule_id?: string | null;
     enabled?: boolean;
+    position_limit?: {
+      max_net?: number | null;
+      max_long?: number | null;
+      max_short?: number | null;
+    } | null;
+    loss_limit?: {
+      max_unrealized?: number | null;
+      max_unrealized_pct?: number | null;
+    } | null;
+    max_time_span?: number | null;
     stop_loss_price?: number | null;
     take_profit_price?: number | null;
     stop_loss_offset?: number | null;
@@ -731,6 +741,16 @@ export interface ExitSymbolSummaryItem {
     rules?: Array<{
       rule_id?: string | null;
       enabled?: boolean;
+      position_limit?: {
+        max_net?: number | null;
+        max_long?: number | null;
+        max_short?: number | null;
+      } | null;
+      loss_limit?: {
+        max_unrealized?: number | null;
+        max_unrealized_pct?: number | null;
+      } | null;
+      max_time_span?: number | null;
       stop_loss_price?: number | null;
       take_profit_price?: number | null;
       stop_loss_offset?: number | null;
@@ -831,6 +851,16 @@ export interface ExitSettingsInput {
   rule_id?: string | null;
   symbol: string;
   enabled: boolean;
+  position_limit?: {
+    max_net?: number | null;
+    max_long?: number | null;
+    max_short?: number | null;
+  } | null;
+  loss_limit?: {
+    max_unrealized?: number | null;
+    max_unrealized_pct?: number | null;
+  } | null;
+  max_time_span?: number | null;
   template_id?: string | null;
   stop_loss_price?: number | null;
   take_profit_price?: number | null;

@@ -41,6 +41,11 @@ type AssetFormState = {
   symbol: string;
   templateId: string;
   enabled: boolean;
+  positionMaxNet: string;
+  positionMaxLong: string;
+  positionMaxShort: string;
+  maxUnrealizedLoss: string;
+  maxLossHoldMinutes: string;
   strategySignalExitEnabled: boolean;
   domSignalExitEnabled: boolean;
   candleSignalExitEnabled: boolean;
@@ -68,6 +73,11 @@ type AssetFormState = {
 };
 
 type AssetNumericField =
+  | 'positionMaxNet'
+  | 'positionMaxLong'
+  | 'positionMaxShort'
+  | 'maxUnrealizedLoss'
+  | 'maxLossHoldMinutes'
   | 'reverseSignalMinHoldSeconds'
   | 'reverseSignalCooldownSeconds'
   | 'reverseSignalConfirmTicks'
@@ -141,6 +151,11 @@ const EMPTY_ASSET_FORM: AssetFormState = {
   symbol: '',
   templateId: '',
   enabled: true,
+  positionMaxNet: '',
+  positionMaxLong: '',
+  positionMaxShort: '',
+  maxUnrealizedLoss: '',
+  maxLossHoldMinutes: '',
   strategySignalExitEnabled: true,
   domSignalExitEnabled: true,
   candleSignalExitEnabled: true,
@@ -479,6 +494,16 @@ function resolveStops(
 type ExitRuleSnapshot = {
   rule_id?: string | null;
   enabled?: boolean;
+  position_limit?: {
+    max_net?: number | null;
+    max_long?: number | null;
+    max_short?: number | null;
+  } | null;
+  loss_limit?: {
+    max_unrealized?: number | null;
+    max_unrealized_pct?: number | null;
+  } | null;
+  max_time_span?: number | null;
   stop_loss_price?: number | null;
   take_profit_price?: number | null;
   stop_loss_offset?: number | null;
@@ -514,6 +539,31 @@ type AssetFieldSpec = {
 };
 
 const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
+  positionMaxNet: {
+    label: '最大净仓',
+    defaultValue: '空(不限制)',
+    range: '>= 0'
+  },
+  positionMaxLong: {
+    label: '最大多仓',
+    defaultValue: '空(不限制)',
+    range: '>= 0'
+  },
+  positionMaxShort: {
+    label: '最大空仓',
+    defaultValue: '空(不限制)',
+    range: '>= 0'
+  },
+  maxUnrealizedLoss: {
+    label: '最大浮亏金额',
+    defaultValue: '空(不限制)',
+    range: '>= 0'
+  },
+  maxLossHoldMinutes: {
+    label: '最大浮亏保持时间(分钟)',
+    defaultValue: '空(不限制)',
+    range: '>= 0'
+  },
   reverseSignalMinHoldSeconds: {
     label: '最短持仓秒数',
     defaultValue: '180',
@@ -609,6 +659,11 @@ function withAssetFieldHint(
 
 function validateAssetForm(form: AssetFormState): string | null {
   const nonNegativeFields: AssetNumericField[] = [
+    'positionMaxNet',
+    'positionMaxLong',
+    'positionMaxShort',
+    'maxUnrealizedLoss',
+    'maxLossHoldMinutes',
     'reverseSignalMinHoldSeconds',
     'reverseSignalCooldownSeconds',
     'reverseSignalMinFavorablePnl',
@@ -1033,10 +1088,13 @@ function ExitEnginePage() {
         rows.push({
           symbol: item.symbol,
           runtimeItem: item,
-          rule: {
-            rule_id: item.settings.rule_id,
-            enabled: item.settings.enabled,
-            stop_loss_price: item.settings.stop_loss_price,
+            rule: {
+              rule_id: item.settings.rule_id,
+              enabled: item.settings.enabled,
+              position_limit: item.settings.position_limit,
+              loss_limit: item.settings.loss_limit,
+              max_time_span: item.settings.max_time_span,
+              stop_loss_price: item.settings.stop_loss_price,
             take_profit_price: item.settings.take_profit_price,
             stop_loss_offset: item.settings.stop_loss_offset,
             take_profit_offset: item.settings.take_profit_offset,
@@ -1254,6 +1312,14 @@ function ExitEnginePage() {
     const settings = ruleOverride ?? item.settings;
     const templateId = toText(settings.template_id);
     const templateSettings = resolveTemplateSettings(templateMap.get(templateId));
+    const positionLimit =
+      settings.position_limit && typeof settings.position_limit === 'object'
+        ? settings.position_limit
+        : null;
+    const lossLimit =
+      settings.loss_limit && typeof settings.loss_limit === 'object'
+        ? settings.loss_limit
+        : null;
     const partials = Array.isArray(settings.partial_take_profits) && settings.partial_take_profits.length > 0
       ? settings.partial_take_profits
       : (Array.isArray(templateSettings.partial_take_profits)
@@ -1264,6 +1330,11 @@ function ExitEnginePage() {
       symbol: item.symbol,
       templateId,
       enabled: Boolean(settings.enabled ?? true),
+      positionMaxNet: toText(positionLimit?.max_net),
+      positionMaxLong: toText(positionLimit?.max_long),
+      positionMaxShort: toText(positionLimit?.max_short),
+      maxUnrealizedLoss: toText(lossLimit?.max_unrealized),
+      maxLossHoldMinutes: toText(settings.max_time_span),
       strategySignalExitEnabled:
         settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
           ? true
@@ -1382,6 +1453,16 @@ function ExitEnginePage() {
         rule_id: mergedForm.ruleId || null,
         symbol,
         enabled: mergedForm.enabled,
+        position_limit: {
+          max_net: toNumberOrNull(mergedForm.positionMaxNet),
+          max_long: toNumberOrNull(mergedForm.positionMaxLong),
+          max_short: toNumberOrNull(mergedForm.positionMaxShort)
+        },
+        loss_limit: {
+          max_unrealized: toNumberOrNull(mergedForm.maxUnrealizedLoss),
+          max_unrealized_pct: null
+        },
+        max_time_span: toNumberOrNull(mergedForm.maxLossHoldMinutes),
         template_id: mergedForm.templateId || null,
         stop_loss_mode: mergedForm.stopLossMode === 'inherit' ? null : mergedForm.stopLossMode,
         take_profit_mode: mergedForm.takeProfitMode === 'inherit' ? null : mergedForm.takeProfitMode,
@@ -2147,6 +2228,29 @@ function ExitEnginePage() {
                     />
                     启用资产退出
                   </label>
+                </div>
+                <div className={styles.grid3}>
+                  <input
+                    placeholder={withAssetFieldHint('positionMaxNet', '最大净仓')}
+                    value={assetForm.positionMaxNet}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, positionMaxNet: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('positionMaxLong', '最大多仓')}
+                    value={assetForm.positionMaxLong}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, positionMaxLong: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('positionMaxShort', '最大空仓')}
+                    value={assetForm.positionMaxShort}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, positionMaxShort: event.target.value }))
+                    }
+                  />
                 </div>
               </div>
 
