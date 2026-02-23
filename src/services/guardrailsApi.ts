@@ -11,22 +11,8 @@ export interface DomGuardrailsConfig {
   dom_guardrails_min_total_depth: number;
   dom_guardrails_manual_enabled: boolean;
   dom_guardrails_manual_cooldown_seconds: number;
-  dom_guardrails_post_exit_cooldown_seconds: number;
   dom_guardrails_data_quality_enabled: boolean;
   dom_guardrails_block_on_dq_red: boolean;
-  dom_guardrails_adaptive_sltp_enabled: boolean;
-  dom_guardrails_adaptive_sltp_k_sl: number;
-  dom_guardrails_adaptive_sltp_min_sl_ticks: number;
-  dom_guardrails_adaptive_sltp_max_sl_ticks: number;
-  dom_guardrails_adaptive_rr: number;
-  dom_guardrails_progress_enabled: boolean;
-  dom_guardrails_progress_min_hold_seconds: number;
-  dom_guardrails_progress_grace_seconds: number;
-  dom_guardrails_progress_min_ticks: number;
-  dom_guardrails_progress_max_hold_seconds: number;
-  dom_guardrails_partial_tp_enabled: boolean;
-  dom_guardrails_partial_tp_levels_r: number[];
-  dom_guardrails_partial_tp_fractions: number[];
   dom_guardrails_intent_enabled: boolean;
 }
 
