@@ -798,6 +798,7 @@ const computeDistribution = (
     return next;
   }, [
     effectiveLastPrice,
+    hasPosition,
     fixedRule,
     overlayStopLossPrice,
     overlayTakeProfitPrice,

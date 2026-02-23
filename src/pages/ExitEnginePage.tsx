@@ -1164,7 +1164,7 @@ function ExitEnginePage() {
         }
         chunks.push(`${label}: ${valueText}`);
       };
-      append('退出模式', rule.exit_mode, templateSettings.exit_mode, modeLabel);
+      append('退出模式', rule.exit_mode, templateSettings.exit_mode, (value) => modeLabel(toText(value)));
 
       append(
         'SL 模式',
