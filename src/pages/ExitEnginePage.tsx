@@ -202,13 +202,6 @@ const TP_MODE_LABEL: Record<string, string> = {
   inherit: '继承模板'
 };
 
-const REVERSE_SIGNAL_POLICY_LABEL: Record<string, string> = {
-  ignore: '忽略反向信号',
-  reduce_only: '仅减仓',
-  close_only: '仅平仓',
-  reduce_then_close: '先减后平'
-};
-
 function toNumberOrNull(value: string): number | null {
   const text = value.trim();
   if (!text) {
@@ -285,14 +278,6 @@ function tpModeLabel(value: string | null | undefined) {
     return '-';
   }
   return TP_MODE_LABEL[key] ?? key;
-}
-
-function reverseSignalPolicyLabel(value: string | null | undefined) {
-  const key = (value ?? '').trim();
-  if (!key) {
-    return '-';
-  }
-  return REVERSE_SIGNAL_POLICY_LABEL[key] ?? key;
 }
 
 function hasValue(value: unknown): boolean {
@@ -1148,15 +1133,26 @@ function ExitEnginePage() {
 
   const formatRuleOverrides = useCallback(
     (rule: ExitRuleSnapshot, template: ExitTemplateRecord | null | undefined): string => {
+      if (!template) {
+        return '';
+      }
       const templateSettings = resolveTemplateSettings(template);
       const chunks: string[] = [];
       const append = (
         label: string,
         ruleValue: unknown,
         templateValue: unknown,
-        formatter?: (value: unknown) => string
+        formatter?: (value: unknown) => string,
+        options?: { skipInherit?: boolean }
       ) => {
         if (!hasValue(ruleValue)) {
+          return;
+        }
+        if (
+          options?.skipInherit &&
+          typeof ruleValue === 'string' &&
+          ruleValue.trim().toLowerCase() === 'inherit'
+        ) {
           return;
         }
         if (normalizeComparableValue(ruleValue) === normalizeComparableValue(templateValue)) {
@@ -1168,36 +1164,21 @@ function ExitEnginePage() {
         }
         chunks.push(`${label}: ${valueText}`);
       };
-
-      const positionLimit =
-        rule.position_limit && typeof rule.position_limit === 'object' ? rule.position_limit : null;
-      append('最大净仓', positionLimit?.max_net, null);
-      append('最大多仓', positionLimit?.max_long, null);
-      append('最大空仓', positionLimit?.max_short, null);
-      append('退出冷却秒数', rule.exit_cooldown_seconds, null);
-
-      append('反向信号退出', rule.strategy_signal_exit_enabled, null, boolText);
-      append('反向策略', rule.reverse_signal_policy, null, (value) =>
-        reverseSignalPolicyLabel(toText(value))
-      );
-      append('最短持仓秒数', rule.reverse_signal_min_hold_seconds, null);
-      append('反向冷却秒数', rule.reverse_signal_cooldown_seconds, null);
-      append('确认信号次数', rule.reverse_signal_confirm_ticks, null);
-      append('窗口最大触发次数', rule.reverse_signal_max_triggers_per_window, null);
-      append('统计窗口秒数', rule.reverse_signal_window_seconds, null);
-      append('最小正收益', rule.reverse_signal_min_favorable_pnl, null);
+      append('退出模式', rule.exit_mode, templateSettings.exit_mode, modeLabel);
 
       append(
         'SL 模式',
         rule.stop_loss_mode,
         templateSettings.stop_loss_mode,
-        (value) => stopModeLabel(toText(value))
+        (value) => stopModeLabel(toText(value)),
+        { skipInherit: true }
       );
       append(
         'TP 模式',
         rule.take_profit_mode,
         templateSettings.take_profit_mode,
-        (value) => tpModeLabel(toText(value))
+        (value) => tpModeLabel(toText(value)),
+        { skipInherit: true }
       );
       append('SL 固定价', rule.stop_loss_price, templateSettings.stop_loss_price);
       append('TP 固定价', rule.take_profit_price, templateSettings.take_profit_price);
