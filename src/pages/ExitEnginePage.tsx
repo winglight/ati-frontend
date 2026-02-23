@@ -34,8 +34,6 @@ const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
   timestamp: null
 };
 
-type WizardStep = 1 | 2 | 3;
-
 type AssetFormState = {
   ruleId: string;
   symbol: string;
@@ -46,9 +44,8 @@ type AssetFormState = {
   positionMaxShort: string;
   maxUnrealizedLoss: string;
   maxLossHoldMinutes: string;
+  exitCooldownSeconds: string;
   strategySignalExitEnabled: boolean;
-  domSignalExitEnabled: boolean;
-  candleSignalExitEnabled: boolean;
   reverseSignalPolicy: string;
   reverseSignalMinHoldSeconds: string;
   reverseSignalCooldownSeconds: string;
@@ -78,6 +75,7 @@ type AssetNumericField =
   | 'positionMaxShort'
   | 'maxUnrealizedLoss'
   | 'maxLossHoldMinutes'
+  | 'exitCooldownSeconds'
   | 'reverseSignalMinHoldSeconds'
   | 'reverseSignalCooldownSeconds'
   | 'reverseSignalConfirmTicks'
@@ -156,9 +154,8 @@ const EMPTY_ASSET_FORM: AssetFormState = {
   positionMaxShort: '',
   maxUnrealizedLoss: '',
   maxLossHoldMinutes: '',
+  exitCooldownSeconds: '',
   strategySignalExitEnabled: true,
-  domSignalExitEnabled: true,
-  candleSignalExitEnabled: true,
   reverseSignalPolicy: 'close_only',
   reverseSignalMinHoldSeconds: '',
   reverseSignalCooldownSeconds: '',
@@ -296,6 +293,33 @@ function reverseSignalPolicyLabel(value: string | null | undefined) {
     return '-';
   }
   return REVERSE_SIGNAL_POLICY_LABEL[key] ?? key;
+}
+
+function hasValue(value: unknown): boolean {
+  if (value === null || value === undefined) {
+    return false;
+  }
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+  return true;
+}
+
+function normalizeComparableValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false';
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  return String(value).trim();
+}
+
+function boolText(value: unknown): string {
+  return toBool(value) ? '启用' : '禁用';
 }
 
 function formatPrice(value: number | null | undefined): string {
@@ -504,6 +528,7 @@ type ExitRuleSnapshot = {
     max_unrealized_pct?: number | null;
   } | null;
   max_time_span?: number | null;
+  exit_cooldown_seconds?: number | null;
   stop_loss_price?: number | null;
   take_profit_price?: number | null;
   stop_loss_offset?: number | null;
@@ -563,6 +588,11 @@ const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
     label: '最大浮亏保持时间(分钟)',
     defaultValue: '空(不限制)',
     range: '>= 0'
+  },
+  exitCooldownSeconds: {
+    label: '退出冷却秒数',
+    defaultValue: '0',
+    range: '0 ~ 86400'
   },
   reverseSignalMinHoldSeconds: {
     label: '最短持仓秒数',
@@ -664,6 +694,7 @@ function validateAssetForm(form: AssetFormState): string | null {
     'positionMaxShort',
     'maxUnrealizedLoss',
     'maxLossHoldMinutes',
+    'exitCooldownSeconds',
     'reverseSignalMinHoldSeconds',
     'reverseSignalCooldownSeconds',
     'reverseSignalMinFavorablePnl',
@@ -768,7 +799,6 @@ function ExitEnginePage() {
   const [migrationCompleted, setMigrationCompleted] = useState(false);
   const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
-  const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
@@ -1116,6 +1146,83 @@ function ExitEnginePage() {
     return rows;
   }, [summary.items]);
 
+  const formatRuleOverrides = useCallback(
+    (rule: ExitRuleSnapshot, template: ExitTemplateRecord | null | undefined): string => {
+      const templateSettings = resolveTemplateSettings(template);
+      const chunks: string[] = [];
+      const append = (
+        label: string,
+        ruleValue: unknown,
+        templateValue: unknown,
+        formatter?: (value: unknown) => string
+      ) => {
+        if (!hasValue(ruleValue)) {
+          return;
+        }
+        if (normalizeComparableValue(ruleValue) === normalizeComparableValue(templateValue)) {
+          return;
+        }
+        const valueText = formatter ? formatter(ruleValue) : toText(ruleValue);
+        if (!valueText.trim()) {
+          return;
+        }
+        chunks.push(`${label}: ${valueText}`);
+      };
+
+      const positionLimit =
+        rule.position_limit && typeof rule.position_limit === 'object' ? rule.position_limit : null;
+      append('最大净仓', positionLimit?.max_net, null);
+      append('最大多仓', positionLimit?.max_long, null);
+      append('最大空仓', positionLimit?.max_short, null);
+      append('退出冷却秒数', rule.exit_cooldown_seconds, null);
+
+      append('反向信号退出', rule.strategy_signal_exit_enabled, null, boolText);
+      append('反向策略', rule.reverse_signal_policy, null, (value) =>
+        reverseSignalPolicyLabel(toText(value))
+      );
+      append('最短持仓秒数', rule.reverse_signal_min_hold_seconds, null);
+      append('反向冷却秒数', rule.reverse_signal_cooldown_seconds, null);
+      append('确认信号次数', rule.reverse_signal_confirm_ticks, null);
+      append('窗口最大触发次数', rule.reverse_signal_max_triggers_per_window, null);
+      append('统计窗口秒数', rule.reverse_signal_window_seconds, null);
+      append('最小正收益', rule.reverse_signal_min_favorable_pnl, null);
+
+      append(
+        'SL 模式',
+        rule.stop_loss_mode,
+        templateSettings.stop_loss_mode,
+        (value) => stopModeLabel(toText(value))
+      );
+      append(
+        'TP 模式',
+        rule.take_profit_mode,
+        templateSettings.take_profit_mode,
+        (value) => tpModeLabel(toText(value))
+      );
+      append('SL 固定价', rule.stop_loss_price, templateSettings.stop_loss_price);
+      append('TP 固定价', rule.take_profit_price, templateSettings.take_profit_price);
+      append('SL 偏移', rule.stop_loss_offset, templateSettings.stop_loss_offset);
+      append('TP 偏移', rule.take_profit_offset, templateSettings.take_profit_offset);
+
+      append('追踪止损', rule.trailing_enabled, templateSettings.trailing_enabled, boolText);
+      append('追踪偏移', rule.trailing_offset, templateSettings.trailing_offset);
+      append('保本触发', rule.break_even_enabled, templateSettings.break_even_enabled, boolText);
+      append('保本触发R', rule.break_even_trigger_r, templateSettings.break_even_trigger_r);
+
+      const rulePartials = Array.isArray(rule.partial_take_profits) ? rule.partial_take_profits : [];
+      const templatePartials = Array.isArray(templateSettings.partial_take_profits)
+        ? (templateSettings.partial_take_profits as Array<{ r?: unknown; fraction?: unknown }>)
+        : [];
+      append('分批1 R', rulePartials[0]?.r, templatePartials[0]?.r);
+      append('分批1 比例', rulePartials[0]?.fraction, templatePartials[0]?.fraction);
+      append('分批2 R', rulePartials[1]?.r, templatePartials[1]?.r);
+      append('分批2 比例', rulePartials[1]?.fraction, templatePartials[1]?.fraction);
+
+      return chunks.join(', ');
+    },
+    []
+  );
+
   const selectedRuntime = useMemo(
     () => summary.items.find((item) => item.symbol === assetForm.symbol) ?? null,
     [summary.items, assetForm.symbol]
@@ -1335,18 +1442,11 @@ function ExitEnginePage() {
       positionMaxShort: toText(positionLimit?.max_short),
       maxUnrealizedLoss: toText(lossLimit?.max_unrealized),
       maxLossHoldMinutes: toText(settings.max_time_span),
+      exitCooldownSeconds: toText(settings.exit_cooldown_seconds),
       strategySignalExitEnabled:
         settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
           ? true
           : Boolean(settings.strategy_signal_exit_enabled),
-      domSignalExitEnabled:
-        settings.dom_signal_exit_enabled === null || settings.dom_signal_exit_enabled === undefined
-          ? true
-          : Boolean(settings.dom_signal_exit_enabled),
-      candleSignalExitEnabled:
-        settings.candle_signal_exit_enabled === null || settings.candle_signal_exit_enabled === undefined
-          ? true
-          : Boolean(settings.candle_signal_exit_enabled),
       reverseSignalPolicy: toText(settings.reverse_signal_policy || 'close_only'),
       reverseSignalMinHoldSeconds: toText(settings.reverse_signal_min_hold_seconds),
       reverseSignalCooldownSeconds: toText(settings.reverse_signal_cooldown_seconds),
@@ -1409,16 +1509,16 @@ function ExitEnginePage() {
     });
   }, [assetForm.templateId, templateMap, applyTemplateDefaultsToAssetForm]);
 
-  const handleLoadAsset = (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
-    applyAssetFormFromRuntime(item, ruleOverride);
-    setWizardStep(1);
-  };
-
   const handleOpenAssetSettingsModal = (
     item: ExitSymbolSummaryItem,
     ruleOverride?: ExitRuleSnapshot | null
   ) => {
     applyAssetFormFromRuntime(item, ruleOverride);
+    setAssetSettingsModalOpen(true);
+  };
+
+  const handleCreateAssetSettingsModal = () => {
+    setAssetForm(EMPTY_ASSET_FORM);
     setAssetSettingsModalOpen(true);
   };
 
@@ -1463,6 +1563,7 @@ function ExitEnginePage() {
           max_unrealized_pct: null
         },
         max_time_span: toNumberOrNull(mergedForm.maxLossHoldMinutes),
+        exit_cooldown_seconds: toNumberOrNull(mergedForm.exitCooldownSeconds),
         template_id: mergedForm.templateId || null,
         stop_loss_mode: mergedForm.stopLossMode === 'inherit' ? null : mergedForm.stopLossMode,
         take_profit_mode: mergedForm.takeProfitMode === 'inherit' ? null : mergedForm.takeProfitMode,
@@ -1476,8 +1577,6 @@ function ExitEnginePage() {
         break_even_enabled: mergedForm.breakEvenEnabled,
         break_even_trigger_r: toNumberOrNull(mergedForm.breakEvenTriggerR),
         strategy_signal_exit_enabled: mergedForm.strategySignalExitEnabled,
-        dom_signal_exit_enabled: mergedForm.domSignalExitEnabled,
-        candle_signal_exit_enabled: mergedForm.candleSignalExitEnabled,
         reverse_signal_policy: mergedForm.reverseSignalPolicy || 'close_only',
         reverse_signal_min_hold_seconds: toNumberOrNull(mergedForm.reverseSignalMinHoldSeconds),
         reverse_signal_cooldown_seconds: toNumberOrNull(mergedForm.reverseSignalCooldownSeconds),
@@ -1632,7 +1731,6 @@ function ExitEnginePage() {
               <th>名称</th>
               <th>退出模式</th>
               <th>SL/TP</th>
-              <th>状态</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -1643,7 +1741,6 @@ function ExitEnginePage() {
                 <td>{item.name}</td>
                 <td>{modeLabel(toText(item.settings.exit_mode))}</td>
                 <td>{stopModeLabel(toText(item.settings.stop_loss_mode))} / {tpModeLabel(toText(item.settings.take_profit_mode))}</td>
-                <td>{item.enabled ? '启用' : '停用'}</td>
                 <td>
                   <button
                     type="button"
@@ -1855,240 +1952,13 @@ function ExitEnginePage() {
       <section className={styles.panel}>
         <div className={styles.sectionHeader}>
           <h3>资产应用（运行层）</h3>
-          <span>将模板应用到资产，并生成实时 SL/TP 与退出行为</span>
-        </div>
-
-        <div className={styles.stepRow}>
-          {[1, 2, 3].map((step) => (
-            <button
-              key={step}
-              type="button"
-              className={step === wizardStep ? styles.stepActive : styles.stepButton}
-              onClick={() => setWizardStep(step as WizardStep)}
-            >
-              {step === 1 ? '选资产/模板' : step === 2 ? '设定覆盖项' : '预览并保存'}
+          <div className={styles.actionsRow}>
+            <span>将模板应用到资产，并生成实时 SL/TP 与退出行为</span>
+            <button type="button" onClick={handleCreateAssetSettingsModal}>
+              新建资产应用
             </button>
-          ))}
+          </div>
         </div>
-
-        {wizardStep === 1 ? (
-          <div className={styles.grid3}>
-            <select
-              value={assetForm.symbol}
-              onChange={(event) =>
-                setAssetForm((prev) => ({ ...prev, symbol: event.target.value, ruleId: '' }))
-              }
-            >
-              <option value="">选择资产</option>
-              {summary.items.map((item) => (
-                <option key={item.symbol} value={item.symbol}>{item.symbol}</option>
-              ))}
-            </select>
-            <select value={assetForm.templateId} onChange={(event) => setAssetForm((prev) => ({ ...prev, templateId: event.target.value }))}>
-              <option value="">选择模板</option>
-              {templates.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-            <label className={styles.inlineCheckbox}>
-              <input type="checkbox" checked={assetForm.enabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, enabled: event.target.checked }))} />
-              启用资产退出
-            </label>
-          </div>
-        ) : null}
-
-        {wizardStep === 2 ? (
-          <>
-            <div className={styles.grid4}>
-              <label className={styles.inlineCheckbox}>
-                <input
-                  type="checkbox"
-                  checked={assetForm.strategySignalExitEnabled}
-                  onChange={(event) =>
-                    setAssetForm((prev) => ({ ...prev, strategySignalExitEnabled: event.target.checked }))
-                  }
-                />
-                策略反向信号可触发退出
-              </label>
-              <label className={styles.inlineCheckbox}>
-                <input
-                  type="checkbox"
-                  checked={assetForm.domSignalExitEnabled}
-                  onChange={(event) =>
-                    setAssetForm((prev) => ({ ...prev, domSignalExitEnabled: event.target.checked }))
-                  }
-                />
-                DOM 策略信号开关
-              </label>
-              <label className={styles.inlineCheckbox}>
-                <input
-                  type="checkbox"
-                  checked={assetForm.candleSignalExitEnabled}
-                  onChange={(event) =>
-                    setAssetForm((prev) => ({ ...prev, candleSignalExitEnabled: event.target.checked }))
-                  }
-                />
-                Candle 策略信号开关
-              </label>
-              <select
-                value={assetForm.reverseSignalPolicy}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalPolicy: event.target.value }))
-                }
-              >
-                <option value="ignore">忽略反向信号</option>
-                <option value="reduce_only">仅减仓</option>
-                <option value="close_only">仅平仓</option>
-                <option value="reduce_then_close">先减后平</option>
-              </select>
-              <input
-                placeholder="最短持仓秒数"
-                value={assetForm.reverseSignalMinHoldSeconds}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalMinHoldSeconds: event.target.value }))
-                }
-              />
-              <input
-                placeholder="反向冷却秒数"
-                value={assetForm.reverseSignalCooldownSeconds}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalCooldownSeconds: event.target.value }))
-                }
-              />
-              <input
-                placeholder="确认信号次数"
-                value={assetForm.reverseSignalConfirmTicks}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalConfirmTicks: event.target.value }))
-                }
-              />
-              <input
-                placeholder="窗口最大触发次数"
-                value={assetForm.reverseSignalMaxTriggersPerWindow}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalMaxTriggersPerWindow: event.target.value }))
-                }
-              />
-              <input
-                placeholder="统计窗口秒数"
-                value={assetForm.reverseSignalWindowSeconds}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalWindowSeconds: event.target.value }))
-                }
-              />
-              <input
-                placeholder="最小正收益(货币)"
-                value={assetForm.reverseSignalMinFavorablePnl}
-                onChange={(event) =>
-                  setAssetForm((prev) => ({ ...prev, reverseSignalMinFavorablePnl: event.target.value }))
-                }
-              />
-            </div>
-            <div className={styles.grid4}>
-              <select value={assetForm.stopLossMode} onChange={(event) => handleStopLossModeChange(event.target.value)}>
-                <option value="inherit">SL 继承模板</option>
-                <option value="fixed_price">SL 固定价格</option>
-                <option value="offset">SL 偏移</option>
-                <option value="atr">SL ATR</option>
-              </select>
-              <select value={assetForm.takeProfitMode} onChange={(event) => handleTakeProfitModeChange(event.target.value)}>
-                <option value="inherit">TP 继承模板</option>
-                <option value="fixed_price">TP 固定价格</option>
-                <option value="offset">TP 偏移</option>
-                <option value="rr">TP RR</option>
-                <option value="partial">TP 分批</option>
-                <option value="atr">TP ATR</option>
-              </select>
-              {assetForm.stopLossMode === 'inherit' ? (
-                <input
-                  readOnly
-                  value={
-                    inheritedStopMode === 'fixed_price'
-                      ? `模板SL: 固定价格 ${inheritedStopPrice || '-'}`
-                      : `模板SL: ${stopModeLabel(inheritedStopMode)} ${inheritedStopOffset || '-'}`
-                  }
-                />
-              ) : assetForm.stopLossMode === 'fixed_price' ? (
-                <input
-                  placeholder={withAssetFieldHint('stopLossPrice', 'SL 固定价格')}
-                  value={assetForm.stopLossPrice}
-                  onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))}
-                />
-              ) : (
-                <input
-                  placeholder={withAssetFieldHint('stopLossOffset', 'SL 偏移/ATR倍数')}
-                  value={assetForm.stopLossOffset}
-                  onChange={(event) => setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))}
-                />
-              )}
-              {assetForm.takeProfitMode === 'inherit' ? (
-                <input
-                  readOnly
-                  value={
-                    inheritedTakeMode === 'fixed_price'
-                      ? `模板TP: 固定价格 ${inheritedTakePrice || '-'}`
-                      : `模板TP: ${tpModeLabel(inheritedTakeMode)} ${inheritedTakeOffset || '-'}`
-                  }
-                />
-              ) : assetForm.takeProfitMode === 'fixed_price' ? (
-                <input
-                  placeholder={withAssetFieldHint('takeProfitPrice', 'TP 固定价格')}
-                  value={assetForm.takeProfitPrice}
-                  onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))}
-                />
-              ) : (
-                <input
-                  placeholder={withAssetFieldHint('takeProfitOffset', 'TP 偏移/RR/ATR倍数')}
-                  value={assetForm.takeProfitOffset}
-                  onChange={(event) => setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))}
-                />
-              )}
-              <label className={styles.inlineCheckbox}>
-                <input type="checkbox" checked={assetForm.trailingEnabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))} />
-                追踪止损
-              </label>
-              <input placeholder="Trailing Offset" value={assetForm.trailingOffset} onChange={(event) => setAssetForm((prev) => ({ ...prev, trailingOffset: event.target.value }))} />
-            </div>
-            <div className={styles.grid4}>
-              <label className={styles.inlineCheckbox}>
-                <input type="checkbox" checked={assetForm.breakEvenEnabled} onChange={(event) => setAssetForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))} />
-                启用保本触发
-              </label>
-              <input placeholder="保本触发 R" value={assetForm.breakEvenTriggerR} onChange={(event) => setAssetForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))} />
-              <input placeholder="分批1: R" value={assetForm.partial1R} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial1R: event.target.value }))} />
-              <input placeholder="分批1: 比例" value={assetForm.partial1Fraction} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))} />
-              <input placeholder="分批2: R" value={assetForm.partial2R} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial2R: event.target.value }))} />
-              <input placeholder="分批2: 比例" value={assetForm.partial2Fraction} onChange={(event) => setAssetForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))} />
-            </div>
-          </>
-        ) : null}
-
-        {wizardStep === 3 ? (
-          <div className={styles.previewPanel}>
-            <div>资产：{assetForm.symbol || '-'}</div>
-            <div>模板：{selectedTemplate?.name ?? '-'}</div>
-            <div>预计市价：{formatPrice(preview.marketPrice)}</div>
-            <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
-            <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
-            <div>
-              策略信号退出：
-              {assetForm.strategySignalExitEnabled ? '启用' : '禁用'}
-              （DOM: {assetForm.domSignalExitEnabled ? '启用' : '禁用'} / Candle: {assetForm.candleSignalExitEnabled ? '启用' : '禁用'} / 策略：{reverseSignalPolicyLabel(assetForm.reverseSignalPolicy)})
-            </div>
-            <div className={styles.actionsRow}>
-              <button type="button" onClick={() => void handleSaveAssetSettings()} disabled={savingAsset}>
-                {savingAsset ? '保存中...' : '保存资产应用'}
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => void handleDeleteAssetSettings(selectedRuntime?.settings.rule_id)}
-              >
-                删除资产应用
-              </button>
-            </div>
-          </div>
-        ) : null}
 
         <table className={`${styles.table} ${styles.runtimeStatusTable}`}>
           <thead>
@@ -2101,6 +1971,7 @@ function ExitEnginePage() {
               <th>SL</th>
               <th>TP</th>
               <th>触发策略</th>
+              <th>覆盖项</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -2117,6 +1988,7 @@ function ExitEnginePage() {
               const stop = resolveStops(effectiveItem, template);
               const source = intentsBySymbol.get(symbol);
               const isEnabled = Boolean(rule.enabled);
+              const overrideText = formatRuleOverrides(rule, template);
               return (
                 <tr key={`${symbol}-${toText(rule.rule_id)}`}>
                   <td>{symbol}</td>
@@ -2127,6 +1999,7 @@ function ExitEnginePage() {
                   <td>{formatPrice(stop.stopLoss)}</td>
                   <td>{formatPrice(stop.takeProfit)}</td>
                   <td>{source?.strategies.length ? source.strategies.join(', ') : '-'}</td>
+                  <td>{overrideText || '-'}</td>
                   <td>
                     <button
                       type="button"
@@ -2140,7 +2013,7 @@ function ExitEnginePage() {
                     <button
                       type="button"
                       className={`${styles.linkButton} ${styles.iconButton}`}
-                      onClick={() => handleLoadAsset(runtimeItem, rule)}
+                      onClick={() => handleOpenAssetSettingsModal(runtimeItem, rule)}
                       aria-label="编辑规则"
                       title="编辑规则"
                     >
@@ -2255,7 +2128,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>2. 策略反向信号控制</h4>
+                <h4>2. 反向信号退出（资产级）</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2265,28 +2138,15 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, strategySignalExitEnabled: event.target.checked }))
                       }
                     />
-                    策略反向信号可触发退出
+                    反向信号可触发退出
                   </label>
-                  <label className={styles.inlineCheckbox}>
-                    <input
-                      type="checkbox"
-                      checked={assetForm.domSignalExitEnabled}
-                      onChange={(event) =>
-                        setAssetForm((prev) => ({ ...prev, domSignalExitEnabled: event.target.checked }))
-                      }
-                    />
-                    DOM 策略信号开关
-                  </label>
-                  <label className={styles.inlineCheckbox}>
-                    <input
-                      type="checkbox"
-                      checked={assetForm.candleSignalExitEnabled}
-                      onChange={(event) =>
-                        setAssetForm((prev) => ({ ...prev, candleSignalExitEnabled: event.target.checked }))
-                      }
-                    />
-                    Candle 策略信号开关
-                  </label>
+                  <input
+                    placeholder={withAssetFieldHint('exitCooldownSeconds', '退出冷却秒数')}
+                    value={assetForm.exitCooldownSeconds}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, exitCooldownSeconds: event.target.value }))
+                    }
+                  />
                   <select
                     value={assetForm.reverseSignalPolicy}
                     onChange={(event) =>
@@ -2320,10 +2180,7 @@ function ExitEnginePage() {
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint(
-                      'reverseSignalMaxTriggersPerWindow',
-                      '窗口最大触发次数'
-                    )}
+                    placeholder={withAssetFieldHint('reverseSignalMaxTriggersPerWindow', '窗口最大触发次数')}
                     value={assetForm.reverseSignalMaxTriggersPerWindow}
                     onChange={(event) =>
                       setAssetForm((prev) => ({
@@ -2556,7 +2413,7 @@ function ExitEnginePage() {
                 onClick={() => {
                   const source = summary.items.find((entry) => entry.symbol === item.symbol);
                   if (source) {
-                    handleLoadAsset(source);
+                    handleOpenAssetSettingsModal(source);
                   }
                 }}
               >

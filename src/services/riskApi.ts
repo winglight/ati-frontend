@@ -728,6 +728,7 @@ export interface ExitSymbolSummaryItem {
     break_even_enabled?: boolean | null;
     break_even_trigger_r?: number | null;
     partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+    exit_cooldown_seconds?: number | null;
     strategy_signal_exit_enabled?: boolean | null;
     dom_signal_exit_enabled?: boolean | null;
     candle_signal_exit_enabled?: boolean | null;
@@ -765,6 +766,7 @@ export interface ExitSymbolSummaryItem {
       break_even_enabled?: boolean | null;
       break_even_trigger_r?: number | null;
       partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+      exit_cooldown_seconds?: number | null;
       strategy_signal_exit_enabled?: boolean | null;
       dom_signal_exit_enabled?: boolean | null;
       candle_signal_exit_enabled?: boolean | null;
@@ -874,6 +876,7 @@ export interface ExitSettingsInput {
   break_even_enabled?: boolean | null;
   break_even_trigger_r?: number | null;
   partial_take_profits?: Array<{ r?: number | null; fraction?: number | null; mode?: string | null }> | null;
+  exit_cooldown_seconds?: number | null;
   strategy_signal_exit_enabled?: boolean | null;
   dom_signal_exit_enabled?: boolean | null;
   candle_signal_exit_enabled?: boolean | null;
