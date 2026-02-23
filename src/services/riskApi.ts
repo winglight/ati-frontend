@@ -961,7 +961,16 @@ export const fetchExitTemplates = async (token: string): Promise<ExitTemplateRec
   const payload = await fetchJson<{ items?: ExitTemplateRecord[] }>('/risk/exit/templates', token, {
     method: 'GET'
   });
-  return Array.isArray(payload.items) ? payload.items : [];
+  if (!Array.isArray(payload.items)) {
+    return [];
+  }
+  return payload.items
+    .filter((item): item is ExitTemplateRecord => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      ...item,
+      id: String((item as { id?: unknown }).id ?? '').trim()
+    }))
+    .filter((item) => item.id.length > 0);
 };
 
 export const saveExitTemplate = async (
