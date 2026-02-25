@@ -54,6 +54,7 @@ const sortByTimestampDesc = (a: NotificationItem, b: NotificationItem) =>
   new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
 
 const RISK_ALERT_THROTTLE_MS = 60_000;
+const MAX_NOTIFICATIONS = 100;
 
 const toMillis = (value: string | undefined): number => {
   if (!value) {
@@ -67,6 +68,11 @@ const buildThrottleKey = (item: NotificationItem): string => {
   const channel = item.channel ?? '';
   const event = item.event ?? '';
   return `${channel}|${item.severity}|${item.title}|${item.message}|${event}`;
+};
+
+const syncUnreadState = (state: NotificationsState) => {
+  state.unreadIds = state.items.filter((item) => !item.read).map((item) => item.id);
+  state.unreadCount = state.unreadIds.length;
 };
 
 const notificationsSlice = createSlice({
@@ -104,18 +110,13 @@ const notificationsSlice = createSlice({
         };
         state.items.splice(existingIndex, 1);
         state.items.unshift(merged);
-        if (!state.unreadIds.includes(existing.id)) {
-          state.unreadIds.unshift(existing.id);
-          state.unreadCount += 1;
-        }
+        state.items = state.items.slice(0, MAX_NOTIFICATIONS);
+        syncUnreadState(state);
         return;
       }
 
-      state.items = [incoming, ...state.items].slice(0, 30);
-      if (!incoming.read && !state.unreadIds.includes(incoming.id)) {
-        state.unreadIds.unshift(incoming.id);
-        state.unreadCount += 1;
-      }
+      state.items = [incoming, ...state.items].slice(0, MAX_NOTIFICATIONS);
+      syncUnreadState(state);
       state.total += 1;
     },
     markNotificationRead(state, action: PayloadAction<string>) {
@@ -172,10 +173,9 @@ const notificationsSlice = createSlice({
         const existing = state.items.filter(
           (item) => !notifications.some((incoming) => incoming.id === item.id)
         );
-        state.items = [...notifications, ...existing].slice(0, 100);
-        state.unreadIds = state.items.filter((item) => !item.read).map((item) => item.id);
+        state.items = [...notifications, ...existing].slice(0, MAX_NOTIFICATIONS);
+        syncUnreadState(state);
         const overview = action.payload.notificationsOverview;
-        state.unreadCount = state.unreadIds.length;
         state.total = Math.max(overview?.total ?? notifications.length, state.items.length);
         state.lastFetchedAt = overview?.receivedAt ?? new Date().toISOString();
         state.status = 'succeeded';
@@ -195,9 +195,8 @@ const notificationsSlice = createSlice({
         const existing = state.items.filter(
           (item) => !notifications.some((incoming) => incoming.id === item.id)
         );
-        state.items = [...notifications, ...existing].slice(0, 100);
-        state.unreadIds = state.items.filter((item) => !item.read).map((item) => item.id);
-        state.unreadCount = state.unreadIds.length;
+        state.items = [...notifications, ...existing].slice(0, MAX_NOTIFICATIONS);
+        syncUnreadState(state);
         state.total = Math.max(action.payload.total, state.items.length);
         state.lastFetchedAt = action.payload.receivedAt;
         state.status = 'succeeded';
