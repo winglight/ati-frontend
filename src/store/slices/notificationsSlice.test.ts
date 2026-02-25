@@ -56,6 +56,24 @@ const runTests = () => {
     })
   );
   assert(outsideWindow.items.length === 2, '超过节流窗口后应新增通知');
+
+  let bulk = outsideWindow;
+  for (let index = 0; index < 180; index += 1) {
+    bulk = notificationsReducer(
+      bulk,
+      pushNotification({
+        id: `bulk-${index}`,
+        severity: 'info',
+        title: `通知-${index}`,
+        message: `测试消息-${index}`,
+        timestamp: new Date(1739836800000 + index * 1000).toISOString(),
+        channel: 'orders'
+      })
+    );
+  }
+  assert(bulk.items.length <= 100, '通知列表应受上限约束');
+  assert(bulk.unreadIds.length <= 100, '未读 ID 列表应与通知列表同步裁剪');
+  assert(bulk.unreadCount === bulk.unreadIds.length, '未读计数应与未读 ID 数量一致');
 };
 
 runTests();

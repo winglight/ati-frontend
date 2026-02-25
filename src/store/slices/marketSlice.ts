@@ -16,7 +16,8 @@ import { dedupeMarketBars } from '@services/marketApi';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
-const MAX_KLINE_POINTS = Number.POSITIVE_INFINITY;
+const MAX_KLINE_POINTS = 5_000;
+const MIN_KLINE_POINTS = 300;
 
 interface MarketState {
   depth: DepthSnapshot | null;
@@ -64,6 +65,38 @@ interface UpsertMarketBarPayload {
   durationSeconds?: number;
 }
 
+const resolveKlineLimit = (intervalSeconds?: number, durationSeconds?: number): number => {
+  if (
+    typeof intervalSeconds === 'number' &&
+    intervalSeconds > 0 &&
+    typeof durationSeconds === 'number' &&
+    durationSeconds > 0
+  ) {
+    const windowBars = Math.ceil(durationSeconds / intervalSeconds);
+    // Keep a little headroom for in-flight updates and out-of-order bars.
+    return Math.max(MIN_KLINE_POINTS, Math.min(MAX_KLINE_POINTS, windowBars * 2));
+  }
+  return MAX_KLINE_POINTS;
+};
+
+const trimBars = (bars: MarketBar[], limit: number): MarketBar[] => {
+  if (!Number.isFinite(limit) || bars.length <= limit) {
+    return bars;
+  }
+  return bars.slice(bars.length - limit);
+};
+
+const normalizeKlineSnapshot = (snapshot: MarketKlineSnapshot): MarketKlineSnapshot => {
+  const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
+  const deduped = dedupeMarketBars(snapshot.bars ?? []);
+  const bars = trimBars(deduped, limit);
+  return {
+    ...snapshot,
+    bars,
+    end: bars.length ? bars[bars.length - 1].timestamp : null
+  };
+};
+
 const marketSlice = createSlice({
   name: 'market',
   initialState,
@@ -83,27 +116,23 @@ const marketSlice = createSlice({
         state.kline = null;
         return;
       }
-      const nextBars = dedupeMarketBars(snapshot.bars ?? []);
-      if (Number.isFinite(MAX_KLINE_POINTS) && nextBars.length > MAX_KLINE_POINTS) {
-        nextBars.splice(0, nextBars.length - MAX_KLINE_POINTS);
-      }
-      const normalizedSnapshot: MarketKlineSnapshot = {
-        ...snapshot,
-        bars: nextBars,
-        end: nextBars.length ? nextBars[nextBars.length - 1].timestamp : null
-      };
+      const normalizedSnapshot = normalizeKlineSnapshot(snapshot);
+      const limit = resolveKlineLimit(
+        normalizedSnapshot.intervalSeconds,
+        normalizedSnapshot.durationSeconds
+      );
       if (
         state.kline &&
         state.kline.symbol === normalizedSnapshot.symbol &&
         state.kline.timeframe === normalizedSnapshot.timeframe
       ) {
-        const mergedBars = dedupeMarketBars([
+        const mergedBars = trimBars(
+          dedupeMarketBars([
           ...state.kline.bars,
           ...normalizedSnapshot.bars
-        ]);
-        if (Number.isFinite(MAX_KLINE_POINTS) && mergedBars.length > MAX_KLINE_POINTS) {
-          mergedBars.splice(0, mergedBars.length - MAX_KLINE_POINTS);
-        }
+          ]),
+          limit
+        );
         state.kline = {
           ...state.kline,
           ...normalizedSnapshot,
@@ -148,6 +177,7 @@ const marketSlice = createSlice({
       if (durationSeconds !== undefined) {
         snapshot.durationSeconds = durationSeconds;
       }
+      const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
       const existingIndex = snapshot.bars.findIndex((item) => item.timestamp === bar.timestamp);
       let nextBars: MarketBar[];
       if (existingIndex >= 0) {
@@ -156,9 +186,7 @@ const marketSlice = createSlice({
         nextBars = [...snapshot.bars, bar];
       }
       nextBars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
-      if (Number.isFinite(MAX_KLINE_POINTS) && nextBars.length > MAX_KLINE_POINTS) {
-        nextBars = nextBars.slice(nextBars.length - MAX_KLINE_POINTS);
-      }
+      nextBars = trimBars(nextBars, limit);
       snapshot.bars = nextBars;
       snapshot.end = nextBars.length ? nextBars[nextBars.length - 1].timestamp : null;
     },
@@ -255,7 +283,9 @@ const marketSlice = createSlice({
         state.selectedSymbol = selectedSymbol;
         state.timeframes = timeframes;
         state.selectedTimeframe = selectedTimeframe;
-        state.kline = action.payload.snapshot.marketKline ?? state.kline;
+        state.kline = action.payload.snapshot.marketKline
+          ? normalizeKlineSnapshot(action.payload.snapshot.marketKline)
+          : state.kline;
         state.availability = action.payload.snapshot.marketAvailability ?? state.availability;
         state.ticker = action.payload.snapshot.marketTicker ?? state.ticker;
       })
@@ -274,7 +304,7 @@ const marketSlice = createSlice({
       .addCase(fetchMarketSnapshot.fulfilled, (state, action) => {
         state.status = 'succeeded';
         if (action.payload.kline) {
-          state.kline = action.payload.kline;
+          state.kline = normalizeKlineSnapshot(action.payload.kline);
         }
         state.availability = action.payload.availability ?? null;
         state.ticker = action.payload.ticker ?? null;
