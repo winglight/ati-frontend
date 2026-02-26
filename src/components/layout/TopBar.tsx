@@ -169,6 +169,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
             PnL
           </button>
+          <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
+            Audit
+          </button>
           <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
             {t('topbar.buttons.config')}
           </button>
@@ -221,6 +224,16 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 }}
               >
                 PnL Calendar
+              </button>
+              <button
+                type="button"
+                className={styles.mobileMenuItem}
+                onClick={() => {
+                  navigate('/audit');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                Audit
               </button>
               <button
                 type="button"

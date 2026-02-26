@@ -1228,6 +1228,207 @@ const formatRuntimeLogDetailValue = (key: string, raw: string): string => {
   return parsed.toFixed(3);
 };
 
+interface RuntimeTargetViewModel {
+  role: string;
+  symbol: string;
+  timeframe: string | null;
+  streams: string[];
+  subscriptionId: string | null;
+  subscribedAt: string | null;
+  refreshedAt: string | null;
+  lastDataTimestamp: string | null;
+  stalenessSeconds: number | null;
+  missingStreams: string[];
+  lastFailureReason: string | null;
+}
+
+interface PairDebugEventViewModel {
+  id: string;
+  event: string;
+  timestamp: string | null;
+  level: string;
+  tone: RuntimeLogTone;
+  details: Array<{ key: string; value: string }>;
+}
+
+const normalizeRuntimeTone = (tone: unknown, level: unknown): RuntimeLogTone => {
+  if (typeof tone === 'string') {
+    const normalized = tone.trim().toLowerCase();
+    if (
+      normalized === 'info' ||
+      normalized === 'warning' ||
+      normalized === 'error' ||
+      normalized === 'success' ||
+      normalized === 'debug' ||
+      normalized === 'neutral'
+    ) {
+      return normalized;
+    }
+  }
+  const levelText = typeof level === 'string' ? level.trim().toLowerCase() : '';
+  if (!levelText) {
+    return 'info';
+  }
+  if (levelText.includes('warn')) {
+    return 'warning';
+  }
+  if (levelText.includes('error')) {
+    return 'error';
+  }
+  if (levelText.includes('debug')) {
+    return 'debug';
+  }
+  if (levelText.includes('success')) {
+    return 'success';
+  }
+  return 'info';
+};
+
+const toRuntimeTargetViewModels = (
+  runtime: StrategyRuntimeDetail | null
+): RuntimeTargetViewModel[] => {
+  const snapshot = runtime?.snapshot;
+  if (!snapshot || typeof snapshot !== 'object') {
+    return [];
+  }
+  const snapshotRecord = snapshot as Record<string, unknown>;
+  const marketDataRecord =
+    isRecord(snapshotRecord.market_data) ? (snapshotRecord.market_data as Record<string, unknown>) : null;
+  const targetSource = Array.isArray(marketDataRecord?.targets)
+    ? marketDataRecord.targets
+    : Array.isArray(snapshotRecord.targets)
+      ? snapshotRecord.targets
+      : [];
+  const targets: RuntimeTargetViewModel[] = [];
+  targetSource.forEach((target, index) => {
+    if (!isRecord(target)) {
+      return;
+    }
+    const roleRaw = target.role;
+    const symbolRaw = target.symbol;
+    if (typeof symbolRaw !== 'string' || !symbolRaw.trim()) {
+      return;
+    }
+    const streamsRaw = target.streams;
+    const streams = Array.isArray(streamsRaw)
+      ? streamsRaw
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter((item) => item.length > 0)
+      : [];
+    const missingStreamsRaw = target.missing_streams;
+    const missingStreams = Array.isArray(missingStreamsRaw)
+      ? missingStreamsRaw
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter((item) => item.length > 0)
+      : [];
+    const stalenessRaw = target.staleness_seconds;
+    const stalenessSeconds =
+      typeof stalenessRaw === 'number' && Number.isFinite(stalenessRaw)
+        ? stalenessRaw
+        : typeof stalenessRaw === 'string' && stalenessRaw.trim()
+          ? Number.isFinite(Number(stalenessRaw))
+            ? Number(stalenessRaw)
+            : null
+          : null;
+    const role =
+      typeof roleRaw === 'string' && roleRaw.trim()
+        ? roleRaw.trim()
+        : index === 0
+          ? 'primary'
+          : `secondary-${index}`;
+    const timeframe =
+      typeof target.timeframe === 'string' && target.timeframe.trim()
+        ? target.timeframe.trim()
+        : null;
+    const subscriptionId =
+      typeof target.subscription_id === 'string' && target.subscription_id.trim()
+        ? target.subscription_id.trim()
+        : null;
+    const subscribedAt =
+      typeof target.subscribed_at === 'string' && target.subscribed_at.trim()
+        ? target.subscribed_at.trim()
+        : null;
+    const refreshedAt =
+      typeof target.refreshed_at === 'string' && target.refreshed_at.trim()
+        ? target.refreshed_at.trim()
+        : null;
+    const lastDataTimestamp =
+      typeof target.last_data_timestamp === 'string' && target.last_data_timestamp.trim()
+        ? target.last_data_timestamp.trim()
+        : null;
+    const lastFailureReason =
+      typeof target.last_failure_reason === 'string' && target.last_failure_reason.trim()
+        ? target.last_failure_reason.trim()
+        : null;
+    targets.push({
+      role,
+      symbol: symbolRaw.trim(),
+      timeframe,
+      streams,
+      subscriptionId,
+      subscribedAt,
+      refreshedAt,
+      lastDataTimestamp,
+      stalenessSeconds,
+      missingStreams,
+      lastFailureReason
+    });
+  });
+  return targets;
+};
+
+const toPairDebugEvents = (runtime: StrategyRuntimeDetail | null): PairDebugEventViewModel[] => {
+  const snapshot = runtime?.snapshot;
+  if (!snapshot || typeof snapshot !== 'object') {
+    return [];
+  }
+  const logsRaw = (snapshot as Record<string, unknown>).logs;
+  if (!Array.isArray(logsRaw)) {
+    return [];
+  }
+  const events: PairDebugEventViewModel[] = [];
+  logsRaw.forEach((item, index) => {
+    if (!isRecord(item)) {
+      return;
+    }
+    const detailsRaw = isRecord(item.details) ? (item.details as Record<string, unknown>) : null;
+    const eventName =
+      (typeof detailsRaw?.event === 'string' && detailsRaw.event.trim()
+        ? detailsRaw.event.trim()
+        : typeof item.message === 'string' && item.message.trim()
+          ? item.message.trim()
+          : null) ?? null;
+    if (!eventName || !eventName.startsWith('pair.')) {
+      return;
+    }
+    const detailEntries: Array<{ key: string; value: string }> = [];
+    if (detailsRaw) {
+      Object.entries(detailsRaw).forEach(([key, value]) => {
+        if (key === 'event') {
+          return;
+        }
+        if (value === null || value === undefined) {
+          return;
+        }
+        detailEntries.push({ key, value: String(value) });
+      });
+    }
+    events.push({
+      id:
+        (typeof item.id === 'string' && item.id.trim() ? item.id.trim() : null) ??
+        `${eventName}-${index}`,
+      event: eventName,
+      timestamp:
+        typeof item.timestamp === 'string' && item.timestamp.trim() ? item.timestamp.trim() : null,
+      level:
+        typeof item.level === 'string' && item.level.trim() ? item.level.trim().toUpperCase() : 'INFO',
+      tone: normalizeRuntimeTone(item.tone, item.level),
+      details: detailEntries
+    });
+  });
+  return events.slice(0, 12);
+};
+
 const isBrokenSubscriptionCause = (causeCode: string | null, cause: string | null): boolean => {
   const normalizedCode = normalizeDescriptor(causeCode);
   if (normalizedCode) {
@@ -3345,6 +3546,14 @@ function StrategyDetailPanel({
   const riskSaveSucceeded = riskSaveStatus === 'succeeded';
   const riskSaveFailed = riskSaveStatus === 'failed';
   const runtimeRefreshedAt = runtimeDetail?.snapshot?.refreshedAt ?? null;
+  const runtimeTargets = useMemo(
+    () => toRuntimeTargetViewModels(runtimeDetail),
+    [runtimeDetail]
+  );
+  const pairDebugEvents = useMemo(
+    () => toPairDebugEvents(runtimeDetail),
+    [runtimeDetail]
+  );
   useEffect(() => {
     try {
       const snapshotObj = (runtimeDetail?.snapshot ?? null) as Record<string, unknown> | null;
@@ -5709,6 +5918,111 @@ function StrategyDetailPanel({
               ) : null}
               {runtimeLoading ? (
                 <div className={styles.formHint}>{t('strategies.runtime.ui.refreshing_hint')}</div>
+              ) : null}
+              {runtimeTargets.length ? (
+                <section className={styles.runtimeTargetsCard}>
+                  <div className={styles.runtimeLogHeaderRow}>
+                    <div className={styles.runtimeLogTitle}>Subscription Targets</div>
+                    <div className={styles.runtimeLogHint}>primary / secondary 订阅链路状态</div>
+                  </div>
+                  <div className={styles.runtimeTargetsTableWrapper}>
+                    <table className={styles.runtimeTargetsTable}>
+                      <thead>
+                        <tr>
+                          <th>Role</th>
+                          <th>Symbol</th>
+                          <th>Interval</th>
+                          <th>Streams</th>
+                          <th>Sub ID</th>
+                          <th>Subscribed</th>
+                          <th>Refreshed</th>
+                          <th>Staleness</th>
+                          <th>Missing</th>
+                          <th>Failure</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {runtimeTargets.map((target, index) => {
+                          const rowKey = `${target.role}-${target.symbol}-${target.timeframe ?? 'na'}-${index}`;
+                          const stale =
+                            typeof target.stalenessSeconds === 'number' && target.stalenessSeconds > 120;
+                          const stalenessText =
+                            typeof target.stalenessSeconds === 'number'
+                              ? `${Math.round(target.stalenessSeconds)}s`
+                              : '—';
+                          return (
+                            <tr key={rowKey}>
+                              <td>{target.role}</td>
+                              <td>{target.symbol}</td>
+                              <td>{target.timeframe ?? '—'}</td>
+                              <td>{target.streams.length ? target.streams.join(', ') : '—'}</td>
+                              <td>{target.subscriptionId ?? '—'}</td>
+                              <td>{formatTimestamp(target.subscribedAt)}</td>
+                              <td>{formatTimestamp(target.refreshedAt ?? target.lastDataTimestamp)}</td>
+                              <td
+                                className={clsx(
+                                  stale ? styles.runtimeTargetStale : styles.runtimeTargetHealthy
+                                )}
+                              >
+                                {stalenessText}
+                              </td>
+                              <td>{target.missingStreams.length ? target.missingStreams.join(', ') : '—'}</td>
+                              <td>{target.lastFailureReason ?? '—'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ) : null}
+              {pairDebugEvents.length ? (
+                <div className={styles.runtimeLogSection}>
+                  <div className={styles.runtimeLogHeaderRow}>
+                    <div className={styles.runtimeLogTitle}>Data Pipeline Debug</div>
+                    <div className={styles.runtimeLogHint}>pair.* 诊断事件</div>
+                  </div>
+                  <ul className={styles.runtimeLogList}>
+                    {pairDebugEvents.map((event, index) => {
+                      const key = `${event.id}-${index}`;
+                      return (
+                        <li key={key} className={styles.runtimeLogItem}>
+                          <div className={styles.runtimeLogHeader}>
+                            <span
+                              className={clsx(
+                                styles.runtimeLogLevel,
+                                RUNTIME_LOG_LEVEL_CLASS[event.tone] ?? styles.runtimeLogLevelInfo
+                              )}
+                            >
+                              {event.level}
+                            </span>
+                            {event.timestamp ? (
+                              <span className={styles.runtimeLogTimestamp}>
+                                {formatTimestamp(event.timestamp)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className={styles.runtimeLogMessage}>{event.event}</div>
+                          {event.details.length ? (
+                            <dl className={styles.runtimeLogDetails}>
+                              {event.details.map((detail, detailIndex) => (
+                                <div
+                                  key={`${key}-detail-${detailIndex}`}
+                                  className={styles.runtimeLogDetail}
+                                >
+                                  <dt className={styles.runtimeLogDetailKey}>{detail.key}</dt>
+                                  <dd className={styles.runtimeLogDetailValue}>
+                                    {formatRuntimeLogDetailValue(detail.key, detail.value)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               ) : null}
               {runtimeMode === 'dom' ? (
                 <>
