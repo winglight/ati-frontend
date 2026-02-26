@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import layoutStyles from './PageLayout.module.css';
 import styles from './AuditPage.module.css';
 import {
   analyzeAudit,
+  fetchAuditCollectorStats,
   fetchAuditFunnel,
   fetchAuditIssues,
   fetchAuditReports,
   resolveAuditIssue,
   type AuditAiReport,
+  type AuditCollectorStats,
   type AuditFunnelResult,
   type AuditIssue
 } from '@services/auditService';
@@ -36,28 +38,93 @@ const formatPercent = (value: number | null): string => {
   return `${(value * 100).toFixed(2)}%`;
 };
 
+interface DateRange {
+  start: string;
+  end: string;
+}
+
+const toDateInputValue = (value: Date): string => {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const buildTodayRange = (): DateRange => {
+  const today = toDateInputValue(new Date());
+  return { start: today, end: today };
+};
+
+const normalizeRange = (range: DateRange): DateRange => {
+  if (!range.start || !range.end || range.start <= range.end) {
+    return range;
+  }
+  return {
+    start: range.end,
+    end: range.start
+  };
+};
+
+const buildRangeQuery = (range: DateRange): { from?: string; to?: string } => {
+  const normalized = normalizeRange(range);
+  const query: { from?: string; to?: string } = {};
+  if (normalized.start) {
+    query.from = new Date(`${normalized.start}T00:00:00`).toISOString();
+  }
+  if (normalized.end) {
+    query.to = new Date(`${normalized.end}T23:59:59.999`).toISOString();
+  }
+  return query;
+};
+
+const inDateRange = (timestamp: string | null | undefined, range: DateRange): boolean => {
+  if (!timestamp) {
+    return false;
+  }
+  const time = new Date(timestamp).getTime();
+  if (Number.isNaN(time)) {
+    return false;
+  }
+  const normalized = normalizeRange(range);
+  const start = new Date(`${normalized.start}T00:00:00`).getTime();
+  const end = new Date(`${normalized.end}T23:59:59.999`).getTime();
+  if (!Number.isNaN(start) && time < start) {
+    return false;
+  }
+  if (!Number.isNaN(end) && time > end) {
+    return false;
+  }
+  return true;
+};
+
 function AuditPage() {
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   const [reports, setReports] = useState<AuditAiReport[]>([]);
+  const [collectorStats, setCollectorStats] = useState<AuditCollectorStats | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>(() => buildTodayRange());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
 
+  const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
+
   const loadData = useCallback(async () => {
     setRefreshing(true);
     setError(null);
     try {
-      const [funnelResult, issueItems, reportItems] = await Promise.all([
-        fetchAuditFunnel(),
+      const [funnelResult, issueItems, reportItems, collectorResult] = await Promise.all([
+        fetchAuditFunnel(rangeQuery),
         fetchAuditIssues(),
-        fetchAuditReports()
+        fetchAuditReports(),
+        fetchAuditCollectorStats()
       ]);
       setFunnel(funnelResult);
-      setIssues(issueItems);
+      setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setReports(reportItems);
+      setCollectorStats(collectorResult);
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : '加载审计数据失败';
       setError(message);
@@ -65,7 +132,7 @@ function AuditPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [dateRange, rangeQuery]);
 
   useEffect(() => {
     void loadData();
@@ -82,14 +149,14 @@ function AuditPage() {
     setAnalyzing(true);
     setIssueActionError(null);
     try {
-      const report = await analyzeAudit();
+      const report = await analyzeAudit(rangeQuery);
       setReports((previous) => [report, ...previous]);
     } catch (analyzeError) {
       setIssueActionError(analyzeError instanceof Error ? analyzeError.message : '触发 AI 分析失败');
     } finally {
       setAnalyzing(false);
     }
-  }, []);
+  }, [rangeQuery]);
 
   const handleResolveIssue = useCallback(async (issueId: string) => {
     setIssueActionError(null);
@@ -100,6 +167,13 @@ function AuditPage() {
       setIssueActionError(resolveError instanceof Error ? resolveError.message : '处理问题失败');
     }
   }, []);
+
+  const handleDateRangeChange = useCallback(
+    (key: keyof DateRange) => (event: ChangeEvent<HTMLInputElement>) => {
+      setDateRange((previous) => normalizeRange({ ...previous, [key]: event.target.value }));
+    },
+    []
+  );
 
   if (loading) {
     return <LoadingIndicator message="加载审计面板中..." />;
@@ -134,6 +208,32 @@ function AuditPage() {
         {error ? <div className={styles.errorBanner}>{error}</div> : null}
         {issueActionError ? <div className={styles.warningBanner}>{issueActionError}</div> : null}
 
+        <section className={styles.filterBar}>
+          <span className={styles.filterLabel}>时间范围</span>
+          <div className={styles.dateInputs}>
+            <input
+              id="audit-date-start"
+              type="date"
+              className={styles.dateInput}
+              value={dateRange.start}
+              onChange={handleDateRangeChange('start')}
+              aria-label="审计开始日期"
+            />
+            <span className={styles.dateSeparator}>至</span>
+            <input
+              id="audit-date-end"
+              type="date"
+              className={styles.dateInput}
+              value={dateRange.end}
+              onChange={handleDateRangeChange('end')}
+              aria-label="审计结束日期"
+            />
+          </div>
+          <span className={styles.filterHint}>
+            当前范围：{dateRange.start || '—'} ~ {dateRange.end || '—'}
+          </span>
+        </section>
+
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>总事件数</span>
@@ -151,6 +251,26 @@ function AuditPage() {
             <span className={styles.summaryLabel}>AI 报告</span>
             <span className={styles.summaryValue}>{reports.length}</span>
           </article>
+          <article className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>采集接口调用数</span>
+            <span className={styles.summaryValue}>{collectorStats?.requestCount ?? 0}</span>
+          </article>
+        </section>
+
+        <section className={styles.panel}>
+          <div className={styles.panelHeader}>
+            <h2>Watchdog Collector</h2>
+            <span className={styles.panelMeta}>{collectorStats?.available ? '在线' : '不可用'}</span>
+          </div>
+          <div className={styles.collectorStats}>
+            <span>接收事件: {collectorStats?.accepted ?? 0}</span>
+            <span>丢弃事件: {collectorStats?.dropped ?? 0}</span>
+            <span>转发成功: {collectorStats?.forwarded ?? 0}</span>
+            <span>转发失败: {collectorStats?.forwardFailures ?? 0}</span>
+            <span>队列长度: {collectorStats?.queueSize ?? 0}</span>
+            <span>最近转发: {formatTimestamp(collectorStats?.lastForwardAt)}</span>
+          </div>
+          {collectorStats?.detail ? <div className={styles.warningBanner}>{collectorStats.detail}</div> : null}
         </section>
 
         <section className={styles.panel}>

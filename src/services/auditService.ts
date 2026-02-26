@@ -36,6 +36,22 @@ export interface AuditAiReport {
   suggestions: string[];
 }
 
+export interface AuditCollectorStats {
+  available: boolean;
+  collectorUrl: string | null;
+  requestCount: number;
+  accepted: number;
+  dropped: number;
+  forwarded: number;
+  forwardFailures: number;
+  queueSize: number;
+  restored: number;
+  lastForwardAt: string | null;
+  collectorEnabled: boolean | null;
+  auditIngestUrl: string | null;
+  detail: string | null;
+}
+
 export class AuditServiceError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -178,6 +194,22 @@ const mapAiReport = (payload: Record<string, unknown>): AuditAiReport => ({
   suggestions: asStringArray(payload.suggestions)
 });
 
+const mapCollectorStats = (payload: Record<string, unknown>): AuditCollectorStats => ({
+  available: Boolean(payload.available),
+  collectorUrl: asString(payload.collector_url),
+  requestCount: asNumber(payload.request_count),
+  accepted: asNumber(payload.accepted),
+  dropped: asNumber(payload.dropped),
+  forwarded: asNumber(payload.forwarded),
+  forwardFailures: asNumber(payload.forward_failures),
+  queueSize: asNumber(payload.queue_size),
+  restored: asNumber(payload.restored),
+  lastForwardAt: asString(payload.last_forward_at),
+  collectorEnabled: payload.collector_enabled == null ? null : Boolean(payload.collector_enabled),
+  auditIngestUrl: asString(payload.audit_ingest_url),
+  detail: asString(payload.detail)
+});
+
 interface FunnelQuery {
   from?: string;
   to?: string;
@@ -295,4 +327,13 @@ export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
     .map(mapAiReport)
     .filter((item) => item.id.length > 0);
+};
+
+export const fetchAuditCollectorStats = async (): Promise<AuditCollectorStats> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/collector/stats',
+    {},
+    { errorMessage: '获取 watchdog collector 统计失败' }
+  );
+  return mapCollectorStats(payload);
 };
