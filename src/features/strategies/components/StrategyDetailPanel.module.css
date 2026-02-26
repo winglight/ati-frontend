@@ -2240,6 +2240,50 @@
   color: var(--color-text-tertiary);
 }
 
+.runtimeTargetsCard {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.runtimeTargetsTableWrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.runtimeTargetsTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.runtimeTargetsTable th,
+.runtimeTargetsTable td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  text-align: left;
+  vertical-align: top;
+}
+
+.runtimeTargetsTable th {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.runtimeTargetHealthy {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.runtimeTargetStale {
+  color: #dc2626;
+  font-weight: 600;
+}
+
 @media (max-width: 960px) {
   .summaryGrid {
     grid-template-columns: 1fr;

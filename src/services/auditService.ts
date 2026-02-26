@@ -1,0 +1,298 @@
+import { resolveRequestUrl } from './config.js';
+
+export interface AuditFunnelStage {
+  stage: string;
+  total: number;
+  errors: number;
+  conversionRate: number | null;
+}
+
+export interface AuditFunnelResult {
+  from: string | null;
+  to: string | null;
+  totalEvents: number;
+  stages: AuditFunnelStage[];
+}
+
+export interface AuditIssue {
+  id: string;
+  detectedAt: string;
+  stage: string;
+  severity: string;
+  title: string;
+  status: string;
+  eventId: string | null;
+  resolvedAt: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface AuditAiReport {
+  id: string;
+  createdAt: string;
+  from: string | null;
+  to: string | null;
+  strategyId: string | null;
+  summary: string;
+  suggestions: string[];
+}
+
+export class AuditServiceError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = 'AuditServiceError';
+  }
+}
+
+interface RequestOptions {
+  errorMessage?: string;
+}
+
+const getAuditBaseUrl = (): string => {
+  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const configured = (metaEnv?.VITE_AUDIT_API_BASE_URL ?? '').trim().replace(/\/$/, '');
+  if (configured) {
+    return configured;
+  }
+
+  if (typeof window !== 'undefined' && window.location) {
+    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+    const host = window.location.hostname || '127.0.0.1';
+    return `${protocol}//${host}:8109`;
+  }
+
+  return 'http://127.0.0.1:8109';
+};
+
+const resolveAuditUrl = (path: string): string => {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const base = getAuditBaseUrl();
+  if (base) {
+    return `${base}${normalizedPath}`;
+  }
+  return resolveRequestUrl(normalizedPath);
+};
+
+const toRecord = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
+};
+
+const requestJson = async <T>(
+  path: string,
+  init: RequestInit = {},
+  options: RequestOptions = {}
+): Promise<T> => {
+  const url = resolveAuditUrl(path);
+  const headers: HeadersInit = {
+    Accept: 'application/json',
+    ...(init.headers ?? {})
+  };
+
+  if (init.body && !(headers as Record<string, string>)['Content-Type']) {
+    (headers as Record<string, string>)['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(url, { ...init, headers });
+
+  if (!response.ok) {
+    let detail = options.errorMessage ?? '审计服务请求失败';
+    try {
+      const payload = (await response.json()) as Record<string, unknown>;
+      if (typeof payload.detail === 'string' && payload.detail.trim()) {
+        detail = payload.detail;
+      }
+    } catch (_error) {
+      // ignore JSON parse failure
+    }
+    throw new AuditServiceError(detail, response.status);
+  }
+
+  if (response.status === 204) {
+    return {} as T;
+  }
+
+  return (await response.json()) as T;
+};
+
+const asString = (value: unknown): string | null => {
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return null;
+};
+
+const asNumber = (value: unknown, fallback = 0): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return fallback;
+};
+
+const asStringArray = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+};
+
+const mapFunnelStage = (payload: Record<string, unknown>): AuditFunnelStage => ({
+  stage: asString(payload.stage) ?? 'unknown',
+  total: asNumber(payload.total),
+  errors: asNumber(payload.errors),
+  conversionRate: (() => {
+    if (payload.conversion_rate == null) {
+      return null;
+    }
+    const converted = asNumber(payload.conversion_rate, Number.NaN);
+    return Number.isFinite(converted) ? converted : null;
+  })()
+});
+
+const mapIssue = (payload: Record<string, unknown>): AuditIssue => ({
+  id: asString(payload.id) ?? '',
+  detectedAt: asString(payload.detected_at) ?? '',
+  stage: asString(payload.stage) ?? 'infra',
+  severity: asString(payload.severity) ?? 'medium',
+  title: asString(payload.title) ?? 'Unknown issue',
+  status: asString(payload.status) ?? 'open',
+  eventId: asString(payload.event_id),
+  resolvedAt: asString(payload.resolved_at),
+  details: toRecord(payload.details)
+});
+
+const mapAiReport = (payload: Record<string, unknown>): AuditAiReport => ({
+  id: asString(payload.id) ?? '',
+  createdAt: asString(payload.created_at) ?? '',
+  from: asString(payload.from),
+  to: asString(payload.to),
+  strategyId: asString(payload.strategy_id),
+  summary: asString(payload.summary) ?? '',
+  suggestions: asStringArray(payload.suggestions)
+});
+
+interface FunnelQuery {
+  from?: string;
+  to?: string;
+  strategyId?: string;
+}
+
+const buildQuery = (query?: FunnelQuery): string => {
+  if (!query) {
+    return '';
+  }
+  const params = new URLSearchParams();
+  if (query.from) {
+    params.set('from', query.from);
+  }
+  if (query.to) {
+    params.set('to', query.to);
+  }
+  if (query.strategyId) {
+    params.set('strategy_id', query.strategyId);
+  }
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : '';
+};
+
+export const fetchAuditFunnel = async (query?: FunnelQuery): Promise<AuditFunnelResult> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    `/audit/funnel${buildQuery(query)}`,
+    {},
+    { errorMessage: '获取审计漏斗失败' }
+  );
+
+  const stagesPayload = Array.isArray(payload.stages) ? payload.stages : [];
+  const stages = stagesPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapFunnelStage);
+
+  return {
+    from: asString(payload.from),
+    to: asString(payload.to),
+    totalEvents: asNumber(payload.total_events),
+    stages
+  };
+};
+
+export interface AuditIssueQuery {
+  status?: string;
+  severity?: string;
+  stage?: string;
+}
+
+export const fetchAuditIssues = async (query?: AuditIssueQuery): Promise<AuditIssue[]> => {
+  const params = new URLSearchParams();
+  if (query?.status) {
+    params.set('status', query.status);
+  }
+  if (query?.severity) {
+    params.set('severity', query.severity);
+  }
+  if (query?.stage) {
+    params.set('stage', query.stage);
+  }
+  const queryString = params.toString();
+  const path = queryString ? `/audit/issues?${queryString}` : '/audit/issues';
+
+  const payload = await requestJson<Record<string, unknown>>(path, {}, { errorMessage: '获取审计问题列表失败' });
+  const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
+  return itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapIssue)
+    .filter((item) => item.id.length > 0);
+};
+
+export const resolveAuditIssue = async (issueId: string): Promise<AuditIssue> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    `/audit/issues/${encodeURIComponent(issueId)}/resolve`,
+    { method: 'POST' },
+    { errorMessage: '处理审计问题失败' }
+  );
+  const issuePayload = toRecord(payload.issue);
+  return mapIssue(issuePayload);
+};
+
+export interface AuditAnalyzeRequest {
+  from?: string;
+  to?: string;
+  strategyId?: string;
+  promptId?: string;
+}
+
+export const analyzeAudit = async (request: AuditAnalyzeRequest = {}): Promise<AuditAiReport> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/ai/analyze',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        from: request.from,
+        to: request.to,
+        strategy_id: request.strategyId,
+        prompt_id: request.promptId
+      })
+    },
+    { errorMessage: '触发审计 AI 分析失败' }
+  );
+  return mapAiReport(payload);
+};
+
+export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/ai/reports',
+    {},
+    { errorMessage: '获取审计 AI 报告失败' }
+  );
+  const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
+  return itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapAiReport)
+    .filter((item) => item.id.length > 0);
+};
