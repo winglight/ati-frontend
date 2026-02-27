@@ -5,6 +5,7 @@ export interface AuditFunnelStage {
   total: number;
   errors: number;
   conversionRate: number | null;
+  events: Array<{ eventName: string; total: number; errors: number }>;
 }
 
 export interface AuditFunnelResult {
@@ -57,6 +58,20 @@ export interface AuditIssue {
   details: Record<string, unknown>;
 }
 
+export interface AuditEventItem {
+  eventId: string;
+  eventName: string;
+  eventTime: string;
+  service: string;
+  stage: string;
+  level: string;
+  correlationId: string | null;
+  upstreamEventId: string | null;
+  strategyId: string | null;
+  symbols: string[];
+  params: Record<string, unknown>;
+}
+
 export interface AuditAiReport {
   id: string;
   createdAt: string;
@@ -80,7 +95,38 @@ export interface AuditCollectorStats {
   lastForwardAt: string | null;
   collectorEnabled: boolean | null;
   auditIngestUrl: string | null;
+  recentForwardFailures: Array<{
+    at: string | null;
+    reason: string | null;
+    batchSize: number;
+    sampleEvents: Array<{
+      eventId: string | null;
+      eventName: string;
+      service: string;
+      stage: string;
+      route: string | null;
+    }>;
+  }>;
   detail: string | null;
+}
+
+export interface AuditToolDefinition {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  defaultParams: Record<string, unknown>;
+}
+
+export interface AuditToolRunResult {
+  toolId: string;
+  status: string;
+  success: boolean;
+  startedAt: string;
+  finishedAt: string;
+  summary: string;
+  outputLines: string[];
+  result: Record<string, unknown>;
 }
 
 export class AuditServiceError extends Error {
@@ -200,7 +246,16 @@ const mapFunnelStage = (payload: Record<string, unknown>): AuditFunnelStage => (
     }
     const converted = asNumber(payload.conversion_rate, Number.NaN);
     return Number.isFinite(converted) ? converted : null;
-  })()
+  })(),
+  events: Array.isArray(payload.events)
+    ? payload.events
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+        .map((item) => ({
+          eventName: asString(item.event_name) ?? 'unknown_event',
+          total: asNumber(item.total),
+          errors: asNumber(item.errors)
+        }))
+    : []
 });
 
 const mapRouteMetric = (payload: Record<string, unknown>): AuditStageRouteMetric => ({
@@ -233,6 +288,20 @@ const mapIssue = (payload: Record<string, unknown>): AuditIssue => ({
   details: toRecord(payload.details)
 });
 
+const mapAuditEvent = (payload: Record<string, unknown>): AuditEventItem => ({
+  eventId: asString(payload.event_id) ?? '',
+  eventName: asString(payload.event_name) ?? 'unknown_event',
+  eventTime: asString(payload.event_time) ?? '',
+  service: asString(payload.service) ?? 'unknown',
+  stage: asString(payload.stage) ?? 'infra',
+  level: asString(payload.level) ?? 'info',
+  correlationId: asString(payload.correlation_id),
+  upstreamEventId: asString(payload.upstream_event_id),
+  strategyId: asString(payload.strategy_id),
+  symbols: asStringArray(payload.symbols),
+  params: toRecord(payload.params)
+});
+
 const mapAiReport = (payload: Record<string, unknown>): AuditAiReport => ({
   id: asString(payload.id) ?? '',
   createdAt: asString(payload.created_at) ?? '',
@@ -256,7 +325,51 @@ const mapCollectorStats = (payload: Record<string, unknown>): AuditCollectorStat
   lastForwardAt: asString(payload.last_forward_at),
   collectorEnabled: payload.collector_enabled == null ? null : Boolean(payload.collector_enabled),
   auditIngestUrl: asString(payload.audit_ingest_url),
+  recentForwardFailures: Array.isArray(payload.recent_forward_failures)
+    ? payload.recent_forward_failures
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry))
+        .map((entry) => ({
+          at: asString(entry.at),
+          reason: asString(entry.reason),
+          batchSize: asNumber(entry.batch_size),
+          sampleEvents: Array.isArray(entry.sample_events)
+            ? entry.sample_events
+                .filter(
+                  (sample): sample is Record<string, unknown> =>
+                    Boolean(sample) && typeof sample === 'object' && !Array.isArray(sample)
+                )
+                .map((sample) => ({
+                  eventId: asString(sample.event_id),
+                  eventName: asString(sample.event_name) ?? 'watchdog.event',
+                  service: asString(sample.service) ?? 'unknown',
+                  stage: asString(sample.stage) ?? 'infra',
+                  route: asString(sample.route)
+                }))
+            : []
+        }))
+    : [],
   detail: asString(payload.detail)
+});
+
+const mapToolDefinition = (payload: Record<string, unknown>): AuditToolDefinition => ({
+  id: asString(payload.id) ?? '',
+  title: asString(payload.title) ?? 'Unknown Tool',
+  description: asString(payload.description) ?? '',
+  category: asString(payload.category) ?? 'diagnostics',
+  defaultParams: toRecord(payload.default_params)
+});
+
+const mapToolRunResult = (payload: Record<string, unknown>): AuditToolRunResult => ({
+  toolId: asString(payload.tool_id) ?? '',
+  status: asString(payload.status) ?? 'failed',
+  success: Boolean(payload.success),
+  startedAt: asString(payload.started_at) ?? '',
+  finishedAt: asString(payload.finished_at) ?? '',
+  summary: asString(payload.summary) ?? '',
+  outputLines: Array.isArray(payload.output_lines)
+    ? payload.output_lines.filter((line): line is string => typeof line === 'string')
+    : [],
+  result: toRecord(payload.result)
 });
 
 interface FunnelQuery {
@@ -346,6 +459,18 @@ export interface AuditIssueQuery {
   stage?: string;
 }
 
+export interface AuditEventQuery {
+  from?: string;
+  to?: string;
+  strategyId?: string;
+  correlationId?: string;
+  stage?: string;
+  eventName?: string;
+  eventId?: string;
+  upstreamEventId?: string;
+  limit?: number;
+}
+
 export const fetchAuditIssues = async (query?: AuditIssueQuery): Promise<AuditIssue[]> => {
   const params = new URLSearchParams();
   if (query?.status) {
@@ -376,6 +501,41 @@ export const resolveAuditIssue = async (issueId: string): Promise<AuditIssue> =>
   );
   const issuePayload = toRecord(payload.issue);
   return mapIssue(issuePayload);
+};
+
+export const resolveAllAuditIssues = async (): Promise<AuditIssue[]> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/issues/resolve-all',
+    { method: 'POST' },
+    { errorMessage: '批量处理审计问题失败' }
+  );
+  const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
+  return itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapIssue)
+    .filter((item) => item.id.length > 0);
+};
+
+export const fetchAuditEvents = async (query: AuditEventQuery = {}): Promise<AuditEventItem[]> => {
+  const params = new URLSearchParams();
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.strategyId) params.set('strategy_id', query.strategyId);
+  if (query.correlationId) params.set('correlation_id', query.correlationId);
+  if (query.stage) params.set('stage', query.stage);
+  if (query.eventName) params.set('event_name', query.eventName);
+  if (query.eventId) params.set('event_id', query.eventId);
+  if (query.upstreamEventId) params.set('upstream_event_id', query.upstreamEventId);
+  if (typeof query.limit === 'number' && Number.isFinite(query.limit) && query.limit > 0) {
+    params.set('limit', String(Math.floor(query.limit)));
+  }
+  const path = `/audit/events${params.toString() ? `?${params.toString()}` : ''}`;
+  const payload = await requestJson<Record<string, unknown>>(path, {}, { errorMessage: '获取审计事件链路失败' });
+  const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
+  return itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapAuditEvent)
+    .filter((item) => item.eventId.length > 0);
 };
 
 export interface AuditAnalyzeRequest {
@@ -422,4 +582,35 @@ export const fetchAuditCollectorStats = async (): Promise<AuditCollectorStats> =
     { errorMessage: '获取 watchdog collector 统计失败' }
   );
   return mapCollectorStats(payload);
+};
+
+export const fetchAuditToolboxTools = async (): Promise<AuditToolDefinition[]> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/toolbox/tools',
+    {},
+    { errorMessage: '获取审计工具箱列表失败' }
+  );
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return items
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapToolDefinition)
+    .filter((item) => item.id.length > 0);
+};
+
+export const runAuditToolboxTool = async (
+  toolId: string,
+  params: Record<string, unknown> = {}
+): Promise<AuditToolRunResult> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/toolbox/run',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        tool_id: toolId,
+        params
+      })
+    },
+    { errorMessage: '执行审计工具失败' }
+  );
+  return mapToolRunResult(payload);
 };

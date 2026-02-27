@@ -1287,6 +1287,13 @@ const normalizeRuntimeTone = (tone: unknown, level: unknown): RuntimeLogTone => 
 const toRuntimeTargetViewModels = (
   runtime: StrategyRuntimeDetail | null
 ): RuntimeTargetViewModel[] => {
+  const canonicalInterval = (value: string | null): string => {
+    if (!value) {
+      return '';
+    }
+    const token = value.trim().toLowerCase();
+    return token.startsWith('bar_') ? token.slice(4) : token;
+  };
   const snapshot = runtime?.snapshot;
   if (!snapshot || typeof snapshot !== 'object') {
     return [];
@@ -1300,6 +1307,7 @@ const toRuntimeTargetViewModels = (
       ? snapshotRecord.targets
       : [];
   const targets: RuntimeTargetViewModel[] = [];
+  const targetKeys = new Set<string>();
   targetSource.forEach((target, index) => {
     if (!isRecord(target)) {
       return;
@@ -1373,6 +1381,55 @@ const toRuntimeTargetViewModels = (
       missingStreams,
       lastFailureReason
     });
+    targetKeys.add(`${symbolRaw.trim().toUpperCase()}::${canonicalInterval(timeframe)}`);
+  });
+  const subscriptionsRaw = Array.isArray(marketDataRecord?.subscriptions)
+    ? marketDataRecord.subscriptions
+    : [];
+  subscriptionsRaw.forEach((subscription, index) => {
+    if (!isRecord(subscription)) {
+      return;
+    }
+    const symbolRaw = subscription.symbol;
+    if (typeof symbolRaw !== 'string' || !symbolRaw.trim()) {
+      return;
+    }
+    const timeframe =
+      typeof subscription.timeframe === 'string' && subscription.timeframe.trim()
+        ? subscription.timeframe.trim()
+        : null;
+    const key = `${symbolRaw.trim().toUpperCase()}::${canonicalInterval(timeframe)}`;
+    if (targetKeys.has(key)) {
+      return;
+    }
+    const streamsRaw = subscription.streams;
+    const streams = Array.isArray(streamsRaw)
+      ? streamsRaw
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter((item) => item.length > 0)
+      : [];
+    const subscriptionId =
+      typeof subscription.subscription_id === 'string' && subscription.subscription_id.trim()
+        ? subscription.subscription_id.trim()
+        : null;
+    const subscribedAt =
+      typeof subscription.started_at === 'string' && subscription.started_at.trim()
+        ? subscription.started_at.trim()
+        : null;
+    targets.push({
+      role: `inferred-${index + 1}`,
+      symbol: symbolRaw.trim(),
+      timeframe,
+      streams,
+      subscriptionId,
+      subscribedAt,
+      refreshedAt: null,
+      lastDataTimestamp: null,
+      stalenessSeconds: null,
+      missingStreams: [],
+      lastFailureReason: null
+    });
+    targetKeys.add(key);
   });
   return targets;
 };
@@ -1382,10 +1439,13 @@ const toPairDebugEvents = (runtime: StrategyRuntimeDetail | null): PairDebugEven
   if (!snapshot || typeof snapshot !== 'object') {
     return [];
   }
-  const logsRaw = (snapshot as Record<string, unknown>).logs;
-  if (!Array.isArray(logsRaw)) {
-    return [];
-  }
+  const snapshotRecord = snapshot as Record<string, unknown>;
+  const telemetryRecord = isRecord(snapshotRecord.telemetry) ? (snapshotRecord.telemetry as Record<string, unknown>) : null;
+  const logsRaw = Array.isArray(snapshotRecord.logs)
+    ? snapshotRecord.logs
+    : Array.isArray(telemetryRecord?.logs)
+      ? telemetryRecord.logs
+      : [];
   const events: PairDebugEventViewModel[] = [];
   logsRaw.forEach((item, index) => {
     if (!isRecord(item)) {
@@ -1398,7 +1458,13 @@ const toPairDebugEvents = (runtime: StrategyRuntimeDetail | null): PairDebugEven
         : typeof item.message === 'string' && item.message.trim()
           ? item.message.trim()
           : null) ?? null;
-    if (!eventName || !eventName.startsWith('pair.')) {
+    const normalizedEvent = eventName ? eventName.toLowerCase() : '';
+    const shouldShow =
+      normalizedEvent.startsWith('pair.') ||
+      normalizedEvent.includes('subscription') ||
+      normalizedEvent.includes('market_data') ||
+      normalizedEvent.includes('recovery');
+    if (!shouldShow) {
       return;
     }
     const detailEntries: Array<{ key: string; value: string }> = [];
@@ -1417,7 +1483,7 @@ const toPairDebugEvents = (runtime: StrategyRuntimeDetail | null): PairDebugEven
       id:
         (typeof item.id === 'string' && item.id.trim() ? item.id.trim() : null) ??
         `${eventName}-${index}`,
-      event: eventName,
+      event: eventName ?? 'unknown_event',
       timestamp:
         typeof item.timestamp === 'string' && item.timestamp.trim() ? item.timestamp.trim() : null,
       level:
@@ -1426,6 +1492,31 @@ const toPairDebugEvents = (runtime: StrategyRuntimeDetail | null): PairDebugEven
       details: detailEntries
     });
   });
+  if (events.length === 0) {
+    const marketData = isRecord(snapshotRecord.market_data)
+      ? (snapshotRecord.market_data as Record<string, unknown>)
+      : null;
+    const health = marketData && isRecord(marketData.health)
+      ? (marketData.health as Record<string, unknown>)
+      : null;
+    const lastFailureReason =
+      health && typeof health.last_failure_reason === 'string' && health.last_failure_reason.trim()
+        ? health.last_failure_reason.trim()
+        : null;
+    if (lastFailureReason) {
+      events.push({
+        id: 'market-data-health-last-failure',
+        event: 'market_data.last_failure_reason',
+        timestamp:
+          typeof health?.last_failure_at === 'string' && health.last_failure_at.trim()
+            ? health.last_failure_at.trim()
+            : null,
+        level: 'WARN',
+        tone: 'warning',
+        details: [{ key: 'reason', value: lastFailureReason }]
+      });
+    }
+  }
   return events.slice(0, 12);
 };
 

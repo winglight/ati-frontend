@@ -101,12 +101,28 @@
   font-size: 0.85rem;
 }
 
+.panelHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
 .collectorStats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--spacing-sm);
   color: var(--color-text-secondary);
   font-size: 0.88rem;
+}
+
+.inlineLinkButton {
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  margin-right: 8px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  padding: 0;
 }
 
 .tableWrapper {
@@ -184,6 +200,88 @@
   color: var(--color-text-primary);
 }
 
+.stageEventList {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stageEventItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: start;
+  font-size: 0.95rem;
+  color: var(--color-text-secondary);
+}
+
+.stageEventName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.stageEventTotal {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stageEventErrors {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.failureList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.failureCard {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--color-surface);
+}
+
+.failureHeader {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+}
+
+.failureReason {
+  color: var(--color-text-primary);
+  font-size: 0.88rem;
+}
+
+.failureSamples {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.failureSamples code {
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -205,6 +303,15 @@
   color: var(--color-text-tertiary);
 }
 
+.sortButton {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
 .emptyCell {
   text-align: center;
   color: var(--color-text-tertiary);
@@ -218,6 +325,7 @@
   padding: 4px 10px;
   cursor: pointer;
   font-size: 0.82rem;
+  margin-right: 6px;
 }
 
 .inlineButton:disabled {
@@ -288,4 +396,139 @@
   border-radius: var(--radius-md);
   padding: var(--spacing-md);
   font-size: 0.9rem;
+}
+
+.issueChildRow td {
+  opacity: 0.85;
+}
+
+.stageEventRow td {
+  opacity: 0.9;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.jsonBlock {
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+.modalNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.traceLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+}
+
+.traceList {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.traceItem {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.traceItemActive {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+}
+
+.toolboxLayout {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: var(--spacing-md);
+}
+
+.toolboxConfig {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.toolboxQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toolboxParams {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.toolboxField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+}
+
+.toolboxInput,
+.toolboxSelect {
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  padding: 0 10px;
+}
+
+.toolboxOutput {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.toolboxResult {
+  border-radius: var(--radius-md);
+  padding: var(--spacing-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+
+.toolboxResultOk {
+  border: 1px solid rgba(34, 197, 94, 0.5);
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.toolboxResultFailed {
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+@media (max-width: 960px) {
+  .toolboxLayout {
+    grid-template-columns: 1fr;
+  }
 }

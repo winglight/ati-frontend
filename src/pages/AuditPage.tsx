@@ -1,21 +1,29 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import Modal from '@components/modals/Modal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './AuditPage.module.css';
 import {
   analyzeAudit,
+  fetchAuditToolboxTools,
+  fetchAuditEvents,
   fetchAuditCollectorStats,
   fetchAuditFunnel,
   fetchAuditFunnelExplain,
   fetchAuditIssues,
   fetchAuditReports,
+  resolveAllAuditIssues,
   resolveAuditIssue,
   type AuditAiReport,
   type AuditCollectorStats,
+  type AuditEventItem,
   type AuditFunnelExplainResult,
   type AuditFunnelResult,
-  type AuditIssue
+  type AuditIssue,
+  type AuditToolDefinition,
+  type AuditToolRunResult,
+  runAuditToolboxTool
 } from '@services/auditService';
 
 const formatTimestamp = (value: string | null | undefined): string => {
@@ -44,6 +52,26 @@ interface DateRange {
   start: string;
   end: string;
 }
+
+type IssueSortKey = 'title' | 'stage' | 'severity' | 'status' | 'detectedAt';
+type SortDirection = 'asc' | 'desc';
+
+interface IssueGroup {
+  signature: string;
+  latest: AuditIssue;
+  items: AuditIssue[];
+}
+
+const STAGE_LABELS: Record<string, string> = {
+  infra: 'infra',
+  broker_connectivity: 'broker_connectivity',
+  market_data_pipeline: 'market_data_pipeline',
+  strategy_pipeline: 'strategy_pipeline',
+  risk_pipeline: 'risk_pipeline',
+  order_pipeline: 'order_pipeline',
+  performance: 'performance',
+  news: 'news'
+};
 
 const toDateInputValue = (value: Date): string => {
   const year = value.getFullYear();
@@ -99,6 +127,31 @@ const inDateRange = (timestamp: string | null | undefined, range: DateRange): bo
   return true;
 };
 
+const asRecord = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
+};
+
+const coerceToolParamValue = (raw: string): unknown => {
+  const value = raw.trim();
+  if (!value) {
+    return '';
+  }
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  const maybeNumber = Number(value);
+  if (Number.isFinite(maybeNumber) && value !== '') {
+    return maybeNumber;
+  }
+  return value;
+};
+
 function AuditPage() {
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
   const [funnelExplain, setFunnelExplain] = useState<AuditFunnelExplainResult | null>(null);
@@ -111,6 +164,27 @@ function AuditPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
+  const [collectorFailureModalOpen, setCollectorFailureModalOpen] = useState(false);
+  const [stageDetailModalStage, setStageDetailModalStage] = useState<string | null>(null);
+  const [issueSort, setIssueSort] = useState<{ key: IssueSortKey; direction: SortDirection }>({
+    key: 'detectedAt',
+    direction: 'desc'
+  });
+  const [expandedStageEvents, setExpandedStageEvents] = useState<Record<string, boolean>>({});
+  const [expandedIssueGroups, setExpandedIssueGroups] = useState<Record<string, boolean>>({});
+  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+  const [traceEvents, setTraceEvents] = useState<AuditEventItem[]>([]);
+  const [traceLoading, setTraceLoading] = useState(false);
+  const [traceError, setTraceError] = useState<string | null>(null);
+  const [selectedTraceEventId, setSelectedTraceEventId] = useState<string | null>(null);
+  const [resolvingAllIssues, setResolvingAllIssues] = useState(false);
+  const [toolboxTools, setToolboxTools] = useState<AuditToolDefinition[]>([]);
+  const [toolboxLoading, setToolboxLoading] = useState(false);
+  const [toolboxError, setToolboxError] = useState<string | null>(null);
+  const [selectedToolId, setSelectedToolId] = useState<string>('');
+  const [toolboxParamsRaw, setToolboxParamsRaw] = useState<Record<string, string>>({});
+  const [toolboxRunning, setToolboxRunning] = useState(false);
+  const [toolboxRunResult, setToolboxRunResult] = useState<AuditToolRunResult | null>(null);
 
   const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
 
@@ -143,12 +217,293 @@ function AuditPage() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadTools = async (): Promise<void> => {
+      setToolboxLoading(true);
+      setToolboxError(null);
+      try {
+        const items = await fetchAuditToolboxTools();
+        if (cancelled) {
+          return;
+        }
+        setToolboxTools(items);
+        if (items.length > 0) {
+          setSelectedToolId((previous) => previous || items[0].id);
+        }
+      } catch (toolError) {
+        if (!cancelled) {
+          setToolboxError(toolError instanceof Error ? toolError.message : '加载工具箱失败');
+        }
+      } finally {
+        if (!cancelled) {
+          setToolboxLoading(false);
+        }
+      }
+    };
+    void loadTools();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedTool = useMemo(
+    () => toolboxTools.find((item) => item.id === selectedToolId) ?? null,
+    [selectedToolId, toolboxTools]
+  );
+
+  useEffect(() => {
+    if (!selectedTool) {
+      return;
+    }
+    const defaults = Object.entries(selectedTool.defaultParams).reduce<Record<string, string>>((acc, [key, value]) => {
+      acc[key] = value == null ? '' : String(value);
+      return acc;
+    }, {});
+    setToolboxParamsRaw(defaults);
+  }, [selectedTool]);
+
   const openIssueCount = useMemo(() => issues.filter((item) => item.status === 'open').length, [issues]);
 
   const criticalIssueCount = useMemo(
     () => issues.filter((item) => item.severity === 'high' || item.severity === 'critical').length,
     [issues]
   );
+  const stageDetail = useMemo(() => {
+    if (!stageDetailModalStage) {
+      return null;
+    }
+    const stages = funnel?.stages ?? [];
+    const currentIndex = stages.findIndex((item) => item.stage === stageDetailModalStage);
+    if (currentIndex < 0) {
+      return null;
+    }
+    const current = stages[currentIndex];
+    const previous = currentIndex > 0 ? stages[currentIndex - 1] : null;
+    const rateText = current.conversionRate == null || Number.isNaN(current.conversionRate)
+      ? '—'
+      : `${(current.conversionRate * 100).toFixed(2)}%`;
+    const formula = previous
+      ? `转化率 = ${current.total} / ${previous.total} = ${rateText}`
+      : '首阶段（infra）无上游阶段，不计算转化率。';
+    const explainLines: string[] = [];
+    if (previous && current.conversionRate != null && current.conversionRate > 1) {
+      explainLines.push(
+        '转化率 > 100% 是正常的：这里是“阶段事件量比值”，不是“用户漏斗留存率”。一个上游事件可触发多个下游事件。'
+      );
+    }
+    if (stageDetailModalStage === 'strategy_pipeline') {
+      explainLines.push(
+        'strategy_pipeline 阶段统计策略运行与信号相关事件（例如 runtime 在线、收到数据、形成 signal）。'
+      );
+      if (funnelExplain?.subscriptionFanout?.available && (funnelExplain.subscriptionFanout.avgStrategiesPerSymbol ?? 0) > 1) {
+        explainLines.push(
+          `当前平均每个 symbol 被 ${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol?.toFixed(2)} 个策略复用，会放大 strategy 事件量。`
+        );
+      }
+    }
+    if (stageDetailModalStage === 'performance') {
+      explainLines.push(
+        'performance 阶段统计账户/持仓等性能与结果查询事件，不与 order 阶段一一对应，因此可能高于上游。'
+      );
+    }
+    return {
+      stage: current.stage,
+      total: current.total,
+      errors: current.errors,
+      events: current.events ?? [],
+      formula,
+      explainLines,
+      strategyRoutes: funnelExplain?.strategyTopRoutes ?? [],
+      marketRoutes: funnelExplain?.marketDataTopRoutes ?? [],
+      subscriptionFanout: funnelExplain?.subscriptionFanout ?? null
+    };
+  }, [funnel, funnelExplain, stageDetailModalStage]);
+
+  useEffect(() => {
+    const stages = funnel?.stages ?? [];
+    const defaults: Record<string, boolean> = {};
+    stages.forEach((stage) => {
+      defaults[stage.stage] = true;
+    });
+    setExpandedStageEvents(defaults);
+  }, [funnel]);
+
+  const issuesSorted = useMemo(() => {
+    const sorted = [...issues];
+    sorted.sort((left, right) => {
+      const direction = issueSort.direction === 'asc' ? 1 : -1;
+      const compareText = (a: string, b: string): number => a.localeCompare(b, 'zh-CN');
+      switch (issueSort.key) {
+        case 'title':
+          return compareText(left.title, right.title) * direction;
+        case 'stage':
+          return compareText(left.stage, right.stage) * direction;
+        case 'severity':
+          return compareText(left.severity, right.severity) * direction;
+        case 'status':
+          return compareText(left.status, right.status) * direction;
+        case 'detectedAt':
+        default: {
+          const leftTs = new Date(left.detectedAt).getTime();
+          const rightTs = new Date(right.detectedAt).getTime();
+          return (leftTs - rightTs) * direction;
+        }
+      }
+    });
+    return sorted;
+  }, [issues, issueSort.direction, issueSort.key]);
+
+  const issueGroups = useMemo<IssueGroup[]>(() => {
+    const grouped = new Map<string, AuditIssue[]>();
+    issuesSorted.forEach((item) => {
+      const signatureRaw = typeof item.details.signature === 'string' ? item.details.signature : '';
+      const signature = signatureRaw || `${item.stage}|${item.severity}|${item.title}`;
+      const current = grouped.get(signature) ?? [];
+      current.push(item);
+      grouped.set(signature, current);
+    });
+    return Array.from(grouped.entries()).map(([signature, items]) => ({
+      signature,
+      latest: items[0],
+      items
+    }));
+  }, [issuesSorted]);
+
+  const issueRows = useMemo(() => {
+    const rows: Array<{ type: 'group' | 'item'; group: IssueGroup; issue: AuditIssue; isLatest: boolean }> = [];
+    issueGroups.forEach((group) => {
+      rows.push({ type: 'group', group, issue: group.latest, isLatest: true });
+      if (expandedIssueGroups[group.signature]) {
+        group.items.slice(1).forEach((item) => {
+          rows.push({ type: 'item', group, issue: item, isLatest: false });
+        });
+      }
+    });
+    return rows;
+  }, [expandedIssueGroups, issueGroups]);
+
+  const selectedIssueIndex = useMemo(() => {
+    if (!selectedIssueId) {
+      return -1;
+    }
+    return issuesSorted.findIndex((item) => item.id === selectedIssueId);
+  }, [issuesSorted, selectedIssueId]);
+
+  const selectedIssue = selectedIssueIndex >= 0 ? issuesSorted[selectedIssueIndex] : null;
+  const selectedIssueParams = useMemo(
+    () => asRecord(selectedIssue?.details?.params),
+    [selectedIssue]
+  );
+  const selectedIssueSymbols = useMemo(
+    () =>
+      Array.isArray(selectedIssue?.details?.symbols)
+        ? selectedIssue.details.symbols.filter((item): item is string => typeof item === 'string')
+        : [],
+    [selectedIssue]
+  );
+  const selectedIssueCategory = useMemo(
+    () => (typeof selectedIssue?.details?.category === 'string' ? selectedIssue.details.category : null),
+    [selectedIssue]
+  );
+  const selectedIssueFixSteps = useMemo(
+    () =>
+      Array.isArray(selectedIssue?.details?.fix_steps)
+        ? selectedIssue.details.fix_steps.filter((item): item is string => typeof item === 'string')
+        : [],
+    [selectedIssue]
+  );
+  const selectedIssueGroupIndex = useMemo(() => {
+    if (!selectedIssue) {
+      return -1;
+    }
+    const signatureRaw = typeof selectedIssue.details.signature === 'string' ? selectedIssue.details.signature : '';
+    const signature = signatureRaw || `${selectedIssue.stage}|${selectedIssue.severity}|${selectedIssue.title}`;
+    return issueGroups.findIndex((group) => group.signature === signature);
+  }, [issueGroups, selectedIssue]);
+  const selectedTraceEvent = useMemo(
+    () => traceEvents.find((item) => item.eventId === selectedTraceEventId) ?? null,
+    [selectedTraceEventId, traceEvents]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadTrace = async (): Promise<void> => {
+      if (!selectedIssue) {
+        setTraceEvents([]);
+        setTraceError(null);
+        setSelectedTraceEventId(null);
+        return;
+      }
+      const detailRecord = asRecord(selectedIssue.details);
+      const issueParams = asRecord(detailRecord.params);
+      const correlationId =
+        typeof detailRecord.correlation_id === 'string'
+          ? detailRecord.correlation_id
+          : typeof issueParams.correlation_id === 'string'
+            ? issueParams.correlation_id
+            : null;
+      const requestId =
+        typeof detailRecord.request_id === 'string'
+          ? detailRecord.request_id
+          : typeof issueParams.request_id === 'string'
+            ? issueParams.request_id
+            : null;
+      const upstreamEventId =
+        typeof detailRecord.upstream_event_id === 'string'
+          ? detailRecord.upstream_event_id
+          : typeof issueParams.upstream_event_id === 'string'
+            ? issueParams.upstream_event_id
+            : null;
+      if (!correlationId && !requestId && !upstreamEventId) {
+        setTraceEvents([]);
+        setTraceError('该事件没有 correlation/request/upstream event id，无法串联上游链路');
+        setSelectedTraceEventId(null);
+        return;
+      }
+      setTraceLoading(true);
+      setTraceError(null);
+      try {
+        let events: AuditEventItem[] = [];
+        const candidateCorrelation = correlationId || requestId;
+        if (candidateCorrelation) {
+          events = await fetchAuditEvents({
+            correlationId: candidateCorrelation,
+            from: rangeQuery.from,
+            to: rangeQuery.to,
+            limit: 300
+          });
+        }
+        if (events.length === 0 && upstreamEventId) {
+          events = await fetchAuditEvents({
+            eventId: upstreamEventId,
+            from: rangeQuery.from,
+            to: rangeQuery.to,
+            limit: 20
+          });
+        }
+        if (cancelled) {
+          return;
+        }
+        setTraceEvents(events);
+        setSelectedTraceEventId(events[0]?.eventId ?? null);
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setTraceEvents([]);
+        setTraceError(error instanceof Error ? error.message : '加载事件链路失败');
+      } finally {
+        if (!cancelled) {
+          setTraceLoading(false);
+        }
+      }
+    };
+    void loadTrace();
+    return () => {
+      cancelled = true;
+    };
+  }, [rangeQuery.from, rangeQuery.to, selectedIssue]);
 
   const triggerAiAnalyze = useCallback(async () => {
     setAnalyzing(true);
@@ -173,11 +528,109 @@ function AuditPage() {
     }
   }, []);
 
+  const handleResolveIssueGroup = useCallback(async (group: IssueGroup) => {
+    setIssueActionError(null);
+    try {
+      const targets = group.items.filter((item) => item.status === 'open');
+      if (targets.length === 0) {
+        return;
+      }
+      const resolvedItems = await Promise.all(targets.map((item) => resolveAuditIssue(item.id)));
+      const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
+      setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
+    } catch (resolveError) {
+      setIssueActionError(resolveError instanceof Error ? resolveError.message : '批量处理问题失败');
+    }
+  }, []);
+
+  const handleResolveAllIssues = useCallback(async () => {
+    setIssueActionError(null);
+    setResolvingAllIssues(true);
+    try {
+      const resolvedItems = await resolveAllAuditIssues();
+      const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
+      setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
+    } catch (resolveError) {
+      setIssueActionError(resolveError instanceof Error ? resolveError.message : '批量清除问题失败');
+    } finally {
+      setResolvingAllIssues(false);
+    }
+  }, []);
+
+  const toggleIssueSort = useCallback((key: IssueSortKey) => {
+    setIssueSort((previous) => {
+      if (previous.key === key) {
+        return { key, direction: previous.direction === 'asc' ? 'desc' : 'asc' };
+      }
+      return { key, direction: key === 'detectedAt' ? 'desc' : 'asc' };
+    });
+  }, []);
+
   const handleDateRangeChange = useCallback(
     (key: keyof DateRange) => (event: ChangeEvent<HTMLInputElement>) => {
       setDateRange((previous) => normalizeRange({ ...previous, [key]: event.target.value }));
     },
     []
+  );
+
+  const handleToolboxParamChange = useCallback(
+    (key: string) => (event: ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.value;
+      setToolboxParamsRaw((previous) => ({
+        ...previous,
+        [key]: value
+      }));
+    },
+    []
+  );
+
+  const runTool = useCallback(
+    async (tool: AuditToolDefinition, paramsRaw: Record<string, string>) => {
+      setToolboxRunning(true);
+      setToolboxError(null);
+      setToolboxRunResult(null);
+      try {
+        const params = Object.entries(paramsRaw).reduce<Record<string, unknown>>((acc, [key, raw]) => {
+          if (raw.trim() === '') {
+            return acc;
+          }
+          acc[key] = coerceToolParamValue(raw);
+          return acc;
+        }, {});
+        const result = await runAuditToolboxTool(tool.id, params);
+        setToolboxRunResult(result);
+        void loadData();
+      } catch (toolError) {
+        setToolboxError(toolError instanceof Error ? toolError.message : '执行工具失败');
+      } finally {
+        setToolboxRunning(false);
+      }
+    },
+    [loadData]
+  );
+
+  const handleRunToolbox = useCallback(async () => {
+    if (!selectedTool) {
+      return;
+    }
+    await runTool(selectedTool, toolboxParamsRaw);
+  }, [runTool, selectedTool, toolboxParamsRaw]);
+
+  const handleQuickRunTool = useCallback(
+    async (toolId: string) => {
+      const tool = toolboxTools.find((item) => item.id === toolId);
+      if (!tool) {
+        return;
+      }
+      setSelectedToolId(tool.id);
+      const defaults = Object.entries(tool.defaultParams).reduce<Record<string, string>>((acc, [key, value]) => {
+        acc[key] = value == null ? '' : String(value);
+        return acc;
+      }, {});
+      setToolboxParamsRaw(defaults);
+      await runTool(tool, defaults);
+    },
+    [runTool, toolboxTools]
   );
 
   if (loading) {
@@ -271,7 +724,20 @@ function AuditPage() {
             <span>接收事件: {collectorStats?.accepted ?? 0}</span>
             <span>丢弃事件: {collectorStats?.dropped ?? 0}</span>
             <span>转发成功: {collectorStats?.forwarded ?? 0}</span>
-            <span>转发失败: {collectorStats?.forwardFailures ?? 0}</span>
+            <span>
+              转发失败: {collectorStats?.forwardFailures ?? 0}
+              {(collectorStats?.recentForwardFailures?.length ?? 0) > 0 ? (
+                <button
+                  type="button"
+                  className={styles.inlineLinkButton}
+                  onClick={() => {
+                    setCollectorFailureModalOpen(true);
+                  }}
+                >
+                  查看详情
+                </button>
+              ) : null}
+            </span>
             <span>队列长度: {collectorStats?.queueSize ?? 0}</span>
             <span>最近转发: {formatTimestamp(collectorStats?.lastForwardAt)}</span>
           </div>
@@ -285,85 +751,6 @@ function AuditPage() {
               {formatTimestamp(funnel?.from)} ~ {formatTimestamp(funnel?.to)}
             </span>
           </div>
-          {funnelExplain ? (
-            <div className={styles.funnelExplainBox}>
-              <div className={styles.funnelExplainSummary}>
-                <span>
-                  strategy / market_data 倍率：
-                  <strong>
-                    {funnelExplain.strategyVsMarketRatio == null || Number.isNaN(funnelExplain.strategyVsMarketRatio)
-                      ? '—'
-                      : `${funnelExplain.strategyVsMarketRatio.toFixed(2)}x`}
-                  </strong>
-                </span>
-                <span>
-                  strategy 路由数：
-                  <strong>{funnelExplain.strategyUniqueRoutes}</strong>
-                </span>
-                <span>
-                  market_data 路由数：
-                  <strong>{funnelExplain.marketDataUniqueRoutes}</strong>
-                </span>
-              </div>
-              {funnelExplain.subscriptionFanout?.available ? (
-                <div className={styles.funnelExplainSummary}>
-                  <span>
-                    策略数：
-                    <strong>{funnelExplain.subscriptionFanout.strategyCount}</strong>
-                  </span>
-                  <span>
-                    覆盖 symbol：
-                    <strong>{funnelExplain.subscriptionFanout.uniqueSymbolCount}</strong>
-                  </span>
-                  <span>
-                    平均每个 symbol 被策略复用：
-                    <strong>
-                      {funnelExplain.subscriptionFanout.avgStrategiesPerSymbol == null ||
-                      Number.isNaN(funnelExplain.subscriptionFanout.avgStrategiesPerSymbol)
-                        ? '—'
-                        : `${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol.toFixed(2)}x`}
-                    </strong>
-                  </span>
-                  <span>
-                    最高复用 symbol：
-                    <strong>
-                      {funnelExplain.subscriptionFanout.maxSymbol ?? '—'} (
-                      {funnelExplain.subscriptionFanout.maxSymbolStrategies})
-                    </strong>
-                  </span>
-                </div>
-              ) : null}
-              {funnelExplain.insight ? <div className={styles.funnelExplainInsight}>{funnelExplain.insight}</div> : null}
-              <div className={styles.funnelRouteGrid}>
-                <div>
-                  <h3>strategy Top Routes</h3>
-                  <ul className={styles.funnelRouteList}>
-                    {funnelExplain.strategyTopRoutes.map((item) => (
-                      <li key={`strategy-${item.service}-${item.route}`}>
-                        <span>{item.service}</span>
-                        <code>{item.route}</code>
-                        <strong>{item.total}</strong>
-                      </li>
-                    ))}
-                    {funnelExplain.strategyTopRoutes.length === 0 ? <li>暂无</li> : null}
-                  </ul>
-                </div>
-                <div>
-                  <h3>market_data Top Routes</h3>
-                  <ul className={styles.funnelRouteList}>
-                    {funnelExplain.marketDataTopRoutes.map((item) => (
-                      <li key={`market-${item.service}-${item.route}`}>
-                        <span>{item.service}</span>
-                        <code>{item.route}</code>
-                        <strong>{item.total}</strong>
-                      </li>
-                    ))}
-                    {funnelExplain.marketDataTopRoutes.length === 0 ? <li>暂无</li> : null}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          ) : null}
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
@@ -372,20 +759,59 @@ function AuditPage() {
                   <th>事件数</th>
                   <th>异常数</th>
                   <th>转化率</th>
+                  <th>详情</th>
                 </tr>
               </thead>
               <tbody>
                 {(funnel?.stages ?? []).map((stage) => (
-                  <tr key={stage.stage}>
-                    <td>{stage.stage}</td>
-                    <td>{stage.total}</td>
-                    <td>{stage.errors}</td>
-                    <td>{formatPercent(stage.conversionRate)}</td>
-                  </tr>
+                  <Fragment key={stage.stage}>
+                    <tr>
+                      <td>
+                        <button
+                          type="button"
+                          className={styles.inlineLinkButton}
+                          onClick={() => {
+                            setExpandedStageEvents((previous) => ({
+                              ...previous,
+                              [stage.stage]: !previous[stage.stage]
+                            }));
+                          }}
+                        >
+                          {expandedStageEvents[stage.stage] ? '收起' : `展开 ${stage.events.length} 个 event`}
+                        </button>
+                        {STAGE_LABELS[stage.stage] ?? stage.stage}
+                      </td>
+                      <td>{stage.total}</td>
+                      <td>{stage.errors}</td>
+                      <td>{formatPercent(stage.conversionRate)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          onClick={() => {
+                            setStageDetailModalStage(stage.stage);
+                          }}
+                        >
+                          查看
+                        </button>
+                      </td>
+                    </tr>
+                    {expandedStageEvents[stage.stage]
+                      ? stage.events.map((event) => (
+                          <tr key={`${stage.stage}-${event.eventName}`} className={styles.stageEventRow}>
+                            <td>{`  ↳ ${event.eventName}`}</td>
+                            <td>{event.total}</td>
+                            <td>{event.errors}</td>
+                            <td>—</td>
+                            <td>event</td>
+                          </tr>
+                        ))
+                      : null}
+                  </Fragment>
                 ))}
                 {(funnel?.stages ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={4} className={styles.emptyCell}>
+                    <td colSpan={5} className={styles.emptyCell}>
                       暂无漏斗数据
                     </td>
                   </tr>
@@ -397,44 +823,108 @@ function AuditPage() {
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <h2>异常问题</h2>
-            <span className={styles.panelMeta}>共 {issues.length} 条</span>
+            <h2>异常问题（按签名聚合）</h2>
+            <div className={styles.panelHeaderActions}>
+              <span className={styles.panelMeta}>共 {issues.length} 条，分组 {issueGroups.length}</span>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                onClick={() => {
+                  void handleResolveAllIssues();
+                }}
+                disabled={resolvingAllIssues || issues.every((item) => item.status !== 'open')}
+              >
+                {resolvingAllIssues ? '清除中...' : '一键清除'}
+              </button>
+            </div>
           </div>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>问题</th>
-                  <th>阶段</th>
-                  <th>严重级别</th>
-                  <th>状态</th>
-                  <th>发现时间</th>
+                  <th>
+                    <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('title')}>
+                      问题
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('stage')}>
+                      阶段
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('severity')}>
+                      严重级别
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('status')}>
+                      状态
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('detectedAt')}>
+                      发现时间
+                    </button>
+                  </th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {issues.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.title}</td>
-                    <td>{item.stage}</td>
-                    <td>{item.severity}</td>
-                    <td>{item.status}</td>
-                    <td>{formatTimestamp(item.detectedAt)}</td>
+                {issueRows.map((row) => (
+                  <tr
+                    key={`${row.group.signature}-${row.issue.id}-${row.type}`}
+                    className={row.type === 'item' ? styles.issueChildRow : undefined}
+                  >
+                    <td>
+                      {row.type === 'group' && row.group.items.length > 1 ? (
+                        <button
+                          type="button"
+                          className={styles.inlineLinkButton}
+                          onClick={() => {
+                            setExpandedIssueGroups((previous) => ({
+                              ...previous,
+                              [row.group.signature]: !previous[row.group.signature]
+                            }));
+                          }}
+                        >
+                          {expandedIssueGroups[row.group.signature] ? '收起' : `展开 ${row.group.items.length} 条`}
+                        </button>
+                      ) : null}
+                      {row.issue.title}
+                    </td>
+                    <td>{row.issue.stage}</td>
+                    <td>{row.issue.severity}</td>
+                    <td>{row.issue.status}</td>
+                    <td>{formatTimestamp(row.issue.detectedAt)}</td>
                     <td>
                       <button
                         type="button"
                         className={styles.inlineButton}
                         onClick={() => {
-                          void handleResolveIssue(item.id);
+                          setSelectedIssueId(row.issue.id);
                         }}
-                        disabled={item.status !== 'open'}
                       >
-                        标记已处理
+                        查看
                       </button>
+                      {row.type === 'group' ? (
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          onClick={() => {
+                            void handleResolveIssueGroup(row.group);
+                          }}
+                          disabled={!row.group.items.some((item) => item.status === 'open')}
+                        >
+                          Done
+                        </button>
+                      ) : (
+                        <span className={styles.panelMeta}>组内项</span>
+                      )}
                     </td>
                   </tr>
                 ))}
-                {issues.length === 0 ? (
+                {issueRows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
                       暂无异常问题
@@ -470,7 +960,485 @@ function AuditPage() {
             ))}
           </div>
         </section>
+
+        <section className={styles.panel}>
+          <div className={styles.panelHeader}>
+            <h2>排障工具箱</h2>
+            <span className={styles.panelMeta}>执行排查/修复脚本并查看输出</span>
+          </div>
+          {toolboxError ? <div className={styles.warningBanner}>{toolboxError}</div> : null}
+          {toolboxLoading ? <div className={styles.panelMeta}>加载工具中...</div> : null}
+          {!toolboxLoading && toolboxTools.length === 0 ? <div className={styles.emptyReport}>暂无可用工具</div> : null}
+          {toolboxTools.length > 0 ? (
+            <div className={styles.toolboxLayout}>
+              <div className={styles.toolboxConfig}>
+                <div className={styles.toolboxQuickActions}>
+                  <button
+                    type="button"
+                    className={styles.inlineButton}
+                    disabled={toolboxRunning || !toolboxTools.some((item) => item.id === 'strategy_subscription_runtime_check')}
+                    onClick={() => {
+                      void handleQuickRunTool('strategy_subscription_runtime_check');
+                    }}
+                  >
+                    订阅状态自检
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.inlineButton}
+                    disabled={toolboxRunning || !toolboxTools.some((item) => item.id === 'services_healthz_check')}
+                    onClick={() => {
+                      void handleQuickRunTool('services_healthz_check');
+                    }}
+                  >
+                    服务健康自检
+                  </button>
+                </div>
+                <label className={styles.toolboxField}>
+                  <span>工具</span>
+                  <select
+                    className={styles.toolboxSelect}
+                    value={selectedToolId}
+                    onChange={(event) => setSelectedToolId(event.target.value)}
+                  >
+                    {toolboxTools.map((tool) => (
+                      <option key={tool.id} value={tool.id}>
+                        {tool.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedTool ? (
+                  <>
+                    <div className={styles.panelMeta}>
+                      分类：{selectedTool.category} · {selectedTool.description}
+                    </div>
+                    <div className={styles.toolboxParams}>
+                      {Object.keys(selectedTool.defaultParams).length === 0 ? (
+                        <div className={styles.panelMeta}>该工具无需参数</div>
+                      ) : (
+                        Object.entries(selectedTool.defaultParams).map(([key]) => (
+                          <label key={key} className={styles.toolboxField}>
+                            <span>{key}</span>
+                            <input
+                              className={styles.toolboxInput}
+                              value={toolboxParamsRaw[key] ?? ''}
+                              onChange={handleToolboxParamChange(key)}
+                            />
+                          </label>
+                        ))
+                      )}
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        className={styles.inlineButton}
+                        onClick={() => {
+                          void handleRunToolbox();
+                        }}
+                        disabled={toolboxRunning}
+                      >
+                        {toolboxRunning ? '执行中...' : '运行工具'}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+              <div className={styles.toolboxOutput}>
+                {toolboxRunResult ? (
+                  <>
+                    <div
+                      className={`${styles.toolboxResult} ${
+                        toolboxRunResult.success ? styles.toolboxResultOk : styles.toolboxResultFailed
+                      }`}
+                    >
+                      <strong>{toolboxRunResult.success ? '执行成功' : '执行失败'}</strong>
+                      <span>{toolboxRunResult.summary || '—'}</span>
+                      <span>
+                        {formatTimestamp(toolboxRunResult.startedAt)} ~ {formatTimestamp(toolboxRunResult.finishedAt)}
+                      </span>
+                    </div>
+                    <div className={styles.failureReason}>输出日志</div>
+                    <pre className={styles.jsonBlock}>
+                      {(toolboxRunResult.outputLines ?? []).join('\n') || '(无输出)'}
+                    </pre>
+                    <div className={styles.failureReason}>最终结果</div>
+                    <pre className={styles.jsonBlock}>{JSON.stringify(toolboxRunResult.result ?? {}, null, 2)}</pre>
+                  </>
+                ) : (
+                  <div className={styles.emptyReport}>请选择工具并点击“运行工具”</div>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </section>
       </div>
+      <Modal
+        open={Boolean(selectedIssue)}
+        onClose={() => setSelectedIssueId(null)}
+        title={selectedIssue?.title ?? '异常详情'}
+        subtitle={
+          selectedIssue
+            ? `${selectedIssue.stage} · ${selectedIssue.severity} · ${formatTimestamp(selectedIssue.detectedAt)}`
+            : undefined
+        }
+        size="lg"
+      >
+        {selectedIssue ? (
+          <div className={styles.modalBody}>
+                <>
+            <div className={styles.failureHeader}>
+              <strong>状态：{selectedIssue.status}</strong>
+              <span>{selectedIssue.eventId ?? '—'}</span>
+            </div>
+            <div className={styles.funnelExplainSummary}>
+              <span>
+                调用者：
+                <strong>
+                  {typeof selectedIssueParams.caller_service === 'string'
+                    ? selectedIssueParams.caller_service
+                    : 'unknown'}
+                </strong>
+              </span>
+              <span>
+                客户端：
+                <strong>
+                  {typeof selectedIssueParams.client_ip === 'string'
+                    ? selectedIssueParams.client_ip
+                    : '—'}
+                </strong>
+              </span>
+              <span>
+                策略：
+                <strong>{typeof selectedIssue.details.strategy_id === 'string' ? selectedIssue.details.strategy_id : '—'}</strong>
+              </span>
+              <span>
+                标的：
+                <strong>
+                  {selectedIssueSymbols.join(', ') || '—'}
+                </strong>
+              </span>
+            </div>
+            <div className={styles.funnelExplainSummary}>
+              <span>
+                correlation：
+                <strong>
+                  {typeof selectedIssue.details.correlation_id === 'string'
+                    ? selectedIssue.details.correlation_id
+                    : '—'}
+                </strong>
+              </span>
+              <span>
+                request：
+                <strong>
+                  {typeof selectedIssue.details.request_id === 'string'
+                    ? selectedIssue.details.request_id
+                    : typeof selectedIssueParams.request_id === 'string'
+                      ? selectedIssueParams.request_id
+                      : '—'}
+                </strong>
+              </span>
+              <span>
+                upstream_event：
+                <strong>
+                  {typeof selectedIssue.details.upstream_event_id === 'string'
+                    ? selectedIssue.details.upstream_event_id
+                    : typeof selectedIssueParams.upstream_event_id === 'string'
+                      ? selectedIssueParams.upstream_event_id
+                      : '—'}
+                </strong>
+              </span>
+              <span>
+                失败分类：
+                <strong>
+                  {typeof selectedIssueParams.failure_category === 'string'
+                    ? selectedIssueParams.failure_category
+                    : '—'}
+                </strong>
+              </span>
+              <span>
+                错误详情：
+                <strong>
+                  {typeof selectedIssueParams.error_detail === 'string'
+                    ? selectedIssueParams.error_detail
+                    : '—'}
+                </strong>
+              </span>
+            </div>
+                </>
+            <div className={styles.reportSummary}>
+              解释：{typeof selectedIssue.details.event_name === 'string' ? selectedIssue.details.event_name : selectedIssue.title}
+            </div>
+            <div className={styles.reportSummary}>
+              修复建议：
+              {typeof selectedIssue.details.recommendation === 'string'
+                ? selectedIssue.details.recommendation
+                : '先检查上游阶段事件和当前事件 params，定位是否真实异常。'}
+            </div>
+            {selectedIssueFixSteps.length > 0 ? (
+              <ul className={styles.reportSuggestions}>
+                {selectedIssueFixSteps.map((step, index) => (
+                  <li key={`fix-${index}`}>{step}</li>
+                ))}
+              </ul>
+            ) : null}
+            {selectedIssueCategory === 'http_request_failure' ? (
+              <div className={styles.funnelExplainSummary}>
+                <span>
+                  method：
+                  <strong>{typeof selectedIssueParams.method === 'string' ? selectedIssueParams.method : '—'}</strong>
+                </span>
+                <span>
+                  route：
+                  <strong>{typeof selectedIssueParams.route === 'string' ? selectedIssueParams.route : '—'}</strong>
+                </span>
+                <span>
+                  status：
+                  <strong>
+                    {typeof selectedIssueParams.status_code === 'number' || typeof selectedIssueParams.status_code === 'string'
+                      ? String(selectedIssueParams.status_code)
+                      : '—'}
+                  </strong>
+                </span>
+                <span>
+                  latency_ms：
+                  <strong>
+                    {typeof selectedIssueParams.latency_ms === 'number' || typeof selectedIssueParams.latency_ms === 'string'
+                      ? String(selectedIssueParams.latency_ms)
+                      : '—'}
+                  </strong>
+                </span>
+                <span>
+                  failure_category：
+                  <strong>{typeof selectedIssueParams.failure_category === 'string' ? selectedIssueParams.failure_category : '—'}</strong>
+                </span>
+                <span>
+                  error_detail：
+                  <strong>{typeof selectedIssueParams.error_detail === 'string' ? selectedIssueParams.error_detail : '—'}</strong>
+                </span>
+              </div>
+            ) : null}
+            <div className={styles.failureReason}>数据：</div>
+            <pre className={styles.jsonBlock}>
+              {JSON.stringify(selectedIssue.details, null, 2)}
+            </pre>
+            <div className={styles.failureReason}>日志：</div>
+            <pre className={styles.jsonBlock}>
+              {JSON.stringify(selectedIssue.details.params ?? {}, null, 2)}
+            </pre>
+            <div className={styles.failureReason}>上游事件链路（按 correlation/request id）</div>
+            {traceLoading ? <div className={styles.panelMeta}>加载中...</div> : null}
+            {traceError ? <div className={styles.warningBanner}>{traceError}</div> : null}
+            {!traceLoading && !traceError ? (
+              <div className={styles.traceLayout}>
+                <div className={styles.traceList}>
+                  {traceEvents.length === 0 ? <div className={styles.panelMeta}>暂无链路事件</div> : null}
+                  {traceEvents.map((event) => (
+                    <button
+                      key={event.eventId}
+                      type="button"
+                      className={`${styles.traceItem} ${selectedTraceEventId === event.eventId ? styles.traceItemActive : ''}`}
+                      onClick={() => setSelectedTraceEventId(event.eventId)}
+                    >
+                      <strong>{event.stage}</strong>
+                      <span>{event.eventName}</span>
+                      <span>{event.service}</span>
+                      <span>{formatTimestamp(event.eventTime)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <div className={styles.panelMeta}>链路事件详情</div>
+                  <pre className={styles.jsonBlock}>
+                    {JSON.stringify(selectedTraceEvent ?? {}, null, 2)}
+                  </pre>
+                </div>
+              </div>
+            ) : null}
+            <div className={styles.modalNav}>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                disabled={selectedIssueIndex <= 0}
+                onClick={() => {
+                  if (selectedIssueIndex > 0) {
+                    setSelectedIssueId(issuesSorted[selectedIssueIndex - 1]?.id ?? null);
+                  }
+                }}
+              >
+                上一项
+              </button>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                disabled={selectedIssueIndex < 0 || selectedIssueIndex >= issuesSorted.length - 1}
+                onClick={() => {
+                  if (selectedIssueIndex >= 0 && selectedIssueIndex < issuesSorted.length - 1) {
+                    setSelectedIssueId(issuesSorted[selectedIssueIndex + 1]?.id ?? null);
+                  }
+                }}
+              >
+                下一项
+              </button>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                disabled={selectedIssueGroupIndex <= 0}
+                onClick={() => {
+                  if (selectedIssueGroupIndex > 0) {
+                    setSelectedIssueId(issueGroups[selectedIssueGroupIndex - 1]?.latest.id ?? null);
+                  }
+                }}
+              >
+                上一组
+              </button>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                disabled={selectedIssueGroupIndex < 0 || selectedIssueGroupIndex >= issueGroups.length - 1}
+                onClick={() => {
+                  if (selectedIssueGroupIndex >= 0 && selectedIssueGroupIndex < issueGroups.length - 1) {
+                    setSelectedIssueId(issueGroups[selectedIssueGroupIndex + 1]?.latest.id ?? null);
+                  }
+                }}
+              >
+                下一组
+              </button>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                disabled={selectedIssue.status !== 'open'}
+                onClick={() => {
+                  void handleResolveIssue(selectedIssue.id);
+                }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.emptyReport}>暂无详情</div>
+        )}
+      </Modal>
+      <Modal
+        open={collectorFailureModalOpen}
+        onClose={() => setCollectorFailureModalOpen(false)}
+        title="Watchdog 转发失败详情"
+        subtitle="最近失败记录（最多 20 条）"
+        size="lg"
+      >
+        <div className={styles.modalBody}>
+          {(collectorStats?.recentForwardFailures ?? []).length === 0 ? (
+            <div className={styles.emptyReport}>暂无转发失败明细</div>
+          ) : (
+            <ul className={styles.failureList}>
+              {(collectorStats?.recentForwardFailures ?? []).map((failure, index) => (
+                <li key={`${failure.at ?? 'na'}-${index}`} className={styles.failureCard}>
+                  <div className={styles.failureHeader}>
+                    <strong>{formatTimestamp(failure.at)}</strong>
+                    <span>批次: {failure.batchSize}</span>
+                  </div>
+                  <div className={styles.failureReason}>{failure.reason ?? '未知错误'}</div>
+                  <div className={styles.failureSamples}>
+                    {failure.sampleEvents.length === 0 ? (
+                      <span>无样本事件</span>
+                    ) : (
+                      failure.sampleEvents.map((sample, sampleIndex) => (
+                        <code key={`${sample.eventId ?? sample.eventName}-${sampleIndex}`}>
+                          [{sample.service}/{sample.stage}] {sample.eventName}
+                          {sample.route ? ` ${sample.route}` : ''}
+                        </code>
+                      ))
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Modal>
+      <Modal
+        open={Boolean(stageDetailModalStage && stageDetail)}
+        onClose={() => setStageDetailModalStage(null)}
+        title={stageDetail ? `阶段详情: ${stageDetail.stage}` : '阶段详情'}
+        subtitle={stageDetail ? `事件数 ${stageDetail.total} · 异常 ${stageDetail.errors}` : undefined}
+        size="lg"
+      >
+        {stageDetail ? (
+          <div className={styles.modalBody}>
+            <div className={styles.funnelExplainInsight}>{stageDetail.formula}</div>
+            <div className={styles.failureReason}>Stage Events</div>
+            <ul className={styles.stageEventList}>
+              {stageDetail.events.map((item) => (
+                <li key={`${stageDetail.stage}-${item.eventName}`} className={styles.stageEventItem}>
+                  <span className={styles.stageEventName}>{item.eventName}</span>
+                  <strong className={styles.stageEventTotal}>{item.total}</strong>
+                  <span className={styles.stageEventErrors}>err:{item.errors}</span>
+                </li>
+              ))}
+              {stageDetail.events.length === 0 ? <li>暂无事件明细</li> : null}
+            </ul>
+            {stageDetail.explainLines.map((line, index) => (
+              <div key={`line-${index}`} className={styles.funnelExplainInsight}>
+                {line}
+              </div>
+            ))}
+            {stageDetail.stage === 'strategy_pipeline' || stageDetail.stage === 'strategy' ? (
+              <div className={styles.funnelRouteGrid}>
+                <div>
+                  <h3>strategy Top Routes</h3>
+                  <ul className={styles.funnelRouteList}>
+                    {stageDetail.strategyRoutes.map((item) => (
+                      <li key={`strategy-${item.service}-${item.route}`}>
+                        <span>{item.service}</span>
+                        <code>{item.route}</code>
+                        <strong>{item.total}</strong>
+                      </li>
+                    ))}
+                    {stageDetail.strategyRoutes.length === 0 ? <li>暂无</li> : null}
+                  </ul>
+                </div>
+                <div>
+                  <h3>market_data Top Routes</h3>
+                  <ul className={styles.funnelRouteList}>
+                    {stageDetail.marketRoutes.map((item) => (
+                      <li key={`market-${item.service}-${item.route}`}>
+                        <span>{item.service}</span>
+                        <code>{item.route}</code>
+                        <strong>{item.total}</strong>
+                      </li>
+                    ))}
+                    {stageDetail.marketRoutes.length === 0 ? <li>暂无</li> : null}
+                  </ul>
+                </div>
+              </div>
+            ) : null}
+            {stageDetail.subscriptionFanout?.available ? (
+              <div className={styles.funnelExplainSummary}>
+                <span>
+                  策略数：
+                  <strong>{stageDetail.subscriptionFanout.strategyCount}</strong>
+                </span>
+                <span>
+                  覆盖 symbol：
+                  <strong>{stageDetail.subscriptionFanout.uniqueSymbolCount}</strong>
+                </span>
+                <span>
+                  平均每个 symbol 被策略复用：
+                  <strong>
+                    {stageDetail.subscriptionFanout.avgStrategiesPerSymbol == null ||
+                    Number.isNaN(stageDetail.subscriptionFanout.avgStrategiesPerSymbol)
+                      ? '—'
+                      : `${stageDetail.subscriptionFanout.avgStrategiesPerSymbol.toFixed(2)}x`}
+                  </strong>
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className={styles.emptyReport}>暂无详情</div>
+        )}
+      </Modal>
     </div>
   );
 }
