@@ -115,6 +115,75 @@
   border-radius: var(--radius-lg);
 }
 
+.funnelExplainBox {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.funnelExplainSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+}
+
+.funnelExplainSummary strong {
+  margin-left: 4px;
+  color: var(--color-text-primary);
+}
+
+.funnelExplainInsight {
+  color: var(--color-text-primary);
+  font-size: 0.9rem;
+}
+
+.funnelRouteGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.funnelRouteGrid h3 {
+  margin: 0 0 6px 0;
+  font-size: 0.82rem;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.funnelRouteList {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.funnelRouteList li {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
+}
+
+.funnelRouteList code {
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+}
+
+.funnelRouteList strong {
+  color: var(--color-text-primary);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

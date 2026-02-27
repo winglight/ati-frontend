@@ -14,6 +14,37 @@ export interface AuditFunnelResult {
   stages: AuditFunnelStage[];
 }
 
+export interface AuditStageRouteMetric {
+  service: string;
+  route: string;
+  total: number;
+}
+
+export interface AuditSubscriptionFanout {
+  available: boolean;
+  strategyCount: number;
+  uniqueSymbolCount: number;
+  subscriptionLinks: number;
+  avgStrategiesPerSymbol: number | null;
+  maxSymbol: string | null;
+  maxSymbolStrategies: number;
+  detail: string | null;
+}
+
+export interface AuditFunnelExplainResult {
+  from: string | null;
+  to: string | null;
+  strategyTotal: number;
+  marketDataTotal: number;
+  strategyVsMarketRatio: number | null;
+  strategyUniqueRoutes: number;
+  marketDataUniqueRoutes: number;
+  strategyTopRoutes: AuditStageRouteMetric[];
+  marketDataTopRoutes: AuditStageRouteMetric[];
+  subscriptionFanout: AuditSubscriptionFanout | null;
+  insight: string | null;
+}
+
 export interface AuditIssue {
   id: string;
   detectedAt: string;
@@ -172,6 +203,24 @@ const mapFunnelStage = (payload: Record<string, unknown>): AuditFunnelStage => (
   })()
 });
 
+const mapRouteMetric = (payload: Record<string, unknown>): AuditStageRouteMetric => ({
+  service: asString(payload.service) ?? 'unknown',
+  route: asString(payload.route) ?? '(unknown)',
+  total: asNumber(payload.total)
+});
+
+const mapSubscriptionFanout = (payload: Record<string, unknown>): AuditSubscriptionFanout => ({
+  available: Boolean(payload.available),
+  strategyCount: asNumber(payload.strategy_count),
+  uniqueSymbolCount: asNumber(payload.unique_symbol_count),
+  subscriptionLinks: asNumber(payload.subscription_links),
+  avgStrategiesPerSymbol:
+    payload.avg_strategies_per_symbol == null ? null : asNumber(payload.avg_strategies_per_symbol, Number.NaN),
+  maxSymbol: asString(payload.max_symbol),
+  maxSymbolStrategies: asNumber(payload.max_symbol_strategies),
+  detail: asString(payload.detail)
+});
+
 const mapIssue = (payload: Record<string, unknown>): AuditIssue => ({
   id: asString(payload.id) ?? '',
   detectedAt: asString(payload.detected_at) ?? '',
@@ -251,6 +300,43 @@ export const fetchAuditFunnel = async (query?: FunnelQuery): Promise<AuditFunnel
     to: asString(payload.to),
     totalEvents: asNumber(payload.total_events),
     stages
+  };
+};
+
+export const fetchAuditFunnelExplain = async (query?: FunnelQuery): Promise<AuditFunnelExplainResult> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    `/audit/funnel/explain${buildQuery(query)}`,
+    {},
+    { errorMessage: '获取审计漏斗解释失败' }
+  );
+  const strategyTopRoutes = Array.isArray(payload.strategy_top_routes)
+    ? payload.strategy_top_routes
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+        .map(mapRouteMetric)
+    : [];
+  const marketDataTopRoutes = Array.isArray(payload.market_data_top_routes)
+    ? payload.market_data_top_routes
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+        .map(mapRouteMetric)
+    : [];
+  const subscriptionFanout =
+    payload.subscription_fanout && typeof payload.subscription_fanout === 'object' && !Array.isArray(payload.subscription_fanout)
+      ? mapSubscriptionFanout(payload.subscription_fanout as Record<string, unknown>)
+      : null;
+
+  return {
+    from: asString(payload.from),
+    to: asString(payload.to),
+    strategyTotal: asNumber(payload.strategy_total),
+    marketDataTotal: asNumber(payload.market_data_total),
+    strategyVsMarketRatio:
+      payload.strategy_vs_market_ratio == null ? null : asNumber(payload.strategy_vs_market_ratio, Number.NaN),
+    strategyUniqueRoutes: asNumber(payload.strategy_unique_routes),
+    marketDataUniqueRoutes: asNumber(payload.market_data_unique_routes),
+    strategyTopRoutes,
+    marketDataTopRoutes,
+    subscriptionFanout,
+    insight: asString(payload.insight)
   };
 };
 
