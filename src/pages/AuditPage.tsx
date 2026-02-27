@@ -7,11 +7,13 @@ import {
   analyzeAudit,
   fetchAuditCollectorStats,
   fetchAuditFunnel,
+  fetchAuditFunnelExplain,
   fetchAuditIssues,
   fetchAuditReports,
   resolveAuditIssue,
   type AuditAiReport,
   type AuditCollectorStats,
+  type AuditFunnelExplainResult,
   type AuditFunnelResult,
   type AuditIssue
 } from '@services/auditService';
@@ -99,6 +101,7 @@ const inDateRange = (timestamp: string | null | undefined, range: DateRange): bo
 
 function AuditPage() {
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
+  const [funnelExplain, setFunnelExplain] = useState<AuditFunnelExplainResult | null>(null);
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   const [reports, setReports] = useState<AuditAiReport[]>([]);
   const [collectorStats, setCollectorStats] = useState<AuditCollectorStats | null>(null);
@@ -115,13 +118,15 @@ function AuditPage() {
     setRefreshing(true);
     setError(null);
     try {
-      const [funnelResult, issueItems, reportItems, collectorResult] = await Promise.all([
+      const [funnelResult, explainResult, issueItems, reportItems, collectorResult] = await Promise.all([
         fetchAuditFunnel(rangeQuery),
+        fetchAuditFunnelExplain(rangeQuery),
         fetchAuditIssues(),
         fetchAuditReports(),
         fetchAuditCollectorStats()
       ]);
       setFunnel(funnelResult);
+      setFunnelExplain(explainResult);
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setReports(reportItems);
       setCollectorStats(collectorResult);
@@ -280,6 +285,85 @@ function AuditPage() {
               {formatTimestamp(funnel?.from)} ~ {formatTimestamp(funnel?.to)}
             </span>
           </div>
+          {funnelExplain ? (
+            <div className={styles.funnelExplainBox}>
+              <div className={styles.funnelExplainSummary}>
+                <span>
+                  strategy / market_data 倍率：
+                  <strong>
+                    {funnelExplain.strategyVsMarketRatio == null || Number.isNaN(funnelExplain.strategyVsMarketRatio)
+                      ? '—'
+                      : `${funnelExplain.strategyVsMarketRatio.toFixed(2)}x`}
+                  </strong>
+                </span>
+                <span>
+                  strategy 路由数：
+                  <strong>{funnelExplain.strategyUniqueRoutes}</strong>
+                </span>
+                <span>
+                  market_data 路由数：
+                  <strong>{funnelExplain.marketDataUniqueRoutes}</strong>
+                </span>
+              </div>
+              {funnelExplain.subscriptionFanout?.available ? (
+                <div className={styles.funnelExplainSummary}>
+                  <span>
+                    策略数：
+                    <strong>{funnelExplain.subscriptionFanout.strategyCount}</strong>
+                  </span>
+                  <span>
+                    覆盖 symbol：
+                    <strong>{funnelExplain.subscriptionFanout.uniqueSymbolCount}</strong>
+                  </span>
+                  <span>
+                    平均每个 symbol 被策略复用：
+                    <strong>
+                      {funnelExplain.subscriptionFanout.avgStrategiesPerSymbol == null ||
+                      Number.isNaN(funnelExplain.subscriptionFanout.avgStrategiesPerSymbol)
+                        ? '—'
+                        : `${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol.toFixed(2)}x`}
+                    </strong>
+                  </span>
+                  <span>
+                    最高复用 symbol：
+                    <strong>
+                      {funnelExplain.subscriptionFanout.maxSymbol ?? '—'} (
+                      {funnelExplain.subscriptionFanout.maxSymbolStrategies})
+                    </strong>
+                  </span>
+                </div>
+              ) : null}
+              {funnelExplain.insight ? <div className={styles.funnelExplainInsight}>{funnelExplain.insight}</div> : null}
+              <div className={styles.funnelRouteGrid}>
+                <div>
+                  <h3>strategy Top Routes</h3>
+                  <ul className={styles.funnelRouteList}>
+                    {funnelExplain.strategyTopRoutes.map((item) => (
+                      <li key={`strategy-${item.service}-${item.route}`}>
+                        <span>{item.service}</span>
+                        <code>{item.route}</code>
+                        <strong>{item.total}</strong>
+                      </li>
+                    ))}
+                    {funnelExplain.strategyTopRoutes.length === 0 ? <li>暂无</li> : null}
+                  </ul>
+                </div>
+                <div>
+                  <h3>market_data Top Routes</h3>
+                  <ul className={styles.funnelRouteList}>
+                    {funnelExplain.marketDataTopRoutes.map((item) => (
+                      <li key={`market-${item.service}-${item.route}`}>
+                        <span>{item.service}</span>
+                        <code>{item.route}</code>
+                        <strong>{item.total}</strong>
+                      </li>
+                    ))}
+                    {funnelExplain.marketDataTopRoutes.length === 0 ? <li>暂无</li> : null}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          ) : null}
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
