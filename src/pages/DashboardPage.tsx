@@ -252,6 +252,46 @@ function DashboardPage() {
   }, [chartDuration, fallbackDuration]);
 
   const effectiveSymbol = useMemo(() => selectedSymbol ?? symbols[0]?.symbol ?? '', [selectedSymbol, symbols]);
+  const symbolInfoMap = useMemo(() => {
+    const map = new Map<string, (typeof symbols)[number]>();
+    for (const item of symbols) {
+      const normalized = item.symbol.trim().toUpperCase();
+      if (!normalized) {
+        continue;
+      }
+      map.set(normalized, { ...item, symbol: normalized });
+    }
+    return map;
+  }, [symbols]);
+  const orderEntrySymbols = useMemo(() => {
+    const seen = new Set<string>();
+    const result: typeof symbols = [];
+    const addSymbol = (symbol: string) => {
+      const normalized = symbol.trim().toUpperCase();
+      if (!normalized || seen.has(normalized)) {
+        return;
+      }
+      const info = symbolInfoMap.get(normalized);
+      if (info) {
+        result.push(info);
+      } else {
+        result.push({ symbol: normalized, description: '', exchange: '' });
+      }
+      seen.add(normalized);
+    };
+    for (const item of symbols) {
+      addSymbol(item.symbol);
+    }
+    for (const item of positions) {
+      addSymbol(item.symbol);
+    }
+    for (const group of watchlistGroups) {
+      for (const item of group.items) {
+        addSymbol(item.symbol);
+      }
+    }
+    return result;
+  }, [symbolInfoMap, symbols, positions, watchlistGroups]);
   const selectedPosition = useMemo(
     () => positions.find((item) => item.symbol === effectiveSymbol) ?? null,
     [positions, effectiveSymbol]
@@ -1385,8 +1425,8 @@ function DashboardPage() {
       />
       <OrderEntryModal
         open={orderEntryOpen}
-        symbols={symbols}
-        defaultSymbol={orderEntrySymbol || selectedSymbol || symbols[0]?.symbol}
+        symbols={orderEntrySymbols}
+        defaultSymbol={orderEntrySymbol || selectedSymbol || orderEntrySymbols[0]?.symbol}
         submitting={orderCreationStatus === 'loading'}
         error={orderCreationError}
         onSubmit={handleSubmitOrder}

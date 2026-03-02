@@ -7,6 +7,7 @@ interface SymbolComboboxProps {
   value: string;
   symbols: SymbolInfo[];
   onChange: (symbol: string) => void;
+  placeholder?: string;
 }
 
 interface ComboboxOption {
@@ -98,7 +99,7 @@ const filterOptions = (options: ComboboxOption[], query: string): ComboboxOption
   });
 };
 
-function SymbolCombobox({ value, symbols, onChange }: SymbolComboboxProps) {
+function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolComboboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const [history, setHistory] = useState<ComboboxOption[]>([]);
@@ -225,7 +226,7 @@ function SymbolCombobox({ value, symbols, onChange }: SymbolComboboxProps) {
         <input
           className={styles.input}
           value={inputValue}
-          placeholder="输入或选择合约"
+          placeholder={placeholder ?? '输入或选择合约'}
           onChange={(event) => {
             setInputValue(event.target.value);
             setOpen(true);
