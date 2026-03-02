@@ -87,9 +87,9 @@ export interface KlineRuntimeMetricsViewModel {
   phases: KlineRuntimePhaseViewModel[];
 }
 
-const SIGNAL_STAGE_DISPLAY_LIMIT = 3;
+const SIGNAL_STAGE_DISPLAY_LIMIT = 5;
 const SIGNAL_EVENT_DISPLAY_LIMIT = 5;
-const SIGNAL_PROCESSING_DISPLAY_LIMIT = 10;
+const SIGNAL_PROCESSING_DISPLAY_LIMIT = 5;
 
 export interface OrderExecutionViewModel {
   id: string;
@@ -1856,7 +1856,7 @@ const buildKlinePhase = (
     phaseKey: normalizedKey
   });
   const processingLogs = collectProcessingLogsForPhase(snapshot ?? null, normalizedKey, normalizedTemplate);
-  const logs = mergePhaseLogs(phaseLogs, processingLogs);
+  const logs = mergePhaseLogs(phaseLogs, processingLogs).slice(0, SIGNAL_PROCESSING_DISPLAY_LIMIT);
   const signalEvents =
     key === 'signal_generation' ? collectSignalEvents(record, snapshot ?? null) : [];
   const stageLogs =
@@ -2480,7 +2480,7 @@ const buildDomRuntimeMetricsEntry = (
     includeSnapshotLogs ? getSummaryValue('data_push_logs') : undefined
   );
 
-  const dataFeedLogs = dataFeedLogsRaw.slice(0, 20);
+  const dataFeedLogs = dataFeedLogsRaw.slice(0, 5);
 
   const latestLog = dataFeedLogs.length ? dataFeedLogs[0] : null;
   const normalizedReason = normalizeDescriptorText(receivingReason);

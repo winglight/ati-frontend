@@ -239,13 +239,17 @@ function ExitEngineCompactPanel({
       tokenProvider: () => token,
       onOpen: () => {
         setWsConnected(true);
-        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
       },
       onMessage: (raw) => {
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
             setSummary(envelope.payload as ExitEngineSummaryResponse);
+            return;
+          }
+          if (envelope.type === 'event' && envelope.event === 'risk.status') {
+            void refresh();
           }
         } catch (_error) {
           return;
@@ -265,7 +269,7 @@ function ExitEngineCompactPanel({
     return () => {
       handle?.dispose();
     };
-  }, [token]);
+  }, [refresh, token]);
 
   if (hidden) {
     return null;

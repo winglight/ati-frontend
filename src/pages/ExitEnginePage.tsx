@@ -964,7 +964,7 @@ function ExitEnginePage() {
       tokenProvider: () => token,
       onOpen: () => {
         setWsConnected(true);
-        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
       },
       onMessage: (raw) => {
         try {
@@ -972,6 +972,10 @@ function ExitEnginePage() {
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
             const payload = envelope.payload as ExitEngineSummaryResponse;
             setSummary(payload);
+            return;
+          }
+          if (envelope.type === 'event' && envelope.event === 'risk.status') {
+            void refreshAll({ withLoading: false });
           }
         } catch (_error) {
           return;
@@ -990,7 +994,7 @@ function ExitEnginePage() {
     return () => {
       handle?.dispose();
     };
-  }, [token]);
+  }, [refreshAll, token]);
 
   const summaryCloseOrders = useMemo(
     () => (summary.orders ?? []).map((item) => toCloseOrderRow(item)),
