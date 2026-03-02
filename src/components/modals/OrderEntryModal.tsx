@@ -4,6 +4,7 @@ import { useTranslation } from '@i18n';
 import Modal from './Modal';
 import styles from './OrderEntryModal.module.css';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
+import SymbolCombobox from '@features/dashboard/components/SymbolCombobox';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import type { SymbolInfo } from '@features/dashboard/types';
 import useOrderPreviewMarketData from './hooks/useOrderPreviewMarketData';
@@ -373,7 +374,11 @@ function OrderEntryModal({
   const symbolMap = useMemo(() => {
     const entries = new Map<string, SymbolInfo>();
     for (const item of symbols) {
-      entries.set(item.symbol, item);
+      const normalized = item.symbol.trim().toUpperCase();
+      if (!normalized) {
+        continue;
+      }
+      entries.set(normalized, item);
     }
     return entries;
   }, [symbols]);
@@ -386,7 +391,7 @@ function OrderEntryModal({
       setPriceTouched(false);
       return;
     }
-    const initialSymbol = defaultSymbol ?? symbols[0]?.symbol ?? '';
+    const initialSymbol = (defaultSymbol ?? symbols[0]?.symbol ?? '').trim().toUpperCase();
     const symbolInfo = symbolMap.get(initialSymbol);
     const initialSecType = inferSecurityType(initialSymbol, symbolInfo?.exchange);
     setFormValues({
@@ -405,8 +410,8 @@ function OrderEntryModal({
       return [];
     }
     return symbols.map((item) => ({
-      value: item.symbol,
-      label: `${item.symbol}${item.description ? ` · ${item.description}` : ''}`
+      value: item.symbol.trim().toUpperCase(),
+      label: `${item.symbol.trim().toUpperCase()}${item.description ? ` · ${item.description}` : ''}`
     }));
   }, [symbols]);
 
@@ -442,8 +447,8 @@ function OrderEntryModal({
   };
 
   const handleSymbolChange = useCallback(
-    (event: ChangeEvent<HTMLSelectElement>) => {
-      const symbol = event.target.value;
+    (nextSymbol: string) => {
+      const symbol = nextSymbol.trim().toUpperCase();
       const symbolInfo = symbolMap.get(symbol);
       const nextSecType = inferSecurityType(symbol, symbolInfo?.exchange);
       setFormValues((previous) => ({
@@ -619,16 +624,12 @@ function OrderEntryModal({
             <div className={styles.formGrid}>
               <label className={styles.field}>
                 <span className={styles.label}>{t('modals.order_entry.fields.symbol.label')}</span>
-                <select className={styles.select} value={formValues.symbol} onChange={handleSymbolChange} required>
-                  <option value="" disabled>
-                    {t('modals.order_entry.select_symbol_placeholder')}
-                  </option>
-                  {symbolOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                <SymbolCombobox
+                  value={formValues.symbol}
+                  symbols={symbols}
+                  onChange={handleSymbolChange}
+                  placeholder={t('modals.order_entry.select_symbol_placeholder')}
+                />
               </label>
               <label className={styles.field}>
                 <span className={styles.label}>{t('modals.order_entry.fields.side.label')}</span>
