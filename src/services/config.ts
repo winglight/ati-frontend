@@ -172,33 +172,6 @@ const stripApiSuffix = (pathname: string): string => {
   return `/${segments.join('/')}`;
 };
 
-const resolveBrowserApiBase = (configured: string): string => {
-  if (typeof window === 'undefined' || !window.location) {
-    return configured;
-  }
-  const hostname = window.location.hostname || '';
-  const isLocal =
-    hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
-  if (isLocal) {
-    return configured;
-  }
-  const origin = normalizeBase(window.location.origin);
-  if (!configured) {
-    return origin;
-  }
-  if (isAbsoluteUrl(configured)) {
-    try {
-      const configuredHost = new URL(configured).host;
-      if (configuredHost && configuredHost !== window.location.host) {
-        return origin;
-      }
-    } catch {
-      return origin;
-    }
-  }
-  return configured;
-};
-
 const buildWsUrlFromHttpBase = (value: string, path: string): string | null => {
   try {
     const url = new URL(value);
@@ -230,7 +203,7 @@ const buildWsUrlFromWsBase = (value: string, path: string): string | null => {
 };
 
 export const getApiBaseUrl = (): string => {
-  const configured = resolveBrowserApiBase(resolveConfiguredApiBaseUrl());
+  const configured = resolveConfiguredApiBaseUrl();
   if (configured) {
     return configured;
   }
