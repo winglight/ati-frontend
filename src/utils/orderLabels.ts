@@ -150,26 +150,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     return trimmed.toLowerCase();
   };
 
-  const toBool = (value: unknown): boolean | null => {
-    if (typeof value === 'boolean') {
-      return value;
-    }
-    if (value === null || value === undefined) {
-      return null;
-    }
-    const normalized = String(value).trim().toLowerCase();
-    if (!normalized) {
-      return null;
-    }
-    if (['1', 'true', 'yes', 'on'].includes(normalized)) {
-      return true;
-    }
-    if (['0', 'false', 'no', 'off'].includes(normalized)) {
-      return false;
-    }
-    return null;
-  };
-
   const raw = order.raw && typeof order.raw === 'object' ? (order.raw as Record<string, unknown>) : null;
   const rawPayload =
     raw && typeof raw.raw_payload === 'object' && raw.raw_payload
@@ -209,19 +189,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   const labelTimeout = i18n.language === 'zh' ? '超时' : 'Timeout';
   const labelRiskPrefix = i18n.t('dashboard.orders.card.origin.risk_prefix');
 
-  const closePositionFlags = [
-    raw?.close_position,
-    rawMetadata?.close_position,
-    rawPayload?.close_position,
-    rawPayloadMetadata?.close_position
-  ]
-    .map(toBool)
-    .filter((value): value is boolean => value !== null);
-
-  if (closePositionFlags.includes(true)) {
-    return labelClose;
-  }
-
   const effectTags = [
     raw?.position_effect,
     raw?.offset,
@@ -250,10 +217,10 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
       normalized === 'exit' ||
       normalized === 'flatten' ||
       normalized === 'close-position' ||
+      normalized === 'position-close' ||
+      normalized === 'offset-close' ||
       normalized === 'close-position-only' ||
-      normalized === 'reduce-only' ||
       normalized.startsWith('close-') ||
-      normalized.startsWith('exit-') ||
       normalized.startsWith('flatten-')
     );
   };
