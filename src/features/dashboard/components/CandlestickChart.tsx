@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { useTranslation } from '@i18n';
-import type { PointerEvent as ReactPointerEvent, WheelEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { MarketBar, TradeMarker } from '../types';
 import { formatWithTimezone } from '../../../utils/timezone.js';
 import styles from './ChartArea.module.css';
@@ -333,8 +333,10 @@ function CandlestickChart({
 
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
-    event.preventDefault();
-    
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
     if (event.ctrlKey || event.metaKey) {
       // 缩放功能
       const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
@@ -402,6 +404,17 @@ function CandlestickChart({
       };
     }
   }, [isDragging, handlePointerMove, handlePointerUp]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [handleWheel]);
 
   if (data.length === 0) {
     return (
@@ -511,7 +524,6 @@ function CandlestickChart({
         userSelect: 'none',
         position: 'relative'
       }}
-      onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerLeave={clearHoverState}
     >
