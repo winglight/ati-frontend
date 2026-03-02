@@ -129,24 +129,6 @@ assert(
   'Strategy orders with take profit notes should display 平仓-止盈'
 );
 
-const closePositionFlagOrder = makeOrder({
-  source: 'strategy',
-  orderSource: 'strategy',
-  notes: null,
-  raw: {
-    raw_payload: {
-      metadata: {
-        close_position: true
-      }
-    }
-  }
-});
-const closePositionFlagRender = renderOrder(closePositionFlagOrder);
-assert(
-  closePositionFlagRender.includes('平仓'),
-  'Orders with close_position metadata should display 平仓 even without strategy_exit notes'
-);
-
 const explicitCloseActionOrder = makeOrder({
   source: 'strategy',
   orderSource: 'strategy',
@@ -159,6 +141,22 @@ const explicitCloseActionRender = renderOrder(explicitCloseActionOrder);
 assert(
   explicitCloseActionRender.includes('平仓'),
   'Orders with explicit CLOSE action should display 平仓'
+);
+
+const positionEffectCloseOrder = makeOrder({
+  source: 'strategy',
+  orderSource: 'strategy',
+  notes: null,
+  raw: {
+    raw_payload: {
+      position_effect: 'close'
+    }
+  }
+});
+const positionEffectCloseRender = renderOrder(positionEffectCloseOrder);
+assert(
+  positionEffectCloseRender.includes('平仓'),
+  'Orders with explicit close position_effect should display 平仓'
 );
 
 console.log('OrderSummaryCard component test passed');
