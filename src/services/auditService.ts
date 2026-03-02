@@ -140,28 +140,8 @@ interface RequestOptions {
   errorMessage?: string;
 }
 
-const getAuditBaseUrl = (): string => {
-  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const configured = (metaEnv?.VITE_AUDIT_API_BASE_URL ?? '').trim().replace(/\/$/, '');
-  if (configured) {
-    return configured;
-  }
-
-  if (typeof window !== 'undefined' && window.location) {
-    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    const host = window.location.hostname || '127.0.0.1';
-    return `${protocol}//${host}:8109`;
-  }
-
-  return 'http://127.0.0.1:8109';
-};
-
 const resolveAuditUrl = (path: string): string => {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const base = getAuditBaseUrl();
-  if (base) {
-    return `${base}${normalizedPath}`;
-  }
   return resolveRequestUrl(normalizedPath);
 };
 
