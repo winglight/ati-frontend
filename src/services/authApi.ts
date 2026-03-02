@@ -37,7 +37,7 @@ const withJson = async <T>(response: Response): Promise<T> => {
 };
 
 export const login = async (username: string, password: string): Promise<LoginResponse> => {
-  const url = resolveRequestUrl('/login');
+  const url = resolveRequestUrl('/api/login');
   const response = await fetch(url, {
     method: 'POST',
     credentials: 'include',
@@ -60,7 +60,7 @@ export const login = async (username: string, password: string): Promise<LoginRe
 };
 
 export const fetchCurrentUser = async (token: string): Promise<SessionUser> => {
-  const url = resolveRequestUrl('/auth/me');
+  const url = resolveRequestUrl('/api/auth/me');
   const response = await fetch(url, {
     credentials: 'include',
     headers: {
