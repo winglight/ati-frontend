@@ -269,6 +269,40 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
     );
   }, [rule]);
 
+  const parseExitConfig = (notes?: string | null): Record<string, unknown> | null => {
+    if (!notes) {
+      return null;
+    }
+    const text = notes.trim();
+    if (!text.startsWith('exit_config:')) {
+      return null;
+    }
+    const payload = text.slice('exit_config:'.length).trim();
+    if (!payload) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(payload);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const formatExitModeLabel = (mode?: string | null): string => {
+    const key = (mode ?? '').trim().toLowerCase();
+    if (key === 'atr') {
+      return 'ATR';
+    }
+    if (key === 'trail_atr') {
+      return '追踪 ATR';
+    }
+    if (key === 'fixed_rr') {
+      return '固定 RR';
+    }
+    return '策略退出';
+  };
+
   const formatEventSize = (event: RiskEventItem): string => {
     const quantity = resolveEventQuantity(event);
     if (quantity == null) {
@@ -296,11 +330,16 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
             <div className={styles.card}>
               <span className={styles.label}>类型</span>
               <span className={styles.value}>
-                {rule.type === 'atr_trailing'
-                  ? 'ATR 跟踪'
-                  : rule.type === 'trailing'
-                    ? '跟踪'
-                    : '固定'}
+                {(() => {
+                  const exitConfig = parseExitConfig(rule.notes);
+                  if (exitConfig && rule.symbol) {
+                    return formatExitModeLabel((exitConfig.exit_mode as string | undefined) ?? null);
+                  }
+                  if (rule.type === 'atr_trailing') {
+                    return 'ATR 跟踪';
+                  }
+                  return rule.type === 'trailing' ? '跟踪' : '固定';
+                })()}
               </span>
             </div>
             <div className={styles.card}>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import type {
@@ -154,6 +155,7 @@ function DashboardPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+  const navigate = useNavigate();
 
   const accountSummary = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
@@ -1039,15 +1041,40 @@ function DashboardPage() {
     [dispatch, positions, riskRules]
   );
 
+  const parseExitConfig = useCallback((notes?: string | null): Record<string, unknown> | null => {
+    if (!notes) {
+      return null;
+    }
+    const text = notes.trim();
+    if (!text.startsWith('exit_config:')) {
+      return null;
+    }
+    const payload = text.slice('exit_config:'.length).trim();
+    if (!payload) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(payload);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const handleEditRiskRule = useCallback(
     (rule: typeof riskRules[number]) => {
+      const exitConfig = parseExitConfig(rule.notes);
+      if (exitConfig && rule.symbol) {
+        navigate(`/exit-engine?symbol=${encodeURIComponent(rule.symbol)}`);
+        return;
+      }
       dispatch(resetRiskRuleSave());
       setEditingRiskRule(rule);
       setRiskRuleDraft(null);
       setRiskRuleContext(buildRiskContext(rule.symbol ?? null));
       setRiskRuleEditorOpen(true);
     },
-    [buildRiskContext, dispatch]
+    [buildRiskContext, dispatch, navigate, parseExitConfig]
   );
 
   const handleCloseRiskRuleEditor = useCallback(() => {

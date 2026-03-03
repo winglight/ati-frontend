@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -802,6 +803,8 @@ function ActionIcon({ type }: { type: ActionIconType }) {
 function ExitEnginePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const location = useLocation();
+  const navigate = useNavigate();
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
   const [historicalExitOrders, setHistoricalExitOrders] = useState<CloseOrderRow[]>([]);
@@ -823,6 +826,7 @@ function ExitEnginePage() {
   } | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
   const assetTemplateSeedRef = useRef<string>('');
+  const autoOpenSymbolRef = useRef<string | null>(null);
 
   const templateMap = useMemo(() => {
     const map = new Map<string, ExitTemplateRecord>();
@@ -1111,6 +1115,7 @@ function ExitEnginePage() {
         exitMode: modeLabel(toText(item.settings.exit_mode || template?.settings.exit_mode || item.settings.rule_type || 'strategy_exit')),
         positionQty: item.runtime.position_qty ?? 0,
         marketPrice: item.runtime.market_price ?? null,
+        atr: Number.isFinite(Number(item.runtime.daily_atr)) ? Number(item.runtime.daily_atr) : null,
         stopLoss: resolved.stopLoss,
         takeProfit: resolved.takeProfit,
         stopMode: stopModeLabel(resolved.stopMode),
@@ -1351,7 +1356,7 @@ function ExitEnginePage() {
 
   const preview = useMemo(() => {
     if (!selectedRuntime) {
-      return { resolvedSl: null, resolvedTp: null, marketPrice: null };
+      return { resolvedSl: null, resolvedTp: null, marketPrice: null, atr: null };
     }
     const template = selectedTemplate;
     const fallbackSettings = selectedTemplateSettings;
@@ -1374,7 +1379,8 @@ function ExitEnginePage() {
     return {
       resolvedSl: resolved.stopLoss,
       resolvedTp: resolved.takeProfit,
-      marketPrice: selectedRuntime.runtime.market_price ?? null
+      marketPrice: selectedRuntime.runtime.market_price ?? null,
+      atr: Number.isFinite(Number(selectedRuntime.runtime.daily_atr)) ? Number(selectedRuntime.runtime.daily_atr) : null
     };
   }, [assetForm, selectedRuntime, selectedTemplate, selectedTemplateSettings]);
 
@@ -1452,68 +1458,68 @@ function ExitEnginePage() {
     }
   };
 
-  const applyAssetFormFromRuntime = (
-    item: ExitSymbolSummaryItem,
-    ruleOverride?: ExitRuleSnapshot | null
-  ) => {
-    const settings = ruleOverride ?? item.settings;
-    const templateId = toText(settings.template_id);
-    const templateSettings = resolveTemplateSettings(templateMap.get(String(templateId)));
-    const positionLimit =
-      settings.position_limit && typeof settings.position_limit === 'object'
-        ? settings.position_limit
-        : null;
-    const lossLimit =
-      settings.loss_limit && typeof settings.loss_limit === 'object'
-        ? settings.loss_limit
-        : null;
-    const partials = Array.isArray(settings.partial_take_profits) && settings.partial_take_profits.length > 0
-      ? settings.partial_take_profits
-      : (Array.isArray(templateSettings.partial_take_profits)
-        ? (templateSettings.partial_take_profits as Array<Record<string, unknown>>)
-        : []);
-    setAssetForm({
-      ruleId: toText(settings.rule_id),
-      symbol: item.symbol,
-      templateId,
-      enabled: Boolean(settings.enabled ?? true),
-      positionMaxNet: toText(positionLimit?.max_net),
-      positionMaxLong: toText(positionLimit?.max_long),
-      positionMaxShort: toText(positionLimit?.max_short),
-      maxUnrealizedLoss: toText(lossLimit?.max_unrealized),
-      maxLossHoldMinutes: toText(settings.max_time_span),
-      exitCooldownSeconds: toText(settings.exit_cooldown_seconds),
-      strategySignalExitEnabled:
-        settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
-          ? true
-          : Boolean(settings.strategy_signal_exit_enabled),
-      reverseSignalPolicy: toText(settings.reverse_signal_policy || 'close_only'),
-      reverseSignalMinHoldSeconds: toText(settings.reverse_signal_min_hold_seconds),
-      reverseSignalCooldownSeconds: toText(settings.reverse_signal_cooldown_seconds),
-      reverseSignalConfirmTicks: toText(settings.reverse_signal_confirm_ticks),
-      reverseSignalMaxTriggersPerWindow: toText(settings.reverse_signal_max_triggers_per_window),
-      reverseSignalWindowSeconds: toText(settings.reverse_signal_window_seconds),
-      reverseSignalMinFavorablePnl: toText(settings.reverse_signal_min_favorable_pnl),
-      stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
-      takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
-      stopLossOffset: toText(settings.stop_loss_offset ?? templateSettings.stop_loss_offset),
-      takeProfitOffset: toText(settings.take_profit_offset ?? templateSettings.take_profit_offset),
-      stopLossPrice: toText(settings.stop_loss_price ?? templateSettings.stop_loss_price),
-      takeProfitPrice: toText(settings.take_profit_price ?? templateSettings.take_profit_price),
-      trailingEnabled: settings.trailing_enabled == null
-        ? Boolean(templateSettings.trailing_enabled)
-        : Boolean(settings.trailing_enabled),
-      trailingOffset: toText(settings.trailing_offset ?? templateSettings.trailing_offset),
-      breakEvenEnabled: settings.break_even_enabled == null
-        ? Boolean(templateSettings.break_even_enabled)
-        : Boolean(settings.break_even_enabled),
-      breakEvenTriggerR: toText(settings.break_even_trigger_r ?? templateSettings.break_even_trigger_r),
-      partial1R: toText(partials[0]?.r),
-      partial1Fraction: fractionRatioToPercentText(partials[0]?.fraction),
-      partial2R: toText(partials[1]?.r),
-      partial2Fraction: fractionRatioToPercentText(partials[1]?.fraction)
-    });
-  };
+  const applyAssetFormFromRuntime = useCallback(
+    (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
+      const settings = ruleOverride ?? item.settings;
+      const templateId = toText(settings.template_id);
+      const templateSettings = resolveTemplateSettings(templateMap.get(String(templateId)));
+      const positionLimit =
+        settings.position_limit && typeof settings.position_limit === 'object'
+          ? settings.position_limit
+          : null;
+      const lossLimit =
+        settings.loss_limit && typeof settings.loss_limit === 'object'
+          ? settings.loss_limit
+          : null;
+      const partials = Array.isArray(settings.partial_take_profits) && settings.partial_take_profits.length > 0
+        ? settings.partial_take_profits
+        : (Array.isArray(templateSettings.partial_take_profits)
+          ? (templateSettings.partial_take_profits as Array<Record<string, unknown>>)
+          : []);
+      setAssetForm({
+        ruleId: toText(settings.rule_id),
+        symbol: item.symbol,
+        templateId,
+        enabled: Boolean(settings.enabled ?? true),
+        positionMaxNet: toText(positionLimit?.max_net),
+        positionMaxLong: toText(positionLimit?.max_long),
+        positionMaxShort: toText(positionLimit?.max_short),
+        maxUnrealizedLoss: toText(lossLimit?.max_unrealized),
+        maxLossHoldMinutes: toText(settings.max_time_span),
+        exitCooldownSeconds: toText(settings.exit_cooldown_seconds),
+        strategySignalExitEnabled:
+          settings.strategy_signal_exit_enabled === null || settings.strategy_signal_exit_enabled === undefined
+            ? true
+            : Boolean(settings.strategy_signal_exit_enabled),
+        reverseSignalPolicy: toText(settings.reverse_signal_policy || 'close_only'),
+        reverseSignalMinHoldSeconds: toText(settings.reverse_signal_min_hold_seconds),
+        reverseSignalCooldownSeconds: toText(settings.reverse_signal_cooldown_seconds),
+        reverseSignalConfirmTicks: toText(settings.reverse_signal_confirm_ticks),
+        reverseSignalMaxTriggersPerWindow: toText(settings.reverse_signal_max_triggers_per_window),
+        reverseSignalWindowSeconds: toText(settings.reverse_signal_window_seconds),
+        reverseSignalMinFavorablePnl: toText(settings.reverse_signal_min_favorable_pnl),
+        stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
+        takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
+        stopLossOffset: toText(settings.stop_loss_offset ?? templateSettings.stop_loss_offset),
+        takeProfitOffset: toText(settings.take_profit_offset ?? templateSettings.take_profit_offset),
+        stopLossPrice: toText(settings.stop_loss_price ?? templateSettings.stop_loss_price),
+        takeProfitPrice: toText(settings.take_profit_price ?? templateSettings.take_profit_price),
+        trailingEnabled: settings.trailing_enabled == null
+          ? Boolean(templateSettings.trailing_enabled)
+          : Boolean(settings.trailing_enabled),
+        trailingOffset: toText(settings.trailing_offset ?? templateSettings.trailing_offset),
+        breakEvenEnabled: settings.break_even_enabled == null
+          ? Boolean(templateSettings.break_even_enabled)
+          : Boolean(settings.break_even_enabled),
+        breakEvenTriggerR: toText(settings.break_even_trigger_r ?? templateSettings.break_even_trigger_r),
+        partial1R: toText(partials[0]?.r),
+        partial1Fraction: fractionRatioToPercentText(partials[0]?.fraction),
+        partial2R: toText(partials[1]?.r),
+        partial2Fraction: fractionRatioToPercentText(partials[1]?.fraction)
+      });
+    },
+    [templateMap]
+  );
 
   useEffect(() => {
     const templateId = assetForm.templateId.trim();
@@ -1549,14 +1555,39 @@ function ExitEnginePage() {
     });
   }, [assetForm.templateId, templateMap, applyTemplateDefaultsToAssetForm]);
 
-  const handleOpenAssetSettingsModal = (
-    item: ExitSymbolSummaryItem,
-    ruleOverride?: ExitRuleSnapshot | null
-  ) => {
-    applyAssetFormFromRuntime(item, ruleOverride);
-    setAssetSaveFeedback(null);
-    setAssetSettingsModalOpen(true);
-  };
+  const handleOpenAssetSettingsModal = useCallback(
+    (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
+      applyAssetFormFromRuntime(item, ruleOverride);
+      setAssetSaveFeedback(null);
+      setAssetSettingsModalOpen(true);
+    },
+    [applyAssetFormFromRuntime]
+  );
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const symbol = params.get('symbol');
+    if (!symbol) {
+      return;
+    }
+    autoOpenSymbolRef.current = symbol.trim().toUpperCase();
+  }, [location.search]);
+
+  useEffect(() => {
+    const symbol = autoOpenSymbolRef.current;
+    if (!symbol || loading) {
+      return;
+    }
+    const item = summary.items.find((entry) => entry.symbol === symbol);
+    if (!item) {
+      return;
+    }
+    handleOpenAssetSettingsModal(item);
+    autoOpenSymbolRef.current = null;
+    if (location.search) {
+      navigate('/exit-engine', { replace: true });
+    }
+  }, [handleOpenAssetSettingsModal, loading, location.search, navigate, summary.items]);
 
   const handleCreateAssetSettingsModal = () => {
     setAssetForm(EMPTY_ASSET_FORM);
@@ -2410,6 +2441,7 @@ function ExitEnginePage() {
                 <div>预计市价：{formatPrice(preview.marketPrice)}</div>
                 <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
                 <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
+              <div>当前 ATR：{formatPrice(preview.atr)}</div>
               </div>
               {assetSaveFeedback ? (
                 <div
@@ -2467,6 +2499,7 @@ function ExitEnginePage() {
                 <span>信号来源：{item.signalSource}</span>
                 <span>持仓：{item.positionQty}</span>
                 <span>市价：{formatPrice(item.marketPrice)}</span>
+                <span>ATR：{formatPrice(item.atr)}</span>
                 <span>SL：{item.stopLoss === null ? '待配置' : formatPrice(item.stopLoss)}</span>
                 <span>TP：{item.takeProfit === null ? '待配置' : formatPrice(item.takeProfit)}</span>
               </div>
