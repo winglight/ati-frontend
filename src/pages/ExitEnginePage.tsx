@@ -463,9 +463,18 @@ function resolveStops(
   const runtime = item.runtime;
   const settings = item.settings;
   const templateSettings = resolveTemplateSettings(template);
+  const rawStopMode = toText(settings.stop_loss_mode);
+  const rawTakeMode = toText(settings.take_profit_mode);
+  const stopMode =
+    rawStopMode === 'inherit' || !rawStopMode
+      ? toText(templateSettings.stop_loss_mode || 'offset')
+      : rawStopMode;
+  const takeMode =
+    rawTakeMode === 'inherit' || !rawTakeMode
+      ? toText(templateSettings.take_profit_mode || 'rr')
+      : rawTakeMode;
+
   if (settings.enabled === false) {
-    const stopMode = toText(settings.stop_loss_mode || templateSettings.stop_loss_mode || 'offset');
-    const takeMode = toText(settings.take_profit_mode || templateSettings.take_profit_mode || 'rr');
     return { stopLoss: null, takeProfit: null, stopMode, takeMode };
   }
 
@@ -474,13 +483,12 @@ function resolveStops(
   const basePrice = Number(runtime.avg_cost ?? runtime.market_price ?? 0) || null;
   const atrValue = Number(runtime.daily_atr ?? 0) || null;
 
-  const stopMode = toText(settings.stop_loss_mode || templateSettings.stop_loss_mode || 'offset');
-  const takeMode = toText(settings.take_profit_mode || templateSettings.take_profit_mode || 'rr');
-
-  const stopOffset =
-    Number(settings.stop_loss_offset ?? templateSettings.stop_loss_offset ?? NaN);
-  const takeOffset =
-    Number(settings.take_profit_offset ?? templateSettings.take_profit_offset ?? NaN);
+  const stopOffsetSource =
+    rawStopMode === 'inherit' || !rawStopMode ? templateSettings.stop_loss_offset : settings.stop_loss_offset;
+  const takeOffsetSource =
+    rawTakeMode === 'inherit' || !rawTakeMode ? templateSettings.take_profit_offset : settings.take_profit_offset;
+  const stopOffset = Number(stopOffsetSource ?? NaN);
+  const takeOffset = Number(takeOffsetSource ?? NaN);
   const stopDistance = Number.isFinite(stopOffset) ? Math.abs(stopOffset) : NaN;
   const takeDistance = Number.isFinite(takeOffset) ? Math.abs(takeOffset) : NaN;
   const exitMode = toText(settings.exit_mode || templateSettings.exit_mode || settings.rule_type || 'strategy_exit');
