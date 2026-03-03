@@ -203,26 +203,18 @@ function AuditPage() {
     setRefreshing(true);
     setError(null);
     try {
-      const [funnelResult, explainResult, issueItems, reportItems, collectorResult, aiTemplatesResponse] =
-        await Promise.all([
+      const [funnelResult, explainResult, issueItems, reportItems, collectorResult] = await Promise.all([
         fetchAuditFunnel(rangeQuery),
         fetchAuditFunnelExplain(rangeQuery),
         fetchAuditIssues(),
         fetchAuditReports(),
-        fetchAuditCollectorStats(),
-        fetchAuditAiTemplates()
+        fetchAuditCollectorStats()
       ]);
       setFunnel(funnelResult);
       setFunnelExplain(explainResult);
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setReports(reportItems);
       setCollectorStats(collectorResult);
-      setAiTemplates(aiTemplatesResponse.templates);
-      setAiTemplatesUpdatedAt(aiTemplatesResponse.updatedAt ?? null);
-      if (!selectedPromptId) {
-        const firstEnabled = aiTemplatesResponse.templates.find((item) => item.enabled);
-        setSelectedPromptId(firstEnabled?.id ?? aiTemplatesResponse.templates[0]?.id ?? '');
-      }
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : '加载审计数据失败';
       setError(message);
@@ -230,7 +222,18 @@ function AuditPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [dateRange, rangeQuery, selectedPromptId]);
+
+    try {
+      const aiTemplatesResponse = await fetchAuditAiTemplates();
+      setAiTemplates(aiTemplatesResponse.templates);
+      setAiTemplatesUpdatedAt(aiTemplatesResponse.updatedAt ?? null);
+      setAiTemplateError(null);
+    } catch (templateError) {
+      setAiTemplates([]);
+      setAiTemplatesUpdatedAt(null);
+      setAiTemplateError(templateError instanceof Error ? templateError.message : '加载 AI 模板失败');
+    }
+  }, [dateRange, rangeQuery]);
 
   useEffect(() => {
     void loadData();
