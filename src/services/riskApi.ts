@@ -817,6 +817,8 @@ export interface ExitEngineSummaryResponse {
     quantity?: number | null;
     order_id?: number | string | null;
     status?: string | null;
+    pnl?: number | null;
+    commission?: number | null;
   }>;
   intents: ExitIntentItem[];
   timestamp?: string | null;

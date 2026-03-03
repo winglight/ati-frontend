@@ -216,6 +216,17 @@ function toNumberOrNull(value: string): number | null {
   return numeric;
 }
 
+function toNumericValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const numeric = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return numeric;
+}
+
 function fractionRatioToPercentText(value: unknown): string {
   if (value === null || value === undefined || value === '') {
     return '';
@@ -493,13 +504,15 @@ function resolveStops(
   const stopDistance = Number.isFinite(stopOffset) ? Math.abs(stopOffset) : NaN;
   const takeDistance = Number.isFinite(takeOffset) ? Math.abs(takeOffset) : NaN;
   const exitMode = toText(settings.exit_mode || templateSettings.exit_mode || settings.rule_type || 'strategy_exit');
+  const usesAtrForStop = stopMode === 'atr';
+  const usesAtrForTake = takeMode === 'atr';
 
   let stopLoss = settings.stop_loss_price ?? null;
   if (stopLoss === null && basePrice !== null) {
-    if (stopMode === 'atr' && atrValue !== null) {
+    if (usesAtrForStop && atrValue !== null) {
       const multiplier = Number.isFinite(stopDistance) ? stopDistance : 1;
       stopLoss = basePrice - direction * atrValue * multiplier;
-    } else if (Number.isFinite(stopDistance)) {
+    } else if (!usesAtrForStop && Number.isFinite(stopDistance)) {
       stopLoss = basePrice - direction * stopDistance;
     } else if ((exitMode === 'fixed_rr' || exitMode === 'atr' || exitMode === 'trail_atr') && atrValue !== null) {
       stopLoss = basePrice - direction * atrValue;
@@ -511,17 +524,17 @@ function resolveStops(
 
   let takeProfit = settings.take_profit_price ?? null;
   if (takeProfit === null && basePrice !== null) {
-    if (takeMode === 'atr' && atrValue !== null) {
+    if (usesAtrForTake && atrValue !== null) {
       const multiplier = Number.isFinite(takeDistance) ? takeDistance : 1;
       takeProfit = basePrice + direction * atrValue * multiplier;
-    } else if (takeMode === 'rr' && stopLoss !== null) {
+    } else if (!usesAtrForTake && takeMode === 'rr' && stopLoss !== null) {
       const riskUnit = Math.abs(basePrice - stopLoss);
       const rr = Number.isFinite(takeDistance) ? takeDistance : 2;
       takeProfit = basePrice + direction * riskUnit * rr;
-    } else if ((takeMode === 'partial' || takeMode === 'rr') && stopLoss !== null) {
+    } else if (!usesAtrForTake && (takeMode === 'partial' || takeMode === 'rr') && stopLoss !== null) {
       const riskUnit = Math.abs(basePrice - stopLoss);
       takeProfit = basePrice + direction * riskUnit * 1.5;
-    } else if (Number.isFinite(takeDistance)) {
+    } else if (!usesAtrForTake && Number.isFinite(takeDistance)) {
       takeProfit = basePrice + direction * takeDistance;
     }
   }
@@ -903,6 +916,8 @@ function ExitEnginePage() {
           quantity: order.quantity,
           order_id: order.id,
           status: order.status,
+          pnl: order.pnl ?? order.realizedPnl ?? null,
+          commission: order.commission ?? null,
           strategy: strategy || null,
           reason: reason || null,
           details: {
@@ -2586,6 +2601,8 @@ function ExitEnginePage() {
               <th>Symbol</th>
               <th>动作</th>
               <th>数量</th>
+              <th>PnL</th>
+              <th>Commission</th>
               <th>策略</th>
               <th>退出原因</th>
               <th>订单ID</th>
@@ -2599,6 +2616,8 @@ function ExitEnginePage() {
                 <td>{item.symbol ?? '-'}</td>
                 <td>{item.action ?? '-'}</td>
                 <td>{item.quantity ?? '-'}</td>
+                <td>{formatPrice(toNumericValue(item.pnl))}</td>
+                <td>{formatPrice(toNumericValue(item.commission))}</td>
                 <td>{extractOrderStrategy(item) ?? '-'}</td>
                 <td className={styles.reasonCell}>{extractOrderReason(item) ?? '-'}</td>
                 <td>

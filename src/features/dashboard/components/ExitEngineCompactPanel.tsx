@@ -167,24 +167,26 @@ function ExitEngineCompactPanel({
         toNumberOrNull(templateSettings.take_profit_offset);
       const stopDistance = stopLossOffset != null ? Math.abs(stopLossOffset) : null;
       const takeDistance = takeProfitOffset != null ? Math.abs(takeProfitOffset) : null;
+      const usesAtrForStop = stopLossMode === 'atr';
+      const usesAtrForTake = takeProfitMode === 'atr';
 
       let sl = ruleEnabled ? stopLossPriceRaw : null;
       if (sl === null && basePrice !== null) {
-        if (stopLossMode === 'atr' && atrValue !== null) {
+        if (usesAtrForStop && atrValue !== null) {
           sl = basePrice - direction * atrValue * (stopDistance ?? 1);
-        } else if (stopDistance !== null) {
+        } else if (!usesAtrForStop && stopDistance !== null) {
           sl = basePrice - direction * stopDistance;
         }
       }
 
       let tp = ruleEnabled ? takeProfitPriceRaw : null;
       if (tp === null && basePrice !== null) {
-        if (takeProfitMode === 'atr' && atrValue !== null) {
+        if (usesAtrForTake && atrValue !== null) {
           tp = basePrice + direction * atrValue * (takeDistance ?? 1);
-        } else if (takeProfitMode === 'rr' && sl !== null) {
+        } else if (!usesAtrForTake && takeProfitMode === 'rr' && sl !== null) {
           const riskUnit = Math.abs(basePrice - sl);
           tp = basePrice + direction * riskUnit * (takeDistance ?? 2);
-        } else if (takeDistance !== null) {
+        } else if (!usesAtrForTake && takeDistance !== null) {
           tp = basePrice + direction * takeDistance;
         }
       }
