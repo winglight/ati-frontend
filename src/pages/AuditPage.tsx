@@ -2,10 +2,13 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type ChangeEvent }
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import Modal from '@components/modals/Modal';
+import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './AuditPage.module.css';
 import {
   analyzeAudit,
+  fetchAuditAiLogs,
+  fetchAuditAiTemplates,
   fetchAuditToolboxTools,
   fetchAuditEvents,
   fetchAuditCollectorStats,
@@ -15,7 +18,9 @@ import {
   fetchAuditReports,
   resolveAllAuditIssues,
   resolveAuditIssue,
+  saveAuditAiTemplates,
   type AuditAiReport,
+  type AuditAiPromptTemplate,
   type AuditCollectorStats,
   type AuditEventItem,
   type AuditFunnelExplainResult,
@@ -164,6 +169,12 @@ function AuditPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
+  const [aiTemplates, setAiTemplates] = useState<AuditAiPromptTemplate[]>([]);
+  const [aiTemplatesUpdatedAt, setAiTemplatesUpdatedAt] = useState<string | null>(null);
+  const [aiTemplateError, setAiTemplateError] = useState<string | null>(null);
+  const [aiTemplateSaving, setAiTemplateSaving] = useState(false);
+  const [selectedPromptId, setSelectedPromptId] = useState<string>('');
+  const [aiLogModalOpen, setAiLogModalOpen] = useState(false);
   const [collectorFailureModalOpen, setCollectorFailureModalOpen] = useState(false);
   const [stageDetailModalStage, setStageDetailModalStage] = useState<string | null>(null);
   const [issueSort, setIssueSort] = useState<{ key: IssueSortKey; direction: SortDirection }>({
@@ -192,18 +203,26 @@ function AuditPage() {
     setRefreshing(true);
     setError(null);
     try {
-      const [funnelResult, explainResult, issueItems, reportItems, collectorResult] = await Promise.all([
+      const [funnelResult, explainResult, issueItems, reportItems, collectorResult, aiTemplatesResponse] =
+        await Promise.all([
         fetchAuditFunnel(rangeQuery),
         fetchAuditFunnelExplain(rangeQuery),
         fetchAuditIssues(),
         fetchAuditReports(),
-        fetchAuditCollectorStats()
+        fetchAuditCollectorStats(),
+        fetchAuditAiTemplates()
       ]);
       setFunnel(funnelResult);
       setFunnelExplain(explainResult);
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setReports(reportItems);
       setCollectorStats(collectorResult);
+      setAiTemplates(aiTemplatesResponse.templates);
+      setAiTemplatesUpdatedAt(aiTemplatesResponse.updatedAt ?? null);
+      if (!selectedPromptId) {
+        const firstEnabled = aiTemplatesResponse.templates.find((item) => item.enabled);
+        setSelectedPromptId(firstEnabled?.id ?? aiTemplatesResponse.templates[0]?.id ?? '');
+      }
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : '加载审计数据失败';
       setError(message);
@@ -211,7 +230,7 @@ function AuditPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [dateRange, rangeQuery]);
+  }, [dateRange, rangeQuery, selectedPromptId]);
 
   useEffect(() => {
     void loadData();
@@ -247,6 +266,20 @@ function AuditPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (aiTemplates.length === 0) {
+      if (selectedPromptId) {
+        setSelectedPromptId('');
+      }
+      return;
+    }
+    if (selectedPromptId && aiTemplates.some((item) => item.id === selectedPromptId)) {
+      return;
+    }
+    const firstEnabled = aiTemplates.find((item) => item.enabled);
+    setSelectedPromptId(firstEnabled?.id ?? aiTemplates[0].id);
+  }, [aiTemplates, selectedPromptId]);
+
   const selectedTool = useMemo(
     () => toolboxTools.find((item) => item.id === selectedToolId) ?? null,
     [selectedToolId, toolboxTools]
@@ -269,6 +302,49 @@ function AuditPage() {
     () => issues.filter((item) => item.severity === 'high' || item.severity === 'critical').length,
     [issues]
   );
+
+  const updateAiTemplate = useCallback((index: number, updates: Partial<AuditAiPromptTemplate>) => {
+    setAiTemplates((previous) => {
+      const next = [...previous];
+      const current = next[index];
+      if (!current) {
+        return previous;
+      }
+      next[index] = { ...current, ...updates, updatedAt: new Date().toISOString() };
+      return next;
+    });
+  }, []);
+
+  const addAiTemplate = useCallback(() => {
+    const suffix = Math.random().toString(16).slice(2, 8);
+    const nextTemplate: AuditAiPromptTemplate = {
+      id: `audit-prompt-${Date.now()}-${suffix}`,
+      name: '新模板',
+      template: '请根据审计统计数据输出 JSON：{"summary":"","suggestions":["",""]}',
+      enabled: true,
+      updatedAt: new Date().toISOString()
+    };
+    setAiTemplates((previous) => [...previous, nextTemplate]);
+    setSelectedPromptId((previous) => previous || nextTemplate.id);
+  }, []);
+
+  const removeAiTemplate = useCallback((templateId: string) => {
+    setAiTemplates((previous) => previous.filter((item) => item.id !== templateId));
+  }, []);
+
+  const handleSaveAiTemplates = useCallback(async () => {
+    setAiTemplateSaving(true);
+    setAiTemplateError(null);
+    try {
+      const response = await saveAuditAiTemplates(aiTemplates);
+      setAiTemplates(response.templates);
+      setAiTemplatesUpdatedAt(response.updatedAt ?? null);
+    } catch (saveError) {
+      setAiTemplateError(saveError instanceof Error ? saveError.message : '保存 AI 模板失败');
+    } finally {
+      setAiTemplateSaving(false);
+    }
+  }, [aiTemplates]);
   const stageDetail = useMemo(() => {
     if (!stageDetailModalStage) {
       return null;
@@ -509,14 +585,17 @@ function AuditPage() {
     setAnalyzing(true);
     setIssueActionError(null);
     try {
-      const report = await analyzeAudit(rangeQuery);
+      const report = await analyzeAudit({
+        ...rangeQuery,
+        promptId: selectedPromptId || undefined
+      });
       setReports((previous) => [report, ...previous]);
     } catch (analyzeError) {
       setIssueActionError(analyzeError instanceof Error ? analyzeError.message : '触发 AI 分析失败');
     } finally {
       setAnalyzing(false);
     }
-  }, [rangeQuery]);
+  }, [rangeQuery, selectedPromptId]);
 
   const handleResolveIssue = useCallback(async (issueId: string) => {
     setIssueActionError(null);
@@ -938,8 +1017,98 @@ function AuditPage() {
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
+            <h2>AI 模板管理</h2>
+            <div className={styles.panelHeaderActions}>
+              <button type="button" className={styles.inlineButton} onClick={addAiTemplate}>
+                新增模板
+              </button>
+              <button
+                type="button"
+                className={styles.inlineButton}
+                onClick={() => void handleSaveAiTemplates()}
+                disabled={aiTemplateSaving}
+              >
+                {aiTemplateSaving ? '保存中...' : '保存模板'}
+              </button>
+              <button type="button" className={styles.inlineButton} onClick={() => setAiLogModalOpen(true)}>
+                AI 日志
+              </button>
+            </div>
+          </div>
+          <div className={styles.panelMeta}>
+            支持占位符：&#123;&#123;from&#125;&#125;、&#123;&#123;to&#125;&#125;、&#123;&#123;strategy_id&#125;&#125;、
+            &#123;&#123;total_events&#125;&#125;、&#123;&#123;total_errors&#125;&#125;、&#123;&#123;open_issues&#125;&#125;、
+            &#123;&#123;stage_summary&#125;&#125;、&#123;&#123;top_error_events&#125;&#125;、&#123;&#123;issue_samples&#125;&#125;
+          </div>
+          {aiTemplatesUpdatedAt ? (
+            <div className={styles.panelMeta}>最近更新：{formatTimestamp(aiTemplatesUpdatedAt)}</div>
+          ) : null}
+          {aiTemplateError ? <div className={styles.warningBanner}>{aiTemplateError}</div> : null}
+          {aiTemplates.length === 0 ? <div className={styles.emptyReport}>暂无模板</div> : null}
+          {aiTemplates.length > 0 ? (
+            <div className={styles.templateGrid}>
+              {aiTemplates.map((template, index) => (
+                <div key={template.id} className={styles.templateCard}>
+                  <div className={styles.templateHeader}>
+                    <input
+                      className={styles.templateInput}
+                      value={template.name}
+                      onChange={(event) => updateAiTemplate(index, { name: event.target.value })}
+                    />
+                    <div className={styles.templateActions}>
+                      <label className={styles.templateToggle}>
+                        <input
+                          type="checkbox"
+                          checked={template.enabled}
+                          onChange={(event) => updateAiTemplate(index, { enabled: event.target.checked })}
+                        />
+                        启用
+                      </label>
+                      <button
+                        type="button"
+                        className={styles.inlineButton}
+                        onClick={() => removeAiTemplate(template.id)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    className={styles.templateTextarea}
+                    value={template.template}
+                    onChange={(event) => updateAiTemplate(index, { template: event.target.value })}
+                  />
+                  <div className={styles.templateMeta}>
+                    <span>ID: {template.id}</span>
+                    <span>更新时间: {formatTimestamp(template.updatedAt)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+
+        <section className={styles.panel}>
+          <div className={styles.panelHeader}>
             <h2>AI 报告</h2>
-            <span className={styles.panelMeta}>最新 {reports.length} 条</span>
+            <div className={styles.panelHeaderActions}>
+              <label className={styles.promptField}>
+                <span>Prompt</span>
+                <select
+                  className={styles.toolboxSelect}
+                  value={selectedPromptId}
+                  onChange={(event) => setSelectedPromptId(event.target.value)}
+                >
+                  {aiTemplates.length === 0 ? <option value="">默认模板</option> : null}
+                  {aiTemplates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className={styles.panelMeta}>最新 {reports.length} 条</span>
+            </div>
           </div>
           <div className={styles.reportList}>
             {reports.length === 0 ? <div className={styles.emptyReport}>暂无 AI 报告</div> : null}
@@ -1439,6 +1608,13 @@ function AuditPage() {
           <div className={styles.emptyReport}>暂无详情</div>
         )}
       </Modal>
+      <LlmLogViewerModal
+        open={aiLogModalOpen}
+        module="audit"
+        title="审计 AI 日志"
+        onClose={() => setAiLogModalOpen(false)}
+        fetchLogs={({ limit }) => fetchAuditAiLogs({ limit })}
+      />
     </div>
   );
 }

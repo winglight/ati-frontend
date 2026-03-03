@@ -9,6 +9,7 @@ interface LlmLogViewerModalProps {
   module: string;
   title?: string;
   onClose: () => void;
+  fetchLogs?: (params: { module: string; limit?: number }) => Promise<{ items: LlmLogEntry[] }>;
 }
 
 const formatTimestamp = (value: string | null | undefined): string => {
@@ -26,7 +27,7 @@ const formatTimestamp = (value: string | null | undefined): string => {
   })}`;
 };
 
-function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalProps) {
+function LlmLogViewerModal({ open, module, title, onClose, fetchLogs }: LlmLogViewerModalProps) {
   const token = useAppSelector((state) => state.auth.token);
   const [items, setItems] = useState<LlmLogEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -34,13 +35,19 @@ function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalPr
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !token) {
+    if (!open) {
+      return;
+    }
+    if (!fetchLogs && !token) {
       return;
     }
     setLoading(true);
     setError(null);
-    fetchLlmLogs(token, { module, limit: 30 })
-      .then((response) => {
+    const runner = (fetchLogs
+      ? fetchLogs({ module, limit: 30 })
+      : fetchLlmLogs(token ?? '', { module, limit: 30 })) as Promise<{ items?: LlmLogEntry[] }>;
+    runner
+      .then((response: { items?: LlmLogEntry[] }) => {
         const rows = response.items ?? [];
         setItems(rows);
         setSelectedId(rows[0]?.id ?? null);
@@ -51,7 +58,7 @@ function LlmLogViewerModal({ open, module, title, onClose }: LlmLogViewerModalPr
       .finally(() => {
         setLoading(false);
       });
-  }, [module, open, token]);
+  }, [fetchLogs, module, open, token]);
 
   const selected = items.find((entry) => entry.id === selectedId) ?? null;
 

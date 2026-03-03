@@ -82,6 +82,41 @@ export interface AuditAiReport {
   suggestions: string[];
 }
 
+export interface AuditAiPromptTemplate {
+  id: string;
+  name: string;
+  template: string;
+  description?: string | null;
+  outputSchemaHint?: string | null;
+  enabled: boolean;
+  updatedAt?: string | null;
+}
+
+export interface AuditAiTemplateResponse {
+  templates: AuditAiPromptTemplate[];
+  updatedAt?: string | null;
+}
+
+export interface AuditAiLogEntry {
+  id: string;
+  timestamp: string;
+  module: string;
+  templateId?: string | null;
+  status: string;
+  durationMs?: number | null;
+  requestPayload?: Record<string, unknown> | null;
+  responsePayload?: Record<string, unknown> | null;
+  error?: string | null;
+  model?: string | null;
+  requestId?: string | null;
+}
+
+export interface AuditAiLogsResponse {
+  items: AuditAiLogEntry[];
+  total: number;
+  day?: string | null;
+}
+
 export interface AuditCollectorStats {
   available: boolean;
   collectorUrl: string | null;
@@ -290,6 +325,36 @@ const mapAiReport = (payload: Record<string, unknown>): AuditAiReport => ({
   strategyId: asString(payload.strategy_id),
   summary: asString(payload.summary) ?? '',
   suggestions: asStringArray(payload.suggestions)
+});
+
+const mapAiPromptTemplate = (payload: Record<string, unknown>): AuditAiPromptTemplate => ({
+  id: asString(payload.id) ?? '',
+  name: asString(payload.name) ?? '',
+  template: asString(payload.template) ?? '',
+  description: asString(payload.description),
+  outputSchemaHint: asString(payload.output_schema_hint) ?? asString(payload.outputSchemaHint),
+  enabled: payload.enabled == null ? true : Boolean(payload.enabled),
+  updatedAt: asString(payload.updated_at) ?? asString(payload.updatedAt)
+});
+
+const mapAiLogEntry = (payload: Record<string, unknown>): AuditAiLogEntry => ({
+  id: asString(payload.id) ?? '',
+  timestamp: asString(payload.timestamp) ?? '',
+  module: asString(payload.module) ?? 'audit',
+  templateId: asString(payload.template_id) ?? asString(payload.templateId),
+  status: asString(payload.status) ?? 'unknown',
+  durationMs: (() => {
+    if (payload.duration_ms == null) {
+      return null;
+    }
+    const converted = asNumber(payload.duration_ms, Number.NaN);
+    return Number.isFinite(converted) ? converted : null;
+  })(),
+  requestPayload: toRecord(payload.request_payload),
+  responsePayload: toRecord(payload.response_payload),
+  error: asString(payload.error),
+  model: asString(payload.model),
+  requestId: asString(payload.request_id)
 });
 
 const mapCollectorStats = (payload: Record<string, unknown>): AuditCollectorStats => ({
@@ -553,6 +618,83 @@ export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
     .map(mapAiReport)
     .filter((item) => item.id.length > 0);
+};
+
+export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/ai/templates',
+    {},
+    { errorMessage: '获取审计 AI 模板失败' }
+  );
+  const itemsPayload = Array.isArray(payload.templates) ? payload.templates : [];
+  return {
+    templates: itemsPayload
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+      .map(mapAiPromptTemplate)
+      .filter((item) => item.id.length > 0),
+    updatedAt: asString(payload.updated_at) ?? asString(payload.updatedAt)
+  };
+};
+
+export const saveAuditAiTemplates = async (
+  templates: AuditAiPromptTemplate[]
+): Promise<AuditAiTemplateResponse> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/ai/templates',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        templates: templates.map((item) => ({
+          id: item.id,
+          name: item.name,
+          template: item.template,
+          description: item.description ?? null,
+          output_schema_hint: item.outputSchemaHint ?? null,
+          enabled: item.enabled,
+          updated_at: item.updatedAt ?? null
+        }))
+      })
+    },
+    { errorMessage: '保存审计 AI 模板失败' }
+  );
+  const itemsPayload = Array.isArray(payload.templates) ? payload.templates : [];
+  return {
+    templates: itemsPayload
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+      .map(mapAiPromptTemplate)
+      .filter((item) => item.id.length > 0),
+    updatedAt: asString(payload.updated_at) ?? asString(payload.updatedAt)
+  };
+};
+
+export const fetchAuditAiLogs = async (
+  params: { limit?: number; day?: string | null; templateId?: string | null } = {}
+): Promise<AuditAiLogsResponse> => {
+  const query = new URLSearchParams();
+  if (params.limit) {
+    query.set('limit', String(params.limit));
+  }
+  if (params.day) {
+    query.set('day', params.day);
+  }
+  if (params.templateId) {
+    query.set('template_id', params.templateId);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  const payload = await requestJson<Record<string, unknown>>(
+    `/audit/ai/logs${suffix}`,
+    {},
+    { errorMessage: '获取审计 AI 日志失败' }
+  );
+  const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
+  return {
+    items: itemsPayload
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+      .map(mapAiLogEntry)
+      .filter((item) => item.id.length > 0),
+    total: asNumber(payload.total),
+    day: asString(payload.day)
+  };
 };
 
 export const fetchAuditCollectorStats = async (): Promise<AuditCollectorStats> => {
