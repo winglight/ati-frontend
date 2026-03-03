@@ -348,6 +348,45 @@ function AuditPage() {
       setAiTemplateSaving(false);
     }
   }, [aiTemplates]);
+
+  const selectedTemplateIndex = useMemo(
+    () => aiTemplates.findIndex((item) => item.id === selectedPromptId),
+    [aiTemplates, selectedPromptId]
+  );
+
+  const selectedTemplate = selectedTemplateIndex >= 0 ? aiTemplates[selectedTemplateIndex] : null;
+
+  const handleTemplateNameInput = useCallback(
+    (value: string) => {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        if (selectedTemplateIndex >= 0) {
+          updateAiTemplate(selectedTemplateIndex, { name: value });
+        }
+        return;
+      }
+      const matched = aiTemplates.find((item) => item.name === trimmed);
+      if (matched) {
+        setSelectedPromptId(matched.id);
+        return;
+      }
+      if (selectedTemplateIndex >= 0) {
+        updateAiTemplate(selectedTemplateIndex, { name: trimmed });
+        return;
+      }
+      const suffix = Math.random().toString(16).slice(2, 8);
+      const nextTemplate: AuditAiPromptTemplate = {
+        id: `audit-prompt-${Date.now()}-${suffix}`,
+        name: trimmed,
+        template: '',
+        enabled: true,
+        updatedAt: new Date().toISOString()
+      };
+      setAiTemplates((previous) => [...previous, nextTemplate]);
+      setSelectedPromptId(nextTemplate.id);
+    },
+    [aiTemplates, selectedTemplateIndex, updateAiTemplate]
+  );
   const stageDetail = useMemo(() => {
     if (!stageDetailModalStage) {
       return null;
@@ -732,14 +771,6 @@ function AuditPage() {
               void loadData();
             },
             disabled: refreshing
-          },
-          {
-            label: analyzing ? '分析中...' : '发送到 AI',
-            variant: 'primary',
-            onClick: () => {
-              void triggerAiAnalyze();
-            },
-            disabled: analyzing
           }
         ]}
       />
@@ -1047,69 +1078,79 @@ function AuditPage() {
             <div className={styles.panelMeta}>最近更新：{formatTimestamp(aiTemplatesUpdatedAt)}</div>
           ) : null}
           {aiTemplateError ? <div className={styles.warningBanner}>{aiTemplateError}</div> : null}
-          {aiTemplates.length === 0 ? <div className={styles.emptyReport}>暂无模板</div> : null}
-          {aiTemplates.length > 0 ? (
-            <div className={styles.templateGrid}>
-              {aiTemplates.map((template, index) => (
-                <div key={template.id} className={styles.templateCard}>
-                  <div className={styles.templateHeader}>
-                    <input
-                      className={styles.templateInput}
-                      value={template.name}
-                      onChange={(event) => updateAiTemplate(index, { name: event.target.value })}
-                    />
-                    <div className={styles.templateActions}>
-                      <label className={styles.templateToggle}>
-                        <input
-                          type="checkbox"
-                          checked={template.enabled}
-                          onChange={(event) => updateAiTemplate(index, { enabled: event.target.checked })}
-                        />
-                        启用
-                      </label>
-                      <button
-                        type="button"
-                        className={styles.inlineButton}
-                        onClick={() => removeAiTemplate(template.id)}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                  <textarea
-                    className={styles.templateTextarea}
-                    value={template.template}
-                    onChange={(event) => updateAiTemplate(index, { template: event.target.value })}
+          {aiTemplates.length === 0 || !selectedTemplate ? (
+            <div className={styles.emptyReport}>暂无模板</div>
+          ) : (
+            <div className={styles.templateCard}>
+              <div className={styles.templateHeader}>
+                <div className={styles.templateNameGroup}>
+                  <input
+                    className={styles.templateInput}
+                    list="audit-template-options"
+                    value={selectedTemplate.name}
+                    placeholder="输入或选择模板"
+                    onChange={(event) => handleTemplateNameInput(event.target.value)}
                   />
-                  <div className={styles.templateMeta}>
-                    <span>ID: {template.id}</span>
-                    <span>更新时间: {formatTimestamp(template.updatedAt)}</span>
-                  </div>
+                  <datalist id="audit-template-options">
+                    {aiTemplates.map((template) => (
+                      <option key={template.id} value={template.name} />
+                    ))}
+                  </datalist>
                 </div>
-              ))}
+                <div className={styles.templateActions}>
+                  <label className={styles.templateToggle}>
+                    <input
+                      type="checkbox"
+                      checked={selectedTemplate.enabled}
+                      onChange={(event) =>
+                        updateAiTemplate(selectedTemplateIndex, { enabled: event.target.checked })
+                      }
+                    />
+                    启用
+                  </label>
+                  <button
+                    type="button"
+                    className={styles.inlineButton}
+                    onClick={() => removeAiTemplate(selectedTemplate.id)}
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+              <textarea
+                className={styles.templateTextarea}
+                value={selectedTemplate.template}
+                onChange={(event) =>
+                  updateAiTemplate(selectedTemplateIndex, { template: event.target.value })
+                }
+              />
+              <div className={styles.templateFooter}>
+                <button
+                  type="button"
+                  className={styles.inlineButton}
+                  onClick={() => {
+                    void triggerAiAnalyze();
+                  }}
+                  disabled={analyzing}
+                >
+                  {analyzing ? '分析中...' : '发送到 AI'}
+                </button>
+              </div>
+              <div className={styles.templateMeta}>
+                <span>ID: {selectedTemplate.id}</span>
+                <span>更新时间: {formatTimestamp(selectedTemplate.updatedAt)}</span>
+              </div>
             </div>
-          ) : null}
+          )}
         </section>
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <h2>AI 报告</h2>
             <div className={styles.panelHeaderActions}>
-              <label className={styles.promptField}>
-                <span>Prompt</span>
-                <select
-                  className={styles.toolboxSelect}
-                  value={selectedPromptId}
-                  onChange={(event) => setSelectedPromptId(event.target.value)}
-                >
-                  {aiTemplates.length === 0 ? <option value="">默认模板</option> : null}
-                  {aiTemplates.map((template) => (
-                    <option key={template.id} value={template.id}>
-                      {template.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <span className={styles.panelMeta}>
+                当前模板：{selectedTemplate?.name || '默认模板'}
+              </span>
               <span className={styles.panelMeta}>最新 {reports.length} 条</span>
             </div>
           </div>
