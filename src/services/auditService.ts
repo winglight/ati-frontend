@@ -97,6 +97,17 @@ export interface AuditAiTemplateResponse {
   updatedAt?: string | null;
 }
 
+interface LlmPromptTemplatePayload {
+  id: string;
+  module: string;
+  name: string;
+  template: string;
+  description?: string | null;
+  outputSchemaHint?: string | null;
+  enabled: boolean;
+  updatedAt?: string | null;
+}
+
 export interface AuditAiLogEntry {
   id: string;
   timestamp: string;
@@ -331,8 +342,9 @@ const mapAiReport = (payload: Record<string, unknown>): AuditAiReport => ({
   suggestions: asStringArray(payload.suggestions)
 });
 
-const mapAiPromptTemplate = (payload: Record<string, unknown>): AuditAiPromptTemplate => ({
+const mapLlmPromptTemplatePayload = (payload: Record<string, unknown>): LlmPromptTemplatePayload => ({
   id: asString(payload.id) ?? '',
+  module: (asString(payload.module) ?? '').toLowerCase(),
   name: asString(payload.name) ?? '',
   template: asString(payload.template) ?? '',
   description: asString(payload.description),
@@ -637,16 +649,26 @@ export const deleteAuditReport = async (reportId: string): Promise<AuditAiReport
 
 export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> => {
   const payload = await requestJson<Record<string, unknown>>(
-    '/audit/ai/templates',
+    '/strategies/llm/templates',
     {},
     { errorMessage: '获取审计 AI 模板失败' }
   );
   const itemsPayload = Array.isArray(payload.templates) ? payload.templates : [];
+  const allTemplates = itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapLlmPromptTemplatePayload)
+    .filter((item) => item.id.length > 0 && item.module.length > 0);
+  const auditTemplates = allTemplates.filter((item) => item.module === 'audit').map((item) => ({
+    id: item.id,
+    name: item.name,
+    template: item.template,
+    description: item.description,
+    outputSchemaHint: item.outputSchemaHint,
+    enabled: item.enabled,
+    updatedAt: item.updatedAt
+  }));
   return {
-    templates: itemsPayload
-      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
-      .map(mapAiPromptTemplate)
-      .filter((item) => item.id.length > 0),
+    templates: auditTemplates,
     updatedAt: asString(payload.updated_at) ?? asString(payload.updatedAt)
   };
 };
@@ -654,13 +676,35 @@ export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> 
 export const saveAuditAiTemplates = async (
   templates: AuditAiPromptTemplate[]
 ): Promise<AuditAiTemplateResponse> => {
+  const existingPayload = await requestJson<Record<string, unknown>>(
+    '/strategies/llm/templates',
+    {},
+    { errorMessage: '获取审计 AI 模板失败' }
+  );
+  const existingItems = Array.isArray(existingPayload.templates) ? existingPayload.templates : [];
+  const existingTemplates = existingItems
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapLlmPromptTemplatePayload)
+    .filter((item) => item.id.length > 0 && item.module.length > 0);
+  const preserved = existingTemplates.filter((item) => item.module !== 'audit');
+  const auditTemplates: LlmPromptTemplatePayload[] = templates.map((item) => ({
+    id: item.id,
+    module: 'audit',
+    name: item.name,
+    template: item.template,
+    description: item.description ?? null,
+    outputSchemaHint: item.outputSchemaHint ?? null,
+    enabled: item.enabled,
+    updatedAt: item.updatedAt ?? null
+  }));
   const payload = await requestJson<Record<string, unknown>>(
-    '/audit/ai/templates',
+    '/strategies/llm/templates',
     {
       method: 'PUT',
       body: JSON.stringify({
-        templates: templates.map((item) => ({
+        templates: [...preserved, ...auditTemplates].map((item) => ({
           id: item.id,
+          module: item.module,
           name: item.name,
           template: item.template,
           description: item.description ?? null,
@@ -673,11 +717,21 @@ export const saveAuditAiTemplates = async (
     { errorMessage: '保存审计 AI 模板失败' }
   );
   const itemsPayload = Array.isArray(payload.templates) ? payload.templates : [];
+  const savedTemplates = itemsPayload
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map(mapLlmPromptTemplatePayload)
+    .filter((item) => item.id.length > 0 && item.module.length > 0);
+  const auditSaved = savedTemplates.filter((item) => item.module === 'audit').map((item) => ({
+    id: item.id,
+    name: item.name,
+    template: item.template,
+    description: item.description,
+    outputSchemaHint: item.outputSchemaHint,
+    enabled: item.enabled,
+    updatedAt: item.updatedAt
+  }));
   return {
-    templates: itemsPayload
-      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
-      .map(mapAiPromptTemplate)
-      .filter((item) => item.id.length > 0),
+    templates: auditSaved,
     updatedAt: asString(payload.updated_at) ?? asString(payload.updatedAt)
   };
 };
@@ -695,9 +749,10 @@ export const fetchAuditAiLogs = async (
   if (params.templateId) {
     query.set('template_id', params.templateId);
   }
+  query.set('module', 'audit');
   const suffix = query.toString() ? `?${query.toString()}` : '';
   const payload = await requestJson<Record<string, unknown>>(
-    `/audit/ai/logs${suffix}`,
+    `/strategies/llm/logs${suffix}`,
     {},
     { errorMessage: '获取审计 AI 日志失败' }
   );
