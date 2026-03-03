@@ -124,14 +124,14 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   return (
     <header className={styles.topBar}>
       <div className={styles.leftGroup}>
-        <div className={styles.branding}>
+        <button type="button" className={styles.brandingButton} onClick={() => navigate('/')}>
           <div className={styles.logo}>
             <img src="/favicon.svg" alt="Algo Trader" style={{ width: '100%', height: '100%' }} />
           </div>
           <div className={styles.brandText}>
             <div className={styles.title}>{t('topbar.brand.title')}</div>
           </div>
-        </div>
+        </button>
       </div>
       <div className={styles.centerGroup}>
         <div className={styles.statusIcons}>

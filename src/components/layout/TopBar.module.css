@@ -22,10 +22,22 @@
   flex-shrink: 0;
 }
 
-.branding {
+.brandingButton {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.brandingButton:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.6);
+  outline-offset: 4px;
+  border-radius: 12px;
 }
 
 .logo {
