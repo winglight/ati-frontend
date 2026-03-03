@@ -170,6 +170,7 @@ function AuditPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
+  const [aiAnalyzeError, setAiAnalyzeError] = useState<string | null>(null);
   const [aiTemplates, setAiTemplates] = useState<AuditAiPromptTemplate[]>([]);
   const [aiTemplatesUpdatedAt, setAiTemplatesUpdatedAt] = useState<string | null>(null);
   const [aiTemplateError, setAiTemplateError] = useState<string | null>(null);
@@ -626,20 +627,28 @@ function AuditPage() {
   }, [rangeQuery.from, rangeQuery.to, selectedIssue]);
 
   const triggerAiAnalyze = useCallback(async () => {
+    if (!selectedTemplate) {
+      setAiAnalyzeError('请选择 AI 模板');
+      return;
+    }
+    if (!selectedTemplate.enabled) {
+      setAiAnalyzeError('当前模板未启用');
+      return;
+    }
     setAnalyzing(true);
-    setIssueActionError(null);
+    setAiAnalyzeError(null);
     try {
       const report = await analyzeAudit({
         ...rangeQuery,
-        promptId: selectedPromptId || undefined
+        promptId: selectedTemplate.id
       });
       setReports((previous) => [report, ...previous]);
     } catch (analyzeError) {
-      setIssueActionError(analyzeError instanceof Error ? analyzeError.message : '触发 AI 分析失败');
+      setAiAnalyzeError(analyzeError instanceof Error ? analyzeError.message : '触发 AI 分析失败');
     } finally {
       setAnalyzing(false);
     }
-  }, [rangeQuery, selectedPromptId]);
+  }, [rangeQuery, selectedTemplate]);
 
   const handleDeleteReport = useCallback(async (reportId: string) => {
     setDeletingReportId(reportId);
@@ -1140,6 +1149,7 @@ function AuditPage() {
                 }
               />
               <div className={styles.templateFooter}>
+                {aiAnalyzeError ? <span className={styles.inlineWarning}>{aiAnalyzeError}</span> : null}
                 <button
                   type="button"
                   className={styles.inlineButton}

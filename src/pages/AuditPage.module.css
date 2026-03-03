@@ -407,7 +407,9 @@
 
 .templateFooter {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
 }
 
 .templateMeta {
@@ -416,6 +418,11 @@
   gap: var(--spacing-sm);
   font-size: 0.78rem;
   color: var(--color-text-tertiary);
+}
+
+.inlineWarning {
+  color: #fcd34d;
+  font-size: 0.85rem;
 }
 
 .reportList {
