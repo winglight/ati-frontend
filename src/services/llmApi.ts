@@ -129,26 +129,26 @@ const buildQuery = (params: Record<string, string | number | null | undefined>):
 };
 
 export const fetchLlmConfig = async (token: string): Promise<LlmConfigResponse> =>
-  requestJson<LlmConfigResponse>('/strategies/llm/config', token);
+  requestJson<LlmConfigResponse>('/llm/config', token);
 
 export const saveLlmConfig = async (
   token: string,
   config: LlmProviderConfig
 ): Promise<LlmConfigResponse> =>
-  requestJson<LlmConfigResponse>('/strategies/llm/config', token, {
+  requestJson<LlmConfigResponse>('/llm/config', token, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ config })
   });
 
 export const fetchLlmTemplates = async (token: string): Promise<LlmTemplateResponse> =>
-  requestJson<LlmTemplateResponse>('/strategies/llm/templates', token);
+  requestJson<LlmTemplateResponse>('/llm/templates', token);
 
 export const saveLlmTemplates = async (
   token: string,
   templates: LlmPromptTemplate[]
 ): Promise<LlmTemplateResponse> =>
-  requestJson<LlmTemplateResponse>('/strategies/llm/templates', token, {
+  requestJson<LlmTemplateResponse>('/llm/templates', token, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ templates })
@@ -164,7 +164,7 @@ export const fetchLlmLogs = async (
     module: params.module ?? undefined,
     template_id: params.template_id ?? undefined
   });
-  return requestJson<LlmLogsResponse>(`/strategies/llm/logs${query}`, token);
+  return requestJson<LlmLogsResponse>(`/llm/logs${query}`, token);
 };
 
 export const generateTradeLogByAi = async (

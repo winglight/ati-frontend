@@ -649,7 +649,7 @@ export const deleteAuditReport = async (reportId: string): Promise<AuditAiReport
 
 export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> => {
   const payload = await requestJson<Record<string, unknown>>(
-    '/strategies/llm/templates',
+    '/llm/templates',
     {},
     { errorMessage: '获取审计 AI 模板失败' }
   );
@@ -677,7 +677,7 @@ export const saveAuditAiTemplates = async (
   templates: AuditAiPromptTemplate[]
 ): Promise<AuditAiTemplateResponse> => {
   const existingPayload = await requestJson<Record<string, unknown>>(
-    '/strategies/llm/templates',
+    '/llm/templates',
     {},
     { errorMessage: '获取审计 AI 模板失败' }
   );
@@ -698,7 +698,7 @@ export const saveAuditAiTemplates = async (
     updatedAt: item.updatedAt ?? null
   }));
   const payload = await requestJson<Record<string, unknown>>(
-    '/strategies/llm/templates',
+    '/llm/templates',
     {
       method: 'PUT',
       body: JSON.stringify({
@@ -752,7 +752,7 @@ export const fetchAuditAiLogs = async (
   query.set('module', 'audit');
   const suffix = query.toString() ? `?${query.toString()}` : '';
   const payload = await requestJson<Record<string, unknown>>(
-    `/strategies/llm/logs${suffix}`,
+    `/llm/logs${suffix}`,
     {},
     { errorMessage: '获取审计 AI 日志失败' }
   );
