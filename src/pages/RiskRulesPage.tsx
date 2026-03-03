@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -25,6 +26,7 @@ function RiskRulesPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+  const navigate = useNavigate();
   const token = useAppSelector((state) => state.auth.token);
   const rules = useAppSelector((state) => state.risk.rules);
   const positions = useAppSelector((state) => state.account.positions);
@@ -127,7 +129,32 @@ function RiskRulesPage() {
     setEditorOpen(true);
   };
 
+  const parseExitConfig = (notes?: string | null): Record<string, unknown> | null => {
+    if (!notes) {
+      return null;
+    }
+    const text = notes.trim();
+    if (!text.startsWith('exit_config:')) {
+      return null;
+    }
+    const payload = text.slice('exit_config:'.length).trim();
+    if (!payload) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(payload);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const handleEditRule = (rule: RiskRuleItem) => {
+    const exitConfig = parseExitConfig(rule.notes);
+    if (exitConfig && rule.symbol) {
+      navigate(`/exit-engine?symbol=${encodeURIComponent(rule.symbol)}`);
+      return;
+    }
     dispatch(resetRiskRuleSave());
     setEditingRule(rule);
     setRuleDraft(null);

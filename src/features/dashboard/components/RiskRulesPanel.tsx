@@ -19,30 +19,6 @@ const formatNumber = (value?: number | null, digits = 2): string => {
   return value.toFixed(digits);
 };
 
-const formatPercent = (value?: number | null): string => {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return '-';
-  }
-  return `${(value * 100).toFixed(1)}%`;
-};
-
-const formatPositionLimit = (limit: RiskRuleItem['positionLimit']): string => {
-  if (!limit) {
-    return '-';
-  }
-  const parts: string[] = [];
-  if (typeof limit.maxNet === 'number') {
-    parts.push(`净 ${limit.maxNet}`);
-  }
-  if (typeof limit.maxLong === 'number') {
-    parts.push(`多 ${limit.maxLong}`);
-  }
-  if (typeof limit.maxShort === 'number') {
-    parts.push(`空 ${limit.maxShort}`);
-  }
-  return parts.length ? parts.join(' / ') : '-';
-};
-
 const formatLastEvent = (timestamp?: string | null): string => {
   if (!timestamp) {
     return '—';
@@ -54,10 +30,70 @@ const formatLastEvent = (timestamp?: string | null): string => {
   return date.toLocaleString();
 };
 
+const parseExitConfig = (notes?: string | null): Record<string, unknown> | null => {
+  if (!notes) {
+    return null;
+  }
+  const text = notes.trim();
+  if (!text.startsWith('exit_config:')) {
+    return null;
+  }
+  const payload = text.slice('exit_config:'.length).trim();
+  if (!payload) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(payload);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+const formatExitModeLabel = (mode?: string | null): string => {
+  const key = (mode ?? '').trim().toLowerCase();
+  if (key === 'atr') {
+    return 'ATR';
+  }
+  if (key === 'trail_atr') {
+    return '追踪 ATR';
+  }
+  if (key === 'fixed_rr') {
+    return '固定 RR';
+  }
+  return '策略退出';
+};
+
+const STOP_MODE_LABELS: Record<string, string> = {
+  fixed_price: '固定价格',
+  offset: '偏移',
+  atr: 'ATR',
+  inherit: '继承模板'
+};
+
+const TP_MODE_LABELS: Record<string, string> = {
+  fixed_price: '固定价格',
+  offset: '偏移',
+  rr: 'RR',
+  partial: '分批',
+  atr: 'ATR',
+  inherit: '继承模板'
+};
+
+const toText = (value?: unknown): string => {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value == null) {
+    return '';
+  }
+  return String(value);
+};
+
 const formatRuleTypeLabel = (rule: RiskRuleItem): string => {
-  const notes = (rule.notes ?? '').toLowerCase();
-  if (!rule.symbol && notes.includes('template_name')) {
-    return '模板';
+  const exitConfig = parseExitConfig(rule.notes);
+  if (exitConfig && rule.symbol) {
+    return formatExitModeLabel((exitConfig.exit_mode as string | undefined) ?? null);
   }
   if (rule.type === 'atr_trailing') {
     return 'ATR 跟踪';
@@ -81,9 +117,86 @@ const formatRuleSymbolLabel = (rule: RiskRuleItem, globalLabel: string): string 
   return globalLabel;
 };
 
+const formatStopModeLabel = (rule: RiskRuleItem): string => {
+  const exitConfig = parseExitConfig(rule.notes);
+  if (exitConfig && rule.symbol) {
+    const mode = toText(exitConfig.stop_loss_mode).trim().toLowerCase();
+    return STOP_MODE_LABELS[mode] ?? (mode ? mode : '—');
+  }
+  return rule.type === 'atr_trailing' ? 'ATR' : '偏移';
+};
+
+const formatTakeModeLabel = (rule: RiskRuleItem): string => {
+  const exitConfig = parseExitConfig(rule.notes);
+  if (exitConfig && rule.symbol) {
+    const mode = toText(exitConfig.take_profit_mode).trim().toLowerCase();
+    return TP_MODE_LABELS[mode] ?? (mode ? mode : '—');
+  }
+  return rule.type === 'atr_trailing' ? 'ATR' : '偏移';
+};
+
+const formatStopConfigLabel = (rule: RiskRuleItem): string => {
+  const exitConfig = parseExitConfig(rule.notes);
+  if (exitConfig && rule.symbol) {
+    const mode = toText(exitConfig.stop_loss_mode).trim().toLowerCase();
+    const price = Number(exitConfig.stop_loss_price);
+    const offset = Number(exitConfig.stop_loss_offset);
+    if (mode === 'fixed_price' && Number.isFinite(price)) {
+      return `固定价 ${formatNumber(price)}`;
+    }
+    if (mode === 'atr' && Number.isFinite(offset)) {
+      return `ATR×${formatNumber(offset)}`;
+    }
+    if (mode === 'offset' && Number.isFinite(offset)) {
+      return `偏移 ${formatNumber(offset)}`;
+    }
+    if (mode === 'inherit') {
+      return '继承模板';
+    }
+    return '—';
+  }
+  if (rule.stopLossOffset != null && !Number.isNaN(rule.stopLossOffset)) {
+    return `偏移 ${formatNumber(rule.stopLossOffset)}`;
+  }
+  return '—';
+};
+
+const formatTakeConfigLabel = (rule: RiskRuleItem): string => {
+  const exitConfig = parseExitConfig(rule.notes);
+  if (exitConfig && rule.symbol) {
+    const mode = toText(exitConfig.take_profit_mode).trim().toLowerCase();
+    const price = Number(exitConfig.take_profit_price);
+    const offset = Number(exitConfig.take_profit_offset);
+    if (mode === 'fixed_price' && Number.isFinite(price)) {
+      return `固定价 ${formatNumber(price)}`;
+    }
+    if (mode === 'atr' && Number.isFinite(offset)) {
+      return `ATR×${formatNumber(offset)}`;
+    }
+    if (mode === 'rr' && Number.isFinite(offset)) {
+      return `RR×${formatNumber(offset)}`;
+    }
+    if (mode === 'offset' && Number.isFinite(offset)) {
+      return `偏移 ${formatNumber(offset)}`;
+    }
+    if (mode === 'partial') {
+      return '分批止盈';
+    }
+    if (mode === 'inherit') {
+      return '继承模板';
+    }
+    return '—';
+  }
+  if (rule.takeProfitOffset != null && !Number.isNaN(rule.takeProfitOffset)) {
+    return `偏移 ${formatNumber(rule.takeProfitOffset)}`;
+  }
+  return '—';
+};
+
 function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh }: RiskRulesPanelProps) {
   const { t } = useTranslation();
   const actions: PanelAction[] = [onRefresh ? { label: t('dashboard.risk_rules.actions.refresh'), onClick: onRefresh } : null].filter(Boolean) as PanelAction[];
+  const visibleRules = rules.filter((rule) => !isTemplateRule(rule));
 
   return (
     <PanelCard title={t('dashboard.risk_rules.title')} actions={actions}>
@@ -93,18 +206,18 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
             <tr>
               <th>{t('dashboard.risk_rules.columns.symbol')}</th>
               <th>{t('dashboard.risk_rules.columns.status')}</th>
-              <th>{t('dashboard.risk_rules.columns.type')}</th>
-              <th>{t('dashboard.risk_rules.columns.position_limit')}</th>
-              <th>{t('dashboard.risk_rules.columns.stop_loss_offset')}</th>
-              <th>{t('dashboard.risk_rules.columns.take_profit_offset')}</th>
-              <th>{t('dashboard.risk_rules.columns.trailing_params')}</th>
+              <th>退出模式</th>
+              <th>SL 模式</th>
+              <th>TP 模式</th>
+              <th>SL 配置</th>
+              <th>TP 配置</th>
               <th>{t('dashboard.risk_rules.columns.latest_event')}</th>
               <th>{t('dashboard.risk_rules.columns.events_count')}</th>
               <th>{t('dashboard.risk_rules.columns.actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {rules.map((rule) => (
+            {visibleRules.map((rule) => (
               <tr key={rule.id}>
                 <td>
                   <button type="button" className={styles.ruleButton} onClick={() => onViewRule(rule)}>
@@ -112,33 +225,15 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
                   </button>
                 </td>
                 <td className={rule.enabled ? styles.enabled : styles.disabled}>
-                  {isTemplateRule(rule)
-                    ? '—'
-                    : rule.enabled
-                      ? t('dashboard.risk_rules.status.enabled')
-                      : t('dashboard.risk_rules.status.disabled')}
+                  {rule.enabled
+                    ? t('dashboard.risk_rules.status.enabled')
+                    : t('dashboard.risk_rules.status.disabled')}
                 </td>
                 <td>{formatRuleTypeLabel(rule)}</td>
-                <td>{formatPositionLimit(rule.positionLimit)}</td>
-                <td>{formatNumber(rule.stopLossOffset)}</td>
-                <td>{formatNumber(rule.takeProfitOffset)}</td>
-                <td>
-                  {rule.type === 'trailing'
-                    ? [formatNumber(rule.trailingDistance), formatPercent(rule.trailingPercent)]
-                        .filter((value) => value !== '-')
-                        .join(' / ') || '—'
-                    : rule.type === 'atr_trailing'
-                      ? [
-                          formatNumber(rule.trailingDistance),
-                          formatPercent(rule.trailingPercent),
-                          rule.atrMultiplier != null && !Number.isNaN(rule.atrMultiplier)
-                            ? `ATR×${formatNumber(rule.atrMultiplier)}`
-                            : '-' 
-                        ]
-                          .filter((value) => value && value !== '-')
-                          .join(' / ') || '—'
-                      : '—'}
-                </td>
+                <td>{formatStopModeLabel(rule)}</td>
+                <td>{formatTakeModeLabel(rule)}</td>
+                <td>{formatStopConfigLabel(rule)}</td>
+                <td>{formatTakeConfigLabel(rule)}</td>
                 <td>{formatLastEvent(rule.metrics?.lastEventAt)}</td>
                 <td>{rule.metrics?.events ?? 0}</td>
                 <td>
@@ -159,13 +254,10 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
                           rule.enabled ? styles.toggleDisable : styles.toggleEnable
                         )}
                         onClick={() => onToggleRule(rule)}
-                        disabled={isTemplateRule(rule)}
                       >
-                        {isTemplateRule(rule)
-                          ? '—'
-                          : rule.enabled
-                            ? t('dashboard.risk_rules.actions.disable')
-                            : t('dashboard.risk_rules.actions.enable')}
+                        {rule.enabled
+                          ? t('dashboard.risk_rules.actions.disable')
+                          : t('dashboard.risk_rules.actions.enable')}
                       </button>
                     ) : null}
                   </div>
