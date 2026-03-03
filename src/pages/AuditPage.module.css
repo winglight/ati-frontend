@@ -364,6 +364,10 @@
   align-items: center;
 }
 
+.templateNameGroup {
+  flex: 1;
+}
+
 .templateInput {
   flex: 1;
   min-width: 0;
@@ -399,6 +403,11 @@
   font-size: 0.85rem;
   line-height: 1.5;
   resize: vertical;
+}
+
+.templateFooter {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .templateMeta {
