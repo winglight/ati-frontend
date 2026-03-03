@@ -16,6 +16,7 @@ import {
   fetchAuditFunnelExplain,
   fetchAuditIssues,
   fetchAuditReports,
+  deleteAuditReport,
   resolveAllAuditIssues,
   resolveAuditIssue,
   saveAuditAiTemplates,
@@ -196,6 +197,7 @@ function AuditPage() {
   const [toolboxParamsRaw, setToolboxParamsRaw] = useState<Record<string, string>>({});
   const [toolboxRunning, setToolboxRunning] = useState(false);
   const [toolboxRunResult, setToolboxRunResult] = useState<AuditToolRunResult | null>(null);
+  const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
 
   const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
 
@@ -638,6 +640,19 @@ function AuditPage() {
       setAnalyzing(false);
     }
   }, [rangeQuery, selectedPromptId]);
+
+  const handleDeleteReport = useCallback(async (reportId: string) => {
+    setDeletingReportId(reportId);
+    setIssueActionError(null);
+    try {
+      await deleteAuditReport(reportId);
+      setReports((previous) => previous.filter((item) => item.id !== reportId));
+    } catch (deleteError) {
+      setIssueActionError(deleteError instanceof Error ? deleteError.message : '删除 AI 报告失败');
+    } finally {
+      setDeletingReportId(null);
+    }
+  }, []);
 
   const handleResolveIssue = useCallback(async (issueId: string) => {
     setIssueActionError(null);
@@ -1160,7 +1175,19 @@ function AuditPage() {
               <article key={report.id} className={styles.reportCard}>
                 <header className={styles.reportHeader}>
                   <strong>{report.id}</strong>
-                  <span>{formatTimestamp(report.createdAt)}</span>
+                  <div className={styles.reportActions}>
+                    <span>{formatTimestamp(report.createdAt)}</span>
+                    <button
+                      type="button"
+                      className={styles.inlineButton}
+                      onClick={() => {
+                        void handleDeleteReport(report.id);
+                      }}
+                      disabled={deletingReportId === report.id}
+                    >
+                      {deletingReportId === report.id ? '删除中...' : '删除'}
+                    </button>
+                  </div>
                 </header>
                 <p className={styles.reportSummary}>{report.summary || '—'}</p>
                 <ul className={styles.reportSuggestions}>

@@ -117,6 +117,10 @@ export interface AuditAiLogsResponse {
   day?: string | null;
 }
 
+export interface AuditAiReportDeleteResponse {
+  deleted: boolean;
+}
+
 export interface AuditCollectorStats {
   available: boolean;
   collectorUrl: string | null;
@@ -618,6 +622,17 @@ export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
     .map(mapAiReport)
     .filter((item) => item.id.length > 0);
+};
+
+export const deleteAuditReport = async (reportId: string): Promise<AuditAiReportDeleteResponse> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    `/audit/ai/reports/${encodeURIComponent(reportId)}`,
+    { method: 'DELETE' },
+    { errorMessage: '删除审计 AI 报告失败' }
+  );
+  return {
+    deleted: Boolean(payload.deleted)
+  };
 };
 
 export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> => {

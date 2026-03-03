@@ -443,6 +443,12 @@
   font-size: 0.85rem;
 }
 
+.reportActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .reportSummary {
   margin: 0;
   color: var(--color-text-primary);
