@@ -104,7 +104,7 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitOver
 };
 
 const NEWS_LLM_BASE = '/news-service/news-llm';
-const NEWS_LLM_LOGS_BASE = '/news-service/llm';
+const NEWS_LLM_MODULE = 'news_llm_trade';
 
 export const fetchNewsLlmConfig = async (token: string): Promise<NewsLlmConfigResponse> => {
   return requestJson<NewsLlmConfigResponse>(`${NEWS_LLM_BASE}/config`, token);
@@ -151,13 +151,73 @@ export const fetchNewsLlmLogs = async (
   }
 ): Promise<NewsLlmLogsResponse> => {
   const query = buildQuery({
-    status: params.status ?? undefined,
-    start: params.start ?? undefined,
-    end: params.end ?? undefined,
-    page: params.page ?? undefined,
-    page_size: params.pageSize ?? undefined
+    limit: 200,
+    module: NEWS_LLM_MODULE
   });
-  return requestJson<NewsLlmLogsResponse>(`${NEWS_LLM_LOGS_BASE}/logs${query}`, token);
+  const payload = await requestJson<{
+    items?: Array<{
+      id: string;
+      timestamp: string;
+      status: string;
+      model?: string | null;
+      duration_ms?: number | null;
+      template_id?: string | null;
+      request_payload?: unknown;
+      response_payload?: unknown;
+      error?: string | null;
+    }>;
+  }>(`/llm/logs${query}`, token);
+  const statusFilter = (params.status ?? '').trim().toLowerCase();
+  const start = params.start ? Date.parse(params.start) : null;
+  const end = params.end ? Date.parse(params.end) : null;
+  const rawItems = Array.isArray(payload.items) ? payload.items : [];
+  const filtered = rawItems.filter((item) => {
+    if (statusFilter && !String(item.status || '').toLowerCase().includes(statusFilter)) {
+      return false;
+    }
+    const ts = Date.parse(item.timestamp);
+    if (Number.isNaN(ts)) {
+      return false;
+    }
+    if (start != null && ts < start) {
+      return false;
+    }
+    if (end != null && ts > end) {
+      return false;
+    }
+    return true;
+  });
+  const page = Math.max(params.page ?? 1, 1);
+  const pageSize = Math.max(params.pageSize ?? 20, 1);
+  const offset = (page - 1) * pageSize;
+  const paged = filtered.slice(offset, offset + pageSize);
+  const toText = (value: unknown): string | null => {
+    if (value == null) {
+      return null;
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return String(value);
+    }
+  };
+  return {
+    total: filtered.length,
+    items: paged.map((item) => ({
+      id: item.id,
+      status: item.status,
+      createdAt: item.timestamp,
+      model: item.model ?? null,
+      durationMs: item.duration_ms ?? null,
+      promptId: item.template_id ?? null,
+      request: toText(item.request_payload),
+      response: toText(item.response_payload),
+      error: item.error ?? null
+    }))
+  };
 };
 
 export const fetchNewsLlmSignals = async (

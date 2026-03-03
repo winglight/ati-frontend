@@ -10,6 +10,14 @@ import {
   type NewsLlmConfig,
   type NewsLlmPromptTemplate
 } from '@services/newsLlmTrade';
+import {
+  fetchLlmConfig,
+  fetchLlmTemplates,
+  saveLlmConfig,
+  saveLlmTemplates,
+  type LlmPromptTemplate,
+  type LlmProviderConfig
+} from '@services/llmApi';
 import { useAppSelector } from '@store/hooks';
 
 const EMPTY_CONFIG: NewsLlmConfig = {
@@ -35,6 +43,8 @@ const createPromptTemplate = (): NewsLlmPromptTemplate => {
     updatedAt: new Date().toISOString()
   };
 };
+
+const NEWS_LLM_MODULE = 'news_llm_trade';
 
 const formatJson = (value: Record<string, unknown> | null): string => {
   if (!value) {
@@ -83,10 +93,44 @@ function NewsLlmTradeConfigPage() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchNewsLlmConfig(token);
-      setConfig(response.config ?? EMPTY_CONFIG);
-      setMarketDataInput(formatJson(response.config?.marketData ?? null));
-      setPositionDataInput(formatJson(response.config?.positionData ?? null));
+      const [configResponse, llmConfigResponse, llmTemplatesResponse] = await Promise.all([
+        fetchNewsLlmConfig(token),
+        fetchLlmConfig(token),
+        fetchLlmTemplates(token)
+      ]);
+      const baseConfig = configResponse.config ?? EMPTY_CONFIG;
+      const llmConfig = llmConfigResponse.config ?? {
+        url: '',
+        token: '',
+        model: '',
+        timeout_seconds: 30,
+        is_new_session: true
+      };
+      const templates = (llmTemplatesResponse.templates ?? [])
+        .filter((template) => template.module === NEWS_LLM_MODULE)
+        .map<NewsLlmPromptTemplate>((template) => ({
+          id: template.id,
+          name: template.name,
+          template: template.template,
+          updatedAt: template.updated_at ?? null
+        }));
+      const activePromptId =
+        baseConfig.activePromptId && templates.some((item) => item.id === baseConfig.activePromptId)
+          ? baseConfig.activePromptId
+          : templates[0]?.id ?? null;
+      setConfig({
+        ...baseConfig,
+        llm: {
+          url: llmConfig.url,
+          token: llmConfig.token,
+          model: llmConfig.model,
+          timeoutSeconds: llmConfig.timeout_seconds
+        },
+        prompts: templates,
+        activePromptId
+      });
+      setMarketDataInput(formatJson(baseConfig.marketData ?? null));
+      setPositionDataInput(formatJson(baseConfig.positionData ?? null));
     } catch (err) {
       setError(err instanceof Error ? err.message : '读取配置失败');
     } finally {
@@ -157,13 +201,62 @@ function NewsLlmTradeConfigPage() {
     try {
       const marketData = parseJsonInput(marketDataInput, '市场数据');
       const positionData = parseJsonInput(positionDataInput, '持仓数据');
-      const payload: NewsLlmConfig = {
-        ...config,
-        marketData,
-        positionData
+      const llmConfig: LlmProviderConfig = {
+        url: config.llm.url,
+        token: config.llm.token,
+        model: config.llm.model,
+        timeout_seconds: config.llm.timeoutSeconds,
+        is_new_session: true
       };
-      const response = await saveNewsLlmConfig(token, payload);
-      setConfig(response.config ?? payload);
+      const templates = config.prompts.map<LlmPromptTemplate>((prompt) => ({
+        id: prompt.id,
+        module: NEWS_LLM_MODULE,
+        name: prompt.name,
+        template: prompt.template,
+        description: null,
+        output_schema_hint: null,
+        enabled: true,
+        updated_at: prompt.updatedAt ?? null
+      }));
+      const currentTemplates = await fetchLlmTemplates(token);
+      const preserved = (currentTemplates.templates ?? []).filter(
+        (template) => template.module !== NEWS_LLM_MODULE
+      );
+      const mergedTemplates = [...preserved, ...templates];
+      const [configResponse, templateResponse] = await Promise.all([
+        saveLlmConfig(token, llmConfig),
+        saveLlmTemplates(token, mergedTemplates)
+      ]);
+      await saveNewsLlmConfig(token, {
+          ...config,
+          prompts: [],
+          llm: {
+            url: '',
+            token: '',
+            model: '',
+            timeoutSeconds: config.llm.timeoutSeconds
+          },
+          marketData,
+          positionData
+        });
+      const updatedTemplates = (templateResponse.templates ?? [])
+        .filter((template) => template.module === NEWS_LLM_MODULE)
+        .map<NewsLlmPromptTemplate>((template) => ({
+          id: template.id,
+          name: template.name,
+          template: template.template,
+          updatedAt: template.updated_at ?? null
+        }));
+      setConfig((prev) => ({
+        ...prev,
+        llm: {
+          url: configResponse.config.url,
+          token: configResponse.config.token,
+          model: configResponse.config.model,
+          timeoutSeconds: configResponse.config.timeout_seconds
+        },
+        prompts: updatedTemplates
+      }));
       setSuccess('配置已保存并写入 data 目录。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存失败');
