@@ -195,6 +195,12 @@
   font-size: 13px;
 }
 
+.inlineRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
 .formStack input,
 .formStack select {
   width: 100%;
@@ -219,6 +225,16 @@
 .primaryButton:disabled {
   cursor: default;
   opacity: 0.7;
+}
+
+.secondaryButton {
+  min-height: 42px;
+  border: 1px solid rgba(14, 116, 144, 0.18);
+  border-radius: 10px;
+  background: rgba(240, 249, 255, 0.9);
+  color: #155e75;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .previewCard {

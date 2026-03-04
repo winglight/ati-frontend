@@ -653,6 +653,14 @@ export interface GlobalRiskSettingsResponse {
   settings: GlobalRiskSettingsPayload;
 }
 
+export interface RiskSimSettingsPayload {
+  enabled: boolean;
+  dry_run: boolean;
+  effective_mode: string;
+  simulation_active: boolean;
+  updated_at?: string | null;
+}
+
 export interface GlobalRiskStatusResponse {
   daily_halt: boolean;
   halt_until: string | null;
@@ -683,6 +691,22 @@ export const fetchGlobalRiskStatus = async (
   token: string
 ): Promise<GlobalRiskStatusResponse> => {
   return fetchJson<GlobalRiskStatusResponse>('/risk/global-status', token, { method: 'GET' });
+};
+
+export const fetchRiskSimSettings = async (
+  token: string
+): Promise<RiskSimSettingsPayload> => {
+  return fetchJson<RiskSimSettingsPayload>('/risk/sim-settings', token, { method: 'GET' });
+};
+
+export const updateRiskSimSettings = async (
+  token: string,
+  input: Partial<Pick<RiskSimSettingsPayload, 'enabled' | 'dry_run'>>
+): Promise<RiskSimSettingsPayload> => {
+  return fetchJson<RiskSimSettingsPayload>('/risk/sim-settings', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
 };
 
 export interface ExitIntentItem {
