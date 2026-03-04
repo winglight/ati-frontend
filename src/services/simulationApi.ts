@@ -139,3 +139,12 @@ export const saveSimulationTemplate = async (
     body: JSON.stringify(input)
   });
 };
+
+export const deleteSimulationTemplate = async (
+  token: string,
+  templateId: string
+): Promise<void> => {
+  await requestJson<Record<string, never>>(`/sim/templates/${encodeURIComponent(templateId)}`, token, {
+    method: 'DELETE'
+  });
+};
