@@ -79,6 +79,10 @@
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
 }
 
+.quarterSplit {
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 3fr);
+}
+
 .previewGrid {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   margin-bottom: 14px;
@@ -211,7 +215,8 @@
 }
 
 .formStack input,
-.formStack select {
+.formStack select,
+.formStack textarea {
   width: 100%;
   min-height: 40px;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -219,6 +224,13 @@
   padding: 0 12px;
   background: #ffffff;
   color: #0f172a;
+}
+
+.formStack textarea,
+.compactField textarea {
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
 }
 
 .primaryButton {
@@ -271,7 +283,8 @@
 }
 
 .compactField input,
-.compactField select {
+.compactField select,
+.compactField textarea {
   width: 100%;
   min-height: 36px;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -362,6 +375,10 @@
 }
 
 @media (max-width: 960px) {
+  .quarterSplit {
+    grid-template-columns: 1fr;
+  }
+
   .flowLane {
     grid-template-columns: 1fr;
   }
