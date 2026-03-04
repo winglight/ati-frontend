@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import PageHeader from './components/PageHeader';
@@ -25,9 +25,11 @@ import {
   type OrderFlowConfigPayload
 } from '@services/orderFlowConfigApi';
 import {
+  deleteSimulationTemplate,
   estimateSimulation,
   fetchSimulationRunResult,
   listSimulationTemplates,
+  saveSimulationTemplate,
   type SimulationEstimateResponse,
   type SimulationRunResult,
   type SimulationTemplate
@@ -45,6 +47,14 @@ type WorkspaceTab =
   | 'dry-run'
   | 'legacy';
 
+type FlowStageKey =
+  | 'intent_ingest'
+  | 'risk_gate'
+  | 'sim_estimate'
+  | 'plan_builder'
+  | 'orders_emit'
+  | 'audit_trace';
+
 const TABS: Array<{ id: WorkspaceTab; label: string; hint: string }> = [
   { id: 'overview', label: '工作台概览', hint: '统一查看 Exit Engine 与概率仿真状态' },
   { id: 'order-flow', label: 'Order Flow Studio', hint: '配置流程节点并执行前端验证' },
@@ -54,6 +64,65 @@ const TABS: Array<{ id: WorkspaceTab; label: string; hint: string }> = [
   { id: 'counterfactual', label: 'Counterfactual', hint: '基于最近样本查看反事实结果摘要' },
   { id: 'dry-run', label: 'Dry-Run 对比', hint: '核对 dry-run 结果与真实下单差异' },
   { id: 'legacy', label: 'Exit Engine 现有页', hint: '保留原有页面作为兼容标签页' }
+];
+
+const FLOW_STAGES: Array<{
+  key: FlowStageKey;
+  step: number;
+  label: string;
+  summary: string;
+}> = [
+  { key: 'intent_ingest', step: 1, label: 'Intent Ingest', summary: '接收 symbol / side / qty / strategy 输入' },
+  { key: 'risk_gate', step: 2, label: 'Risk Gate', summary: '冷却、reduce-only、block 判定' },
+  { key: 'sim_estimate', step: 3, label: 'Sim Estimate', summary: '仿真计算 EV / P(loss) / 执行计划' },
+  { key: 'plan_builder', step: 4, label: 'Plan Builder', summary: '构建 slices / fallback / 限价偏移' },
+  { key: 'orders_emit', step: 5, label: 'Orders Emit', summary: 'dry-run 跳过提交，live 模式真实下单' },
+  { key: 'audit_trace', step: 6, label: 'Audit Trace', summary: '记录归因、对比和绩效评估' }
+];
+
+const DEFAULT_SIM_TEMPLATES: SimulationTemplate[] = [
+  {
+    template_id: 'sim_guarded_limit_exit',
+    name: 'Guarded Limit Exit',
+    enabled: true,
+    config: {
+      timeout_ms: 80,
+      mc_paths: 5000,
+      objective: 'min_es',
+      run_mode: 'sync',
+      suggested_order_type: 'LIMIT',
+      fallback_order_type: 'MARKET',
+      slice_count: 3
+    }
+  },
+  {
+    template_id: 'sim_fast_market_escape',
+    name: 'Fast Market Escape',
+    enabled: true,
+    config: {
+      timeout_ms: 40,
+      mc_paths: 8000,
+      objective: 'min_var',
+      run_mode: 'sync',
+      suggested_order_type: 'MARKET',
+      fallback_order_type: 'MARKET',
+      slice_count: 1
+    }
+  },
+  {
+    template_id: 'sim_patient_scale_out',
+    name: 'Patient Scale-Out',
+    enabled: true,
+    config: {
+      timeout_ms: 120,
+      mc_paths: 12000,
+      objective: 'max_fill_prob',
+      run_mode: 'async',
+      suggested_order_type: 'LIMIT',
+      fallback_order_type: 'LIMIT',
+      slice_count: 5
+    }
+  }
 ];
 
 const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
@@ -148,9 +217,25 @@ function ExitSimulationWorkspacePage() {
   const [simSettingsSaving, setSimSettingsSaving] = useState(false);
   const [orderFlowConfig, setOrderFlowConfig] = useState<OrderFlowConfigPayload | null>(null);
   const [orderFlowSaving, setOrderFlowSaving] = useState(false);
+  const [positions, setPositions] = useState<ReturnType<typeof mapAccountPositions>>([]);
   const [positionSymbols, setPositionSymbols] = useState<string[]>([]);
+  const [selectedFlowStage, setSelectedFlowStage] = useState<FlowStageKey>('intent_ingest');
   const [migrationCompleted, setMigrationCompleted] = useState(false);
   const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateSeeded, setTemplateSeeded] = useState(false);
+  const [templateDraft, setTemplateDraft] = useState({
+    templateId: 'sim_guarded_limit_exit',
+    name: 'Guarded Limit Exit',
+    enabled: true,
+    timeoutMs: '80',
+    mcPaths: '5000',
+    objective: 'min_es',
+    runMode: 'sync',
+    orderType: 'LIMIT',
+    fallbackOrderType: 'MARKET',
+    sliceCount: '3'
+  });
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -203,10 +288,12 @@ function ExitSimulationWorkspacePage() {
         setExitTemplates(templateData);
         setSimulationTemplates(simulationTemplateData);
         setSimSettings(simSettingsData);
+        const mappedPositions = mapAccountPositions(positionsData.data);
+        setPositions(mappedPositions);
         setPositionSymbols(
           Array.from(
             new Set(
-              mapAccountPositions(positionsData.data)
+              mappedPositions
                 .map((item) => item.symbol)
                 .filter((item) => Boolean(item && item !== '—'))
             )
@@ -215,6 +302,22 @@ function ExitSimulationWorkspacePage() {
         setOrderFlowConfig(orderFlowConfigData);
         setMigrationCompleted(Boolean(migration.completed));
         setMigrationCompletedAt(migration.completed_at ?? null);
+        if (simulationTemplateData.length > 0) {
+          setTemplateSeeded(true);
+          const first = simulationTemplateData[0];
+          setTemplateDraft({
+            templateId: first.template_id,
+            name: first.name,
+            enabled: first.enabled,
+            timeoutMs: toText(first.config.timeout_ms ?? '80'),
+            mcPaths: toText(first.config.mc_paths ?? '5000'),
+            objective: toText(first.config.objective ?? 'min_es'),
+            runMode: toText(first.config.run_mode ?? 'sync'),
+            orderType: toText(first.config.suggested_order_type ?? 'LIMIT'),
+            fallbackOrderType: toText(first.config.fallback_order_type ?? 'MARKET'),
+            sliceCount: toText(first.config.slice_count ?? '3')
+          });
+        }
       } catch (err) {
         if (cancelled) {
           return;
@@ -242,16 +345,7 @@ function ExitSimulationWorkspacePage() {
     }
     let cancelled = false;
     const syncTicker = async () => {
-      try {
-        const ticker = await fetchLatestTicker(token, activeSymbol);
-        if (cancelled || !ticker) {
-          return;
-        }
-        const marketPrice =
-          ticker.last ?? ticker.midPrice ?? ticker.ask ?? ticker.bid ?? null;
-        if (marketPrice == null) {
-          return;
-        }
+      const applyMarketPrice = (marketPrice: number) => {
         setIntentForm((prev) =>
           prev.symbol.trim().toUpperCase() === activeSymbol.toUpperCase()
             ? { ...prev, symbol: activeSymbol.toUpperCase() }
@@ -268,15 +362,76 @@ function ExitSimulationWorkspacePage() {
             entryPrice: prev.entryPrice.trim() ? prev.entryPrice : String(marketPrice)
           };
         });
+      };
+      try {
+        const ticker = await fetchLatestTicker(token, activeSymbol);
+        if (cancelled || !ticker) {
+          throw new Error('ticker unavailable');
+        }
+        const marketPrice =
+          ticker.last ?? ticker.midPrice ?? ticker.ask ?? ticker.bid ?? null;
+        if (marketPrice == null) {
+          throw new Error('ticker empty');
+        }
+        applyMarketPrice(marketPrice);
       } catch (_error) {
-        void _error;
+        const fallbackPrice =
+          positions.find((item) => item.symbol.trim().toUpperCase() === activeSymbol.toUpperCase())
+            ?.markPrice ?? null;
+        if (fallbackPrice != null) {
+          applyMarketPrice(fallbackPrice);
+        }
       }
     };
     void syncTicker();
     return () => {
       cancelled = true;
     };
-  }, [activeTab, intentForm.symbol, simulationForm.symbol, token]);
+  }, [activeTab, intentForm.symbol, positions, simulationForm.symbol, token]);
+
+  useEffect(() => {
+    if (!token || loading || templateSeeded || simulationTemplates.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    const seedTemplates = async () => {
+      setTemplateSaving(true);
+      try {
+        const created = await Promise.all(
+          DEFAULT_SIM_TEMPLATES.map((item) => saveSimulationTemplate(token, item))
+        );
+        if (!cancelled) {
+          setSimulationTemplates(created);
+          const first = created[0];
+          setTemplateDraft({
+            templateId: first.template_id,
+            name: first.name,
+            enabled: first.enabled,
+            timeoutMs: toText(first.config.timeout_ms ?? '80'),
+            mcPaths: toText(first.config.mc_paths ?? '5000'),
+            objective: toText(first.config.objective ?? 'min_es'),
+            runMode: toText(first.config.run_mode ?? 'sync'),
+            orderType: toText(first.config.suggested_order_type ?? 'LIMIT'),
+            fallbackOrderType: toText(first.config.fallback_order_type ?? 'MARKET'),
+            sliceCount: toText(first.config.slice_count ?? '3')
+          });
+          setTemplateSeeded(true);
+        }
+      } catch (_error) {
+        if (!cancelled) {
+          setTemplateSeeded(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setTemplateSaving(false);
+        }
+      }
+    };
+    void seedTemplates();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, simulationTemplates.length, templateSeeded, token]);
 
   const setTab = (tab: WorkspaceTab) => {
     setActiveTab(tab);
@@ -638,6 +793,19 @@ function ExitSimulationWorkspacePage() {
       });
   }, [summary.intents]);
 
+  const selectedFlowStageDetail = useMemo(() => {
+    const replayMap = new Map(pathReplayRows.map((row) => [row.stage, row]));
+    const stageName =
+      FLOW_STAGES.find((item) => item.key === selectedFlowStage)?.label ?? 'Intent Ingest';
+    const replay = replayMap.get(stageName);
+    const nodeParams = ((orderFlowConfig?.config[selectedFlowStage]?.params ?? {}) as Record<string, unknown>);
+    return {
+      stageName,
+      replay,
+      params: nodeParams
+    };
+  }, [orderFlowConfig?.config, pathReplayRows, selectedFlowStage]);
+
   const handleSimSettingToggle = async (patch: Partial<Pick<RiskSimSettingsPayload, 'enabled' | 'dry_run'>>) => {
     if (!token) {
       return;
@@ -676,6 +844,118 @@ function ExitSimulationWorkspacePage() {
         }
       };
     });
+  };
+
+  const loadTemplateDraft = (template: SimulationTemplate) => {
+    setTemplateDraft({
+      templateId: template.template_id,
+      name: template.name,
+      enabled: template.enabled,
+      timeoutMs: toText(template.config.timeout_ms ?? '80'),
+      mcPaths: toText(template.config.mc_paths ?? '5000'),
+      objective: toText(template.config.objective ?? 'min_es'),
+      runMode: toText(template.config.run_mode ?? 'sync'),
+      orderType: toText(template.config.suggested_order_type ?? 'LIMIT'),
+      fallbackOrderType: toText(template.config.fallback_order_type ?? 'MARKET'),
+      sliceCount: toText(template.config.slice_count ?? '3')
+    });
+  };
+
+  const applyTemplateToWorkspace = (template: SimulationTemplate) => {
+    loadTemplateDraft(template);
+    setOrderFlowConfig((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      return {
+        ...prev,
+        config: {
+          ...prev.config,
+          sim_estimate: {
+            ...(prev.config.sim_estimate ?? {}),
+            params: {
+              ...(prev.config.sim_estimate?.params ?? {}),
+              run_mode: template.config.run_mode ?? 'sync',
+              timeout_ms: template.config.timeout_ms ?? 80,
+              mc_paths: template.config.mc_paths ?? 5000
+            }
+          },
+          plan_builder: {
+            ...(prev.config.plan_builder ?? {}),
+            params: {
+              ...(prev.config.plan_builder?.params ?? {}),
+              slices: template.config.slice_count ?? 3,
+              fallback_order_type: template.config.fallback_order_type ?? 'MARKET'
+            }
+          }
+        }
+      };
+    });
+  };
+
+  const handleSaveTemplate = async () => {
+    if (!token) {
+      return;
+    }
+    setTemplateSaving(true);
+    setError(null);
+    try {
+      const saved = await saveSimulationTemplate(token, {
+        template_id: templateDraft.templateId.trim() || `sim_${Date.now()}`,
+        name: templateDraft.name.trim() || templateDraft.templateId.trim() || 'Simulation Template',
+        enabled: templateDraft.enabled,
+        config: {
+          timeout_ms: toNumber(templateDraft.timeoutMs) ?? 80,
+          mc_paths: toNumber(templateDraft.mcPaths) ?? 5000,
+          objective: templateDraft.objective.trim() || 'min_es',
+          run_mode: templateDraft.runMode,
+          suggested_order_type: templateDraft.orderType,
+          fallback_order_type: templateDraft.fallbackOrderType,
+          slice_count: toNumber(templateDraft.sliceCount) ?? 3
+        }
+      });
+      const refreshed = await listSimulationTemplates(token);
+      setSimulationTemplates(refreshed);
+      setTemplateSeeded(true);
+      loadTemplateDraft(saved);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存 Simulation 模板失败');
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (templateId: string) => {
+    if (!token) {
+      return;
+    }
+    setTemplateSaving(true);
+    setError(null);
+    try {
+      await deleteSimulationTemplate(token, templateId);
+      const refreshed = await listSimulationTemplates(token);
+      setSimulationTemplates(refreshed);
+      if (refreshed.length > 0) {
+        loadTemplateDraft(refreshed[0]);
+      } else {
+        setTemplateDraft({
+          templateId: 'sim_new_template',
+          name: 'New Simulation Template',
+          enabled: true,
+          timeoutMs: '80',
+          mcPaths: '5000',
+          objective: 'min_es',
+          runMode: 'sync',
+          orderType: 'LIMIT',
+          fallbackOrderType: 'MARKET',
+          sliceCount: '3'
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除 Simulation 模板失败');
+    } finally {
+      setTemplateSaving(false);
+    }
   };
 
   const handleSaveOrderFlowConfig = async () => {
@@ -876,15 +1156,30 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>节点级流程与当前命中分支</h3>
               <div className={styles.flowLane}>
-                <div className={styles.flowNode}><span>1</span><strong>Intent Ingest</strong><small>symbol / side / qty / strategy</small></div>
-                <div className={styles.flowArrow}>→</div>
-                <div className={styles.flowNode}><span>2</span><strong>Risk Gate</strong><small>冷却 / reduce-only / block</small></div>
-                <div className={styles.flowArrow}>→</div>
-                <div className={styles.flowNode}><span>3</span><strong>Sim Estimate</strong><small>timeout / p_loss / exec_plan</small></div>
-                <div className={styles.flowArrow}>→</div>
-                <div className={styles.flowNode}><span>4</span><strong>Orders Emit</strong><small>{currentMode === 'dry-run' ? 'dry-run: skip submit' : 'live: submit orders'}</small></div>
-                <div className={styles.flowArrow}>→</div>
-                <div className={styles.flowNode}><span>5</span><strong>Audit Trace</strong><small>对比 / 归因 / dry-run 绩效</small></div>
+                {FLOW_STAGES.map((stage, index) => (
+                  <Fragment key={stage.key}>
+                    <button
+                      type="button"
+                      className={
+                        selectedFlowStage === stage.key
+                          ? `${styles.flowNode} ${styles.flowNodeActive}`
+                          : styles.flowNode
+                      }
+                      onClick={() => setSelectedFlowStage(stage.key)}
+                    >
+                      <span>{stage.step}</span>
+                      <strong>{stage.label}</strong>
+                      <small>
+                        {stage.key === 'orders_emit'
+                          ? currentMode === 'dry-run'
+                            ? 'dry-run: skip submit'
+                            : 'live: submit orders'
+                          : stage.summary}
+                      </small>
+                    </button>
+                    {index < FLOW_STAGES.length - 1 ? <div className={styles.flowArrow}>→</div> : null}
+                  </Fragment>
+                ))}
               </div>
               <div className={styles.resultPanel}>
                 <div className={styles.resultRow}><span>当前高亮分支</span><strong>{flowPreview.highlightedStage}</strong></div>
@@ -894,6 +1189,32 @@ function ExitSimulationWorkspacePage() {
                     <strong>{scenario.active ? scenario.outcome : '未命中'}</strong>
                   </div>
                 ))}
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>节点详情</h4>
+                <div className={styles.resultRow}><span>当前节点</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
+                <div className={styles.resultRow}>
+                  <span>当前输入</span>
+                  <strong>{selectedFlowStageDetail.replay?.input ?? '-'}</strong>
+                </div>
+                <div className={styles.resultRow}>
+                  <span>当前输出</span>
+                  <strong>{selectedFlowStageDetail.replay?.output ?? '-'}</strong>
+                </div>
+                <div className={styles.resultRow}>
+                  <span>节点状态</span>
+                  <strong>{selectedFlowStageDetail.replay?.status ?? 'idle'}</strong>
+                </div>
+                <div className={styles.resultRow}>
+                  <span>配置参数</span>
+                  <strong>
+                    {Object.keys(selectedFlowStageDetail.params).length > 0
+                      ? Object.entries(selectedFlowStageDetail.params)
+                          .map(([key, value]) => `${key}=${toText(value)}`)
+                          .join(' / ')
+                      : '无额外参数'}
+                  </strong>
+                </div>
               </div>
             </section>
           </div>
@@ -969,22 +1290,37 @@ function ExitSimulationWorkspacePage() {
                 <div className={styles.resultRow}><span>当前模式</span><strong>{currentMode}</strong></div>
                 <div className={styles.resultRow}><span>Simulation Enabled</span><strong>{simSettings ? String(simSettings.enabled) : '-'}</strong></div>
                 <div className={styles.resultRow}><span>Dry-Run</span><strong>{simSettings ? String(simSettings.dry_run) : '-'}</strong></div>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  disabled={simSettingsSaving}
-                  onClick={() => void handleSimSettingToggle({ dry_run: !(simSettings?.dry_run ?? true), enabled: true })}
-                >
-                  {simSettingsSaving ? '保存中...' : simSettings?.dry_run ? '切换到 Live 执行' : '切回 Dry-Run'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={simSettingsSaving}
-                  onClick={() => void handleSimSettingToggle({ enabled: !(simSettings?.enabled ?? false) })}
-                >
-                  {simSettings?.enabled ? '关闭 Simulation Enabled' : '启用 Simulation Enabled'}
-                </button>
+                <label className={styles.compactField}>
+                  <span>执行模式</span>
+                  <select
+                    disabled={simSettingsSaving}
+                    value={simSettings?.dry_run ? 'dry-run' : 'live'}
+                    onChange={(event) =>
+                      void handleSimSettingToggle({
+                        dry_run: event.target.value === 'dry-run',
+                        enabled: true
+                      })
+                    }
+                  >
+                    <option value="dry-run">dry-run</option>
+                    <option value="live">live</option>
+                  </select>
+                </label>
+                <label className={styles.compactField}>
+                  <span>Simulation Enabled</span>
+                  <select
+                    disabled={simSettingsSaving}
+                    value={simSettings?.enabled ? 'true' : 'false'}
+                    onChange={(event) =>
+                      void handleSimSettingToggle({
+                        enabled: event.target.value === 'true'
+                      })
+                    }
+                  >
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   className={styles.secondaryButton}
@@ -1304,6 +1640,28 @@ function ExitSimulationWorkspacePage() {
 
             <section className={styles.panel}>
               <h3>仿真模板与结果</h3>
+              {simulationTemplates.length > 0 ? (
+                <label className={styles.compactField}>
+                  <span>当前模板</span>
+                  <select
+                    value={templateDraft.templateId}
+                    onChange={(event) => {
+                      const template = simulationTemplates.find((item) => item.template_id === event.target.value);
+                      if (template) {
+                        applyTemplateToWorkspace(template);
+                      }
+                    }}
+                  >
+                    {simulationTemplates.map((item) => (
+                      <option key={item.template_id} value={item.template_id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <div className={styles.emptyState}>正在准备默认 Simulation 模板...</div>
+              )}
               <div className={styles.templateList}>
                 {simulationTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Simulation 模板</div> : null}
                 {simulationTemplates.map((item) => (
@@ -1311,6 +1669,17 @@ function ExitSimulationWorkspacePage() {
                     <strong>{item.name}</strong>
                     <span>{item.template_id}</span>
                     <small>{item.enabled ? '启用' : '禁用'}</small>
+                    <small>
+                      timeout={toText(item.config.timeout_ms ?? '-')} / mc_paths={toText(item.config.mc_paths ?? '-')} /
+                      mode={toText(item.config.run_mode ?? '-')}
+                    </small>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => applyTemplateToWorkspace(item)}
+                    >
+                      应用到当前仿真
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1357,16 +1726,178 @@ function ExitSimulationWorkspacePage() {
               </div>
             </section>
             <section className={styles.panel}>
-              <h3>Simulation Templates</h3>
+              <h3>Simulation Templates（CRUD）</h3>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                disabled={templateSaving}
+                onClick={async () => {
+                  if (!token) {
+                    return;
+                  }
+                  setTemplateSaving(true);
+                  setError(null);
+                  try {
+                    const created = await Promise.all(
+                      DEFAULT_SIM_TEMPLATES.map((item) => saveSimulationTemplate(token, item))
+                    );
+                    const refreshed = await listSimulationTemplates(token);
+                    setSimulationTemplates(refreshed);
+                    setTemplateSeeded(true);
+                    if (created[0]) {
+                      loadTemplateDraft(created[0]);
+                    }
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : '安装默认 Simulation 模板失败');
+                  } finally {
+                    setTemplateSaving(false);
+                  }
+                }}
+              >
+                {templateSaving ? '处理中...' : '安装 / 重置默认模板'}
+              </button>
+              <form
+                className={styles.formStack}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleSaveTemplate();
+                }}
+              >
+                <label className={styles.compactField}>
+                  <span>Template ID</span>
+                  <input
+                    value={templateDraft.templateId}
+                    onChange={(event) =>
+                      setTemplateDraft((prev) => ({ ...prev, templateId: event.target.value }))
+                    }
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Name</span>
+                  <input
+                    value={templateDraft.name}
+                    onChange={(event) =>
+                      setTemplateDraft((prev) => ({ ...prev, name: event.target.value }))
+                    }
+                  />
+                </label>
+                <div className={styles.previewGrid}>
+                  <label className={styles.compactField}>
+                    <span>Enabled</span>
+                    <select
+                      value={templateDraft.enabled ? 'true' : 'false'}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({
+                          ...prev,
+                          enabled: event.target.value === 'true'
+                        }))
+                      }
+                    >
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Run Mode</span>
+                    <select
+                      value={templateDraft.runMode}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, runMode: event.target.value }))
+                      }
+                    >
+                      <option value="sync">sync</option>
+                      <option value="async">async</option>
+                    </select>
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Objective</span>
+                    <input
+                      value={templateDraft.objective}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, objective: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Order Type</span>
+                    <input
+                      value={templateDraft.orderType}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, orderType: event.target.value.toUpperCase() }))
+                      }
+                    />
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Fallback Order Type</span>
+                    <input
+                      value={templateDraft.fallbackOrderType}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({
+                          ...prev,
+                          fallbackOrderType: event.target.value.toUpperCase()
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Timeout (ms)</span>
+                    <input
+                      value={templateDraft.timeoutMs}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, timeoutMs: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>MC Paths</span>
+                    <input
+                      value={templateDraft.mcPaths}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, mcPaths: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className={styles.compactField}>
+                    <span>Slice Count</span>
+                    <input
+                      value={templateDraft.sliceCount}
+                      onChange={(event) =>
+                        setTemplateDraft((prev) => ({ ...prev, sliceCount: event.target.value }))
+                      }
+                    />
+                  </label>
+                </div>
+                <div className={styles.inlineRow}>
+                  <button type="submit" className={styles.primaryButton} disabled={templateSaving}>
+                    {templateSaving ? '保存中...' : '保存 Simulation 模板'}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={templateSaving}
+                    onClick={() => void handleDeleteTemplate(templateDraft.templateId)}
+                  >
+                    删除当前模板
+                  </button>
+                </div>
+              </form>
               <div className={styles.templateList}>
                 {simulationTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Simulation 模板</div> : null}
                 {simulationTemplates.map((item, index) => (
-                  <div key={item.template_id} className={styles.templateCard}>
+                  <button
+                    key={item.template_id}
+                    type="button"
+                    className={styles.templateCard}
+                    onClick={() => loadTemplateDraft(item)}
+                  >
                     <strong>{item.name}</strong>
                     <span>ID: {item.template_id}</span>
                     <small>状态: {item.enabled ? '启用' : '禁用'}</small>
                     <small>版本序号: {index + 1}</small>
-                  </div>
+                    <small>
+                      timeout={toText(item.config.timeout_ms ?? '-')} / mc_paths={toText(item.config.mc_paths ?? '-')}
+                    </small>
+                  </button>
                 ))}
               </div>
             </section>
@@ -1390,31 +1921,37 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>Runtime Controls</h3>
               <div className={styles.resultPanel}>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  disabled={simSettingsSaving}
-                  onClick={() =>
-                    void handleSimSettingToggle({
-                      dry_run: !(simSettings?.dry_run ?? true),
-                      enabled: simSettings?.enabled ?? true
-                    })
-                  }
-                >
-                  {simSettingsSaving ? '保存中...' : simSettings?.dry_run ? '关闭 Dry-Run' : '开启 Dry-Run'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={simSettingsSaving}
-                  onClick={() =>
-                    void handleSimSettingToggle({
-                      enabled: !(simSettings?.enabled ?? false)
-                    })
-                  }
-                >
-                  {simSettings?.enabled ? '关闭 Enabled' : '启用 Enabled'}
-                </button>
+                <label className={styles.compactField}>
+                  <span>执行模式</span>
+                  <select
+                    disabled={simSettingsSaving}
+                    value={simSettings?.dry_run ? 'dry-run' : 'live'}
+                    onChange={(event) =>
+                      void handleSimSettingToggle({
+                        dry_run: event.target.value === 'dry-run',
+                        enabled: true
+                      })
+                    }
+                  >
+                    <option value="dry-run">dry-run</option>
+                    <option value="live">live</option>
+                  </select>
+                </label>
+                <label className={styles.compactField}>
+                  <span>Simulation Enabled</span>
+                  <select
+                    disabled={simSettingsSaving}
+                    value={simSettings?.enabled ? 'true' : 'false'}
+                    onChange={(event) =>
+                      void handleSimSettingToggle({
+                        enabled: event.target.value === 'true'
+                      })
+                    }
+                  >
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                </label>
               </div>
             </section>
           </div>
