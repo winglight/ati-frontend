@@ -1366,3 +1366,55 @@ export const stopMarketSubscription = async (
   const fallback = subscriptionId ?? payload.subscriptionId ?? symbol;
   return { subscriptionId: acknowledged ?? String(fallback) };
 };
+
+export const fetchLatestTicker = async (
+  token: string,
+  symbol: string
+): Promise<MarketTickerSnapshot | null> => {
+  const normalizedSymbol = normalizeTrimmedString(symbol);
+  if (!normalizedSymbol) {
+    return null;
+  }
+  const asFinite = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  };
+  const raw = await fetchJson<Record<string, unknown>>(
+    `/market/ticker/latest?symbol=${encodeURIComponent(normalizedSymbol)}`,
+    token,
+    {
+      method: 'GET'
+    }
+  );
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const last =
+    asFinite(raw.last) ??
+    asFinite(raw.mid_price) ??
+    asFinite(raw.midPrice) ??
+    asFinite(raw.close);
+  const close = asFinite(raw.close);
+  const change = last != null && close != null ? last - close : null;
+  const changePercent = change != null && close ? (change / close) * 100 : null;
+  return {
+    symbol: String(raw.symbol ?? normalizedSymbol),
+    bid: asFinite(raw.bid),
+    ask: asFinite(raw.ask),
+    last,
+    lastSize: asFinite(raw.last_size) ?? asFinite(raw.lastSize),
+    close,
+    midPrice: asFinite(raw.mid_price) ?? asFinite(raw.midPrice),
+    spread: asFinite(raw.spread),
+    change,
+    changePercent,
+    updatedAt:
+      typeof raw.timestamp === 'string' ? normalizeTrimmedString(raw.timestamp) ?? undefined : undefined
+  };
+};
