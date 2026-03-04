@@ -1194,6 +1194,10 @@ function ExitEnginePage() {
         return '';
       }
       const templateSettings = resolveTemplateSettings(template);
+      const ruleStopMode = toText(rule.stop_loss_mode).trim().toLowerCase();
+      const ruleTakeMode = toText(rule.take_profit_mode).trim().toLowerCase();
+      const stopModeInherited = !ruleStopMode || ruleStopMode === 'inherit';
+      const takeModeInherited = !ruleTakeMode || ruleTakeMode === 'inherit';
       const chunks: string[] = [];
       const append = (
         label: string,
@@ -1237,10 +1241,14 @@ function ExitEnginePage() {
         (value) => tpModeLabel(toText(value)),
         { skipInherit: true }
       );
-      append('SL 固定价', rule.stop_loss_price, templateSettings.stop_loss_price);
-      append('TP 固定价', rule.take_profit_price, templateSettings.take_profit_price);
-      append('SL 偏移', rule.stop_loss_offset, templateSettings.stop_loss_offset);
-      append('TP 偏移', rule.take_profit_offset, templateSettings.take_profit_offset);
+      if (!stopModeInherited) {
+        append('SL 固定价', rule.stop_loss_price, templateSettings.stop_loss_price);
+        append('SL 偏移', rule.stop_loss_offset, templateSettings.stop_loss_offset);
+      }
+      if (!takeModeInherited) {
+        append('TP 固定价', rule.take_profit_price, templateSettings.take_profit_price);
+        append('TP 偏移', rule.take_profit_offset, templateSettings.take_profit_offset);
+      }
 
       append('追踪止损', rule.trailing_enabled, templateSettings.trailing_enabled, boolText);
       append('追踪偏移', rule.trailing_offset, templateSettings.trailing_offset);
