@@ -145,7 +145,7 @@ function ExitEngineCompactPanel({
         tp
       };
     });
-  }, [summary.items, templateNameMap, templates]);
+  }, [summary.items, templateNameMap]);
 
   useEffect(() => {
     onItemsChange?.(items.map((item) => ({ symbol: item.symbol, sl: item.sl, tp: item.tp })));

@@ -407,8 +407,6 @@ function StrategiesPanel({
               strategyKind === 'Bar'
                 ? buildKlineRuntimeMetrics(runtime, normalizedTemplateId)
                 : null;
-            const metricsRecord = metricsById?.[strategy.id]?.metrics as Record<string, unknown> | undefined;
-            const metricsFromItem = strategy.metricsSnapshot?.metrics as Record<string, unknown> | undefined;
             const symbolKey = (strategy.symbol ?? '').trim().toUpperCase();
             const exitTarget = symbolKey ? (exitTargets?.[symbolKey] ?? null) : null;
             const hasSubscriptionData = !!(domMetrics || klineMetrics);
