@@ -28,6 +28,9 @@ import {
   type OrderFlowConfigPayload
 } from '@services/orderFlowConfigApi';
 import {
+  fetchSimulationAuditAnalytics,
+  fetchSimulationCounterfactual,
+  fetchSimulationDryRunAnalytics,
   fetchSimulationRun,
   deleteSimulationTemplate,
   estimateSimulation,
@@ -37,9 +40,13 @@ import {
   listSimulationTemplates,
   saveSimulationTemplate,
   type SimulationEstimateResponse,
+  type SimulationAuditRow,
+  type SimulationCounterfactualRow,
   type SimulationRunDetail,
   type SimulationRunResult,
   type SimulationRunStatus,
+  type SimulationDryRunMetrics,
+  type SimulationDryRunRow,
   type SimulationTemplate
 } from '@services/simulationApi';
 import LegacyExitEnginePage from './ExitEnginePage';
@@ -272,6 +279,15 @@ function ExitSimulationWorkspacePage() {
   const [simulationSubmitting, setSimulationSubmitting] = useState(false);
   const [simulationRuns, setSimulationRuns] = useState<SimulationRunStatus[]>([]);
   const [simulationRunDetails, setSimulationRunDetails] = useState<SimulationRunDetail[]>([]);
+  const [counterfactualData, setCounterfactualData] = useState<SimulationCounterfactualRow[]>([]);
+  const [dryRunAnalytics, setDryRunAnalytics] = useState<{
+    metrics: SimulationDryRunMetrics;
+    items: SimulationDryRunRow[];
+  }>({ metrics: {}, items: [] });
+  const [auditAnalytics, setAuditAnalytics] = useState<{
+    summary: Record<string, number>;
+    items: SimulationAuditRow[];
+  }>({ summary: {}, items: [] });
   const [latestEstimate, setLatestEstimate] = useState<SimulationEstimateResponse | null>(null);
   const [latestRunStatus, setLatestRunStatus] = useState<string | null>(null);
   const [latestRunResult, setLatestRunResult] = useState<SimulationRunResult | null>(null);
@@ -297,7 +313,20 @@ function ExitSimulationWorkspacePage() {
       setLoading(true);
       setError(null);
       try {
-        const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, positionsData, orderFlowConfigData, simRunsData, simRunDetailsData] = await Promise.all([
+        const [
+          summaryData,
+          templateData,
+          simulationTemplateData,
+          migration,
+          simSettingsData,
+          positionsData,
+          orderFlowConfigData,
+          simRunsData,
+          simRunDetailsData,
+          counterfactualRowsData,
+          dryRunAnalyticsData,
+          auditAnalyticsData
+        ] = await Promise.all([
           fetchExitEngineSummary(token, { limit: 120 }),
           fetchExitTemplates(token),
           listSimulationTemplates(token),
@@ -306,7 +335,10 @@ function ExitSimulationWorkspacePage() {
           fetchAccountPositions(token),
           fetchOrderFlowConfig(token),
           listSimulationRuns(token, 20),
-          listSimulationRunDetails(token, 20)
+          listSimulationRunDetails(token, 20),
+          fetchSimulationCounterfactual(token, 20),
+          fetchSimulationDryRunAnalytics(token, 20),
+          fetchSimulationAuditAnalytics(token, 20)
         ]);
         if (cancelled) {
           return;
@@ -329,6 +361,9 @@ function ExitSimulationWorkspacePage() {
         setOrderFlowConfig(orderFlowConfigData);
         setSimulationRuns(simRunsData);
         setSimulationRunDetails(simRunDetailsData);
+        setCounterfactualData(counterfactualRowsData);
+        setDryRunAnalytics(dryRunAnalyticsData);
+        setAuditAnalytics(auditAnalyticsData);
         setMigrationCompleted(Boolean(migration.completed));
         setMigrationCompletedAt(migration.completed_at ?? null);
         if (simulationTemplateData.length > 0) {
@@ -679,48 +714,16 @@ function ExitSimulationWorkspacePage() {
   }, [latestEstimate, ordersEmitParams, planBuilderParams, simEstimateParams]);
 
   const dryRunPerformance = useMemo(() => {
-    const deltas = simulationRunDetails.slice(0, 12).map((run) => {
-      const simSummary = run.result?.summary ?? {};
-      const suggestedPlan =
-        (run.result?.recommendations?.suggested_exec_plan as Record<string, unknown> | undefined) ?? {};
-      const expectedPnl = Number(simSummary.ev_pnl ?? simSummary.expected_value ?? NaN);
-      const expectedSlippage = Number(simSummary.expected_slippage ?? NaN);
-      const fillProb = Number(simSummary.fill_prob_30s ?? simSummary.fill_prob ?? NaN);
-      return {
-        expectedPnl: Number.isFinite(expectedPnl) ? expectedPnl : null,
-        expectedSlippage: Number.isFinite(expectedSlippage) ? expectedSlippage : null,
-        fillProb: Number.isFinite(fillProb) ? fillProb : null,
-        wouldUseMarketFallback:
-          toText(
-            ((suggestedPlan.fallback as Record<string, unknown> | undefined)?.order_type) ?? ''
-          ).toUpperCase() === 'MARKET',
-        wouldReduce: String(riskGateParams.reduce_only ?? 'true') === 'true',
-        wouldBlock: false
-      };
-    });
-    const avg = (values: Array<number | null>) => {
-      const filtered = values.filter((value): value is number => value !== null);
-      if (!filtered.length) {
-        return null;
-      }
-      return filtered.reduce((sum, value) => sum + value, 0) / filtered.length;
-    };
     return {
-      deltaExpectedPnl: avg(deltas.map((item) => item.expectedPnl)),
-      deltaExpectedSlippage: avg(deltas.map((item) => item.expectedSlippage)),
-      fillProbGap: avg(deltas.map((item) => item.fillProb)),
-      riskReductionScore: avg(
-        deltas.map((item) =>
-          item.expectedPnl !== null && item.expectedSlippage !== null
-            ? item.expectedPnl - item.expectedSlippage
-            : null
-        )
-      ),
-      wouldUseMarketFallbackCount: deltas.filter((item) => item.wouldUseMarketFallback).length,
-      wouldReduceCount: deltas.filter((item) => item.wouldReduce).length,
-      wouldBlockCount: deltas.filter((item) => item.wouldBlock).length
+      deltaExpectedPnl: dryRunAnalytics.metrics.delta_expected_pnl ?? null,
+      deltaExpectedSlippage: dryRunAnalytics.metrics.delta_expected_slippage ?? null,
+      fillProbGap: dryRunAnalytics.metrics.fill_prob_gap ?? null,
+      riskReductionScore: dryRunAnalytics.metrics.risk_reduction_score ?? null,
+      wouldUseMarketFallbackCount: dryRunAnalytics.metrics.would_use_market_fallback ?? 0,
+      wouldReduceCount: dryRunAnalytics.metrics.would_reduce ?? 0,
+      wouldBlockCount: dryRunAnalytics.metrics.would_block ?? 0
     };
-  }, [riskGateParams.reduce_only, simulationRunDetails]);
+  }, [dryRunAnalytics.metrics]);
 
   const pathReplayRows = useMemo(() => {
     const latest = latestIntent;
@@ -803,27 +806,16 @@ function ExitSimulationWorkspacePage() {
   ]);
 
   const counterfactualRows = useMemo(() => {
-    return simulationRunDetails.slice(0, 10).map((run) => {
-      const simSummary = run.result?.summary ?? {};
-      const suggestedPlan =
-        (run.result?.recommendations?.suggested_exec_plan as Record<string, unknown> | undefined) ?? {};
-      const ev = Number(simSummary.ev_pnl ?? simSummary.expected_value ?? NaN);
-      const slippage = Number(simSummary.expected_slippage ?? NaN);
-      const fillProb = Number(simSummary.fill_prob_30s ?? simSummary.fill_prob ?? NaN);
-      return {
-        id: run.sim_run_id,
-        symbol: toText((run.result?.diagnostics as Record<string, unknown> | undefined)?.symbol_hint ?? '-'),
-        deltaExpectedPnl: Number.isFinite(ev) ? ev : null,
-        deltaExpectedSlippage: Number.isFinite(slippage) ? slippage : null,
-        deltaFillProb: Number.isFinite(fillProb) ? fillProb : null,
-        wouldUseMarketFallback:
-          toText(
-            ((suggestedPlan.fallback as Record<string, unknown> | undefined)?.order_type) ?? ''
-          ).toUpperCase() === 'MARKET',
-        decisionTraceId: '-'
-      };
-    });
-  }, [simulationRunDetails]);
+    return counterfactualData.map((row) => ({
+      id: row.id,
+      symbol: row.symbol ?? '-',
+      deltaExpectedPnl: row.delta_expected_pnl ?? null,
+      deltaExpectedSlippage: row.delta_expected_slippage ?? null,
+      deltaFillProb: row.delta_fill_prob ?? null,
+      wouldUseMarketFallback: Boolean(row.market_fallback),
+      decisionTraceId: row.decision_trace_id ?? '-'
+    }));
+  }, [counterfactualData]);
 
   const simRunsRows = useMemo(() => {
     const byId = new Map<
@@ -1244,12 +1236,18 @@ function ExitSimulationWorkspacePage() {
       setLatestEstimate(estimate);
       const runStatus = await fetchSimulationRun(token, estimate.sim_run_id);
       setLatestRunStatus(runStatus.status);
-      const [refreshedRuns, refreshedRunDetails] = await Promise.all([
+      const [refreshedRuns, refreshedRunDetails, refreshedCounterfactual, refreshedDryRun, refreshedAudit] = await Promise.all([
         listSimulationRuns(token, 20),
-        listSimulationRunDetails(token, 20)
+        listSimulationRunDetails(token, 20),
+        fetchSimulationCounterfactual(token, 20),
+        fetchSimulationDryRunAnalytics(token, 20),
+        fetchSimulationAuditAnalytics(token, 20)
       ]);
       setSimulationRuns(refreshedRuns);
       setSimulationRunDetails(refreshedRunDetails);
+      setCounterfactualData(refreshedCounterfactual);
+      setDryRunAnalytics(refreshedDryRun);
+      setAuditAnalytics(refreshedAudit);
       const runResult = await fetchSimulationRunResult(token, estimate.sim_run_id);
       setLatestRunResult(runResult);
       setTab('simulation');
@@ -1342,6 +1340,12 @@ function ExitSimulationWorkspacePage() {
                 <div className={styles.resultRow}><span>Dry-Run</span><strong>{simSettings ? String(simSettings.dry_run) : '-'}</strong></div>
                 <div className={styles.resultRow}><span>Effective Mode</span><strong>{simSettings?.effective_mode ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>更新时间</span><strong>{simSettings?.updated_at ?? '-'}</strong></div>
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>Audit 摘要</h4>
+                <div className={styles.resultRow}><span>Total</span><strong>{auditAnalytics.summary.total ?? 0}</strong></div>
+                <div className={styles.resultRow}><span>Dry-Run</span><strong>{auditAnalytics.summary.dry_run ?? 0}</strong></div>
+                <div className={styles.resultRow}><span>Live</span><strong>{auditAnalytics.summary.live ?? 0}</strong></div>
               </div>
             </section>
             <section className={styles.panel}>
@@ -2389,7 +2393,21 @@ function ExitSimulationWorkspacePage() {
                     <td colSpan={9} className={styles.emptyCell}>暂无可对比样本</td>
                   </tr>
                 ) : null}
-                {comparisonRows.map((row) => (
+                {(dryRunAnalytics.items.length > 0
+                  ? dryRunAnalytics.items.map((row) => ({
+                      timestamp: row.time,
+                      symbol: row.symbol,
+                      decisionTraceId: row.decision_trace_id,
+                      simRunId: row.sim_run_id,
+                      execPlanId: row.exec_plan_id,
+                      dryRun: row.mode.toLowerCase() === 'dry-run',
+                      orderStatus: row.order_status,
+                      expectedValue: row.expected_value,
+                      lossProb: row.p_loss,
+                      id: `${row.sim_run_id}-${row.mode}`
+                    }))
+                  : comparisonRows
+                ).map((row) => (
                   <tr key={row.id}>
                     <td>{row.timestamp}</td>
                     <td>{row.symbol}</td>

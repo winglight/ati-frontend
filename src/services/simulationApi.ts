@@ -49,6 +49,49 @@ export interface SimulationTemplate {
   config: Record<string, unknown>;
 }
 
+export interface SimulationCounterfactualRow {
+  id: string;
+  decision_trace_id: string;
+  symbol: string;
+  delta_expected_pnl?: number | null;
+  delta_expected_slippage?: number | null;
+  delta_fill_prob?: number | null;
+  market_fallback?: boolean;
+  created_at?: string;
+}
+
+export interface SimulationDryRunMetrics {
+  delta_expected_pnl?: number | null;
+  delta_expected_slippage?: number | null;
+  fill_prob_gap?: number | null;
+  risk_reduction_score?: number | null;
+  would_use_market_fallback?: number;
+  would_reduce?: number;
+  would_block?: number;
+}
+
+export interface SimulationDryRunRow {
+  time?: string;
+  symbol: string;
+  decision_trace_id: string;
+  sim_run_id: string;
+  exec_plan_id: string;
+  mode: string;
+  order_status: string;
+  expected_value?: number | null;
+  p_loss?: number | null;
+}
+
+export interface SimulationAuditRow {
+  sim_run_id: string;
+  decision_trace_id: string;
+  exec_plan_id: string;
+  mode: string;
+  status: string;
+  audit_status: string;
+  created_at?: string;
+}
+
 export class SimulationApiError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -151,6 +194,48 @@ export const fetchSimulationRunResult = async (
     token,
     { method: 'GET' }
   );
+};
+
+export const fetchSimulationCounterfactual = async (
+  token: string,
+  limit = 20
+): Promise<SimulationCounterfactualRow[]> => {
+  const payload = await requestJson<{ items?: SimulationCounterfactualRow[] }>(
+    `/sim/analytics/counterfactual?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
+  return Array.isArray(payload.items) ? payload.items : [];
+};
+
+export const fetchSimulationDryRunAnalytics = async (
+  token: string,
+  limit = 20
+): Promise<{ metrics: SimulationDryRunMetrics; items: SimulationDryRunRow[] }> => {
+  const payload = await requestJson<{ metrics?: SimulationDryRunMetrics; items?: SimulationDryRunRow[] }>(
+    `/sim/analytics/dry-run?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
+  return {
+    metrics: payload.metrics ?? {},
+    items: Array.isArray(payload.items) ? payload.items : []
+  };
+};
+
+export const fetchSimulationAuditAnalytics = async (
+  token: string,
+  limit = 20
+): Promise<{ summary: Record<string, number>; items: SimulationAuditRow[] }> => {
+  const payload = await requestJson<{ summary?: Record<string, number>; items?: SimulationAuditRow[] }>(
+    `/sim/analytics/audit?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
+  return {
+    summary: payload.summary ?? {},
+    items: Array.isArray(payload.items) ? payload.items : []
+  };
 };
 
 export const listSimulationTemplates = async (
