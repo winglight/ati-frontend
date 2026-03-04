@@ -690,12 +690,17 @@ export interface ExitIntentItem {
   timestamp: string;
   symbol?: string | null;
   strategy_id?: string | number | null;
+  correlation_id?: string | null;
+  decision_trace_id?: string | null;
+  exec_plan_id?: string | null;
   action: string;
   side?: string | null;
   quantity?: number | null;
   target_position?: number | null;
   reason?: string | null;
   metadata?: Record<string, unknown>;
+  simulation?: Record<string, unknown> | null;
+  order?: Record<string, unknown> | null;
 }
 
 export interface ExitSymbolSummaryItem {

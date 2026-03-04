@@ -28,7 +28,7 @@ function App() {
       case '/risk-rules':
         return 'ATI - Risk Rules';
       case '/exit-engine':
-        return 'ATI - Exit Engine';
+        return 'ATI - Exit & Simulation Workspace';
       case '/pnl-calendar':
         return 'ATI - PnL Calendar';
       case '/audit':
