@@ -34,6 +34,14 @@ export interface SimulationRunResult {
   result?: SimulationEstimateResponse | null;
 }
 
+export interface SimulationRunDetail {
+  sim_run_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  result?: SimulationEstimateResponse | null;
+}
+
 export interface SimulationTemplate {
   template_id: string;
   name: string;
@@ -108,6 +116,30 @@ export const fetchSimulationRun = async (
   return requestJson<SimulationRunStatus>(`/sim/runs/${encodeURIComponent(simRunId)}`, token, {
     method: 'GET'
   });
+};
+
+export const listSimulationRuns = async (
+  token: string,
+  limit = 20
+): Promise<SimulationRunStatus[]> => {
+  const payload = await requestJson<SimulationRunStatus[]>(
+    `/sim/runs?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
+  return Array.isArray(payload) ? payload : [];
+};
+
+export const listSimulationRunDetails = async (
+  token: string,
+  limit = 20
+): Promise<SimulationRunDetail[]> => {
+  const payload = await requestJson<SimulationRunDetail[]>(
+    `/sim/runs/detailed?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
+  return Array.isArray(payload) ? payload : [];
 };
 
 export const fetchSimulationRunResult = async (

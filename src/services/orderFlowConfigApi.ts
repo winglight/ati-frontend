@@ -11,6 +11,32 @@ export interface OrderFlowConfigPayload {
   config: Record<string, OrderFlowNodeConfig>;
 }
 
+export interface OrderFlowValidateResponse {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  validated_at: string;
+}
+
+export interface OrderFlowDryRunPayload {
+  symbol: string;
+  side: string;
+  quantity: number;
+  strategy_id: string;
+  reason: string;
+  mark_price?: number | null;
+  entry_price?: number | null;
+}
+
+export interface OrderFlowDryRunResponse {
+  mode: string;
+  highlighted_stage: string;
+  path_replay: Array<Record<string, unknown>>;
+  scenario_matrix: Array<Record<string, unknown>>;
+  execution_plan_preview: Record<string, unknown>;
+  evaluated_at: string;
+}
+
 export class OrderFlowConfigApiError extends Error {
   constructor(message: string) {
     super(message);
@@ -56,6 +82,24 @@ export const saveOrderFlowConfig = async (
 ): Promise<OrderFlowConfigPayload> => {
   return fetchJson<OrderFlowConfigPayload>('/config/order-flow', token, {
     method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const validateOrderFlowConfig = async (
+  token: string
+): Promise<OrderFlowValidateResponse> => {
+  return fetchJson<OrderFlowValidateResponse>('/config/order-flow/validate', token, {
+    method: 'POST'
+  });
+};
+
+export const dryRunOrderFlowConfig = async (
+  token: string,
+  payload: OrderFlowDryRunPayload
+): Promise<OrderFlowDryRunResponse> => {
+  return fetchJson<OrderFlowDryRunResponse>('/config/order-flow/dry-run', token, {
+    method: 'POST',
     body: JSON.stringify(payload)
   });
 };
