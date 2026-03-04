@@ -256,6 +256,8 @@ function ExitSimulationWorkspacePage() {
     fallbackOrderType: 'MARKET',
     sliceCount: '3'
   });
+  const [symbolOverridesText, setSymbolOverridesText] = useState('{\n  "MNQ": {\n    "sim_timeout_ms": 80,\n    "plan_slices": 3\n  }\n}');
+  const [strategyOverridesText, setStrategyOverridesText] = useState('{\n  "workspace": {\n    "reduce_only": true,\n    "max_slippage": 2\n  }\n}');
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -460,6 +462,15 @@ function ExitSimulationWorkspacePage() {
     };
   }, [loading, simulationTemplates.length, templateSeeded, token]);
 
+  useEffect(() => {
+    const nextSymbolRules =
+      ((orderFlowConfig?.config.symbol_overrides?.params ?? {}) as Record<string, unknown>).rules ?? {};
+    const nextStrategyRules =
+      ((orderFlowConfig?.config.strategy_overrides?.params ?? {}) as Record<string, unknown>).rules ?? {};
+    setSymbolOverridesText(JSON.stringify(nextSymbolRules, null, 2));
+    setStrategyOverridesText(JSON.stringify(nextStrategyRules, null, 2));
+  }, [orderFlowConfig]);
+
   const setTab = (tab: WorkspaceTab) => {
     setActiveTab(tab);
     const next = new URLSearchParams(location.search);
@@ -560,12 +571,27 @@ function ExitSimulationWorkspacePage() {
     };
   }, [latestEstimate, latestRunResult]);
 
-  const configNodes = orderFlowConfig?.config ?? {};
-  const simEstimateParams = (configNodes.sim_estimate?.params ?? {}) as Record<string, unknown>;
-  const riskGateParams = (configNodes.risk_gate?.params ?? {}) as Record<string, unknown>;
-  const planBuilderParams = (configNodes.plan_builder?.params ?? {}) as Record<string, unknown>;
-  const ordersEmitParams = (configNodes.orders_emit?.params ?? {}) as Record<string, unknown>;
-  const auditTraceParams = (configNodes.audit_trace?.params ?? {}) as Record<string, unknown>;
+  const configNodes = useMemo(() => orderFlowConfig?.config ?? {}, [orderFlowConfig]);
+  const simEstimateParams = useMemo(
+    () => (configNodes.sim_estimate?.params ?? {}) as Record<string, unknown>,
+    [configNodes]
+  );
+  const riskGateParams = useMemo(
+    () => (configNodes.risk_gate?.params ?? {}) as Record<string, unknown>,
+    [configNodes]
+  );
+  const planBuilderParams = useMemo(
+    () => (configNodes.plan_builder?.params ?? {}) as Record<string, unknown>,
+    [configNodes]
+  );
+  const ordersEmitParams = useMemo(
+    () => (configNodes.orders_emit?.params ?? {}) as Record<string, unknown>,
+    [configNodes]
+  );
+  const auditTraceParams = useMemo(
+    () => (configNodes.audit_trace?.params ?? {}) as Record<string, unknown>,
+    [configNodes]
+  );
 
   const flowPreview = useMemo(() => {
     const latest = latestIntent;
@@ -1654,6 +1680,48 @@ function ExitSimulationWorkspacePage() {
                     <input
                       value={toConfigText(auditTraceParams.sample_rate, '1')}
                       onChange={(event) => updateOrderFlowNodeParam('audit_trace', 'sample_rate', Number(event.target.value || 0))}
+                    />
+                  </label>
+                </div>
+                <div className={styles.previewCard}>
+                  <strong>Symbol Overrides</strong>
+                  <label className={styles.compactField}>
+                    <span>按标的覆盖规则（JSON）</span>
+                    <textarea
+                      value={symbolOverridesText}
+                      onChange={(event) => {
+                        setSymbolOverridesText(event.target.value);
+                        try {
+                          updateOrderFlowNodeParam(
+                            'symbol_overrides',
+                            'rules',
+                            JSON.parse(event.target.value || '{}')
+                          );
+                        } catch (_error) {
+                          void _error;
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className={styles.previewCard}>
+                  <strong>Strategy Overrides</strong>
+                  <label className={styles.compactField}>
+                    <span>按策略覆盖规则（JSON）</span>
+                    <textarea
+                      value={strategyOverridesText}
+                      onChange={(event) => {
+                        setStrategyOverridesText(event.target.value);
+                        try {
+                          updateOrderFlowNodeParam(
+                            'strategy_overrides',
+                            'rules',
+                            JSON.parse(event.target.value || '{}')
+                          );
+                        } catch (_error) {
+                          void _error;
+                        }
+                      }}
                     />
                   </label>
                 </div>
