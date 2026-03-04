@@ -720,6 +720,7 @@ export interface ExitSymbolSummaryItem {
     take_profit_offset?: number | null;
     rule_type?: string | null;
     exit_mode?: string | null;
+    atr_timeframe?: string | null;
     template_id?: string | null;
     stop_loss_mode?: string | null;
     take_profit_mode?: string | null;
@@ -758,6 +759,7 @@ export interface ExitSymbolSummaryItem {
       take_profit_offset?: number | null;
       rule_type?: string | null;
       exit_mode?: string | null;
+      atr_timeframe?: string | null;
       template_id?: string | null;
       stop_loss_mode?: string | null;
       take_profit_mode?: string | null;
@@ -785,6 +787,10 @@ export interface ExitSymbolSummaryItem {
     target_gap?: number | null;
     avg_cost?: number | null;
     market_price?: number | null;
+    atr_value?: number | null;
+    atr_timeframe?: string | null;
+    stop_loss_price?: number | null;
+    take_profit_price?: number | null;
     daily_atr?: number | null;
     session_progress?: number | null;
     updated_at?: string | null;
@@ -838,6 +844,7 @@ export interface ExitTemplateInput {
   description?: string | null;
   enabled?: boolean;
   exit_mode?: string;
+  atr_timeframe?: string | null;
   stop_loss_mode?: string;
   take_profit_mode?: string;
   stop_loss_offset?: number | null;
@@ -871,6 +878,7 @@ export interface ExitSettingsInput {
   stop_loss_offset?: number | null;
   take_profit_offset?: number | null;
   exit_mode?: string | null;
+  atr_timeframe?: string | null;
   stop_loss_mode?: string | null;
   take_profit_mode?: string | null;
   trailing_enabled?: boolean | null;

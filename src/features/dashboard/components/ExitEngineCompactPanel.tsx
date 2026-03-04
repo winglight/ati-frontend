@@ -133,63 +133,9 @@ function ExitEngineCompactPanel({
         rules.find((candidate) => candidate.rule_id === activeRuleId) ??
         rules.find((candidate) => candidate.enabled) ??
         null;
-      const ruleEnabled = Boolean(activeRule?.enabled ?? item.settings.enabled);
       const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
-      const templateSettings = (templateId ? templates.find((entry) => entry.id === templateId)?.settings : null) ?? {};
-      const qty = Number(item.runtime.position_qty ?? 0);
-      const direction = qty > 0 ? 1 : qty < 0 ? -1 : 1;
-      const basePrice = Number(item.runtime.avg_cost ?? item.runtime.market_price ?? 0) || null;
-      const atrValue = toNumberOrNull(item.runtime.daily_atr);
-      const stopLossMode =
-        activeRule?.stop_loss_mode ??
-        item.settings.stop_loss_mode ??
-        (typeof templateSettings.stop_loss_mode === 'string' ? templateSettings.stop_loss_mode : 'offset');
-      const takeProfitMode =
-        activeRule?.take_profit_mode ??
-        item.settings.take_profit_mode ??
-        (typeof templateSettings.take_profit_mode === 'string' ? templateSettings.take_profit_mode : 'rr');
-
-      const stopLossPriceRaw =
-        toNumberOrNull(activeRule?.stop_loss_price) ??
-        toNumberOrNull(item.settings.stop_loss_price) ??
-        toNumberOrNull(templateSettings.stop_loss_price);
-      const takeProfitPriceRaw =
-        toNumberOrNull(activeRule?.take_profit_price) ??
-        toNumberOrNull(item.settings.take_profit_price) ??
-        toNumberOrNull(templateSettings.take_profit_price);
-      const stopLossOffset =
-        toNumberOrNull(activeRule?.stop_loss_offset) ??
-        toNumberOrNull(item.settings.stop_loss_offset) ??
-        toNumberOrNull(templateSettings.stop_loss_offset);
-      const takeProfitOffset =
-        toNumberOrNull(activeRule?.take_profit_offset) ??
-        toNumberOrNull(item.settings.take_profit_offset) ??
-        toNumberOrNull(templateSettings.take_profit_offset);
-      const stopDistance = stopLossOffset != null ? Math.abs(stopLossOffset) : null;
-      const takeDistance = takeProfitOffset != null ? Math.abs(takeProfitOffset) : null;
-      const usesAtrForStop = stopLossMode === 'atr';
-      const usesAtrForTake = takeProfitMode === 'atr';
-
-      let sl = ruleEnabled ? stopLossPriceRaw : null;
-      if (sl === null && basePrice !== null) {
-        if (usesAtrForStop && atrValue !== null) {
-          sl = basePrice - direction * atrValue * (stopDistance ?? 1);
-        } else if (!usesAtrForStop && stopDistance !== null) {
-          sl = basePrice - direction * stopDistance;
-        }
-      }
-
-      let tp = ruleEnabled ? takeProfitPriceRaw : null;
-      if (tp === null && basePrice !== null) {
-        if (usesAtrForTake && atrValue !== null) {
-          tp = basePrice + direction * atrValue * (takeDistance ?? 1);
-        } else if (!usesAtrForTake && takeProfitMode === 'rr' && sl !== null) {
-          const riskUnit = Math.abs(basePrice - sl);
-          tp = basePrice + direction * riskUnit * (takeDistance ?? 2);
-        } else if (!usesAtrForTake && takeDistance !== null) {
-          tp = basePrice + direction * takeDistance;
-        }
-      }
+      const sl = toNumberOrNull(item.runtime.stop_loss_price);
+      const tp = toNumberOrNull(item.runtime.take_profit_price);
 
       return {
         symbol: item.symbol,
