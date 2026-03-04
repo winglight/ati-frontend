@@ -1,0 +1,141 @@
+import { resolveRequestUrl } from './config.js';
+
+export interface SimulationEstimateRequest {
+  correlation_id: string;
+  decision_trace_id?: string | null;
+  run_mode?: 'sync' | 'async';
+  timeout_ms?: number | null;
+  budget?: Record<string, unknown>;
+  model_versions?: Record<string, string>;
+  trade_candidate?: Record<string, unknown>;
+  payoff_spec?: Record<string, unknown>;
+}
+
+export interface SimulationEstimateResponse {
+  status: string;
+  sim_run_id: string;
+  cache_hit?: boolean;
+  summary?: Record<string, unknown>;
+  recommendations?: Record<string, unknown>;
+  diagnostics?: Record<string, unknown>;
+  exec_plan_id?: string | null;
+}
+
+export interface SimulationRunStatus {
+  sim_run_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SimulationRunResult {
+  sim_run_id: string;
+  status: string;
+  result?: SimulationEstimateResponse | null;
+}
+
+export interface SimulationTemplate {
+  template_id: string;
+  name: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+}
+
+export class SimulationApiError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = 'SimulationApiError';
+  }
+}
+
+const requestJson = async <T>(
+  path: string,
+  token: string,
+  init: RequestInit = {},
+  options: { errorMessage?: string } = {}
+): Promise<T> => {
+  const url = resolveRequestUrl(path);
+  const headers: HeadersInit = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
+    ...(init.headers ?? {})
+  };
+  if (init.body && !(headers as Record<string, string>)['Content-Type']) {
+    (headers as Record<string, string>)['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(url, { ...init, headers });
+  if (response.status === 401) {
+    throw new SimulationApiError('认证状态已失效，请重新登录', response.status);
+  }
+  if (!response.ok) {
+    let detail = options.errorMessage ?? '请求概率仿真服务失败';
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
+        detail = payload.detail;
+      }
+    } catch (_error) {
+      void _error;
+    }
+    throw new SimulationApiError(detail, response.status);
+  }
+  const text = await response.text();
+  if (!text) {
+    return JSON.parse('{}') as T;
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch (_error) {
+    throw new SimulationApiError('解析概率仿真服务响应失败', response.status);
+  }
+};
+
+export const estimateSimulation = async (
+  token: string,
+  input: SimulationEstimateRequest
+): Promise<SimulationEstimateResponse> => {
+  return requestJson<SimulationEstimateResponse>('/sim/estimate', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+};
+
+export const fetchSimulationRun = async (
+  token: string,
+  simRunId: string
+): Promise<SimulationRunStatus> => {
+  return requestJson<SimulationRunStatus>(`/sim/runs/${encodeURIComponent(simRunId)}`, token, {
+    method: 'GET'
+  });
+};
+
+export const fetchSimulationRunResult = async (
+  token: string,
+  simRunId: string
+): Promise<SimulationRunResult> => {
+  return requestJson<SimulationRunResult>(
+    `/sim/runs/${encodeURIComponent(simRunId)}/result`,
+    token,
+    { method: 'GET' }
+  );
+};
+
+export const listSimulationTemplates = async (
+  token: string
+): Promise<SimulationTemplate[]> => {
+  const payload = await requestJson<SimulationTemplate[]>('/sim/templates', token, {
+    method: 'GET'
+  });
+  return Array.isArray(payload) ? payload : [];
+};
+
+export const saveSimulationTemplate = async (
+  token: string,
+  input: SimulationTemplate
+): Promise<SimulationTemplate> => {
+  return requestJson<SimulationTemplate>('/sim/templates', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+};
