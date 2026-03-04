@@ -55,6 +55,7 @@ type AssetFormState = {
   reverseSignalMaxTriggersPerWindow: string;
   reverseSignalWindowSeconds: string;
   reverseSignalMinFavorablePnl: string;
+  atrTimeframe: string;
   stopLossMode: string;
   takeProfitMode: string;
   stopLossOffset: string;
@@ -101,6 +102,7 @@ type TemplateFormState = {
   description: string;
   enabled: boolean;
   exitMode: string;
+  atrTimeframe: string;
   stopLossMode: string;
   takeProfitMode: string;
   stopLossPrice: string;
@@ -130,6 +132,7 @@ const EMPTY_TEMPLATE_FORM: TemplateFormState = {
   description: '',
   enabled: true,
   exitMode: 'fixed_rr',
+  atrTimeframe: '5m',
   stopLossMode: 'offset',
   takeProfitMode: 'rr',
   stopLossPrice: '',
@@ -165,6 +168,7 @@ const EMPTY_ASSET_FORM: AssetFormState = {
   reverseSignalMaxTriggersPerWindow: '',
   reverseSignalWindowSeconds: '',
   reverseSignalMinFavorablePnl: '',
+  atrTimeframe: 'inherit',
   stopLossMode: 'inherit',
   takeProfitMode: 'inherit',
   stopLossOffset: '',
@@ -203,6 +207,8 @@ const TP_MODE_LABEL: Record<string, string> = {
   atr: 'ATR',
   inherit: '继承模板'
 };
+
+const ATR_TIMEFRAME_OPTIONS = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'];
 
 function toNumberOrNull(value: string): number | null {
   const text = value.trim();
@@ -271,6 +277,7 @@ function parseTemplateForm(form: TemplateFormState): ExitTemplateInput {
     description: form.description.trim() || null,
     enabled: form.enabled,
     exit_mode: form.exitMode,
+    atr_timeframe: form.atrTimeframe || '5m',
     stop_loss_mode: form.stopLossMode,
     take_profit_mode: form.takeProfitMode,
     stop_loss_price: toNumberOrNull(form.stopLossPrice),
@@ -286,6 +293,11 @@ function parseTemplateForm(form: TemplateFormState): ExitTemplateInput {
       { mode: 'partial', r: toNumberOrNull(form.partial2R), fraction: percentTextToFractionRatio(form.partial2Fraction) }
     ].filter((item) => item.r !== null || item.fraction !== null)
   };
+}
+
+function formatAtrTimeframe(value: unknown): string {
+  const text = toText(value).trim();
+  return text || '5m';
 }
 
 function modeLabel(value: string | null | undefined, fallback = '-') {
@@ -493,7 +505,7 @@ function resolveStops(
   const positionQty = Number(runtime.position_qty ?? 0) || 0;
   const direction = positionQty > 0 ? 1 : positionQty < 0 ? -1 : 1;
   const basePrice = Number(runtime.avg_cost ?? runtime.market_price ?? 0) || null;
-  const atrValue = Number(runtime.daily_atr ?? 0) || null;
+  const atrValue = Number(runtime.atr_value ?? runtime.daily_atr ?? 0) || null;
 
   const stopOffsetSource =
     rawStopMode === 'inherit' || !rawStopMode ? templateSettings.stop_loss_offset : settings.stop_loss_offset;
@@ -562,6 +574,7 @@ type ExitRuleSnapshot = {
   take_profit_offset?: number | null;
   rule_type?: string | null;
   exit_mode?: string | null;
+  atr_timeframe?: string | null;
   template_id?: string | null;
   stop_loss_mode?: string | null;
   take_profit_mode?: string | null;
@@ -1130,9 +1143,12 @@ function ExitEnginePage() {
         exitMode: modeLabel(toText(item.settings.exit_mode || template?.settings.exit_mode || item.settings.rule_type || 'strategy_exit')),
         positionQty: item.runtime.position_qty ?? 0,
         marketPrice: item.runtime.market_price ?? null,
-        atr: Number.isFinite(Number(item.runtime.daily_atr)) ? Number(item.runtime.daily_atr) : null,
-        stopLoss: resolved.stopLoss,
-        takeProfit: resolved.takeProfit,
+        atr: Number.isFinite(Number(item.runtime.atr_value ?? item.runtime.daily_atr))
+          ? Number(item.runtime.atr_value ?? item.runtime.daily_atr)
+          : null,
+        atrTimeframe: formatAtrTimeframe(item.runtime.atr_timeframe ?? item.settings.atr_timeframe),
+        stopLoss: item.runtime.stop_loss_price ?? resolved.stopLoss,
+        takeProfit: item.runtime.take_profit_price ?? resolved.takeProfit,
         stopMode: stopModeLabel(resolved.stopMode),
         takeMode: tpModeLabel(resolved.takeMode),
         signalSource: source?.strategies.length ? source.strategies.join(', ') : '无'
@@ -1306,6 +1322,7 @@ function ExitEnginePage() {
   );
   const inheritedStopMode = toText(selectedTemplateSettings.stop_loss_mode || 'offset');
   const inheritedTakeMode = toText(selectedTemplateSettings.take_profit_mode || 'rr');
+  const inheritedAtrTimeframe = formatAtrTimeframe(selectedTemplateSettings.atr_timeframe);
   const inheritedStopOffset = toText(selectedTemplateSettings.stop_loss_offset);
   const inheritedTakeOffset = toText(selectedTemplateSettings.take_profit_offset);
   const inheritedStopPrice = toText(selectedTemplateSettings.stop_loss_price);
@@ -1320,6 +1337,7 @@ function ExitEnginePage() {
         : [];
       return {
         ...form,
+        atrTimeframe: form.atrTimeframe === 'inherit' ? 'inherit' : (form.atrTimeframe.trim() || formatAtrTimeframe(templateSettings.atr_timeframe)),
         stopLossPrice: form.stopLossPrice.trim() || toText(templateSettings.stop_loss_price),
         takeProfitPrice: form.takeProfitPrice.trim() || toText(templateSettings.take_profit_price),
         stopLossOffset: form.stopLossOffset.trim() || toText(templateSettings.stop_loss_offset),
@@ -1403,7 +1421,10 @@ function ExitEnginePage() {
       resolvedSl: resolved.stopLoss,
       resolvedTp: resolved.takeProfit,
       marketPrice: selectedRuntime.runtime.market_price ?? null,
-      atr: Number.isFinite(Number(selectedRuntime.runtime.daily_atr)) ? Number(selectedRuntime.runtime.daily_atr) : null
+      atr:
+        Number.isFinite(Number(selectedRuntime.runtime.atr_value ?? selectedRuntime.runtime.daily_atr))
+          ? Number(selectedRuntime.runtime.atr_value ?? selectedRuntime.runtime.daily_atr)
+          : null
     };
   }, [assetForm, selectedRuntime, selectedTemplate, selectedTemplateSettings]);
 
@@ -1424,6 +1445,7 @@ function ExitEnginePage() {
       description: item.description ?? '',
       enabled: item.enabled,
       exitMode: toText(settings.exit_mode || 'fixed_rr'),
+      atrTimeframe: formatAtrTimeframe(settings.atr_timeframe),
       stopLossMode: toText(settings.stop_loss_mode || 'offset'),
       takeProfitMode: toText(settings.take_profit_mode || 'rr'),
       stopLossPrice: toText(settings.stop_loss_price),
@@ -1521,6 +1543,7 @@ function ExitEnginePage() {
         reverseSignalMaxTriggersPerWindow: toText(settings.reverse_signal_max_triggers_per_window),
         reverseSignalWindowSeconds: toText(settings.reverse_signal_window_seconds),
         reverseSignalMinFavorablePnl: toText(settings.reverse_signal_min_favorable_pnl),
+        atrTimeframe: toText(settings.atr_timeframe) || 'inherit',
         stopLossMode: toText(settings.stop_loss_mode || 'inherit'),
         takeProfitMode: toText(settings.take_profit_mode || 'inherit'),
         stopLossOffset: toText(settings.stop_loss_offset ?? templateSettings.stop_loss_offset),
@@ -1665,6 +1688,10 @@ function ExitEnginePage() {
         max_time_span: toNumberOrNull(mergedForm.maxLossHoldMinutes),
         exit_cooldown_seconds: toNumberOrNull(mergedForm.exitCooldownSeconds),
         template_id: mergedForm.templateId || null,
+        atr_timeframe:
+          mergedForm.atrTimeframe === 'inherit'
+            ? null
+            : (mergedForm.atrTimeframe || inheritedAtrTimeframe || '5m'),
         stop_loss_mode: mergedForm.stopLossMode === 'inherit' ? null : mergedForm.stopLossMode,
         take_profit_mode: mergedForm.takeProfitMode === 'inherit' ? null : mergedForm.takeProfitMode,
         stop_loss_price: toNumberOrNull(mergedForm.stopLossPrice),
@@ -1950,6 +1977,16 @@ function ExitEnginePage() {
                     />
                     启用模板
                   </label>
+                </div>
+                <div className={styles.grid3}>
+                  <select
+                    value={templateForm.atrTimeframe}
+                    onChange={(event) => setTemplateForm((prev) => ({ ...prev, atrTimeframe: event.target.value }))}
+                  >
+                    {ATR_TIMEFRAME_OPTIONS.map((value) => (
+                      <option key={value} value={value}>ATR 周期: {value}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className={styles.grid4}>
                   {templateStopByPrice ? (
@@ -2316,6 +2353,17 @@ function ExitEnginePage() {
                 <h4>3. SL/TP 覆盖</h4>
                 <div className={styles.grid4}>
                   <select
+                    value={assetForm.atrTimeframe}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, atrTimeframe: event.target.value }))
+                    }
+                  >
+                    <option value="inherit">ATR 周期继承模板 ({inheritedAtrTimeframe})</option>
+                    {ATR_TIMEFRAME_OPTIONS.map((value) => (
+                      <option key={value} value={value}>ATR 周期: {value}</option>
+                    ))}
+                  </select>
+                  <select
                     value={assetForm.stopLossMode}
                     onChange={(event) => handleStopLossModeChange(event.target.value)}
                   >
@@ -2464,7 +2512,7 @@ function ExitEnginePage() {
                 <div>预计市价：{formatPrice(preview.marketPrice)}</div>
                 <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
                 <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
-              <div>当前 ATR：{formatPrice(preview.atr)}</div>
+              <div>当前 ATR ({assetForm.atrTimeframe === 'inherit' ? inheritedAtrTimeframe : assetForm.atrTimeframe})：{formatPrice(preview.atr)}</div>
               </div>
               {assetSaveFeedback ? (
                 <div
@@ -2522,7 +2570,7 @@ function ExitEnginePage() {
                 <span>信号来源：{item.signalSource}</span>
                 <span>持仓：{item.positionQty}</span>
                 <span>市价：{formatPrice(item.marketPrice)}</span>
-                <span>ATR：{formatPrice(item.atr)}</span>
+                <span>ATR ({item.atrTimeframe})：{formatPrice(item.atr)}</span>
                 <span>SL：{item.stopLoss === null ? '待配置' : formatPrice(item.stopLoss)}</span>
                 <span>TP：{item.takeProfit === null ? '待配置' : formatPrice(item.takeProfit)}</span>
               </div>
@@ -2565,6 +2613,8 @@ function ExitEnginePage() {
               const source = intentsBySymbol.get(item.symbol);
               const template = templateMap.get(toText(item.settings.template_id));
               const stop = resolveStops(item, template);
+              const stopLoss = item.runtime.stop_loss_price ?? stop.stopLoss;
+              const takeProfit = item.runtime.take_profit_price ?? stop.takeProfit;
               return (
                 <tr key={item.symbol}>
                   <td>{item.symbol}</td>
@@ -2574,8 +2624,8 @@ function ExitEnginePage() {
                     {source?.strategies.length ? source.strategies.join(', ') : '-'}
                     {source?.action ? ` (${source.action})` : ''}
                   </td>
-                  <td>{formatPrice(stop.stopLoss)}</td>
-                  <td>{formatPrice(stop.takeProfit)}</td>
+                  <td>{formatPrice(stopLoss)}</td>
+                  <td>{formatPrice(takeProfit)}</td>
                   <td>{item.runtime.position_qty ?? 0}</td>
                   <td>{formatPrice(item.runtime.market_price ?? null)}</td>
                   <td>{item.stats.triggered_orders ?? 0}</td>

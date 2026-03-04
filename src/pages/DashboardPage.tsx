@@ -1432,6 +1432,7 @@ function DashboardPage() {
               metricsById={strategyMetricsMap}
               performanceById={strategyPerformanceSnapshots}
               runtimeById={strategyRuntimeMap}
+              exitTargets={exitOverlayTargets}
               onSelectSymbol={handleSelectSymbol}
             />
           </div>
