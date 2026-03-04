@@ -11,6 +11,13 @@ export interface OrderFlowConfigPayload {
   config: Record<string, OrderFlowNodeConfig>;
 }
 
+export interface OrderFlowConfigSnapshot {
+  version: number;
+  updated_at?: string | null;
+  updated_by?: string | null;
+  config: Record<string, OrderFlowNodeConfig>;
+}
+
 export interface OrderFlowValidateResponse {
   ok: boolean;
   errors: string[];
@@ -102,4 +109,13 @@ export const dryRunOrderFlowConfig = async (
     method: 'POST',
     body: JSON.stringify(payload)
   });
+};
+
+export const fetchOrderFlowSnapshots = async (
+  token: string
+): Promise<OrderFlowConfigSnapshot[]> => {
+  const payload = await fetchJson<OrderFlowConfigSnapshot[]>('/config/order-flow/snapshots', token, {
+    method: 'GET'
+  });
+  return Array.isArray(payload) ? payload : [];
 };

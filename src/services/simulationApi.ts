@@ -39,6 +39,9 @@ export interface SimulationRunDetail {
   status: string;
   created_at: string;
   updated_at: string;
+  decision_trace_id?: string | null;
+  exec_plan_id?: string | null;
+  trade_candidate?: Record<string, unknown>;
   result?: SimulationEstimateResponse | null;
 }
 
