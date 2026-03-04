@@ -254,6 +254,24 @@
   font-size: 13px;
 }
 
+.compactField {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.compactField input,
+.compactField select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 0 10px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
 .resultPanel {
   display: grid;
   gap: 8px;
