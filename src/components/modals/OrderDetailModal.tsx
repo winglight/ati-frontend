@@ -37,6 +37,17 @@ const formatSignedNumber = (value: number | null | undefined): string => {
   return '0.00';
 };
 
+const formatEstimatedSignedNumber = (
+  value: number | null | undefined,
+  estimated: boolean | null | undefined
+): string => {
+  const formatted = formatSignedNumber(value);
+  if (!estimated || formatted === '—') {
+    return formatted;
+  }
+  return `[${formatted}]`;
+};
+
 const formatDetailLabel = (key: string): string => {
   return key
     .split('_')
@@ -112,7 +123,7 @@ function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
         { label: t('modals.order_detail.summary.status'), value: order.status ? t(`orders.status.${order.status}`) : '—' },
         {
           label: t('modals.order_detail.summary.pnl'),
-          value: formatSignedNumber(order.pnl),
+          value: formatEstimatedSignedNumber(order.pnl, order.pnlEstimated),
           valueClass:
             order.pnl === null || order.pnl === undefined
               ? styles.valueMuted
@@ -124,7 +135,10 @@ function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
         },
         {
           label: t('modals.order_detail.summary.realized_unrealized'),
-          value: `${formatSignedNumber(order.realizedPnl)} / ${formatSignedNumber(order.unrealizedPnl)}`,
+          value: `${formatEstimatedSignedNumber(order.realizedPnl, order.pnlEstimated)} / ${formatEstimatedSignedNumber(
+            order.unrealizedPnl,
+            order.pnlEstimated
+          )}`,
           muted: order.realizedPnl == null && order.unrealizedPnl == null
         },
         {
