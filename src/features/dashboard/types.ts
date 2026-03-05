@@ -84,6 +84,7 @@ export interface OrderItem {
   ruleId?: string | null;
   notes?: string | null;
   orderSource?: string | null;
+  pnlEstimated?: boolean | null;
   raw?: Record<string, unknown>;
   rawStatus?: string | null;
 }

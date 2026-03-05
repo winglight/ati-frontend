@@ -59,6 +59,13 @@ assert(
   'Risk orders should display 风控 origin label derived from rule ID'
 );
 
+const estimatedPnlOrder = makeOrder({ pnl: 12.34, pnlEstimated: true });
+const estimatedPnlRender = renderOrder(estimatedPnlOrder);
+assert(
+  estimatedPnlRender.includes('[+12.34]'),
+  'Estimated PnL should be wrapped by square brackets'
+);
+
 const strategyOrder = makeOrder({ source: 'strategy', orderSource: 'strategy' });
 const strategyRender = renderOrder(strategyOrder);
 assert(

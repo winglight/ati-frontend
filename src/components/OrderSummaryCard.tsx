@@ -41,6 +41,18 @@ const formatSignedNumber = (value: number | null | undefined, fractionDigits = 2
   return `${sign}${value.toFixed(fractionDigits)}`;
 };
 
+const formatEstimatedSignedNumber = (
+  value: number | null | undefined,
+  estimated: boolean | null | undefined,
+  fractionDigits = 2
+): string => {
+  const formatted = formatSignedNumber(value, fractionDigits);
+  if (!estimated || formatted === '—') {
+    return formatted;
+  }
+  return `[${formatted}]`;
+};
+
 const formatShortDateTime = (value: string | null | undefined, locale?: string): string =>
   formatLocalDateTime(value, locale, true);
 
@@ -107,7 +119,10 @@ function OrderSummaryCard({
   ]);
 
   // PnL & Commission row
-  const pnlText = `${t('dashboard.orders.card.pnl_prefix')}${formatSignedNumber(order.pnl)}`;
+  const pnlText = `${t('dashboard.orders.card.pnl_prefix')}${formatEstimatedSignedNumber(
+    order.pnl,
+    order.pnlEstimated
+  )}`;
   const pnlClassName =
     order.pnl === null || order.pnl === undefined || !Number.isFinite(order.pnl as number)
       ? styles.textMuted

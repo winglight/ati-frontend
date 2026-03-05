@@ -30,6 +30,7 @@ export interface OrderRecordPayload {
   strategy?: string | null;
   strategy_name?: string | null;
   rule_id?: string | null;
+  pnl_estimated?: boolean | null;
   metadata?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
@@ -338,6 +339,46 @@ const resolveSource = (payload: OrderRecordPayload): string => {
   return '—';
 };
 
+const toNullableBoolean = (value: unknown): boolean | null => {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const token = value.trim().toLowerCase();
+    if (token === 'true' || token === '1' || token === 'yes' || token === 'on') {
+      return true;
+    }
+    if (token === 'false' || token === '0' || token === 'no' || token === 'off') {
+      return false;
+    }
+  }
+  return null;
+};
+
+const resolvePnlEstimated = (payload: OrderRecordPayload): boolean => {
+  const explicit = toNullableBoolean(payload.pnl_estimated);
+  if (explicit !== null) {
+    return explicit;
+  }
+  const metadata =
+    typeof payload.metadata === 'object' && payload.metadata
+      ? (payload.metadata as Record<string, unknown>)
+      : null;
+  const metadataFlag = metadata ? toNullableBoolean(metadata.pnl_estimated) : null;
+  if (metadataFlag !== null) {
+    return metadataFlag;
+  }
+  const rawPayload =
+    typeof payload.raw_payload === 'object' && payload.raw_payload
+      ? (payload.raw_payload as Record<string, unknown>)
+      : null;
+  const rawMetadata =
+    rawPayload && typeof rawPayload.metadata === 'object' && rawPayload.metadata
+      ? (rawPayload.metadata as Record<string, unknown>)
+      : null;
+  return toNullableBoolean(rawMetadata?.pnl_estimated) ?? false;
+};
+
 const resolveTimestamp = (payload: OrderRecordPayload): string => {
   const candidates = [payload.timestamp, payload.updated_at, payload.created_at];
   for (const entry of candidates) {
@@ -459,6 +500,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     ruleId: payload.rule_id ?? null,
     notes,
     orderSource: toNullableString(payload.order_source),
+    pnlEstimated: resolvePnlEstimated(payload),
     raw: normalisePayload(payload)
   };
 };
@@ -616,6 +658,9 @@ export const mapOrderEventToChanges = (
   }
   if (recordMap.unrealized_pnl !== undefined) {
     changes.unrealizedPnl = toNullableNumber(recordMap.unrealized_pnl);
+  }
+  if (recordMap.pnl_estimated !== undefined) {
+    changes.pnlEstimated = toNullableBoolean(recordMap.pnl_estimated);
   }
   if (recordMap.rejection_reason !== undefined) {
     changes.rejectionReason = toNullableString(recordMap.rejection_reason);
