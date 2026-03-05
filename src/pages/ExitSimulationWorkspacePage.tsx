@@ -316,7 +316,7 @@ function ExitSimulationWorkspacePage() {
   const [marketPriceUpdatedAt, setMarketPriceUpdatedAt] = useState('-');
   const [simConnectionState, setSimConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [marketConnectionState, setMarketConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
-  const [wsEventRevision, setWsEventRevision] = useState(0);
+  const [simRunsEventRevision, setSimRunsEventRevision] = useState(0);
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -527,7 +527,7 @@ function ExitSimulationWorkspacePage() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, token, wsEventRevision]);
+  }, [activeTab, token]);
 
   useEffect(() => {
     if (!token) {
@@ -688,9 +688,14 @@ function ExitSimulationWorkspacePage() {
             }
             return;
           }
+          if (eventName === 'risk.exit.summary' && payload.payload && typeof payload.payload === 'object') {
+            setSummary(payload.payload as ExitEngineSummaryResponse);
+          }
           if (eventName.startsWith('risk.') || eventName.startsWith('orders.')) {
             setSimConnectionState('connected');
-            setWsEventRevision((prev) => prev + 1);
+            if (activeTab === 'sim-runs' || activeTab === 'simulation') {
+              setSimRunsEventRevision((prev) => prev + 1);
+            }
             return;
           }
           if (eventName.startsWith('market.ticker-')) {
@@ -1103,7 +1108,7 @@ function ExitSimulationWorkspacePage() {
   }, [simRunsRows]);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || activeTab !== 'sim-runs') {
       return;
     }
     let cancelled = false;
@@ -1149,15 +1154,15 @@ function ExitSimulationWorkspacePage() {
       cancelled = true;
     };
   }, [
-    activeTab,
     simRunsDecisionTraceFilter,
     simRunsIdFilter,
     simRunsStatusFilter,
     simRunsStrategyFilter,
     simRunsSymbolFilter,
     simRunsTimeRange,
+    activeTab,
     token,
-    wsEventRevision
+    simRunsEventRevision
   ]);
 
   const selectedSimRunDetail = useMemo(() => {
