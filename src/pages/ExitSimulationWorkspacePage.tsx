@@ -182,6 +182,13 @@ function toText(value: unknown): string {
   return value === null || value === undefined ? '' : String(value);
 }
 
+function toSqlDateTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
+    date.getUTCHours()
+  )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+}
+
 function isDryRunIntent(intent: ExitIntentItem): boolean {
   const simulation = intent.simulation;
   if (!simulation || typeof simulation !== 'object') {
@@ -272,7 +279,12 @@ function ExitSimulationWorkspacePage() {
   const [simRunsSymbolFilter, setSimRunsSymbolFilter] = useState('');
   const [simRunsStrategyFilter, setSimRunsStrategyFilter] = useState('');
   const [simRunsTimeRange, setSimRunsTimeRange] = useState<'all' | '1h' | '24h' | '7d'>('all');
+  const [simRunsRefreshing, setSimRunsRefreshing] = useState(false);
   const [selectedSimRunId, setSelectedSimRunId] = useState<string | null>(null);
+  const [nodeParamsDraftText, setNodeParamsDraftText] = useState('{}');
+  const [nodeParamsDraftError, setNodeParamsDraftError] = useState<string | null>(null);
+  const [marketPriceSource, setMarketPriceSource] = useState('-');
+  const [marketPriceUpdatedAt, setMarketPriceUpdatedAt] = useState('-');
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -419,48 +431,51 @@ function ExitSimulationWorkspacePage() {
       return;
     }
     let cancelled = false;
+    const symbolUpper = activeSymbol.toUpperCase();
     const syncTicker = async () => {
-      const applyMarketPrice = (marketPrice: number) => {
+      const applyMarketPrice = (marketPrice: number, source: string) => {
+        setMarketPriceSource(source);
+        setMarketPriceUpdatedAt(new Date().toISOString());
         setIntentForm((prev) =>
-          prev.symbol.trim().toUpperCase() === activeSymbol.toUpperCase()
-            ? { ...prev, symbol: activeSymbol.toUpperCase() }
-            : prev
+          prev.symbol.trim().toUpperCase() === symbolUpper ? { ...prev, symbol: symbolUpper } : prev
         );
         setSimulationForm((prev) => {
-          if (prev.symbol.trim().toUpperCase() !== activeSymbol.toUpperCase()) {
+          if (prev.symbol.trim().toUpperCase() !== symbolUpper) {
             return prev;
           }
           return {
             ...prev,
-            symbol: activeSymbol.toUpperCase(),
+            symbol: symbolUpper,
             markPrice: String(marketPrice),
             entryPrice: prev.entryPrice.trim() ? prev.entryPrice : String(marketPrice)
           };
         });
       };
       try {
-        const ticker = await fetchLatestTicker(token, activeSymbol);
+        const ticker = await fetchLatestTicker(token, symbolUpper);
         if (cancelled || !ticker) {
           throw new Error('ticker unavailable');
         }
-        const marketPrice =
-          ticker.last ?? ticker.midPrice ?? ticker.ask ?? ticker.bid ?? null;
+        const marketPrice = ticker.last ?? ticker.midPrice ?? ticker.ask ?? ticker.bid ?? null;
         if (marketPrice == null) {
           throw new Error('ticker empty');
         }
-        applyMarketPrice(marketPrice);
+        applyMarketPrice(marketPrice, 'market_data.ticker');
       } catch (_error) {
         const fallbackPrice =
-          positions.find((item) => item.symbol.trim().toUpperCase() === activeSymbol.toUpperCase())
-            ?.markPrice ?? null;
+          positions.find((item) => item.symbol.trim().toUpperCase() === symbolUpper)?.markPrice ?? null;
         if (fallbackPrice != null) {
-          applyMarketPrice(fallbackPrice);
+          applyMarketPrice(fallbackPrice, 'account.position_mark_price');
         }
       }
     };
     void syncTicker();
+    const timer = window.setInterval(() => {
+      void syncTicker();
+    }, 10000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [activeTab, intentForm.symbol, positions, simulationForm.symbol, token]);
 
@@ -885,89 +900,62 @@ function ExitSimulationWorkspacePage() {
         createdAt: run.created_at
       });
     }
-    const fromIntents = summary.intents
-      .slice()
-      .reverse()
-      .map((intent) => {
-        const simulation =
-          intent.simulation && typeof intent.simulation === 'object'
-            ? (intent.simulation as Record<string, unknown>)
-            : null;
-        if (!simulation) {
-          return null;
-        }
-        const simSummary =
-          simulation.summary && typeof simulation.summary === 'object'
-            ? (simulation.summary as Record<string, unknown>)
-            : null;
-        const next = {
-          simRunId: toText(simulation.sim_run_id ?? '-'),
-          status: toText(simulation.status ?? (isDryRunIntent(intent) ? 'completed' : 'submitted')),
-          decisionTraceId: intent.decision_trace_id ?? '-',
-          symbol: intent.symbol ?? '-',
-          strategyId: toText(intent.strategy_id ?? '-'),
-          execPlanId: intent.exec_plan_id ?? '-',
-          pLoss: toText(simSummary?.p_loss ?? '-'),
-          ev: toText(simSummary?.ev_pnl ?? simSummary?.expected_value ?? '-'),
-          source: 'exit_intent',
-          createdAt: intent.timestamp ?? undefined
-        };
-        byId.set(next.simRunId, next);
-        return next;
-      })
-      .filter((item): item is NonNullable<typeof item> => Boolean(item));
-    if (latestEstimate && !fromIntents.some((item) => item.simRunId === latestEstimate.sim_run_id)) {
-      const summaryPayload = latestEstimate.summary ?? {};
-      byId.set(latestEstimate.sim_run_id, {
-        simRunId: latestEstimate.sim_run_id,
-        status: latestRunStatus ?? latestRunResult?.status ?? latestEstimate.status,
-        decisionTraceId: '-',
-        symbol: simulationForm.symbol.trim().toUpperCase() || '-',
-        strategyId: intentForm.strategyId.trim() || '-',
-        execPlanId: latestEstimate.exec_plan_id ?? '-',
-        pLoss: toText(summaryPayload.p_loss ?? '-'),
-        ev: toText(summaryPayload.ev_pnl ?? summaryPayload.expected_value ?? '-'),
-        source: 'simulation_tab'
-      });
-    }
-    return Array.from(byId.values()).slice(0, 16);
-  }, [latestEstimate, latestRunResult?.status, latestRunStatus, simulationForm.symbol, simulationRunDetails, simulationRuns, summary.intents]);
+    return Array.from(byId.values()).slice(0, 50);
+  }, [simulationRunDetails, simulationRuns]);
 
   const filteredSimRunsRows = useMemo(() => {
-    const now = Date.now();
-    return simRunsRows.filter((row) => {
-      if (simRunsStatusFilter !== 'all' && row.status.toLowerCase() !== simRunsStatusFilter.toLowerCase()) {
-        return false;
-      }
-      if (
-        simRunsSymbolFilter.trim() &&
-        !row.symbol.toLowerCase().includes(simRunsSymbolFilter.trim().toLowerCase())
-      ) {
-        return false;
-      }
-      if (
-        simRunsStrategyFilter.trim() &&
-        !row.strategyId.toLowerCase().includes(simRunsStrategyFilter.trim().toLowerCase())
-      ) {
-        return false;
-      }
-      if (simRunsTimeRange !== 'all' && row.createdAt) {
-        const createdAt = new Date(row.createdAt).getTime();
-        if (Number.isFinite(createdAt)) {
-          const maxAgeMs =
-            simRunsTimeRange === '1h'
-              ? 60 * 60 * 1000
-              : simRunsTimeRange === '24h'
-                ? 24 * 60 * 60 * 1000
-                : 7 * 24 * 60 * 60 * 1000;
-          if (now - createdAt > maxAgeMs) {
-            return false;
-          }
+    return simRunsRows;
+  }, [simRunsRows]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    let cancelled = false;
+    const loadFilteredRuns = async () => {
+      setSimRunsRefreshing(true);
+      const now = new Date();
+      const from =
+        simRunsTimeRange === 'all'
+          ? undefined
+          : simRunsTimeRange === '1h'
+            ? new Date(now.getTime() - 60 * 60 * 1000)
+            : simRunsTimeRange === '24h'
+              ? new Date(now.getTime() - 24 * 60 * 60 * 1000)
+              : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      try {
+        const query = {
+          limit: 50,
+          status: simRunsStatusFilter === 'all' ? undefined : simRunsStatusFilter,
+          symbol: simRunsSymbolFilter.trim().toUpperCase() || undefined,
+          strategy_id: simRunsStrategyFilter.trim() || undefined,
+          created_from: from ? toSqlDateTime(from) : undefined
+        };
+        const [runs, details] = await Promise.all([
+          listSimulationRuns(token, query),
+          listSimulationRunDetails(token, query)
+        ]);
+        if (!cancelled) {
+          setSimulationRuns(runs);
+          setSimulationRunDetails(details);
+        }
+      } catch (_error) {
+        void _error;
+      } finally {
+        if (!cancelled) {
+          setSimRunsRefreshing(false);
         }
       }
-      return true;
-    });
-  }, [simRunsRows, simRunsStatusFilter, simRunsStrategyFilter, simRunsSymbolFilter, simRunsTimeRange]);
+    };
+    void loadFilteredRuns();
+    const timer = window.setInterval(() => {
+      void loadFilteredRuns();
+    }, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [simRunsStatusFilter, simRunsStrategyFilter, simRunsSymbolFilter, simRunsTimeRange, token]);
 
   const selectedSimRunDetail = useMemo(() => {
     const targetId = selectedSimRunId ?? filteredSimRunsRows[0]?.simRunId ?? null;
@@ -991,6 +979,11 @@ function ExitSimulationWorkspacePage() {
       params: nodeParams
     };
   }, [orderFlowConfig?.config, pathReplayRows, selectedFlowStage]);
+
+  useEffect(() => {
+    setNodeParamsDraftText(JSON.stringify(selectedFlowStageDetail.params ?? {}, null, 2));
+    setNodeParamsDraftError(null);
+  }, [selectedFlowStageDetail.params]);
 
   const displayedScenarioMatrix = (
     (orderFlowDryRun?.scenario_matrix as Array<{ name: string; active?: boolean; outcome?: unknown }> | undefined) ??
@@ -1040,6 +1033,25 @@ function ExitSimulationWorkspacePage() {
               ...currentNode.params,
               [paramKey]: value
             }
+          }
+        }
+      };
+    });
+  };
+
+  const replaceOrderFlowNodeParams = (nodeKey: string, params: Record<string, unknown>) => {
+    setOrderFlowConfig((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const currentNode = prev.config[nodeKey] ?? { params: {} };
+      return {
+        ...prev,
+        config: {
+          ...prev.config,
+          [nodeKey]: {
+            ...currentNode,
+            params
           }
         }
       };
@@ -1334,6 +1346,42 @@ function ExitSimulationWorkspacePage() {
     }
   };
 
+  const handleRefreshMarketPrice = async () => {
+    if (!token) {
+      return;
+    }
+    const symbol = simulationForm.symbol.trim().toUpperCase();
+    if (!symbol) {
+      return;
+    }
+    try {
+      const ticker = await fetchLatestTicker(token, symbol);
+      const marketPrice = ticker?.last ?? ticker?.midPrice ?? ticker?.ask ?? ticker?.bid ?? null;
+      if (marketPrice != null) {
+        setSimulationForm((prev) => ({
+          ...prev,
+          symbol,
+          markPrice: String(marketPrice)
+        }));
+        setMarketPriceSource('market_data.ticker');
+        setMarketPriceUpdatedAt(new Date().toISOString());
+        return;
+      }
+    } catch (_error) {
+      void _error;
+    }
+    const fallback = positions.find((item) => item.symbol.trim().toUpperCase() === symbol)?.markPrice;
+    if (fallback != null) {
+      setSimulationForm((prev) => ({
+        ...prev,
+        symbol,
+        markPrice: String(fallback)
+      }));
+      setMarketPriceSource('account.position_mark_price');
+      setMarketPriceUpdatedAt(new Date().toISOString());
+    }
+  };
+
   if (!token) {
     return <RouteError status={401} message="缺少登录状态" />;
   }
@@ -1621,6 +1669,60 @@ function ExitSimulationWorkspacePage() {
 
             <section className={styles.panel}>
               <h3>节点参数、场景矩阵与运行预览</h3>
+              <div className={styles.flowLane}>
+                {FLOW_STAGES.map((stage, index) => (
+                  <Fragment key={`order-flow-${stage.key}`}>
+                    <button
+                      type="button"
+                      className={
+                        selectedFlowStage === stage.key
+                          ? `${styles.flowNode} ${styles.flowNodeActive}`
+                          : styles.flowNode
+                      }
+                      onClick={() => setSelectedFlowStage(stage.key)}
+                    >
+                      <span>{stage.step}</span>
+                      <strong>{stage.label}</strong>
+                      <small>{stage.summary}</small>
+                    </button>
+                    {index < FLOW_STAGES.length - 1 ? <div className={styles.flowArrow}>→</div> : null}
+                  </Fragment>
+                ))}
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>当前选中节点</h4>
+                <div className={styles.resultRow}><span>Stage</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
+                <div className={styles.resultRow}><span>Status</span><strong>{toText(selectedFlowStageDetail.replay?.status ?? 'idle')}</strong></div>
+                <div className={styles.resultRow}><span>Input</span><strong>{toText(selectedFlowStageDetail.replay?.input ?? '-')}</strong></div>
+                <div className={styles.resultRow}><span>Output</span><strong>{toText(selectedFlowStageDetail.replay?.output ?? '-')}</strong></div>
+                <label className={styles.compactField}>
+                  <span>节点全量参数（JSON）</span>
+                  <textarea
+                    value={nodeParamsDraftText}
+                    onChange={(event) => setNodeParamsDraftText(event.target.value)}
+                  />
+                </label>
+                {nodeParamsDraftError ? <div className={styles.inlineError}>{nodeParamsDraftError}</div> : null}
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    try {
+                      const parsed = JSON.parse(nodeParamsDraftText || '{}');
+                      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                        setNodeParamsDraftError('节点参数必须是 JSON 对象');
+                        return;
+                      }
+                      replaceOrderFlowNodeParams(selectedFlowStage, parsed as Record<string, unknown>);
+                      setNodeParamsDraftError(null);
+                    } catch (err) {
+                      setNodeParamsDraftError(err instanceof Error ? err.message : 'JSON 解析失败');
+                    }
+                  }}
+                >
+                  应用当前节点参数
+                </button>
+              </div>
               <div className={styles.previewGrid}>
                 <div className={styles.previewCard}>
                   <strong>Intent Ingest</strong>
@@ -1965,10 +2067,19 @@ function ExitSimulationWorkspacePage() {
                 </label>
                 <label>
                   <span>Market Price（实时行情快照）</span>
-                  <input
-                    value={simulationForm.markPrice}
-                    onChange={(event) => setSimulationForm((prev) => ({ ...prev, markPrice: event.target.value }))}
-                  />
+                  <div className={styles.inlineRow}>
+                    <input
+                      value={simulationForm.markPrice}
+                      onChange={(event) => setSimulationForm((prev) => ({ ...prev, markPrice: event.target.value }))}
+                    />
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => void handleRefreshMarketPrice()}
+                    >
+                      刷新行情
+                    </button>
+                  </div>
                 </label>
                 <label>
                   <span>Horizon (s)</span>
@@ -1986,6 +2097,8 @@ function ExitSimulationWorkspacePage() {
                 <div className={styles.resultRow}><span>说明</span><strong>{currentMode === 'dry-run' ? '只记录建议，不影响真实下单' : currentMode === 'live' ? '建议可影响真实订单流' : '仿真未启用'}</strong></div>
                 <div className={styles.resultRow}><span>Market Price</span><strong>{simulationForm.markPrice || '-'}</strong></div>
                 <div className={styles.resultRow}><span>Entry Price</span><strong>{simulationForm.entryPrice || '-'}</strong></div>
+                <div className={styles.resultRow}><span>行情来源</span><strong>{marketPriceSource}</strong></div>
+                <div className={styles.resultRow}><span>行情时间</span><strong>{marketPriceUpdatedAt}</strong></div>
               </div>
             </section>
 
@@ -2052,6 +2165,15 @@ function ExitSimulationWorkspacePage() {
                   <div className={styles.resultRow}><span>Limit Offset Ticks</span><strong>{toText(latestSimulationSummary?.limitOffset ?? '-')}</strong></div>
                   <div className={styles.resultRow}><span>Fallback Order Type</span><strong>{toText(latestSimulationSummary?.fallbackType ?? '-')}</strong></div>
                   <div className={styles.resultRow}><span>Run Status</span><strong>{toText(latestSimulationSummary?.status ?? latestRunResult?.status ?? '-')}</strong></div>
+                  <div className={styles.resultRow}>
+                    <span>推荐动作说明</span>
+                    <strong>
+                      {(Number(latestSimulationSummary?.pLoss ?? 0) > 0.25
+                        ? 'P(loss) 偏高，建议快速退出（更高 urgency）'
+                        : 'P(loss) 可控，优先限价分片执行') +
+                        `；fallback=${toText(latestSimulationSummary?.fallbackType ?? '-')}`}
+                    </strong>
+                  </div>
                 </div>
               ) : null}
             </section>
@@ -2446,6 +2568,7 @@ function ExitSimulationWorkspacePage() {
               </label>
               <div className={styles.resultPanel}>
                 <div className={styles.resultRow}><span>最近运行数</span><strong>{filteredSimRunsRows.length}</strong></div>
+                <div className={styles.resultRow}><span>刷新状态</span><strong>{simRunsRefreshing ? 'refreshing' : 'idle'}</strong></div>
                 <div className={styles.resultRow}><span>最新状态</span><strong>{latestRunStatus ?? latestRunResult?.status ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>最新 Sim Run</span><strong>{latestEstimate?.sim_run_id ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>最新 Exec Plan</span><strong>{latestEstimate?.exec_plan_id ?? '-'}</strong></div>
@@ -2486,6 +2609,20 @@ function ExitSimulationWorkspacePage() {
                     跳到 Order Flow
                   </button>
                 </div>
+                <label className={styles.compactField}>
+                  <span>Summary JSON</span>
+                  <textarea
+                    readOnly
+                    value={JSON.stringify(selectedSimRunDetail?.detail?.result?.summary ?? {}, null, 2)}
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Recommendations JSON</span>
+                  <textarea
+                    readOnly
+                    value={JSON.stringify(selectedSimRunDetail?.detail?.result?.recommendations ?? {}, null, 2)}
+                  />
+                </label>
               </div>
               <div className={styles.resultPanel}>
                 <h4>使用说明</h4>
