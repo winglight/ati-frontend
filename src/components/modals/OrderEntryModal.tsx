@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslation } from '@i18n';
 import Modal from './Modal';
@@ -276,6 +276,7 @@ function OrderEntryModal({
   onClose
 }: OrderEntryModalProps) {
   const { t } = useTranslation();
+  const wasOpenRef = useRef(false);
   const [formValues, setFormValues] = useState<OrderFormState>(defaultState);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [priceInitialized, setPriceInitialized] = useState(false);
@@ -385,12 +386,17 @@ function OrderEntryModal({
 
   useEffect(() => {
     if (!open) {
+      wasOpenRef.current = false;
       setFormValues(defaultState);
       setValidationError(null);
       setPriceInitialized(false);
       setPriceTouched(false);
       return;
     }
+    if (wasOpenRef.current) {
+      return;
+    }
+    wasOpenRef.current = true;
     const initialSymbol = (defaultSymbol ?? symbols[0]?.symbol ?? '').trim().toUpperCase();
     const symbolInfo = symbolMap.get(initialSymbol);
     const initialSecType = inferSecurityType(initialSymbol, symbolInfo?.exchange);
