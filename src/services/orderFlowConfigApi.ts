@@ -31,6 +31,7 @@ export interface OrderFlowDryRunPayload {
   quantity: number;
   strategy_id: string;
   reason: string;
+  scenario_preset?: string;
   mark_price?: number | null;
   entry_price?: number | null;
 }
