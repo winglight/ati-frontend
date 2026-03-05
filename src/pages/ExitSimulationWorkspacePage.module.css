@@ -316,6 +316,11 @@
   text-align: right;
 }
 
+.inlineError {
+  color: #b91c1c;
+  font-size: 12px;
+}
+
 .templateList {
   display: grid;
   gap: 10px;

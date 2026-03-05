@@ -28,6 +28,15 @@ export interface SimulationRunStatus {
   updated_at: string;
 }
 
+export interface SimulationRunQuery {
+  limit?: number;
+  status?: string;
+  symbol?: string;
+  strategy_id?: string;
+  created_from?: string;
+  created_to?: string;
+}
+
 export interface SimulationRunResult {
   sim_run_id: string;
   status: string;
@@ -166,10 +175,21 @@ export const fetchSimulationRun = async (
 
 export const listSimulationRuns = async (
   token: string,
-  limit = 20
+  query: number | SimulationRunQuery = 20
 ): Promise<SimulationRunStatus[]> => {
+  const params = new URLSearchParams();
+  if (typeof query === 'number') {
+    params.set('limit', String(query));
+  } else {
+    params.set('limit', String(query.limit ?? 20));
+    if (query.status) params.set('status', query.status);
+    if (query.symbol) params.set('symbol', query.symbol);
+    if (query.strategy_id) params.set('strategy_id', query.strategy_id);
+    if (query.created_from) params.set('created_from', query.created_from);
+    if (query.created_to) params.set('created_to', query.created_to);
+  }
   const payload = await requestJson<SimulationRunStatus[]>(
-    `/sim/runs?limit=${encodeURIComponent(String(limit))}`,
+    `/sim/runs?${params.toString()}`,
     token,
     { method: 'GET' }
   );
@@ -178,10 +198,21 @@ export const listSimulationRuns = async (
 
 export const listSimulationRunDetails = async (
   token: string,
-  limit = 20
+  query: number | SimulationRunQuery = 20
 ): Promise<SimulationRunDetail[]> => {
+  const params = new URLSearchParams();
+  if (typeof query === 'number') {
+    params.set('limit', String(query));
+  } else {
+    params.set('limit', String(query.limit ?? 20));
+    if (query.status) params.set('status', query.status);
+    if (query.symbol) params.set('symbol', query.symbol);
+    if (query.strategy_id) params.set('strategy_id', query.strategy_id);
+    if (query.created_from) params.set('created_from', query.created_from);
+    if (query.created_to) params.set('created_to', query.created_to);
+  }
   const payload = await requestJson<SimulationRunDetail[]>(
-    `/sim/runs/detailed?limit=${encodeURIComponent(String(limit))}`,
+    `/sim/runs/detailed?${params.toString()}`,
     token,
     { method: 'GET' }
   );
