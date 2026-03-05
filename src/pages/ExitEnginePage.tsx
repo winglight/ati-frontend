@@ -1004,7 +1004,7 @@ function ExitEnginePage() {
       tokenProvider: () => token,
       onOpen: () => {
         setWsConnected(true);
-        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
+        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
       },
       onMessage: (raw) => {
         try {
@@ -1013,9 +1013,6 @@ function ExitEnginePage() {
             const payload = envelope.payload as ExitEngineSummaryResponse;
             setSummary(payload);
             return;
-          }
-          if (envelope.type === 'event' && envelope.event === 'risk.status') {
-            void refreshAll({ withLoading: false });
           }
         } catch (_error) {
           return;
