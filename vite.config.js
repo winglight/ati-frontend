@@ -4,6 +4,9 @@ import path from 'node:path';
 const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000';
 export default defineConfig({
     plugins: [react()],
+    optimizeDeps: {
+        include: ['chart.js', 'react-chartjs-2']
+    },
     resolve: {
         alias: {
             '@i18n': path.resolve(__dirname, 'src/i18n'),

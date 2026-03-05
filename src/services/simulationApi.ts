@@ -30,6 +30,8 @@ export interface SimulationRunStatus {
 
 export interface SimulationRunQuery {
   limit?: number;
+  sim_run_id?: string;
+  decision_trace_id?: string;
   status?: string;
   symbol?: string;
   strategy_id?: string;
@@ -80,6 +82,7 @@ export interface SimulationDryRunMetrics {
   would_use_market_fallback?: number;
   would_reduce?: number;
   would_block?: number;
+  would_accelerate_exit?: number;
 }
 
 export interface SimulationDryRunRow {
@@ -102,6 +105,33 @@ export interface SimulationAuditRow {
   status: string;
   audit_status: string;
   created_at?: string;
+}
+
+export interface CounterfactualJobCreateRequest {
+  from?: string;
+  to?: string;
+  strategy_id?: string;
+  symbol?: string;
+  limit?: number;
+  scenario?: string;
+}
+
+export interface CounterfactualJobSummary {
+  job_id: string;
+  status: string;
+  scenario: string;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  requested_by?: string | null;
+  rows_count?: number;
+  error?: string | null;
+}
+
+export interface CounterfactualJobResult {
+  job: CounterfactualJobSummary;
+  summary: Record<string, unknown>;
+  items: SimulationCounterfactualRow[];
 }
 
 export class SimulationApiError extends Error {
@@ -182,6 +212,8 @@ export const listSimulationRuns = async (
     params.set('limit', String(query));
   } else {
     params.set('limit', String(query.limit ?? 20));
+    if (query.sim_run_id) params.set('sim_run_id', query.sim_run_id);
+    if (query.decision_trace_id) params.set('decision_trace_id', query.decision_trace_id);
     if (query.status) params.set('status', query.status);
     if (query.symbol) params.set('symbol', query.symbol);
     if (query.strategy_id) params.set('strategy_id', query.strategy_id);
@@ -205,6 +237,8 @@ export const listSimulationRunDetails = async (
     params.set('limit', String(query));
   } else {
     params.set('limit', String(query.limit ?? 20));
+    if (query.sim_run_id) params.set('sim_run_id', query.sim_run_id);
+    if (query.decision_trace_id) params.set('decision_trace_id', query.decision_trace_id);
     if (query.status) params.set('status', query.status);
     if (query.symbol) params.set('symbol', query.symbol);
     if (query.strategy_id) params.set('strategy_id', query.strategy_id);
@@ -267,6 +301,41 @@ export const fetchSimulationAuditAnalytics = async (
     { method: 'GET' }
   );
   return {
+    summary: payload.summary ?? {},
+    items: Array.isArray(payload.items) ? payload.items : []
+  };
+};
+
+export const createCounterfactualJob = async (
+  token: string,
+  input: CounterfactualJobCreateRequest
+): Promise<CounterfactualJobSummary> => {
+  return requestJson<CounterfactualJobSummary>('/audit/counterfactual/jobs', token, {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+};
+
+export const fetchCounterfactualJob = async (
+  token: string,
+  jobId: string
+): Promise<CounterfactualJobSummary> => {
+  return requestJson<CounterfactualJobSummary>(`/audit/counterfactual/jobs/${encodeURIComponent(jobId)}`, token, {
+    method: 'GET'
+  });
+};
+
+export const fetchCounterfactualJobResult = async (
+  token: string,
+  jobId: string
+): Promise<CounterfactualJobResult> => {
+  const payload = await requestJson<CounterfactualJobResult>(
+    `/audit/counterfactual/jobs/${encodeURIComponent(jobId)}/result`,
+    token,
+    { method: 'GET' }
+  );
+  return {
+    job: payload.job,
     summary: payload.summary ?? {},
     items: Array.isArray(payload.items) ? payload.items : []
   };

@@ -30,6 +30,9 @@ import {
   type OrderFlowConfigPayload
 } from '@services/orderFlowConfigApi';
 import {
+  createCounterfactualJob,
+  fetchCounterfactualJob,
+  fetchCounterfactualJobResult,
   fetchSimulationAuditAnalytics,
   fetchSimulationCounterfactual,
   fetchSimulationDryRunAnalytics,
@@ -49,7 +52,8 @@ import {
   type SimulationRunStatus,
   type SimulationDryRunMetrics,
   type SimulationDryRunRow,
-  type SimulationTemplate
+  type SimulationTemplate,
+  type CounterfactualJobSummary
 } from '@services/simulationApi';
 import LegacyExitEnginePage from './ExitEnginePage';
 import styles from './ExitSimulationWorkspacePage.module.css';
@@ -150,6 +154,17 @@ const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
   orders: [],
   intents: [],
   timestamp: null
+};
+
+const SCENARIO_PRESET_TEXT: Record<
+  'none' | 'sim_timeout' | 'p_loss_breach' | 'cooldown_hit' | 'orders_reject',
+  string
+> = {
+  none: '按当前参数',
+  sim_timeout: '强制 sim_timeout（提高 timeout 压力）',
+  p_loss_breach: '强制高 P(loss)（拉大 entry/mark 差）',
+  cooldown_hit: '强制 cooldown_hit（命中风控阻断）',
+  orders_reject: '强制 orders_reject（模拟下游拒单）'
 };
 
 function coerceTab(value: string | null, hasSymbolTarget: boolean): WorkspaceTab {
@@ -276,6 +291,8 @@ function ExitSimulationWorkspacePage() {
   const [symbolOverridesText, setSymbolOverridesText] = useState('{\n  "MNQ": {\n    "sim_timeout_ms": 80,\n    "plan_slices": 3\n  }\n}');
   const [strategyOverridesText, setStrategyOverridesText] = useState('{\n  "workspace": {\n    "reduce_only": true,\n    "max_slippage": 2\n  }\n}');
   const [simRunsStatusFilter, setSimRunsStatusFilter] = useState('all');
+  const [simRunsIdFilter, setSimRunsIdFilter] = useState('');
+  const [simRunsDecisionTraceFilter, setSimRunsDecisionTraceFilter] = useState('');
   const [simRunsSymbolFilter, setSimRunsSymbolFilter] = useState('');
   const [simRunsStrategyFilter, setSimRunsStrategyFilter] = useState('');
   const [simRunsTimeRange, setSimRunsTimeRange] = useState<'all' | '1h' | '24h' | '7d'>('all');
@@ -300,6 +317,15 @@ function ExitSimulationWorkspacePage() {
   const [simulationRuns, setSimulationRuns] = useState<SimulationRunStatus[]>([]);
   const [simulationRunDetails, setSimulationRunDetails] = useState<SimulationRunDetail[]>([]);
   const [counterfactualData, setCounterfactualData] = useState<SimulationCounterfactualRow[]>([]);
+  const [counterfactualJobForm, setCounterfactualJobForm] = useState({
+    symbol: '',
+    strategyId: '',
+    limit: '200',
+    scenario: 'default'
+  });
+  const [counterfactualJobSubmitting, setCounterfactualJobSubmitting] = useState(false);
+  const [counterfactualJob, setCounterfactualJob] = useState<CounterfactualJobSummary | null>(null);
+  const [counterfactualJobResultSummary, setCounterfactualJobResultSummary] = useState<Record<string, unknown>>({});
   const [dryRunAnalytics, setDryRunAnalytics] = useState<{
     metrics: SimulationDryRunMetrics;
     items: SimulationDryRunRow[];
@@ -311,6 +337,9 @@ function ExitSimulationWorkspacePage() {
   const [latestEstimate, setLatestEstimate] = useState<SimulationEstimateResponse | null>(null);
   const [latestRunStatus, setLatestRunStatus] = useState<string | null>(null);
   const [latestRunResult, setLatestRunResult] = useState<SimulationRunResult | null>(null);
+  const [dryRunScenarioPreset, setDryRunScenarioPreset] = useState<
+    'none' | 'sim_timeout' | 'p_loss_breach' | 'cooldown_hit' | 'orders_reject'
+  >('none');
   const [simulationForm, setSimulationForm] = useState({
     symbol: 'MNQ',
     side: 'SELL',
@@ -759,7 +788,8 @@ function ExitSimulationWorkspacePage() {
       riskReductionScore: dryRunAnalytics.metrics.risk_reduction_score ?? null,
       wouldUseMarketFallbackCount: dryRunAnalytics.metrics.would_use_market_fallback ?? 0,
       wouldReduceCount: dryRunAnalytics.metrics.would_reduce ?? 0,
-      wouldBlockCount: dryRunAnalytics.metrics.would_block ?? 0
+      wouldBlockCount: dryRunAnalytics.metrics.would_block ?? 0,
+      wouldAccelerateExitCount: dryRunAnalytics.metrics.would_accelerate_exit ?? 0
     };
   }, [dryRunAnalytics.metrics]);
 
@@ -926,6 +956,8 @@ function ExitSimulationWorkspacePage() {
       try {
         const query = {
           limit: 50,
+          sim_run_id: simRunsIdFilter.trim() || undefined,
+          decision_trace_id: simRunsDecisionTraceFilter.trim() || undefined,
           status: simRunsStatusFilter === 'all' ? undefined : simRunsStatusFilter,
           symbol: simRunsSymbolFilter.trim().toUpperCase() || undefined,
           strategy_id: simRunsStrategyFilter.trim() || undefined,
@@ -955,7 +987,15 @@ function ExitSimulationWorkspacePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [simRunsStatusFilter, simRunsStrategyFilter, simRunsSymbolFilter, simRunsTimeRange, token]);
+  }, [
+    simRunsDecisionTraceFilter,
+    simRunsIdFilter,
+    simRunsStatusFilter,
+    simRunsStrategyFilter,
+    simRunsSymbolFilter,
+    simRunsTimeRange,
+    token
+  ]);
 
   const selectedSimRunDetail = useMemo(() => {
     const targetId = selectedSimRunId ?? filteredSimRunsRows[0]?.simRunId ?? null;
@@ -1170,6 +1210,43 @@ function ExitSimulationWorkspacePage() {
     }
   };
 
+  const handleCloneTemplate = async () => {
+    if (!token) {
+      return;
+    }
+    const sourceId = templateDraft.templateId.trim();
+    if (!sourceId) {
+      setError('缺少可克隆的模板 ID');
+      return;
+    }
+    const cloneId = `${sourceId}_clone_${Date.now()}`;
+    setTemplateSaving(true);
+    setError(null);
+    try {
+      const saved = await saveSimulationTemplate(token, {
+        template_id: cloneId,
+        name: `${templateDraft.name.trim() || sourceId} (Clone)`,
+        enabled: templateDraft.enabled,
+        config: {
+          timeout_ms: toNumber(templateDraft.timeoutMs) ?? 80,
+          mc_paths: toNumber(templateDraft.mcPaths) ?? 5000,
+          objective: templateDraft.objective.trim() || 'min_es',
+          run_mode: templateDraft.runMode,
+          suggested_order_type: templateDraft.orderType,
+          fallback_order_type: templateDraft.fallbackOrderType,
+          slice_count: toNumber(templateDraft.sliceCount) ?? 3
+        }
+      });
+      const refreshed = await listSimulationTemplates(token);
+      setSimulationTemplates(refreshed);
+      loadTemplateDraft(saved);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '克隆 Simulation 模板失败');
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
   const handleSaveOrderFlowConfig = async () => {
     if (!token || !orderFlowConfig) {
       return;
@@ -1213,6 +1290,14 @@ function ExitSimulationWorkspacePage() {
       setError('场景试跑需要有效的 quantity');
       return;
     }
+    let markPrice = toNumber(simulationForm.markPrice);
+    let entryPrice = toNumber(simulationForm.entryPrice);
+    if (dryRunScenarioPreset === 'p_loss_breach') {
+      if (entryPrice == null) {
+        entryPrice = 21000;
+      }
+      markPrice = Math.max(0, entryPrice - 18);
+    }
     setOrderFlowDryRunning(true);
     setError(null);
     try {
@@ -1221,9 +1306,10 @@ function ExitSimulationWorkspacePage() {
         side: intentForm.side.trim().toUpperCase(),
         quantity,
         strategy_id: intentForm.strategyId.trim() || 'workspace',
-        reason: intentForm.reason.trim() || 'workspace-dry-run',
-        mark_price: toNumber(simulationForm.markPrice),
-        entry_price: toNumber(simulationForm.entryPrice)
+        reason: `${intentForm.reason.trim() || 'workspace-dry-run'}:${dryRunScenarioPreset}`,
+        scenario_preset: dryRunScenarioPreset === 'none' ? undefined : dryRunScenarioPreset,
+        mark_price: markPrice,
+        entry_price: entryPrice
       });
       setOrderFlowDryRun(result);
       const mapped = FLOW_STAGES.find((stage) => stage.label === result.highlighted_stage);
@@ -1343,6 +1429,33 @@ function ExitSimulationWorkspacePage() {
       setError(err instanceof Error ? err.message : '执行概率仿真失败');
     } finally {
       setSimulationSubmitting(false);
+    }
+  };
+
+  const handleCreateCounterfactualJob = async () => {
+    if (!token) {
+      return;
+    }
+    setCounterfactualJobSubmitting(true);
+    setError(null);
+    try {
+      const created = await createCounterfactualJob(token, {
+        symbol: counterfactualJobForm.symbol.trim().toUpperCase() || undefined,
+        strategy_id: counterfactualJobForm.strategyId.trim() || undefined,
+        limit: toNumber(counterfactualJobForm.limit) ?? 200,
+        scenario: counterfactualJobForm.scenario
+      });
+      setCounterfactualJob(created);
+      const status = await fetchCounterfactualJob(token, created.job_id);
+      setCounterfactualJob(status);
+      const result = await fetchCounterfactualJobResult(token, created.job_id);
+      setCounterfactualJob(result.job);
+      setCounterfactualJobResultSummary(result.summary ?? {});
+      setCounterfactualData(result.items ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建 Counterfactual 作业失败');
+    } finally {
+      setCounterfactualJobSubmitting(false);
     }
   };
 
@@ -1664,6 +1777,28 @@ function ExitSimulationWorkspacePage() {
                 >
                   {orderFlowDryRunning ? '试跑中...' : '场景试跑'}
                 </button>
+                <label className={styles.compactField}>
+                  <span>场景预设</span>
+                  <select
+                    value={dryRunScenarioPreset}
+                    onChange={(event) =>
+                      setDryRunScenarioPreset(
+                        event.target.value as
+                          | 'none'
+                          | 'sim_timeout'
+                          | 'p_loss_breach'
+                          | 'cooldown_hit'
+                          | 'orders_reject'
+                      )
+                    }
+                  >
+                    <option value="none">{SCENARIO_PRESET_TEXT.none}</option>
+                    <option value="sim_timeout">{SCENARIO_PRESET_TEXT.sim_timeout}</option>
+                    <option value="p_loss_breach">{SCENARIO_PRESET_TEXT.p_loss_breach}</option>
+                    <option value="cooldown_hit">{SCENARIO_PRESET_TEXT.cooldown_hit}</option>
+                    <option value="orders_reject">{SCENARIO_PRESET_TEXT.orders_reject}</option>
+                  </select>
+                </label>
               </div>
             </section>
 
@@ -1943,6 +2078,7 @@ function ExitSimulationWorkspacePage() {
               {orderFlowDryRun ? (
                 <div className={styles.resultPanel}>
                   <h4>场景试跑结果</h4>
+                  <div className={styles.resultRow}><span>预设</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
                   <div className={styles.resultRow}><span>模式</span><strong>{orderFlowDryRun.mode}</strong></div>
                   <div className={styles.resultRow}><span>高亮节点</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
                   <div className={styles.resultRow}><span>评估时间</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
@@ -2353,6 +2489,14 @@ function ExitSimulationWorkspacePage() {
                     type="button"
                     className={styles.secondaryButton}
                     disabled={templateSaving}
+                    onClick={() => void handleCloneTemplate()}
+                  >
+                    克隆当前模板
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={templateSaving}
                     onClick={() => void handleDeleteTemplate(templateDraft.templateId)}
                   >
                     删除当前模板
@@ -2542,6 +2686,22 @@ function ExitSimulationWorkspacePage() {
                 </select>
               </label>
               <label className={styles.compactField}>
+                <span>Run ID 筛选</span>
+                <input
+                  value={simRunsIdFilter}
+                  onChange={(event) => setSimRunsIdFilter(event.target.value)}
+                  placeholder="例如 sr_205d95ff3b6b"
+                />
+              </label>
+              <label className={styles.compactField}>
+                <span>Decision Trace 筛选</span>
+                <input
+                  value={simRunsDecisionTraceFilter}
+                  onChange={(event) => setSimRunsDecisionTraceFilter(event.target.value)}
+                  placeholder="例如 dt_xxxxx"
+                />
+              </label>
+              <label className={styles.compactField}>
                 <span>Symbol 筛选</span>
                 <input
                   value={simRunsSymbolFilter}
@@ -2679,40 +2839,113 @@ function ExitSimulationWorkspacePage() {
 
       {activeTab === 'counterfactual' ? (
         <section className={styles.section}>
-          <section className={styles.panel}>
-            <h3>Counterfactual 摘要</h3>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Intent</th>
-                  <th>Symbol</th>
-                  <th>Decision Trace</th>
-                  <th>delta_expected_pnl</th>
-                  <th>delta_expected_slippage</th>
-                  <th>delta_fill_prob</th>
-                  <th>market_fallback</th>
-                </tr>
-              </thead>
-              <tbody>
-                {counterfactualRows.length === 0 ? (
+          <div className={`${styles.boardGrid} ${styles.quarterSplit}`}>
+            <section className={styles.panel}>
+              <h3>Counterfactual 作业</h3>
+              <label className={styles.compactField}>
+                <span>Symbol</span>
+                <input
+                  value={counterfactualJobForm.symbol}
+                  onChange={(event) =>
+                    setCounterfactualJobForm((prev) => ({ ...prev, symbol: event.target.value }))
+                  }
+                />
+              </label>
+              <label className={styles.compactField}>
+                <span>Strategy ID</span>
+                <input
+                  value={counterfactualJobForm.strategyId}
+                  onChange={(event) =>
+                    setCounterfactualJobForm((prev) => ({ ...prev, strategyId: event.target.value }))
+                  }
+                />
+              </label>
+              <label className={styles.compactField}>
+                <span>Limit</span>
+                <input
+                  value={counterfactualJobForm.limit}
+                  onChange={(event) =>
+                    setCounterfactualJobForm((prev) => ({ ...prev, limit: event.target.value }))
+                  }
+                />
+              </label>
+              <label className={styles.compactField}>
+                <span>Scenario</span>
+                <select
+                  value={counterfactualJobForm.scenario}
+                  onChange={(event) =>
+                    setCounterfactualJobForm((prev) => ({ ...prev, scenario: event.target.value }))
+                  }
+                >
+                  <option value="default">default</option>
+                  <option value="sim_disabled">sim_disabled</option>
+                  <option value="tight_risk_gate">tight_risk_gate</option>
+                  <option value="aggressive_plan">aggressive_plan</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                disabled={counterfactualJobSubmitting}
+                onClick={() => void handleCreateCounterfactualJob()}
+              >
+                {counterfactualJobSubmitting ? '作业执行中...' : '创建 Counterfactual 作业'}
+              </button>
+              <div className={styles.resultPanel}>
+                <div className={styles.resultRow}><span>Job ID</span><strong>{counterfactualJob?.job_id ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Status</span><strong>{counterfactualJob?.status ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Rows</span><strong>{toText(counterfactualJob?.rows_count ?? '-')}</strong></div>
+                <div className={styles.resultRow}><span>Error</span><strong>{counterfactualJob?.error ?? '-'}</strong></div>
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>结果摘要</h4>
+                {Object.keys(counterfactualJobResultSummary).length === 0 ? (
+                  <div className={styles.resultRow}><span>Summary</span><strong>-</strong></div>
+                ) : (
+                  Object.entries(counterfactualJobResultSummary).map(([key, value]) => (
+                    <div key={key} className={styles.resultRow}>
+                      <span>{key}</span>
+                      <strong>{toText(value)}</strong>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+            <section className={styles.panel}>
+              <h3>Counterfactual 摘要</h3>
+              <table className={styles.table}>
+                <thead>
                   <tr>
-                    <td colSpan={7} className={styles.emptyCell}>暂无反事实样本</td>
+                    <th>Intent</th>
+                    <th>Symbol</th>
+                    <th>Decision Trace</th>
+                    <th>delta_expected_pnl</th>
+                    <th>delta_expected_slippage</th>
+                    <th>delta_fill_prob</th>
+                    <th>market_fallback</th>
                   </tr>
-                ) : null}
-                {counterfactualRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.id}</td>
-                    <td>{row.symbol}</td>
-                    <td>{row.decisionTraceId}</td>
-                    <td>{toText(row.deltaExpectedPnl ?? '-')}</td>
-                    <td>{toText(row.deltaExpectedSlippage ?? '-')}</td>
-                    <td>{toText(row.deltaFillProb ?? '-')}</td>
-                    <td>{row.wouldUseMarketFallback ? 'yes' : 'no'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                </thead>
+                <tbody>
+                  {counterfactualRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className={styles.emptyCell}>暂无反事实样本</td>
+                    </tr>
+                  ) : null}
+                  {counterfactualRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.id}</td>
+                      <td>{row.symbol}</td>
+                      <td>{row.decisionTraceId}</td>
+                      <td>{toText(row.deltaExpectedPnl ?? '-')}</td>
+                      <td>{toText(row.deltaExpectedSlippage ?? '-')}</td>
+                      <td>{toText(row.deltaFillProb ?? '-')}</td>
+                      <td>{row.wouldUseMarketFallback ? 'yes' : 'no'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </div>
         </section>
       ) : null}
 
@@ -2756,7 +2989,33 @@ function ExitSimulationWorkspacePage() {
               <strong>{dryRunPerformance.wouldBlockCount}</strong>
               <small>根据 metadata 命中 cooldown/block 的样本数</small>
             </article>
+            <article className={styles.metricCard}>
+              <span className={styles.metricLabel}>would_accelerate_exit</span>
+              <strong>{dryRunPerformance.wouldAccelerateExitCount}</strong>
+              <small>仿真建议中 `exit_urgency=high` 的样本数</small>
+            </article>
           </div>
+          <section className={styles.panel}>
+            <h3>Dry-Run 解释</h3>
+            <div className={styles.resultPanel}>
+              <div className={styles.resultRow}>
+                <span>执行建议</span>
+                <strong>
+                  {dryRunPerformance.wouldAccelerateExitCount > 0
+                    ? '当前样本中存在高紧急度退出建议，应重点回看相应 decision_trace'
+                    : '当前样本未出现明显加速退出信号，可继续积累样本评估'}
+                </strong>
+              </div>
+              <div className={styles.resultRow}>
+                <span>风险收益结论</span>
+                <strong>
+                  {dryRunPerformance.riskReductionScore != null
+                    ? `risk_reduction_score=${toText(dryRunPerformance.riskReductionScore)}`
+                    : '样本不足，暂无法输出稳定结论'}
+                </strong>
+              </div>
+            </div>
+          </section>
           <section className={styles.panel}>
             <h3>Dry-Run / Live 对比</h3>
             <table className={styles.table}>
