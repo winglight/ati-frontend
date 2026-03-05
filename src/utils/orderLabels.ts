@@ -109,6 +109,8 @@ const resolveAutoStopReasonLabel = (notes: OrderItem['notes']): string | null =>
 export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
+  const notes = (order.notes ?? '').toLowerCase();
+  const ruleId = (order.ruleId ?? '').toLowerCase();
 
   const autoStopReasonLabel = resolveAutoStopReasonLabel(order.notes);
 
@@ -120,6 +122,18 @@ export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
     const l = i18n.language === 'zh' ? '（' : '(';
     const r = i18n.language === 'zh' ? '）' : ')';
     return `${base}${l}${autoStopReasonLabel}${r}`;
+  }
+
+  if (
+    source === 'risk'
+    && (
+      ruleId.includes('exit rule:')
+      || notes.includes('exit rule:')
+      || notes.includes('exit_config:')
+      || notes.includes('strategy_exit')
+    )
+  ) {
+    return 'EE';
   }
 
   const strategyLabel = resolveOrderStrategyLabel(order);

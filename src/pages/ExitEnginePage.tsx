@@ -845,6 +845,7 @@ function ExitEnginePage() {
   const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
+  const [assetEditingRuleId, setAssetEditingRuleId] = useState('');
   const [assetSettingsModalOpen, setAssetSettingsModalOpen] = useState(false);
   const [assetSaveFeedback, setAssetSaveFeedback] = useState<{
     variant: 'success' | 'error';
@@ -1503,6 +1504,7 @@ function ExitEnginePage() {
   const applyAssetFormFromRuntime = useCallback(
     (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
       const settings = ruleOverride ?? item.settings;
+      const resolvedRuleId = toText(settings.rule_id || item.settings.rule_id);
       const templateId = toText(settings.template_id);
       const templateSettings = resolveTemplateSettings(templateMap.get(String(templateId)));
       const positionLimit =
@@ -1519,7 +1521,7 @@ function ExitEnginePage() {
           ? (templateSettings.partial_take_profits as Array<Record<string, unknown>>)
           : []);
       setAssetForm({
-        ruleId: toText(settings.rule_id),
+        ruleId: resolvedRuleId,
         symbol: item.symbol,
         templateId,
         enabled: Boolean(settings.enabled ?? true),
@@ -1560,6 +1562,7 @@ function ExitEnginePage() {
         partial2R: toText(partials[1]?.r),
         partial2Fraction: fractionRatioToPercentText(partials[1]?.fraction)
       });
+      setAssetEditingRuleId(resolvedRuleId);
     },
     [templateMap]
   );
@@ -1634,6 +1637,7 @@ function ExitEnginePage() {
 
   const handleCreateAssetSettingsModal = () => {
     setAssetForm(EMPTY_ASSET_FORM);
+    setAssetEditingRuleId('');
     setAssetSaveFeedback(null);
     setAssetSettingsModalOpen(true);
   };
@@ -1667,10 +1671,11 @@ function ExitEnginePage() {
     setError(null);
     setAssetSaveFeedback(null);
     try {
+      const ruleIdForSave = (assetForm.ruleId || assetEditingRuleId).trim();
       const selectedTemplateSettings = resolveTemplateSettings(selectedTemplate);
       const mergedForm = applyTemplateDefaultsToAssetForm(assetForm, selectedTemplateSettings);
       await saveExitSettings(token, {
-        rule_id: mergedForm.ruleId || null,
+        rule_id: ruleIdForSave || null,
         symbol,
         enabled: mergedForm.enabled,
         position_limit: {
@@ -1723,9 +1728,10 @@ function ExitEnginePage() {
         rule_type: 'strategy_exit'
       });
       await refreshAll({ withLoading: false });
-      const successMessage = `资产 ${symbol} 设置保存成功`;
+      const successMessage = `${ruleIdForSave ? '更新' : '创建'}资产 ${symbol} 应用成功`;
       setAssetSaveFeedback({ variant: 'success', message: successMessage });
       dispatch(addToast({ message: successMessage, variant: 'success', preventDuplicates: true }));
+      setAssetEditingRuleId(ruleIdForSave);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : '保存资产应用失败';
@@ -1737,6 +1743,8 @@ function ExitEnginePage() {
       setSavingAsset(false);
     }
   };
+
+  const currentAssetRuleId = (assetForm.ruleId || assetEditingRuleId).trim();
 
   const handleDeleteAssetSettings = async (ruleId?: string | null) => {
     if (!token || !ruleId) {
@@ -2208,8 +2216,17 @@ function ExitEnginePage() {
                   <select
                     value={assetForm.symbol}
                     onChange={(event) =>
-                      setAssetForm((prev) => ({ ...prev, symbol: event.target.value, ruleId: '' }))
+                      setAssetForm((prev) => {
+                        const nextSymbol = event.target.value;
+                        const shouldKeepRuleId = prev.ruleId && prev.symbol === nextSymbol;
+                        return {
+                          ...prev,
+                          symbol: nextSymbol,
+                          ruleId: shouldKeepRuleId ? prev.ruleId : ''
+                        };
+                      })
                     }
+                    disabled={Boolean(currentAssetRuleId)}
                   >
                     <option value="">选择资产</option>
                     {summary.items.map((item) => (
@@ -2528,15 +2545,12 @@ function ExitEnginePage() {
                   type="button"
                   onClick={() => {
                     void (async () => {
-                      const ok = await handleSaveAssetSettings();
-                      if (ok) {
-                        setAssetSettingsModalOpen(false);
-                      }
+                      await handleSaveAssetSettings();
                     })();
                   }}
                   disabled={savingAsset}
                 >
-                  {savingAsset ? '保存中...' : '保存设置'}
+                  {savingAsset ? '保存中...' : currentAssetRuleId ? '更新设置' : '保存设置'}
                 </button>
                 <button
                   type="button"

@@ -59,6 +59,18 @@ assert(
   'Risk orders should display 风控 origin label derived from rule ID'
 );
 
+const exitEngineOrder = makeOrder({
+  source: 'risk',
+  orderSource: 'risk',
+  ruleId: 'Exit Rule: Atr',
+  notes: 'Exit Rule: Atr | exit_config: {...} | strategy_exit_take_profit'
+});
+const exitEngineRender = renderOrder(exitEngineOrder);
+assert(
+  exitEngineRender.includes('EE'),
+  'Exit-engine risk orders should display EE origin label'
+);
+
 const estimatedPnlOrder = makeOrder({ pnl: 12.34, pnlEstimated: true });
 const estimatedPnlRender = renderOrder(estimatedPnlOrder);
 assert(
