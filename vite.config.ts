@@ -6,6 +6,7 @@ const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:80
 
 export default defineConfig({
   plugins: [react()],
+  cacheDir: '.vite',
   optimizeDeps: {
     include: ['chart.js', 'react-chartjs-2']
   },
