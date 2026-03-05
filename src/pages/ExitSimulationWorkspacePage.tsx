@@ -855,14 +855,6 @@ function ExitSimulationWorkspacePage() {
     () => (configNodes.audit_trace?.params ?? {}) as Record<string, unknown>,
     [configNodes]
   );
-  const symbolOverrideParams = useMemo(
-    () => (configNodes.symbol_overrides?.params ?? {}) as Record<string, unknown>,
-    [configNodes]
-  );
-  const strategyOverrideParams = useMemo(
-    () => (configNodes.strategy_overrides?.params ?? {}) as Record<string, unknown>,
-    [configNodes]
-  );
   const featureFlagsParams = useMemo(
     () => (configNodes.feature_flags?.params ?? {}) as Record<string, unknown>,
     [configNodes]

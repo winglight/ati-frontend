@@ -96,6 +96,7 @@ await (async () => {
 
   const selectSpy = createSpy<[string]>();
   const activateSpy = createSpy<[string]>();
+  const rollbackSpy = createSpy<[string]>();
 
   const container = window.document.createElement('div');
   window.document.body.appendChild(container);
@@ -109,6 +110,7 @@ await (async () => {
       resultEvent={resultEvent}
       modelVersions={modelVersions}
       onActivateModel={activateSpy.handler}
+      onRollbackModel={rollbackSpy.handler}
       activatingVersion={null}
     />, 
     { container }
