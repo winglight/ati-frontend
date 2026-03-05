@@ -55,6 +55,7 @@ import {
   type SimulationTemplate,
   type CounterfactualJobSummary
 } from '@services/simulationApi';
+import { subscribeWebSocket } from '@services/websocketHub';
 import LegacyExitEnginePage from './ExitEnginePage';
 import styles from './ExitSimulationWorkspacePage.module.css';
 
@@ -239,6 +240,17 @@ function toConfigText(value: unknown, fallback = ''): string {
   return String(value);
 }
 
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 function ExitSimulationWorkspacePage() {
   const token = useAppSelector((state) => state.auth.token);
   const location = useLocation();
@@ -302,6 +314,9 @@ function ExitSimulationWorkspacePage() {
   const [nodeParamsDraftError, setNodeParamsDraftError] = useState<string | null>(null);
   const [marketPriceSource, setMarketPriceSource] = useState('-');
   const [marketPriceUpdatedAt, setMarketPriceUpdatedAt] = useState('-');
+  const [simConnectionState, setSimConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
+  const [marketConnectionState, setMarketConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
+  const [wsEventRevision, setWsEventRevision] = useState(0);
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -362,83 +377,146 @@ function ExitSimulationWorkspacePage() {
       setLoading(true);
       setError(null);
       try {
-        const [
-          summaryData,
-          templateData,
-          simulationTemplateData,
-          migration,
-          simSettingsData,
-          positionsData,
-          orderFlowConfigData,
-          orderFlowSnapshotsData,
-          simRunsData,
-          simRunDetailsData,
-          counterfactualRowsData,
-          dryRunAnalyticsData,
-          auditAnalyticsData
-        ] = await Promise.all([
-          fetchExitEngineSummary(token, { limit: 120 }),
-          fetchExitTemplates(token),
-          listSimulationTemplates(token),
-          fetchExitEngineMigrationStatus(token),
-          fetchRiskSimSettings(token),
-          fetchAccountPositions(token),
-          fetchOrderFlowConfig(token),
-          fetchOrderFlowSnapshots(token),
-          listSimulationRuns(token, 20),
-          listSimulationRunDetails(token, 20),
-          fetchSimulationCounterfactual(token, 20),
-          fetchSimulationDryRunAnalytics(token, 20),
-          fetchSimulationAuditAnalytics(token, 20)
-        ]);
-        if (cancelled) {
+        if (activeTab === 'overview') {
+          const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, orderFlowConfigData, auditAnalyticsData] =
+            await Promise.all([
+              fetchExitEngineSummary(token, { limit: 120 }),
+              fetchExitTemplates(token),
+              listSimulationTemplates(token),
+              fetchExitEngineMigrationStatus(token),
+              fetchRiskSimSettings(token),
+              fetchOrderFlowConfig(token),
+              fetchSimulationAuditAnalytics(token, 20)
+            ]);
+          if (cancelled) {
+            return;
+          }
+          setSummary(summaryData);
+          setExitTemplates(templateData);
+          setSimulationTemplates(simulationTemplateData);
+          setMigrationCompleted(Boolean(migration.completed));
+          setMigrationCompletedAt(migration.completed_at ?? null);
+          setSimSettings(simSettingsData);
+          setOrderFlowConfig(orderFlowConfigData);
+          setAuditAnalytics(auditAnalyticsData);
+          setSimConnectionState('connected');
           return;
         }
-        setSummary(summaryData);
-        setExitTemplates(templateData);
-        setSimulationTemplates(simulationTemplateData);
-        setSimSettings(simSettingsData);
-        const mappedPositions = mapAccountPositions(positionsData.data);
-        setPositions(mappedPositions);
-        setPositionSymbols(
-          Array.from(
-            new Set(
-              mappedPositions
-                .map((item) => item.symbol)
-                .filter((item) => Boolean(item && item !== '—'))
+
+        if (activeTab === 'order-flow') {
+          const [summaryData, simSettingsData, positionsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
+            fetchExitEngineSummary(token, { limit: 120 }),
+            fetchRiskSimSettings(token),
+            fetchAccountPositions(token),
+            fetchOrderFlowConfig(token),
+            fetchOrderFlowSnapshots(token)
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setSummary(summaryData);
+          setSimSettings(simSettingsData);
+          const mappedPositions = mapAccountPositions(positionsData.data);
+          setPositions(mappedPositions);
+          setPositionSymbols(
+            Array.from(
+              new Set(
+                mappedPositions
+                  .map((item) => item.symbol)
+                  .filter((item) => Boolean(item && item !== '—'))
+              )
             )
-          )
-        );
-        setOrderFlowConfig(orderFlowConfigData);
-        setOrderFlowSnapshots(orderFlowSnapshotsData);
-        setSimulationRuns(simRunsData);
-        setSimulationRunDetails(simRunDetailsData);
-        setCounterfactualData(counterfactualRowsData);
-        setDryRunAnalytics(dryRunAnalyticsData);
-        setAuditAnalytics(auditAnalyticsData);
-        setMigrationCompleted(Boolean(migration.completed));
-        setMigrationCompletedAt(migration.completed_at ?? null);
-        if (simulationTemplateData.length > 0) {
-          setTemplateSeeded(true);
-          const first = simulationTemplateData[0];
-          setTemplateDraft({
-            templateId: first.template_id,
-            name: first.name,
-            enabled: first.enabled,
-            timeoutMs: toText(first.config.timeout_ms ?? '80'),
-            mcPaths: toText(first.config.mc_paths ?? '5000'),
-            objective: toText(first.config.objective ?? 'min_es'),
-            runMode: toText(first.config.run_mode ?? 'sync'),
-            orderType: toText(first.config.suggested_order_type ?? 'LIMIT'),
-            fallbackOrderType: toText(first.config.fallback_order_type ?? 'MARKET'),
-            sliceCount: toText(first.config.slice_count ?? '3')
-          });
+          );
+          setOrderFlowConfig(orderFlowConfigData);
+          setOrderFlowSnapshots(orderFlowSnapshotsData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'simulation') {
+          const [simulationTemplateData, simRunsData, simRunDetailsData] = await Promise.all([
+            listSimulationTemplates(token),
+            listSimulationRuns(token, 20),
+            listSimulationRunDetails(token, 20)
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setSimulationTemplates(simulationTemplateData);
+          setSimulationRuns(simRunsData);
+          setSimulationRunDetails(simRunDetailsData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'templates') {
+          const [templateData, simulationTemplateData] = await Promise.all([
+            fetchExitTemplates(token),
+            listSimulationTemplates(token)
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setExitTemplates(templateData);
+          setSimulationTemplates(simulationTemplateData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'feature-flags') {
+          const [simSettingsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
+            fetchRiskSimSettings(token),
+            fetchOrderFlowConfig(token),
+            fetchOrderFlowSnapshots(token)
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setSimSettings(simSettingsData);
+          setOrderFlowConfig(orderFlowConfigData);
+          setOrderFlowSnapshots(orderFlowSnapshotsData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'counterfactual') {
+          const counterfactualRowsData = await fetchSimulationCounterfactual(token, 20);
+          if (cancelled) {
+            return;
+          }
+          setCounterfactualData(counterfactualRowsData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'dry-run') {
+          const [dryRunAnalyticsData, auditAnalyticsData] = await Promise.all([
+            fetchSimulationDryRunAnalytics(token, 20),
+            fetchSimulationAuditAnalytics(token, 20)
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setDryRunAnalytics(dryRunAnalyticsData);
+          setAuditAnalytics(auditAnalyticsData);
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (activeTab === 'sim-runs') {
+          setSimConnectionState('connected');
+          return;
+        }
+
+        if (cancelled) {
+          return;
         }
       } catch (err) {
         if (cancelled) {
           return;
         }
         setError(err instanceof Error ? err.message : '加载 Exit & Simulation Workspace 失败');
+        setSimConnectionState('disconnected');
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -449,7 +527,7 @@ function ExitSimulationWorkspacePage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [activeTab, token, wsEventRevision]);
 
   useEffect(() => {
     if (!token) {
@@ -459,57 +537,40 @@ function ExitSimulationWorkspacePage() {
     if (!activeSymbol) {
       return;
     }
-    let cancelled = false;
     const symbolUpper = activeSymbol.toUpperCase();
-    const syncTicker = async () => {
-      const applyMarketPrice = (marketPrice: number, source: string) => {
-        setMarketPriceSource(source);
-        setMarketPriceUpdatedAt(new Date().toISOString());
-        setIntentForm((prev) =>
-          prev.symbol.trim().toUpperCase() === symbolUpper ? { ...prev, symbol: symbolUpper } : prev
-        );
-        setSimulationForm((prev) => {
-          if (prev.symbol.trim().toUpperCase() !== symbolUpper) {
-            return prev;
-          }
-          return {
-            ...prev,
-            symbol: symbolUpper,
-            markPrice: String(marketPrice),
-            entryPrice: prev.entryPrice.trim() ? prev.entryPrice : String(marketPrice)
-          };
-        });
-      };
-      try {
-        const ticker = await fetchLatestTicker(token, symbolUpper);
-        if (cancelled || !ticker) {
-          throw new Error('ticker unavailable');
+    setIntentForm((prev) =>
+      prev.symbol.trim().toUpperCase() === symbolUpper ? { ...prev, symbol: symbolUpper } : prev
+    );
+    const fallbackPrice =
+      positions.find((item) => item.symbol.trim().toUpperCase() === symbolUpper)?.markPrice ?? null;
+    if (fallbackPrice != null) {
+      setMarketPriceSource('account.position_mark_price');
+      setMarketPriceUpdatedAt(new Date().toISOString());
+      setMarketConnectionState('connected');
+      setSimulationForm((prev) => {
+        if (prev.symbol.trim().toUpperCase() !== symbolUpper) {
+          return prev;
         }
-        const marketPrice = ticker.last ?? ticker.midPrice ?? ticker.ask ?? ticker.bid ?? null;
-        if (marketPrice == null) {
-          throw new Error('ticker empty');
-        }
-        applyMarketPrice(marketPrice, 'market_data.ticker');
-      } catch (_error) {
-        const fallbackPrice =
-          positions.find((item) => item.symbol.trim().toUpperCase() === symbolUpper)?.markPrice ?? null;
-        if (fallbackPrice != null) {
-          applyMarketPrice(fallbackPrice, 'account.position_mark_price');
-        }
-      }
-    };
-    void syncTicker();
-    const timer = window.setInterval(() => {
-      void syncTicker();
-    }, 10000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+        return {
+          ...prev,
+          symbol: symbolUpper,
+          markPrice: String(fallbackPrice),
+          entryPrice: prev.entryPrice.trim() ? prev.entryPrice : String(fallbackPrice)
+        };
+      });
+      return;
+    }
+    setMarketConnectionState('unknown');
   }, [activeTab, intentForm.symbol, positions, simulationForm.symbol, token]);
 
   useEffect(() => {
-    if (!token || loading || templateSeeded || simulationTemplates.length > 0) {
+    if (
+      !token ||
+      loading ||
+      templateSeeded ||
+      simulationTemplates.length > 0 ||
+      (activeTab !== 'simulation' && activeTab !== 'templates')
+    ) {
       return;
     }
     let cancelled = false;
@@ -550,7 +611,7 @@ function ExitSimulationWorkspacePage() {
     return () => {
       cancelled = true;
     };
-  }, [loading, simulationTemplates.length, templateSeeded, token]);
+  }, [activeTab, loading, simulationTemplates.length, templateSeeded, token]);
 
   useEffect(() => {
     const nextSymbolRules =
@@ -567,6 +628,118 @@ function ExitSimulationWorkspacePage() {
     next.set('tab', tab);
     navigate(`${location.pathname}?${next.toString()}`, { replace: true });
   };
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const activeSymbol = (activeTab === 'simulation' ? simulationForm.symbol : intentForm.symbol).trim().toUpperCase();
+    const marketTopic = activeSymbol ? `market.ticker-${activeSymbol}` : null;
+    const topics = [
+      'risk.exit.summary',
+      'risk.status',
+      'orders.status',
+      'orders.fill',
+      'orders.snapshot',
+      'services.status',
+      ...(marketTopic ? [marketTopic] : [])
+    ];
+    let handle: ReturnType<typeof subscribeWebSocket> | null = null;
+    handle = subscribeWebSocket({
+      name: 'ws',
+      tokenProvider: () => token,
+      onOpen: () => {
+        handle?.send({ action: 'subscribe', topics });
+      },
+      onMessage: (raw) => {
+        try {
+          const payload = JSON.parse(raw) as {
+            type?: unknown;
+            action?: unknown;
+            topics?: unknown;
+            event?: unknown;
+            payload?: unknown;
+          };
+          if (payload.type === 'ack' && payload.action === 'subscribe' && Array.isArray(payload.topics)) {
+            const normalizedTopics = payload.topics
+              .map((item) => (typeof item === 'string' ? item : ''))
+              .filter(Boolean);
+            if (normalizedTopics.some((item) => item.startsWith('risk.') || item.startsWith('orders.'))) {
+              setSimConnectionState('connected');
+            }
+            if (marketTopic && normalizedTopics.includes(marketTopic)) {
+              setMarketConnectionState('connected');
+            }
+            return;
+          }
+          if (payload.type !== 'event' || typeof payload.event !== 'string') {
+            return;
+          }
+          const eventName = payload.event;
+          if (eventName === 'services.status') {
+            const servicePayload = payload.payload as Record<string, unknown> | undefined;
+            const serviceName = toText(servicePayload?.service).toLowerCase();
+            const nextStatus = toText(servicePayload?.status).toLowerCase();
+            if (serviceName === 'sim' || serviceName.includes('sim')) {
+              setSimConnectionState(nextStatus === 'online' ? 'connected' : 'disconnected');
+            }
+            if (serviceName === 'market_data' || serviceName.includes('market')) {
+              setMarketConnectionState(nextStatus === 'online' ? 'connected' : 'disconnected');
+            }
+            return;
+          }
+          if (eventName.startsWith('risk.') || eventName.startsWith('orders.')) {
+            setSimConnectionState('connected');
+            setWsEventRevision((prev) => prev + 1);
+            return;
+          }
+          if (eventName.startsWith('market.ticker-')) {
+            setMarketConnectionState('connected');
+            if (!marketTopic || eventName !== marketTopic) {
+              return;
+            }
+            const ticker = payload.payload as Record<string, unknown> | undefined;
+            const marketPrice =
+              toFiniteNumber(ticker?.last) ??
+              toFiniteNumber(ticker?.mid_price) ??
+              toFiniteNumber(ticker?.midPrice) ??
+              toFiniteNumber(ticker?.ask) ??
+              toFiniteNumber(ticker?.bid);
+            if (marketPrice == null) {
+              return;
+            }
+            setMarketPriceSource('market_data.ws');
+            setMarketPriceUpdatedAt(new Date().toISOString());
+            setSimulationForm((prev) =>
+              prev.symbol.trim().toUpperCase() === activeSymbol
+                ? {
+                    ...prev,
+                    markPrice: String(marketPrice),
+                    entryPrice: prev.entryPrice.trim() ? prev.entryPrice : String(marketPrice)
+                  }
+                : prev
+            );
+          }
+        } catch (_error) {
+          void _error;
+        }
+      },
+      onError: () => {
+        setSimConnectionState('disconnected');
+        setMarketConnectionState('disconnected');
+      },
+      onClose: () => {
+        setSimConnectionState('disconnected');
+        setMarketConnectionState('disconnected');
+      }
+    });
+    return () => {
+      if (handle?.isOpen()) {
+        handle.send({ action: 'unsubscribe', topics });
+      }
+      handle?.dispose();
+    };
+  }, [activeTab, intentForm.symbol, simulationForm.symbol, token]);
 
   const stats = useMemo(() => {
     const dryRunIntents = summary.intents.filter((item) => isDryRunIntent(item));
@@ -980,21 +1153,19 @@ function ExitSimulationWorkspacePage() {
       }
     };
     void loadFilteredRuns();
-    const timer = window.setInterval(() => {
-      void loadFilteredRuns();
-    }, 8000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
     };
   }, [
+    activeTab,
     simRunsDecisionTraceFilter,
     simRunsIdFilter,
     simRunsStatusFilter,
     simRunsStrategyFilter,
     simRunsSymbolFilter,
     simRunsTimeRange,
-    token
+    token,
+    wsEventRevision
   ]);
 
   const selectedSimRunDetail = useMemo(() => {
@@ -1410,18 +1581,12 @@ function ExitSimulationWorkspacePage() {
       setLatestEstimate(estimate);
       const runStatus = await fetchSimulationRun(token, estimate.sim_run_id);
       setLatestRunStatus(runStatus.status);
-      const [refreshedRuns, refreshedRunDetails, refreshedCounterfactual, refreshedDryRun, refreshedAudit] = await Promise.all([
+      const [refreshedRuns, refreshedRunDetails] = await Promise.all([
         listSimulationRuns(token, 20),
-        listSimulationRunDetails(token, 20),
-        fetchSimulationCounterfactual(token, 20),
-        fetchSimulationDryRunAnalytics(token, 20),
-        fetchSimulationAuditAnalytics(token, 20)
+        listSimulationRunDetails(token, 20)
       ]);
       setSimulationRuns(refreshedRuns);
       setSimulationRunDetails(refreshedRunDetails);
-      setCounterfactualData(refreshedCounterfactual);
-      setDryRunAnalytics(refreshedDryRun);
-      setAuditAnalytics(refreshedAudit);
       const runResult = await fetchSimulationRunResult(token, estimate.sim_run_id);
       setLatestRunResult(runResult);
       setTab('simulation');
@@ -1478,6 +1643,7 @@ function ExitSimulationWorkspacePage() {
         }));
         setMarketPriceSource('market_data.ticker');
         setMarketPriceUpdatedAt(new Date().toISOString());
+        setMarketConnectionState('connected');
         return;
       }
     } catch (_error) {
@@ -1492,7 +1658,10 @@ function ExitSimulationWorkspacePage() {
       }));
       setMarketPriceSource('account.position_mark_price');
       setMarketPriceUpdatedAt(new Date().toISOString());
+      setMarketConnectionState('connected');
+      return;
     }
+    setMarketConnectionState('disconnected');
   };
 
   if (!token) {
@@ -1510,6 +1679,20 @@ function ExitSimulationWorkspacePage() {
       />
 
       <div className={styles.statusBar}>
+        <span
+          className={`${styles.connectionBadge} ${
+            simConnectionState === 'connected' ? styles.connectionOk : styles.connectionBad
+          }`}
+        >
+          Sim 连接：{simConnectionState}
+        </span>
+        <span
+          className={`${styles.connectionBadge} ${
+            marketConnectionState === 'connected' ? styles.connectionOk : styles.connectionBad
+          }`}
+        >
+          Market 连接：{marketConnectionState}
+        </span>
         <span>迁移状态：{migrationCompleted ? '已完成' : '未完成'}</span>
         <span>Exit 模板：{stats.exitTemplates}</span>
         <span>Sim 模板：{stats.simulationTemplates}</span>
