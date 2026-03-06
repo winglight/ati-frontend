@@ -65,6 +65,80 @@ const truncate = (value: string, limit = MAX_RESPONSE_TEXT): string => {
   return `${value.slice(0, limit - 3)}...`;
 };
 
+const toRecord = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  return value as Record<string, unknown>;
+};
+
+const parseJsonRecord = (value: string): Record<string, unknown> | null => {
+  try {
+    return toRecord(JSON.parse(value));
+  } catch (_error) {
+    return null;
+  }
+};
+
+const extractErrorMessage = (payload: Record<string, unknown> | null): string | null => {
+  if (!payload) {
+    return null;
+  }
+  const detail = payload.detail;
+  if (typeof detail === 'string' && detail.trim().length > 0) {
+    return detail.trim();
+  }
+  const detailRecord = toRecord(detail);
+  if (detailRecord) {
+    const detailMessage = detailRecord.message ?? detailRecord.detail ?? detailRecord.error;
+    if (typeof detailMessage === 'string' && detailMessage.trim().length > 0) {
+      return detailMessage.trim();
+    }
+  }
+  const message = payload.message ?? payload.error;
+  if (typeof message === 'string' && message.trim().length > 0) {
+    return message.trim();
+  }
+  return null;
+};
+
+const extractErrorStacktrace = (payload: Record<string, unknown> | null): string | null => {
+  if (!payload) {
+    return null;
+  }
+  const stacktrace = payload.stacktrace ?? payload.traceback;
+  if (typeof stacktrace === 'string' && stacktrace.trim().length > 0) {
+    return stacktrace.trim();
+  }
+  const detailRecord = toRecord(payload.detail);
+  if (!detailRecord) {
+    return null;
+  }
+  const detailStacktrace = detailRecord.stacktrace ?? detailRecord.traceback;
+  if (typeof detailStacktrace === 'string' && detailStacktrace.trim().length > 0) {
+    return detailStacktrace.trim();
+  }
+  return null;
+};
+
+const formatResponseText = (
+  rawResponseText: string,
+  payload: Record<string, unknown> | null,
+  stacktrace: string | null
+): string => {
+  if (payload) {
+    const nextPayload = { ...payload };
+    if (stacktrace && typeof nextPayload.stacktrace !== 'string') {
+      nextPayload.stacktrace = stacktrace;
+    }
+    return truncate(JSON.stringify(nextPayload, null, 2));
+  }
+  if (!stacktrace) {
+    return rawResponseText;
+  }
+  return truncate(`${rawResponseText}\n\nstacktrace:\n${stacktrace}`);
+};
+
 const shouldThrottleRequest = (key: string): boolean => {
   const state = failureMap.get(key);
   if (!state) {
@@ -206,7 +280,11 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       return response;
     }
 
-    const responseText = truncate(await response.clone().text());
+    const rawResponseText = truncate(await response.clone().text());
+    const responsePayload = parseJsonRecord(rawResponseText);
+    const errorMessage = extractErrorMessage(responsePayload);
+    const stacktrace = extractErrorStacktrace(responsePayload);
+    const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
     const failureState = recordFailure(key, statusCode);
 
@@ -224,9 +302,14 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       url,
       requestBody,
       responseText,
-      message: `接口调用异常：${method} ${url}`,
+      message: errorMessage
+        ? `接口调用异常：${method} ${url} · ${errorMessage}`
+        : `接口调用异常：${method} ${url}`,
       expected: '接口返回 200',
-      result: `接口返回 ${statusCode}，连续失败次数 ${failureState.count}`
+      result:
+        statusCode >= 500 && stacktrace
+          ? `接口返回 ${statusCode}，连续失败次数 ${failureState.count}，已附带 stacktrace`
+          : `接口返回 ${statusCode}，连续失败次数 ${failureState.count}`
     });
     return response;
   };
