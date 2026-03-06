@@ -8,6 +8,8 @@ import type { GlobalRiskSettingsPayload } from '@services/riskApi';
 import { fetchGlobalRiskSettings, saveGlobalRiskSettings } from '@services/riskApi';
 import {
   fetchRuntimeStatus,
+  restartIbGateway,
+  restartRuntime,
   shutdownRuntime,
   startIbGateway,
   stopIbGateway
@@ -278,6 +280,28 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     }
   };
 
+  const handleRestartIbGateway = async () => {
+    if (runtimeActionLoading) return;
+    setRuntimeActionLoading(true);
+    try {
+      await restartIbGateway();
+    } finally {
+      setRuntimeActionLoading(false);
+      void refreshRuntimeStatus();
+    }
+  };
+
+  const handleRestartRuntime = async () => {
+    if (runtimeActionLoading) return;
+    setRuntimeActionLoading(true);
+    try {
+      await restartRuntime();
+    } finally {
+      setRuntimeActionLoading(false);
+      void refreshRuntimeStatus();
+    }
+  };
+
   const saveLlm = async () => {
     if (!token) return;
     setLlmSaving(true);
@@ -342,6 +366,20 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                 onClick={toggleIbGateway}
               >
                 {ibGatewayLabel}
+              </button>
+              <button
+                className={styles.actionButton}
+                disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
+                onClick={handleRestartIbGateway}
+              >
+                {runtimeActionLoading ? '执行中…' : '重启 IB Gateway'}
+              </button>
+              <button
+                className={styles.actionButton}
+                disabled={runtimeLoading || runtimeActionLoading}
+                onClick={handleRestartRuntime}
+              >
+                {runtimeActionLoading ? '执行中…' : '重启系统'}
               </button>
               <button
                 className={`${styles.actionButton} ${styles.dangerButton}`}
