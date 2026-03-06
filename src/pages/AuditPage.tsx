@@ -31,6 +31,7 @@ import {
   type AuditToolRunResult,
   runAuditToolboxTool
 } from '@services/auditService';
+import { useAppSelector } from '@store/hooks';
 
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
@@ -159,6 +160,7 @@ const coerceToolParamValue = (raw: string): unknown => {
 };
 
 function AuditPage() {
+  const token = useAppSelector((state) => state.auth.token);
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
   const [funnelExplain, setFunnelExplain] = useState<AuditFunnelExplainResult | null>(null);
   const [issues, setIssues] = useState<AuditIssue[]>([]);
@@ -203,15 +205,20 @@ function AuditPage() {
   const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
 
   const loadData = useCallback(async () => {
+    if (!token) {
+      setError('当前会话未认证，请重新登录');
+      setLoading(false);
+      return;
+    }
     setRefreshing(true);
     setError(null);
     try {
       const [funnelResult, explainResult, issueItems, reportItems, collectorResult] = await Promise.all([
-        fetchAuditFunnel(rangeQuery),
-        fetchAuditFunnelExplain(rangeQuery),
-        fetchAuditIssues(),
-        fetchAuditReports(),
-        fetchAuditCollectorStats()
+        fetchAuditFunnel(token, rangeQuery),
+        fetchAuditFunnelExplain(token, rangeQuery),
+        fetchAuditIssues(token),
+        fetchAuditReports(token),
+        fetchAuditCollectorStats(token)
       ]);
       setFunnel(funnelResult);
       setFunnelExplain(explainResult);
@@ -227,7 +234,7 @@ function AuditPage() {
     }
 
     try {
-      const aiTemplatesResponse = await fetchAuditAiTemplates();
+      const aiTemplatesResponse = await fetchAuditAiTemplates(token);
       setAiTemplates(aiTemplatesResponse.templates);
       setAiTemplatesUpdatedAt(aiTemplatesResponse.updatedAt ?? null);
       setAiTemplateError(null);
@@ -236,7 +243,7 @@ function AuditPage() {
       setAiTemplatesUpdatedAt(null);
       setAiTemplateError(templateError instanceof Error ? templateError.message : '加载 AI 模板失败');
     }
-  }, [dateRange, rangeQuery]);
+  }, [dateRange, rangeQuery, token]);
 
   useEffect(() => {
     void loadData();
@@ -245,10 +252,18 @@ function AuditPage() {
   useEffect(() => {
     let cancelled = false;
     const loadTools = async (): Promise<void> => {
+      if (!token) {
+        if (!cancelled) {
+          setToolboxLoading(false);
+          setToolboxTools([]);
+          setToolboxError('当前会话未认证，请重新登录');
+        }
+        return;
+      }
       setToolboxLoading(true);
       setToolboxError(null);
       try {
-        const items = await fetchAuditToolboxTools();
+        const items = await fetchAuditToolboxTools(token);
         if (cancelled) {
           return;
         }
@@ -270,7 +285,7 @@ function AuditPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     if (aiTemplates.length === 0) {
@@ -339,10 +354,14 @@ function AuditPage() {
   }, []);
 
   const handleSaveAiTemplates = useCallback(async () => {
+    if (!token) {
+      setAiTemplateError('当前会话未认证，请重新登录');
+      return;
+    }
     setAiTemplateSaving(true);
     setAiTemplateError(null);
     try {
-      const response = await saveAuditAiTemplates(aiTemplates);
+      const response = await saveAuditAiTemplates(token, aiTemplates);
       setAiTemplates(response.templates);
       setAiTemplatesUpdatedAt(response.updatedAt ?? null);
     } catch (saveError) {
@@ -350,7 +369,7 @@ function AuditPage() {
     } finally {
       setAiTemplateSaving(false);
     }
-  }, [aiTemplates]);
+  }, [aiTemplates, token]);
 
   const selectedTemplateIndex = useMemo(
     () => aiTemplates.findIndex((item) => item.id === selectedPromptId),
@@ -550,6 +569,12 @@ function AuditPage() {
   useEffect(() => {
     let cancelled = false;
     const loadTrace = async (): Promise<void> => {
+      if (!token) {
+        setTraceEvents([]);
+        setTraceError('当前会话未认证，请重新登录');
+        setSelectedTraceEventId(null);
+        return;
+      }
       if (!selectedIssue) {
         setTraceEvents([]);
         setTraceError(null);
@@ -588,7 +613,7 @@ function AuditPage() {
         let events: AuditEventItem[] = [];
         const candidateCorrelation = correlationId || requestId;
         if (candidateCorrelation) {
-          events = await fetchAuditEvents({
+          events = await fetchAuditEvents(token, {
             correlationId: candidateCorrelation,
             from: rangeQuery.from,
             to: rangeQuery.to,
@@ -596,7 +621,7 @@ function AuditPage() {
           });
         }
         if (events.length === 0 && upstreamEventId) {
-          events = await fetchAuditEvents({
+          events = await fetchAuditEvents(token, {
             eventId: upstreamEventId,
             from: rangeQuery.from,
             to: rangeQuery.to,
@@ -624,9 +649,13 @@ function AuditPage() {
     return () => {
       cancelled = true;
     };
-  }, [rangeQuery.from, rangeQuery.to, selectedIssue]);
+  }, [rangeQuery.from, rangeQuery.to, selectedIssue, token]);
 
   const triggerAiAnalyze = useCallback(async () => {
+    if (!token) {
+      setAiAnalyzeError('当前会话未认证，请重新登录');
+      return;
+    }
     if (!selectedTemplate) {
       setAiAnalyzeError('请选择 AI 模板');
       return;
@@ -638,7 +667,7 @@ function AuditPage() {
     setAnalyzing(true);
     setAiAnalyzeError(null);
     try {
-      const report = await analyzeAudit({
+      const report = await analyzeAudit(token, {
         ...rangeQuery,
         promptId: selectedTemplate.id
       });
@@ -648,51 +677,67 @@ function AuditPage() {
     } finally {
       setAnalyzing(false);
     }
-  }, [rangeQuery, selectedTemplate]);
+  }, [rangeQuery, selectedTemplate, token]);
 
   const handleDeleteReport = useCallback(async (reportId: string) => {
+    if (!token) {
+      setIssueActionError('当前会话未认证，请重新登录');
+      return;
+    }
     setDeletingReportId(reportId);
     setIssueActionError(null);
     try {
-      await deleteAuditReport(reportId);
+      await deleteAuditReport(token, reportId);
       setReports((previous) => previous.filter((item) => item.id !== reportId));
     } catch (deleteError) {
       setIssueActionError(deleteError instanceof Error ? deleteError.message : '删除 AI 报告失败');
     } finally {
       setDeletingReportId(null);
     }
-  }, []);
+  }, [token]);
 
   const handleResolveIssue = useCallback(async (issueId: string) => {
+    if (!token) {
+      setIssueActionError('当前会话未认证，请重新登录');
+      return;
+    }
     setIssueActionError(null);
     try {
-      const resolved = await resolveAuditIssue(issueId);
+      const resolved = await resolveAuditIssue(token, issueId);
       setIssues((previous) => previous.map((item) => (item.id === issueId ? resolved : item)));
     } catch (resolveError) {
       setIssueActionError(resolveError instanceof Error ? resolveError.message : '处理问题失败');
     }
-  }, []);
+  }, [token]);
 
   const handleResolveIssueGroup = useCallback(async (group: IssueGroup) => {
+    if (!token) {
+      setIssueActionError('当前会话未认证，请重新登录');
+      return;
+    }
     setIssueActionError(null);
     try {
       const targets = group.items.filter((item) => item.status === 'open');
       if (targets.length === 0) {
         return;
       }
-      const resolvedItems = await Promise.all(targets.map((item) => resolveAuditIssue(item.id)));
+      const resolvedItems = await Promise.all(targets.map((item) => resolveAuditIssue(token, item.id)));
       const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
       setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
     } catch (resolveError) {
       setIssueActionError(resolveError instanceof Error ? resolveError.message : '批量处理问题失败');
     }
-  }, []);
+  }, [token]);
 
   const handleResolveAllIssues = useCallback(async () => {
+    if (!token) {
+      setIssueActionError('当前会话未认证，请重新登录');
+      return;
+    }
     setIssueActionError(null);
     setResolvingAllIssues(true);
     try {
-      const resolvedItems = await resolveAllAuditIssues();
+      const resolvedItems = await resolveAllAuditIssues(token);
       const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
       setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
     } catch (resolveError) {
@@ -700,7 +745,7 @@ function AuditPage() {
     } finally {
       setResolvingAllIssues(false);
     }
-  }, []);
+  }, [token]);
 
   const toggleIssueSort = useCallback((key: IssueSortKey) => {
     setIssueSort((previous) => {
@@ -731,6 +776,10 @@ function AuditPage() {
 
   const runTool = useCallback(
     async (tool: AuditToolDefinition, paramsRaw: Record<string, string>) => {
+      if (!token) {
+        setToolboxError('当前会话未认证，请重新登录');
+        return;
+      }
       setToolboxRunning(true);
       setToolboxError(null);
       setToolboxRunResult(null);
@@ -742,7 +791,7 @@ function AuditPage() {
           acc[key] = coerceToolParamValue(raw);
           return acc;
         }, {});
-        const result = await runAuditToolboxTool(tool.id, params);
+        const result = await runAuditToolboxTool(token, tool.id, params);
         setToolboxRunResult(result);
         void loadData();
       } catch (toolError) {
@@ -751,7 +800,7 @@ function AuditPage() {
         setToolboxRunning(false);
       }
     },
-    [loadData]
+    [loadData, token]
   );
 
   const handleRunToolbox = useCallback(async () => {
@@ -1694,7 +1743,12 @@ function AuditPage() {
         module="audit"
         title="审计 AI 日志"
         onClose={() => setAiLogModalOpen(false)}
-        fetchLogs={({ limit }) => fetchAuditAiLogs({ limit })}
+        fetchLogs={({ limit }) => {
+          if (!token) {
+            throw new Error('当前会话未认证，请重新登录');
+          }
+          return fetchAuditAiLogs(token, { limit });
+        }}
       />
     </div>
   );
