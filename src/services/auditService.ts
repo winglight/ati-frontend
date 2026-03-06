@@ -202,6 +202,49 @@ const toRecord = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const sanitizeErrorDetail = (value: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  const index = trimmed.toLowerCase().indexOf('traceback');
+  if (index >= 0) {
+    const prefix = trimmed.slice(0, index).trim();
+    if (prefix) {
+      return prefix.slice(0, 500);
+    }
+    const firstLine = trimmed
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.length > 0);
+    return (firstLine ?? trimmed).slice(0, 500);
+  }
+  return trimmed.slice(0, 500);
+};
+
+const extractErrorDetail = (payload: Record<string, unknown>): string | null => {
+  const direct = payload.detail;
+  if (typeof direct === 'string' && direct.trim()) {
+    return sanitizeErrorDetail(direct);
+  }
+  if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+    const detailRecord = direct as Record<string, unknown>;
+    if (typeof detailRecord.message === 'string' && detailRecord.message.trim()) {
+      return sanitizeErrorDetail(detailRecord.message);
+    }
+    if (typeof detailRecord.reason === 'string' && detailRecord.reason.trim()) {
+      return sanitizeErrorDetail(detailRecord.reason);
+    }
+  }
+  return null;
+};
+
 const requestJson = async <T>(
   path: string,
   token: string,
@@ -219,14 +262,28 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers, credentials: 'include' });
+  const method = (init.method ?? 'GET').toUpperCase();
+  const retryableMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+  const maxRetryAttempts = retryableMethod ? 2 : 0;
+  let response: Response | null = null;
+  for (let attempt = 0; attempt <= maxRetryAttempts; attempt += 1) {
+    response = await fetch(url, { ...init, headers, credentials: 'include' });
+    if (response.ok || ![502, 503, 504].includes(response.status) || attempt >= maxRetryAttempts) {
+      break;
+    }
+    await sleep(200 * 2 ** attempt);
+  }
+  if (response == null) {
+    throw new AuditServiceError(options.errorMessage ?? '审计服务请求失败');
+  }
 
   if (!response.ok) {
     let detail = options.errorMessage ?? '审计服务请求失败';
     try {
       const payload = (await response.json()) as Record<string, unknown>;
-      if (typeof payload.detail === 'string' && payload.detail.trim()) {
-        detail = payload.detail;
+      const extracted = extractErrorDetail(payload);
+      if (typeof extracted === 'string' && extracted.trim()) {
+        detail = extracted;
       }
     } catch (_error) {
       // ignore JSON parse failure

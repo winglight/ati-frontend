@@ -1546,7 +1546,7 @@ function AuditPage() {
                     </button>
                   ))}
                 </div>
-                <div>
+                <div className={styles.traceDetail}>
                   <div className={styles.panelMeta}>链路事件详情</div>
                   <pre className={styles.jsonBlock}>
                     {JSON.stringify(selectedTraceEvent ?? {}, null, 2)}
