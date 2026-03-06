@@ -1409,22 +1409,36 @@ export const fetchLatestTicker = async (
     return null;
   };
   let raw: Record<string, unknown>;
+  let preferredSubscriptionId: string | null = null;
   try {
-    raw = await fetchJson<Record<string, unknown>>(
-      buildTickerPath({ symbol: normalizedSymbol }),
-      token,
-      { method: 'GET' }
-    );
+    preferredSubscriptionId = await pickSubscriptionIdForSymbol();
+  } catch (_error) {
+    void _error;
+  }
+  try {
+    if (preferredSubscriptionId) {
+      raw = await fetchJson<Record<string, unknown>>(
+        buildTickerPath({ subscriptionId: preferredSubscriptionId }),
+        token,
+        { method: 'GET' }
+      );
+    } else {
+      raw = await fetchJson<Record<string, unknown>>(
+        buildTickerPath({ symbol: normalizedSymbol }),
+        token,
+        { method: 'GET' }
+      );
+    }
   } catch (error) {
-    if (!(error instanceof MarketApiError) || error.status !== 409) {
+    if (preferredSubscriptionId || !(error instanceof MarketApiError) || error.status !== 409) {
       throw error;
     }
-    const subscriptionId = await pickSubscriptionIdForSymbol();
-    if (!subscriptionId) {
+    const retrySubscriptionId = await pickSubscriptionIdForSymbol();
+    if (!retrySubscriptionId) {
       throw error;
     }
     raw = await fetchJson<Record<string, unknown>>(
-      buildTickerPath({ subscriptionId }),
+      buildTickerPath({ subscriptionId: retrySubscriptionId }),
       token,
       { method: 'GET' }
     );
