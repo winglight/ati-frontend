@@ -330,6 +330,7 @@
 .messageBody {
   color: #475569;
   line-height: 1.5;
+  white-space: pre-line;
 }
 
 .errorText {
