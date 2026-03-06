@@ -377,17 +377,44 @@ function ExitSimulationWorkspacePage() {
       setLoading(true);
       setError(null);
       try {
+        const partialFailures: string[] = [];
+        const loadOptional = async <T,>(label: string, request: () => Promise<T>, fallback: T): Promise<T> => {
+          try {
+            return await request();
+          } catch (error) {
+            const message = error instanceof Error ? error.message : '';
+            if (message.includes('认证')) {
+              throw error;
+            }
+            partialFailures.push(label);
+            return fallback;
+          }
+        };
+        const flushPartialFailures = () => {
+          if (partialFailures.length === 0) {
+            return;
+          }
+          const labels = Array.from(new Set(partialFailures));
+          setError(`部分数据暂不可用：${labels.join('、')}，页面已降级展示`);
+        };
         if (activeTab === 'overview') {
-          const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, orderFlowConfigData, auditAnalyticsData] =
-            await Promise.all([
-              fetchExitEngineSummary(token, { limit: 120 }),
-              fetchExitTemplates(token),
-              listSimulationTemplates(token),
-              fetchExitEngineMigrationStatus(token),
-              fetchRiskSimSettings(token),
-              fetchOrderFlowConfig(token),
-              fetchSimulationAuditAnalytics(token, 20)
-            ]);
+          const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, orderFlowConfigData, auditAnalyticsData] = await Promise.all([
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
+            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
+            loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
+            loadOptional(
+              'Exit Migration Status',
+              () => fetchExitEngineMigrationStatus(token),
+              { completed: false, completed_at: null }
+            ),
+            loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
+            loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
+            loadOptional(
+              'Audit Analytics',
+              () => fetchSimulationAuditAnalytics(token, 20),
+              { summary: {}, items: [] } as { summary: Record<string, number>; items: SimulationAuditRow[] }
+            )
+          ]);
           if (cancelled) {
             return;
           }
@@ -399,17 +426,26 @@ function ExitSimulationWorkspacePage() {
           setSimSettings(simSettingsData);
           setOrderFlowConfig(orderFlowConfigData);
           setAuditAnalytics(auditAnalyticsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'order-flow') {
           const [summaryData, simSettingsData, positionsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
-            fetchExitEngineSummary(token, { limit: 120 }),
-            fetchRiskSimSettings(token),
-            fetchAccountPositions(token),
-            fetchOrderFlowConfig(token),
-            fetchOrderFlowSnapshots(token)
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
+            loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
+            loadOptional('Account Positions', () => fetchAccountPositions(token), {
+              data: {
+                account: '',
+                currency: null,
+                updated_at: '',
+                positions: [],
+                count: 0
+              }
+            }),
+            loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
+            loadOptional('Order Flow Snapshots', () => fetchOrderFlowSnapshots(token), [])
           ]);
           if (cancelled) {
             return;
@@ -429,15 +465,16 @@ function ExitSimulationWorkspacePage() {
           );
           setOrderFlowConfig(orderFlowConfigData);
           setOrderFlowSnapshots(orderFlowSnapshotsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'simulation') {
           const [simulationTemplateData, simRunsData, simRunDetailsData] = await Promise.all([
-            listSimulationTemplates(token),
-            listSimulationRuns(token, 20),
-            listSimulationRunDetails(token, 20)
+            loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
+            loadOptional('Simulation Runs', () => listSimulationRuns(token, 20), [] as SimulationRunStatus[]),
+            loadOptional('Simulation Run Details', () => listSimulationRunDetails(token, 20), [] as SimulationRunDetail[])
           ]);
           if (cancelled) {
             return;
@@ -445,29 +482,31 @@ function ExitSimulationWorkspacePage() {
           setSimulationTemplates(simulationTemplateData);
           setSimulationRuns(simRunsData);
           setSimulationRunDetails(simRunDetailsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'templates') {
           const [templateData, simulationTemplateData] = await Promise.all([
-            fetchExitTemplates(token),
-            listSimulationTemplates(token)
+            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
+            loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[])
           ]);
           if (cancelled) {
             return;
           }
           setExitTemplates(templateData);
           setSimulationTemplates(simulationTemplateData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'feature-flags') {
           const [simSettingsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
-            fetchRiskSimSettings(token),
-            fetchOrderFlowConfig(token),
-            fetchOrderFlowSnapshots(token)
+            loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
+            loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
+            loadOptional('Order Flow Snapshots', () => fetchOrderFlowSnapshots(token), [])
           ]);
           if (cancelled) {
             return;
@@ -475,31 +514,46 @@ function ExitSimulationWorkspacePage() {
           setSimSettings(simSettingsData);
           setOrderFlowConfig(orderFlowConfigData);
           setOrderFlowSnapshots(orderFlowSnapshotsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'counterfactual') {
-          const counterfactualRowsData = await fetchSimulationCounterfactual(token, 20);
+          const counterfactualRowsData = await loadOptional(
+            'Counterfactual',
+            () => fetchSimulationCounterfactual(token, 20),
+            [] as SimulationCounterfactualRow[]
+          );
           if (cancelled) {
             return;
           }
           setCounterfactualData(counterfactualRowsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
         if (activeTab === 'dry-run') {
           const [dryRunAnalyticsData, auditAnalyticsData] = await Promise.all([
-            fetchSimulationDryRunAnalytics(token, 20),
-            fetchSimulationAuditAnalytics(token, 20)
+            loadOptional(
+              'Dry-Run Analytics',
+              () => fetchSimulationDryRunAnalytics(token, 20),
+              { metrics: {}, items: [] } as { metrics: SimulationDryRunMetrics; items: SimulationDryRunRow[] }
+            ),
+            loadOptional(
+              'Audit Analytics',
+              () => fetchSimulationAuditAnalytics(token, 20),
+              { summary: {}, items: [] } as { summary: Record<string, number>; items: SimulationAuditRow[] }
+            )
           ]);
           if (cancelled) {
             return;
           }
           setDryRunAnalytics(dryRunAnalyticsData);
           setAuditAnalytics(auditAnalyticsData);
-          setSimConnectionState('connected');
+          flushPartialFailures();
+          setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
         }
 
