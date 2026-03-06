@@ -204,12 +204,14 @@ const toRecord = (value: unknown): Record<string, unknown> => {
 
 const requestJson = async <T>(
   path: string,
+  token: string,
   init: RequestInit = {},
   options: RequestOptions = {}
 ): Promise<T> => {
   const url = resolveAuditUrl(path);
   const headers: HeadersInit = {
     Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
     ...(init.headers ?? {})
   };
 
@@ -217,7 +219,7 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, { ...init, headers, credentials: 'include' });
 
   if (!response.ok) {
     let detail = options.errorMessage ?? '审计服务请求失败';
@@ -457,9 +459,10 @@ const buildQuery = (query?: FunnelQuery): string => {
   return encoded ? `?${encoded}` : '';
 };
 
-export const fetchAuditFunnel = async (query?: FunnelQuery): Promise<AuditFunnelResult> => {
+export const fetchAuditFunnel = async (token: string, query?: FunnelQuery): Promise<AuditFunnelResult> => {
   const payload = await requestJson<Record<string, unknown>>(
     `/audit/funnel${buildQuery(query)}`,
+    token,
     {},
     { errorMessage: '获取审计漏斗失败' }
   );
@@ -477,9 +480,10 @@ export const fetchAuditFunnel = async (query?: FunnelQuery): Promise<AuditFunnel
   };
 };
 
-export const fetchAuditFunnelExplain = async (query?: FunnelQuery): Promise<AuditFunnelExplainResult> => {
+export const fetchAuditFunnelExplain = async (token: string, query?: FunnelQuery): Promise<AuditFunnelExplainResult> => {
   const payload = await requestJson<Record<string, unknown>>(
     `/audit/funnel/explain${buildQuery(query)}`,
+    token,
     {},
     { errorMessage: '获取审计漏斗解释失败' }
   );
@@ -532,7 +536,7 @@ export interface AuditEventQuery {
   limit?: number;
 }
 
-export const fetchAuditIssues = async (query?: AuditIssueQuery): Promise<AuditIssue[]> => {
+export const fetchAuditIssues = async (token: string, query?: AuditIssueQuery): Promise<AuditIssue[]> => {
   const params = new URLSearchParams();
   if (query?.status) {
     params.set('status', query.status);
@@ -546,7 +550,7 @@ export const fetchAuditIssues = async (query?: AuditIssueQuery): Promise<AuditIs
   const queryString = params.toString();
   const path = queryString ? `/audit/issues?${queryString}` : '/audit/issues';
 
-  const payload = await requestJson<Record<string, unknown>>(path, {}, { errorMessage: '获取审计问题列表失败' });
+  const payload = await requestJson<Record<string, unknown>>(path, token, {}, { errorMessage: '获取审计问题列表失败' });
   const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
   return itemsPayload
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
@@ -554,9 +558,10 @@ export const fetchAuditIssues = async (query?: AuditIssueQuery): Promise<AuditIs
     .filter((item) => item.id.length > 0);
 };
 
-export const resolveAuditIssue = async (issueId: string): Promise<AuditIssue> => {
+export const resolveAuditIssue = async (token: string, issueId: string): Promise<AuditIssue> => {
   const payload = await requestJson<Record<string, unknown>>(
     `/audit/issues/${encodeURIComponent(issueId)}/resolve`,
+    token,
     { method: 'POST' },
     { errorMessage: '处理审计问题失败' }
   );
@@ -564,9 +569,10 @@ export const resolveAuditIssue = async (issueId: string): Promise<AuditIssue> =>
   return mapIssue(issuePayload);
 };
 
-export const resolveAllAuditIssues = async (): Promise<AuditIssue[]> => {
+export const resolveAllAuditIssues = async (token: string): Promise<AuditIssue[]> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/issues/resolve-all',
+    token,
     { method: 'POST' },
     { errorMessage: '批量处理审计问题失败' }
   );
@@ -577,7 +583,7 @@ export const resolveAllAuditIssues = async (): Promise<AuditIssue[]> => {
     .filter((item) => item.id.length > 0);
 };
 
-export const fetchAuditEvents = async (query: AuditEventQuery = {}): Promise<AuditEventItem[]> => {
+export const fetchAuditEvents = async (token: string, query: AuditEventQuery = {}): Promise<AuditEventItem[]> => {
   const params = new URLSearchParams();
   if (query.from) params.set('from', query.from);
   if (query.to) params.set('to', query.to);
@@ -591,7 +597,7 @@ export const fetchAuditEvents = async (query: AuditEventQuery = {}): Promise<Aud
     params.set('limit', String(Math.floor(query.limit)));
   }
   const path = `/audit/events${params.toString() ? `?${params.toString()}` : ''}`;
-  const payload = await requestJson<Record<string, unknown>>(path, {}, { errorMessage: '获取审计事件链路失败' });
+  const payload = await requestJson<Record<string, unknown>>(path, token, {}, { errorMessage: '获取审计事件链路失败' });
   const itemsPayload = Array.isArray(payload.items) ? payload.items : [];
   return itemsPayload
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
@@ -606,9 +612,10 @@ export interface AuditAnalyzeRequest {
   promptId?: string;
 }
 
-export const analyzeAudit = async (request: AuditAnalyzeRequest = {}): Promise<AuditAiReport> => {
+export const analyzeAudit = async (token: string, request: AuditAnalyzeRequest = {}): Promise<AuditAiReport> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/ai/analyze',
+    token,
     {
       method: 'POST',
       body: JSON.stringify({
@@ -623,9 +630,10 @@ export const analyzeAudit = async (request: AuditAnalyzeRequest = {}): Promise<A
   return mapAiReport(payload);
 };
 
-export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
+export const fetchAuditReports = async (token: string): Promise<AuditAiReport[]> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/ai/reports',
+    token,
     {},
     { errorMessage: '获取审计 AI 报告失败' }
   );
@@ -636,9 +644,10 @@ export const fetchAuditReports = async (): Promise<AuditAiReport[]> => {
     .filter((item) => item.id.length > 0);
 };
 
-export const deleteAuditReport = async (reportId: string): Promise<AuditAiReportDeleteResponse> => {
+export const deleteAuditReport = async (token: string, reportId: string): Promise<AuditAiReportDeleteResponse> => {
   const payload = await requestJson<Record<string, unknown>>(
     `/audit/ai/reports/${encodeURIComponent(reportId)}`,
+    token,
     { method: 'DELETE' },
     { errorMessage: '删除审计 AI 报告失败' }
   );
@@ -647,9 +656,10 @@ export const deleteAuditReport = async (reportId: string): Promise<AuditAiReport
   };
 };
 
-export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> => {
+export const fetchAuditAiTemplates = async (token: string): Promise<AuditAiTemplateResponse> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/llm/templates',
+    token,
     {},
     { errorMessage: '获取审计 AI 模板失败' }
   );
@@ -674,10 +684,12 @@ export const fetchAuditAiTemplates = async (): Promise<AuditAiTemplateResponse> 
 };
 
 export const saveAuditAiTemplates = async (
+  token: string,
   templates: AuditAiPromptTemplate[]
 ): Promise<AuditAiTemplateResponse> => {
   const existingPayload = await requestJson<Record<string, unknown>>(
     '/llm/templates',
+    token,
     {},
     { errorMessage: '获取审计 AI 模板失败' }
   );
@@ -699,6 +711,7 @@ export const saveAuditAiTemplates = async (
   }));
   const payload = await requestJson<Record<string, unknown>>(
     '/llm/templates',
+    token,
     {
       method: 'PUT',
       body: JSON.stringify({
@@ -737,6 +750,7 @@ export const saveAuditAiTemplates = async (
 };
 
 export const fetchAuditAiLogs = async (
+  token: string,
   params: { limit?: number; day?: string | null; templateId?: string | null } = {}
 ): Promise<AuditAiLogsResponse> => {
   const query = new URLSearchParams();
@@ -753,6 +767,7 @@ export const fetchAuditAiLogs = async (
   const suffix = query.toString() ? `?${query.toString()}` : '';
   const payload = await requestJson<Record<string, unknown>>(
     `/llm/logs${suffix}`,
+    token,
     {},
     { errorMessage: '获取审计 AI 日志失败' }
   );
@@ -767,18 +782,20 @@ export const fetchAuditAiLogs = async (
   };
 };
 
-export const fetchAuditCollectorStats = async (): Promise<AuditCollectorStats> => {
+export const fetchAuditCollectorStats = async (token: string): Promise<AuditCollectorStats> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/collector/stats',
+    token,
     {},
     { errorMessage: '获取 watchdog collector 统计失败' }
   );
   return mapCollectorStats(payload);
 };
 
-export const fetchAuditToolboxTools = async (): Promise<AuditToolDefinition[]> => {
+export const fetchAuditToolboxTools = async (token: string): Promise<AuditToolDefinition[]> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/toolbox/tools',
+    token,
     {},
     { errorMessage: '获取审计工具箱列表失败' }
   );
@@ -790,11 +807,13 @@ export const fetchAuditToolboxTools = async (): Promise<AuditToolDefinition[]> =
 };
 
 export const runAuditToolboxTool = async (
+  token: string,
   toolId: string,
   params: Record<string, unknown> = {}
 ): Promise<AuditToolRunResult> => {
   const payload = await requestJson<Record<string, unknown>>(
     '/audit/toolbox/run',
+    token,
     {
       method: 'POST',
       body: JSON.stringify({
