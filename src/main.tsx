@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import App from './App';
 import { store } from './store';
+import { installGlobalFetchGuard } from '@services/fetchGuard';
 import '@styles/global.css';
 import './i18n';
 
@@ -19,6 +20,7 @@ globalWithEnv.__VITE_ENV__ = {
 
 const globalWithFlags = globalThis as typeof globalThis & { __ALGOTRADER_SKIP_AUTH__?: boolean };
 globalWithFlags.__ALGOTRADER_SKIP_AUTH__ = false;
+installGlobalFetchGuard(store);
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

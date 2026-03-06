@@ -1,37 +1,101 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { removeToast } from '@store/slices/toastSlice';
+import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
 import styles from './ToastCenter.module.css';
 
 interface ToastCenterProps {
-  position?: 'top-right' | 'bottom-right' | 'top-left' | 'bottom-left';
+  position?: 'top-center' | 'top-right' | 'bottom-right' | 'top-left' | 'bottom-left';
 }
 
 interface ToastMessageProps {
   id: string;
+  title?: string;
   message: string;
-  variant: 'success' | 'error' | 'info';
+  variant: 'success' | 'error' | 'info' | 'warning';
+  statusCode?: number;
+  debug?: ToastDebugPayload;
   duration?: number;
   onDismiss: (id: string) => void;
 }
 
-const ToastMessage = ({ id, message, variant, duration, onDismiss }: ToastMessageProps) => {
+const toDebugText = (debug: ToastDebugPayload | undefined): string => {
+  if (!debug) {
+    return '';
+  }
+  const rows = [
+    ['页面', debug.page],
+    ['操作', debug.action],
+    ['请求', debug.request],
+    ['响应', debug.response],
+    ['预期', debug.expected],
+    ['结果', debug.result]
+  ];
+  return rows
+    .filter(([, value]) => typeof value === 'string' && value.trim().length > 0)
+    .map(([label, value]) => `${label}: ${String(value).trim()}`)
+    .join('\n');
+};
+
+const ToastMessage = ({
+  id,
+  title,
+  message,
+  variant,
+  statusCode,
+  debug,
+  duration,
+  onDismiss
+}: ToastMessageProps) => {
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const debugText = useMemo(() => toDebugText(debug), [debug]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => onDismiss(id), duration ?? 4000);
     return () => window.clearTimeout(timer);
   }, [duration, id, onDismiss]);
 
+  const handleCopy = async () => {
+    if (!debugText) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(debugText);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch (_error) {
+      setCopied(false);
+    }
+  };
+
   return (
     <div className={`${styles.toast} ${styles[variant]}`}>
-      <span>{message}</span>
-      <button type="button" onClick={() => onDismiss(id)}>
+      <div className={styles.content}>
+        {title ? <div className={styles.title}>{title}</div> : null}
+        <div className={styles.message}>
+          {typeof statusCode === 'number' ? <span className={styles.statusCode}>{statusCode}</span> : null}
+          <span>{message}</span>
+        </div>
+        {debugText ? (
+          <div className={styles.actions}>
+            <button type="button" onClick={() => setExpanded((value) => !value)}>
+              {expanded ? '隐藏调试信息' : '显示调试信息'}
+            </button>
+            <button type="button" onClick={() => void handleCopy()}>
+              {copied ? '已复制' : '复制调试信息'}
+            </button>
+          </div>
+        ) : null}
+        {expanded && debugText ? <pre className={styles.debug}>{debugText}</pre> : null}
+      </div>
+      <button type="button" className={styles.close} onClick={() => onDismiss(id)}>
         ×
       </button>
     </div>
   );
 };
 
-const ToastCenter = ({ position = 'top-right' }: ToastCenterProps) => {
+const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
   const dispatch = useAppDispatch();
   const toasts = useAppSelector((state) => state.toast.items);
 
@@ -49,8 +113,11 @@ const ToastCenter = ({ position = 'top-right' }: ToastCenterProps) => {
         <ToastMessage
           key={toast.id}
           id={toast.id}
+          title={toast.title}
           message={toast.message}
           variant={toast.variant}
+          statusCode={toast.statusCode}
+          debug={toast.debug}
           duration={toast.duration}
           onDismiss={handleDismiss}
         />
