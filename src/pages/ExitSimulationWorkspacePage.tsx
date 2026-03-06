@@ -424,15 +424,10 @@ function ExitSimulationWorkspacePage() {
         }
 
         if (currentTab === 'overview') {
-          const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, orderFlowConfigData, auditAnalyticsData] = await Promise.all([
+          const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData, auditAnalyticsData] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
-            loadOptional(
-              'Exit Migration Status',
-              () => fetchExitEngineMigrationStatus(token),
-              { completed: false, completed_at: null }
-            ),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
             loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
             loadOptional(
@@ -447,8 +442,6 @@ function ExitSimulationWorkspacePage() {
           setSummary(summaryData);
           setExitTemplates(templateData);
           setSimulationTemplates(simulationTemplateData);
-          setMigrationCompleted(Boolean(migration.completed));
-          setMigrationCompletedAt(migration.completed_at ?? null);
           setSimSettings(simSettingsData);
           setOrderFlowConfig(orderFlowConfigData);
           setAuditAnalytics(auditAnalyticsData);

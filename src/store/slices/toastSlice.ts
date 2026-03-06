@@ -1,12 +1,24 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
-export type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
+
+export interface ToastDebugPayload {
+  page?: string;
+  action?: string;
+  expected?: string;
+  result?: string;
+  request?: string;
+  response?: string;
+}
 
 export interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
   duration?: number;
+  title?: string;
+  statusCode?: number;
+  debug?: ToastDebugPayload;
 }
 
 interface ToastPayload extends ToastItem {
@@ -38,7 +50,15 @@ const toastSlice = createSlice({
         }
         state.items.push(toast);
       },
-      prepare(payload: { message: string; variant?: ToastVariant; duration?: number; preventDuplicates?: boolean }) {
+      prepare(payload: {
+        message: string;
+        variant?: ToastVariant;
+        duration?: number;
+        preventDuplicates?: boolean;
+        title?: string;
+        statusCode?: number;
+        debug?: ToastDebugPayload;
+      }) {
         const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
         return {
           payload: {
@@ -46,7 +66,10 @@ const toastSlice = createSlice({
             message: payload.message,
             variant: payload.variant ?? 'info',
             duration: payload.duration ?? DEFAULT_DURATION,
-            preventDuplicates: payload.preventDuplicates ?? false
+            preventDuplicates: payload.preventDuplicates ?? false,
+            title: payload.title,
+            statusCode: payload.statusCode,
+            debug: payload.debug
           }
         };
       }
