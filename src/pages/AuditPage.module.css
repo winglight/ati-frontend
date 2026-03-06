@@ -525,8 +525,9 @@
 
 .traceLayout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--spacing-sm);
+  align-items: start;
 }
 
 .traceList {
@@ -538,6 +539,10 @@
   gap: 6px;
   max-height: 260px;
   overflow: auto;
+}
+
+.traceDetail {
+  min-width: 0;
 }
 
 .traceItem {
@@ -630,6 +635,9 @@
 
 @media (max-width: 960px) {
   .toolboxLayout {
+    grid-template-columns: 1fr;
+  }
+  .traceLayout {
     grid-template-columns: 1fr;
   }
 }
