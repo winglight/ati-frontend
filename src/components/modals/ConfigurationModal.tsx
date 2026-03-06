@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Modal from './Modal';
 import styles from './ConfigurationModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { addToast } from '@store/slices/toastSlice';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 import { useTranslation } from '@i18n';
 import type { GlobalRiskSettingsPayload } from '@services/riskApi';
@@ -254,15 +255,48 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     }
   };
 
+  const getErrorMessage = (error: unknown): string => {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+    return '请求失败';
+  };
+
+  const notifyRuntimeAction = (
+    actionName: string,
+    result: { succeeded: boolean; detail: string | null; statusCode: number | null }
+  ) => {
+    const baseMessage = result.succeeded ? `${actionName}成功` : `${actionName}失败`;
+    const message = result.detail ? `${baseMessage}：${result.detail}` : baseMessage;
+    dispatch(
+      addToast({
+        message,
+        variant: result.succeeded ? 'success' : 'error',
+        statusCode: result.statusCode ?? undefined,
+        preventDuplicates: true
+      })
+    );
+  };
+
   const toggleIbGateway = async () => {
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
       if (runtimeStatus?.ibGateway?.running) {
-        await stopIbGateway();
+        const result = await stopIbGateway();
+        notifyRuntimeAction('关闭 IB Gateway', result);
       } else {
-        await startIbGateway();
+        const result = await startIbGateway();
+        notifyRuntimeAction('开启 IB Gateway', result);
       }
+    } catch (error) {
+      dispatch(
+        addToast({
+          message: `IB Gateway 操作失败：${getErrorMessage(error)}`,
+          variant: 'error',
+          preventDuplicates: true
+        })
+      );
     } finally {
       setRuntimeActionLoading(false);
       void refreshRuntimeStatus();
@@ -273,7 +307,30 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
-      await shutdownRuntime();
+      const result = await shutdownRuntime();
+      const failedSteps = result.steps.filter((step) => !step.succeeded);
+      const failedStepNames = failedSteps
+        .map((step) => step.step || step.container || 'unknown')
+        .join(', ');
+      const failedDetail = failedSteps.map((step) => step.detail).filter(Boolean).join('；');
+      const message = result.succeeded
+        ? '关机成功'
+        : `关机失败：${failedStepNames || '存在失败步骤'}${failedDetail ? `（${failedDetail}）` : ''}`;
+      dispatch(
+        addToast({
+          message,
+          variant: result.succeeded ? 'success' : 'error',
+          preventDuplicates: true
+        })
+      );
+    } catch (error) {
+      dispatch(
+        addToast({
+          message: `关机失败：${getErrorMessage(error)}`,
+          variant: 'error',
+          preventDuplicates: true
+        })
+      );
     } finally {
       setRuntimeActionLoading(false);
       void refreshRuntimeStatus();
@@ -284,7 +341,16 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
-      await restartIbGateway();
+      const result = await restartIbGateway();
+      notifyRuntimeAction('重启 IB Gateway', result);
+    } catch (error) {
+      dispatch(
+        addToast({
+          message: `重启 IB Gateway 失败：${getErrorMessage(error)}`,
+          variant: 'error',
+          preventDuplicates: true
+        })
+      );
     } finally {
       setRuntimeActionLoading(false);
       void refreshRuntimeStatus();
@@ -295,7 +361,16 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
-      await restartRuntime();
+      const result = await restartRuntime();
+      notifyRuntimeAction('重启系统', result);
+    } catch (error) {
+      dispatch(
+        addToast({
+          message: `重启系统失败：${getErrorMessage(error)}`,
+          variant: 'error',
+          preventDuplicates: true
+        })
+      );
     } finally {
       setRuntimeActionLoading(false);
       void refreshRuntimeStatus();
