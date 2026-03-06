@@ -1375,6 +1375,29 @@ export const fetchLatestTicker = async (
   if (!normalizedSymbol) {
     return null;
   }
+  const buildTickerPath = (params: { symbol?: string; subscriptionId?: string | null }): string => {
+    const query = new URLSearchParams();
+    if (params.subscriptionId) {
+      query.set('subscription_id', params.subscriptionId);
+    } else if (params.symbol) {
+      query.set('symbol', params.symbol);
+    }
+    return `/market/ticker/latest?${query.toString()}`;
+  };
+  const pickSubscriptionIdForSymbol = async (): Promise<string | null> => {
+    const active = await listActiveSubscriptions(token);
+    const sameSymbol = active.filter(
+      (item) => item.symbol.trim().toUpperCase() === normalizedSymbol
+    );
+    if (sameSymbol.length === 0) {
+      return null;
+    }
+    const tickerEnabled = sameSymbol.filter((item) =>
+      item.streams.some((stream) => stream.streamType === 'ticker' && stream.enabled !== false)
+    );
+    const preferred = tickerEnabled[0] ?? sameSymbol[0];
+    return preferred?.subscriptionId ?? null;
+  };
   const asFinite = (value: unknown): number | null => {
     if (typeof value === 'number' && Number.isFinite(value)) {
       return value;
@@ -1385,13 +1408,27 @@ export const fetchLatestTicker = async (
     }
     return null;
   };
-  const raw = await fetchJson<Record<string, unknown>>(
-    `/market/ticker/latest?symbol=${encodeURIComponent(normalizedSymbol)}`,
-    token,
-    {
-      method: 'GET'
+  let raw: Record<string, unknown>;
+  try {
+    raw = await fetchJson<Record<string, unknown>>(
+      buildTickerPath({ symbol: normalizedSymbol }),
+      token,
+      { method: 'GET' }
+    );
+  } catch (error) {
+    if (!(error instanceof MarketApiError) || error.status !== 409) {
+      throw error;
     }
-  );
+    const subscriptionId = await pickSubscriptionIdForSymbol();
+    if (!subscriptionId) {
+      throw error;
+    }
+    raw = await fetchJson<Record<string, unknown>>(
+      buildTickerPath({ subscriptionId }),
+      token,
+      { method: 'GET' }
+    );
+  }
   if (!raw || typeof raw !== 'object') {
     return null;
   }
