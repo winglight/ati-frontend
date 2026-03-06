@@ -285,6 +285,20 @@ export const stopIbGateway = async (): Promise<RuntimeActionResult> => {
   return mapRuntimeAction(payload);
 };
 
+export const restartIbGateway = async (): Promise<RuntimeActionResult> => {
+  const payload = await requestJson<RuntimeActionResponse>('/system/runtime/ib-gateway/restart', {
+    method: 'POST'
+  });
+  return mapRuntimeAction(payload);
+};
+
+export const restartRuntime = async (): Promise<RuntimeActionResult> => {
+  const payload = await requestJson<RuntimeActionResponse>('/system/runtime/restart', {
+    method: 'POST'
+  });
+  return mapRuntimeAction(payload);
+};
+
 export const shutdownRuntime = async (): Promise<RuntimeShutdownResult> => {
   const payload = await requestJson<RuntimeShutdownResponse>('/system/runtime/shutdown', {
     method: 'POST'
