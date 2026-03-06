@@ -202,7 +202,8 @@ const fetchJson = async <T>(
 
   const response = await fetch(url, {
     ...options,
-    headers
+    headers,
+    credentials: 'include'
   });
 
   if (response.status === 401) {

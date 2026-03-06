@@ -37,6 +37,12 @@
   color: #991b1b;
 }
 
+.connectionPending {
+  background: rgba(254, 249, 195, 0.9);
+  border-color: rgba(202, 138, 4, 0.26);
+  color: #92400e;
+}
+
 .errorBanner {
   padding: 12px 14px;
   border-radius: 12px;

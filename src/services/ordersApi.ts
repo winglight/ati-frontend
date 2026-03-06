@@ -135,7 +135,7 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, { ...init, headers, credentials: 'include' });
 
   if (response.status === 401) {
     throw new OrdersApiError('认证状态已失效，请重新登录', response.status);

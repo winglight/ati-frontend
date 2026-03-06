@@ -4,7 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
-import { useAppSelector } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import {
   fetchRiskSimSettings,
   fetchExitEngineMigrationStatus,
@@ -252,6 +253,7 @@ function toFiniteNumber(value: unknown): number | null {
 }
 
 function ExitSimulationWorkspacePage() {
+  const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const location = useLocation();
   const navigate = useNavigate();
@@ -687,6 +689,7 @@ function ExitSimulationWorkspacePage() {
     if (!token) {
       return;
     }
+    dispatch(setConnectionStatus({ channel: 'workspace', status: 'connecting' }));
     const activeSymbol = (activeTab === 'simulation' ? simulationForm.symbol : intentForm.symbol).trim().toUpperCase();
     const marketTopic = activeSymbol ? `market.ticker-${activeSymbol}` : null;
     const topics = [
@@ -703,10 +706,13 @@ function ExitSimulationWorkspacePage() {
       name: 'ws',
       tokenProvider: () => token,
       onOpen: () => {
+        dispatch(setConnectionStatus({ channel: 'workspace', status: 'connected' }));
+        dispatch(setHeartbeat({ channel: 'workspace', timestamp: new Date().toISOString() }));
         handle?.send({ action: 'subscribe', topics });
       },
       onMessage: (raw) => {
         try {
+          dispatch(setHeartbeat({ channel: 'workspace', timestamp: new Date().toISOString() }));
           const payload = JSON.parse(raw) as {
             type?: unknown;
             action?: unknown;
@@ -784,10 +790,12 @@ function ExitSimulationWorkspacePage() {
         }
       },
       onError: () => {
+        dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
         setSimConnectionState('disconnected');
         setMarketConnectionState('disconnected');
       },
       onClose: () => {
+        dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
         setSimConnectionState('disconnected');
         setMarketConnectionState('disconnected');
       }
@@ -796,9 +804,46 @@ function ExitSimulationWorkspacePage() {
       if (handle?.isOpen()) {
         handle.send({ action: 'unsubscribe', topics });
       }
+      dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
       handle?.dispose();
     };
-  }, [activeTab, intentForm.symbol, simulationForm.symbol, token]);
+  }, [activeTab, dispatch, intentForm.symbol, simulationForm.symbol, token]);
+
+  useEffect(() => {
+    if (!token || marketConnectionState !== 'unknown') {
+      return;
+    }
+    const symbol = (activeTab === 'simulation' ? simulationForm.symbol : intentForm.symbol).trim().toUpperCase();
+    if (!symbol) {
+      setMarketConnectionState('disconnected');
+      return;
+    }
+    let cancelled = false;
+    const probeMarket = async () => {
+      try {
+        const ticker = await fetchLatestTicker(token, symbol);
+        if (cancelled) {
+          return;
+        }
+        const marketPrice = ticker?.last ?? ticker?.midPrice ?? ticker?.ask ?? ticker?.bid ?? null;
+        if (marketPrice != null) {
+          setMarketConnectionState('connected');
+          setMarketPriceSource('market_data.ticker');
+          setMarketPriceUpdatedAt(new Date().toISOString());
+          return;
+        }
+      } catch (_error) {
+        void _error;
+      }
+      if (!cancelled) {
+        setMarketConnectionState('disconnected');
+      }
+    };
+    void probeMarket();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, intentForm.symbol, marketConnectionState, simulationForm.symbol, token]);
 
   const stats = useMemo(() => {
     const dryRunIntents = summary.intents.filter((item) => isDryRunIntent(item));
@@ -1722,6 +1767,19 @@ function ExitSimulationWorkspacePage() {
     return <LoadingIndicator message="正在加载 Exit & Simulation Workspace..." />;
   }
 
+  const simConnectionClass =
+    simConnectionState === 'connected'
+      ? styles.connectionOk
+      : simConnectionState === 'unknown'
+        ? styles.connectionPending
+        : styles.connectionBad;
+  const marketConnectionClass =
+    marketConnectionState === 'connected'
+      ? styles.connectionOk
+      : marketConnectionState === 'unknown'
+        ? styles.connectionPending
+        : styles.connectionBad;
+
   return (
     <div className={styles.page}>
       <PageHeader
@@ -1730,18 +1788,10 @@ function ExitSimulationWorkspacePage() {
       />
 
       <div className={styles.statusBar}>
-        <span
-          className={`${styles.connectionBadge} ${
-            simConnectionState === 'connected' ? styles.connectionOk : styles.connectionBad
-          }`}
-        >
+        <span className={`${styles.connectionBadge} ${simConnectionClass}`}>
           Sim 连接：{simConnectionState}
         </span>
-        <span
-          className={`${styles.connectionBadge} ${
-            marketConnectionState === 'connected' ? styles.connectionOk : styles.connectionBad
-          }`}
-        >
+        <span className={`${styles.connectionBadge} ${marketConnectionClass}`}>
           Market 连接：{marketConnectionState}
         </span>
         <span>迁移状态：{migrationCompleted ? '已完成' : '未完成'}</span>
