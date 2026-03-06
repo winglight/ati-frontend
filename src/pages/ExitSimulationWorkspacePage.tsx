@@ -260,10 +260,12 @@ function ExitSimulationWorkspacePage() {
 
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const hasSymbolTarget = searchParams.has('symbol');
-
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
-    coerceTab(searchParams.get('tab'), hasSymbolTarget)
+  const routeTab = useMemo(
+    () => coerceTab(searchParams.get('tab'), hasSymbolTarget),
+    [hasSymbolTarget, searchParams]
   );
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => routeTab);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
@@ -367,8 +369,8 @@ function ExitSimulationWorkspacePage() {
   });
 
   useEffect(() => {
-    setActiveTab(coerceTab(searchParams.get('tab'), hasSymbolTarget));
-  }, [hasSymbolTarget, searchParams]);
+    setActiveTab(routeTab);
+  }, [routeTab]);
 
   useEffect(() => {
     if (!token) {
@@ -376,6 +378,7 @@ function ExitSimulationWorkspacePage() {
     }
     let cancelled = false;
     const load = async () => {
+      const currentTab = routeTab;
       setLoading(true);
       setError(null);
       try {
@@ -399,7 +402,28 @@ function ExitSimulationWorkspacePage() {
           const labels = Array.from(new Set(partialFailures));
           setError(`部分数据暂不可用：${labels.join('、')}，页面已降级展示`);
         };
-        if (activeTab === 'overview') {
+        if (currentTab === 'legacy') {
+          const [summaryData, templateData, migration] = await Promise.all([
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
+            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
+            loadOptional(
+              'Exit Migration Status',
+              () => fetchExitEngineMigrationStatus(token),
+              { completed: false, completed_at: null }
+            )
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setSummary(summaryData);
+          setExitTemplates(templateData);
+          setMigrationCompleted(Boolean(migration.completed));
+          setMigrationCompletedAt(migration.completed_at ?? null);
+          flushPartialFailures();
+          return;
+        }
+
+        if (currentTab === 'overview') {
           const [summaryData, templateData, simulationTemplateData, migration, simSettingsData, orderFlowConfigData, auditAnalyticsData] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
@@ -433,7 +457,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'order-flow') {
+        if (currentTab === 'order-flow') {
           const [summaryData, simSettingsData, positionsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
@@ -472,7 +496,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'simulation') {
+        if (currentTab === 'simulation') {
           const [simulationTemplateData, simRunsData, simRunDetailsData] = await Promise.all([
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
             loadOptional('Simulation Runs', () => listSimulationRuns(token, 20), [] as SimulationRunStatus[]),
@@ -489,7 +513,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'templates') {
+        if (currentTab === 'templates') {
           const [templateData, simulationTemplateData] = await Promise.all([
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[])
@@ -504,7 +528,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'feature-flags') {
+        if (currentTab === 'feature-flags') {
           const [simSettingsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
             loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
@@ -521,7 +545,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'counterfactual') {
+        if (currentTab === 'counterfactual') {
           const counterfactualRowsData = await loadOptional(
             'Counterfactual',
             () => fetchSimulationCounterfactual(token, 20),
@@ -536,7 +560,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'dry-run') {
+        if (currentTab === 'dry-run') {
           const [dryRunAnalyticsData, auditAnalyticsData] = await Promise.all([
             loadOptional(
               'Dry-Run Analytics',
@@ -559,7 +583,7 @@ function ExitSimulationWorkspacePage() {
           return;
         }
 
-        if (activeTab === 'sim-runs') {
+        if (currentTab === 'sim-runs') {
           setSimConnectionState('connected');
           return;
         }
@@ -583,7 +607,7 @@ function ExitSimulationWorkspacePage() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, token]);
+  }, [routeTab, token]);
 
   useEffect(() => {
     if (!token) {
