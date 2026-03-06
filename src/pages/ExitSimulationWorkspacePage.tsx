@@ -19,7 +19,7 @@ import {
   type ExitTemplateRecord
 } from '@services/riskApi';
 import { fetchAccountPositions, mapAccountPositions } from '@services/accountApi';
-import { fetchLatestTicker } from '@services/marketApi';
+import { fetchLatestTicker, MarketApiError } from '@services/marketApi';
 import {
   dryRunOrderFlowConfig,
   fetchOrderFlowConfig,
@@ -250,6 +250,14 @@ function toFiniteNumber(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+function isAmbiguousTickerLookupError(error: unknown): boolean {
+  if (!(error instanceof MarketApiError) || error.status !== 409) {
+    return false;
+  }
+  const message = error.message.toLowerCase();
+  return message.includes('multiple subscriptions match symbol') || message.includes('please specify');
 }
 
 function ExitSimulationWorkspacePage() {
@@ -856,8 +864,13 @@ function ExitSimulationWorkspacePage() {
           setMarketPriceUpdatedAt(new Date().toISOString());
           return;
         }
-      } catch (_error) {
-        void _error;
+      } catch (error) {
+        if (!cancelled && isAmbiguousTickerLookupError(error)) {
+          setMarketConnectionState('connected');
+          setMarketPriceSource('market_data.symbol_ambiguous');
+          setMarketPriceUpdatedAt(new Date().toISOString());
+          return;
+        }
       }
       if (!cancelled) {
         setMarketConnectionState('disconnected');
@@ -1752,6 +1765,7 @@ function ExitSimulationWorkspacePage() {
     if (!symbol) {
       return;
     }
+    let hasAmbiguousTickerError = false;
     try {
       const ticker = await fetchLatestTicker(token, symbol);
       const marketPrice = ticker?.last ?? ticker?.midPrice ?? ticker?.ask ?? ticker?.bid ?? null;
@@ -1766,8 +1780,8 @@ function ExitSimulationWorkspacePage() {
         setMarketConnectionState('connected');
         return;
       }
-    } catch (_error) {
-      void _error;
+    } catch (error) {
+      hasAmbiguousTickerError = isAmbiguousTickerLookupError(error);
     }
     const fallback = positions.find((item) => item.symbol.trim().toUpperCase() === symbol)?.markPrice;
     if (fallback != null) {
@@ -1777,6 +1791,12 @@ function ExitSimulationWorkspacePage() {
         markPrice: String(fallback)
       }));
       setMarketPriceSource('account.position_mark_price');
+      setMarketPriceUpdatedAt(new Date().toISOString());
+      setMarketConnectionState('connected');
+      return;
+    }
+    if (hasAmbiguousTickerError) {
+      setMarketPriceSource('market_data.symbol_ambiguous');
       setMarketPriceUpdatedAt(new Date().toISOString());
       setMarketConnectionState('connected');
       return;
