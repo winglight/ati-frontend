@@ -141,6 +141,44 @@ export class SimulationApiError extends Error {
   }
 }
 
+const toRecord = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  return value as Record<string, unknown>;
+};
+
+const parseErrorDetail = (payload: unknown): string | null => {
+  const record = toRecord(payload);
+  if (!record) {
+    return null;
+  }
+  const detail = record.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    const stacktrace = record.stacktrace ?? record.traceback;
+    if (typeof stacktrace === 'string' && stacktrace.trim()) {
+      return `${detail.trim()}\n${stacktrace.trim()}`;
+    }
+    return detail.trim();
+  }
+  const detailRecord = toRecord(detail);
+  if (detailRecord) {
+    const message = detailRecord.message ?? detailRecord.detail ?? detailRecord.error;
+    if (typeof message === 'string' && message.trim()) {
+      const stacktrace = detailRecord.stacktrace ?? detailRecord.traceback ?? record.stacktrace ?? record.traceback;
+      if (typeof stacktrace === 'string' && stacktrace.trim()) {
+        return `${message.trim()}\n${stacktrace.trim()}`;
+      }
+      return message.trim();
+    }
+  }
+  const message = record.message ?? record.error;
+  if (typeof message === 'string' && message.trim()) {
+    return message.trim();
+  }
+  return null;
+};
+
 const requestJson = async <T>(
   path: string,
   token: string,
@@ -165,8 +203,9 @@ const requestJson = async <T>(
     let detail = options.errorMessage ?? '请求概率仿真服务失败';
     try {
       const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
+      const parsed = parseErrorDetail(payload);
+      if (parsed) {
+        detail = parsed;
       }
     } catch (_error) {
       void _error;
