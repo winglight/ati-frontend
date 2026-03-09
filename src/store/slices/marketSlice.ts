@@ -10,6 +10,7 @@ import type {
   SymbolInfo,
   TimeframeOption
 } from '@features/dashboard/types';
+import { extractRootSymbol } from '@features/dashboard/utils/priceFormatting';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { dedupeMarketBars } from '@services/marketApi';
@@ -86,6 +87,130 @@ const trimBars = (bars: MarketBar[], limit: number): MarketBar[] => {
   return bars.slice(bars.length - limit);
 };
 
+const floorTimestampToInterval = (
+  timestamp: string,
+  intervalSeconds: number
+): string | null => {
+  if (!timestamp || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
+    return null;
+  }
+  const timestampMs = Date.parse(timestamp);
+  if (!Number.isFinite(timestampMs)) {
+    return null;
+  }
+  const bucketMs = Math.floor(timestampMs / (intervalSeconds * 1000)) * intervalSeconds * 1000;
+  return new Date(bucketMs).toISOString();
+};
+
+const normalizeBarForTargetInterval = (
+  bar: MarketBar,
+  targetIntervalSeconds: number,
+  sourceIntervalSeconds?: number
+): { bar: MarketBar; aggregated: boolean } => {
+  if (
+    !Number.isFinite(targetIntervalSeconds) ||
+    targetIntervalSeconds <= 0 ||
+    !Number.isFinite(sourceIntervalSeconds) ||
+    sourceIntervalSeconds == null ||
+    sourceIntervalSeconds <= 0 ||
+    sourceIntervalSeconds >= targetIntervalSeconds ||
+    targetIntervalSeconds % sourceIntervalSeconds !== 0
+  ) {
+    return { bar, aggregated: false };
+  }
+
+  const bucketTimestamp = floorTimestampToInterval(bar.timestamp, targetIntervalSeconds);
+  if (!bucketTimestamp) {
+    return { bar, aggregated: false };
+  }
+
+  return {
+    bar: {
+      ...bar,
+      timestamp: bucketTimestamp
+    },
+    aggregated: true
+  };
+};
+
+const mergeBars = (existing: MarketBar, incoming: MarketBar): MarketBar => ({
+  timestamp: existing.timestamp,
+  open: existing.open,
+  high: Math.max(existing.high, incoming.high),
+  low: Math.min(existing.low, incoming.low),
+  close: incoming.close,
+  volume: (existing.volume ?? 0) + (incoming.volume ?? 0)
+});
+
+const selectTickerPrice = (ticker: MarketTickerSnapshot | null): number | null => {
+  if (!ticker) {
+    return null;
+  }
+  for (const value of [ticker.last, ticker.midPrice, ticker.bid, ticker.ask, ticker.close]) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+  }
+  return null;
+};
+
+const applyTickerToKlineSnapshot = (
+  snapshot: MarketKlineSnapshot | null,
+  ticker: MarketTickerSnapshot | null
+): MarketKlineSnapshot | null => {
+  if (!snapshot || !ticker) {
+    return snapshot;
+  }
+  const tickerPrice = selectTickerPrice(ticker);
+  if (tickerPrice === null) {
+    return snapshot;
+  }
+  const snapshotRoot = extractRootSymbol(snapshot.symbol);
+  const tickerRoot = extractRootSymbol(ticker.symbol);
+  if (snapshotRoot && tickerRoot && snapshotRoot !== tickerRoot) {
+    return snapshot;
+  }
+
+  const referenceTimestamp = ticker.updatedAt ?? new Date().toISOString();
+  const bucketTimestamp = floorTimestampToInterval(referenceTimestamp, snapshot.intervalSeconds);
+  if (!bucketTimestamp) {
+    return snapshot;
+  }
+
+  const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
+  const currentIndex = snapshot.bars.findIndex((item) => item.timestamp === bucketTimestamp);
+  let nextBars = [...snapshot.bars];
+
+  if (currentIndex >= 0) {
+    const current = nextBars[currentIndex]!;
+    nextBars[currentIndex] = {
+      ...current,
+      high: Math.max(current.high, tickerPrice),
+      low: Math.min(current.low, tickerPrice),
+      close: tickerPrice
+    };
+  } else {
+    const previousBar = nextBars.length ? nextBars[nextBars.length - 1]! : null;
+    const openPrice = previousBar?.close ?? ticker.close ?? tickerPrice;
+    nextBars.push({
+      timestamp: bucketTimestamp,
+      open: openPrice,
+      high: Math.max(openPrice, tickerPrice),
+      low: Math.min(openPrice, tickerPrice),
+      close: tickerPrice,
+      volume: previousBar?.volume ?? null
+    });
+  }
+
+  nextBars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+  nextBars = trimBars(dedupeMarketBars(nextBars), limit);
+  return {
+    ...snapshot,
+    bars: nextBars,
+    end: nextBars.length ? nextBars[nextBars.length - 1].timestamp : snapshot.end ?? null
+  };
+};
+
 const normalizeKlineSnapshot = (snapshot: MarketKlineSnapshot): MarketKlineSnapshot => {
   const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
   const deduped = dedupeMarketBars(snapshot.bars ?? []);
@@ -148,6 +273,7 @@ const marketSlice = createSlice({
     },
     setTickerSnapshot(state, action: PayloadAction<MarketTickerSnapshot | null>) {
       state.ticker = action.payload;
+      state.kline = applyTickerToKlineSnapshot(state.kline, action.payload);
     },
     upsertMarketBar(state, action: PayloadAction<UpsertMarketBarPayload>) {
       const { bar, symbol, timeframe, intervalSeconds, durationSeconds } = action.payload;
@@ -178,12 +304,23 @@ const marketSlice = createSlice({
         snapshot.durationSeconds = durationSeconds;
       }
       const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
-      const existingIndex = snapshot.bars.findIndex((item) => item.timestamp === bar.timestamp);
+      const { bar: normalizedBar, aggregated } = normalizeBarForTargetInterval(
+        bar,
+        snapshot.intervalSeconds,
+        intervalSeconds
+      );
+      const existingIndex = snapshot.bars.findIndex((item) => item.timestamp === normalizedBar.timestamp);
       let nextBars: MarketBar[];
       if (existingIndex >= 0) {
-        nextBars = snapshot.bars.map((item, index) => (index === existingIndex ? bar : item));
+        nextBars = snapshot.bars.map((item, index) =>
+          index === existingIndex
+            ? aggregated
+              ? mergeBars(item, normalizedBar)
+              : normalizedBar
+            : item
+        );
       } else {
-        nextBars = [...snapshot.bars, bar];
+        nextBars = [...snapshot.bars, normalizedBar];
       }
       nextBars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
       nextBars = trimBars(nextBars, limit);
