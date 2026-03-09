@@ -37,6 +37,7 @@ export interface OrderFlowDryRunPayload {
 }
 
 export interface OrderFlowDryRunResponse {
+  report_id?: string | null;
   mode: string;
   highlighted_stage: string;
   path_replay: Array<Record<string, unknown>>;
@@ -44,6 +45,20 @@ export interface OrderFlowDryRunResponse {
   execution_plan_preview: Record<string, unknown>;
   experiment_report?: Record<string, unknown>;
   evaluated_at: string;
+}
+
+export interface OrderFlowReportListItem {
+  report_id: string;
+  symbol?: string;
+  side?: string;
+  quantity?: number;
+  strategy_id?: string;
+  scenario_preset?: string;
+  evaluated_at?: string;
+  expected_pnl_mean?: number | null;
+  p_loss_mean?: number | null;
+  fill_probability_mean?: number | null;
+  recommended_action?: string | null;
 }
 
 export class OrderFlowConfigApiError extends Error {
@@ -120,4 +135,22 @@ export const fetchOrderFlowSnapshots = async (
     method: 'GET'
   });
   return Array.isArray(payload) ? payload : [];
+};
+
+export const fetchOrderFlowReports = async (
+  token: string
+): Promise<OrderFlowReportListItem[]> => {
+  const payload = await fetchJson<OrderFlowReportListItem[]>('/config/order-flow/reports', token, {
+    method: 'GET'
+  });
+  return Array.isArray(payload) ? payload : [];
+};
+
+export const fetchOrderFlowReport = async (
+  token: string,
+  reportId: string
+): Promise<OrderFlowDryRunResponse> => {
+  return fetchJson<OrderFlowDryRunResponse>(`/config/order-flow/reports/${encodeURIComponent(reportId)}`, token, {
+    method: 'GET'
+  });
 };
