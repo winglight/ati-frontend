@@ -32,6 +32,7 @@
     "src/services/optimizerApi.plan.test.ts",
     "src/services/ordersRealtime.test.ts",
     "src/services/marketRealtime.test.ts",
+    "src/services/marketApi.test.ts",
     "src/services/newsService.test.ts",
     "src/services/accountApi.test.ts",
     "src/services/accountRealtime.test.ts",
