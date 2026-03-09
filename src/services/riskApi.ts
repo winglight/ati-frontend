@@ -657,6 +657,7 @@ export interface GlobalRiskSettingsResponse {
 export interface RiskSimSettingsPayload {
   enabled: boolean;
   dry_run: boolean;
+  execution_mode: string;
   effective_mode: string;
   simulation_active: boolean;
   updated_at?: string | null;
@@ -702,7 +703,7 @@ export const fetchRiskSimSettings = async (
 
 export const updateRiskSimSettings = async (
   token: string,
-  input: Partial<Pick<RiskSimSettingsPayload, 'enabled' | 'dry_run'>>
+  input: Partial<Pick<RiskSimSettingsPayload, 'execution_mode' | 'enabled' | 'dry_run'>>
 ): Promise<RiskSimSettingsPayload> => {
   return fetchJson<RiskSimSettingsPayload>('/risk/sim-settings', token, {
     method: 'POST',
