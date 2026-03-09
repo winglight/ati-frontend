@@ -560,6 +560,22 @@ export const resolveAggregationWindow = (
   return timeframeWindow[timeframe] ?? timeframeWindow['5m'];
 };
 
+export const resolveKlineSourceTimeframe = (intervalSeconds: number): string => {
+  if (intervalSeconds <= 60 * 60) {
+    return 'bar_1m';
+  }
+  if (intervalSeconds <= 24 * 60 * 60) {
+    return 'bar_1h';
+  }
+  if (intervalSeconds <= 7 * 24 * 60 * 60) {
+    return 'bar_1d';
+  }
+  if (intervalSeconds <= 31 * 24 * 60 * 60) {
+    return 'bar_1w';
+  }
+  return 'bar_1mo';
+};
+
 export const loadMarketSnapshot = async (
   token: string,
   params: {
@@ -589,100 +605,95 @@ export const loadMarketSnapshot = async (
   }
 
   const inFlightPromise = (async () => {
-  const window = resolveAggregationWindow(params.timeframe ?? null);
-  const intervalSeconds = params.intervalSeconds ?? window.intervalSeconds;
-  const durationSeconds = params.durationSeconds ?? window.durationSeconds;
-  const timeframe = params.timeframe ?? null;
+    const window = resolveAggregationWindow(params.timeframe ?? null);
+    const intervalSeconds = params.intervalSeconds ?? window.intervalSeconds;
+    const durationSeconds = params.durationSeconds ?? window.durationSeconds;
+    const timeframe = params.timeframe ?? null;
+    const sourceTimeframe = resolveKlineSourceTimeframe(intervalSeconds);
 
-  let datasetMissing = false;
+    let datasetMissing = false;
+    let kline: MarketKlineSnapshot | null = null;
 
-  let historicalPayload: MarketDataRangeResponsePayload | null = null;
-
-  const rangeEnd = new Date();
-  const rangeStart = new Date(rangeEnd.getTime() - durationSeconds * 1000);
-
-  try {
-    historicalPayload = await fetchMarketHistorical(token, {
-      symbol: params.symbol,
-      timeframe,
-      start: rangeStart.toISOString(),
-      end: rangeEnd.toISOString()
-    });
-  } catch (error) {
-    if (error instanceof MarketApiError) {
-      if (error.status === 404) {
-        datasetMissing = true;
-      } else if (error.status === 503) {
-        // service unavailable, fall through with empty snapshot
+    try {
+      const klinePayload = await fetchMarketKline(token, {
+        symbol: params.symbol,
+        intervalSeconds,
+        durationSeconds,
+        timeframe: sourceTimeframe
+      });
+      let mappedKline = mapMarketKline(klinePayload);
+      if (timeframe) {
+        mappedKline = {
+          ...mappedKline,
+          timeframe
+        };
+      }
+      kline = mappedKline;
+    } catch (error) {
+      if (error instanceof MarketApiError) {
+        if (error.status === 404) {
+          datasetMissing = true;
+        } else if (error.status === 503) {
+          // service unavailable, fall through with empty snapshot
+        } else {
+          throw error;
+        }
       } else {
         throw error;
       }
-    } else {
-      throw error;
     }
-  }
 
-  let kline = historicalPayload
-    ? buildKlineFromHistoricalBars(
+    let subscriptionPayload: MarketSubscriptionResponsePayload | null = null;
+
+    if (params.requireRealtime) {
+      try {
+        subscriptionPayload = await ensureInitialMarketSubscription(token, {
+          symbol: params.symbol,
+          timeframe,
+          ownerId: params.ownerId ?? null
+        });
+      } catch (error) {
+        if (error instanceof MarketApiError) {
+          console.warn('启动行情订阅失败：', error.message);
+        } else {
+          console.warn('启动行情订阅失败：', error);
+        }
+        throw error;
+      }
+    }
+
+    const subscriptionHistoricalBars = extractHistoricalBarsFromSubscription(
+      subscriptionPayload
+    );
+
+    if (!kline && subscriptionHistoricalBars) {
+      kline = buildKlineFromHistoricalBars(
         params.symbol,
         timeframe,
         intervalSeconds,
         durationSeconds,
-        historicalPayload.items
-      )
-    : null;
-
-  let subscriptionPayload: MarketSubscriptionResponsePayload | null = null;
-
-  if (params.requireRealtime) {
-    try {
-      subscriptionPayload = await ensureInitialMarketSubscription(token, {
-        symbol: params.symbol,
-        timeframe,
-        ownerId: params.ownerId ?? null
-      });
-    } catch (error) {
-      if (error instanceof MarketApiError) {
-        console.warn('启动行情订阅失败：', error.message);
-      } else {
-        console.warn('启动行情订阅失败：', error);
-      }
-      throw error;
+        subscriptionHistoricalBars
+      );
     }
-  }
 
-  const subscriptionHistoricalBars = extractHistoricalBarsFromSubscription(
-    subscriptionPayload
-  );
-
-  if (!kline && subscriptionHistoricalBars) {
-    kline = buildKlineFromHistoricalBars(
-      params.symbol,
-      timeframe,
-      intervalSeconds,
-      durationSeconds,
-      subscriptionHistoricalBars
-    );
-  }
-
-  const availability = datasetMissing
-    ? {
-        symbol: params.symbol,
-        timeframe: params.timeframe ?? (kline?.timeframe ?? 'unknown'),
-        fileCount: 0,
-        totalSize: 0,
-        start: null,
-        end: null,
-        refreshedAt: new Date().toISOString(),
-        status: 'missing' as const,
-        suggestedStart: null,
-        suggestedEnd: null,
-        pendingBackfill: false,
-        backfillJobId: null
-      }
-    : null;
-  const ticker = kline ? deriveTickerFromKline(kline) : null;
-  return { kline, availability, ticker };
+    const availability = datasetMissing
+      ? {
+          symbol: params.symbol,
+          timeframe: params.timeframe ?? (kline?.timeframe ?? 'unknown'),
+          fileCount: 0,
+          totalSize: 0,
+          start: null,
+          end: null,
+          refreshedAt: new Date().toISOString(),
+          status: 'missing' as const,
+          suggestedStart: null,
+          suggestedEnd: null,
+          pendingBackfill: false,
+          backfillJobId: null
+        }
+      : null;
+    const ticker = kline ? deriveTickerFromKline(kline) : null;
+    return { kline, availability, ticker };
   })();
 
   snapshotCache.set(cacheKey, { requestedAt: now, inflight: inFlightPromise });
