@@ -305,6 +305,17 @@
   cursor: pointer;
 }
 
+.compactButton {
+  border: 1px solid rgba(14, 116, 144, 0.18);
+  border-radius: 10px;
+  background: rgba(240, 249, 255, 0.9);
+  color: #155e75;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 12px;
+  width: fit-content;
+}
+
 .previewCard {
   padding: 12px;
   display: flex;
@@ -508,6 +519,12 @@
 
 .tableActionCell .secondaryButton {
   min-height: 32px;
+}
+
+.inlineActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tableCellStack {

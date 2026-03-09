@@ -22,10 +22,13 @@ import { fetchAccountPositions, mapAccountPositions } from '@services/accountApi
 import { fetchLatestTicker } from '@services/marketApi';
 import {
   dryRunOrderFlowConfig,
+  fetchOrderFlowReport,
+  fetchOrderFlowReports,
   fetchOrderFlowConfig,
   fetchOrderFlowSnapshots,
   saveOrderFlowConfig,
   validateOrderFlowConfig,
+  type OrderFlowReportListItem,
   type OrderFlowConfigSnapshot,
   type OrderFlowDryRunResponse,
   type OrderFlowConfigPayload
@@ -324,6 +327,7 @@ function ExitSimulationWorkspacePage() {
     validated_at: string;
   } | null>(null);
   const [orderFlowDryRun, setOrderFlowDryRun] = useState<OrderFlowDryRunResponse | null>(null);
+  const [orderFlowReports, setOrderFlowReports] = useState<OrderFlowReportListItem[]>([]);
   const [orderFlowValidating, setOrderFlowValidating] = useState(false);
   const [orderFlowDryRunning, setOrderFlowDryRunning] = useState(false);
   const [positions, setPositions] = useState<ReturnType<typeof mapAccountPositions>>([]);
@@ -503,6 +507,7 @@ function ExitSimulationWorkspacePage() {
             positionsData,
             orderFlowConfigData,
             orderFlowSnapshotsData,
+            orderFlowReportsData,
             dryRunAnalyticsData,
             auditAnalyticsData,
             simRunDetailsData,
@@ -521,6 +526,7 @@ function ExitSimulationWorkspacePage() {
             }),
             loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
             loadOptional('Order Flow Snapshots', () => fetchOrderFlowSnapshots(token), []),
+            loadOptional('Order Flow Reports', () => fetchOrderFlowReports(token), [] as OrderFlowReportListItem[]),
             loadOptional(
               'Dry-Run Analytics',
               () => fetchSimulationDryRunAnalytics(token, 20),
@@ -552,6 +558,7 @@ function ExitSimulationWorkspacePage() {
           );
           setOrderFlowConfig(orderFlowConfigData);
           setOrderFlowSnapshots(orderFlowSnapshotsData);
+          setOrderFlowReports(orderFlowReportsData);
           setDryRunAnalytics(dryRunAnalyticsData);
           setAuditAnalytics(auditAnalyticsData);
           setSimulationRunDetails(simRunDetailsData);
@@ -1466,22 +1473,23 @@ function ExitSimulationWorkspacePage() {
   }, [counterfactualData, dryRunAnalytics.items, intentForm.symbol, orderFlowDryRun, simulationRunDetails]);
 
   const experimentRows = useMemo(() => {
-    const currentRows = orderFlowExperiment.scenarioResults.map((row) => ({
-      id: `current-${toText(row.name)}`,
-      source: '当前实验',
-      scenario: toText(row.label ?? row.name),
+    const currentRows = orderFlowReports.map((row) => ({
+      id: `report-${row.report_id}`,
+      reportId: row.report_id,
+      source: '参数实验报告',
+      scenario: `${toText(row.symbol ?? '-')}/${toText(row.side ?? '-')}`,
       parameters: [
-        `timeout: 当前 ${toConfigText(simEstimateParams.timeout_ms, '80')}ms`,
-        `slices: 当前 ${toConfigText(planBuilderParams.slices, '3')}`,
-        `fallback: 当前 ${toConfigText(planBuilderParams.fallback_order_type, 'MARKET')}`
+        `策略: ${toText(row.strategy_id ?? '-')}`,
+        `场景: ${toText(row.scenario_preset ?? 'none')}`,
+        `数量: ${toText(row.quantity ?? '-')}`
       ],
-      expectedPnl: toFiniteNumber(row.mean_expected_pnl),
+      expectedPnl: toFiniteNumber(row.expected_pnl_mean),
       pLoss: toFiniteNumber(row.p_loss_mean),
-      quality: toFiniteNumber(row.pass_rate),
-      suggestion: toText(row.verdict ?? '-'),
-      updatedAt: orderFlowDryRun?.evaluated_at ?? '',
-      scenarioKey: toText(row.name),
-      sourceHint: '刚刚基于当前参数生成的实验结果'
+      quality: toFiniteNumber(row.fill_probability_mean),
+      suggestion: toText(row.recommended_action ?? '-'),
+      updatedAt: row.evaluated_at ?? '',
+      scenarioKey: toText(row.scenario_preset ?? ''),
+      sourceHint: '可刷新后重新打开的完整实验报告'
     }));
     const simRows = simulationRunDetails.slice(0, 20).map((item) => {
       const summaryPayload = item.result?.summary ?? {};
@@ -1502,7 +1510,8 @@ function ExitSimulationWorkspacePage() {
         suggestion: toText(item.result?.recommendations?.exit_urgency ?? item.status),
         updatedAt: item.updated_at ?? item.created_at ?? '',
         scenarioKey: '',
-        sourceHint: '历史上单次仿真服务输出的样本'
+        sourceHint: '历史上单次仿真服务输出的样本',
+        reportId: ''
       };
     });
     const counterRows = counterfactualData.slice(0, 20).map((item) => ({
@@ -1520,7 +1529,8 @@ function ExitSimulationWorkspacePage() {
       suggestion: item.market_fallback ? '建议评估更快退出' : '建议保留当前执行链',
       updatedAt: toText(item.created_at ?? ''),
       scenarioKey: item.market_fallback ? 'orders_reject' : '',
-      sourceHint: '基于已发生样本做的替代方案对比'
+      sourceHint: '基于已发生样本做的替代方案对比',
+      reportId: ''
     }));
     const dryRunRows = dryRunAnalytics.items.slice(0, 20).map((item) => ({
       id: `dry-${item.decision_trace_id}-${item.sim_run_id}`,
@@ -1537,7 +1547,8 @@ function ExitSimulationWorkspacePage() {
       suggestion: toFiniteNumber(item.p_loss) !== null && Number(item.p_loss) > 0.25 ? '建议降低风险暴露' : '建议继续观察',
       updatedAt: toText(item.time ?? ''),
       scenarioKey: '',
-      sourceHint: '历史 dry-run 或执行观察形成的摘要'
+      sourceHint: '历史 dry-run 或执行观察形成的摘要',
+      reportId: ''
     }));
     const rows = [...currentRows, ...simRows, ...counterRows, ...dryRunRows];
     const sorted = rows.slice().sort((left, right) => {
@@ -1568,11 +1579,7 @@ function ExitSimulationWorkspacePage() {
     executionPlanPreview.slices,
     experimentSort.direction,
     experimentSort.key,
-    orderFlowDryRun?.evaluated_at,
-    orderFlowExperiment.scenarioResults,
-    planBuilderParams.fallback_order_type,
-    planBuilderParams.slices,
-    simEstimateParams.timeout_ms,
+    orderFlowReports,
     simulationRunDetails
   ]);
 
@@ -1676,6 +1683,21 @@ function ExitSimulationWorkspacePage() {
     updateOrderFlowNodeParam('plan_builder', 'limit_offset_ticks', 1);
     updateOrderFlowNodeParam('plan_builder', 'fallback_order_type', 'MARKET');
     updateOrderFlowNodeParam('orders_emit', 'tif', 'DAY');
+  };
+
+  const handleOpenOrderFlowReport = async (reportId: string) => {
+    if (!token) {
+      return;
+    }
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const report = await fetchOrderFlowReport(token, reportId);
+      setOrderFlowDryRun(report);
+      setSuccessMessage('实验报告已载入，可在上方查看详细结果');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载实验报告失败');
+    }
   };
 
   const loadTemplateDraft = (template: SimulationTemplate) => {
@@ -1907,17 +1929,19 @@ function ExitSimulationWorkspacePage() {
       if (mapped) {
         setSelectedFlowStage(mapped.key);
       }
-      const [dryRunAnalyticsData, auditAnalyticsData, simRunDetailsData, counterfactualRowsData] = await Promise.all([
+      const [dryRunAnalyticsData, auditAnalyticsData, simRunDetailsData, counterfactualRowsData, reportRows] = await Promise.all([
         fetchSimulationDryRunAnalytics(token, 20),
         fetchSimulationAuditAnalytics(token, 20),
         listSimulationRunDetails(token, 20),
-        fetchSimulationCounterfactual(token, 20)
+        fetchSimulationCounterfactual(token, 20),
+        fetchOrderFlowReports(token)
       ]);
       setDryRunAnalytics(dryRunAnalyticsData);
       setAuditAnalytics(auditAnalyticsData);
       setSimulationRunDetails(simRunDetailsData);
       setCounterfactualData(counterfactualRowsData);
-      setSuccessMessage(`参数实验完成：${result.highlighted_stage} 为当前重点阶段`);
+      setOrderFlowReports(reportRows);
+      setSuccessMessage('参数实验完成，可在下方查看完整实验报告');
     } catch (err) {
       setError(err instanceof Error ? err.message : '执行订单流场景试跑失败');
     } finally {
@@ -1961,10 +1985,10 @@ function ExitSimulationWorkspacePage() {
       setTab('order-flow');
       setSuccessMessage(
         isDryRunIntent(result)
-          ? '真实链路样本已提交，当前为实验模式，未发出真实订单'
+          ? '链路校验样本已发送到 Exit Intent 接口；当前 execution_mode=dry-run，所以不会真实下单'
           : result.order
-            ? '真实链路样本已提交，并产生了订单结果'
-            : '真实链路样本已提交'
+            ? '链路校验样本已发送到 Exit Intent 接口，并产生了真实订单结果'
+            : '链路校验样本已发送到 Exit Intent 接口'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : '触发订单流验证失败');
@@ -2379,7 +2403,7 @@ function ExitSimulationWorkspacePage() {
                     {orderFlowDryRunning ? '实验中...' : '运行参数实验'}
                   </button>
                   <button type="submit" className={styles.secondaryButton} disabled={intentSubmitting}>
-                    {intentSubmitting ? '提交中...' : '提交真实链路样本'}
+                    {intentSubmitting ? '提交中...' : '提交链路校验样本'}
                   </button>
                   <button
                     type="button"
@@ -2700,8 +2724,9 @@ function ExitSimulationWorkspacePage() {
                         {toText((scenario as Record<string, unknown>).label ?? scenario.name)}
                         {(scenario as Record<string, unknown>).selected ? '（本次）' : ''}
                       </span>
-                      <strong>{scenario.active ? '命中' : '未命中'}</strong>
-                      <small className={styles.cardMeta}>命中率 {formatPercent((scenario as Record<string, unknown>).hit_rate ?? null)}</small>
+                      <strong>{(scenario as Record<string, unknown>).selected ? '本次试验场景' : '风险出现概率'}</strong>
+                      <small className={styles.cardMeta}>发生概率 {formatPercent((scenario as Record<string, unknown>).hit_rate ?? null)}</small>
+                      <small className={styles.cardMeta}>绩效影响 {formatMetric((scenario as Record<string, unknown>).mean_expected_pnl ?? null)}</small>
                       <small className={styles.cardMeta}>{toText((scenario as Record<string, unknown>).verdict ?? (scenario as Record<string, unknown>).outcome ?? '-')}</small>
                     </div>
                   ))}
@@ -2740,7 +2765,7 @@ function ExitSimulationWorkspacePage() {
                   <div className={styles.compactValueGrid}>
                     <div className={styles.valueCard}><span>预设</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
                     <div className={styles.valueCard}><span>模式</span><strong>{orderFlowDryRun.mode}</strong></div>
-                    <div className={styles.valueCard}><span>高亮节点</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
+                    <div className={styles.valueCard}><span>主导影响环节</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
                     <div className={styles.valueCard}><span>评估时间</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
                   </div>
                 </div>
@@ -2805,27 +2830,18 @@ function ExitSimulationWorkspacePage() {
               {orderFlowExperiment.scenarioResults.length > 0 ? (
                 <div className={styles.resultPanel}>
                   <h4>场景对比实验</h4>
+                  <div className={styles.compactValueGrid}>
                   {orderFlowExperiment.scenarioResults.map((row) => (
                     <div key={toText(row.name)} className={styles.scenarioRow}>
-                      <div className={styles.resultRow}>
-                        <span>
-                          {toText(row.label ?? row.name)}
-                          {row.selected ? '（本次试验）' : ''}
-                        </span>
-                        <strong>{toText(row.verdict ?? '-')}</strong>
-                      </div>
-                      <div className={styles.resultRow}>
-                        <span>期望绩效 / P(loss)</span>
-                        <strong>{formatMetric(row.mean_expected_pnl)} / {formatPercent(row.p_loss_mean)}</strong>
-                      </div>
-                      <div className={styles.resultRow}>
-                        <span>通过率 / 成交率</span>
-                        <strong>{formatPercent(row.pass_rate)} / {formatPercent(row.fill_probability_mean)}</strong>
-                      </div>
+                      <strong>{`${toText(row.label ?? row.name)}${row.selected ? '（本次）' : ''}`}</strong>
+                      <div className={styles.cardMeta}>{`期望绩效 ${formatMetric(row.mean_expected_pnl)}`}</div>
+                      <div className={styles.cardMeta}>{`P(loss) ${formatPercent(row.p_loss_mean)}`}</div>
+                      <div className={styles.cardMeta}>{`通过率 ${formatPercent(row.pass_rate)} / 成交率 ${formatPercent(row.fill_probability_mean)}`}</div>
+                      <div className={styles.cardMeta}>{toText(row.verdict ?? '-')}</div>
                       <div className={styles.actionRow}>
                         <button
                           type="button"
-                          className={styles.secondaryButton}
+                          className={styles.compactButton}
                           onClick={() => applyRecommendedParams(toText(row.name), toText(row.verdict))}
                         >
                           应用建议参数
@@ -2833,23 +2849,26 @@ function ExitSimulationWorkspacePage() {
                       </div>
                     </div>
                   ))}
+                  </div>
                 </div>
               ) : null}
               {orderFlowExperiment.expectedPnlDistribution.length > 0 ? (
                 <div className={styles.resultPanel}>
                   <h4>绩效分布</h4>
-                  {orderFlowExperiment.expectedPnlDistribution.map((bucket) => (
-                    <div key={toText(bucket.label)} className={styles.resultRow}>
-                      <span>{toText(bucket.label)}</span>
-                      <strong>{formatPercent(bucket.probability)}</strong>
-                    </div>
-                  ))}
-                  {orderFlowExperiment.pLossDistribution.map((bucket) => (
-                    <div key={`p-loss-${toText(bucket.label)}`} className={styles.resultRow}>
-                      <span>{`P(loss) ${toText(bucket.label)}`}</span>
-                      <strong>{formatPercent(bucket.probability)}</strong>
-                    </div>
-                  ))}
+                  <div className={styles.compactValueGrid}>
+                    {orderFlowExperiment.expectedPnlDistribution.map((bucket) => (
+                      <div key={toText(bucket.label)} className={styles.valueCard}>
+                        <span>{toText(bucket.label)}</span>
+                        <strong>{formatPercent(bucket.probability)}</strong>
+                      </div>
+                    ))}
+                    {orderFlowExperiment.pLossDistribution.map((bucket) => (
+                      <div key={`p-loss-${toText(bucket.label)}`} className={styles.valueCard}>
+                        <span>{`P(loss) ${toText(bucket.label)}`}</span>
+                        <strong>{formatPercent(bucket.probability)}</strong>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : null}
               {orderFlowExperiment.recommendations.length > 0 ? (
@@ -2958,13 +2977,24 @@ function ExitSimulationWorkspacePage() {
                         <td>
                           <div className={styles.tableActionCell}>
                             <span>{explainSuggestion(row.suggestion)}</span>
-                            <button
-                              type="button"
-                              className={styles.secondaryButton}
-                              onClick={() => applyRecommendedParams(row.scenarioKey, row.suggestion)}
-                            >
-                              应用到当前配置
-                            </button>
+                            <div className={styles.inlineActionRow}>
+                              {row.reportId ? (
+                                <button
+                                  type="button"
+                                  className={styles.compactButton}
+                                  onClick={() => void handleOpenOrderFlowReport(row.reportId)}
+                                >
+                                  查看报告
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className={styles.compactButton}
+                                onClick={() => applyRecommendedParams(row.scenarioKey, row.suggestion)}
+                              >
+                                应用建议
+                              </button>
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -2991,6 +3021,16 @@ function ExitSimulationWorkspacePage() {
                   </button>
                 </div>
               </div>
+              {pagedExperimentRows.length > 0 ? (
+                <div className={styles.resultPanel}>
+                  <h4>报告字段说明</h4>
+                  {pagedExperimentRows.slice(0, 3).map((row) => (
+                    <div key={`explain-${row.id}`} className={styles.reportText}>
+                      {`${row.source}：期望绩效 ${formatMetric(row.expectedPnl)} 表示这组参数在本轮样本中的平均预期结果，越高越好；P(loss) ${formatPercent(row.pLoss)} 表示出现亏损结果的概率，越低越好；执行质量 ${row.quality == null ? '-' : formatPercent(row.quality)} 表示成交/通过表现，越高越稳定。建议“${row.suggestion}”会直接影响切片数、timeout、fallback 和 TIF，从而改变成交速度与风险暴露。`}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </section>
           </div>
         </section>
