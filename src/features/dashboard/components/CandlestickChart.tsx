@@ -142,6 +142,8 @@ function CandlestickChart({
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
 
   const data = useMemo(() => bars || [], [bars]);
+  const latestTimestamp = data.length ? data[data.length - 1]?.timestamp ?? null : null;
+  const earliestTimestamp = data.length ? data[0]?.timestamp ?? null : null;
 
   const resolvedIntervalMs = useMemo(() => {
     if (intervalSeconds != null && Number.isFinite(intervalSeconds)) {
@@ -331,19 +333,30 @@ function CandlestickChart({
     return () => window.removeEventListener('resize', updateVisibleBars);
   }, [updateVisibleBars]);
 
+  // Auto-follow the latest candles whenever the input series changes.
+  useEffect(() => {
+    setScrollOffset(0);
+    setHoverState(null);
+  }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
+
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
     if (event.ctrlKey || event.metaKey) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
       // 缩放功能
       const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
       const newWidth = clamp(candleWidth * zoomFactor, MIN_CANDLE_WIDTH, MAX_CANDLE_WIDTH);
       setCandleWidth(newWidth);
-    } else {
-      // 滚动功能
+      return;
+    }
+
+    if (event.shiftKey) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      // Shift + 滚轮时才执行横向滚动，避免页面滚动时误把图表停在旧窗口。
       const scrollSpeed = 3;
       const deltaScroll = event.deltaY > 0 ? scrollSpeed : -scrollSpeed;
       setScrollOffset(prev => clamp(prev + deltaScroll, 0, maxScrollOffset));

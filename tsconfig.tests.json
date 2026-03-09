@@ -49,6 +49,7 @@
     "src/store/thunks/optimizerPlans.test.ts",
     "src/store/slices/ordersSlice.test.ts",
     "src/store/slices/accountSlice.test.ts",
+    "src/store/slices/marketSlice.test.ts",
     "src/store/slices/strategiesSlice.detail.test.ts",
     "src/store/slices/strategiesSlice.test.ts",
     "src/store/slices/monitorSlice.test.ts",
