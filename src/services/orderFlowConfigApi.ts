@@ -42,6 +42,7 @@ export interface OrderFlowDryRunResponse {
   path_replay: Array<Record<string, unknown>>;
   scenario_matrix: Array<Record<string, unknown>>;
   execution_plan_preview: Record<string, unknown>;
+  experiment_report?: Record<string, unknown>;
   evaluated_at: string;
 }
 

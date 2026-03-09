@@ -81,13 +81,10 @@ type FlowStageKey =
 
 const TABS: Array<{ id: WorkspaceTab; label: string; hint: string }> = [
   { id: 'overview', label: '工作台概览', hint: '统一查看 Exit Engine 与概率仿真状态' },
-  { id: 'order-flow', label: 'Order Flow Studio', hint: '配置流程节点并执行前端验证' },
-  { id: 'simulation', label: '概率仿真', hint: '查看模板并触发仿真估计' },
+  { id: 'order-flow', label: 'Order Flow Studio', hint: '统一配置参数、运行实验、查看报告与历史对比' },
+  { id: 'simulation', label: '概率仿真', hint: '手动触发单次仿真估计' },
   { id: 'templates', label: 'Templates', hint: '统一查看 Exit / Simulation 模板与引用关系' },
   { id: 'feature-flags', label: 'Feature Flags', hint: '管理 dry-run / enabled / 配置版本' },
-  { id: 'sim-runs', label: 'Sim Runs', hint: '查看最近仿真运行、状态与结果摘要' },
-  { id: 'counterfactual', label: 'Counterfactual', hint: '基于最近样本查看反事实结果摘要' },
-  { id: 'dry-run', label: 'Dry-Run 对比', hint: '核对 dry-run 结果与真实下单差异' },
   { id: 'legacy', label: 'Exit Engine 现有页', hint: '保留原有页面作为兼容标签页' }
 ];
 
@@ -222,6 +219,9 @@ function deriveExecutionMode(settings: RiskSimSettingsPayload | null): string {
   if (!settings) {
     return 'unknown';
   }
+  if (settings.execution_mode) {
+    return settings.execution_mode;
+  }
   if (settings.dry_run) {
     return 'dry-run';
   }
@@ -252,6 +252,46 @@ function toFiniteNumber(value: unknown): number | null {
   return null;
 }
 
+function roundTo2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function formatMetric(value: unknown): string {
+  const numeric = toFiniteNumber(value);
+  if (numeric !== null) {
+    return String(roundTo2(numeric));
+  }
+  return toText(value ?? '-');
+}
+
+function formatPercent(value: unknown): string {
+  const numeric = toFiniteNumber(value);
+  if (numeric === null) {
+    return '-';
+  }
+  return `${roundTo2(numeric * 100)}%`;
+}
+
+function explainSuggestion(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized || normalized === '-') {
+    return '-';
+  }
+  if (normalized === 'normal') {
+    return '维持当前参数组合，暂不需要加速退出。';
+  }
+  if (normalized.includes('观察')) {
+    return '当前证据不足以直接改参数，先继续收集样本。';
+  }
+  if (normalized.includes('更快退出') || normalized.includes('快速退出')) {
+    return '建议减少切片、缩短等待、提高 fallback 速度。';
+  }
+  if (normalized.includes('阻断')) {
+    return '建议优先风控阻断，而不是继续执行订单链路。';
+  }
+  return value;
+}
+
 function ExitSimulationWorkspacePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
@@ -268,6 +308,7 @@ function ExitSimulationWorkspacePage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => routeTab);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
   const [exitTemplates, setExitTemplates] = useState<ExitTemplateRecord[]>([]);
   const [simulationTemplates, setSimulationTemplates] = useState<SimulationTemplate[]>([]);
@@ -287,7 +328,7 @@ function ExitSimulationWorkspacePage() {
   const [orderFlowDryRunning, setOrderFlowDryRunning] = useState(false);
   const [positions, setPositions] = useState<ReturnType<typeof mapAccountPositions>>([]);
   const [positionSymbols, setPositionSymbols] = useState<string[]>([]);
-  const [selectedFlowStage, setSelectedFlowStage] = useState<FlowStageKey>('intent_ingest');
+  const [selectedFlowStage, setSelectedFlowStage] = useState<FlowStageKey | null>(null);
   const [migrationCompleted, setMigrationCompleted] = useState(false);
   const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -321,6 +362,11 @@ function ExitSimulationWorkspacePage() {
   const [simConnectionState, setSimConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [marketConnectionState, setMarketConnectionState] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [simRunsEventRevision, setSimRunsEventRevision] = useState(0);
+  const [experimentSort, setExperimentSort] = useState<{
+    key: 'source' | 'scenario' | 'expectedPnl' | 'pLoss' | 'quality' | 'updatedAt';
+    direction: 'asc' | 'desc';
+  }>({ key: 'updatedAt', direction: 'desc' });
+  const [experimentPage, setExperimentPage] = useState(1);
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -451,7 +497,17 @@ function ExitSimulationWorkspacePage() {
         }
 
         if (currentTab === 'order-flow') {
-          const [summaryData, simSettingsData, positionsData, orderFlowConfigData, orderFlowSnapshotsData] = await Promise.all([
+          const [
+            summaryData,
+            simSettingsData,
+            positionsData,
+            orderFlowConfigData,
+            orderFlowSnapshotsData,
+            dryRunAnalyticsData,
+            auditAnalyticsData,
+            simRunDetailsData,
+            counterfactualRowsData
+          ] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
             loadOptional('Account Positions', () => fetchAccountPositions(token), {
@@ -464,7 +520,19 @@ function ExitSimulationWorkspacePage() {
               }
             }),
             loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
-            loadOptional('Order Flow Snapshots', () => fetchOrderFlowSnapshots(token), [])
+            loadOptional('Order Flow Snapshots', () => fetchOrderFlowSnapshots(token), []),
+            loadOptional(
+              'Dry-Run Analytics',
+              () => fetchSimulationDryRunAnalytics(token, 20),
+              { metrics: {}, items: [] } as { metrics: SimulationDryRunMetrics; items: SimulationDryRunRow[] }
+            ),
+            loadOptional(
+              'Audit Analytics',
+              () => fetchSimulationAuditAnalytics(token, 20),
+              { summary: {}, items: [] } as { summary: Record<string, number>; items: SimulationAuditRow[] }
+            ),
+            loadOptional('Simulation Run Details', () => listSimulationRunDetails(token, 20), [] as SimulationRunDetail[]),
+            loadOptional('Counterfactual', () => fetchSimulationCounterfactual(token, 20), [] as SimulationCounterfactualRow[])
           ]);
           if (cancelled) {
             return;
@@ -484,6 +552,10 @@ function ExitSimulationWorkspacePage() {
           );
           setOrderFlowConfig(orderFlowConfigData);
           setOrderFlowSnapshots(orderFlowSnapshotsData);
+          setDryRunAnalytics(dryRunAnalyticsData);
+          setAuditAnalytics(auditAnalyticsData);
+          setSimulationRunDetails(simRunDetailsData);
+          setCounterfactualData(counterfactualRowsData);
           flushPartialFailures();
           setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
@@ -1109,14 +1181,14 @@ function ExitSimulationWorkspacePage() {
         stage: 'Risk Gate',
         status: latest ? 'hit' : 'idle',
         input: `cooldown=${toText(riskGateParams.cooldown_seconds ?? '-')}, reduce_only=${toText(riskGateParams.reduce_only ?? '-')}`,
-        output: latest ? `decision_trace_id=${latest.decision_trace_id ?? '-'}` : '-'
+        output: latest ? '已完成风控判定，进入后续阶段' : '-'
       },
       {
         stage: 'Sim Estimate',
         status: simulation ? 'hit' : 'idle',
         input: `timeout=${toText(simEstimateParams.timeout_ms ?? '-')}, mc_paths=${toText(simEstimateParams.mc_paths ?? '-')}`,
         output: simulation
-          ? `sim_run_id=${toText(simulation.sim_run_id ?? '-')}, p_loss=${toText(simSummary?.p_loss ?? '-')}`
+          ? `P(loss)=${toText(simSummary?.p_loss ?? '-')}, urgency=${toText((simulation.recommendations as Record<string, unknown> | undefined)?.exit_urgency ?? '-')}`
           : '-'
       },
       {
@@ -1124,7 +1196,7 @@ function ExitSimulationWorkspacePage() {
         status: latest?.exec_plan_id ? 'hit' : 'idle',
         input: `slices=${toText(planBuilderParams.slices ?? '-')}, limit_offset=${toText(planBuilderParams.limit_offset_ticks ?? '-')}`,
         output: latest?.exec_plan_id
-          ? `exec_plan_id=${latest.exec_plan_id}, order_type=${toText(suggestedPlan?.order_type ?? '-')}`
+          ? `order_type=${toText(suggestedPlan?.order_type ?? '-')}, fallback=${toText((((suggestedPlan?.fallback as Record<string, unknown> | undefined)?.order_type) ?? '-'))}`
           : '-'
       },
       {
@@ -1142,7 +1214,7 @@ function ExitSimulationWorkspacePage() {
         stage: 'Audit Trace',
         status: latest ? 'hit' : 'idle',
         input: `sample_rate=${toText(auditTraceParams.sample_rate ?? '-')}`,
-        output: latest ? `intent=${latest.id}` : '-'
+        output: latest ? '已记录审计样本，可用于后续实验对比' : '-'
       }
     ];
   }, [
@@ -1292,6 +1364,9 @@ function ExitSimulationWorkspacePage() {
   }, [filteredSimRunsRows, selectedSimRunId, simulationRunDetails]);
 
   const selectedFlowStageDetail = useMemo(() => {
+    if (!selectedFlowStage) {
+      return null;
+    }
     const replayMap = new Map(pathReplayRows.map((row) => [row.stage, row]));
     const stageName =
       FLOW_STAGES.find((item) => item.key === selectedFlowStage)?.label ?? 'Intent Ingest';
@@ -1305,9 +1380,14 @@ function ExitSimulationWorkspacePage() {
   }, [orderFlowConfig?.config, pathReplayRows, selectedFlowStage]);
 
   useEffect(() => {
+    if (!selectedFlowStageDetail) {
+      setNodeParamsDraftText('{}');
+      setNodeParamsDraftError(null);
+      return;
+    }
     setNodeParamsDraftText(JSON.stringify(selectedFlowStageDetail.params ?? {}, null, 2));
     setNodeParamsDraftError(null);
-  }, [selectedFlowStageDetail.params]);
+  }, [selectedFlowStageDetail]);
 
   const displayedScenarioMatrix = (
     (orderFlowDryRun?.scenario_matrix as Array<{ name: string; active?: boolean; outcome?: unknown }> | undefined) ??
@@ -1323,17 +1403,206 @@ function ExitSimulationWorkspacePage() {
     }> | undefined) ?? pathReplayRows
   );
 
-  const handleSimSettingToggle = async (patch: Partial<Pick<RiskSimSettingsPayload, 'enabled' | 'dry_run'>>) => {
+  const nodeParamsDraftRows = useMemo(() => {
+    const lines = nodeParamsDraftText.split('\n').length;
+    return Math.max(12, Math.min(lines + 2, 28));
+  }, [nodeParamsDraftText]);
+
+  const orderFlowExperiment = useMemo(() => {
+    const report =
+      orderFlowDryRun?.experiment_report && typeof orderFlowDryRun.experiment_report === 'object'
+        ? (orderFlowDryRun.experiment_report as Record<string, unknown>)
+        : null;
+    const summaryPayload =
+      report?.summary && typeof report.summary === 'object'
+        ? (report.summary as Record<string, unknown>)
+        : null;
+    const evidencePayload =
+      report?.evidence && typeof report.evidence === 'object'
+        ? (report.evidence as Record<string, unknown>)
+        : null;
+    const scenarioResults = Array.isArray(report?.scenario_results)
+      ? (report?.scenario_results as Array<Record<string, unknown>>)
+      : [];
+    const distributions =
+      report?.distributions && typeof report.distributions === 'object'
+        ? (report.distributions as Record<string, unknown>)
+        : {};
+    const expectedPnlDistribution = Array.isArray(distributions.expected_pnl)
+      ? (distributions.expected_pnl as Array<Record<string, unknown>>)
+      : [];
+    const pLossDistribution = Array.isArray(distributions.p_loss)
+      ? (distributions.p_loss as Array<Record<string, unknown>>)
+      : [];
+    const recommendations = Array.isArray(report?.recommendations)
+      ? report.recommendations.map((item) => toText(item)).filter(Boolean)
+      : [];
+    const relatedDryRunRows = dryRunAnalytics.items.filter(
+      (item) =>
+        item.symbol?.trim().toUpperCase() === intentForm.symbol.trim().toUpperCase() &&
+        toText(item.mode).toLowerCase().includes('dry')
+    );
+    const relatedCounterfactualRows = counterfactualData.filter(
+      (item) => item.symbol?.trim().toUpperCase() === intentForm.symbol.trim().toUpperCase()
+    );
+    const relatedSimRuns = simulationRunDetails.filter(
+      (item) =>
+        toText((item.trade_candidate as Record<string, unknown> | undefined)?.symbol).trim().toUpperCase() ===
+        intentForm.symbol.trim().toUpperCase()
+    );
+    return {
+      title: toText(report?.title || 'Order Flow 参数实验报告'),
+      sampleSize: toFiniteNumber(report?.sample_size) ?? 0,
+      summary: summaryPayload,
+      evidence: evidencePayload,
+      scenarioResults,
+      expectedPnlDistribution,
+      pLossDistribution,
+      recommendations,
+      relatedDryRunRows,
+      relatedCounterfactualRows,
+      relatedSimRuns
+    };
+  }, [counterfactualData, dryRunAnalytics.items, intentForm.symbol, orderFlowDryRun, simulationRunDetails]);
+
+  const experimentRows = useMemo(() => {
+    const currentRows = orderFlowExperiment.scenarioResults.map((row) => ({
+      id: `current-${toText(row.name)}`,
+      source: '当前实验',
+      scenario: toText(row.label ?? row.name),
+      parameters: [
+        `timeout: 当前 ${toConfigText(simEstimateParams.timeout_ms, '80')}ms`,
+        `slices: 当前 ${toConfigText(planBuilderParams.slices, '3')}`,
+        `fallback: 当前 ${toConfigText(planBuilderParams.fallback_order_type, 'MARKET')}`
+      ],
+      expectedPnl: toFiniteNumber(row.mean_expected_pnl),
+      pLoss: toFiniteNumber(row.p_loss_mean),
+      quality: toFiniteNumber(row.pass_rate),
+      suggestion: toText(row.verdict ?? '-'),
+      updatedAt: orderFlowDryRun?.evaluated_at ?? '',
+      scenarioKey: toText(row.name),
+      sourceHint: '刚刚基于当前参数生成的实验结果'
+    }));
+    const simRows = simulationRunDetails.slice(0, 20).map((item) => {
+      const summaryPayload = item.result?.summary ?? {};
+      const plan =
+        (item.result?.recommendations?.suggested_exec_plan as Record<string, unknown> | undefined) ?? {};
+      return {
+        id: `sim-${item.sim_run_id}`,
+        source: '历史仿真',
+        scenario: toText((item.trade_candidate as Record<string, unknown> | undefined)?.symbol ?? '-') || 'Sim Run',
+        parameters: [
+          `Order Type: 当前 ${executionPlanPreview.orderType} -> 样本 ${toText(plan.order_type ?? '-')}`,
+          `Slices: 当前 ${executionPlanPreview.slices} -> 样本 ${toText(plan.slices ?? '-')}`,
+          `Offset: 当前 ${executionPlanPreview.limitOffset} -> 样本 ${toText(plan.limit_offset_ticks ?? '-')}`
+        ],
+        expectedPnl: toFiniteNumber(summaryPayload.ev_pnl ?? summaryPayload.expected_value),
+        pLoss: toFiniteNumber(summaryPayload.p_loss),
+        quality: toFiniteNumber(summaryPayload.fill_prob_30s ?? summaryPayload.fill_prob),
+        suggestion: toText(item.result?.recommendations?.exit_urgency ?? item.status),
+        updatedAt: item.updated_at ?? item.created_at ?? '',
+        scenarioKey: '',
+        sourceHint: '历史上单次仿真服务输出的样本'
+      };
+    });
+    const counterRows = counterfactualData.slice(0, 20).map((item) => ({
+      id: `counter-${item.id}`,
+      source: '反事实样本',
+      scenario: toText(item.symbol || '-'),
+      parameters: [
+        `Fallback: 当前 ${executionPlanPreview.fallback} -> 样本 ${item.market_fallback ? 'MARKET' : 'LIMIT'}`,
+        `成交率变化: ${formatPercent(item.delta_fill_prob ?? null)}`,
+        `绩效变化: ${formatMetric(item.delta_expected_pnl ?? null)}`
+      ],
+      expectedPnl: toFiniteNumber(item.delta_expected_pnl),
+      pLoss: null,
+      quality: toFiniteNumber(item.delta_fill_prob),
+      suggestion: item.market_fallback ? '建议评估更快退出' : '建议保留当前执行链',
+      updatedAt: toText(item.created_at ?? ''),
+      scenarioKey: item.market_fallback ? 'orders_reject' : '',
+      sourceHint: '基于已发生样本做的替代方案对比'
+    }));
+    const dryRunRows = dryRunAnalytics.items.slice(0, 20).map((item) => ({
+      id: `dry-${item.decision_trace_id}-${item.sim_run_id}`,
+      source: '历史执行观察',
+      scenario: item.symbol,
+      parameters: [
+        `模式: ${toText(item.mode || '-')}`,
+        `订单状态: ${toText(item.order_status || '-')}`,
+        `P(loss): ${formatPercent(item.p_loss ?? null)}`
+      ],
+      expectedPnl: toFiniteNumber(item.expected_value),
+      pLoss: toFiniteNumber(item.p_loss),
+      quality: null,
+      suggestion: toFiniteNumber(item.p_loss) !== null && Number(item.p_loss) > 0.25 ? '建议降低风险暴露' : '建议继续观察',
+      updatedAt: toText(item.time ?? ''),
+      scenarioKey: '',
+      sourceHint: '历史 dry-run 或执行观察形成的摘要'
+    }));
+    const rows = [...currentRows, ...simRows, ...counterRows, ...dryRunRows];
+    const sorted = rows.slice().sort((left, right) => {
+      const multiplier = experimentSort.direction === 'asc' ? 1 : -1;
+      switch (experimentSort.key) {
+        case 'source':
+          return left.source.localeCompare(right.source) * multiplier;
+        case 'scenario':
+          return left.scenario.localeCompare(right.scenario) * multiplier;
+        case 'expectedPnl':
+          return ((left.expectedPnl ?? Number.NEGATIVE_INFINITY) - (right.expectedPnl ?? Number.NEGATIVE_INFINITY)) * multiplier;
+        case 'pLoss':
+          return ((left.pLoss ?? Number.NEGATIVE_INFINITY) - (right.pLoss ?? Number.NEGATIVE_INFINITY)) * multiplier;
+        case 'quality':
+          return ((left.quality ?? Number.NEGATIVE_INFINITY) - (right.quality ?? Number.NEGATIVE_INFINITY)) * multiplier;
+        case 'updatedAt':
+        default:
+          return left.updatedAt.localeCompare(right.updatedAt) * multiplier;
+      }
+    });
+    return sorted;
+  }, [
+    counterfactualData,
+    dryRunAnalytics.items,
+    executionPlanPreview.fallback,
+    executionPlanPreview.limitOffset,
+    executionPlanPreview.orderType,
+    executionPlanPreview.slices,
+    experimentSort.direction,
+    experimentSort.key,
+    orderFlowDryRun?.evaluated_at,
+    orderFlowExperiment.scenarioResults,
+    planBuilderParams.fallback_order_type,
+    planBuilderParams.slices,
+    simEstimateParams.timeout_ms,
+    simulationRunDetails
+  ]);
+
+  const experimentPageSize = 5;
+  const experimentPageCount = Math.max(1, Math.ceil(experimentRows.length / experimentPageSize));
+  const pagedExperimentRows = useMemo(() => {
+    const safePage = Math.max(1, Math.min(experimentPage, experimentPageCount));
+    const start = (safePage - 1) * experimentPageSize;
+    return experimentRows.slice(start, start + experimentPageSize);
+  }, [experimentPage, experimentPageCount, experimentRows]);
+
+  useEffect(() => {
+    setExperimentPage(1);
+  }, [experimentSort.direction, experimentSort.key, orderFlowDryRun?.evaluated_at]);
+
+  const handleSimSettingToggle = async (
+    patch: Partial<Pick<RiskSimSettingsPayload, 'execution_mode' | 'enabled' | 'dry_run'>>
+  ) => {
     if (!token) {
       return;
     }
     setSimSettingsSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const next = await updateRiskSimSettings(token, patch);
       setSimSettings(next);
       const refreshed = await fetchExitEngineSummary(token, { limit: 120 });
       setSummary(refreshed);
+      setSuccessMessage(`执行模式已更新为 ${next.execution_mode ?? next.effective_mode}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新 Simulation 开关失败');
     } finally {
@@ -1380,6 +1649,33 @@ function ExitSimulationWorkspacePage() {
         }
       };
     });
+  };
+
+  const applyRecommendedParams = (scenarioKey?: string, verdict?: string) => {
+    const signal = `${scenarioKey ?? ''} ${verdict ?? ''}`.toLowerCase();
+    if (signal.includes('cooldown') || signal.includes('阻断')) {
+      updateOrderFlowNodeParam('risk_gate', 'cooldown_seconds', Math.max(60, Number(riskGateParams.cooldown_seconds ?? 30)));
+      updateOrderFlowNodeParam('risk_gate', 'reduce_only', true);
+      updateOrderFlowNodeParam('sim_estimate', 'degrade_action', 'block_on_guardrail');
+      updateOrderFlowNodeParam('plan_builder', 'slices', 1);
+      updateOrderFlowNodeParam('orders_emit', 'tif', 'DAY');
+      return;
+    }
+    if (signal.includes('reject') || signal.includes('快速退出') || signal.includes('p_loss')) {
+      updateOrderFlowNodeParam('sim_estimate', 'timeout_ms', 60);
+      updateOrderFlowNodeParam('sim_estimate', 'degrade_action', 'fallback_market');
+      updateOrderFlowNodeParam('plan_builder', 'slices', 1);
+      updateOrderFlowNodeParam('plan_builder', 'limit_offset_ticks', 0);
+      updateOrderFlowNodeParam('plan_builder', 'fallback_order_type', 'MARKET');
+      updateOrderFlowNodeParam('orders_emit', 'tif', 'IOC');
+      return;
+    }
+    updateOrderFlowNodeParam('sim_estimate', 'timeout_ms', 80);
+    updateOrderFlowNodeParam('sim_estimate', 'degrade_action', 'fallback_current_flow');
+    updateOrderFlowNodeParam('plan_builder', 'slices', 3);
+    updateOrderFlowNodeParam('plan_builder', 'limit_offset_ticks', 1);
+    updateOrderFlowNodeParam('plan_builder', 'fallback_order_type', 'MARKET');
+    updateOrderFlowNodeParam('orders_emit', 'tif', 'DAY');
   };
 
   const loadTemplateDraft = (template: SimulationTemplate) => {
@@ -1435,6 +1731,7 @@ function ExitSimulationWorkspacePage() {
     }
     setTemplateSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const saved = await saveSimulationTemplate(token, {
         template_id: templateDraft.templateId.trim() || `sim_${Date.now()}`,
@@ -1454,6 +1751,7 @@ function ExitSimulationWorkspacePage() {
       setSimulationTemplates(refreshed);
       setTemplateSeeded(true);
       loadTemplateDraft(saved);
+      setSuccessMessage(`模板 ${saved.name} 已保存`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存 Simulation 模板失败');
     } finally {
@@ -1467,6 +1765,7 @@ function ExitSimulationWorkspacePage() {
     }
     setTemplateSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       await deleteSimulationTemplate(token, templateId);
       const refreshed = await listSimulationTemplates(token);
@@ -1487,6 +1786,7 @@ function ExitSimulationWorkspacePage() {
           sliceCount: '3'
         });
       }
+      setSuccessMessage(`模板 ${templateId} 已删除`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除 Simulation 模板失败');
     } finally {
@@ -1506,6 +1806,7 @@ function ExitSimulationWorkspacePage() {
     const cloneId = `${sourceId}_clone_${Date.now()}`;
     setTemplateSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const saved = await saveSimulationTemplate(token, {
         template_id: cloneId,
@@ -1524,6 +1825,7 @@ function ExitSimulationWorkspacePage() {
       const refreshed = await listSimulationTemplates(token);
       setSimulationTemplates(refreshed);
       loadTemplateDraft(saved);
+      setSuccessMessage(`模板已克隆为 ${saved.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '克隆 Simulation 模板失败');
     } finally {
@@ -1537,11 +1839,13 @@ function ExitSimulationWorkspacePage() {
     }
     setOrderFlowSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const saved = await saveOrderFlowConfig(token, orderFlowConfig);
       const snapshots = await fetchOrderFlowSnapshots(token);
       setOrderFlowConfig(saved);
       setOrderFlowSnapshots(snapshots);
+      setSuccessMessage(`Order Flow 配置已保存到版本 ${saved.version}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存订单流配置失败');
     } finally {
@@ -1555,9 +1859,11 @@ function ExitSimulationWorkspacePage() {
     }
     setOrderFlowValidating(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const result = await validateOrderFlowConfig(token);
       setOrderFlowValidation(result);
+      setSuccessMessage(result.ok ? '配置校验通过' : '配置校验完成，请处理错误项');
     } catch (err) {
       setError(err instanceof Error ? err.message : '校验订单流配置失败');
     } finally {
@@ -1584,6 +1890,7 @@ function ExitSimulationWorkspacePage() {
     }
     setOrderFlowDryRunning(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const result = await dryRunOrderFlowConfig(token, {
         symbol: intentForm.symbol.trim().toUpperCase(),
@@ -1600,6 +1907,17 @@ function ExitSimulationWorkspacePage() {
       if (mapped) {
         setSelectedFlowStage(mapped.key);
       }
+      const [dryRunAnalyticsData, auditAnalyticsData, simRunDetailsData, counterfactualRowsData] = await Promise.all([
+        fetchSimulationDryRunAnalytics(token, 20),
+        fetchSimulationAuditAnalytics(token, 20),
+        listSimulationRunDetails(token, 20),
+        fetchSimulationCounterfactual(token, 20)
+      ]);
+      setDryRunAnalytics(dryRunAnalyticsData);
+      setAuditAnalytics(auditAnalyticsData);
+      setSimulationRunDetails(simRunDetailsData);
+      setCounterfactualData(counterfactualRowsData);
+      setSuccessMessage(`参数实验完成：${result.highlighted_stage} 为当前重点阶段`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '执行订单流场景试跑失败');
     } finally {
@@ -1619,6 +1937,7 @@ function ExitSimulationWorkspacePage() {
     }
     setIntentSubmitting(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const marketPrice = toNumber(simulationForm.markPrice);
       const entryPrice = toNumber(simulationForm.entryPrice);
@@ -1640,6 +1959,13 @@ function ExitSimulationWorkspacePage() {
       const refreshed = await fetchExitEngineSummary(token, { limit: 120 });
       setSummary(refreshed);
       setTab('order-flow');
+      setSuccessMessage(
+        isDryRunIntent(result)
+          ? '真实链路样本已提交，当前为实验模式，未发出真实订单'
+          : result.order
+            ? '真实链路样本已提交，并产生了订单结果'
+            : '真实链路样本已提交'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '触发订单流验证失败');
     } finally {
@@ -1667,6 +1993,7 @@ function ExitSimulationWorkspacePage() {
     }
     setSimulationSubmitting(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const estimate = await estimateSimulation(token, {
         correlation_id: `ui-${Date.now()}`,
@@ -1703,6 +2030,7 @@ function ExitSimulationWorkspacePage() {
       const runResult = await fetchSimulationRunResult(token, estimate.sim_run_id);
       setLatestRunResult(runResult);
       setTab('simulation');
+      setSuccessMessage('单次概率仿真已完成');
     } catch (err) {
       setError(err instanceof Error ? err.message : '执行概率仿真失败');
     } finally {
@@ -1716,6 +2044,7 @@ function ExitSimulationWorkspacePage() {
     }
     setCounterfactualJobSubmitting(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const created = await createCounterfactualJob(token, {
         symbol: counterfactualJobForm.symbol.trim().toUpperCase() || undefined,
@@ -1730,6 +2059,7 @@ function ExitSimulationWorkspacePage() {
       setCounterfactualJob(result.job);
       setCounterfactualJobResultSummary(result.summary ?? {});
       setCounterfactualData(result.items ?? []);
+      setSuccessMessage(`Counterfactual 作业已完成，共返回 ${result.items?.length ?? 0} 条结果`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '创建 Counterfactual 作业失败');
     } finally {
@@ -1814,13 +2144,14 @@ function ExitSimulationWorkspacePage() {
         <span>迁移状态：{migrationCompleted ? '已完成' : '未完成'}</span>
         <span>Exit 模板：{stats.exitTemplates}</span>
         <span>Sim 模板：{stats.simulationTemplates}</span>
-        <span>Dry-Run 样本：{stats.dryRunIntents}</span>
+        <span>实验样本：{stats.dryRunIntents}</span>
         <span>配置版本：{orderFlowConfig?.version ?? '-'}</span>
         {orderFlowConfig?.updated_by ? <span>最近保存：{orderFlowConfig.updated_by}</span> : null}
         {migrationCompletedAt ? <span>最近迁移：{migrationCompletedAt}</span> : null}
       </div>
 
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
+      {successMessage ? <div className={styles.successBanner}>{successMessage}</div> : null}
 
       <div className={styles.tabStrip}>
         {TABS.map((tab) => (
@@ -1841,10 +2172,10 @@ function ExitSimulationWorkspacePage() {
           <div className={styles.metricsGrid}>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>当前运行模式</span>
-              <strong>{currentMode === 'dry-run' ? 'Dry-Run' : currentMode === 'live' ? 'Live Execution' : 'Simulation Disabled'}</strong>
+              <strong>{currentMode === 'dry-run' ? 'dry-run' : currentMode === 'live' ? 'live' : 'disabled'}</strong>
               <small>
                 {simSettings
-                  ? `enabled=${String(simSettings.enabled)} / dry_run=${String(simSettings.dry_run)}`
+                  ? `execution_mode=${simSettings.execution_mode ?? simSettings.effective_mode ?? currentMode}`
                   : '等待加载运行时配置'}
               </small>
             </article>
@@ -1869,20 +2200,18 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>统一页面布局与真实状态</h3>
               <ul className={styles.flatList}>
-                <li>统一入口承载 Order Flow Studio、概率仿真、Dry-Run 对比与旧版 Exit Engine。</li>
+                <li>统一入口承载 Order Flow Studio、概率仿真、实验回放与旧版 Exit Engine。</li>
                 <li>当前模式由真实后端开关驱动，不再显示静态“开发中”占位。</li>
-                <li>切到 live 前，可先在 Dry-Run 对比查看同一意图的仿真建议与真实路径差异。</li>
+                <li>切到 live 前，可先在实验列表查看同一意图的仿真建议与真实路径差异。</li>
               </ul>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>Simulation Enabled</span><strong>{simSettings ? String(simSettings.enabled) : '-'}</strong></div>
-                <div className={styles.resultRow}><span>Dry-Run</span><strong>{simSettings ? String(simSettings.dry_run) : '-'}</strong></div>
-                <div className={styles.resultRow}><span>Effective Mode</span><strong>{simSettings?.effective_mode ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Execution Mode</span><strong>{simSettings?.execution_mode ?? simSettings?.effective_mode ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>更新时间</span><strong>{simSettings?.updated_at ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
                 <h4>Audit 摘要</h4>
                 <div className={styles.resultRow}><span>Total</span><strong>{auditAnalytics.summary.total ?? 0}</strong></div>
-                <div className={styles.resultRow}><span>Dry-Run</span><strong>{auditAnalytics.summary.dry_run ?? 0}</strong></div>
+                <div className={styles.resultRow}><span>Experimental</span><strong>{auditAnalytics.summary.dry_run ?? 0}</strong></div>
                 <div className={styles.resultRow}><span>Live</span><strong>{auditAnalytics.summary.live ?? 0}</strong></div>
               </div>
             </section>
@@ -1898,7 +2227,7 @@ function ExitSimulationWorkspacePage() {
                           ? `${styles.flowNode} ${styles.flowNodeActive}`
                           : styles.flowNode
                       }
-                      onClick={() => setSelectedFlowStage(stage.key)}
+                      onClick={() => setSelectedFlowStage((prev) => (prev === stage.key ? null : stage.key))}
                     >
                       <span>{stage.step}</span>
                       <strong>{stage.label}</strong>
@@ -1923,32 +2252,34 @@ function ExitSimulationWorkspacePage() {
                   </div>
                 ))}
               </div>
-              <div className={styles.resultPanel}>
-                <h4>节点详情</h4>
-                <div className={styles.resultRow}><span>当前节点</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
-                <div className={styles.resultRow}>
-                  <span>当前输入</span>
-                  <strong>{selectedFlowStageDetail.replay?.input ?? '-'}</strong>
+              {selectedFlowStageDetail ? (
+                <div className={styles.resultPanel}>
+                  <h4>节点详情</h4>
+                  <div className={styles.resultRow}><span>当前节点</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
+                  <div className={styles.resultRow}>
+                    <span>当前输入</span>
+                    <strong>{selectedFlowStageDetail.replay?.input ?? '-'}</strong>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>当前输出</span>
+                    <strong>{selectedFlowStageDetail.replay?.output ?? '-'}</strong>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>节点状态</span>
+                    <strong>{selectedFlowStageDetail.replay?.status ?? 'idle'}</strong>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>配置参数</span>
+                    <strong>
+                      {Object.keys(selectedFlowStageDetail.params).length > 0
+                        ? Object.entries(selectedFlowStageDetail.params)
+                            .map(([key, value]) => `${key}=${toText(value)}`)
+                            .join(' / ')
+                        : '无额外参数'}
+                    </strong>
+                  </div>
                 </div>
-                <div className={styles.resultRow}>
-                  <span>当前输出</span>
-                  <strong>{selectedFlowStageDetail.replay?.output ?? '-'}</strong>
-                </div>
-                <div className={styles.resultRow}>
-                  <span>节点状态</span>
-                  <strong>{selectedFlowStageDetail.replay?.status ?? 'idle'}</strong>
-                </div>
-                <div className={styles.resultRow}>
-                  <span>配置参数</span>
-                  <strong>
-                    {Object.keys(selectedFlowStageDetail.params).length > 0
-                      ? Object.entries(selectedFlowStageDetail.params)
-                          .map(([key, value]) => `${key}=${toText(value)}`)
-                          .join(' / ')
-                      : '无额外参数'}
-                  </strong>
-                </div>
-              </div>
+              ) : null}
             </section>
           </div>
         </section>
@@ -1960,6 +2291,7 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>Order Flow Studio</h3>
               <form className={styles.formStack} onSubmit={handleSubmitIntent}>
+                <div className={styles.compactFormGrid}>
                 <label>
                   <span>Symbol（持仓 / 最近交易）</span>
                   <input
@@ -2014,71 +2346,7 @@ function ExitSimulationWorkspacePage() {
                     onChange={(event) => setIntentForm((prev) => ({ ...prev, reason: event.target.value }))}
                   />
                 </label>
-                <button type="submit" className={styles.primaryButton} disabled={intentSubmitting}>
-                  {intentSubmitting ? '执行中...' : '触发订单流验证'}
-                </button>
-              </form>
-              <div className={styles.resultPanel}>
-                <h4>运行时开关</h4>
-                <div className={styles.resultRow}><span>当前模式</span><strong>{currentMode}</strong></div>
-                <div className={styles.resultRow}><span>Simulation Enabled</span><strong>{simSettings ? String(simSettings.enabled) : '-'}</strong></div>
-                <div className={styles.resultRow}><span>Dry-Run</span><strong>{simSettings ? String(simSettings.dry_run) : '-'}</strong></div>
-                <label className={styles.compactField}>
-                  <span>执行模式</span>
-                  <select
-                    disabled={simSettingsSaving}
-                    value={simSettings?.dry_run ? 'dry-run' : 'live'}
-                    onChange={(event) =>
-                      void handleSimSettingToggle({
-                        dry_run: event.target.value === 'dry-run',
-                        enabled: true
-                      })
-                    }
-                  >
-                    <option value="dry-run">dry-run</option>
-                    <option value="live">live</option>
-                  </select>
-                </label>
-                <label className={styles.compactField}>
-                  <span>Simulation Enabled</span>
-                  <select
-                    disabled={simSettingsSaving}
-                    value={simSettings?.enabled ? 'true' : 'false'}
-                    onChange={(event) =>
-                      void handleSimSettingToggle({
-                        enabled: event.target.value === 'true'
-                      })
-                    }
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={orderFlowSaving || !orderFlowConfig}
-                  onClick={() => void handleSaveOrderFlowConfig()}
-                >
-                  {orderFlowSaving ? '保存配置中...' : '保存 Order Flow 配置'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={orderFlowValidating}
-                  onClick={() => void handleValidateOrderFlow()}
-                >
-                  {orderFlowValidating ? '校验中...' : '校验当前配置'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={orderFlowDryRunning}
-                  onClick={() => void handleDryRunOrderFlow()}
-                >
-                  {orderFlowDryRunning ? '试跑中...' : '场景试跑'}
-                </button>
-                <label className={styles.compactField}>
+                <label>
                   <span>场景预设</span>
                   <select
                     value={dryRunScenarioPreset}
@@ -2100,6 +2368,61 @@ function ExitSimulationWorkspacePage() {
                     <option value="orders_reject">{SCENARIO_PRESET_TEXT.orders_reject}</option>
                   </select>
                 </label>
+                </div>
+                <div className={styles.actionRow}>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={orderFlowDryRunning}
+                    onClick={() => void handleDryRunOrderFlow()}
+                  >
+                    {orderFlowDryRunning ? '实验中...' : '运行参数实验'}
+                  </button>
+                  <button type="submit" className={styles.secondaryButton} disabled={intentSubmitting}>
+                    {intentSubmitting ? '提交中...' : '提交真实链路样本'}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={orderFlowValidating}
+                    onClick={() => void handleValidateOrderFlow()}
+                  >
+                    {orderFlowValidating ? '校验中...' : '校验配置'}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={orderFlowSaving || !orderFlowConfig}
+                    onClick={() => void handleSaveOrderFlowConfig()}
+                  >
+                    {orderFlowSaving ? '保存中...' : '保存配置'}
+                  </button>
+                </div>
+              </form>
+              <div className={styles.resultPanel}>
+                <h4>运行时开关</h4>
+                <div className={styles.compactValueGrid}>
+                  <div className={styles.valueCard}><span>当前模式</span><strong>{simSettings?.execution_mode ?? currentMode}</strong></div>
+                  <div className={styles.valueCard}><span>说明</span><strong>{currentMode === 'dry-run' ? '只仿真不下单' : currentMode === 'live' ? '仿真驱动真实下单' : '关闭仿真'}</strong></div>
+                </div>
+                <div className={styles.compactFormGrid}>
+                <label className={styles.compactField}>
+                  <span>执行模式</span>
+                  <select
+                    disabled={simSettingsSaving}
+                    value={simSettings?.execution_mode ?? currentMode}
+                    onChange={(event) =>
+                      void handleSimSettingToggle({
+                        execution_mode: event.target.value
+                      })
+                    }
+                  >
+                    <option value="disabled">disabled</option>
+                    <option value="dry-run">dry-run</option>
+                    <option value="live">live</option>
+                  </select>
+                </label>
+                </div>
               </div>
             </section>
 
@@ -2115,7 +2438,7 @@ function ExitSimulationWorkspacePage() {
                           ? `${styles.flowNode} ${styles.flowNodeActive}`
                           : styles.flowNode
                       }
-                      onClick={() => setSelectedFlowStage(stage.key)}
+                      onClick={() => setSelectedFlowStage((prev) => (prev === stage.key ? null : stage.key))}
                     >
                       <span>{stage.step}</span>
                       <strong>{stage.label}</strong>
@@ -2125,40 +2448,49 @@ function ExitSimulationWorkspacePage() {
                   </Fragment>
                 ))}
               </div>
-              <div className={styles.resultPanel}>
-                <h4>当前选中节点</h4>
-                <div className={styles.resultRow}><span>Stage</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
-                <div className={styles.resultRow}><span>Status</span><strong>{toText(selectedFlowStageDetail.replay?.status ?? 'idle')}</strong></div>
-                <div className={styles.resultRow}><span>Input</span><strong>{toText(selectedFlowStageDetail.replay?.input ?? '-')}</strong></div>
-                <div className={styles.resultRow}><span>Output</span><strong>{toText(selectedFlowStageDetail.replay?.output ?? '-')}</strong></div>
-                <label className={styles.compactField}>
-                  <span>节点全量参数（JSON）</span>
-                  <textarea
-                    value={nodeParamsDraftText}
-                    onChange={(event) => setNodeParamsDraftText(event.target.value)}
-                  />
-                </label>
-                {nodeParamsDraftError ? <div className={styles.inlineError}>{nodeParamsDraftError}</div> : null}
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => {
-                    try {
-                      const parsed = JSON.parse(nodeParamsDraftText || '{}');
-                      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                        setNodeParamsDraftError('节点参数必须是 JSON 对象');
+              {selectedFlowStageDetail ? (
+                <div className={styles.resultPanel}>
+                  <h4>当前选中节点</h4>
+                  <div className={styles.compactValueGrid}>
+                    <div className={styles.valueCard}><span>Stage</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
+                    <div className={styles.valueCard}><span>Status</span><strong>{toText(selectedFlowStageDetail.replay?.status ?? 'idle')}</strong></div>
+                    <div className={styles.valueCard}><span>Input</span><strong>{toText(selectedFlowStageDetail.replay?.input ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>Output</span><strong>{toText(selectedFlowStageDetail.replay?.output ?? '-')}</strong></div>
+                  </div>
+                  <label className={styles.compactField}>
+                    <span>节点全量参数（JSON）</span>
+                    <textarea
+                      rows={nodeParamsDraftRows}
+                      className={styles.codeTextarea}
+                      value={nodeParamsDraftText}
+                      onChange={(event) => setNodeParamsDraftText(event.target.value)}
+                    />
+                  </label>
+                  {nodeParamsDraftError ? <div className={styles.inlineError}>{nodeParamsDraftError}</div> : null}
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => {
+                      if (!selectedFlowStage) {
                         return;
                       }
-                      replaceOrderFlowNodeParams(selectedFlowStage, parsed as Record<string, unknown>);
-                      setNodeParamsDraftError(null);
-                    } catch (err) {
-                      setNodeParamsDraftError(err instanceof Error ? err.message : 'JSON 解析失败');
-                    }
-                  }}
-                >
-                  应用当前节点参数
-                </button>
-              </div>
+                      try {
+                        const parsed = JSON.parse(nodeParamsDraftText || '{}');
+                        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                          setNodeParamsDraftError('节点参数必须是 JSON 对象');
+                          return;
+                        }
+                        replaceOrderFlowNodeParams(selectedFlowStage, parsed as Record<string, unknown>);
+                        setNodeParamsDraftError(null);
+                      } catch (err) {
+                        setNodeParamsDraftError(err instanceof Error ? err.message : 'JSON 解析失败');
+                      }
+                    }}
+                  >
+                    应用当前节点参数
+                  </button>
+                </div>
+              ) : null}
               <div className={styles.previewGrid}>
                 <div className={styles.previewCard}>
                   <strong>Intent Ingest</strong>
@@ -2233,10 +2565,14 @@ function ExitSimulationWorkspacePage() {
                   </label>
                   <label className={styles.compactField}>
                     <span>Degrade Action</span>
-                    <input
+                    <select
                       value={toConfigText(simEstimateParams.degrade_action, 'fallback_current_flow')}
                       onChange={(event) => updateOrderFlowNodeParam('sim_estimate', 'degrade_action', event.target.value)}
-                    />
+                    >
+                      <option value="fallback_current_flow">fallback_current_flow</option>
+                      <option value="fallback_market">fallback_market</option>
+                      <option value="block_on_guardrail">block_on_guardrail</option>
+                    </select>
                   </label>
                 </div>
                 <div className={styles.previewCard}>
@@ -2264,20 +2600,28 @@ function ExitSimulationWorkspacePage() {
                   </label>
                   <label className={styles.compactField}>
                     <span>Fallback Order Type</span>
-                    <input
+                    <select
                       value={toConfigText(planBuilderParams.fallback_order_type, 'MARKET')}
                       onChange={(event) => updateOrderFlowNodeParam('plan_builder', 'fallback_order_type', event.target.value)}
-                    />
+                    >
+                      <option value="MARKET">MARKET</option>
+                      <option value="LIMIT">LIMIT</option>
+                      <option value="STOP">STOP</option>
+                    </select>
                   </label>
                 </div>
                 <div className={styles.previewCard}>
                   <strong>Orders / Audit 参数</strong>
                   <label className={styles.compactField}>
                     <span>TIF</span>
-                    <input
+                    <select
                       value={toConfigText(ordersEmitParams.tif, 'DAY')}
                       onChange={(event) => updateOrderFlowNodeParam('orders_emit', 'tif', event.target.value)}
-                    />
+                    >
+                      <option value="DAY">DAY</option>
+                      <option value="IOC">IOC</option>
+                      <option value="GTC">GTC</option>
+                    </select>
                   </label>
                   <label className={styles.compactField}>
                     <span>Max Slippage</span>
@@ -2346,21 +2690,35 @@ function ExitSimulationWorkspacePage() {
               </div>
               <div className={styles.resultPanel}>
                 <h4>Scenario Matrix</h4>
-                {displayedScenarioMatrix.map((scenario) => (
-                  <div key={scenario.name} className={styles.resultRow}>
-                    <span>{scenario.name}</span>
-                    <strong>{scenario.active ? toText(scenario.outcome ?? '命中') : '未命中'}</strong>
-                  </div>
-                ))}
+                <div className={styles.compactValueGrid}>
+                  {displayedScenarioMatrix.map((scenario) => (
+                    <div
+                      key={scenario.name}
+                      className={`${styles.valueCard} ${(scenario as Record<string, unknown>).selected ? styles.resultRowEmphasis : ''}`}
+                    >
+                      <span>
+                        {toText((scenario as Record<string, unknown>).label ?? scenario.name)}
+                        {(scenario as Record<string, unknown>).selected ? '（本次）' : ''}
+                      </span>
+                      <strong>{scenario.active ? '命中' : '未命中'}</strong>
+                      <small className={styles.cardMeta}>命中率 {formatPercent((scenario as Record<string, unknown>).hit_rate ?? null)}</small>
+                      <small className={styles.cardMeta}>{toText((scenario as Record<string, unknown>).verdict ?? (scenario as Record<string, unknown>).outcome ?? '-')}</small>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className={styles.resultPanel}>
                 <h4>Path Replay</h4>
-                {displayedPathReplay.map((row) => (
-                  <div key={row.stage} className={styles.resultRow}>
-                    <span>{row.stage}</span>
-                    <strong>{`${toText(row.status)} | in: ${toText(row.input)} | out: ${toText(row.output)}`}</strong>
-                  </div>
-                ))}
+                <div className={styles.stepGrid}>
+                  {displayedPathReplay.map((row) => (
+                    <div key={row.stage} className={styles.stepCard}>
+                      <strong>{row.stage}</strong>
+                      <div className={styles.cardMeta}>状态：{toText(row.status)}</div>
+                      <div className={styles.cardMeta}>关键输入：{toText(row.input).split(' / ').join('，')}</div>
+                      <div className={styles.cardMeta}>关键输出：{toText(row.output).split(' / ').join('，')}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
               {orderFlowValidation ? (
                 <div className={styles.resultPanel}>
@@ -2378,43 +2736,140 @@ function ExitSimulationWorkspacePage() {
               ) : null}
               {orderFlowDryRun ? (
                 <div className={styles.resultPanel}>
-                  <h4>场景试跑结果</h4>
-                  <div className={styles.resultRow}><span>预设</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
-                  <div className={styles.resultRow}><span>模式</span><strong>{orderFlowDryRun.mode}</strong></div>
-                  <div className={styles.resultRow}><span>高亮节点</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
-                  <div className={styles.resultRow}><span>评估时间</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
+                  <h4>最新参数实验详情</h4>
+                  <div className={styles.compactValueGrid}>
+                    <div className={styles.valueCard}><span>预设</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
+                    <div className={styles.valueCard}><span>模式</span><strong>{orderFlowDryRun.mode}</strong></div>
+                    <div className={styles.valueCard}><span>高亮节点</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
+                    <div className={styles.valueCard}><span>评估时间</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
+                  </div>
+                </div>
+              ) : null}
+              {orderFlowDryRun ? (
+                <div className={styles.resultPanel}>
+                  <h4>{orderFlowExperiment.title}</h4>
+                  <div className={styles.metricsGrid}>
+                    <article className={styles.metricCard}>
+                      <span className={styles.metricLabel}>样本数</span>
+                      <strong>{formatMetric(orderFlowExperiment.sampleSize || 0)}</strong>
+                      <small>单次试跑会基于当前参数做 Monte Carlo 风格的多样本实验，而不是只跑 1 次。</small>
+                    </article>
+                    <article className={styles.metricCard}>
+                      <span className={styles.metricLabel}>期望绩效</span>
+                      <strong>{formatMetric(orderFlowExperiment.summary?.expected_pnl_mean ?? '-')}</strong>
+                      <small>P05 {formatMetric(orderFlowExperiment.summary?.worst_case_pnl_p05 ?? '-')} / P95 {formatMetric(orderFlowExperiment.summary?.best_case_pnl_p95 ?? '-')}</small>
+                    </article>
+                    <article className={styles.metricCard}>
+                      <span className={styles.metricLabel}>P(loss)</span>
+                      <strong>{formatPercent(orderFlowExperiment.summary?.p_loss_mean ?? '-')}</strong>
+                      <small>通过率 {formatPercent(orderFlowExperiment.summary?.pass_rate ?? '-')}</small>
+                    </article>
+                    <article className={styles.metricCard}>
+                      <span className={styles.metricLabel}>执行质量</span>
+                      <strong>{formatPercent(orderFlowExperiment.summary?.fill_probability_mean ?? '-')}</strong>
+                      <small>预期滑点 {formatMetric(orderFlowExperiment.summary?.expected_slippage_mean ?? '-')}</small>
+                    </article>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>建议动作</span>
+                    <strong>{toText(orderFlowExperiment.summary?.recommended_action ?? '-')}</strong>
+                  </div>
+                  <div className={styles.actionRow}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() =>
+                        applyRecommendedParams(
+                          toText(orderFlowExperiment.scenarioResults[0]?.name ?? ''),
+                          toText(orderFlowExperiment.summary?.recommended_action ?? '')
+                        )
+                      }
+                    >
+                      应用建议参数
+                    </button>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>基线证据</span>
+                    <strong>
+                      dry-run 样本 {orderFlowExperiment.relatedDryRunRows.length} / sim runs {orderFlowExperiment.relatedSimRuns.length} / counterfactual {orderFlowExperiment.relatedCounterfactualRows.length}
+                    </strong>
+                  </div>
+                  <div className={styles.resultRow}>
+                    <span>审计样本池</span>
+                    <strong>
+                      total {formatMetric(auditAnalytics.summary.total ?? 0)} / dry-run {formatMetric(auditAnalytics.summary.dry_run ?? 0)} / live {formatMetric(auditAnalytics.summary.live ?? 0)}
+                    </strong>
+                  </div>
+                </div>
+              ) : null}
+              {orderFlowExperiment.scenarioResults.length > 0 ? (
+                <div className={styles.resultPanel}>
+                  <h4>场景对比实验</h4>
+                  {orderFlowExperiment.scenarioResults.map((row) => (
+                    <div key={toText(row.name)} className={styles.scenarioRow}>
+                      <div className={styles.resultRow}>
+                        <span>
+                          {toText(row.label ?? row.name)}
+                          {row.selected ? '（本次试验）' : ''}
+                        </span>
+                        <strong>{toText(row.verdict ?? '-')}</strong>
+                      </div>
+                      <div className={styles.resultRow}>
+                        <span>期望绩效 / P(loss)</span>
+                        <strong>{formatMetric(row.mean_expected_pnl)} / {formatPercent(row.p_loss_mean)}</strong>
+                      </div>
+                      <div className={styles.resultRow}>
+                        <span>通过率 / 成交率</span>
+                        <strong>{formatPercent(row.pass_rate)} / {formatPercent(row.fill_probability_mean)}</strong>
+                      </div>
+                      <div className={styles.actionRow}>
+                        <button
+                          type="button"
+                          className={styles.secondaryButton}
+                          onClick={() => applyRecommendedParams(toText(row.name), toText(row.verdict))}
+                        >
+                          应用建议参数
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {orderFlowExperiment.expectedPnlDistribution.length > 0 ? (
+                <div className={styles.resultPanel}>
+                  <h4>绩效分布</h4>
+                  {orderFlowExperiment.expectedPnlDistribution.map((bucket) => (
+                    <div key={toText(bucket.label)} className={styles.resultRow}>
+                      <span>{toText(bucket.label)}</span>
+                      <strong>{formatPercent(bucket.probability)}</strong>
+                    </div>
+                  ))}
+                  {orderFlowExperiment.pLossDistribution.map((bucket) => (
+                    <div key={`p-loss-${toText(bucket.label)}`} className={styles.resultRow}>
+                      <span>{`P(loss) ${toText(bucket.label)}`}</span>
+                      <strong>{formatPercent(bucket.probability)}</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {orderFlowExperiment.recommendations.length > 0 ? (
+                <div className={styles.resultPanel}>
+                  <h4>实验结论</h4>
+                  {orderFlowExperiment.recommendations.map((item) => (
+                    <div key={item} className={styles.reportText}>{item}</div>
+                  ))}
                 </div>
               ) : null}
               {latestIntent ? (
                 <div className={styles.resultPanel}>
-                  <h4>最近一次运行结果</h4>
-                  <div className={styles.resultRow}><span>Intent ID</span><strong>{latestIntent.id}</strong></div>
-                  <div className={styles.resultRow}><span>Decision Trace</span><strong>{latestIntent.decision_trace_id ?? '-'}</strong></div>
-                  <div className={styles.resultRow}><span>Exec Plan</span><strong>{latestIntent.exec_plan_id ?? '-'}</strong></div>
-                  <div className={styles.resultRow}>
-                    <span>Simulation Run</span>
-                    <strong>{toText((latestIntent.simulation as Record<string, unknown> | null)?.sim_run_id ?? '-')}</strong>
+                  <h4>最近一次真实链路结果</h4>
+                  <div className={styles.compactValueGrid}>
+                    <div className={styles.valueCard}><span>Symbol / Side</span><strong>{`${toText(latestIntent.symbol)} / ${toText(latestIntent.side)}`}</strong></div>
+                    <div className={styles.valueCard}><span>数量</span><strong>{toText(latestIntent.quantity ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>策略</span><strong>{toText(latestIntent.strategy_id ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>触发原因</span><strong>{toText(latestIntent.reason ?? '-')}</strong></div>
                   </div>
-                  <div className={styles.resultRow}>
-                    <span>模式</span>
-                    <strong>{isDryRunIntent(latestIntent) ? 'Dry-Run' : latestIntent.order ? 'Live Execute' : 'No Simulation'}</strong>
-                  </div>
-                  <div className={styles.resultRow}>
-                    <span>P(loss)</span>
-                    <strong>
-                      {toText(
-                        ((latestIntent.simulation as Record<string, unknown> | null)?.summary as Record<string, unknown> | undefined)?.p_loss ?? '-'
-                      )}
-                    </strong>
-                  </div>
-                  <div className={styles.resultRow}>
-                    <span>建议订单类型</span>
-                    <strong>
-                      {toText(
-                        ((((latestIntent.simulation as Record<string, unknown> | null)?.recommendations as Record<string, unknown> | undefined)?.suggested_exec_plan as Record<string, unknown> | undefined)?.order_type) ?? '-'
-                      )}
-                    </strong>
-                  </div>
+                  <div className={styles.resultRow}><span>模式</span><strong>{isDryRunIntent(latestIntent) ? 'Dry-Run' : latestIntent.order ? 'Live Execute' : 'No Simulation'}</strong></div>
                   <div className={styles.resultRow}>
                     <span>订单结果</span>
                     <strong>
@@ -2423,17 +2878,118 @@ function ExitSimulationWorkspacePage() {
                         : '未提交'}
                     </strong>
                   </div>
+                  <div className={styles.resultRow}>
+                    <span>说明</span>
+                    <strong>
+                      {isDryRunIntent(latestIntent)
+                        ? '当前模式仅生成实验链路，不会真正发单。'
+                        : latestIntent.order
+                          ? '该样本已经走到真实下单链路。'
+                          : '该样本仅完成了链路验证，没有生成真实订单。'}
+                    </strong>
+                  </div>
                 </div>
               ) : null}
               <div className={styles.resultPanel}>
                 <h4>Execution Plan Preview</h4>
-                <div className={styles.resultRow}><span>Run Mode</span><strong>{executionPlanPreview.runMode}</strong></div>
-                <div className={styles.resultRow}><span>Timeout / MC Paths</span><strong>{executionPlanPreview.timeoutMs} ms / {executionPlanPreview.mcPaths}</strong></div>
-                <div className={styles.resultRow}><span>Slices / Interval</span><strong>{executionPlanPreview.slices} / {executionPlanPreview.sliceInterval}s</strong></div>
-                <div className={styles.resultRow}><span>Order Type</span><strong>{executionPlanPreview.orderType}</strong></div>
-                <div className={styles.resultRow}><span>Limit Offset</span><strong>{executionPlanPreview.limitOffset}</strong></div>
-                <div className={styles.resultRow}><span>Fallback</span><strong>{executionPlanPreview.fallback}</strong></div>
-                <div className={styles.resultRow}><span>TIF / Max Slippage</span><strong>{executionPlanPreview.tif} / {executionPlanPreview.maxSlippage}</strong></div>
+                <div className={styles.compactValueGrid}>
+                  <div className={styles.valueCard}><span>Run Mode</span><strong>{executionPlanPreview.runMode}</strong></div>
+                  <div className={styles.valueCard}><span>Timeout / MC Paths</span><strong>{executionPlanPreview.timeoutMs} ms / {executionPlanPreview.mcPaths}</strong></div>
+                  <div className={styles.valueCard}><span>Slices / Interval</span><strong>{executionPlanPreview.slices} / {executionPlanPreview.sliceInterval}s</strong></div>
+                  <div className={styles.valueCard}><span>Order Type</span><strong>{executionPlanPreview.orderType}</strong></div>
+                  <div className={styles.valueCard}><span>Limit Offset</span><strong>{executionPlanPreview.limitOffset}</strong></div>
+                  <div className={styles.valueCard}><span>Fallback</span><strong>{executionPlanPreview.fallback}</strong></div>
+                  <div className={styles.valueCard}><span>TIF / Max Slippage</span><strong>{executionPlanPreview.tif} / {executionPlanPreview.maxSlippage}</strong></div>
+                </div>
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>实验报告列表</h4>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      {[
+                        ['source', '来源'],
+                        ['scenario', '场景'],
+                        ['expectedPnl', '期望绩效'],
+                        ['pLoss', 'P(loss)'],
+                        ['quality', '执行质量'],
+                        ['updatedAt', '时间']
+                      ].map(([key, label]) => (
+                        <th key={key}>
+                          <button
+                            type="button"
+                            className={styles.sortButton}
+                            onClick={() =>
+                              setExperimentSort((prev) => ({
+                                key: key as 'source' | 'scenario' | 'expectedPnl' | 'pLoss' | 'quality' | 'updatedAt',
+                                direction: prev.key === key && prev.direction === 'desc' ? 'asc' : 'desc'
+                              }))
+                            }
+                          >
+                            {label}
+                          </button>
+                        </th>
+                      ))}
+                      <th>参数区别</th>
+                      <th>建议</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedExperimentRows.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <div className={styles.tableCellStack}>
+                            <strong>{row.source}</strong>
+                            <span>{row.sourceHint}</span>
+                          </div>
+                        </td>
+                        <td>{row.scenario}</td>
+                        <td>{formatMetric(row.expectedPnl)}</td>
+                        <td>{formatPercent(row.pLoss)}</td>
+                        <td>{row.quality == null ? '-' : formatPercent(row.quality)}</td>
+                        <td>{row.updatedAt || '-'}</td>
+                        <td>
+                          <div className={styles.tableCellStack}>
+                            {row.parameters.map((item: string) => (
+                              <span key={item}>{item}</span>
+                            ))}
+                          </div>
+                        </td>
+                        <td>
+                          <div className={styles.tableActionCell}>
+                            <span>{explainSuggestion(row.suggestion)}</span>
+                            <button
+                              type="button"
+                              className={styles.secondaryButton}
+                              onClick={() => applyRecommendedParams(row.scenarioKey, row.suggestion)}
+                            >
+                              应用到当前配置
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className={styles.paginationRow}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={experimentPage <= 1}
+                    onClick={() => setExperimentPage((prev) => Math.max(1, prev - 1))}
+                  >
+                    上一页
+                  </button>
+                  <span>{`${experimentPage} / ${experimentPageCount}`}</span>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={experimentPage >= experimentPageCount}
+                    onClick={() => setExperimentPage((prev) => Math.min(experimentPageCount, prev + 1))}
+                  >
+                    下一页
+                  </button>
+                </div>
               </div>
             </section>
           </div>
@@ -2844,9 +3400,7 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>Feature Flags</h3>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>SIM_SERVICE_ENABLED</span><strong>{simSettings ? String(simSettings.enabled) : '-'}</strong></div>
-                <div className={styles.resultRow}><span>SIM_SERVICE_DRY_RUN</span><strong>{simSettings ? String(simSettings.dry_run) : '-'}</strong></div>
-                <div className={styles.resultRow}><span>Effective Mode</span><strong>{simSettings?.effective_mode ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Execution Mode</span><strong>{simSettings?.execution_mode ?? simSettings?.effective_mode ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>Config Version</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>Last Updated By</span><strong>{orderFlowConfig?.updated_by ?? '-'}</strong></div>
               </div>
@@ -2931,31 +3485,16 @@ function ExitSimulationWorkspacePage() {
                   <span>执行模式</span>
                   <select
                     disabled={simSettingsSaving}
-                    value={simSettings?.dry_run ? 'dry-run' : 'live'}
+                    value={simSettings?.execution_mode ?? currentMode}
                     onChange={(event) =>
                       void handleSimSettingToggle({
-                        dry_run: event.target.value === 'dry-run',
-                        enabled: true
+                        execution_mode: event.target.value
                       })
                     }
                   >
+                    <option value="disabled">disabled</option>
                     <option value="dry-run">dry-run</option>
                     <option value="live">live</option>
-                  </select>
-                </label>
-                <label className={styles.compactField}>
-                  <span>Simulation Enabled</span>
-                  <select
-                    disabled={simSettingsSaving}
-                    value={simSettings?.enabled ? 'true' : 'false'}
-                    onChange={(event) =>
-                      void handleSimSettingToggle({
-                        enabled: event.target.value === 'true'
-                      })
-                    }
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
                   </select>
                 </label>
                 <button
