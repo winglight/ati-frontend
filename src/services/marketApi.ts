@@ -1441,18 +1441,28 @@ export const fetchLatestTicker = async (
       );
     }
   } catch (error) {
-    if (preferredSubscriptionId || !(error instanceof MarketApiError) || error.status !== 409) {
+    if (!(error instanceof MarketApiError)) {
       throw error;
     }
-    const retrySubscriptionId = await pickSubscriptionIdForSymbol();
-    if (!retrySubscriptionId) {
+    if (preferredSubscriptionId && (error.status === 404 || error.status === 409)) {
+      raw = await fetchJson<Record<string, unknown>>(
+        buildTickerPath({ symbol: normalizedSymbol }),
+        token,
+        { method: 'GET' }
+      );
+    } else if (error.status === 409) {
+      const retrySubscriptionId = await pickSubscriptionIdForSymbol();
+      if (!retrySubscriptionId) {
+        throw error;
+      }
+      raw = await fetchJson<Record<string, unknown>>(
+        buildTickerPath({ subscriptionId: retrySubscriptionId }),
+        token,
+        { method: 'GET' }
+      );
+    } else {
       throw error;
     }
-    raw = await fetchJson<Record<string, unknown>>(
-      buildTickerPath({ subscriptionId: retrySubscriptionId }),
-      token,
-      { method: 'GET' }
-    );
   }
   if (!raw || typeof raw !== 'object') {
     return null;
