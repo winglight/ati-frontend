@@ -48,6 +48,18 @@ export interface AccountSubscriptionStatus {
   subscriptions: number;
 }
 
+export interface AccountPositionPricesPayload {
+  account: string;
+  updated_at: string;
+  prices: Array<{
+    symbol: string;
+    market_price?: number | null;
+    mark_price?: number | null;
+    unrealized_pnl?: number | null;
+  }>;
+  count: number;
+}
+
 export class AccountApiError extends Error {
   constructor(message: string) {
     super(message);

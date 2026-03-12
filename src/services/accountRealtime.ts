@@ -1,12 +1,18 @@
 import type { AppDispatch } from '@store/index';
 import { setConnectionStatus, setHeartbeat, setSubscriptions, setClientId } from '@store/slices/realtimeSlice';
-import { setAccountServiceWarning, setAccountSummary, setPositions } from '@store/slices/accountSlice';
+import {
+  setAccountServiceWarning,
+  setAccountSummary,
+  setPositions,
+  updatePositionPricingBatch
+} from '@store/slices/accountSlice';
 import { logout } from '@store/slices/authSlice';
 import {
   mapAccountSummary,
   mapAccountPositions,
   subscribeAccount,
   unsubscribeAccount,
+  type AccountPositionPricesPayload,
   type AccountSummaryPayload,
   type AccountPositionsPayload,
   type AccountSubscriptionStatus,
@@ -203,7 +209,10 @@ export class AccountRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'connected' }));
-        this.send({ action: 'subscribe', topics: ['account.snapshot', 'positions.update'] });
+        this.send({
+          action: 'subscribe',
+          topics: ['account.snapshot', 'positions.update', 'positions.pricing']
+        });
       },
       onMessage: (data) => {
         this.handleMessage(data);
@@ -291,6 +300,9 @@ export class AccountRealtimeClient {
       case 'positions.update':
         this.handlePositionsUpdate(payload.payload);
         break;
+      case 'positions.pricing':
+        this.handlePositionPricingUpdate(payload.payload);
+        break;
       default:
         break;
     }
@@ -319,6 +331,32 @@ export class AccountRealtimeClient {
       this.dispatch(setAccountServiceWarning(null));
     } catch (error) {
       console.warn('处理持仓更新失败：', error);
+    }
+  }
+
+  private handlePositionPricingUpdate(data: unknown) {
+    if (!data || typeof data !== 'object') {
+      return;
+    }
+    try {
+      const payload = data as AccountPositionPricesPayload;
+      const updates = Array.isArray(payload.prices)
+        ? payload.prices.map((entry) => ({
+            symbol: entry.symbol,
+            price: entry.mark_price ?? entry.market_price ?? null,
+            pnl:
+              typeof entry.unrealized_pnl === 'number' && Number.isFinite(entry.unrealized_pnl)
+                ? entry.unrealized_pnl
+                : null
+          }))
+        : [];
+      if (!updates.length) {
+        return;
+      }
+      this.dispatch(updatePositionPricingBatch(updates));
+      this.dispatch(setAccountServiceWarning(null));
+    } catch (error) {
+      console.warn('处理持仓价格更新失败：', error);
     }
   }
 

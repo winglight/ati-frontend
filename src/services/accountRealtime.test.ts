@@ -23,6 +23,7 @@ import {
   accountRealtimeDependencies
 } from './accountRealtime.js';
 import type {
+  AccountPositionPricesPayload,
   AccountPositionsPayload,
   AccountSummaryPayload,
   AccountSubscriptionStatus
@@ -296,10 +297,33 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
       })
     );
 
+    onMessageHandler(
+      JSON.stringify({
+        type: 'event',
+        event: 'positions.pricing',
+        payload: {
+          account: 'DEMO',
+          updated_at: '2024-05-01T00:00:01Z',
+          prices: [
+            {
+              symbol: 'ABC',
+              mark_price: 12.5,
+              unrealized_pnl: 2.5
+            }
+          ],
+          count: 1
+        } satisfies AccountPositionPricesPayload
+      })
+    );
+
     const summaryAction = actions.find((action) => action.type === 'account/setAccountSummary');
     const positionsAction = actions.find((action) => action.type === 'account/setPositions');
+    const pricingAction = actions.find(
+      (action) => action.type === 'account/updatePositionPricingBatch'
+    );
     assert(summaryAction, 'Account snapshot should dispatch summary update');
     assert(positionsAction, 'Positions update should dispatch positions update');
+    assert(pricingAction, 'Position pricing update should dispatch pricing batch update');
   } finally {
     if (client) {
       await client.disconnect();
