@@ -11,23 +11,28 @@ import {
   fetchStrategyStudioWorkspaceById,
   fetchStrategyStudioWorkspaces,
   publishStrategyStudioSignal,
-  runStrategyStudioStage,
   saveStrategyStudioWorkspaceById,
   selectStrategyStudioWorkspace,
+  startStrategyStudioStageJob,
+  subscribeStrategyStudioStageJobs,
   updateStrategyStudioBinding,
   type StrategyStudioBlueprintResponse,
   type StrategyStudioBinding,
   type StrategyStudioDraftResponse,
+  type StrategyStudioExecutionLogEntry,
+  type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
   type StrategyStudioOptionsCapability,
-  type StrategyStudioStageRunResponse,
   type StrategyStudioWorkflowNode,
   type StrategyStudioWorkspace,
   type StrategyStudioWorkspaceSummary
 } from '@services/strategyStudioApi';
 import {
   createStrategyRequest,
+  fetchScreenerMetadata,
   listStrategiesMapped,
+  type ScreenerMetadata,
+  type ScreenerMetadataOption,
   startStrategyRequest,
   stopStrategyRequest,
   type StrategyMutationPayload
@@ -39,6 +44,7 @@ import { useAppSelector } from '@store/hooks';
 
 type StageId = StrategyStudioWorkflowNode['stageId'];
 type TabId = 'overview' | 'workflow' | 'binding' | 'runs' | 'prompts';
+type NodeDetailTabId = 'config' | 'run';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: '策略配置' },
@@ -68,11 +74,12 @@ const STAGE_META: Record<
       monthly_change_threshold_pct: 5,
       top_candidates: 10,
       shortlist_size: 3,
+      measurement_limit: 5,
       scanner_subscription: {
         instrument: 'STK',
         location_code: 'STK.US.MAJOR',
         scan_code: 'TOP_PERC_GAIN',
-        number_of_rows: 15
+        number_of_rows: 10
       }
     })
   },
@@ -130,8 +137,10 @@ const DEFAULT_WORKSPACE: StrategyStudioWorkspace = {
   name: 'Strategy Studio',
   strategyName: 'Strategy Studio Workflow',
   notes: '',
-  watchlistSymbols: ['NVDA', 'TSLA', 'META'],
+  watchlistSymbols: [],
   screener: {
+    instrument: 'STK',
+    locationCode: 'STK.US.MAJOR',
     abnormalOptionsActivity: true,
     monthlyChangeThresholdPct: 5,
     topCandidates: 10,
@@ -175,6 +184,144 @@ const formatJson = (value: unknown): string => {
   }
 };
 
+const formatTimestamp = (value?: string | null): string => {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })}`;
+};
+
+const formatNumber = (value: unknown, digits = 2): string => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return '—';
+  }
+  return value.toFixed(digits);
+};
+
+const createPendingNodeRunState = (
+  node: StrategyStudioWorkflowNode,
+  action: 'collect' | 'analyze',
+  status: 'queued' | 'running'
+): StrategyStudioNodeRunState => {
+  const timestamp = new Date().toISOString();
+  const isCollect = action === 'collect';
+  const message =
+    status === 'queued'
+      ? `${isCollect ? '取数' : '生成结果'}任务已提交，正在等待后端开始处理。`
+      : isCollect
+        ? '正在准备本轮最新数据，上一次结果已暂时隐藏。'
+        : '正在生成本轮结果，上一次输出已暂时隐藏。';
+  return {
+    nodeId: node.nodeId,
+    stageId: node.stageId,
+    ok: null,
+    updatedAt: timestamp,
+    jsonPayload: null,
+    dataContext: {},
+    text: message,
+    error: null,
+    status,
+    durationMs: null,
+    model: null,
+    logId: null,
+    auditEventId: null,
+    logs: [
+      {
+        timestamp,
+        phase: isCollect ? 'collect' : 'analyze',
+        level: 'info',
+        message
+      }
+    ]
+  };
+};
+
+const applyStageJobEventToNodeRun = (
+  node: StrategyStudioWorkflowNode,
+  event: StrategyStudioStageJobEvent,
+  current: StrategyStudioNodeRunState | null
+): StrategyStudioNodeRunState => {
+  const currentLogs = Array.isArray(current?.logs) ? current.logs : [];
+  if (event.result) {
+    return {
+      nodeId: node.nodeId,
+      stageId: node.stageId,
+      ok: event.result.ok,
+      updatedAt: event.updatedAt,
+      jsonPayload: event.result.jsonPayload ?? null,
+      dataContext: event.result.dataContext ?? {},
+      text: event.result.text ?? null,
+      error: event.result.error ?? event.error ?? null,
+      status: event.result.status ?? event.status,
+      durationMs: event.result.durationMs ?? null,
+      model: event.result.model ?? null,
+      logId: event.result.logId ?? null,
+      auditEventId: current?.auditEventId ?? null,
+      logs: event.result.logs ?? currentLogs
+    };
+  }
+
+  const timestamp = event.updatedAt || new Date().toISOString();
+  const isCollect = event.action === 'collect';
+  const message =
+    event.status === 'queued'
+      ? `${isCollect ? '取数' : '生成结果'}任务已提交。`
+      : event.status === 'running'
+        ? isCollect
+          ? '正在准备本轮最新数据，上一次结果已暂时隐藏。'
+          : '正在生成本轮结果，上一次输出已暂时隐藏。'
+        : event.status === 'failed'
+          ? event.error || `${node.title} 执行失败。`
+          : current?.text ?? null;
+
+  const nextLogs =
+    event.status === 'queued' || event.status === 'running'
+      ? [
+          ...currentLogs,
+          {
+            timestamp,
+            phase: isCollect ? 'collect' : 'analyze',
+            level: 'info',
+            message: message ?? ''
+          }
+        ]
+      : currentLogs;
+
+  return {
+    nodeId: node.nodeId,
+    stageId: node.stageId,
+    ok: event.status === 'failed' ? false : current?.ok ?? null,
+    updatedAt: timestamp,
+    jsonPayload: null,
+    dataContext: {},
+    text: message,
+    error: event.status === 'failed' ? event.error ?? `${node.title} 执行失败。` : null,
+    status: event.status,
+    durationMs: current?.durationMs ?? null,
+    model: current?.model ?? null,
+    logId: current?.logId ?? null,
+    auditEventId: current?.auditEventId ?? null,
+    logs: nextLogs
+  };
+};
+
+const toRecordList = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    : [];
+
+const toRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+const toStringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
 const parseJsonObject = (value: string, label: string): Record<string, unknown> => {
   if (!value.trim()) {
     return {};
@@ -208,6 +355,22 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
     watchlistSymbols: Array.isArray(source.watchlistSymbols)
       ? source.watchlistSymbols.filter((item): item is string => typeof item === 'string')
       : DEFAULT_WORKSPACE.watchlistSymbols,
+    screener: {
+      ...DEFAULT_WORKSPACE.screener,
+      ...(source.screener ?? {})
+    },
+    technical: {
+      ...DEFAULT_WORKSPACE.technical,
+      ...(source.technical ?? {})
+    },
+    options: {
+      ...DEFAULT_WORKSPACE.options,
+      ...(source.options ?? {})
+    },
+    signal: {
+      ...DEFAULT_WORKSPACE.signal,
+      ...(source.signal ?? {})
+    },
     binding: {
       ...DEFAULT_WORKSPACE.binding,
       ...(source.binding ?? {})
@@ -221,11 +384,10 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
   };
 };
 
-const toWatchlist = (value: string): string[] =>
-  value
-    .split(',')
-    .map((item) => item.trim().toUpperCase())
-    .filter(Boolean);
+const findMetadataLabel = (options: ScreenerMetadataOption[], value: string | null | undefined): string => {
+  const matched = options.find((item) => item.value === value);
+  return matched?.label ?? value ?? '—';
+};
 
 const createPromptTemplate = (module: string): LlmPromptTemplate => ({
   id: `strategy-studio-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
@@ -285,13 +447,14 @@ function StrategyStudioPage() {
   const [workspaces, setWorkspaces] = useState<StrategyStudioWorkspaceSummary[]>([]);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(DEFAULT_WORKSPACE.workspaceId);
   const [workspace, setWorkspace] = useState<StrategyStudioWorkspace>(DEFAULT_WORKSPACE);
-  const [watchlistInput, setWatchlistInput] = useState(DEFAULT_WORKSPACE.watchlistSymbols.join(', '));
   const [nodeConfigInputs, setNodeConfigInputs] = useState<Record<string, string>>(
     buildNodeConfigInputs(DEFAULT_WORKSPACE.workflowNodes)
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string>(DEFAULT_WORKSPACE.workflowNodes[0].nodeId);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [nodeDetailTab, setNodeDetailTab] = useState<NodeDetailTabId>('config');
   const [blueprint, setBlueprint] = useState<StrategyStudioBlueprintResponse | null>(null);
+  const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [capability, setCapability] = useState<StrategyStudioOptionsCapability | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -303,11 +466,24 @@ function StrategyStudioPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<
-    'create-workspace' | 'run-node' | 'binding' | 'deploy' | 'draft' | 'publish' | 'save-prompts' | null
+    'create-workspace' | 'collect-node' | 'analyze-node' | 'binding' | 'deploy' | 'draft' | 'publish' | 'save-prompts' | null
   >(null);
   const [busyNodeId, setBusyNodeId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const updateNodeRunState = useCallback(
+    (node: StrategyStudioWorkflowNode, nextRun: StrategyStudioNodeRunState) => {
+      setWorkspace((previous) => ({
+        ...previous,
+        stageRuns: {
+          ...previous.stageRuns,
+          [node.nodeId]: nextRun
+        }
+      }));
+    },
+    []
+  );
 
   const selectedNode = useMemo(
     () => workspace.workflowNodes.find((node) => node.nodeId === selectedNodeId) ?? workspace.workflowNodes[0] ?? null,
@@ -318,6 +494,14 @@ function StrategyStudioPage() {
     () => templates.filter((template) => STUDIO_MODULES.has(template.module)),
     [templates]
   );
+
+  const instrumentOptions = screenerMetadata?.instruments ?? [];
+  const locationOptions = useMemo(() => {
+    const options = screenerMetadata?.locations ?? [];
+    const instrument = workspace.screener.instrument;
+    const filtered = options.filter((item) => !item.instruments || item.instruments.length === 0 || item.instruments.includes(instrument));
+    return filtered.length > 0 ? filtered : options;
+  }, [screenerMetadata, workspace.screener.instrument]);
 
   const filteredLogs = useMemo(
     () => filterWorkspaceLogs(llmLogs, selectedWorkspaceId),
@@ -351,7 +535,6 @@ function StrategyStudioPage() {
     const normalized = normaliseWorkspace(nextWorkspace);
     setWorkspace(normalized);
     setSelectedWorkspaceId(normalized.workspaceId);
-    setWatchlistInput(normalized.watchlistSymbols.join(', '));
     setNodeConfigInputs(buildNodeConfigInputs(normalized.workflowNodes));
     setSelectedNodeId((previous) =>
       normalized.workflowNodes.some((node) => node.nodeId === previous)
@@ -385,13 +568,14 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workspaceList, blueprintResponse, capabilityResponse, templateResponse, strategyItems] =
+        const [workspaceList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse] =
           await Promise.all([
             fetchStrategyStudioWorkspaces(token),
             fetchStrategyStudioBlueprint(token),
             fetchStrategyStudioOptionsCapability(token),
             fetchLlmTemplates(token),
-            listStrategiesMapped(token)
+            listStrategiesMapped(token),
+            fetchScreenerMetadata(token)
           ]);
         const resolvedWorkspaceId =
           preferredWorkspaceId ??
@@ -405,6 +589,7 @@ function StrategyStudioPage() {
         setCapability(capabilityResponse);
         setTemplates(templateResponse.templates ?? []);
         setStrategies(strategyItems);
+        setScreenerMetadata(screenerMetadataResponse);
         await refreshObservability(workspaceResponse.workspace.workspaceId);
       } catch (refreshError) {
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
@@ -426,7 +611,7 @@ function StrategyStudioPage() {
     }));
     return {
       ...workspace,
-      watchlistSymbols: toWatchlist(watchlistInput),
+      watchlistSymbols: [],
       workflowNodes: nextNodes
     };
   };
@@ -498,10 +683,34 @@ function StrategyStudioPage() {
     }
   };
 
+  const handleSaveNodeConfig = async () => {
+    setNodeDetailTab('config');
+    await handleWorkspaceSave();
+  };
+
   const updateNode = (nodeId: string, updates: Partial<StrategyStudioWorkflowNode>) => {
     setWorkspace((previous) => ({
       ...previous,
       workflowNodes: previous.workflowNodes.map((node) => (node.nodeId === nodeId ? { ...node, ...updates } : node))
+    }));
+  };
+
+  const patchNodeConfig = (nodeId: string, patch: Record<string, unknown>) => {
+    const node = workspace.workflowNodes.find((item) => item.nodeId === nodeId);
+    if (!node) {
+      return;
+    }
+    let currentConfig: Record<string, unknown> = node.config ?? {};
+    try {
+      currentConfig = parseJsonObject(nodeConfigInputs[nodeId] ?? formatJson(node.config ?? {}), `${node.title} 节点配置`);
+    } catch {
+      currentConfig = node.config ?? {};
+    }
+    const nextConfig = { ...currentConfig, ...patch };
+    updateNode(nodeId, { config: nextConfig });
+    setNodeConfigInputs((previous) => ({
+      ...previous,
+      [nodeId]: formatJson(nextConfig)
     }));
   };
 
@@ -548,34 +757,94 @@ function StrategyStudioPage() {
     });
   };
 
-  const handleRunNode = async (node: StrategyStudioWorkflowNode) => {
+  const handleStageAction = async (node: StrategyStudioWorkflowNode, action: 'collect' | 'analyze') => {
     if (!token || !selectedWorkspaceId) {
       setError('当前尚未登录，无法运行工作流节点。');
       return;
     }
-    setBusyAction('run-node');
+    setBusyAction(action === 'collect' ? 'collect-node' : 'analyze-node');
     setBusyNodeId(node.nodeId);
     setError(null);
     setStatus(null);
+    setNodeDetailTab('run');
+    const clientRequestId = `studio-client-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     try {
       const payload = buildWorkspaceDraft();
-      const result: StrategyStudioStageRunResponse = await runStrategyStudioStage(token, {
-        stageId: node.stageId,
-        templateId: node.promptTemplateId ?? null,
-        workspace: payload,
-        variables: { nodeId: node.nodeId }
+      updateNodeRunState(node, createPendingNodeRunState(node, action, 'queued'));
+      const jobEvent = await new Promise<StrategyStudioStageJobEvent>((resolve, reject) => {
+        const timeoutId = window.setTimeout(() => {
+          subscription.dispose();
+          reject(new Error('等待 Strategy Studio 推送结果超时，请检查 WebSocket 连接和后端任务日志。'));
+        }, 120000);
+        const subscription = subscribeStrategyStudioStageJobs({
+          tokenProvider: () => token,
+          clientRequestId,
+          workspaceId: selectedWorkspaceId,
+          nodeId: node.nodeId,
+          onEvent: (event) => {
+            setWorkspace((previous) => ({
+              ...previous,
+              stageRuns: {
+                ...previous.stageRuns,
+                [node.nodeId]: applyStageJobEventToNodeRun(node, event, previous.stageRuns[node.nodeId] ?? null)
+              }
+            }));
+            if (event.status === 'completed' || event.status === 'failed') {
+              window.clearTimeout(timeoutId);
+              subscription.dispose();
+              resolve(event);
+            }
+          },
+          onError: (error) => {
+            window.clearTimeout(timeoutId);
+            subscription.dispose();
+            reject(error);
+          }
+        });
+
+        startStrategyStudioStageJob(token, {
+          action,
+          stageId: node.stageId,
+          templateId: node.promptTemplateId ?? null,
+          workspace: payload,
+          variables: { nodeId: node.nodeId, clientRequestId }
+        })
+          .then(() => {
+            setStatus(action === 'collect' ? `${node.title} 正在取数...` : `${node.title} 正在调用 AI 分析...`);
+            updateNodeRunState(node, createPendingNodeRunState(node, action, 'running'));
+          })
+          .catch((error) => {
+            window.clearTimeout(timeoutId);
+            subscription.dispose();
+            reject(error);
+          });
       });
       const refreshed = await fetchStrategyStudioWorkspaceById(token, selectedWorkspaceId);
       hydrateWorkspace(refreshed.workspace);
       await refreshObservability(selectedWorkspaceId);
-      if (result.ok) {
-        setStatus(`${node.title} 已执行。`);
+      if (jobEvent.result?.ok) {
+        setStatus(action === 'collect' ? `${node.title} 数据已准备完成。` : `${node.title} 已生成结果。`);
       } else {
         setStatus(null);
-        setError(result.error ?? `${node.title} 执行失败。`);
+        setError(jobEvent.result?.error ?? jobEvent.error ?? `${node.title} 执行失败。`);
       }
-      setActiveTab('runs');
     } catch (runError) {
+      updateNodeRunState(node, {
+        nodeId: node.nodeId,
+        stageId: node.stageId,
+        ok: false,
+        updatedAt: new Date().toISOString(),
+        jsonPayload: null,
+        dataContext: {},
+        text: null,
+        error: runError instanceof Error ? runError.message : '运行节点失败',
+        status: 'failed',
+        durationMs: null,
+        model: null,
+        logId: null,
+        auditEventId: null,
+        logs: []
+      });
       setError(runError instanceof Error ? runError.message : '运行节点失败');
     } finally {
       setBusyNodeId(null);
@@ -614,7 +883,7 @@ function StrategyStudioPage() {
     setStatus(null);
     try {
       await handleWorkspaceSave();
-      const response = await buildStrategyStudioDraft(token, buildWorkspaceDraft().watchlistSymbols[0] ?? null);
+      const response = await buildStrategyStudioDraft(token, null);
       setDraft(response);
       setStatus('已生成策略草稿。');
       setActiveTab('binding');
@@ -634,7 +903,7 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
-      const draftResponse = draft ?? (await buildStrategyStudioDraft(token, buildWorkspaceDraft().watchlistSymbols[0] ?? null));
+      const draftResponse = draft ?? (await buildStrategyStudioDraft(token, null));
       setDraft(draftResponse);
       const created = await createStrategyRequest(token, toStrategyMutationPayload(draftResponse));
       const nextBinding: StrategyStudioBinding = {
@@ -764,6 +1033,473 @@ function StrategyStudioPage() {
     }
   };
 
+  const renderExecutionLogs = (logs: StrategyStudioExecutionLogEntry[] | undefined, emptyText: string) => {
+    if (!logs || logs.length === 0) {
+      return <div className={styles.emptyState}>{emptyText}</div>;
+    }
+    return (
+      <div className={styles.timeline}>
+        {logs.map((entry, index) => (
+          <div key={`${entry.timestamp}-${entry.phase}-${index}`} className={styles.timelineItem}>
+            <div className={styles.timelineHeader}>
+              <span className={styles.timelineTime}>{formatTimestamp(entry.timestamp)}</span>
+              <span className={`${styles.badge} ${entry.level === 'error' ? styles.badgeBlocked : styles.badgeNeutral}`}>
+                {entry.phase}
+              </span>
+            </div>
+            <div className={styles.timelineMessage}>{entry.message}</div>
+            {entry.details && Object.keys(entry.details).length > 0 ? (
+              <details className={styles.detailsBlock}>
+                <summary>查看详情</summary>
+                <pre className={styles.preInline}>{formatJson(entry.details)}</pre>
+              </details>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderStageDataSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
+    if (runState?.status === 'queued' || runState?.status === 'running') {
+      return <div className={styles.emptyState}>{runState.text ?? '当前任务正在执行，请稍候。'}</div>;
+    }
+    const context = toRecord(runState?.dataContext);
+    if (!context) {
+      return <div className={styles.emptyState}>当前节点还没有数据上下文，先点击“取数”。</div>;
+    }
+    const rawNotes = Array.isArray(context.notes) ? context.notes.filter((item): item is string => typeof item === 'string') : [];
+    if (node.stageId === 'screener') {
+      const marketSnapshots = toRecordList(context.marketSnapshots);
+      const measuredSymbols = toStringList(context.symbolsMeasured);
+      const scannerResults = toRecordList(context.scannerResults);
+      const eligibleSymbols = toRecordList(context.eligibleSymbols);
+      const skippedSymbols = toRecordList(context.skippedSymbols);
+      const scannerQuery = toRecord(context.scannerQuery);
+      const screenerConfig = toRecord(node.config) ?? {};
+      const universe = toRecord(context.universe);
+      const universeInstrument = typeof universe?.instrument === 'string' ? universe.instrument : workspace.screener.instrument;
+      const universeLocation = typeof universe?.locationCode === 'string' ? universe.locationCode : workspace.screener.locationCode;
+      const scanCode = typeof scannerQuery?.scanCode === 'string' ? scannerQuery.scanCode : '—';
+      const scannerRows = typeof scannerQuery?.numberOfRows === 'number' ? scannerQuery.numberOfRows : Number(scannerQuery?.numberOfRows ?? 0);
+      const requireAbnormal = Boolean(context.abnormalOptionsActivityRequired);
+      const measurementLimit =
+        typeof context.measurementLimit === 'number' ? context.measurementLimit : Number(context.measurementLimit ?? 0);
+      let rootCause = '';
+      let nextAction = '';
+      let conclusion = '程序已经成功完成取数。';
+      if (measuredSymbols.length === 0) {
+        conclusion = `程序已经完成 scanner 取数，但当前 Universe 下的 ${scanCode} 查询没有返回任何 symbol，因此没有进入后续筛选。`;
+        rootCause = '当前没有任何可评估的 symbol 输入到选标流程。';
+        nextAction = '先检查当前资产类型/市场范围和 scanner 查询是否合适；现在不是月涨跌幅阈值把标的过滤掉了，而是 scanner 候选池本身为空。';
+      } else if (marketSnapshots.length === 0) {
+        conclusion = `程序取数成功，但当前没有生成任何可用市场快照。已尝试处理 ${measuredSymbols.length} 个 symbol，其中 ${skippedSymbols.length} 个因为基础数据缺失被跳过。`;
+        rootCause = '有候选 symbol，但历史 K 线或期权链等基础数据不完整。';
+        nextAction = '先看下方“跳过的 symbol”列表，再决定是调整 Universe，还是补市场数据。';
+      } else if (eligibleSymbols.length === 0) {
+        conclusion = `程序取数成功，已评估 ${marketSnapshots.length} 个 symbol，但 0 个通过当前 Flow + Momentum 条件。`;
+        rootCause = `候选 symbol 已评估完成，但都没有同时通过月涨跌幅${requireAbnormal ? '和异常期权活动' : ''}条件。`;
+        nextAction = '这时再去调月涨跌幅阈值、异常期权活动要求、评估上限这些条件才有意义。';
+      } else {
+        conclusion = `程序取数成功，已评估 ${marketSnapshots.length} 个 symbol，其中 ${eligibleSymbols.length} 个满足当前筛选条件。`;
+        rootCause = '流程正常，已有候选结果。';
+        nextAction = '可以继续执行技术面分析。';
+      }
+      return (
+        <div className={styles.stack}>
+          <div className={styles.resultCard}>
+            <div className={styles.smallCardHeader}>
+              <strong>本次取数结论</strong>
+              <span className={`${styles.badge} ${eligibleSymbols.length > 0 ? styles.badgeReady : styles.badgePartial}`}>
+                {eligibleSymbols.length > 0 ? '已命中' : '未命中'}
+              </span>
+            </div>
+            <div className={styles.metricLine}>{conclusion}</div>
+            <div className={styles.inlineMeta}>
+              <span className={styles.inlineTag}>universe: {findMetadataLabel(instrumentOptions, universeInstrument)}</span>
+              <span className={styles.inlineTag}>scope: {findMetadataLabel(locationOptions, universeLocation)}</span>
+              <span className={styles.inlineTag}>scan code: {scanCode}</span>
+              <span className={styles.inlineTag}>rows: {scannerRows || scannerResults.length}</span>
+              <span className={styles.inlineTag}>measure limit: {measurementLimit || measuredSymbols.length}</span>
+              <span className={styles.inlineTag}>scanner: {scannerResults.length}</span>
+              <span className={styles.inlineTag}>measured: {measuredSymbols.length}</span>
+              <span className={styles.inlineTag}>eligible: {eligibleSymbols.length}</span>
+            </div>
+            <div className={styles.diagnosisGrid}>
+              <div className={styles.keyValueCard}>
+                <span>阻塞原因</span>
+                <strong>{rootCause}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>下一步</span>
+                <strong>{nextAction}</strong>
+              </div>
+            </div>
+          </div>
+          <div className={styles.resultCard}>
+            <div className={styles.smallCardHeader}>
+              <strong>当前调试筛选条件</strong>
+              <button type="button" className={styles.secondaryButton} onClick={() => void handleSaveNodeConfig()} disabled={saving}>
+                {saving ? '保存中...' : '保存筛选条件'}
+              </button>
+            </div>
+            <div className={styles.debugGrid}>
+              <label className={styles.field}>
+                <span className={styles.label}>异常期权活动</span>
+                <select
+                  className={styles.select}
+                  value={String(Boolean(screenerConfig.abnormal_options_activity ?? true))}
+                  onChange={(event) =>
+                    patchNodeConfig(node.nodeId, {
+                      abnormal_options_activity: event.target.value === 'true'
+                    })
+                  }
+                >
+                  <option value="true">需要</option>
+                  <option value="false">不要求</option>
+                </select>
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>月涨跌幅阈值 (%)</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  step="0.5"
+                  value={String(screenerConfig.monthly_change_threshold_pct ?? 5)}
+                  onChange={(event) =>
+                    patchNodeConfig(node.nodeId, {
+                      monthly_change_threshold_pct: Number(event.target.value) || 0
+                    })
+                  }
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>评估上限</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min={1}
+                  value={String(screenerConfig.top_candidates ?? 10)}
+                  onChange={(event) =>
+                    patchNodeConfig(node.nodeId, {
+                      top_candidates: Math.max(1, Number(event.target.value) || 1)
+                    })
+                  }
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>Shortlist 数量</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min={1}
+                  value={String(screenerConfig.shortlist_size ?? 3)}
+                  onChange={(event) =>
+                    patchNodeConfig(node.nodeId, {
+                      shortlist_size: Math.max(1, Number(event.target.value) || 1)
+                    })
+                  }
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>取 K 线上限</span>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min={1}
+                  value={String(screenerConfig.measurement_limit ?? 5)}
+                  onChange={(event) =>
+                    patchNodeConfig(node.nodeId, {
+                      measurement_limit: Math.max(1, Number(event.target.value) || 1)
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <div className={styles.metricLine}>这些条件会直接用于下一次“取数”，即使你还没切回节点配置 JSON。</div>
+          </div>
+          <div className={styles.inlineMeta}>
+            <span className={styles.inlineTag}>Universe: {findMetadataLabel(instrumentOptions, universeInstrument)}</span>
+            <span className={styles.inlineTag}>范围: {findMetadataLabel(locationOptions, universeLocation)}</span>
+            <span className={styles.inlineTag}>Scan Code: {scanCode}</span>
+            <span className={styles.inlineTag}>异常期权活动: {requireAbnormal ? '需要' : '不要求'}</span>
+            <span className={styles.inlineTag}>涨跌幅阈值: {formatNumber(context.monthlyChangeThresholdPct)}%</span>
+            <span className={styles.inlineTag}>Shortlist: {String(context.shortlistSize ?? '—')}</span>
+            <span className={styles.inlineTag}>Measured: {measuredSymbols.join(', ') || '—'}</span>
+          </div>
+          {rawNotes.length > 0 ? (
+            <ul className={styles.noteList}>
+              {rawNotes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
+          {skippedSymbols.length > 0 ? (
+            <div className={styles.resultCard}>
+              <div className={styles.smallCardHeader}>
+                <strong>跳过的 Symbol</strong>
+                <span className={`${styles.badge} ${styles.badgePartial}`}>{skippedSymbols.length}</span>
+              </div>
+              <div className={styles.tableWrapper}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Symbol</th>
+                      <th>步骤</th>
+                      <th>原因</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {skippedSymbols.map((item, index) => (
+                      <tr key={`${String(item.symbol ?? 'unknown')}-${index}`}>
+                        <td>{String(item.symbol ?? '—')}</td>
+                        <td>{String(item.step ?? '—')}</td>
+                        <td>{String(item.reason ?? '—')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+          {marketSnapshots.length === 0 ? (
+            <div className={styles.emptyState}>本次取数已完成，但当前没有筛出任何候选标的或期权流量快照。</div>
+          ) : null}
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>ROC%</th>
+                  <th>Flow Premium</th>
+                  <th>IV Rank</th>
+                  <th>Flow</th>
+                  <th>Rel Vol</th>
+                  <th>期权活动</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {marketSnapshots.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className={styles.emptyCell}>
+                      暂无候选数据。
+                    </td>
+                  </tr>
+                ) : null}
+                {marketSnapshots.map((item) => (
+                  <tr key={String(item.symbol ?? Math.random())}>
+                    <td>{String(item.symbol ?? '—')}</td>
+                    <td>{formatNumber(item.monthly_roc_pct)}</td>
+                    <td>{formatNumber(item.flow_premium)}</td>
+                    <td>{formatNumber(item.iv_rank)}</td>
+                    <td>{String(item.flow_direction ?? '—')}</td>
+                    <td>{formatNumber(item.relative_volume)}</td>
+                    <td>{item.abnormal_options_activity ? '异常' : '正常/未知'}</td>
+                    <td>
+                      {item.data_status === 'scanner_only' && item.momentum_source === 'scanner' ? (
+                        <span className={`${styles.badge} ${styles.badgePartial}`}>scanner 代理</span>
+                      ) : item.data_status === 'scanner_only' ? (
+                        <span className={`${styles.badge} ${styles.badgeBlocked}`}>K线缺失</span>
+                      ) : item.passes_momentum_filter ? (
+                        item.passes_abnormal_options_filter || !requireAbnormal ? (
+                          <span className={`${styles.badge} ${styles.badgeReady}`}>通过</span>
+                        ) : (
+                          <span className={`${styles.badge} ${styles.badgePartial}`}>未过期权活动</span>
+                        )
+                      ) : (
+                        <span className={`${styles.badge} ${styles.badgeBlocked}`}>未过涨幅</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+    if (node.stageId === 'technical') {
+      const technicalSnapshots = toRecordList(context.technicalSnapshots);
+      return (
+        <div className={styles.stack}>
+          {rawNotes.length > 0 ? (
+            <ul className={styles.noteList}>
+              {rawNotes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Close</th>
+                  <th>SMA20</th>
+                  <th>SMA50</th>
+                  <th>RSI14</th>
+                  <th>MACD Hist</th>
+                  <th>Rel Vol</th>
+                  <th>ATR14</th>
+                </tr>
+              </thead>
+              <tbody>
+                {technicalSnapshots.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className={styles.emptyCell}>
+                      本次取数已完成，但没有拿到技术面快照。
+                    </td>
+                  </tr>
+                ) : null}
+                {technicalSnapshots.map((item) => {
+                  const macd = toRecord(item.macd);
+                  return (
+                    <tr key={String(item.symbol ?? Math.random())}>
+                      <td>{String(item.symbol ?? '—')}</td>
+                      <td>{formatNumber(item.close)}</td>
+                      <td>{formatNumber(item.sma20)}</td>
+                      <td>{formatNumber(item.sma50)}</td>
+                      <td>{formatNumber(item.rsi14)}</td>
+                      <td>{formatNumber(macd?.histogram)}</td>
+                      <td>{formatNumber(item.relative_volume)}</td>
+                      <td>{formatNumber(item.atr14)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+    if (node.stageId === 'options') {
+      const optionChains = toRecordList(context.optionChains);
+      return (
+        <div className={styles.stack}>
+          {rawNotes.length > 0 ? (
+            <ul className={styles.noteList}>
+              {rawNotes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
+          {optionChains.length === 0 ? <div className={styles.emptyState}>本次取数已完成，但当前没有可展示的期权链数据。</div> : null}
+          {optionChains.map((chain) => {
+            const contracts = toRecordList(chain.contracts).slice(0, 8);
+            return (
+              <div key={String(chain.symbol ?? Math.random())} className={styles.resultCard}>
+                <div className={styles.smallCardHeader}>
+                  <strong>{String(chain.symbol ?? '—')}</strong>
+                  <span className={`${styles.badge} ${chain.available ? styles.badgeReady : styles.badgeBlocked}`}>
+                    {chain.available ? 'chain ready' : 'chain missing'}
+                  </span>
+                </div>
+                <div className={styles.tableWrapper}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Contract</th>
+                        <th>DTE</th>
+                        <th>Strike</th>
+                        <th>Right</th>
+                        <th>Mid</th>
+                        <th>Gamma</th>
+                        <th>IV</th>
+                        <th>OI</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {contracts.map((contract) => (
+                        <tr key={String(contract.contract ?? Math.random())}>
+                          <td>{String(contract.contract ?? '—')}</td>
+                          <td>{formatNumber(contract.dte_days, 0)}</td>
+                          <td>{formatNumber(contract.strike)}</td>
+                          <td>{String(contract.right ?? '—')}</td>
+                          <td>{formatNumber(contract.mid)}</td>
+                          <td>{formatNumber(contract.gamma, 4)}</td>
+                          <td>{formatNumber(contract.iv, 4)}</td>
+                          <td>{formatNumber(contract.open_interest, 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+    const selectedSetup = toRecord(context.selectedSetup);
+    return (
+      <div className={styles.stack}>
+        {rawNotes.length > 0 ? (
+          <ul className={styles.noteList}>
+            {rawNotes.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        <div className={styles.keyValueGrid}>
+          <div className={styles.keyValueCard}>
+            <span>Symbol</span>
+            <strong>{String(context.symbol ?? selectedSetup?.symbol ?? '—')}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Mode</span>
+            <strong>{String(context.mode ?? '—')}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Quantity</span>
+            <strong>{String(context.defaultQuantity ?? '—')}</strong>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderStageOutputSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
+    if (runState?.status === 'queued' || runState?.status === 'running') {
+      return <div className={styles.emptyState}>{runState.text ?? '当前任务正在执行，请稍候。'}</div>;
+    }
+    const payload = toRecord(runState?.jsonPayload);
+    if (!payload) {
+      return <div className={styles.emptyState}>当前节点还没有 AI 输出结果。</div>;
+    }
+    const candidates = toRecordList(payload.candidates ?? payload.ranked_candidates ?? payload.opportunities);
+    if (candidates.length > 0) {
+      return (
+        <div className={styles.stack}>
+          <div className={styles.cardsGrid}>
+            {candidates.slice(0, 6).map((item, index) => (
+              <div key={`${String(item.symbol ?? item.contract ?? index)}`} className={styles.smallCard}>
+                <div className={styles.smallCardHeader}>
+                  <strong>{String(item.symbol ?? item.contract ?? `#${index + 1}`)}</strong>
+                  {typeof item.score === 'number' ? <span className={`${styles.badge} ${styles.badgeNeutral}`}>Score {formatNumber(item.score)}</span> : null}
+                </div>
+                {typeof item.reason === 'string' ? <div className={styles.metricLine}>{item.reason}</div> : null}
+                {typeof item.entry_price === 'number' ? <div className={styles.metricLine}>Entry: {formatNumber(item.entry_price)}</div> : null}
+                {typeof item.take_profit === 'number' ? <div className={styles.metricLine}>TP: {formatNumber(item.take_profit)}</div> : null}
+                {typeof item.stop_loss === 'number' ? <div className={styles.metricLine}>SL: {formatNumber(item.stop_loss)}</div> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className={styles.keyValueGrid}>
+        {Object.entries(payload).slice(0, 6).map(([key, value]) => (
+          <div key={key} className={styles.keyValueCard}>
+            <span>{key}</span>
+            <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const renderOverviewTab = () => (
     <div className={styles.tabContent}>
       <section className={styles.card}>
@@ -810,6 +1546,44 @@ function StrategyStudioPage() {
             >
               <option value="paper">paper</option>
               <option value="live">live</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.label}>资产类型</span>
+            <select
+              className={styles.select}
+              value={workspace.screener.instrument}
+              onChange={(event) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  screener: { ...prev.screener, instrument: event.target.value }
+                }))
+              }
+            >
+              {(instrumentOptions.length > 0 ? instrumentOptions : [{ value: 'STK', label: 'US Stocks', description: null }]).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.label}>市场范围</span>
+            <select
+              className={styles.select}
+              value={workspace.screener.locationCode}
+              onChange={(event) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  screener: { ...prev.screener, locationCode: event.target.value }
+                }))
+              }
+            >
+              {(locationOptions.length > 0 ? locationOptions : [{ value: 'STK.US.MAJOR', label: 'Listed/NASDAQ', description: null }]).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </label>
           <label className={styles.field}>
@@ -869,10 +1643,6 @@ function StrategyStudioPage() {
             />
           </label>
           <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>Watchlist</span>
-            <textarea className={styles.textarea} value={watchlistInput} onChange={(event) => setWatchlistInput(event.target.value)} />
-          </label>
-          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
             <span className={styles.label}>备注</span>
             <textarea
               className={styles.textarea}
@@ -880,6 +1650,10 @@ function StrategyStudioPage() {
               onChange={(event) => setWorkspace((prev) => ({ ...prev, notes: event.target.value }))}
             />
           </label>
+        </div>
+        <div className={styles.inlineMeta}>
+          <span className={styles.inlineTag}>当前 Universe: {findMetadataLabel(instrumentOptions, workspace.screener.instrument)}</span>
+          <span className={styles.inlineTag}>范围: {findMetadataLabel(locationOptions, workspace.screener.locationCode)}</span>
         </div>
       </section>
 
@@ -952,6 +1726,7 @@ function StrategyStudioPage() {
           <div className={styles.nodeRail}>
             {workspace.workflowNodes.map((node, index) => {
               const runState = workspace.stageRuns[node.nodeId];
+              const isRunning = runState?.status === 'queued' || runState?.status === 'running';
               return (
                 <button
                   key={node.nodeId}
@@ -966,8 +1741,12 @@ function StrategyStudioPage() {
                       <p>{node.description ?? STAGE_META[node.stageId].description}</p>
                     </div>
                   </div>
-                  <span className={`${styles.badge} ${runState?.ok ? styles.badgeReady : runState?.error ? styles.badgeBlocked : styles.badgeNeutral}`}>
-                    {runState?.ok ? '已执行' : runState?.error ? '异常' : '未执行'}
+                  <span
+                    className={`${styles.badge} ${
+                      isRunning ? styles.badgeNeutral : runState?.ok ? styles.badgeReady : runState?.error ? styles.badgeBlocked : styles.badgeNeutral
+                    }`}
+                  >
+                    {isRunning ? '运行中' : runState?.ok ? '已执行' : runState?.error ? '异常' : '未执行'}
                   </span>
                 </button>
               );
@@ -991,78 +1770,154 @@ function StrategyStudioPage() {
                   <button type="button" className={styles.secondaryButton} onClick={() => deleteNode(selectedNode.nodeId)}>
                     删除
                   </button>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => void handleRunNode(selectedNode)}
-                    disabled={busyAction === 'run-node' && busyNodeId === selectedNode.nodeId}
-                  >
-                    {busyAction === 'run-node' && busyNodeId === selectedNode.nodeId ? '执行中...' : '生成结果'}
-                  </button>
                 </div>
+              </div>
+              <div className={styles.subTabBar}>
+                <button
+                  type="button"
+                  className={`${styles.tabButton} ${nodeDetailTab === 'config' ? styles.tabButtonActive : ''}`}
+                  onClick={() => setNodeDetailTab('config')}
+                >
+                  节点配置
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.tabButton} ${nodeDetailTab === 'run' ? styles.tabButtonActive : ''}`}
+                  onClick={() => setNodeDetailTab('run')}
+                >
+                  运行与结果
+                </button>
               </div>
 
-              <div className={styles.formGrid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>节点标题</span>
-                  <input
-                    className={styles.input}
-                    value={selectedNode.title}
-                    onChange={(event) => updateNode(selectedNode.nodeId, { title: event.target.value })}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.label}>Prompt 模板</span>
-                  <select
-                    className={styles.select}
-                    value={selectedNode.promptTemplateId ?? ''}
-                    onChange={(event) => updateNode(selectedNode.nodeId, { promptTemplateId: event.target.value || null })}
-                  >
-                    <option value="">未指定</option>
-                    {selectedNodeTemplates.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>节点说明</span>
-                  <textarea
-                    className={styles.textarea}
-                    value={selectedNode.description ?? ''}
-                    onChange={(event) => updateNode(selectedNode.nodeId, { description: event.target.value })}
-                  />
-                </label>
-                <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>节点配置 JSON</span>
-                  <textarea
-                    className={styles.codeArea}
-                    value={nodeConfigInputs[selectedNode.nodeId] ?? '{}'}
-                    onChange={(event) =>
-                      setNodeConfigInputs((previous) => ({
-                        ...previous,
-                        [selectedNode.nodeId]: event.target.value
-                      }))
-                    }
-                  />
-                </label>
-              </div>
+              {nodeDetailTab === 'config' ? (
+                <div className={styles.stack}>
+                  <div className={styles.inlineActions}>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => void handleSaveNodeConfig()}
+                      disabled={saving}
+                    >
+                      {saving ? '保存中...' : '保存节点设置'}
+                    </button>
+                  </div>
+                  <div className={styles.formGrid}>
+                    <label className={styles.field}>
+                      <span className={styles.label}>节点标题</span>
+                      <input
+                        className={styles.input}
+                        value={selectedNode.title}
+                        onChange={(event) => updateNode(selectedNode.nodeId, { title: event.target.value })}
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.label}>Prompt 模板</span>
+                      <select
+                        className={styles.select}
+                        value={selectedNode.promptTemplateId ?? ''}
+                        onChange={(event) => updateNode(selectedNode.nodeId, { promptTemplateId: event.target.value || null })}
+                      >
+                        <option value="">未指定</option>
+                        {selectedNodeTemplates.map((template) => (
+                          <option key={template.id} value={template.id}>
+                            {template.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                      <span className={styles.label}>节点说明</span>
+                      <textarea
+                        className={styles.textarea}
+                        value={selectedNode.description ?? ''}
+                        onChange={(event) => updateNode(selectedNode.nodeId, { description: event.target.value })}
+                      />
+                    </label>
+                    <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                      <span className={styles.label}>节点配置 JSON</span>
+                      <textarea
+                        className={styles.codeArea}
+                        value={nodeConfigInputs[selectedNode.nodeId] ?? '{}'}
+                        onChange={(event) =>
+                          setNodeConfigInputs((previous) => ({
+                            ...previous,
+                            [selectedNode.nodeId]: event.target.value
+                          }))
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.stack}>
+                  <div className={styles.inlineActions}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => void handleStageAction(selectedNode, 'collect')}
+                      disabled={Boolean(busyNodeId === selectedNode.nodeId && busyAction)}
+                    >
+                      {busyAction === 'collect-node' && busyNodeId === selectedNode.nodeId ? '取数中...' : '取数'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => void handleStageAction(selectedNode, 'analyze')}
+                      disabled={Boolean(busyNodeId === selectedNode.nodeId && busyAction)}
+                    >
+                      {busyAction === 'analyze-node' && busyNodeId === selectedNode.nodeId ? '生成中...' : '生成结果'}
+                    </button>
+                  </div>
 
-              <div className={styles.resultGrid}>
-                <div className={styles.resultCard}>
-                  <h4 className={styles.resultTitle}>输入数据上下文</h4>
-                  <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.dataContext ?? {})}</pre>
+                  <div className={selectedNodeRun?.error ? styles.inlineError : styles.runStatusCard}>
+                    <div className={styles.smallCardHeader}>
+                      <strong>当前节点状态</strong>
+                      <span className={`${styles.badge} ${selectedNodeRun?.status === 'failed' ? styles.badgeBlocked : selectedNodeRun?.status === 'collected' || selectedNodeRun?.ok ? styles.badgeReady : styles.badgeNeutral}`}>
+                        {selectedNodeRun?.status ?? 'idle'}
+                      </span>
+                    </div>
+                    <div className={styles.metricLine}>
+                      {selectedNodeRun?.error ??
+                        selectedNodeRun?.text ??
+                        '先点击“取数”准备数据，再点击“生成结果”调用 AI。'}
+                    </div>
+                    <div className={styles.inlineMeta}>
+                      <span className={styles.inlineTag}>更新时间: {formatTimestamp(selectedNodeRun?.updatedAt)}</span>
+                      <span className={styles.inlineTag}>LLM Log: {selectedNodeRun?.logId ?? '—'}</span>
+                      <span className={styles.inlineTag}>Audit Event: {selectedNodeRun?.auditEventId ?? '—'}</span>
+                      <span className={styles.inlineTag}>Model: {selectedNodeRun?.model ?? '—'}</span>
+                    </div>
+                  </div>
+
+                  <div className={styles.resultGrid}>
+                    <div className={styles.resultCard}>
+                      <div className={styles.smallCardHeader}>
+                        <h4 className={styles.resultTitle}>输入数据上下文</h4>
+                        <span className={`${styles.badge} ${selectedNodeRun?.status === 'collected' || selectedNodeRun?.ok ? styles.badgeReady : styles.badgeNeutral}`}>
+                          {selectedNodeRun?.status ?? 'idle'}
+                        </span>
+                      </div>
+                      {renderStageDataSummary(selectedNode, selectedNodeRun)}
+                      <details className={styles.detailsBlock}>
+                        <summary>查看原始 JSON</summary>
+                        <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.dataContext ?? {})}</pre>
+                      </details>
+                    </div>
+                    <div className={styles.resultCard}>
+                      <h4 className={styles.resultTitle}>节点输出</h4>
+                      {renderStageOutputSummary(selectedNode, selectedNodeRun)}
+                      <details className={styles.detailsBlock}>
+                        <summary>查看原始 JSON</summary>
+                        <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.jsonPayload ?? {})}</pre>
+                      </details>
+                    </div>
+                  </div>
+                  <div className={styles.resultCard}>
+                    <h4 className={styles.resultTitle}>节点执行日志</h4>
+                    {renderExecutionLogs(selectedNodeRun?.logs, '当前节点还没有执行日志。')}
+                  </div>
                 </div>
-                <div className={styles.resultCard}>
-                  <h4 className={styles.resultTitle}>节点输出</h4>
-                  <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.jsonPayload ?? {})}</pre>
-                </div>
-              </div>
-              <div className={styles.resultCard}>
-                <h4 className={styles.resultTitle}>文本结果 / 错误</h4>
-                <pre className={styles.preBlock}>{selectedNodeRun?.error ?? selectedNodeRun?.text ?? '暂无结果'}</pre>
-              </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -1175,12 +2030,13 @@ function StrategyStudioPage() {
                 <div className={styles.smallCardHeader}>
                   <strong>{node.title}</strong>
                   <span className={`${styles.badge} ${state?.ok ? styles.badgeReady : state?.error ? styles.badgeBlocked : styles.badgeNeutral}`}>
-                    {state?.ok ? 'ok' : state?.error ? 'error' : 'idle'}
+                    {state?.status ?? (state?.ok ? 'ok' : state?.error ? 'error' : 'idle')}
                   </span>
                 </div>
-                <div className={styles.metricLine}>更新时间: {state?.updatedAt ?? '-'}</div>
+                <div className={styles.metricLine}>更新时间: {formatTimestamp(state?.updatedAt)}</div>
                 <div className={styles.metricLine}>LLM Log: {state?.logId ?? '-'}</div>
                 <div className={styles.metricLine}>Audit Event: {state?.auditEventId ?? '-'}</div>
+                <div className={styles.metricLine}>{state?.error ?? state?.text ?? '等待执行'}</div>
               </div>
             );
           })}
@@ -1204,9 +2060,15 @@ function StrategyStudioPage() {
                   {item.level}
                 </span>
               </div>
-              <div className={styles.metricLine}>时间: {item.eventTime}</div>
-              <div className={styles.metricLine}>Stage: {item.stage}</div>
-              <pre className={styles.preInline}>{formatJson(item.params)}</pre>
+              <div className={styles.logMetaRow}>
+                <span>{formatTimestamp(item.eventTime)}</span>
+                <span>{item.stage}</span>
+                <span>{item.service}</span>
+              </div>
+              <details className={styles.detailsBlock}>
+                <summary>查看参数</summary>
+                <pre className={styles.preInline}>{formatJson(item.params)}</pre>
+              </details>
             </div>
           ))}
         </div>
@@ -1231,9 +2093,15 @@ function StrategyStudioPage() {
                     {item.severity}
                   </span>
                 </div>
-                <div className={styles.metricLine}>状态: {item.status}</div>
-                <div className={styles.metricLine}>阶段: {item.stage}</div>
-                <pre className={styles.preInline}>{formatJson(item.details)}</pre>
+                <div className={styles.logMetaRow}>
+                  <span>{formatTimestamp(item.detectedAt)}</span>
+                  <span>{item.stage}</span>
+                  <span>{item.status}</span>
+                </div>
+                <details className={styles.detailsBlock}>
+                  <summary>查看详情</summary>
+                  <pre className={styles.preInline}>{formatJson(item.details)}</pre>
+                </details>
               </div>
             ))}
           </div>
@@ -1248,9 +2116,18 @@ function StrategyStudioPage() {
                     {item.status}
                   </span>
                 </div>
+                <div className={styles.logMetaRow}>
+                  <span>{formatTimestamp(item.timestamp)}</span>
+                  <span>{item.template_id ?? 'no-template'}</span>
+                  <span>{item.model ?? 'no-model'}</span>
+                </div>
                 <div className={styles.metricLine}>Request ID: {item.request_id ?? '-'}</div>
-                <div className={styles.metricLine}>Model: {item.model ?? '-'}</div>
-                <pre className={styles.preInline}>{formatJson(item.response_payload ?? item.request_payload ?? {})}</pre>
+                <div className={styles.metricLine}>耗时: {item.duration_ms ? `${item.duration_ms} ms` : '—'}</div>
+                {item.error ? <div className={styles.inlineError}>{item.error}</div> : null}
+                <details className={styles.detailsBlock}>
+                  <summary>查看请求/响应</summary>
+                  <pre className={styles.preInline}>{formatJson(item.response_payload ?? item.request_payload ?? {})}</pre>
+                </details>
               </div>
             ))}
           </div>

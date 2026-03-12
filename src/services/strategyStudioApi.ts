@@ -1,4 +1,5 @@
 import { resolveRequestUrl } from './config.js';
+import { subscribeWebSocket, type WebSocketSubscription } from './websocketHub';
 
 export interface StrategyStudioWorkflowNode {
   nodeId: string;
@@ -27,10 +28,20 @@ export interface StrategyStudioNodeRunState {
   dataContext?: Record<string, unknown>;
   text?: string | null;
   error?: string | null;
+  status?: string | null;
   durationMs?: number | null;
   model?: string | null;
   logId?: string | null;
   auditEventId?: string | null;
+  logs?: StrategyStudioExecutionLogEntry[];
+}
+
+export interface StrategyStudioExecutionLogEntry {
+  timestamp: string;
+  phase: string;
+  level: string;
+  message: string;
+  details?: Record<string, unknown>;
 }
 
 export interface StrategyStudioWorkspace {
@@ -40,6 +51,8 @@ export interface StrategyStudioWorkspace {
   notes?: string | null;
   watchlistSymbols: string[];
   screener: {
+    instrument: string;
+    locationCode: string;
     abnormalOptionsActivity: boolean;
     monthlyChangeThresholdPct: number;
     topCandidates: number;
@@ -126,9 +139,25 @@ export interface StrategyStudioStageRunResponse {
   jsonPayload?: unknown;
   dataContext?: Record<string, unknown>;
   error?: string | null;
+  status?: string | null;
   durationMs?: number | null;
   model?: string | null;
   logId?: string | null;
+  logs?: StrategyStudioExecutionLogEntry[];
+}
+
+export interface StrategyStudioStageJobStatusResponse {
+  jobId: string;
+  clientRequestId?: string | null;
+  action: 'collect' | 'analyze';
+  stageId: 'screener' | 'technical' | 'options' | 'signal';
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  createdAt: string;
+  updatedAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  error?: string | null;
+  result?: StrategyStudioStageRunResponse | null;
 }
 
 export interface StrategyStudioWorkspaceListResponse {
@@ -314,3 +343,171 @@ export const runStrategyStudioStage = async (
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
+
+export const startStrategyStudioStageJob = async (
+  token: string,
+  payload: {
+    action: 'collect' | 'analyze';
+    stageId: 'screener' | 'technical' | 'options' | 'signal';
+    symbol?: string | null;
+    templateId?: string | null;
+    workspace?: StrategyStudioWorkspace | null;
+    variables?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioStageJobStatusResponse> =>
+  requestJson('/strategy-studio/stages/jobs', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const fetchStrategyStudioStageJob = async (
+  token: string,
+  jobId: string
+): Promise<StrategyStudioStageJobStatusResponse> =>
+  requestJson(`/strategy-studio/stages/jobs/${encodeURIComponent(jobId)}`, token);
+
+export interface StrategyStudioStageJobEvent {
+  jobId: string;
+  clientRequestId?: string | null;
+  workspaceId?: string | null;
+  nodeId?: string | null;
+  action: 'collect' | 'analyze';
+  stageId: 'screener' | 'technical' | 'options' | 'signal';
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  createdAt: string;
+  updatedAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  error?: string | null;
+  result?: StrategyStudioStageRunResponse | null;
+}
+
+const toStageJobEvent = (value: unknown): StrategyStudioStageJobEvent | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const raw = value as Record<string, unknown>;
+  const jobId = typeof raw.jobId === 'string' ? raw.jobId : null;
+  const action = raw.action === 'collect' || raw.action === 'analyze' ? raw.action : null;
+  const stageId =
+    raw.stageId === 'screener' || raw.stageId === 'technical' || raw.stageId === 'options' || raw.stageId === 'signal'
+      ? raw.stageId
+      : null;
+  const status =
+    raw.status === 'queued' || raw.status === 'running' || raw.status === 'completed' || raw.status === 'failed'
+      ? raw.status
+      : null;
+  const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : null;
+  const updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : null;
+  if (!jobId || !action || !stageId || !status || !createdAt || !updatedAt) {
+    return null;
+  }
+  return {
+    jobId,
+    clientRequestId: typeof raw.clientRequestId === 'string' ? raw.clientRequestId : null,
+    workspaceId: typeof raw.workspaceId === 'string' ? raw.workspaceId : null,
+    nodeId: typeof raw.nodeId === 'string' ? raw.nodeId : null,
+    action,
+    stageId,
+    status,
+    createdAt,
+    updatedAt,
+    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+    finishedAt: typeof raw.finishedAt === 'string' ? raw.finishedAt : null,
+    error: typeof raw.error === 'string' ? raw.error : null,
+    result:
+      raw.result && typeof raw.result === 'object' && !Array.isArray(raw.result)
+        ? (raw.result as StrategyStudioStageRunResponse)
+        : null
+  };
+};
+
+export const subscribeStrategyStudioStageJobs = (options: {
+  tokenProvider: () => string | null;
+  clientRequestId: string;
+  workspaceId?: string | null;
+  nodeId?: string | null;
+  onEvent: (event: StrategyStudioStageJobEvent) => void;
+  onError?: (error: Error) => void;
+}): WebSocketSubscription => {
+  const topic = 'strategy_studio.job';
+  let subscribed = false;
+  let disposed = false;
+
+  const sendSubscribe = (handle: WebSocketSubscription) => {
+    if (subscribed) {
+      return;
+    }
+    if (handle.send({ action: 'subscribe', topics: [topic] })) {
+      subscribed = true;
+    }
+  };
+
+  const sendUnsubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed) {
+      return;
+    }
+    handle.send({ action: 'unsubscribe', topics: [topic] });
+    subscribed = false;
+  };
+
+  const subscription = subscribeWebSocket({
+    name: 'strategy-studio-jobs',
+    path: '/ws/events',
+    tokenProvider: options.tokenProvider,
+    onOpen: () => {
+      subscribed = false;
+      sendSubscribe(subscription);
+    },
+    onMessage: (raw) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return;
+      }
+      const envelope = parsed as Record<string, unknown>;
+      const payload =
+        envelope.type === 'event' && envelope.event === topic
+          ? toStageJobEvent(envelope.payload)
+          : null;
+      if (!payload) {
+        return;
+      }
+      if (payload.clientRequestId !== options.clientRequestId) {
+        return;
+      }
+      if (options.workspaceId && payload.workspaceId && payload.workspaceId !== options.workspaceId) {
+        return;
+      }
+      if (options.nodeId && payload.nodeId && payload.nodeId !== options.nodeId) {
+        return;
+      }
+      options.onEvent(payload);
+    },
+    onError: () => {
+      options.onError?.(new Error('Strategy Studio WebSocket 推送通道异常'));
+    },
+    onClose: () => {
+      subscribed = false;
+    }
+  });
+  sendSubscribe(subscription);
+
+  return {
+    send: subscription.send,
+    isOpen: subscription.isOpen,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      sendUnsubscribe(subscription);
+      subscription.dispose();
+    }
+  };
+};
