@@ -52,6 +52,8 @@ function App() {
         return 'ATI - News LLM Logs';
       case '/news-llm-trade/signals':
         return 'ATI - News LLM Signals';
+      case '/strategy-studio':
+        return 'ATI - Strategy Studio';
       case '/login':
         return 'ATI - Login';
       default:

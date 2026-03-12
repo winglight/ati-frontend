@@ -24,7 +24,8 @@ const LEFT_NAV: NavGroup[] = [
       { label: '策略中心', to: '/strategies' },
       { label: '预测模型工作台', to: '/model-ops' },
       { label: '新闻情绪工作台', to: '/news-workbench' },
-      { label: 'News LLM Trade', to: '/news-llm-trade/config' }
+      { label: 'News LLM Trade', to: '/news-llm-trade/config' },
+      { label: 'Strategy Studio', to: '/strategy-studio' }
     ]
   },
   {
