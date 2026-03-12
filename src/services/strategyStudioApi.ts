@@ -1,0 +1,316 @@
+import { resolveRequestUrl } from './config.js';
+
+export interface StrategyStudioWorkflowNode {
+  nodeId: string;
+  stageId: 'screener' | 'technical' | 'options' | 'signal';
+  title: string;
+  description?: string | null;
+  enabled: boolean;
+  promptTemplateId?: string | null;
+  config: Record<string, unknown>;
+}
+
+export interface StrategyStudioBinding {
+  strategyId?: string | null;
+  strategyName?: string | null;
+  templateId?: string | null;
+  online: boolean;
+  lastSyncedAt?: string | null;
+}
+
+export interface StrategyStudioNodeRunState {
+  nodeId: string;
+  stageId: 'screener' | 'technical' | 'options' | 'signal';
+  ok?: boolean | null;
+  updatedAt?: string | null;
+  jsonPayload?: unknown;
+  dataContext?: Record<string, unknown>;
+  text?: string | null;
+  error?: string | null;
+  durationMs?: number | null;
+  model?: string | null;
+  logId?: string | null;
+  auditEventId?: string | null;
+}
+
+export interface StrategyStudioWorkspace {
+  workspaceId: string;
+  name: string;
+  strategyName: string;
+  notes?: string | null;
+  watchlistSymbols: string[];
+  screener: {
+    abnormalOptionsActivity: boolean;
+    monthlyChangeThresholdPct: number;
+    topCandidates: number;
+    shortlistSize: number;
+  };
+  technical: {
+    primaryInterval: string;
+    executionInterval: string;
+    holdingPeriodDays: number;
+    allowLlmOverride: boolean;
+  };
+  options: {
+    targetDteDays: number;
+    maxDteDays: number;
+    minOpenInterest: number;
+    minVolume: number;
+    requireGammaLevels: boolean;
+  };
+  signal: {
+    channel: string;
+    strategyTemplate: string;
+    defaultQuantity: number;
+    mode: 'paper' | 'live';
+  };
+  binding: StrategyStudioBinding;
+  workflowNodes: StrategyStudioWorkflowNode[];
+  stageRuns: Record<string, StrategyStudioNodeRunState>;
+}
+
+export interface StrategyStudioWorkspaceSummary {
+  workspaceId: string;
+  name: string;
+  strategyName: string;
+  boundStrategyId?: string | null;
+  boundStrategyName?: string | null;
+  online: boolean;
+  updatedAt?: string | null;
+}
+
+export interface StrategyStudioBlueprintStage {
+  id: string;
+  title: string;
+  objective: string;
+  llmModule?: string | null;
+  auditStage: string;
+  inputs: string[];
+  outputs: string[];
+  timeframeRule: string;
+}
+
+export interface StrategyStudioBlueprintResponse {
+  sourcePromptSummary: string[];
+  stages: StrategyStudioBlueprintStage[];
+}
+
+export interface StrategyStudioOptionsCapability {
+  available: boolean;
+  marketDataUrl?: string | null;
+  contractSupport: boolean;
+  optionChainSupport: boolean;
+  greeksSnapshotSupport: boolean;
+  readiness: 'ready' | 'partial' | 'blocked';
+  missingCapabilities: string[];
+  notes: string[];
+  raw: Record<string, unknown>;
+}
+
+export interface StrategyStudioDraftResponse {
+  strategyPayload: Record<string, unknown>;
+  notes: string[];
+}
+
+export interface StrategyStudioSignalPublishResponse {
+  published: boolean;
+  channel: string;
+  payload: Record<string, unknown>;
+}
+
+export interface StrategyStudioStageRunResponse {
+  ok: boolean;
+  stageId: 'screener' | 'technical' | 'options' | 'signal';
+  llmModule: string;
+  text?: string | null;
+  jsonPayload?: unknown;
+  dataContext?: Record<string, unknown>;
+  error?: string | null;
+  durationMs?: number | null;
+  model?: string | null;
+  logId?: string | null;
+}
+
+export interface StrategyStudioWorkspaceListResponse {
+  items: StrategyStudioWorkspaceSummary[];
+  selectedWorkspaceId?: string | null;
+}
+
+class StrategyStudioApiError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = 'StrategyStudioApiError';
+  }
+}
+
+const normaliseErrorText = (raw: string): string => {
+  const text = raw.trim();
+  if (!text) {
+    return 'Strategy Studio request failed';
+  }
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      const detail = (parsed as { detail?: unknown }).detail;
+      if (typeof detail === 'string' && detail.trim()) {
+        return detail.trim();
+      }
+      if (detail && typeof detail === 'object') {
+        const message = (detail as { message?: unknown }).message;
+        if (typeof message === 'string' && message.trim()) {
+          return message.trim();
+        }
+      }
+    }
+  } catch {
+    return text;
+  }
+  return text;
+};
+
+const requestJson = async <T>(path: string, token: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetch(resolveRequestUrl(path), {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(init.headers ?? {})
+    }
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new StrategyStudioApiError(normaliseErrorText(text), response.status);
+  }
+  return (await response.json()) as T;
+};
+
+export const fetchStrategyStudioWorkspace = async (
+  token: string
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson('/strategy-studio/workspace', token);
+
+export const fetchStrategyStudioWorkspaces = async (
+  token: string
+): Promise<StrategyStudioWorkspaceListResponse> =>
+  requestJson('/strategy-studio/workspaces', token);
+
+export const fetchStrategyStudioWorkspaceById = async (
+  token: string,
+  workspaceId: string
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}`, token);
+
+export const createStrategyStudioWorkspace = async (
+  token: string,
+  payload: { name?: string | null; strategyName?: string | null } = {}
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson('/strategy-studio/workspaces', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const saveStrategyStudioWorkspace = async (
+  token: string,
+  workspace: StrategyStudioWorkspace
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson('/strategy-studio/workspace', token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workspace })
+  });
+
+export const saveStrategyStudioWorkspaceById = async (
+  token: string,
+  workspaceId: string,
+  workspace: StrategyStudioWorkspace
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}`, token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workspace })
+  });
+
+export const selectStrategyStudioWorkspace = async (
+  token: string,
+  workspaceId: string
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}/select`, token, {
+    method: 'POST'
+  });
+
+export const deleteStrategyStudioWorkspace = async (
+  token: string,
+  workspaceId: string
+): Promise<{ deleted: boolean }> =>
+  requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}`, token, {
+    method: 'DELETE'
+  });
+
+export const updateStrategyStudioBinding = async (
+  token: string,
+  workspaceId: string,
+  binding: StrategyStudioBinding
+): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
+  requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}/binding`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ binding })
+  });
+
+export const fetchStrategyStudioBlueprint = async (
+  token: string
+): Promise<StrategyStudioBlueprintResponse> =>
+  requestJson('/strategy-studio/blueprints/default', token);
+
+export const fetchStrategyStudioOptionsCapability = async (
+  token: string
+): Promise<StrategyStudioOptionsCapability> =>
+  requestJson('/strategy-studio/options/capability', token);
+
+export const buildStrategyStudioDraft = async (
+  token: string,
+  symbol?: string | null
+): Promise<StrategyStudioDraftResponse> =>
+  requestJson('/strategy-studio/strategies/draft', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol: symbol ?? null })
+  });
+
+export const publishStrategyStudioSignal = async (
+  token: string,
+  payload: {
+    strategyName?: string | null;
+    strategyId?: string | number | null;
+    symbol: string;
+    action: 'BUY' | 'SELL' | 'CLOSE';
+    quantity: number;
+    reason: string;
+    entryPrice?: number | null;
+    takeProfit?: number | null;
+    stopLoss?: number | null;
+  }
+): Promise<StrategyStudioSignalPublishResponse> =>
+  requestJson('/strategy-studio/signals/publish', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const runStrategyStudioStage = async (
+  token: string,
+  payload: {
+    stageId: 'screener' | 'technical' | 'options' | 'signal';
+    symbol?: string | null;
+    templateId?: string | null;
+    workspace?: StrategyStudioWorkspace | null;
+    variables?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioStageRunResponse> =>
+  requestJson('/strategy-studio/stages/run', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
