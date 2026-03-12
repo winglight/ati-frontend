@@ -113,6 +113,30 @@ const accountSlice = createSlice({
           position.pnl = computeFloatingPnl(position, price);
         }
       }
+    },
+    updatePositionPricingBatch(
+      state,
+      action: PayloadAction<Array<{ symbol: string; price?: number | null; pnl?: number | null }>>
+    ) {
+      for (const entry of action.payload) {
+        const { symbol, price, pnl } = entry;
+        if (!symbol || !isFiniteNumber(price)) {
+          continue;
+        }
+        const normalized = normalizeSymbol(symbol);
+        const normalizedRoot = extractRootSymbol(normalized);
+        for (const position of state.positions) {
+          const positionSymbol = normalizeSymbol(position.symbol);
+          const matchesExact = positionSymbol === normalized;
+          const positionRoot = extractRootSymbol(positionSymbol);
+          const matchesRoot = Boolean(normalizedRoot && positionRoot && positionRoot === normalizedRoot);
+          if (!matchesExact && !matchesRoot) {
+            continue;
+          }
+          position.markPrice = price;
+          position.pnl = isFiniteNumber(pnl) ? pnl : computeFloatingPnl(position, price);
+        }
+      }
     }
   },
   extraReducers: (builder) => {
@@ -168,7 +192,8 @@ export const {
   setAccountServiceWarning,
   updateAccountSummary,
   upsertPosition,
-  updatePositionPricing
+  updatePositionPricing,
+  updatePositionPricingBatch
 } = accountSlice.actions;
 
 export default accountSlice.reducer;
