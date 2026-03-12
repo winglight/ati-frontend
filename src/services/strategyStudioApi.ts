@@ -428,12 +428,15 @@ export const subscribeStrategyStudioStageJobs = (options: {
   clientRequestId: string;
   workspaceId?: string | null;
   nodeId?: string | null;
+  onSubscribed?: () => void;
   onEvent: (event: StrategyStudioStageJobEvent) => void;
   onError?: (error: Error) => void;
+  onClose?: (event: CloseEvent) => void;
 }): WebSocketSubscription => {
   const topic = 'strategy_studio.job';
   let subscribed = false;
   let disposed = false;
+  let readyNotified = false;
 
   const sendSubscribe = (handle: WebSocketSubscription) => {
     if (subscribed) {
@@ -471,6 +474,14 @@ export const subscribeStrategyStudioStageJobs = (options: {
         return;
       }
       const envelope = parsed as Record<string, unknown>;
+      if (envelope.type === 'ack' && envelope.action === 'subscribe') {
+        const topics = Array.isArray(envelope.topics) ? envelope.topics : [];
+        if (!readyNotified && topics.includes(topic)) {
+          readyNotified = true;
+          options.onSubscribed?.();
+        }
+        return;
+      }
       const payload =
         envelope.type === 'event' && envelope.event === topic
           ? toStageJobEvent(envelope.payload)
@@ -492,8 +503,9 @@ export const subscribeStrategyStudioStageJobs = (options: {
     onError: () => {
       options.onError?.(new Error('Strategy Studio WebSocket 推送通道异常'));
     },
-    onClose: () => {
+    onClose: (event) => {
       subscribed = false;
+      options.onClose?.(event);
     }
   });
   sendSubscribe(subscription);

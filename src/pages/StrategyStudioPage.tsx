@@ -772,15 +772,64 @@ function StrategyStudioPage() {
       const payload = buildWorkspaceDraft();
       updateNodeRunState(node, createPendingNodeRunState(node, action, 'queued'));
       const jobEvent = await new Promise<StrategyStudioStageJobEvent>((resolve, reject) => {
-        const timeoutId = window.setTimeout(() => {
+        let settled = false;
+        let jobStarted = false;
+        const connectTimeoutId = window.setTimeout(() => {
+          settleReject(new Error('等待 Strategy Studio WebSocket 订阅确认超时，请检查连接和后端推送通道。'));
+        }, 15000);
+
+        const settleResolve = (event: StrategyStudioStageJobEvent) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          window.clearTimeout(connectTimeoutId);
           subscription.dispose();
-          reject(new Error('等待 Strategy Studio 推送结果超时，请检查 WebSocket 连接和后端任务日志。'));
-        }, 120000);
+          resolve(event);
+        };
+
+        const settleReject = (error: Error) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          window.clearTimeout(connectTimeoutId);
+          subscription.dispose();
+          reject(error);
+        };
+
         const subscription = subscribeStrategyStudioStageJobs({
           tokenProvider: () => token,
           clientRequestId,
           workspaceId: selectedWorkspaceId,
           nodeId: node.nodeId,
+          onSubscribed: () => {
+            if (jobStarted || settled) {
+              return;
+            }
+            jobStarted = true;
+            startStrategyStudioStageJob(token, {
+              action,
+              stageId: node.stageId,
+              templateId: node.promptTemplateId ?? null,
+              workspace: payload,
+              variables: { nodeId: node.nodeId, clientRequestId }
+            })
+              .then((jobStatus) => {
+                setStatus(action === 'collect' ? `${node.title} 正在取数...` : `${node.title} 正在调用 AI 分析...`);
+                updateNodeRunState(
+                  node,
+                  createPendingNodeRunState(
+                    node,
+                    action,
+                    jobStatus.status === 'queued' ? 'queued' : 'running'
+                  )
+                );
+              })
+              .catch((error) => {
+                settleReject(error instanceof Error ? error : new Error('启动 Strategy Studio 任务失败'));
+              });
+          },
           onEvent: (event) => {
             setWorkspace((previous) => ({
               ...previous,
@@ -790,34 +839,18 @@ function StrategyStudioPage() {
               }
             }));
             if (event.status === 'completed' || event.status === 'failed') {
-              window.clearTimeout(timeoutId);
-              subscription.dispose();
-              resolve(event);
+              settleResolve(event);
             }
           },
           onError: (error) => {
-            window.clearTimeout(timeoutId);
-            subscription.dispose();
-            reject(error);
+            settleReject(error);
+          },
+          onClose: () => {
+            if (!settled) {
+              settleReject(new Error('Strategy Studio WebSocket 连接已断开，请检查后端推送通道。'));
+            }
           }
         });
-
-        startStrategyStudioStageJob(token, {
-          action,
-          stageId: node.stageId,
-          templateId: node.promptTemplateId ?? null,
-          workspace: payload,
-          variables: { nodeId: node.nodeId, clientRequestId }
-        })
-          .then(() => {
-            setStatus(action === 'collect' ? `${node.title} 正在取数...` : `${node.title} 正在调用 AI 分析...`);
-            updateNodeRunState(node, createPendingNodeRunState(node, action, 'running'));
-          })
-          .catch((error) => {
-            window.clearTimeout(timeoutId);
-            subscription.dispose();
-            reject(error);
-          });
       });
       const refreshed = await fetchStrategyStudioWorkspaceById(token, selectedWorkspaceId);
       hydrateWorkspace(refreshed.workspace);
