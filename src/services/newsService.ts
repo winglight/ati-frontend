@@ -21,6 +21,12 @@ export interface NewsQueryResult {
   total: number;
 }
 
+export interface NewsSentimentScoreResult {
+  total: number;
+  scored: number;
+  skipped: number;
+}
+
 interface NewsSourceEntry {
   source_id?: unknown;
   enabled?: unknown;
@@ -324,6 +330,35 @@ export const fetchNews = async (
   }
   const total = typeof response.total === 'number' ? response.total : items.length;
   return { items, total };
+};
+
+export const scoreNewsSentiment = async (
+  token: string,
+  options: { symbol?: string; limit?: number } = {}
+): Promise<NewsSentimentScoreResult> => {
+  const payload: Record<string, unknown> = {
+    limit:
+      typeof options.limit === 'number' && Number.isFinite(options.limit)
+        ? Math.max(1, Math.min(200, options.limit))
+        : 20
+  };
+  const symbol = typeof options.symbol === 'string' ? options.symbol.trim().toUpperCase() : '';
+  if (symbol) {
+    payload.symbol = symbol;
+  }
+  const response = await requestJson<{ total?: unknown; scored?: unknown; skipped?: unknown }>(
+    '/news-service/news/sentiment/score',
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    },
+    { errorMessage: '提交新闻 AI 评分失败' }
+  );
+  const total = typeof response.total === 'number' ? response.total : 0;
+  const scored = typeof response.scored === 'number' ? response.scored : 0;
+  const skipped = typeof response.skipped === 'number' ? response.skipped : Math.max(total - scored, 0);
+  return { total, scored, skipped };
 };
 
 export const fetchRecentSignals = async (
