@@ -496,8 +496,7 @@ function DashboardPage() {
     }
     const client = new RiskRealtimeClient({
       dispatch,
-      tokenProvider: () => store.getState().auth.token,
-      stateProvider: () => store.getState()
+      tokenProvider: () => store.getState().auth.token
     });
     riskRealtimeRef.current = client;
     void client.connect();

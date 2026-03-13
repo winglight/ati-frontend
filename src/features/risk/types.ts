@@ -1,5 +1,3 @@
-export type RiskFallbackMode = 'websocket' | 'http-polling';
-
 export interface RiskActionItem {
   action: string;
   symbol: string;

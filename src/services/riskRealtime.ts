@@ -1,19 +1,13 @@
-import type { AppDispatch, RootState } from '@store/index';
+import type { AppDispatch } from '@store/index';
 import { pushNotification } from '@store/slices/notificationsSlice';
 import {
   pushRiskEvent,
-  setRiskEvents,
-  setRiskFallbackMode,
+  setRiskRealtimeError,
   setRiskMetrics
 } from '@store/slices/riskSlice';
 import { logout } from '@store/slices/authSlice';
 import type { RiskEventItem } from '@features/risk/types';
-import {
-  fetchRiskEvents,
-  fetchRiskMetrics,
-  mapRiskEvents,
-  mapRiskMetrics
-} from './riskApi';
+import { mapRiskMetrics } from './riskApi';
 import type { RiskMetricsPayload } from './riskApi';
 import {
   isAuthenticationFailureCloseEvent,
@@ -24,9 +18,6 @@ import {
 interface RiskRealtimeClientOptions {
   dispatch: AppDispatch;
   tokenProvider: () => string | null;
-  stateProvider?: () => RootState;
-  pollIntervalMs?: number;
-  eventsLimit?: number;
 }
 
 interface WebSocketEnvelope {
@@ -56,28 +47,25 @@ interface RiskEventPayload {
   }> | null;
 }
 
-const DEFAULT_POLL_INTERVAL = 20000;
-const DEFAULT_EVENTS_LIMIT = 30;
-
 const toRiskEvent = (payload: RiskEventPayload): RiskEventItem => {
   const ruleId = payload.rule_id ?? payload.rule?.id ?? payload.id ?? 'unknown';
   return {
     id: payload.id ?? `${ruleId}:${payload.created_at}`,
     ruleId,
     symbol: payload.symbol,
-  level: payload.level,
-  message: payload.message,
-  createdAt: payload.created_at,
-  metrics: payload.metrics ?? null,
-  actions: Array.isArray(payload.actions)
-    ? payload.actions.map((action) => ({
-        action: action.action,
-        symbol: action.symbol,
-        side: action.side ?? null,
-        quantity: action.quantity ?? null,
-        description: action.description ?? null
-      }))
-    : []
+    level: payload.level,
+    message: payload.message,
+    createdAt: payload.created_at,
+    metrics: payload.metrics ?? null,
+    actions: Array.isArray(payload.actions)
+      ? payload.actions.map((action) => ({
+          action: action.action,
+          symbol: action.symbol,
+          side: action.side ?? null,
+          quantity: action.quantity ?? null,
+          description: action.description ?? null
+        }))
+      : []
   };
 };
 
@@ -96,20 +84,13 @@ const toNotificationSeverity = (level: string): 'info' | 'warning' | 'error' => 
 export class RiskRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
-  private readonly stateProvider?: () => RootState;
-  private readonly pollIntervalMs: number;
-  private readonly eventsLimit: number;
   private socketHandle: WebSocketSubscription | null = null;
-  private pollTimer: number | null = null;
-  private pollingPromise: Promise<void> | null = null;
+  private hasReportedPushFailure = false;
   private started = false;
 
   constructor(options: RiskRealtimeClientOptions) {
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
-    this.stateProvider = options.stateProvider;
-    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL;
-    this.eventsLimit = options.eventsLimit ?? DEFAULT_EVENTS_LIMIT;
   }
 
   async connect() {
@@ -122,7 +103,6 @@ export class RiskRealtimeClient {
 
   async disconnect() {
     this.started = false;
-    this.stopPolling();
     this.socketHandle?.dispose();
     this.socketHandle = null;
   }
@@ -130,8 +110,7 @@ export class RiskRealtimeClient {
   private openSocket() {
     const token = this.tokenProvider();
     if (!token) {
-      this.dispatch(setRiskFallbackMode('http-polling'));
-      this.startPolling();
+      this.reportPushFailure('缺少风控访问令牌，无法建立实时推送连接。');
       return;
     }
     this.socketHandle?.dispose();
@@ -139,26 +118,22 @@ export class RiskRealtimeClient {
       name: 'ws',
       tokenProvider: this.tokenProvider,
       onOpen: () => {
-        this.dispatch(setRiskFallbackMode('websocket'));
-        this.stopPolling();
+        this.hasReportedPushFailure = false;
+        this.dispatch(setRiskRealtimeError(undefined));
         this.send({ action: 'subscribe', topics: ['risk.alert', 'risk.metric'] });
-        void this.pollOnce();
       },
       onMessage: (data) => {
         this.handleMessage(data);
       },
       onError: () => {
-        this.dispatch(setRiskFallbackMode('http-polling'));
+        this.reportPushFailure('风控实时推送连接异常，请检查主程序与网络状态。');
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
           this.dispatch(logout());
           return;
         }
-        this.dispatch(setRiskFallbackMode('http-polling'));
-        if (this.started) {
-          this.startPolling();
-        }
+        this.reportPushFailure('风控实时推送已断开，正在尝试自动重连。');
       }
     });
   }
@@ -203,31 +178,6 @@ export class RiskRealtimeClient {
     );
   }
 
-  private syncGlobalHaltNotification(events: RiskEventItem[]) {
-    if (!this.stateProvider) {
-      return;
-    }
-    const state = this.stateProvider();
-    const existingIds = new Set(state.notifications.items.map((item) => item.id));
-    const haltEvent = events.find(
-      (item) => typeof item.metrics?.event === 'string' && item.metrics.event === 'GLOBAL_TRADING_HALTED'
-    );
-    if (!haltEvent || existingIds.has(haltEvent.id)) {
-      return;
-    }
-    this.dispatch(
-      pushNotification({
-        id: haltEvent.id,
-        severity: toNotificationSeverity(haltEvent.level),
-        title: `风险告警 · ${haltEvent.symbol}`,
-        message: haltEvent.message,
-        timestamp: haltEvent.createdAt,
-        channel: 'risk.alert',
-        event: 'GLOBAL_TRADING_HALTED'
-      })
-    );
-  }
-
   private handleMetric(payload: unknown) {
     if (!payload) {
       return;
@@ -240,46 +190,23 @@ export class RiskRealtimeClient {
     }
   }
 
-  private startPolling() {
-    if (this.pollTimer || !this.started) {
+  private reportPushFailure(message: string) {
+    this.dispatch(setRiskRealtimeError(message));
+    if (this.hasReportedPushFailure) {
       return;
     }
-    this.dispatch(setRiskFallbackMode('http-polling'));
-    this.pollTimer = window.setInterval(() => {
-      if (!this.pollingPromise) {
-        this.pollingPromise = this.pollOnce().finally(() => {
-          this.pollingPromise = null;
-        });
-      }
-    }, this.pollIntervalMs);
-    void this.pollOnce();
-  }
-
-  private stopPolling() {
-    if (this.pollTimer) {
-      window.clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
-  }
-
-  private async pollOnce() {
-    const token = this.tokenProvider();
-    if (!token) {
-      return;
-    }
-    try {
-      const [metricsPayload, eventsPayload] = await Promise.all([
-        fetchRiskMetrics(token),
-        fetchRiskEvents(token, { limit: this.eventsLimit })
-      ]);
-      const metrics = mapRiskMetrics(metricsPayload);
-      const events = mapRiskEvents(eventsPayload.items ?? []);
-      this.dispatch(setRiskMetrics(metrics));
-      this.dispatch(setRiskEvents(events));
-      this.syncGlobalHaltNotification(events);
-    } catch (error) {
-      console.warn('轮询风控数据失败：', error);
-    }
+    this.hasReportedPushFailure = true;
+    this.dispatch(
+      pushNotification({
+        id: `risk-realtime-error-${Date.now()}`,
+        severity: 'error',
+        title: '风控实时推送异常',
+        message,
+        timestamp: new Date().toISOString(),
+        channel: 'risk.realtime',
+        event: 'risk.realtime.disconnected'
+      })
+    );
   }
 
   private send(message: Record<string, unknown>) {

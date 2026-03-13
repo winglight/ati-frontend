@@ -35,7 +35,7 @@ function RiskRulesPage() {
   const events = riskState.events;
   const status = riskState.status;
   const error = riskState.error;
-  const fallbackMode = riskState.fallbackMode;
+  const realtimeError = riskState.realtimeError;
 
   const realtimeRef = useRef<RiskRealtimeClient | null>(null);
   const [inspectedRule, setInspectedRule] = useState<RiskRuleItem | null>(null);
@@ -192,7 +192,7 @@ function RiskRulesPage() {
       />
       <div className={styles.gridTwoColumn}>
         <div className={styles.column}>
-          <RiskMetricsPanel metrics={metrics} fallbackMode={fallbackMode} />
+          <RiskMetricsPanel metrics={metrics} realtimeError={realtimeError} />
           <RiskRulesPanel
             rules={rules}
             onViewRule={setInspectedRule}
