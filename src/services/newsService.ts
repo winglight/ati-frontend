@@ -8,6 +8,8 @@ export interface NewsArticle {
   summary: string;
   symbols: string[];
   sentiment: number;
+  sentimentTag?: string | null;
+  sentimentReason?: string | null;
   publishedAt: string;
 }
 
@@ -25,6 +27,21 @@ export interface NewsSentimentScoreResult {
   total: number;
   scored: number;
   skipped: number;
+}
+
+export interface NewsJobStatus {
+  jobId: string;
+  jobType: 'refresh' | 'sentiment' | string;
+  status: 'running' | 'completed' | 'failed' | string;
+  symbol?: string;
+  limit: number;
+  progress: number;
+  processed: number;
+  total: number;
+  message?: string | null;
+  result: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface NewsSourceEntry {
@@ -61,7 +78,7 @@ export interface ModelMetadata {
   metrics: Record<string, number>;
 }
 
-export type NewsEventType = 'training_job' | 'prediction' | 'model_activation' | 'unknown';
+export type NewsEventType = 'training_job' | 'prediction' | 'model_activation' | 'job_progress' | 'unknown';
 
 export interface NewsServiceEvent {
   channel: string;
@@ -160,6 +177,16 @@ const mapNewsArticle = (payload: Record<string, unknown>): NewsArticle | null =>
     summary,
     source,
     sentiment,
+    sentimentTag: typeof payload.sentiment_tag === 'string'
+      ? payload.sentiment_tag
+      : typeof payload.sentimentTag === 'string'
+        ? payload.sentimentTag
+        : null,
+    sentimentReason: typeof payload.sentiment_reason === 'string'
+      ? payload.sentiment_reason
+      : typeof payload.sentimentReason === 'string'
+        ? payload.sentimentReason
+        : null,
     publishedAt: publishedAtRaw,
     symbols: toStringArray(payload.symbols)
   };
@@ -297,6 +324,107 @@ export const triggerNewsSourceRefresh = async (
       { errorMessage: `新闻源刷新失败：${sourceId}` }
     );
   }
+};
+
+const mapNewsJob = (payload: Record<string, unknown>): NewsJobStatus | null => {
+  const jobId = typeof payload.job_id === 'string' ? payload.job_id : null;
+  const jobType = typeof payload.job_type === 'string' ? payload.job_type : null;
+  if (!jobId || !jobType) {
+    return null;
+  }
+  const status = typeof payload.status === 'string' ? payload.status : 'running';
+  return {
+    jobId,
+    jobType,
+    status,
+    symbol: typeof payload.symbol === 'string' ? payload.symbol : undefined,
+    limit: typeof payload.limit === 'number' ? payload.limit : 20,
+    progress: typeof payload.progress === 'number' ? payload.progress : 0,
+    processed: typeof payload.processed === 'number' ? payload.processed : 0,
+    total: typeof payload.total === 'number' ? payload.total : 0,
+    message: typeof payload.message === 'string' ? payload.message : null,
+    result:
+      payload.result && typeof payload.result === 'object'
+        ? ({ ...(payload.result as Record<string, unknown>) } as Record<string, unknown>)
+        : {},
+    createdAt: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+    updatedAt: typeof payload.updated_at === 'string' ? payload.updated_at : new Date().toISOString()
+  };
+};
+
+export const startNewsRefreshJob = async (
+  token: string,
+  options: { symbol?: string; limit?: number } = {}
+): Promise<NewsJobStatus> => {
+  const payload: Record<string, unknown> = {
+    limit:
+      typeof options.limit === 'number' && Number.isFinite(options.limit)
+        ? Math.max(1, Math.min(200, options.limit))
+        : 20
+  };
+  const symbol = typeof options.symbol === 'string' ? options.symbol.trim().toUpperCase() : '';
+  if (symbol) {
+    payload.symbol = symbol;
+  }
+  const response = await requestJson<Record<string, unknown>>(
+    '/news-service/news/jobs/refresh',
+    token,
+    { method: 'POST', body: JSON.stringify(payload) },
+    { errorMessage: '启动新闻刷新任务失败' }
+  );
+  const mapped = mapNewsJob(response);
+  if (!mapped) {
+    throw new Error('刷新任务响应格式无效');
+  }
+  return mapped;
+};
+
+export const startNewsSentimentJob = async (
+  token: string,
+  options: { symbol?: string; limit?: number } = {}
+): Promise<NewsJobStatus> => {
+  const payload: Record<string, unknown> = {
+    limit:
+      typeof options.limit === 'number' && Number.isFinite(options.limit)
+        ? Math.max(1, Math.min(200, options.limit))
+        : 20
+  };
+  const symbol = typeof options.symbol === 'string' ? options.symbol.trim().toUpperCase() : '';
+  if (symbol) {
+    payload.symbol = symbol;
+  }
+  const response = await requestJson<Record<string, unknown>>(
+    '/news-service/news/jobs/sentiment',
+    token,
+    { method: 'POST', body: JSON.stringify(payload) },
+    { errorMessage: '启动AI评分任务失败' }
+  );
+  const mapped = mapNewsJob(response);
+  if (!mapped) {
+    throw new Error('评分任务响应格式无效');
+  }
+  return mapped;
+};
+
+export const listRecentNewsJobs = async (token: string, limit = 20): Promise<NewsJobStatus[]> => {
+  const query = new URLSearchParams({ limit: String(Math.max(1, Math.min(50, limit))) });
+  const response = await requestJson<{ items?: unknown }>(
+    `/news-service/news/jobs?${query.toString()}`,
+    token,
+    {},
+    { errorMessage: '读取任务状态失败' }
+  );
+  const rawItems = Array.isArray(response.items) ? response.items : [];
+  const jobs: NewsJobStatus[] = [];
+  for (const item of rawItems) {
+    if (item && typeof item === 'object') {
+      const mapped = mapNewsJob(item as Record<string, unknown>);
+      if (mapped) {
+        jobs.push(mapped);
+      }
+    }
+  }
+  return jobs;
 };
 
 export const fetchNews = async (
@@ -441,7 +569,7 @@ export const newsServiceDependencies = {
   subscribeWebSocket
 };
 
-const DEFAULT_NEWS_TOPICS = ['news_service.signals', 'news_service.model.activated'] as const;
+const DEFAULT_NEWS_TOPICS = ['news_service.signals', 'news_service.model.activated', 'news_service.jobs'] as const;
 
 const normalizeTopics = (topics: string[] | undefined): string[] => {
   const base: string[] = [...DEFAULT_NEWS_TOPICS];
@@ -493,6 +621,7 @@ const ensureEventType = (payload: Record<string, unknown>): NewsEventType => {
     case 'training_job':
     case 'prediction':
     case 'model_activation':
+    case 'job_progress':
       return rawType;
     default:
       return 'unknown';
@@ -527,7 +656,7 @@ const ensureReceivedAt = (): string => new Date().toISOString();
 export const subscribeToNewsEvents = (
   options: SubscribeToNewsEventsOptions
 ): WebSocketSubscription => {
-  const path = options.path ?? '/ws/news-service';
+  const path = options.path ?? '/ws/events';
   const topics = normalizeTopics(options.topics);
   let subscribed = false;
   const subscription = newsServiceDependencies.subscribeWebSocket({

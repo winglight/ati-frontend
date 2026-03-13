@@ -104,8 +104,6 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitOver
 };
 
 const NEWS_LLM_BASE = '/news-service/news-llm';
-const NEWS_LLM_MODULE = 'news_llm_trade';
-
 export const fetchNewsLlmConfig = async (token: string): Promise<NewsLlmConfigResponse> => {
   return requestJson<NewsLlmConfigResponse>(`${NEWS_LLM_BASE}/config`, token);
 };
@@ -151,8 +149,11 @@ export const fetchNewsLlmLogs = async (
   }
 ): Promise<NewsLlmLogsResponse> => {
   const query = buildQuery({
-    limit: 200,
-    module: NEWS_LLM_MODULE
+    status: params.status ?? undefined,
+    start: params.start ?? undefined,
+    end: params.end ?? undefined,
+    page: params.page ?? 1,
+    page_size: params.pageSize ?? 50
   });
   const payload = await requestJson<{
     items?: Array<{
@@ -166,7 +167,7 @@ export const fetchNewsLlmLogs = async (
       response_payload?: unknown;
       error?: string | null;
     }>;
-  }>(`/llm/logs${query}`, token);
+  }>(`/news-service/llm/logs${query}`, token);
   const statusFilter = (params.status ?? '').trim().toLowerCase();
   const start = params.start ? Date.parse(params.start) : null;
   const end = params.end ? Date.parse(params.end) : null;
