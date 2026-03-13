@@ -21,6 +21,11 @@ export interface NewsQueryResult {
   total: number;
 }
 
+interface NewsSourceEntry {
+  source_id?: unknown;
+  enabled?: unknown;
+}
+
 export interface SentimentSignal {
   id: string;
   text: string;
@@ -217,6 +222,75 @@ const ensureFilters = (filters: NewsQueryFilters | undefined): Required<NewsQuer
     symbol: filters?.symbol ?? '',
     limit: typeof filters?.limit === 'number' && Number.isFinite(filters.limit) ? filters.limit : 20
   };
+};
+
+const normalizeSymbols = (symbols: string[] | undefined): string[] => {
+  if (!Array.isArray(symbols)) {
+    return [];
+  }
+  return symbols
+    .map((item) => item.trim().toUpperCase())
+    .filter((item) => item.length > 0);
+};
+
+const toEnabledSourceIds = (sources: unknown): string[] => {
+  if (!Array.isArray(sources)) {
+    return [];
+  }
+  const ids: string[] = [];
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') {
+      continue;
+    }
+    const entry = source as NewsSourceEntry;
+    if (entry.enabled === false) {
+      continue;
+    }
+    const sourceId = typeof entry.source_id === 'string' ? entry.source_id.trim() : '';
+    if (!sourceId) {
+      continue;
+    }
+    ids.push(sourceId);
+  }
+  return ids;
+};
+
+export const triggerNewsSourceRefresh = async (
+  token: string,
+  options: { symbols?: string[]; limit?: number } = {}
+): Promise<void> => {
+  const sourcesPayload = await requestJson<{ sources?: unknown }>(
+    '/news-service/news/sources',
+    token,
+    {},
+    { errorMessage: '读取新闻源失败' }
+  );
+  const sourceIds = toEnabledSourceIds(sourcesPayload.sources);
+  if (sourceIds.length === 0) {
+    throw new Error('未配置可用新闻源，请先在 News Dashboard 的 Sources 面板启用来源');
+  }
+  const symbols = normalizeSymbols(options.symbols);
+  const limit = Math.max(1, Math.min(200, options.limit ?? 20));
+  for (const sourceId of sourceIds) {
+    const payload: Record<string, unknown> = {
+      source_id: sourceId,
+      limit,
+      ingest: true,
+      sample_size: 1
+    };
+    if (symbols.length > 0) {
+      payload.params = { symbols };
+    }
+    await requestJson(
+      '/news-service/news/sources/test',
+      token,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      { errorMessage: `新闻源刷新失败：${sourceId}` }
+    );
+  }
 };
 
 export const fetchNews = async (
