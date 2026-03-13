@@ -257,7 +257,7 @@ function NewsLlmTradeConfigPage() {
         },
         prompts: updatedTemplates
       }));
-      setSuccess('配置已保存并写入 data 目录。');
+      setSuccess('配置已通过主程序接口保存并同步到新闻服务。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存失败');
     } finally {
@@ -286,7 +286,7 @@ function NewsLlmTradeConfigPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="News LLM Trade"
-        description="维护新闻 LLM 交易配置、prompt 模板与本地 data JSON。"
+        description="通过主程序接口维护新闻 LLM 交易配置与 prompt 模板。"
         actions={[
           {
             label: loading ? '刷新中…' : '刷新配置',
@@ -485,7 +485,7 @@ function NewsLlmTradeConfigPage() {
           <div className={styles.sectionHeader}>
             <div>
               <h2 className={styles.sectionTitle}>市场数据与持仓数据</h2>
-              <div className={styles.sectionHint}>直接编辑 data 目录中的 JSON 配置内容。</div>
+              <div className={styles.sectionHint}>通过主程序接口读取与保存 JSON 配置。</div>
             </div>
           </div>
           <div className={styles.formGrid}>
@@ -514,7 +514,7 @@ function NewsLlmTradeConfigPage() {
           <div className={styles.sectionHeader}>
             <div>
               <h2 className={styles.sectionTitle}>保存配置</h2>
-              <div className={styles.sectionHint}>保存后将写入 data 目录 JSON，并同步到新闻服务。</div>
+              <div className={styles.sectionHint}>保存后将通过主程序接口同步到新闻服务。</div>
             </div>
           </div>
           <div className={styles.buttonRow}>
