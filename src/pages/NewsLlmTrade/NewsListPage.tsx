@@ -5,8 +5,10 @@ import NewsLlmTradeNav from './NewsLlmTradeNav';
 import styles from './NewsLlmTrade.module.css';
 import {
   fetchNews,
-  scoreNewsSentiment,
-  triggerNewsSourceRefresh,
+  listRecentNewsJobs,
+  startNewsRefreshJob,
+  startNewsSentimentJob,
+  subscribeToNewsEvents,
   type NewsArticle
 } from '@services/newsService';
 import { fetchNewsLlmConfig } from '@services/newsLlmTrade';
@@ -35,9 +37,12 @@ function NewsLlmTradeNewsListPage() {
   const [news, setNews] = useState<NewsArticle[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [scoring, setScoring] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [availableSymbols, setAvailableSymbols] = useState<string[]>([]);
+  const [refreshProgress, setRefreshProgress] = useState<string | null>(null);
+  const [sentimentProgress, setSentimentProgress] = useState<string | null>(null);
+  const [activeRefreshJobId, setActiveRefreshJobId] = useState<string | null>(null);
+  const [activeSentimentJobId, setActiveSentimentJobId] = useState<string | null>(null);
 
   const loadSymbols = useCallback(async () => {
     if (!token) {
@@ -57,27 +62,23 @@ function NewsLlmTradeNewsListPage() {
     }
   }, [token]);
 
-  const loadNews = useCallback(async (refreshSources = false) => {
+  const loadNews = useCallback(async () => {
     if (!token) {
       setError('当前尚未登录，无法查询新闻。');
       setNews([]);
       setTotal(0);
-      return;
+      return 0;
     }
     setLoading(true);
     setError(null);
     try {
-      if (refreshSources) {
-        await triggerNewsSourceRefresh(token, {
-          symbols: symbol.trim() ? [symbol.trim()] : undefined,
-          limit: Math.max(page * pageSize, 20)
-        });
-      }
       const result = await fetchNews({ symbol: symbol.trim(), limit: page * pageSize }, token);
       setNews(result.items);
       setTotal(result.total);
+      return result.total;
     } catch (err) {
       setError(err instanceof Error ? err.message : '获取新闻失败');
+      return 0;
     } finally {
       setLoading(false);
     }
@@ -88,8 +89,99 @@ function NewsLlmTradeNewsListPage() {
   }, [loadSymbols]);
 
   useEffect(() => {
-    void loadNews(false);
-  }, [loadNews]);
+    if (!token) {
+      return;
+    }
+    let disposed = false;
+    void (async () => {
+      const count = await loadNews();
+      if (disposed || count > 0 || activeRefreshJobId) {
+        return;
+      }
+      try {
+        const job = await startNewsRefreshJob(token, { limit: Math.max(pageSize, 20) });
+        if (disposed) {
+          return;
+        }
+        setActiveRefreshJobId(job.jobId);
+        setRefreshProgress('0% · 已自动触发首次刷新');
+      } catch (_error) {
+        return;
+      }
+    })();
+    return () => {
+      disposed = true;
+    };
+  }, [token, loadNews, activeRefreshJobId, pageSize]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const jobs = await listRecentNewsJobs(token, 20);
+        if (cancelled) {
+          return;
+        }
+        const refreshRunning = jobs.find((item) => item.jobType === 'refresh' && item.status === 'running');
+        if (refreshRunning) {
+          setActiveRefreshJobId(refreshRunning.jobId);
+          setRefreshProgress(
+            `${Math.round((refreshRunning.progress ?? 0) * 100)}% · ${refreshRunning.message ?? '刷新中'}`
+          );
+        }
+        const sentimentRunning = jobs.find((item) => item.jobType === 'sentiment' && item.status === 'running');
+        if (sentimentRunning) {
+          setActiveSentimentJobId(sentimentRunning.jobId);
+          setSentimentProgress(
+            `${Math.round((sentimentRunning.progress ?? 0) * 100)}% · ${sentimentRunning.message ?? 'AI评分中'}`
+          );
+        }
+      } catch (_error) {
+        return;
+      }
+    })();
+    const subscription = subscribeToNewsEvents({
+      tokenProvider: () => token,
+      topics: ['news_service.jobs'],
+      onEvent: (event) => {
+        if (event.channel !== 'news_service.jobs') {
+          return;
+        }
+        const payload = event.payload as Record<string, unknown>;
+        const jobId = typeof payload.job_id === 'string' ? payload.job_id : '';
+        const jobType = typeof payload.job_type === 'string' ? payload.job_type : '';
+        const progress = typeof payload.progress === 'number' ? payload.progress : 0;
+        const statusText = typeof payload.message === 'string' ? payload.message : '';
+        const status = typeof payload.status === 'string' ? payload.status : '';
+        const summary = `${Math.round(progress * 100)}% · ${statusText || '处理中'}`;
+        if (jobType === 'refresh') {
+          setActiveRefreshJobId(jobId || null);
+          setRefreshProgress(summary);
+          if (status === 'completed') {
+            setActiveRefreshJobId(null);
+            setRefreshProgress('刷新完成');
+            void loadNews();
+          }
+        }
+        if (jobType === 'sentiment') {
+          setActiveSentimentJobId(jobId || null);
+          setSentimentProgress(summary);
+          if (status === 'completed') {
+            setActiveSentimentJobId(null);
+            setSentimentProgress('AI评分完成');
+            void loadNews();
+          }
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+      subscription.dispose();
+    };
+  }, [token, loadNews]);
 
   const handleSymbolChange = (value: string) => {
     setSymbol(value);
@@ -119,34 +211,47 @@ function NewsLlmTradeNewsListPage() {
             label: loading ? '刷新中…' : '刷新数据',
             variant: 'outline',
             onClick: () => {
-              void loadNews(true);
+              if (!token) {
+                return;
+              }
+              void (async () => {
+                setError(null);
+                try {
+                  const job = await startNewsRefreshJob(token, {
+                    symbol: symbol.trim() || undefined,
+                    limit: Math.max(pageSize, 20)
+                  });
+                  setActiveRefreshJobId(job.jobId);
+                  setRefreshProgress('0% · 刷新任务已提交');
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : '启动刷新任务失败');
+                }
+              })();
             },
-            disabled: loading || scoring
+            disabled: loading || Boolean(activeRefreshJobId) || Boolean(activeSentimentJobId)
           },
           {
-            label: scoring ? 'AI评分中…' : '提交AI评分',
+            label: activeSentimentJobId ? 'AI评分中…' : '提交AI评分',
             variant: 'outline',
             onClick: () => {
               if (!token) {
                 return;
               }
               void (async () => {
-                setScoring(true);
                 setError(null);
                 try {
-                  await scoreNewsSentiment(token, {
+                  const job = await startNewsSentimentJob(token, {
                     symbol: symbol.trim() || undefined,
-                    limit: Math.max(page * pageSize, 20)
+                    limit: Math.max(pageSize, 20)
                   });
-                  await loadNews(false);
+                  setActiveSentimentJobId(job.jobId);
+                  setSentimentProgress('0% · AI评分任务已提交');
                 } catch (err) {
                   setError(err instanceof Error ? err.message : '提交新闻 AI 评分失败');
-                } finally {
-                  setScoring(false);
                 }
               })();
             },
-            disabled: loading || scoring
+            disabled: loading || Boolean(activeRefreshJobId) || Boolean(activeSentimentJobId)
           }
         ]}
       />
@@ -195,6 +300,8 @@ function NewsLlmTradeNewsListPage() {
             </div>
           </div>
           {error ? <div className={`${styles.statusMessage} ${styles.statusError}`}>{error}</div> : null}
+          {refreshProgress ? <div className={styles.statusMessage}>{`刷新进度：${refreshProgress}`}</div> : null}
+          {sentimentProgress ? <div className={styles.statusMessage}>{`AI评分进度：${sentimentProgress}`}</div> : null}
         </section>
 
         <section className={styles.panel}>
@@ -229,7 +336,7 @@ function NewsLlmTradeNewsListPage() {
                     <td>{item.source ?? '—'}</td>
                     <td>{item.title}</td>
                     <td>{item.symbols.join(', ')}</td>
-                    <td>{item.sentiment.toFixed(2)}</td>
+                    <td>{`${item.sentiment.toFixed(2)} ${item.sentimentTag ? `· ${item.sentimentTag}` : ''}${item.sentimentReason ? ` · ${item.sentimentReason}` : ''}`}</td>
                   </tr>
                 ))}
               </tbody>
