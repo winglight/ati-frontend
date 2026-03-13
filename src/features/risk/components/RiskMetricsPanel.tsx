@@ -1,10 +1,10 @@
 import PanelCard from '@features/dashboard/components/PanelCard';
-import type { RiskMetricsSummary, RiskFallbackMode } from '../types';
+import type { RiskMetricsSummary } from '../types';
 import styles from './RiskMetricsPanel.module.css';
 
 interface RiskMetricsPanelProps {
   metrics: RiskMetricsSummary | null;
-  fallbackMode: RiskFallbackMode;
+  realtimeError?: string;
 }
 
 const formatNumber = (value: number | undefined, digits = 0): string => {
@@ -14,7 +14,7 @@ const formatNumber = (value: number | undefined, digits = 0): string => {
   return value.toFixed(digits);
 };
 
-function RiskMetricsPanel({ metrics, fallbackMode }: RiskMetricsPanelProps) {
+function RiskMetricsPanel({ metrics, realtimeError }: RiskMetricsPanelProps) {
   const totalEvents = metrics?.totalEvents ?? 0;
   const blockedOrders = metrics?.actions?.block_order ?? 0;
   const reducePosition = metrics?.actions?.reduce_position ?? 0;
@@ -24,8 +24,12 @@ function RiskMetricsPanel({ metrics, fallbackMode }: RiskMetricsPanelProps) {
     <PanelCard title="风控指标">
       <div className={styles.metricsGrid}>
         <div className={styles.summaryRow}>
-          <span>{fallbackMode === 'websocket' ? '实时订阅' : 'HTTP 轮询'}</span>
-          {lastEventAt ? <span>最近事件：{new Date(lastEventAt).toLocaleString()}</span> : null}
+          <span>实时推送</span>
+          {realtimeError ? (
+            <span className={styles.errorText}>{realtimeError}</span>
+          ) : lastEventAt ? (
+            <span>最近事件：{new Date(lastEventAt).toLocaleString()}</span>
+          ) : null}
         </div>
         <div className={styles.metricCard}>
           <div className={styles.metricLabel}>累计事件</div>

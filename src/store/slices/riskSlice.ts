@@ -3,8 +3,7 @@ import type { RiskRuleItem } from '@features/dashboard/types';
 import type {
   RiskEventItem,
   RiskMetricsSummary,
-  RiskRuleMetrics,
-  RiskFallbackMode
+  RiskRuleMetrics
 } from '@features/risk/types';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import { loadRiskOverview } from '@store/thunks/loadRiskOverview';
@@ -17,8 +16,8 @@ interface RiskState {
   metrics: RiskMetricsSummary | null;
   events: RiskEventItem[];
   status: RequestStatus;
-  fallbackMode: RiskFallbackMode;
   error?: string;
+  realtimeError?: string;
   saveStatus: RequestStatus;
   saveError?: string;
   lastSavedRuleId?: string;
@@ -29,7 +28,6 @@ const initialState: RiskState = {
   metrics: null,
   events: [],
   status: 'idle',
-  fallbackMode: 'websocket',
   saveStatus: 'idle'
 };
 
@@ -87,8 +85,8 @@ const riskSlice = createSlice({
       const unique = new Map(events.map((event) => [event.id, event]));
       state.events = sortEvents(Array.from(unique.values())).slice(0, 50);
     },
-    setRiskFallbackMode(state, action: PayloadAction<RiskFallbackMode>) {
-      state.fallbackMode = action.payload;
+    setRiskRealtimeError(state, action: PayloadAction<string | undefined>) {
+      state.realtimeError = action.payload;
     },
     resetRiskRuleSave(state) {
       state.saveStatus = 'idle';
@@ -116,6 +114,7 @@ const riskSlice = createSlice({
       .addCase(loadRiskOverview.pending, (state) => {
         state.status = 'loading';
         state.error = undefined;
+        state.realtimeError = undefined;
       })
       .addCase(loadRiskOverview.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -153,7 +152,7 @@ export const {
   setRiskMetrics,
   setRiskEvents,
   pushRiskEvent,
-  setRiskFallbackMode,
+  setRiskRealtimeError,
   resetRiskRuleSave
 } = riskSlice.actions;
 
