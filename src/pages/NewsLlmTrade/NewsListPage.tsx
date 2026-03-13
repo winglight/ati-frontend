@@ -4,6 +4,7 @@ import layoutStyles from '../PageLayout.module.css';
 import NewsLlmTradeNav from './NewsLlmTradeNav';
 import styles from './NewsLlmTrade.module.css';
 import { fetchNews, triggerNewsSourceRefresh, type NewsArticle } from '@services/newsService';
+import { fetchNewsLlmConfig } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
 
 const formatTimestamp = (value?: string | null): string => {
@@ -30,6 +31,28 @@ function NewsLlmTradeNewsListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [availableSymbols, setAvailableSymbols] = useState<string[]>([]);
+
+  const loadSymbols = useCallback(async () => {
+    if (!token) {
+      setAvailableSymbols([]);
+      return;
+    }
+    try {
+      const response = await fetchNewsLlmConfig(token);
+      const options = (response.config?.symbols ?? [])
+        .filter((entry) => entry.enabled && typeof entry.symbol === 'string')
+        .map((entry) => entry.symbol.trim().toUpperCase())
+        .filter((entry) => entry.length > 0);
+      const unique = Array.from(new Set(options));
+      setAvailableSymbols(unique);
+      if (unique.length > 0 && !symbol.trim()) {
+        setSymbol(unique[0]);
+      }
+    } catch (_error) {
+      setAvailableSymbols([]);
+    }
+  }, [token, symbol]);
 
   const loadNews = useCallback(async (refreshSources = false) => {
     if (!token) {
@@ -56,6 +79,10 @@ function NewsLlmTradeNewsListPage() {
       setLoading(false);
     }
   }, [token, symbol, page, pageSize]);
+
+  useEffect(() => {
+    void loadSymbols();
+  }, [loadSymbols]);
 
   useEffect(() => {
     void loadNews(false);
@@ -108,12 +135,18 @@ function NewsLlmTradeNewsListPage() {
           <div className={styles.formGrid}>
             <div className={styles.field}>
               <label className={styles.label}>Symbol</label>
-              <input
-                className={styles.input}
+              <select
+                className={styles.select}
                 value={symbol}
                 onChange={(event) => handleSymbolChange(event.target.value)}
-                placeholder="AAPL / NVDA / BTC"
-              />
+              >
+                <option value="">全部已订阅</option>
+                {availableSymbols.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className={styles.field}>
               <label className={styles.label}>每页数量</label>
