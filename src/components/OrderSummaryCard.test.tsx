@@ -59,6 +59,20 @@ assert(
   'Risk orders should display 风控 origin label derived from rule ID'
 );
 
+const strategyIntentExitOrder = makeOrder({
+  source: 'risk',
+  orderSource: 'risk',
+  ruleId: 'SL',
+  strategy: 'brr',
+  strategyName: '策略-Brr',
+  notes: 'Strategy intent requested exit | market_auto_timeout'
+});
+const strategyIntentExitRender = renderOrder(strategyIntentExitOrder);
+assert(
+  strategyIntentExitRender.includes('策略-策略-Brr'),
+  'Risk-source strategy-intent exits should display strategy origin label'
+);
+
 const exitEngineOrder = makeOrder({
   source: 'risk',
   orderSource: 'risk',
