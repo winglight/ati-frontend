@@ -27,6 +27,7 @@ const toDebugText = (debug: ToastDebugPayload | undefined): string => {
     ['操作', debug.action],
     ['请求', debug.request],
     ['响应', debug.response],
+    ['Console', debug.console],
     ['预期', debug.expected],
     ['结果', debug.result]
   ];

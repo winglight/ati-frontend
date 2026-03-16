@@ -9,6 +9,7 @@ export interface ToastDebugPayload {
   result?: string;
   request?: string;
   response?: string;
+  console?: string;
 }
 
 export interface ToastItem {
