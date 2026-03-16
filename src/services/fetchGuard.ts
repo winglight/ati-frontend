@@ -13,11 +13,20 @@ interface FailureState {
   statusCode: number;
 }
 
+interface ConsoleErrorEntry {
+  timestamp: number;
+  text: string;
+}
+
 const failureMap = new Map<string, FailureState>();
+const recentConsoleErrors: ConsoleErrorEntry[] = [];
 
 const MAX_RESPONSE_TEXT = 1500;
+const MAX_CONSOLE_ERROR_ENTRIES = 80;
+const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
 let guardInstalled = false;
+let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
 
@@ -63,6 +72,64 @@ const truncate = (value: string, limit = MAX_RESPONSE_TEXT): string => {
     return value;
   }
   return `${value.slice(0, limit - 3)}...`;
+};
+
+const pushConsoleErrorEntry = (text: string): void => {
+  const normalized = text.trim();
+  if (!normalized) {
+    return;
+  }
+  recentConsoleErrors.push({ timestamp: nowMs(), text: truncate(normalized, 1000) });
+  if (recentConsoleErrors.length > MAX_CONSOLE_ERROR_ENTRIES) {
+    recentConsoleErrors.splice(0, recentConsoleErrors.length - MAX_CONSOLE_ERROR_ENTRIES);
+  }
+};
+
+const installConsoleErrorCapture = (): void => {
+  if (consoleCaptureInstalled || typeof window === 'undefined') {
+    return;
+  }
+  consoleCaptureInstalled = true;
+  const originalConsoleError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    const text = args.map((arg) => safeStringify(arg)).join(' ');
+    pushConsoleErrorEntry(text);
+    originalConsoleError(...args);
+  };
+};
+
+const collectRelatedConsoleErrors = (payload: {
+  method: string;
+  url: string;
+  statusCode: number;
+  statusText: string;
+}): string | undefined => {
+  const currentTimestamp = nowMs();
+  const normalizedUrl = payload.url.toLowerCase();
+  const normalizedMethod = payload.method.toLowerCase();
+  const autoSummary = `fetchGuard: ${payload.method} ${payload.url} ${payload.statusCode}${
+    payload.statusText ? ` (${payload.statusText})` : ''
+  }`;
+  const lines = [autoSummary];
+  for (const item of recentConsoleErrors) {
+    if (currentTimestamp - item.timestamp > CONSOLE_ERROR_WINDOW_MS) {
+      continue;
+    }
+    const text = item.text;
+    const lowered = text.toLowerCase();
+    if (
+      lowered.includes(normalizedUrl)
+      || (lowered.includes(normalizedMethod) && lowered.includes(String(payload.statusCode)))
+      || lowered.includes(` ${payload.statusCode} `)
+    ) {
+      lines.push(text);
+    }
+  }
+  if (!lines.length) {
+    return undefined;
+  }
+  const uniqueLines = Array.from(new Set(lines));
+  return truncate(uniqueLines.join('\n'));
 };
 
 const toRecord = (value: unknown): Record<string, unknown> | null => {
@@ -190,6 +257,7 @@ const dispatchRequestToast = (
     message: string;
     expected: string;
     result: string;
+    consoleText?: string;
     preventDuplicates?: boolean;
   }
 ): void => {
@@ -206,6 +274,7 @@ const dispatchRequestToast = (
         action: `${payload.method} ${payload.url}`,
         request: payload.requestBody,
         response: payload.responseText,
+        console: payload.consoleText,
         expected: payload.expected,
         result: payload.result
       }
@@ -248,6 +317,7 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
   if (guardInstalled || typeof window === 'undefined') {
     return;
   }
+  installConsoleErrorCapture();
   guardInstalled = true;
   const originalFetch = window.fetch.bind(window);
 
@@ -302,6 +372,12 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       url,
       requestBody,
       responseText,
+      consoleText: collectRelatedConsoleErrors({
+        method,
+        url,
+        statusCode,
+        statusText: response.statusText
+      }),
       message: errorMessage
         ? `接口调用异常：${method} ${url} · ${errorMessage}`
         : `接口调用异常：${method} ${url}`,
