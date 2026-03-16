@@ -14,6 +14,18 @@ const RISK_RULE_LABEL_KEYS: Record<string, string> = {
   SL: 'dashboard.orders.card.origin.risk.sl'
 };
 
+const isStrategyIntentRequestedExit = (notes: OrderItem['notes']): boolean => {
+  if (!notes || typeof notes !== 'string') {
+    return false;
+  }
+  const lowered = notes.toLowerCase();
+  return (
+    lowered.includes('strategy intent requested exit')
+    || lowered.includes('strategy_intent requested exit')
+    || lowered.includes('strategy_intent_requested_exit')
+  );
+};
+
 const normaliseOrderTag = (value: string | null | undefined): string | null => {
   if (!value) {
     return null;
@@ -46,6 +58,12 @@ export const resolveOrderSourceLabel = (order: OrderItem): string => {
 export const resolveOrderStrategyLabel = (order: OrderItem): string => {
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
+  const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
+
+  if (source === 'risk' && strategyName && isStrategyIntentRequestedExit(order.notes)) {
+    return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${strategyName}`;
+  }
+
   if (source === 'risk') {
     const ruleCode = (order.ruleId ?? '').toUpperCase();
     switch (ruleCode) {
@@ -58,8 +76,6 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
         return `${i18n.t('dashboard.orders.card.origin.risk_prefix')}-${i18n.t('dashboard.orders.card.origin.risk.sl')}`;
     }
   }
-
-  const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
   if (source === 'strategy') {
     if (strategyName) {
       return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${strategyName}`;
