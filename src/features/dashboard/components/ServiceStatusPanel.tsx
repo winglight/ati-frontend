@@ -125,10 +125,10 @@ function ServiceStatusPanel() {
   const onlineCount = useMemo(() => services.filter((service) => service.status === 'online').length, [
     services
   ]);
-  const offlineCount = useMemo(() => Math.max(services.length - onlineCount, 0), [
-    services.length,
-    onlineCount
-  ]);
+  const offlineCount = useMemo(
+    () => services.filter((service) => service.status === 'offline').length,
+    [services]
+  );
 
   useEffect(() => {
     tokenRef.current = token;
