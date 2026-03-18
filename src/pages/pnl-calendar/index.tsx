@@ -64,6 +64,20 @@ interface DayAggregate {
   groups: MergedTradeGroup[];
 }
 
+interface WeeklyMetrics {
+  weeklyTotalTrades: number | null;
+  weeklyPnlResult: number | null;
+  weeklyMaxWin: number | null;
+  weeklyMaxLoss: number | null;
+  weeklyWinRate: number | null;
+  followsDailyLimit: boolean | null;
+}
+
+interface WeeklyDefaults {
+  associatedTrades: string[];
+  metrics: WeeklyMetrics;
+}
+
 const QUICK_RANGES = [
   { key: 'week', labelKey: 'pnl_calendar.filters.range_week' },
   { key: 'month', labelKey: 'pnl_calendar.filters.range_month' },
@@ -749,25 +763,117 @@ function PnLCalendarPage() {
     };
   }, [dayMap, monthLabel]);
 
-  const selectedDay = selectedDate ? dayMap.get(selectedDate) : null;
-  const logDay = logDate ? dayMap.get(logDate) : null;
-  const logWeekTradeIds = useMemo(() => {
-    if (!logDate) {
-      return [];
-    }
-    const parsed = parseDateKey(logDate);
+  const resolveWeeklyMetrics = useCallback((dateKey: string): WeeklyMetrics => {
+    const parsed = parseDateKey(dateKey);
     if (!parsed) {
-      return [];
+      return {
+        weeklyTotalTrades: null,
+        weeklyPnlResult: null,
+        weeklyMaxWin: null,
+        weeklyMaxLoss: null,
+        weeklyWinRate: null,
+        followsDailyLimit: null
+      };
+    }
+    const weekStart = startOfWeek(parsed);
+    const weekStartKey = formatDateKey(weekStart, PNL_TIMEZONE);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 4);
+    const weekEndKey = formatDateKey(weekEnd, PNL_TIMEZONE);
+    const weekTrades = filteredTrades.filter((trade) => {
+      const tradeDate = resolveTradeDateKey(trade);
+      return tradeDate >= weekStartKey && tradeDate <= weekEndKey;
+    });
+    if (!weekTrades.length) {
+      return {
+        weeklyTotalTrades: 0,
+        weeklyPnlResult: 0,
+        weeklyMaxWin: 0,
+        weeklyMaxLoss: 0,
+        weeklyWinRate: 0,
+        followsDailyLimit: null
+      };
+    }
+    const uniqueIds = new Set(
+      weekTrades
+        .map((trade) => String(trade.TransactionID || '').trim())
+        .filter((id) => id.length > 0)
+    );
+    const weeklyTotalTrades = uniqueIds.size || weekTrades.length;
+    let weeklyPnlResult = 0;
+    let weeklyMaxWin = 0;
+    let weeklyMaxLoss = 0;
+    let winners = 0;
+    const perDayCounts = new Map<string, Set<string>>();
+    weekTrades.forEach((trade) => {
+      const pnl = trade.FifoPnlRealized ?? 0;
+      weeklyPnlResult += pnl;
+      if (pnl > weeklyMaxWin) {
+        weeklyMaxWin = pnl;
+      }
+      if (pnl < weeklyMaxLoss) {
+        weeklyMaxLoss = pnl;
+      }
+      if (pnl > 0) {
+        winners += 1;
+      }
+      const tradeDate = resolveTradeDateKey(trade);
+      if (!tradeDate) {
+        return;
+      }
+      const existing = perDayCounts.get(tradeDate) ?? new Set<string>();
+      const transactionId = String(trade.TransactionID || '').trim();
+      if (transactionId) {
+        existing.add(transactionId);
+      } else {
+        existing.add(`${trade.Symbol || ''}-${trade.DateTime || ''}-${trade.Quantity || ''}`);
+      }
+      perDayCounts.set(tradeDate, existing);
+    });
+    let followsDailyLimit = true;
+    for (const countSet of perDayCounts.values()) {
+      if (countSet.size > 3) {
+        followsDailyLimit = false;
+        break;
+      }
+    }
+    return {
+      weeklyTotalTrades,
+      weeklyPnlResult,
+      weeklyMaxWin,
+      weeklyMaxLoss,
+      weeklyWinRate: weekTrades.length ? winners / weekTrades.length : 0,
+      followsDailyLimit
+    };
+  }, [filteredTrades]);
+
+  const resolveWeeklyDefaults = useCallback((dateKey: string): WeeklyDefaults => {
+    const parsed = parseDateKey(dateKey);
+    if (!parsed) {
+      return {
+        associatedTrades: [],
+        metrics: resolveWeeklyMetrics(dateKey)
+      };
     }
     const weekStart = startOfWeek(parsed);
     const weekStartKey = formatDateKey(weekStart, PNL_TIMEZONE);
     const weekEnd = new Date(weekStart);
     weekEnd.setUTCDate(weekStart.getUTCDate() + 6);
     const weekEndKey = formatDateKey(weekEnd, PNL_TIMEZONE);
-    return filteredTrades
-      .filter((trade) => trade.TradeDate && trade.TradeDate >= weekStartKey && trade.TradeDate <= weekEndKey)
+    const associatedTrades = filteredTrades
+      .filter((trade) => {
+        const tradeDate = resolveTradeDateKey(trade);
+        return tradeDate >= weekStartKey && tradeDate <= weekEndKey;
+      })
       .map((trade) => trade.TransactionID);
-  }, [filteredTrades, logDate]);
+    return {
+      associatedTrades,
+      metrics: resolveWeeklyMetrics(dateKey)
+    };
+  }, [filteredTrades, resolveWeeklyMetrics]);
+
+  const selectedDay = selectedDate ? dayMap.get(selectedDate) : null;
+  const logDay = logDate ? dayMap.get(logDate) : null;
 
   const dailyDefaults = useMemo(() => {
     const tradeCount = logDay?.tradeCount ?? 0;
@@ -781,7 +887,10 @@ function PnLCalendarPage() {
     };
   }, [deriveOverallFeeling, logDate, logDay]);
 
-  const weeklyDefaults = useMemo(() => ({ associatedTrades: logWeekTradeIds }), [logWeekTradeIds]);
+  const weeklyDefaults = useMemo(
+    () => resolveWeeklyDefaults(logDate ?? formatDateKey(new Date(), PNL_TIMEZONE)),
+    [logDate, resolveWeeklyDefaults]
+  );
 
   const stats = useMemo(() => {
     const totalTrades = filteredTrades.length;
@@ -1126,10 +1235,10 @@ function PnLCalendarPage() {
       });
   };
 
-  const handleOpenLogForDate = (date: string, log?: TradeLogRecord | null) => {
+  const handleOpenLogForDate = (date: string, logType: TradeLogRecord['type'] = 'daily', log?: TradeLogRecord | null) => {
     setLogAiMessage(null);
     setLogDate(date);
-    setActiveLog(log ?? null);
+    setActiveLog(log ?? ({ date, type: logType } as TradeLogRecord));
     setLogModalMode(log ? 'view' : 'create');
     setLogModalOpen(true);
     setShowLogSidebar(true);
@@ -1145,7 +1254,7 @@ function PnLCalendarPage() {
         }
         const matched = response.items
           .map((entry) => ({ entry, payload: normalizeLogResponsePayload(entry) }))
-          .find(({ payload }) => payload && payload.date === date && (payload.type ?? 'daily') === 'daily');
+          .find(({ payload }) => payload && payload.date === date && (payload.type ?? 'daily') === logType);
         if (!matched?.payload) {
           return;
         }
@@ -1624,9 +1733,6 @@ function PnLCalendarPage() {
               {t(`pnl_calendar.weekdays.${day}`)}
             </div>
           ))}
-          <div className={clsx(styles.weekday, styles.weekSummaryHeader, styles.weekendHidden)}>
-            {t('pnl_calendar.calendar.week_summary')}
-          </div>
         </div>
         {monthWeeks.map((week, weekIndex) => {
           const weekDates = week.filter((date): date is string => Boolean(date));
@@ -1646,16 +1752,22 @@ function PnLCalendarPage() {
                 }
                 const dayData = dayMap.get(date);
                 const hasTrades = Boolean(dayData && dayData.tradeCount > 0);
-                const dayLog = tradeLogs.find((log) => log.type === 'daily' && log.date === date) ?? null;
+                const isSaturday = dayIndex === 5;
+                const isSunday = dayIndex === 6;
+                const logType: TradeLogRecord['type'] = isSaturday ? 'weekly' : 'daily';
+                const showLogButton = isSaturday || hasTrades;
+                const dayLog = tradeLogs.find((log) => log.type === logType && log.date === date) ?? null;
                 const cellContent = (
                   <>
                     <div className={styles.dayHeader}>
                       <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
-                      {hasTrades ? (
+                      {showLogButton ? (
                         <div className={styles.dayHeaderActions}>
-                          <span className={styles.dayBadge}>
-                            {t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}
-                          </span>
+                          {hasTrades ? (
+                            <span className={styles.dayBadge}>
+                              {t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}
+                            </span>
+                          ) : null}
                           <button
                             type="button"
                             className={styles.logButton}
@@ -1663,7 +1775,7 @@ function PnLCalendarPage() {
                             title={dayLog ? t('pnl_calendar.logs.open') : t('pnl_calendar.logs.create')}
                             onClick={(event) => {
                               event.stopPropagation();
-                              handleOpenLogForDate(date, dayLog);
+                              handleOpenLogForDate(date, logType, dayLog);
                             }}
                           >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1696,6 +1808,22 @@ function PnLCalendarPage() {
                         </span>
                         <span className={styles.dayMetaSecondary}>
                           {t('pnl_calendar.calendar.summary_win_rate')}: {formatPercent(dayData?.winRate ?? null)}
+                        </span>
+                      </div>
+                    ) : null}
+                    {isSunday ? (
+                      <div className={styles.dayWeekSummary}>
+                        <span className={styles.weekSummaryTitle}>{t('pnl_calendar.calendar.week_summary')}</span>
+                        <strong
+                          className={clsx(styles.weekSummaryValue, {
+                            [styles.positive]: weekNetPnl > 0,
+                            [styles.negative]: weekNetPnl < 0
+                          })}
+                        >
+                          {formatPnlValue(weekNetPnl)}
+                        </strong>
+                        <span className={styles.weekSummaryMetaPrimary}>
+                          {t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}
                         </span>
                       </div>
                     ) : null}
@@ -1732,22 +1860,6 @@ function PnLCalendarPage() {
                   </div>
                 );
               })}
-              <div className={clsx(styles.weekSummaryCell, styles.weekendHidden)}>
-                <span className={styles.weekSummaryTitle}>{t('pnl_calendar.calendar.week_summary')}</span>
-                <strong
-                  className={clsx(styles.weekSummaryValue, {
-                    [styles.positive]: weekNetPnl > 0,
-                    [styles.negative]: weekNetPnl < 0
-                  })}
-                >
-                  {formatPnlValue(weekNetPnl)}
-                </strong>
-                <div className={styles.weekSummaryMeta}>
-                  <span className={styles.weekSummaryMetaPrimary}>
-                    {t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}
-                  </span>
-                </div>
-              </div>
             </Fragment>
           );
         })}

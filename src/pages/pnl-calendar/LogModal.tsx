@@ -14,6 +14,14 @@ interface LogDefaults {
 
 interface WeeklyDefaults {
   associatedTrades: string[];
+  metrics: {
+    weeklyTotalTrades: number | null;
+    weeklyPnlResult: number | null;
+    weeklyMaxWin: number | null;
+    weeklyMaxLoss: number | null;
+    weeklyWinRate: number | null;
+    followsDailyLimit: boolean | null;
+  };
 }
 
 interface LogModalProps {
@@ -148,12 +156,12 @@ const getInitialFormState = (
       log?.associated_trades ??
         (baseType === 'weekly' ? weeklyDefaults.associatedTrades : dailyDefaults.associatedTrades)
     ),
-    weeklyTotalTrades: resolveInputValue(log?.weekly_total_trades),
-    weeklyPnlResult: resolveInputValue(log?.weekly_pnl_result),
-    weeklyMaxWin: resolveInputValue(log?.weekly_max_win),
-    weeklyMaxLoss: resolveInputValue(log?.weekly_max_loss),
-    weeklyWinRate: resolveInputValue(log?.weekly_win_rate),
-    followsDailyLimit: log?.follows_daily_limit ?? null,
+    weeklyTotalTrades: resolveInputValue(log?.weekly_total_trades ?? weeklyDefaults.metrics.weeklyTotalTrades),
+    weeklyPnlResult: resolveInputValue(log?.weekly_pnl_result ?? weeklyDefaults.metrics.weeklyPnlResult),
+    weeklyMaxWin: resolveInputValue(log?.weekly_max_win ?? weeklyDefaults.metrics.weeklyMaxWin),
+    weeklyMaxLoss: resolveInputValue(log?.weekly_max_loss ?? weeklyDefaults.metrics.weeklyMaxLoss),
+    weeklyWinRate: resolveInputValue(log?.weekly_win_rate ?? weeklyDefaults.metrics.weeklyWinRate),
+    followsDailyLimit: log?.follows_daily_limit ?? weeklyDefaults.metrics.followsDailyLimit,
     successPlannedTrades: formatMultiSelect(log?.success_planned_trades),
     mistakeViolatedPlans: formatMultiSelect(log?.mistake_violated_plans),
     mistakeEmotionalFactors: formatMultiSelect(log?.mistake_emotional_factors),
