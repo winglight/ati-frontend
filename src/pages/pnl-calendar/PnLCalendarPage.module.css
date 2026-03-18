@@ -433,7 +433,7 @@
 
 .weekdayHeader {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -456,8 +456,15 @@
 
 .calendarGrid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(120px, 1.1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
+}
+
+.dayWeekSummary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 
 .dayCell {
@@ -1190,7 +1197,7 @@
 
   .weekdayHeader,
   .calendarGrid {
-    grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(96px, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 4px;
   }
 
