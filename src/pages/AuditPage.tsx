@@ -17,7 +17,10 @@ import {
   fetchAuditIssues,
   fetchAuditReports,
   deleteAuditReport,
+  fetchAuditSignalMonitorStatus,
   runAuditMonitorAiAnalyze,
+  startAuditSignalMonitor,
+  stopAuditSignalMonitor,
   resolveAllAuditIssues,
   resolveAuditIssue,
   saveAuditAiTemplates,
@@ -30,9 +33,9 @@ import {
   type AuditIssue,
   type AuditToolDefinition,
   type AuditToolRunResult,
+  type AuditSignalMonitorStatus,
   runAuditToolboxTool
 } from '@services/auditService';
-import { fetchStrategies } from '@services/strategyApi';
 import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppSelector } from '@store/hooks';
 
@@ -196,16 +199,7 @@ interface MonitorAiResult {
 
 type SignalMonitorStrategyFilter = 'active' | 'enabled';
 
-const SIGNAL_MONITOR_TOPICS = [
-  'strategy.status',
-  'strategy.metric',
-  'strategy.market_data',
-  'risk.alert',
-  'risk.metric',
-  'risk.status',
-  'orders.status',
-  'orders.fill'
-] as const;
+const SIGNAL_MONITOR_TOPIC = 'audit.signal_monitor';
 
 const asObj = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -902,125 +896,82 @@ function AuditPage() {
     [runTool, toolboxTools]
   );
 
+  const applySignalMonitorStatus = useCallback((status: AuditSignalMonitorStatus) => {
+    const mapped = status.strategies.reduce<Record<string, StrategySignalMonitorState>>((acc, item) => {
+      const details = (Array.isArray(item.details) ? item.details : []).map((detail): MonitorDetailItem => {
+        const detailRecord = asObj(detail) ?? {};
+        const stageRaw = String(detailRecord.stage ?? 'signal');
+        const stage: MonitorDetailItem['stage'] =
+          stageRaw === 'subscription' || stageRaw === 'risk' || stageRaw === 'order' ? stageRaw : 'signal';
+        return {
+          time: String(detailRecord.time ?? ''),
+          stage,
+          message: String(detailRecord.message ?? ''),
+          metadata: asObj(detailRecord.metadata) ?? undefined
+        };
+      });
+      const strategyId = String(item.strategy_id ?? '');
+      if (!strategyId) {
+        return acc;
+      }
+      acc[strategyId] = {
+        strategyId,
+        strategyName: String(item.strategy_name ?? strategyId),
+        strategyType: String(item.strategy_type ?? ''),
+        active: Boolean(item.active),
+        enabled: Boolean(item.enabled),
+        pollCount: Number(item.push_count ?? 0),
+        subscriptionHealthyCount: Number(item.subscription_healthy_count ?? 0),
+        signalCount: Number(item.signal_count ?? 0),
+        riskCount: Number(item.risk_count ?? 0),
+        orderCount: Number(item.order_count ?? 0),
+        lastSubscriptionAt: asString(item.last_subscription_at),
+        lastSignalAt: asString(item.last_signal_at),
+        lastRiskAt: asString(item.last_risk_at),
+        lastOrderAt: asString(item.last_order_at),
+        latestStatus: String(item.latest_status ?? 'idle'),
+        details: details.slice(-200)
+      };
+      return acc;
+    }, {});
+    setSignalMonitorStrategies(mapped);
+    setSignalMonitorRunning(status.running);
+    setSignalMonitorStartedAt(status.monitor_started_at);
+    setSignalMonitorLastPolledAt(status.monitor_last_pushed_at);
+    setSignalMonitorPollCount(status.monitor_push_count);
+    setSignalMonitorBusy(false);
+    setSignalMonitorError(null);
+  }, []);
+
   const handleSignalMonitorMessage = useCallback(
     (raw: string) => {
       try {
-        const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown; timestamp?: string };
-        if (envelope.type !== 'event' || !envelope.event || !SIGNAL_MONITOR_TOPICS.includes(envelope.event as typeof SIGNAL_MONITOR_TOPICS[number])) {
+        const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
+        if (envelope.type !== 'event' || envelope.event !== SIGNAL_MONITOR_TOPIC) {
           return;
         }
-        const now = new Date().toISOString();
-        const eventTime = typeof envelope.timestamp === 'string' && envelope.timestamp ? envelope.timestamp : now;
-        const payload = asObj(envelope.payload) ?? {};
-        const strategyRef = asString(payload.strategy_id)
-          ?? asString(payload.strategy)
-          ?? asString(payload.strategy_name)
-          ?? asString(payload.name)
-          ?? asString(payload.id)
-          ?? 'unknown';
-        const strategyName = asString(payload.strategy_name) ?? asString(payload.name) ?? strategyRef;
-        const strategyType = asString(payload.strategy_type) ?? '';
-        const active = payload.active == null ? true : Boolean(payload.active);
-        const enabled = payload.enabled == null ? true : Boolean(payload.enabled);
-
-        setSignalMonitorStrategies((previous) => {
-          const strategyId = String(strategyRef);
-          const current = previous[strategyId] ?? {
-            strategyId,
-            strategyName,
-            strategyType,
-            active,
-            enabled,
-            pollCount: 0,
-            subscriptionHealthyCount: 0,
-            signalCount: 0,
-            riskCount: 0,
-            orderCount: 0,
-            lastSubscriptionAt: null,
-            lastSignalAt: null,
-            lastRiskAt: null,
-            lastOrderAt: null,
-            latestStatus: 'unknown',
-            details: []
-          };
-          const eventName = envelope.event as string;
-          let stage: MonitorDetailItem['stage'] = 'signal';
-          if (eventName === 'strategy.market_data') {
-            stage = 'subscription';
-          } else if (eventName.startsWith('risk.')) {
-            stage = 'risk';
-          } else if (eventName.startsWith('orders.')) {
-            stage = 'order';
-          }
-          const detail: MonitorDetailItem = {
-            time: eventTime,
-            stage,
-            message: eventName,
-            metadata: payload
-          };
-          const nextDetails = [...current.details, detail].slice(-200);
-          const next: StrategySignalMonitorState = {
-            ...current,
-            strategyName,
-            strategyType: strategyType || current.strategyType,
-            active,
-            enabled,
-            pollCount: current.pollCount + 1,
-            subscriptionHealthyCount: current.subscriptionHealthyCount + (stage === 'subscription' ? 1 : 0),
-            signalCount: current.signalCount + (stage === 'signal' ? 1 : 0),
-            riskCount: current.riskCount + (stage === 'risk' ? 1 : 0),
-            orderCount: current.orderCount + (stage === 'order' ? 1 : 0),
-            lastSubscriptionAt: stage === 'subscription' ? eventTime : current.lastSubscriptionAt,
-            lastSignalAt: stage === 'signal' ? eventTime : current.lastSignalAt,
-            lastRiskAt: stage === 'risk' ? eventTime : current.lastRiskAt,
-            lastOrderAt: stage === 'order' ? eventTime : current.lastOrderAt,
-            latestStatus: stage,
-            details: nextDetails
-          };
-          return { ...previous, [strategyId]: next };
-        });
-        setSignalMonitorLastPolledAt(eventTime);
-        setSignalMonitorPollCount((previous) => previous + 1);
-        setSignalMonitorBusy(false);
-        setSignalMonitorError(null);
+        const payload = asObj(envelope.payload);
+        if (!payload) {
+          return;
+        }
+        const status: AuditSignalMonitorStatus = {
+          running: Boolean(payload.running),
+          monitor_started_at: asString(payload.monitor_started_at),
+          monitor_last_pushed_at: asString(payload.monitor_last_pushed_at),
+          monitor_push_count: Number(payload.monitor_push_count ?? 0),
+          strategy_filter: asString(payload.strategy_filter) ?? 'active',
+          summary: asObj(payload.summary) ?? {},
+          strategies: Array.isArray(payload.strategies)
+            ? payload.strategies.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+            : []
+        };
+        applySignalMonitorStatus(status);
       } catch {
         setSignalMonitorError('策略信号自检推送解析失败');
       }
     },
-    []
+    [applySignalMonitorStatus]
   );
-
-  const seedSignalMonitorStrategies = useCallback(async () => {
-    if (!token) {
-      return;
-    }
-    const response = await fetchStrategies(token, { compact: true });
-    const seeded = response.strategies
-      .filter((item) => item.enabled)
-      .reduce<Record<string, StrategySignalMonitorState>>((acc, item) => {
-        const strategyId = String(item.id);
-        acc[strategyId] = {
-          strategyId,
-          strategyName: item.name,
-          strategyType: String(item.strategy_type ?? ''),
-          active: Boolean(item.active),
-          enabled: Boolean(item.enabled),
-          pollCount: 0,
-          subscriptionHealthyCount: 0,
-          signalCount: 0,
-          riskCount: 0,
-          orderCount: 0,
-          lastSubscriptionAt: null,
-          lastSignalAt: null,
-          lastRiskAt: null,
-          lastOrderAt: null,
-          latestStatus: 'idle',
-          details: []
-        };
-        return acc;
-      }, {});
-    setSignalMonitorStrategies(seeded);
-  }, [token]);
 
   const handleStartSignalMonitor = useCallback(async () => {
     if (!token) {
@@ -1031,16 +982,8 @@ function AuditPage() {
     setSignalMonitorError(null);
     setSignalMonitorAiResult(null);
     setSignalMonitorAiError(null);
-    const startedAt = new Date().toISOString();
-    setSignalMonitorStartedAt(startedAt);
-    setSignalMonitorLastPolledAt(startedAt);
-    setSignalMonitorPollCount(0);
-    setSignalMonitorStrategies({});
-    try {
-      await seedSignalMonitorStrategies();
-    } catch {
-      setSignalMonitorError('初始化策略清单失败，将按实时事件动态更新');
-    }
+    const status = await startAuditSignalMonitor(token, signalMonitorStrategyFilter);
+    applySignalMonitorStatus(status);
     signalMonitorSocketRef.current?.dispose();
     signalMonitorSocketRef.current = subscribeWebSocket({
       name: 'ws',
@@ -1049,7 +992,7 @@ function AuditPage() {
         const socket = signalMonitorSocketRef.current;
         socket?.send({
           action: 'subscribe',
-          topics: [...SIGNAL_MONITOR_TOPICS]
+          topics: [SIGNAL_MONITOR_TOPIC]
         });
       },
       onMessage: handleSignalMonitorMessage,
@@ -1066,27 +1009,79 @@ function AuditPage() {
         setSignalMonitorError('策略信号自检推送连接已断开');
       }
     });
-    setSignalMonitorRunning(true);
-  }, [handleSignalMonitorMessage, seedSignalMonitorStrategies, token]);
+  }, [applySignalMonitorStatus, handleSignalMonitorMessage, signalMonitorStrategyFilter, token]);
 
-  const handleStopSignalMonitor = useCallback(() => {
+  const handleStopSignalMonitor = useCallback(async () => {
+    if (!token) {
+      return;
+    }
+    const status = await stopAuditSignalMonitor(token);
+    applySignalMonitorStatus(status);
     const socket = signalMonitorSocketRef.current;
     socket?.send({
       action: 'unsubscribe',
-      topics: [...SIGNAL_MONITOR_TOPICS]
+      topics: [SIGNAL_MONITOR_TOPIC]
     });
     socket?.dispose();
     signalMonitorSocketRef.current = null;
-    setSignalMonitorRunning(false);
     setSignalMonitorBusy(false);
-  }, []);
+  }, [applySignalMonitorStatus, token]);
 
   useEffect(() => {
     if (!signalMonitorRunning || !token) {
       return;
     }
-    void seedSignalMonitorStrategies();
-  }, [seedSignalMonitorStrategies, signalMonitorRunning, signalMonitorStrategyFilter, token]);
+    const socket = signalMonitorSocketRef.current;
+    if (!socket || !socket.isOpen()) {
+      return;
+    }
+    socket.send({
+      action: 'subscribe',
+      topics: [SIGNAL_MONITOR_TOPIC]
+    });
+  }, [signalMonitorRunning, token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const initialize = async () => {
+      try {
+        const status = await fetchAuditSignalMonitorStatus(token);
+        applySignalMonitorStatus(status);
+        if (!status.running) {
+          return;
+        }
+        signalMonitorSocketRef.current?.dispose();
+        signalMonitorSocketRef.current = subscribeWebSocket({
+          name: 'ws',
+          tokenProvider: () => token,
+          onOpen: () => {
+            const socket = signalMonitorSocketRef.current;
+            socket?.send({
+              action: 'subscribe',
+              topics: [SIGNAL_MONITOR_TOPIC]
+            });
+          },
+          onMessage: handleSignalMonitorMessage,
+          onError: () => {
+            setSignalMonitorBusy(false);
+          },
+          onClose: (event) => {
+            setSignalMonitorBusy(false);
+            if (isAuthenticationFailureCloseEvent(event)) {
+              setSignalMonitorError('登录状态失效，请重新登录');
+              return;
+            }
+            setSignalMonitorError('策略信号自检推送连接已断开');
+          }
+        });
+      } catch (error) {
+        setSignalMonitorError(error instanceof Error ? error.message : '获取策略监控状态失败');
+      }
+    };
+    void initialize();
+  }, [applySignalMonitorStatus, handleSignalMonitorMessage, token]);
 
   useEffect(() => {
     return () => {
