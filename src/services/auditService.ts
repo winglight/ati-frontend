@@ -194,6 +194,16 @@ export interface AuditMonitorAiAnalyzeResult {
   logId: string | null;
 }
 
+export interface AuditSignalMonitorStatus {
+  running: boolean;
+  monitor_started_at: string | null;
+  monitor_last_pushed_at: string | null;
+  monitor_push_count: number;
+  strategy_filter: string;
+  summary: Record<string, unknown>;
+  strategies: Array<Record<string, unknown>>;
+}
+
 export class AuditServiceError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -896,6 +906,63 @@ export const runAuditToolboxTool = async (
     { errorMessage: '执行审计工具失败' }
   );
   return mapToolRunResult(payload);
+};
+
+const mapSignalMonitorStatus = (payload: Record<string, unknown>): AuditSignalMonitorStatus => {
+  const data = toRecord(payload.data);
+  const strategiesRaw = data.strategies;
+  const strategies = Array.isArray(strategiesRaw)
+    ? strategiesRaw.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    : [];
+  return {
+    running: Boolean(data.running),
+    monitor_started_at: asString(data.monitor_started_at),
+    monitor_last_pushed_at: asString(data.monitor_last_pushed_at),
+    monitor_push_count: asNumber(data.monitor_push_count, 0),
+    strategy_filter: asString(data.strategy_filter) ?? 'active',
+    summary: toRecord(data.summary),
+    strategies
+  };
+};
+
+export const fetchAuditSignalMonitorStatus = async (token: string): Promise<AuditSignalMonitorStatus> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/signal-monitor/status',
+    token,
+    {},
+    { errorMessage: '获取策略监控状态失败' }
+  );
+  return mapSignalMonitorStatus(payload);
+};
+
+export const startAuditSignalMonitor = async (
+  token: string,
+  strategyFilter: 'active' | 'enabled'
+): Promise<AuditSignalMonitorStatus> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/signal-monitor/start',
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        strategy_filter: strategyFilter
+      })
+    },
+    { errorMessage: '启动策略监控失败' }
+  );
+  return mapSignalMonitorStatus(payload);
+};
+
+export const stopAuditSignalMonitor = async (token: string): Promise<AuditSignalMonitorStatus> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/audit/signal-monitor/stop',
+    token,
+    {
+      method: 'POST'
+    },
+    { errorMessage: '停止策略监控失败' }
+  );
+  return mapSignalMonitorStatus(payload);
 };
 
 export const runAuditMonitorAiAnalyze = async (
