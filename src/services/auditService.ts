@@ -179,6 +179,21 @@ export interface AuditToolRunResult {
   result: Record<string, unknown>;
 }
 
+export interface AuditMonitorAiAnalyzeRequest {
+  promptId?: string;
+  variables: Record<string, unknown>;
+}
+
+export interface AuditMonitorAiAnalyzeResult {
+  ok: boolean;
+  text: string | null;
+  json: Record<string, unknown> | null;
+  error: string | null;
+  durationMs: number | null;
+  model: string | null;
+  logId: string | null;
+}
+
 export class AuditServiceError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -881,4 +896,38 @@ export const runAuditToolboxTool = async (
     { errorMessage: '执行审计工具失败' }
   );
   return mapToolRunResult(payload);
+};
+
+export const runAuditMonitorAiAnalyze = async (
+  token: string,
+  request: AuditMonitorAiAnalyzeRequest
+): Promise<AuditMonitorAiAnalyzeResult> => {
+  const payload = await requestJson<Record<string, unknown>>(
+    '/llm/run',
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        module: 'audit',
+        template_id: request.promptId || 'audit-signal-monitor-default',
+        variables: request.variables
+      })
+    },
+    { errorMessage: '调用 AI 分析监控信息失败' }
+  );
+  return {
+    ok: Boolean(payload.ok),
+    text: asString(payload.text),
+    json: (() => {
+      const candidate = payload.json;
+      if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+        return candidate as Record<string, unknown>;
+      }
+      return null;
+    })(),
+    error: asString(payload.error),
+    durationMs: payload.duration_ms == null ? null : asNumber(payload.duration_ms, Number.NaN),
+    model: asString(payload.model),
+    logId: asString(payload.log_id)
+  };
 };
