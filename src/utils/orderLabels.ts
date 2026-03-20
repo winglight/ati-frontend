@@ -46,9 +46,22 @@ export const resolveOrderSourceLabel = (order: OrderItem): string => {
 export const resolveOrderStrategyLabel = (order: OrderItem): string => {
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
+  const notes = (order.notes ?? '').toLowerCase();
+  const ruleId = (order.ruleId ?? '').toLowerCase();
   const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
+  const isStrategyIntentExit = source === 'risk' && Boolean(strategyName) && notes.includes('strategy intent');
+  const isExitEngineOrder =
+    ruleId.includes('exit rule:') || notes.includes('exit rule:') || notes.includes('exit_config:') || notes.includes('strategy_exit');
+
+  if (isStrategyIntentExit && strategyName) {
+    return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${strategyName}`;
+  }
 
   if (source === 'risk') {
+    if (isExitEngineOrder) {
+      const riskExit = i18n.language === 'zh' ? '退出' : 'Exit';
+      return `${i18n.t('dashboard.orders.card.origin.risk_prefix')}-${riskExit}`;
+    }
     const ruleCode = (order.ruleId ?? '').toUpperCase();
     switch (ruleCode) {
       case 'TP':
@@ -194,6 +207,7 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     .map(normalizeTag)
     .filter((value): value is string => Boolean(value));
   const notes = (order.notes ?? '').toLowerCase();
+  const ruleId = (order.ruleId ?? '').toLowerCase();
 
   const labelOpen = i18n.language === 'zh' ? '开仓' : 'Entry';
   const labelClose = i18n.language === 'zh' ? '平仓' : 'Exit';
@@ -253,13 +267,20 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     return `${labelExit}-${labelTimeout}`;
   }
 
+  const isExitEngineOrder =
+    ruleId.includes('exit rule:') || notes.includes('exit rule:') || notes.includes('exit_config:');
+
+  if (sources.includes('risk') && (isExitEngineOrder || notes.includes('strategy_exit'))) {
+    return labelClose;
+  }
+
   // Handle custom strategy stop loss notes (e.g. buy_the_dip_exit_sl)
-  if (notes.includes('strategy_exit') && (notes.includes('_sl') || notes.includes('stop_loss'))) {
+  if (notes.includes('strategy_exit') && notes.includes('_sl')) {
     return `${labelClose}-${labelStopLoss}`;
   }
 
   // Handle custom strategy take profit notes (e.g. buy_the_dip_exit_tp)
-  if (notes.includes('strategy_exit') && (notes.includes('_tp') || notes.includes('take_profit'))) {
+  if (notes.includes('strategy_exit') && notes.includes('_tp')) {
     return `${labelClose}-${labelTakeProfit}`;
   }
 
