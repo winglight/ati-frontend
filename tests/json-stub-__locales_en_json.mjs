@@ -371,6 +371,7 @@ export default {
             "last_sync_prefix": "Last sync:",
             "filter_all": "All",
             "filter_active": "Active",
+            "filter_pnl": "PnL",
             "empty": "No orders",
             "card": {
                 "status": {

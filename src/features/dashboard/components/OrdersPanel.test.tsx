@@ -53,5 +53,9 @@ assert(
   normalizedCancelledOnly.includes('暂无委托记录'),
   'OrdersPanel should show empty state when only cancelled orders exist under "有效" filter'
 );
+assert(
+  normalizedCancelledOnly.includes('PnL'),
+  'OrdersPanel should render the "PnL" scope filter button'
+);
 
 console.log('OrdersPanel component test passed');
