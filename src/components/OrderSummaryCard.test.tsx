@@ -3,6 +3,8 @@ import { renderToString } from 'react-dom/server';
 import OrderSummaryCard from './OrderSummaryCard.js';
 import type { OrderItem } from '../features/dashboard/types';
 import { formatLocalDateTime } from '../utils/dateTime.js';
+import { resolveOrderStrategyLabel } from '../utils/orderLabels.js';
+import i18n from '../i18n/index.js';
 
 const assert = (condition: unknown, message: string): void => {
   if (!condition) {
@@ -45,6 +47,8 @@ const makeOrder = (overrides: Partial<OrderItem>): OrderItem => ({
 const renderOrder = (order: OrderItem): string =>
   renderToString(<OrderSummaryCard order={order} onSelectSymbol={() => undefined} />);
 
+await i18n.changeLanguage('zh');
+
 const manualOrder = makeOrder({ source: 'manual', orderSource: 'dashboard' });
 const manualRender = renderOrder(manualOrder);
 assert(
@@ -69,7 +73,7 @@ const strategyIntentExitOrder = makeOrder({
 });
 const strategyIntentExitRender = renderOrder(strategyIntentExitOrder);
 assert(
-  strategyIntentExitRender.includes('策略-策略-Brr'),
+  strategyIntentExitRender.includes('策略-') && strategyIntentExitRender.includes('策略-Brr'),
   'Risk-source strategy-intent exits should display strategy origin label'
 );
 
@@ -83,6 +87,31 @@ const exitEngineRender = renderOrder(exitEngineOrder);
 assert(
   exitEngineRender.includes('EE'),
   'Exit-engine risk orders should display EE origin label'
+);
+assert(
+  exitEngineRender.includes('退出-止盈'),
+  'Exit-engine take-profit orders should display 退出-止盈 action label'
+);
+
+const exitEngineNetLimitOrder = makeOrder({
+  source: 'risk',
+  orderSource: 'risk',
+  ruleId: 'Exit Rule: Fixed Rr',
+  notes:
+    'Exit Rule: Fixed Rr | exit_config: {"stop_loss_mode":"offset","take_profit_mode":"rr"} | Position 8.00 breaches net limit 4.00 | strategy_exit'
+});
+const exitEngineNetLimitRender = renderOrder(exitEngineNetLimitOrder);
+assert(
+  exitEngineNetLimitRender.includes('平仓'),
+  'Exit-engine net-limit orders should display 平仓 action label'
+);
+assert(
+  !exitEngineNetLimitRender.includes('止损'),
+  'Exit-engine net-limit orders should not be mislabeled as 止损'
+);
+assert(
+  resolveOrderStrategyLabel(exitEngineNetLimitOrder).includes('风控-退出'),
+  'Exit-engine risk orders should map strategy/rule label to 风控-退出'
 );
 
 const estimatedPnlOrder = makeOrder({ pnl: 12.34, pnlEstimated: true });

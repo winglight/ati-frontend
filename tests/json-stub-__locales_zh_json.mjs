@@ -371,6 +371,7 @@ export default {
             "last_sync_prefix": "最近同步：",
             "filter_all": "全部",
             "filter_active": "有效",
+            "filter_pnl": "PnL",
             "empty": "暂无委托记录",
             "card": {
                 "status": {

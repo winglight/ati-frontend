@@ -16,6 +16,8 @@ interface OrdersPanelProps {
   onCreateOrder: () => void;
 }
 
+type ScopeFilter = 'active' | 'pnl' | 'all';
+
 function OrdersPanel({
   orders,
   onSelectSymbol,
@@ -29,7 +31,12 @@ function OrdersPanel({
   const { t } = useTranslation();
   const [selectedSymbol, setSelectedSymbol] = useState<string>('__ALL__');
   const [selectedStrategy, setSelectedStrategy] = useState<string>('__ALL__');
-  const [scope, setScope] = useState<'active' | 'all'>('active');
+  const [scope, setScope] = useState<ScopeFilter>('active');
+  const scopeOptions: Array<{ key: ScopeFilter; label: string }> = [
+    { key: 'active', label: t('dashboard.orders.filter_active') },
+    { key: 'pnl', label: t('dashboard.orders.filter_pnl') },
+    { key: 'all', label: t('dashboard.orders.filter_all') }
+  ];
   const actionOptions = useMemo(
     () =>
       [
@@ -77,9 +84,12 @@ function OrdersPanel({
       ? bySymbol
       : bySymbol.filter((o) => o.strategy === selectedStrategy || o.strategyName === selectedStrategy);
 
-    const scoped = scope === 'active'
-      ? filtered.filter((o) => o.status !== 'cancelled' && o.status !== 'inactive' && o.status !== 'rejected')
-      : filtered;
+    const scoped =
+      scope === 'active'
+        ? filtered.filter((o) => o.status !== 'cancelled' && o.status !== 'inactive' && o.status !== 'rejected')
+        : scope === 'pnl'
+          ? filtered.filter((o) => o.pnl !== null && o.pnl !== undefined)
+          : filtered;
 
     const parseOrderTime = (o: OrderItem): number => {
       const candidates = [o.executedAt ?? null, o.createdAt ?? null];
@@ -116,15 +126,12 @@ function OrdersPanel({
         <div className={styles.headerControls}>
           <div className={styles.filterGroup}>
             <div className={styles.tagGroup}>
-              {[
-                { key: 'active', label: t('dashboard.orders.filter_active') },
-                { key: 'all', label: t('dashboard.orders.filter_all') }
-              ].map((item) => (
+              {scopeOptions.map((item) => (
                 <button
                   key={item.key}
                   type="button"
                   className={`${styles.tag} ${scope === item.key ? styles.tagSelected : ''}`}
-                  onClick={() => setScope(item.key as 'active' | 'all')}
+                  onClick={() => setScope(item.key)}
                 >
                   {item.label}
                 </button>
