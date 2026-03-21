@@ -7,22 +7,31 @@ import {
   createStrategyStudioWorkspace,
   deleteStrategyStudioWorkspace,
   fetchStrategyStudioBlueprint,
+  fetchStrategyStudioNodeRegistry,
   fetchStrategyStudioOptionsCapability,
+  fetchStrategyStudioWorkflowRun,
   fetchStrategyStudioWorkspaceById,
   fetchStrategyStudioWorkspaces,
   publishStrategyStudioSignal,
+  runStrategyStudioWorkflow,
   saveStrategyStudioWorkspaceById,
   selectStrategyStudioWorkspace,
   startStrategyStudioStageJob,
   subscribeStrategyStudioStageJobs,
   updateStrategyStudioBinding,
+  validateStrategyStudioWorkflow,
+  type StrategyStudioDagWorkflowNode,
   type StrategyStudioBlueprintResponse,
   type StrategyStudioBinding,
   type StrategyStudioDraftResponse,
   type StrategyStudioExecutionLogEntry,
+  type StrategyStudioNodeDefinition,
   type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
   type StrategyStudioOptionsCapability,
+  type StrategyStudioWorkflowDefinition,
+  type StrategyStudioWorkflowRunState,
+  type StrategyStudioWorkflowValidationIssue,
   type StrategyStudioWorkflowNode,
   type StrategyStudioWorkspace,
   type StrategyStudioWorkspaceSummary
@@ -343,6 +352,33 @@ const parseJsonObject = (value: string, label: string): Record<string, unknown> 
 const buildNodeConfigInputs = (nodes: StrategyStudioWorkflowNode[]): Record<string, string> =>
   Object.fromEntries(nodes.map((node) => [node.nodeId, formatJson(node.config)]));
 
+const buildDagNodeConfigInputs = (nodes: StrategyStudioDagWorkflowNode[]): Record<string, string> =>
+  Object.fromEntries(nodes.map((node) => [node.nodeId, formatJson(node.config)]));
+
+const normaliseWorkflowDefinitions = (
+  workflows: StrategyStudioWorkflowDefinition[] | null | undefined
+): StrategyStudioWorkflowDefinition[] =>
+  Array.isArray(workflows)
+    ? workflows.map((workflow) => ({
+        ...workflow,
+        tags: Array.isArray(workflow.tags) ? workflow.tags : [],
+        executionProfile: {
+          mode: workflow.executionProfile?.mode ?? 'research',
+          symbol: workflow.executionProfile?.symbol ?? '',
+          timeframe: workflow.executionProfile?.timeframe ?? '',
+          maxConcurrency: workflow.executionProfile?.maxConcurrency ?? 1
+        },
+        nodes: Array.isArray(workflow.nodes)
+          ? workflow.nodes.map((node) => ({
+              ...node,
+              config: node.config ?? {}
+            }))
+          : [],
+        edges: Array.isArray(workflow.edges) ? workflow.edges : [],
+        metadata: workflow.metadata ?? {}
+      }))
+    : [];
+
 const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefined): StrategyStudioWorkspace => {
   const source = workspace ?? DEFAULT_WORKSPACE;
   const nodes =
@@ -380,7 +416,10 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
       ...node,
       config: node.config ?? STAGE_META[node.stageId].defaultConfig()
     })),
-    stageRuns: source.stageRuns ?? {}
+    stageRuns: source.stageRuns ?? {},
+    workflowDefinitions: normaliseWorkflowDefinitions(source.workflowDefinitions),
+    selectedWorkflowId: source.selectedWorkflowId ?? source.workflowDefinitions?.[0]?.workflowId ?? null,
+    workflowRuns: source.workflowRuns ?? {}
   };
 };
 
@@ -451,9 +490,12 @@ function StrategyStudioPage() {
     buildNodeConfigInputs(DEFAULT_WORKSPACE.workflowNodes)
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string>(DEFAULT_WORKSPACE.workflowNodes[0].nodeId);
+  const [workflowNodeConfigInputs, setWorkflowNodeConfigInputs] = useState<Record<string, string>>({});
+  const [selectedWorkflowNodeId, setSelectedWorkflowNodeId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [nodeDetailTab, setNodeDetailTab] = useState<NodeDetailTabId>('config');
   const [blueprint, setBlueprint] = useState<StrategyStudioBlueprintResponse | null>(null);
+  const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [capability, setCapability] = useState<StrategyStudioOptionsCapability | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
@@ -462,13 +504,25 @@ function StrategyStudioPage() {
   const [auditIssues, setAuditIssues] = useState<AuditIssue[]>([]);
   const [strategies, setStrategies] = useState<StrategyItem[]>([]);
   const [draft, setDraft] = useState<StrategyStudioDraftResponse | null>(null);
+  const [workflowValidationIssues, setWorkflowValidationIssues] = useState<StrategyStudioWorkflowValidationIssue[]>([]);
+  const [selectedWorkflowRunId, setSelectedWorkflowRunId] = useState<string>('');
   const [bindingStrategyId, setBindingStrategyId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<
-    'create-workspace' | 'collect-node' | 'analyze-node' | 'binding' | 'deploy' | 'draft' | 'publish' | 'save-prompts' | null
+    | 'create-workspace'
+    | 'collect-node'
+    | 'analyze-node'
+    | 'binding'
+    | 'deploy'
+    | 'draft'
+    | 'publish'
+    | 'save-prompts'
+    | 'validate-workflow'
+    | 'run-workflow'
+    | null
   >(null);
-  const [busyNodeId, setBusyNodeId] = useState<string | null>(null);
+  const [, setBusyNodeId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -521,7 +575,7 @@ function StrategyStudioPage() {
     });
   }, [auditEvents, auditIssues, selectedWorkspaceId]);
 
-  const selectedNodeTemplates = useMemo(() => {
+  const _selectedNodeTemplates = useMemo(() => {
     if (!selectedNode) return [];
     return studioTemplates.filter((template) => template.module === STAGE_META[selectedNode.stageId].module);
   }, [selectedNode, studioTemplates]);
@@ -531,15 +585,62 @@ function StrategyStudioPage() {
     return workspace.stageRuns[selectedNode.nodeId] ?? null;
   }, [selectedNode, workspace.stageRuns]);
 
+  const activeWorkflow = useMemo<StrategyStudioWorkflowDefinition | null>(() => {
+    const items = workspace.workflowDefinitions ?? [];
+    if (items.length === 0) {
+      return null;
+    }
+    return items.find((item) => item.workflowId === workspace.selectedWorkflowId) ?? items[0] ?? null;
+  }, [workspace.workflowDefinitions, workspace.selectedWorkflowId]);
+
+  const selectedWorkflowNode = useMemo<StrategyStudioDagWorkflowNode | null>(() => {
+    if (!activeWorkflow) {
+      return null;
+    }
+    return activeWorkflow.nodes.find((node) => node.nodeId === selectedWorkflowNodeId) ?? activeWorkflow.nodes[0] ?? null;
+  }, [activeWorkflow, selectedWorkflowNodeId]);
+
+  const selectedWorkflowRun = useMemo<StrategyStudioWorkflowRunState | null>(() => {
+    const runs = workspace.workflowRuns ?? {};
+    if (selectedWorkflowRunId && runs[selectedWorkflowRunId]) {
+      return runs[selectedWorkflowRunId];
+    }
+    const items = Object.values(runs);
+    if (items.length === 0) {
+      return null;
+    }
+    return items
+      .filter((item) => !activeWorkflow || item.workflowId === activeWorkflow.workflowId)
+      .sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0] ?? null;
+  }, [workspace.workflowRuns, selectedWorkflowRunId, activeWorkflow]);
+
+  const selectedWorkflowNodeRun = useMemo(() => {
+    if (!selectedWorkflowNode || !selectedWorkflowRun) {
+      return null;
+    }
+    return selectedWorkflowRun.nodeRuns.find((item) => item.nodeId === selectedWorkflowNode.nodeId) ?? null;
+  }, [selectedWorkflowNode, selectedWorkflowRun]);
+
   const hydrateWorkspace = useCallback((nextWorkspace: StrategyStudioWorkspace) => {
     const normalized = normaliseWorkspace(nextWorkspace);
     setWorkspace(normalized);
     setSelectedWorkspaceId(normalized.workspaceId);
     setNodeConfigInputs(buildNodeConfigInputs(normalized.workflowNodes));
+    const workflow = normalized.workflowDefinitions?.find((item) => item.workflowId === normalized.selectedWorkflowId) ?? normalized.workflowDefinitions?.[0] ?? null;
+    setWorkflowNodeConfigInputs(buildDagNodeConfigInputs(workflow?.nodes ?? []));
     setSelectedNodeId((previous) =>
       normalized.workflowNodes.some((node) => node.nodeId === previous)
         ? previous
         : normalized.workflowNodes[0]?.nodeId ?? ''
+    );
+    setSelectedWorkflowNodeId((previous) =>
+      workflow?.nodes.some((node) => node.nodeId === previous) ? previous : workflow?.nodes[0]?.nodeId ?? ''
+    );
+    setSelectedWorkflowRunId((previous) =>
+      previous && normalized.workflowRuns && normalized.workflowRuns[previous]
+        ? previous
+        : Object.values(normalized.workflowRuns ?? {})
+            .sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0]?.runId ?? ''
     );
     setBindingStrategyId(normalized.binding.strategyId ?? '');
   }, []);
@@ -568,14 +669,15 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workspaceList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse] =
+        const [workspaceList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse] =
           await Promise.all([
             fetchStrategyStudioWorkspaces(token),
             fetchStrategyStudioBlueprint(token),
             fetchStrategyStudioOptionsCapability(token),
             fetchLlmTemplates(token),
             listStrategiesMapped(token),
-            fetchScreenerMetadata(token)
+            fetchScreenerMetadata(token),
+            fetchStrategyStudioNodeRegistry(token)
           ]);
         const resolvedWorkspaceId =
           preferredWorkspaceId ??
@@ -590,6 +692,7 @@ function StrategyStudioPage() {
         setTemplates(templateResponse.templates ?? []);
         setStrategies(strategyItems);
         setScreenerMetadata(screenerMetadataResponse);
+        setNodeRegistry(nodeRegistryResponse.items ?? []);
         await refreshObservability(workspaceResponse.workspace.workspaceId);
       } catch (refreshError) {
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
@@ -609,10 +712,18 @@ function StrategyStudioPage() {
       ...node,
       config: parseJsonObject(nodeConfigInputs[node.nodeId] ?? '{}', `${node.title} 节点配置`)
     }));
+    const nextWorkflowDefinitions = (workspace.workflowDefinitions ?? []).map((workflow) => ({
+      ...workflow,
+      nodes: workflow.nodes.map((node) => ({
+        ...node,
+        config: parseJsonObject(workflowNodeConfigInputs[node.nodeId] ?? formatJson(node.config ?? {}), `${node.title} DAG 节点配置`)
+      }))
+    }));
     return {
       ...workspace,
       watchlistSymbols: [],
-      workflowNodes: nextNodes
+      workflowNodes: nextNodes,
+      workflowDefinitions: nextWorkflowDefinitions
     };
   };
 
@@ -695,6 +806,26 @@ function StrategyStudioPage() {
     }));
   };
 
+  const updateActiveWorkflow = (updater: (workflow: StrategyStudioWorkflowDefinition) => StrategyStudioWorkflowDefinition) => {
+    setWorkspace((previous) => {
+      const workflows = previous.workflowDefinitions ?? [];
+      const selectedId = previous.selectedWorkflowId;
+      return {
+        ...previous,
+        workflowDefinitions: workflows.map((workflow) =>
+          workflow.workflowId === selectedId ? updater(workflow) : workflow
+        )
+      };
+    });
+  };
+
+  const updateWorkflowNode = (nodeId: string, updates: Partial<StrategyStudioDagWorkflowNode>) => {
+    updateActiveWorkflow((workflow) => ({
+      ...workflow,
+      nodes: workflow.nodes.map((node) => (node.nodeId === nodeId ? { ...node, ...updates } : node))
+    }));
+  };
+
   const patchNodeConfig = (nodeId: string, patch: Record<string, unknown>) => {
     const node = workspace.workflowNodes.find((item) => item.nodeId === nodeId);
     if (!node) {
@@ -714,7 +845,7 @@ function StrategyStudioPage() {
     }));
   };
 
-  const addNode = (stageId: StageId) => {
+  const _addNode = (stageId: StageId) => {
     const nextNode = createWorkflowNode(stageId);
     setWorkspace((previous) => ({
       ...previous,
@@ -728,7 +859,7 @@ function StrategyStudioPage() {
     setActiveTab('workflow');
   };
 
-  const deleteNode = (nodeId: string) => {
+  const _deleteNode = (nodeId: string) => {
     const remaining = workspace.workflowNodes.filter((node) => node.nodeId !== nodeId);
     setWorkspace((previous) => ({
       ...previous,
@@ -742,7 +873,7 @@ function StrategyStudioPage() {
     setSelectedNodeId((previous) => (previous === nodeId ? remaining[0]?.nodeId ?? '' : previous));
   };
 
-  const moveNode = (nodeId: string, direction: -1 | 1) => {
+  const _moveNode = (nodeId: string, direction: -1 | 1) => {
     setWorkspace((previous) => {
       const index = previous.workflowNodes.findIndex((node) => node.nodeId === nodeId);
       if (index < 0) return previous;
@@ -757,7 +888,7 @@ function StrategyStudioPage() {
     });
   };
 
-  const handleStageAction = async (node: StrategyStudioWorkflowNode, action: 'collect' | 'analyze') => {
+  const _handleStageAction = async (node: StrategyStudioWorkflowNode, action: 'collect' | 'analyze') => {
     if (!token || !selectedWorkspaceId) {
       setError('当前尚未登录，无法运行工作流节点。');
       return;
@@ -881,6 +1012,80 @@ function StrategyStudioPage() {
       setError(runError instanceof Error ? runError.message : '运行节点失败');
     } finally {
       setBusyNodeId(null);
+      setBusyAction(null);
+    }
+  };
+
+  const handleValidateWorkflow = async () => {
+    if (!token || !activeWorkflow) {
+      setError('当前尚未登录或没有可用工作流。');
+      return;
+    }
+    setBusyAction('validate-workflow');
+    setError(null);
+    setStatus(null);
+    try {
+      const payload = buildWorkspaceDraft();
+      const workflow = payload.workflowDefinitions?.find((item) => item.workflowId === payload.selectedWorkflowId) ?? activeWorkflow;
+      const response = await validateStrategyStudioWorkflow(token, {
+        workflow,
+        workspace: payload
+      });
+      setWorkflowValidationIssues(response.issues ?? []);
+      setStatus(response.ok ? '工作流校验通过。' : '工作流校验未通过，请先处理错误。');
+    } catch (validationError) {
+      setError(validationError instanceof Error ? validationError.message : '工作流校验失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRunWorkflow = async () => {
+    if (!token || !activeWorkflow) {
+      setError('当前尚未登录或没有可用工作流。');
+      return;
+    }
+    setBusyAction('run-workflow');
+    setError(null);
+    setStatus(null);
+    setNodeDetailTab('run');
+    try {
+      const payload = buildWorkspaceDraft();
+      const workflow = payload.workflowDefinitions?.find((item) => item.workflowId === payload.selectedWorkflowId) ?? activeWorkflow;
+      const response = await runStrategyStudioWorkflow(token, {
+        workflow,
+        workspace: payload,
+        variables: {
+          symbol: workflow.executionProfile.symbol ?? null,
+          timeframe: workflow.executionProfile.timeframe ?? null
+        }
+      });
+      setWorkspace((previous) => ({
+        ...previous,
+        workflowRuns: {
+          ...(previous.workflowRuns ?? {}),
+          [response.run.runId]: response.run
+        }
+      }));
+      setSelectedWorkflowRunId(response.run.runId);
+      setWorkflowValidationIssues(response.run.validationIssues ?? []);
+      const refreshedRun = await fetchStrategyStudioWorkflowRun(token, response.run.runId);
+      setWorkspace((previous) => ({
+        ...previous,
+        workflowRuns: {
+          ...(previous.workflowRuns ?? {}),
+          [refreshedRun.runId]: refreshedRun
+        }
+      }));
+      setSelectedWorkflowRunId(refreshedRun.runId);
+      setStatus(refreshedRun.status === 'completed' ? '工作流已运行完成。' : '工作流运行失败。');
+      if (refreshedRun.status !== 'completed' && refreshedRun.error) {
+        setError(refreshedRun.error);
+      }
+      await refreshPage(selectedWorkspaceId);
+    } catch (runError) {
+      setError(runError instanceof Error ? runError.message : '运行工作流失败');
+    } finally {
       setBusyAction(null);
     }
   };
@@ -1029,7 +1234,8 @@ function StrategyStudioPage() {
       setError('当前尚未登录，无法发布信号。');
       return;
     }
-    const payload = selectedNodeRun?.jsonPayload;
+    const workflowOutput = toRecord(selectedWorkflowRun?.output);
+    const payload = workflowOutput?.latestSignal ?? selectedNodeRun?.jsonPayload;
     if (!payload || typeof payload !== 'object') {
       setError('当前没有可发布的交易信号结果。');
       return;
@@ -1053,9 +1259,24 @@ function StrategyStudioPage() {
             ? Math.max(1, Math.floor(signal.quantity))
             : workspace.signal.defaultQuantity,
         reason: typeof signal.reason === 'string' ? signal.reason : 'strategy_studio_signal',
-        entryPrice: typeof signal.entry_price === 'number' ? signal.entry_price : null,
-        takeProfit: typeof signal.take_profit === 'number' ? signal.take_profit : null,
-        stopLoss: typeof signal.stop_loss === 'number' ? signal.stop_loss : null
+        entryPrice:
+          typeof signal.entry_price === 'number'
+            ? signal.entry_price
+            : typeof signal.entryPrice === 'number'
+              ? signal.entryPrice
+              : null,
+        takeProfit:
+          typeof signal.take_profit === 'number'
+            ? signal.take_profit
+            : typeof signal.takeProfit === 'number'
+              ? signal.takeProfit
+              : null,
+        stopLoss:
+          typeof signal.stop_loss === 'number'
+            ? signal.stop_loss
+            : typeof signal.stopLoss === 'number'
+              ? signal.stopLoss
+              : null
       });
       setStatus('交易信号已发布到策略总线。');
       await refreshObservability(workspace.workspaceId);
@@ -1066,7 +1287,7 @@ function StrategyStudioPage() {
     }
   };
 
-  const renderExecutionLogs = (logs: StrategyStudioExecutionLogEntry[] | undefined, emptyText: string) => {
+  const _renderExecutionLogs = (logs: StrategyStudioExecutionLogEntry[] | undefined, emptyText: string) => {
     if (!logs || logs.length === 0) {
       return <div className={styles.emptyState}>{emptyText}</div>;
     }
@@ -1093,7 +1314,7 @@ function StrategyStudioPage() {
     );
   };
 
-  const renderStageDataSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
+  const _renderStageDataSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
     if (runState?.status === 'queued' || runState?.status === 'running') {
       return <div className={styles.emptyState}>{runState.text ?? '当前任务正在执行，请稍候。'}</div>;
     }
@@ -1492,7 +1713,7 @@ function StrategyStudioPage() {
     );
   };
 
-  const renderStageOutputSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
+  const _renderStageOutputSummary = (node: StrategyStudioWorkflowNode, runState: StrategyStudioNodeRunState | null) => {
     if (runState?.status === 'queued' || runState?.status === 'running') {
       return <div className={styles.emptyState}>{runState.text ?? '当前任务正在执行，请稍候。'}</div>;
     }
@@ -1524,6 +1745,41 @@ function StrategyStudioPage() {
     return (
       <div className={styles.keyValueGrid}>
         {Object.entries(payload).slice(0, 6).map(([key, value]) => (
+          <div key={key} className={styles.keyValueCard}>
+            <span>{key}</span>
+            <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderWorkflowNodeOutputSummary = (output: unknown) => {
+    const payload = toRecord(output);
+    if (!payload) {
+      return <div className={styles.emptyState}>当前节点还没有输出。</div>;
+    }
+    const signals = toRecordList(payload.signals);
+    if (signals.length > 0) {
+      return (
+        <div className={styles.cardsGrid}>
+          {signals.slice(-4).reverse().map((item, index) => (
+            <div key={`${String(item.timestamp ?? index)}`} className={styles.smallCard}>
+              <div className={styles.smallCardHeader}>
+                <strong>{String(item.action ?? 'signal')}</strong>
+                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{String(item.symbol ?? '—')}</span>
+              </div>
+              <div className={styles.metricLine}>时间: {formatTimestamp(typeof item.timestamp === 'string' ? item.timestamp : null)}</div>
+              <div className={styles.metricLine}>价格: {formatNumber(item.price)}</div>
+              <div className={styles.metricLine}>止损: {formatNumber(item.stopLoss)}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    return (
+      <div className={styles.keyValueGrid}>
+        {Object.entries(payload).slice(0, 8).map(([key, value]) => (
           <div key={key} className={styles.keyValueCard}>
             <span>{key}</span>
             <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
@@ -1580,6 +1836,58 @@ function StrategyStudioPage() {
               <option value="paper">paper</option>
               <option value="live">live</option>
             </select>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.label}>默认工作流</span>
+            <select
+              className={styles.select}
+              value={workspace.selectedWorkflowId ?? ''}
+              onChange={(event) => {
+                const nextWorkflowId = event.target.value || null;
+                setWorkspace((previous) => ({ ...previous, selectedWorkflowId: nextWorkflowId }));
+                const nextWorkflow = (workspace.workflowDefinitions ?? []).find((item) => item.workflowId === nextWorkflowId);
+                setWorkflowNodeConfigInputs(buildDagNodeConfigInputs(nextWorkflow?.nodes ?? []));
+                setSelectedWorkflowNodeId(nextWorkflow?.nodes[0]?.nodeId ?? '');
+              }}
+            >
+              {(workspace.workflowDefinitions ?? []).map((item) => (
+                <option key={item.workflowId} value={item.workflowId}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.label}>运行 Symbol</span>
+            <input
+              className={styles.input}
+              value={activeWorkflow?.executionProfile.symbol ?? ''}
+              onChange={(event) =>
+                updateActiveWorkflow((workflow) => ({
+                  ...workflow,
+                  executionProfile: {
+                    ...workflow.executionProfile,
+                    symbol: event.target.value
+                  }
+                }))
+              }
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.label}>运行周期</span>
+            <input
+              className={styles.input}
+              value={activeWorkflow?.executionProfile.timeframe ?? ''}
+              onChange={(event) =>
+                updateActiveWorkflow((workflow) => ({
+                  ...workflow,
+                  executionProfile: {
+                    ...workflow.executionProfile,
+                    timeframe: event.target.value
+                  }
+                }))
+              }
+            />
           </label>
           <label className={styles.field}>
             <span className={styles.label}>资产类型</span>
@@ -1745,65 +2053,97 @@ function StrategyStudioPage() {
         <div className={styles.sectionHeader}>
           <div>
             <h2 className={styles.sectionTitle}>工作流节点</h2>
-            <p className={styles.sectionHint}>左侧选节点，右侧看当前节点的配置、输入数据上下文和输出结果。</p>
+            <p className={styles.sectionHint}>当前页面优先展示 DAG 工作流定义，支持校验、运行，并查看每个节点的输入输出。</p>
           </div>
           <div className={styles.inlineActions}>
-            {STAGE_SEQUENCE.map((stageId) => (
-              <button key={stageId} type="button" className={styles.secondaryButton} onClick={() => addNode(stageId)}>
-                + {STAGE_META[stageId].label}
-              </button>
-            ))}
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => void handleValidateWorkflow()}
+              disabled={busyAction === 'validate-workflow' || !activeWorkflow}
+            >
+              {busyAction === 'validate-workflow' ? '校验中...' : '校验工作流'}
+            </button>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void handleRunWorkflow()}
+              disabled={busyAction === 'run-workflow' || !activeWorkflow}
+            >
+              {busyAction === 'run-workflow' ? '运行中...' : '运行工作流'}
+            </button>
           </div>
         </div>
+        {activeWorkflow ? (
+          <div className={styles.stack}>
+            <div className={styles.inlineMeta}>
+              <span className={styles.inlineTag}>workflow: {activeWorkflow.name}</span>
+              <span className={styles.inlineTag}>mode: {activeWorkflow.executionProfile.mode}</span>
+              <span className={styles.inlineTag}>symbol: {activeWorkflow.executionProfile.symbol || '—'}</span>
+              <span className={styles.inlineTag}>timeframe: {activeWorkflow.executionProfile.timeframe || '—'}</span>
+              <span className={styles.inlineTag}>nodes: {activeWorkflow.nodes.length}</span>
+              <span className={styles.inlineTag}>edges: {activeWorkflow.edges.length}</span>
+            </div>
+            {workflowValidationIssues.length > 0 ? (
+              <div className={styles.stack}>
+                {workflowValidationIssues.map((issue, index) => (
+                  <div
+                    key={`${issue.path}-${index}`}
+                    className={issue.severity === 'error' ? styles.inlineError : styles.runStatusCard}
+                  >
+                    <strong>{issue.severity.toUpperCase()}</strong>
+                    <div className={styles.metricLine}>{issue.path}</div>
+                    <div className={styles.metricLine}>{issue.message}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className={styles.emptyState}>当前 workspace 还没有 DAG 工作流定义。</div>
+        )}
         <div className={styles.workflowLayout}>
           <div className={styles.nodeRail}>
-            {workspace.workflowNodes.map((node, index) => {
-              const runState = workspace.stageRuns[node.nodeId];
-              const isRunning = runState?.status === 'queued' || runState?.status === 'running';
+            {(activeWorkflow?.nodes ?? []).map((node, index) => {
+              const runState = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId) ?? null;
               return (
                 <button
                   key={node.nodeId}
                   type="button"
-                  className={`${styles.nodeRailItem} ${selectedNode?.nodeId === node.nodeId ? styles.nodeRailItemActive : ''}`}
-                  onClick={() => setSelectedNodeId(node.nodeId)}
+                  className={`${styles.nodeRailItem} ${selectedWorkflowNode?.nodeId === node.nodeId ? styles.nodeRailItemActive : ''}`}
+                  onClick={() => setSelectedWorkflowNodeId(node.nodeId)}
                 >
                   <div className={styles.nodeRailMain}>
                     <span className={styles.nodeRailIndex}>{index + 1}</span>
                     <div>
                       <strong>{node.title}</strong>
-                      <p>{node.description ?? STAGE_META[node.stageId].description}</p>
+                      <p>{node.description ?? node.type}</p>
                     </div>
                   </div>
                   <span
                     className={`${styles.badge} ${
-                      isRunning ? styles.badgeNeutral : runState?.ok ? styles.badgeReady : runState?.error ? styles.badgeBlocked : styles.badgeNeutral
+                      runState?.status === 'completed'
+                        ? styles.badgeReady
+                        : runState?.status === 'failed'
+                          ? styles.badgeBlocked
+                          : styles.badgeNeutral
                     }`}
                   >
-                    {isRunning ? '运行中' : runState?.ok ? '已执行' : runState?.error ? '异常' : '未执行'}
+                    {runState?.status ?? '未执行'}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {selectedNode ? (
+          {selectedWorkflowNode ? (
             <div className={styles.nodeDetail}>
               <div className={styles.sectionHeader}>
                 <div>
-                  <h3 className={styles.sectionTitle}>{selectedNode.title}</h3>
-                  <p className={styles.sectionHint}>{STAGE_META[selectedNode.stageId].description}</p>
+                  <h3 className={styles.sectionTitle}>{selectedWorkflowNode.title}</h3>
+                  <p className={styles.sectionHint}>{selectedWorkflowNode.description ?? selectedWorkflowNode.type}</p>
                 </div>
-                <div className={styles.inlineActions}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => moveNode(selectedNode.nodeId, -1)}>
-                    上移
-                  </button>
-                  <button type="button" className={styles.secondaryButton} onClick={() => moveNode(selectedNode.nodeId, 1)}>
-                    下移
-                  </button>
-                  <button type="button" className={styles.secondaryButton} onClick={() => deleteNode(selectedNode.nodeId)}>
-                    删除
-                  </button>
-                </div>
+                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedWorkflowNode.type}</span>
               </div>
               <div className={styles.subTabBar}>
                 <button
@@ -1839,42 +2179,41 @@ function StrategyStudioPage() {
                       <span className={styles.label}>节点标题</span>
                       <input
                         className={styles.input}
-                        value={selectedNode.title}
-                        onChange={(event) => updateNode(selectedNode.nodeId, { title: event.target.value })}
+                        value={selectedWorkflowNode.title}
+                        onChange={(event) => updateWorkflowNode(selectedWorkflowNode.nodeId, { title: event.target.value })}
                       />
                     </label>
                     <label className={styles.field}>
-                      <span className={styles.label}>Prompt 模板</span>
-                      <select
-                        className={styles.select}
-                        value={selectedNode.promptTemplateId ?? ''}
-                        onChange={(event) => updateNode(selectedNode.nodeId, { promptTemplateId: event.target.value || null })}
-                      >
-                        <option value="">未指定</option>
-                        {selectedNodeTemplates.map((template) => (
-                          <option key={template.id} value={template.id}>
-                            {template.name}
-                          </option>
-                        ))}
-                      </select>
+                      <span className={styles.label}>节点类型</span>
+                      <input className={styles.input} value={selectedWorkflowNode.type} readOnly />
                     </label>
                     <label className={`${styles.field} ${styles.fieldSpanFull}`}>
                       <span className={styles.label}>节点说明</span>
                       <textarea
                         className={styles.textarea}
-                        value={selectedNode.description ?? ''}
-                        onChange={(event) => updateNode(selectedNode.nodeId, { description: event.target.value })}
+                        value={selectedWorkflowNode.description ?? ''}
+                        onChange={(event) => updateWorkflowNode(selectedWorkflowNode.nodeId, { description: event.target.value })}
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.label}>输入键</span>
+                      <input
+                        className={styles.input}
+                        value={
+                          nodeRegistry.find((item) => item.nodeType === selectedWorkflowNode.type)?.inputKeys.join(', ') ?? '—'
+                        }
+                        readOnly
                       />
                     </label>
                     <label className={`${styles.field} ${styles.fieldSpanFull}`}>
                       <span className={styles.label}>节点配置 JSON</span>
                       <textarea
                         className={styles.codeArea}
-                        value={nodeConfigInputs[selectedNode.nodeId] ?? '{}'}
+                        value={workflowNodeConfigInputs[selectedWorkflowNode.nodeId] ?? '{}'}
                         onChange={(event) =>
-                          setNodeConfigInputs((previous) => ({
+                          setWorkflowNodeConfigInputs((previous) => ({
                             ...previous,
-                            [selectedNode.nodeId]: event.target.value
+                            [selectedWorkflowNode.nodeId]: event.target.value
                           }))
                         }
                       />
@@ -1883,71 +2222,57 @@ function StrategyStudioPage() {
                 </div>
               ) : (
                 <div className={styles.stack}>
-                  <div className={styles.inlineActions}>
-                    <button
-                      type="button"
-                      className={styles.secondaryButton}
-                      onClick={() => void handleStageAction(selectedNode, 'collect')}
-                      disabled={Boolean(busyNodeId === selectedNode.nodeId && busyAction)}
-                    >
-                      {busyAction === 'collect-node' && busyNodeId === selectedNode.nodeId ? '取数中...' : '取数'}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      onClick={() => void handleStageAction(selectedNode, 'analyze')}
-                      disabled={Boolean(busyNodeId === selectedNode.nodeId && busyAction)}
-                    >
-                      {busyAction === 'analyze-node' && busyNodeId === selectedNode.nodeId ? '生成中...' : '生成结果'}
-                    </button>
-                  </div>
-
-                  <div className={selectedNodeRun?.error ? styles.inlineError : styles.runStatusCard}>
+                  <div className={selectedWorkflowNodeRun?.error ? styles.inlineError : styles.runStatusCard}>
                     <div className={styles.smallCardHeader}>
                       <strong>当前节点状态</strong>
-                      <span className={`${styles.badge} ${selectedNodeRun?.status === 'failed' ? styles.badgeBlocked : selectedNodeRun?.status === 'collected' || selectedNodeRun?.ok ? styles.badgeReady : styles.badgeNeutral}`}>
-                        {selectedNodeRun?.status ?? 'idle'}
+                      <span
+                        className={`${styles.badge} ${
+                          selectedWorkflowNodeRun?.status === 'failed'
+                            ? styles.badgeBlocked
+                            : selectedWorkflowNodeRun?.status === 'completed'
+                              ? styles.badgeReady
+                              : styles.badgeNeutral
+                        }`}
+                      >
+                        {selectedWorkflowNodeRun?.status ?? 'idle'}
                       </span>
                     </div>
                     <div className={styles.metricLine}>
-                      {selectedNodeRun?.error ??
-                        selectedNodeRun?.text ??
-                        '先点击“取数”准备数据，再点击“生成结果”调用 AI。'}
+                      {selectedWorkflowNodeRun?.error ??
+                        (selectedWorkflowRun?.error && selectedWorkflowRun.outputNodeId === selectedWorkflowNode.nodeId
+                          ? selectedWorkflowRun.error
+                          : '先点击“校验工作流”，再点击“运行工作流”。')}
                     </div>
                     <div className={styles.inlineMeta}>
-                      <span className={styles.inlineTag}>更新时间: {formatTimestamp(selectedNodeRun?.updatedAt)}</span>
-                      <span className={styles.inlineTag}>LLM Log: {selectedNodeRun?.logId ?? '—'}</span>
-                      <span className={styles.inlineTag}>Audit Event: {selectedNodeRun?.auditEventId ?? '—'}</span>
-                      <span className={styles.inlineTag}>Model: {selectedNodeRun?.model ?? '—'}</span>
+                      <span className={styles.inlineTag}>Run ID: {selectedWorkflowRun?.runId ?? '—'}</span>
+                      <span className={styles.inlineTag}>开始: {formatTimestamp(selectedWorkflowNodeRun?.startedAt ?? null)}</span>
+                      <span className={styles.inlineTag}>结束: {formatTimestamp(selectedWorkflowNodeRun?.finishedAt ?? null)}</span>
+                      <span className={styles.inlineTag}>耗时: {formatNumber(selectedWorkflowNodeRun?.durationMs)}</span>
                     </div>
                   </div>
 
                   <div className={styles.resultGrid}>
                     <div className={styles.resultCard}>
                       <div className={styles.smallCardHeader}>
-                        <h4 className={styles.resultTitle}>输入数据上下文</h4>
-                        <span className={`${styles.badge} ${selectedNodeRun?.status === 'collected' || selectedNodeRun?.ok ? styles.badgeReady : styles.badgeNeutral}`}>
-                          {selectedNodeRun?.status ?? 'idle'}
+                        <h4 className={styles.resultTitle}>节点输入</h4>
+                        <span className={`${styles.badge} ${selectedWorkflowNodeRun?.status === 'completed' ? styles.badgeReady : styles.badgeNeutral}`}>
+                          {selectedWorkflowNodeRun?.status ?? 'idle'}
                         </span>
                       </div>
-                      {renderStageDataSummary(selectedNode, selectedNodeRun)}
-                      <details className={styles.detailsBlock}>
-                        <summary>查看原始 JSON</summary>
-                        <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.dataContext ?? {})}</pre>
-                      </details>
+                      {selectedWorkflowNodeRun?.inputs && Object.keys(selectedWorkflowNodeRun.inputs).length > 0 ? (
+                        <pre className={styles.preBlock}>{formatJson(selectedWorkflowNodeRun.inputs)}</pre>
+                      ) : (
+                        <div className={styles.emptyState}>当前节点没有上游输入，或本次运行尚未执行到该节点。</div>
+                      )}
                     </div>
                     <div className={styles.resultCard}>
                       <h4 className={styles.resultTitle}>节点输出</h4>
-                      {renderStageOutputSummary(selectedNode, selectedNodeRun)}
+                      {renderWorkflowNodeOutputSummary(selectedWorkflowNodeRun?.output)}
                       <details className={styles.detailsBlock}>
                         <summary>查看原始 JSON</summary>
-                        <pre className={styles.preBlock}>{formatJson(selectedNodeRun?.jsonPayload ?? {})}</pre>
+                        <pre className={styles.preBlock}>{formatJson(selectedWorkflowNodeRun?.output ?? {})}</pre>
                       </details>
                     </div>
-                  </div>
-                  <div className={styles.resultCard}>
-                    <h4 className={styles.resultTitle}>节点执行日志</h4>
-                    {renderExecutionLogs(selectedNodeRun?.logs, '当前节点还没有执行日志。')}
                   </div>
                 </div>
               )}
@@ -2044,11 +2369,11 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>节点运行记录</h2>
-            <p className={styles.sectionHint}>每条记录都挂在当前策略下，包含节点输入数据、输出结果和审计定位信息。</p>
+            <h2 className={styles.sectionTitle}>工作流运行记录</h2>
+            <p className={styles.sectionHint}>展示最近一次 DAG run 的节点状态，以及历史 run 列表。</p>
           </div>
           <div className={styles.inlineActions}>
-            {selectedNode?.stageId === 'signal' ? (
+            {selectedWorkflowRun?.output && toRecord(selectedWorkflowRun.output)?.latestSignal ? (
               <button type="button" className={styles.primaryButton} onClick={() => void handlePublishSelectedSignal()} disabled={busyAction === 'publish'}>
                 发布当前信号
               </button>
@@ -2056,24 +2381,73 @@ function StrategyStudioPage() {
           </div>
         </div>
         <div className={styles.runSummaryGrid}>
-          {workspace.workflowNodes.map((node) => {
-            const state = workspace.stageRuns[node.nodeId];
+          {(activeWorkflow?.nodes ?? []).map((node) => {
+            const state = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId);
             return (
               <div key={node.nodeId} className={styles.smallCard}>
                 <div className={styles.smallCardHeader}>
                   <strong>{node.title}</strong>
-                  <span className={`${styles.badge} ${state?.ok ? styles.badgeReady : state?.error ? styles.badgeBlocked : styles.badgeNeutral}`}>
-                    {state?.status ?? (state?.ok ? 'ok' : state?.error ? 'error' : 'idle')}
+                  <span
+                    className={`${styles.badge} ${
+                      state?.status === 'completed'
+                        ? styles.badgeReady
+                        : state?.status === 'failed'
+                          ? styles.badgeBlocked
+                          : styles.badgeNeutral
+                    }`}
+                  >
+                    {state?.status ?? 'idle'}
                   </span>
                 </div>
-                <div className={styles.metricLine}>更新时间: {formatTimestamp(state?.updatedAt)}</div>
-                <div className={styles.metricLine}>LLM Log: {state?.logId ?? '-'}</div>
-                <div className={styles.metricLine}>Audit Event: {state?.auditEventId ?? '-'}</div>
-                <div className={styles.metricLine}>{state?.error ?? state?.text ?? '等待执行'}</div>
+                <div className={styles.metricLine}>开始: {formatTimestamp(state?.startedAt)}</div>
+                <div className={styles.metricLine}>结束: {formatTimestamp(state?.finishedAt)}</div>
+                <div className={styles.metricLine}>耗时: {formatNumber(state?.durationMs)}</div>
+                <div className={styles.metricLine}>{state?.error ?? node.type}</div>
               </div>
             );
           })}
         </div>
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Run ID</th>
+                <th>Workflow</th>
+                <th>状态</th>
+                <th>开始</th>
+                <th>结束</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.values(workspace.workflowRuns ?? {})
+                .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+                .map((run) => (
+                  <tr key={run.runId} onClick={() => setSelectedWorkflowRunId(run.runId)} className={styles.clickableRow}>
+                    <td>{run.runId}</td>
+                    <td>{run.workflowId}</td>
+                    <td>{run.status}</td>
+                    <td>{formatTimestamp(run.startedAt)}</td>
+                    <td>{formatTimestamp(run.finishedAt)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        {selectedWorkflowRun ? (
+          <div className={styles.resultCard}>
+            <div className={styles.smallCardHeader}>
+              <strong>选中 Run 输出</strong>
+              <span
+                className={`${styles.badge} ${
+                  selectedWorkflowRun.status === 'completed' ? styles.badgeReady : selectedWorkflowRun.status === 'failed' ? styles.badgeBlocked : styles.badgeNeutral
+                }`}
+              >
+                {selectedWorkflowRun.status}
+              </span>
+            </div>
+            <pre className={styles.preBlock}>{formatJson(selectedWorkflowRun.output ?? {})}</pre>
+          </div>
+        ) : null}
       </section>
 
       <section className={styles.card}>
