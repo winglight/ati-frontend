@@ -556,6 +556,7 @@ function resolveStops(
 
 type ExitRuleSnapshot = {
   rule_id?: string | null;
+  active_rule_id?: string | null;
   enabled?: boolean;
   position_limit?: {
     max_net?: number | null;
@@ -1504,7 +1505,12 @@ function ExitEnginePage() {
   const applyAssetFormFromRuntime = useCallback(
     (item: ExitSymbolSummaryItem, ruleOverride?: ExitRuleSnapshot | null) => {
       const settings = ruleOverride ?? item.settings;
-      const resolvedRuleId = toText(settings.rule_id || item.settings.rule_id);
+      const resolvedRuleId = toText(
+        settings.rule_id ||
+        settings.active_rule_id ||
+        item.settings.rule_id ||
+        item.settings.active_rule_id
+      );
       const templateId = toText(settings.template_id);
       const templateSettings = resolveTemplateSettings(templateMap.get(String(templateId)));
       const positionLimit =
@@ -1674,7 +1680,7 @@ function ExitEnginePage() {
       const ruleIdForSave = (assetForm.ruleId || assetEditingRuleId).trim();
       const selectedTemplateSettings = resolveTemplateSettings(selectedTemplate);
       const mergedForm = applyTemplateDefaultsToAssetForm(assetForm, selectedTemplateSettings);
-      await saveExitSettings(token, {
+      const savedRuleId = await saveExitSettings(token, {
         rule_id: ruleIdForSave || null,
         symbol,
         enabled: mergedForm.enabled,
@@ -1728,10 +1734,12 @@ function ExitEnginePage() {
         rule_type: 'strategy_exit'
       });
       await refreshAll({ withLoading: false });
+      const effectiveRuleId = (savedRuleId || ruleIdForSave).trim();
       const successMessage = `${ruleIdForSave ? '更新' : '创建'}资产 ${symbol} 应用成功`;
       setAssetSaveFeedback({ variant: 'success', message: successMessage });
       dispatch(addToast({ message: successMessage, variant: 'success', preventDuplicates: true }));
-      setAssetEditingRuleId(ruleIdForSave);
+      setAssetEditingRuleId(effectiveRuleId);
+      setAssetForm((prev) => ({ ...prev, ruleId: effectiveRuleId }));
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : '保存资产应用失败';
@@ -2591,7 +2599,11 @@ function ExitEnginePage() {
                 onClick={() => {
                   const source = summary.items.find((entry) => entry.symbol === item.symbol);
                   if (source) {
-                    handleOpenAssetSettingsModal(source);
+                    const sourceRules = Array.isArray(source.settings.rules)
+                      ? (source.settings.rules as ExitRuleSnapshot[])
+                      : [];
+                    const preferredRule = sourceRules.find((entry) => entry.enabled) ?? sourceRules[0] ?? null;
+                    handleOpenAssetSettingsModal(source, preferredRule);
                   }
                 }}
               >

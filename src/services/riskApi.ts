@@ -961,11 +961,21 @@ export const fetchExitEngineSummary = async (
 export const saveExitSettings = async (
   token: string,
   input: ExitSettingsInput
-): Promise<void> => {
-  await fetchJson<Record<string, unknown>>('/risk/exit/settings', token, {
-    method: 'POST',
-    body: JSON.stringify(input)
-  });
+): Promise<string | null> => {
+  const payload = await fetchJson<{ rule?: { id?: string | number | null } | null }>(
+    '/risk/exit/settings',
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }
+  );
+  const id = payload.rule?.id;
+  if (id === null || id === undefined) {
+    return null;
+  }
+  const normalized = String(id).trim();
+  return normalized || null;
 };
 
 export const activateExitRule = async (
