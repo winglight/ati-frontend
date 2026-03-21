@@ -499,6 +499,14 @@
   background: rgba(148, 163, 184, 0.06);
 }
 
+.clickableRow {
+  cursor: pointer;
+}
+
+.clickableRow:hover {
+  background: rgba(59, 130, 246, 0.05);
+}
+
 .cardsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

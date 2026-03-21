@@ -36,6 +36,80 @@ export interface StrategyStudioNodeRunState {
   logs?: StrategyStudioExecutionLogEntry[];
 }
 
+export interface StrategyStudioDagWorkflowNode {
+  nodeId: string;
+  type: string;
+  title: string;
+  description?: string | null;
+  enabled: boolean;
+  config: Record<string, unknown>;
+}
+
+export interface StrategyStudioWorkflowEdge {
+  fromNodeId: string;
+  toNodeId: string;
+  toInputKey: string;
+  fromPath?: string;
+}
+
+export interface StrategyStudioWorkflowDefinition {
+  workflowId: string;
+  name: string;
+  description?: string | null;
+  tags: string[];
+  executionProfile: {
+    mode: 'research' | 'backtest' | 'paper' | 'live' | 'replay';
+    symbol?: string | null;
+    timeframe?: string | null;
+    maxConcurrency?: number | null;
+  };
+  nodes: StrategyStudioDagWorkflowNode[];
+  edges: StrategyStudioWorkflowEdge[];
+  outputNodeId?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface StrategyStudioWorkflowValidationIssue {
+  severity: 'error' | 'warning';
+  path: string;
+  message: string;
+}
+
+export interface StrategyStudioWorkflowNodeRun {
+  nodeId: string;
+  nodeType: string;
+  status: 'completed' | 'failed' | 'skipped';
+  inputs: Record<string, unknown>;
+  output?: unknown;
+  error?: string | null;
+  durationMs?: number | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+}
+
+export interface StrategyStudioWorkflowRunState {
+  runId: string;
+  workflowId: string;
+  status: 'completed' | 'failed' | 'validated';
+  startedAt: string;
+  finishedAt?: string | null;
+  outputNodeId?: string | null;
+  output?: unknown;
+  nodeRuns: StrategyStudioWorkflowNodeRun[];
+  validationIssues: StrategyStudioWorkflowValidationIssue[];
+  error?: string | null;
+}
+
+export interface StrategyStudioNodeDefinition {
+  nodeType: string;
+  title: string;
+  category: string;
+  description: string;
+  inputKeys: string[];
+  configSchema: Record<string, unknown>;
+  outputSchema: Record<string, unknown>;
+}
+
 export interface StrategyStudioExecutionLogEntry {
   timestamp: string;
   phase: string;
@@ -80,6 +154,9 @@ export interface StrategyStudioWorkspace {
   binding: StrategyStudioBinding;
   workflowNodes: StrategyStudioWorkflowNode[];
   stageRuns: Record<string, StrategyStudioNodeRunState>;
+  workflowDefinitions?: StrategyStudioWorkflowDefinition[];
+  selectedWorkflowId?: string | null;
+  workflowRuns?: Record<string, StrategyStudioWorkflowRunState>;
 }
 
 export interface StrategyStudioWorkspaceSummary {
@@ -163,6 +240,21 @@ export interface StrategyStudioStageJobStatusResponse {
 export interface StrategyStudioWorkspaceListResponse {
   items: StrategyStudioWorkspaceSummary[];
   selectedWorkspaceId?: string | null;
+}
+
+export interface StrategyStudioNodeRegistryResponse {
+  items: StrategyStudioNodeDefinition[];
+}
+
+export interface StrategyStudioWorkflowValidateResponse {
+  ok: boolean;
+  workflowId: string;
+  issues: StrategyStudioWorkflowValidationIssue[];
+  normalizedWorkflow: StrategyStudioWorkflowDefinition;
+}
+
+export interface StrategyStudioWorkflowRunResponse {
+  run: StrategyStudioWorkflowRunState;
 }
 
 class StrategyStudioApiError extends Error {
@@ -293,6 +385,11 @@ export const fetchStrategyStudioBlueprint = async (
 ): Promise<StrategyStudioBlueprintResponse> =>
   requestJson('/strategy-studio/blueprints/default', token);
 
+export const fetchStrategyStudioNodeRegistry = async (
+  token: string
+): Promise<StrategyStudioNodeRegistryResponse> =>
+  requestJson('/strategy-studio/node-registry', token);
+
 export const fetchStrategyStudioOptionsCapability = async (
   token: string
 ): Promise<StrategyStudioOptionsCapability> =>
@@ -366,6 +463,42 @@ export const fetchStrategyStudioStageJob = async (
   jobId: string
 ): Promise<StrategyStudioStageJobStatusResponse> =>
   requestJson(`/strategy-studio/stages/jobs/${encodeURIComponent(jobId)}`, token);
+
+export const validateStrategyStudioWorkflow = async (
+  token: string,
+  payload: {
+    workflowId?: string | null;
+    workflow?: StrategyStudioWorkflowDefinition | null;
+    workspace?: StrategyStudioWorkspace | null;
+  }
+): Promise<StrategyStudioWorkflowValidateResponse> =>
+  requestJson('/strategy-studio/workflows/validate', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const runStrategyStudioWorkflow = async (
+  token: string,
+  payload: {
+    workflowId?: string | null;
+    workflow?: StrategyStudioWorkflowDefinition | null;
+    workspace?: StrategyStudioWorkspace | null;
+    inputs?: Record<string, unknown>;
+    variables?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioWorkflowRunResponse> =>
+  requestJson('/strategy-studio/workflows/run', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const fetchStrategyStudioWorkflowRun = async (
+  token: string,
+  runId: string
+): Promise<StrategyStudioWorkflowRunState> =>
+  requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}`, token);
 
 export interface StrategyStudioStageJobEvent {
   jobId: string;
