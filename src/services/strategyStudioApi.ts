@@ -120,6 +120,7 @@ export interface StrategyStudioWorkflowNodeRun {
   status: 'completed' | 'failed' | 'skipped';
   inputs: Record<string, unknown>;
   output?: unknown;
+  metrics?: Record<string, unknown>;
   error?: string | null;
   durationMs?: number | null;
   startedAt?: string | null;
@@ -129,7 +130,7 @@ export interface StrategyStudioWorkflowNodeRun {
 export interface StrategyStudioWorkflowRunState {
   runId: string;
   workflowId: string;
-  status: 'completed' | 'failed' | 'validated';
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'validated';
   startedAt: string;
   finishedAt?: string | null;
   outputNodeId?: string | null;
@@ -146,6 +147,7 @@ export interface StrategyStudioNodeDefinition {
   description: string;
   inputKeys: string[];
   configSchema: Record<string, unknown>;
+  uiSchema?: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
 }
 
@@ -296,6 +298,114 @@ export interface StrategyStudioWorkflowRunResponse {
   run: StrategyStudioWorkflowRunState;
 }
 
+export interface StrategyStudioWorkflowNodeRunListResponse {
+  runId: string;
+  items: StrategyStudioWorkflowNodeRun[];
+}
+
+export interface StrategyStudioArtifactPreviewResponse {
+  artifactId: string;
+  type: string;
+  preview: Record<string, unknown>;
+}
+
+export interface StrategyStudioArtifactPageResponse {
+  artifactId: string;
+  type: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  columns: string[];
+  rows: Array<Record<string, unknown>>;
+}
+
+export interface StrategyStudioArtifactChartResponse {
+  artifactId: string;
+  chart: Record<string, unknown>;
+}
+
+export interface StrategyStudioWorkflowRunEvent {
+  runId: string;
+  workflowId?: string;
+  nodeId?: string;
+  nodeType?: string;
+  kind: string;
+  status?: string;
+  timestamp?: string;
+  metrics?: Record<string, unknown>;
+  error?: string | null;
+}
+
+export interface StrategyStudioWorkflowRunEventListResponse {
+  runId: string;
+  items: StrategyStudioWorkflowRunEvent[];
+}
+
+export interface StrategyStudioNodeDebugRunRequest {
+  config: Record<string, unknown>;
+  resolvedInputs?: Record<string, unknown>;
+  runtimeMode?: 'research' | 'backtest' | 'paper' | 'live' | 'replay';
+  workflowId?: string | null;
+  variables?: Record<string, unknown>;
+}
+
+export interface StrategyStudioWorkflowBindingResolutionResponse {
+  workflowId: string;
+  items: Array<{
+    nodeId: string;
+    nodeType: string;
+    inputs: Array<{
+      inputKey: string;
+      sourceType: string;
+      sourceValue?: string | null;
+      transform?: string | null;
+    }>;
+    configKeys: string[];
+  }>;
+}
+
+export interface StrategyStudioWorkflowTemplate {
+  templateId: string;
+  name: string;
+  category?: string;
+  description?: string | null;
+  workflowJson: StrategyStudioWorkflowDefinition;
+  parameterSchema: Record<string, unknown>;
+  previewImage?: string | null;
+  author?: string | null;
+  version: string;
+  installCount: number;
+  tags: string[];
+}
+
+export interface StrategyStudioWorkflowTemplateSummary {
+  templateId: string;
+  name: string;
+  category?: string;
+  description?: string | null;
+  previewImage?: string | null;
+  author?: string | null;
+  version: string;
+  installCount: number;
+  tags: string[];
+}
+
+export interface StrategyStudioWorkflowTemplateListResponse {
+  items: StrategyStudioWorkflowTemplateSummary[];
+}
+
+export interface StrategyStudioWorkflowTemplateDetailResponse {
+  template: StrategyStudioWorkflowTemplate;
+  updatedAt?: string | null;
+}
+
+export interface StrategyStudioWorkflowTemplateInstallResponse {
+  templateId: string;
+  workflow: StrategyStudioWorkflowDefinition;
+  sourceWorkspaceId: string;
+  updatedAt?: string | null;
+}
+
 class StrategyStudioApiError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -430,6 +540,12 @@ export const fetchStrategyStudioWorkflowById = async (
 ): Promise<StrategyStudioWorkflowDetailResponse> =>
   requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token);
 
+export const fetchStrategyStudioWorkflowBinding = async (
+  token: string,
+  workflowId: string
+): Promise<StrategyStudioWorkflowDetailResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/binding`, token);
+
 export const createStrategyStudioWorkflow = async (
   token: string,
   payload: {
@@ -461,6 +577,17 @@ export const deleteStrategyStudioWorkflow = async (
 ): Promise<{ deleted: boolean }> =>
   requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token, {
     method: 'DELETE'
+  });
+
+export const updateStrategyStudioWorkflowBinding = async (
+  token: string,
+  workflowId: string,
+  binding: StrategyStudioBinding
+): Promise<StrategyStudioWorkflowDetailResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/binding`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ binding })
   });
 
 export const fetchStrategyStudioBlueprint = async (
@@ -561,6 +688,20 @@ export const validateStrategyStudioWorkflow = async (
     body: JSON.stringify(payload)
   });
 
+export const validateStrategyStudioWorkflowById = async (
+  token: string,
+  workflowId: string,
+  payload: {
+    workflow?: StrategyStudioWorkflowDefinition | null;
+    workspace?: StrategyStudioWorkspace | null;
+  }
+): Promise<StrategyStudioWorkflowValidateResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/validate`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
 export const runStrategyStudioWorkflow = async (
   token: string,
   payload: {
@@ -577,11 +718,132 @@ export const runStrategyStudioWorkflow = async (
     body: JSON.stringify(payload)
   });
 
+export const runStrategyStudioWorkflowById = async (
+  token: string,
+  workflowId: string,
+  payload: {
+    workflow?: StrategyStudioWorkflowDefinition | null;
+    workspace?: StrategyStudioWorkspace | null;
+    inputs?: Record<string, unknown>;
+    variables?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioWorkflowRunResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/run`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const runStrategyStudioWorkflowByIdAsync = async (
+  token: string,
+  workflowId: string,
+  payload: {
+    workflow?: StrategyStudioWorkflowDefinition | null;
+    workspace?: StrategyStudioWorkspace | null;
+    inputs?: Record<string, unknown>;
+    variables?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioWorkflowRunResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/run-async`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const fetchStrategyStudioWorkflowRunNodes = async (
+  token: string,
+  runId: string
+): Promise<StrategyStudioWorkflowNodeRunListResponse> =>
+  requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}/nodes`, token);
+
+export const fetchStrategyStudioWorkflowRunNode = async (
+  token: string,
+  runId: string,
+  nodeId: string
+): Promise<StrategyStudioWorkflowNodeRun> =>
+  requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}`, token);
+
+export const fetchStrategyStudioWorkflowRunEvents = async (
+  token: string,
+  runId: string
+): Promise<StrategyStudioWorkflowRunEventListResponse> =>
+  requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}/events`, token);
+
+export const debugRunStrategyStudioNode = async (
+  token: string,
+  nodeType: string,
+  payload: StrategyStudioNodeDebugRunRequest
+): Promise<StrategyStudioWorkflowNodeRun> =>
+  requestJson(`/strategy-studio/nodes/${encodeURIComponent(nodeType)}/debug-run`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const resolveStrategyStudioWorkflowBindings = async (
+  token: string,
+  workflowId: string,
+  workflow: StrategyStudioWorkflowDefinition
+): Promise<StrategyStudioWorkflowBindingResolutionResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}/resolve-bindings`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workflow })
+  });
+
+export const fetchStrategyStudioArtifactPreview = async (
+  token: string,
+  artifactId: string
+): Promise<StrategyStudioArtifactPreviewResponse> =>
+  requestJson(`/strategy-studio/artifacts/${encodeURIComponent(artifactId)}/preview`, token);
+
+export const fetchStrategyStudioArtifactPage = async (
+  token: string,
+  artifactId: string,
+  page = 1,
+  pageSize = 20
+): Promise<StrategyStudioArtifactPageResponse> =>
+  requestJson(
+    `/strategy-studio/artifacts/${encodeURIComponent(artifactId)}/page?page=${encodeURIComponent(String(page))}&page_size=${encodeURIComponent(String(pageSize))}`,
+    token
+  );
+
+export const fetchStrategyStudioArtifactChart = async (
+  token: string,
+  artifactId: string
+): Promise<StrategyStudioArtifactChartResponse> =>
+  requestJson(`/strategy-studio/artifacts/${encodeURIComponent(artifactId)}/chart`, token);
+
 export const fetchStrategyStudioWorkflowRun = async (
   token: string,
   runId: string
 ): Promise<StrategyStudioWorkflowRunState> =>
   requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}`, token);
+
+export const fetchStrategyStudioWorkflowTemplates = async (
+  token: string
+): Promise<StrategyStudioWorkflowTemplateListResponse> =>
+  requestJson('/strategy-studio/templates', token);
+
+export const fetchStrategyStudioWorkflowTemplate = async (
+  token: string,
+  templateId: string
+): Promise<StrategyStudioWorkflowTemplateDetailResponse> =>
+  requestJson(`/strategy-studio/templates/${encodeURIComponent(templateId)}`, token);
+
+export const installStrategyStudioWorkflowTemplate = async (
+  token: string,
+  templateId: string,
+  payload: {
+    name?: string | null;
+    parameters?: Record<string, unknown>;
+  }
+): Promise<StrategyStudioWorkflowTemplateInstallResponse> =>
+  requestJson(`/strategy-studio/templates/${encodeURIComponent(templateId)}/install`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
 
 export interface StrategyStudioStageJobEvent {
   jobId: string;
@@ -719,6 +981,114 @@ export const subscribeStrategyStudioStageJobs = (options: {
     onError: () => {
       options.onError?.(new Error('Strategy Studio WebSocket 推送通道异常'));
     },
+    onClose: (event) => {
+      subscribed = false;
+      options.onClose?.(event);
+    }
+  });
+  sendSubscribe(subscription);
+
+  return {
+    send: subscription.send,
+    isOpen: subscription.isOpen,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      sendUnsubscribe(subscription);
+      subscription.dispose();
+    }
+  };
+};
+
+const toWorkflowRunEvent = (value: unknown): StrategyStudioWorkflowRunEvent | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const raw = value as Record<string, unknown>;
+  const runId = typeof raw.runId === 'string' ? raw.runId : null;
+  const kind = typeof raw.kind === 'string' ? raw.kind : null;
+  if (!runId || !kind) {
+    return null;
+  }
+  return {
+    runId,
+    workflowId: typeof raw.workflowId === 'string' ? raw.workflowId : undefined,
+    nodeId: typeof raw.nodeId === 'string' ? raw.nodeId : undefined,
+    nodeType: typeof raw.nodeType === 'string' ? raw.nodeType : undefined,
+    kind,
+    status: typeof raw.status === 'string' ? raw.status : undefined,
+    timestamp: typeof raw.timestamp === 'string' ? raw.timestamp : undefined,
+    metrics: raw.metrics && typeof raw.metrics === 'object' && !Array.isArray(raw.metrics) ? (raw.metrics as Record<string, unknown>) : undefined,
+    error: typeof raw.error === 'string' ? raw.error : null
+  };
+};
+
+export const subscribeStrategyStudioWorkflowRunEvents = (options: {
+  tokenProvider: () => string | null;
+  runId: string;
+  onSubscribed?: () => void;
+  onEvent: (event: StrategyStudioWorkflowRunEvent) => void;
+  onError?: (error: Error) => void;
+  onClose?: (event: CloseEvent) => void;
+}): WebSocketSubscription => {
+  const topic = 'strategy_studio.run';
+  let subscribed = false;
+  let disposed = false;
+  let readyNotified = false;
+
+  const sendSubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed && handle.send({ action: 'subscribe', topics: [topic] })) {
+      subscribed = true;
+    }
+  };
+
+  const sendUnsubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed) {
+      return;
+    }
+    handle.send({ action: 'unsubscribe', topics: [topic] });
+    subscribed = false;
+  };
+
+  const subscription = subscribeWebSocket({
+    name: 'strategy-studio-run-events',
+    path: '/ws/events',
+    tokenProvider: options.tokenProvider,
+    onOpen: () => {
+      subscribed = false;
+      sendSubscribe(subscription);
+    },
+    onMessage: (raw) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return;
+      }
+      const envelope = parsed as Record<string, unknown>;
+      if (envelope.type === 'ack' && envelope.action === 'subscribe') {
+        const topics = Array.isArray(envelope.topics) ? envelope.topics : [];
+        if (!readyNotified && topics.includes(topic)) {
+          readyNotified = true;
+          options.onSubscribed?.();
+        }
+        return;
+      }
+      const payload =
+        envelope.type === 'event' && envelope.event === topic
+          ? toWorkflowRunEvent(envelope.payload)
+          : null;
+      if (!payload || payload.runId !== options.runId) {
+        return;
+      }
+      options.onEvent(payload);
+    },
+    onError: () => options.onError?.(new Error('Strategy Studio workflow run 实时通道异常')),
     onClose: (event) => {
       subscribed = false;
       options.onClose?.(event);
