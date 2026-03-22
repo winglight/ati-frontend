@@ -92,6 +92,21 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
   'auth/loadStoredSession',
   async (_, thunkAPI) => {
     const token = readPersistedToken();
+    const shouldClearPersistedSession = () => {
+      const latestToken = readPersistedToken();
+      if (token) {
+        return latestToken === token;
+      }
+      return !latestToken;
+    };
+    const clearPersistedSession = () => {
+      if (!shouldClearPersistedSession()) {
+        return;
+      }
+      persistAccessToken(null);
+      persistAutoLoginPreference(false);
+      persistStoredCredentials(null);
+    };
     if (!token) {
       const autoLoginEnabled = readAutoLoginPreference();
       if (!autoLoginEnabled) {
@@ -100,7 +115,9 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
 
       const storedCredentials = readStoredCredentials();
       if (!storedCredentials) {
-        persistAutoLoginPreference(false);
+        if (!readPersistedToken()) {
+          persistAutoLoginPreference(false);
+        }
         return thunkAPI.rejectWithValue('未检测到登录信息，请先登录。');
       }
 
@@ -110,9 +127,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
         const user = await fetchCurrentUser(accessToken);
         return { token: accessToken, user };
       } catch (_error) {
-        persistAccessToken(null);
-        persistAutoLoginPreference(false);
-        persistStoredCredentials(null);
+        clearPersistedSession();
         const message =
           _error instanceof AuthApiError ? _error.message : '读取登录状态失败，请重新登录。';
         return thunkAPI.rejectWithValue(message);
@@ -136,9 +151,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
             const user = await fetchCurrentUser(accessToken);
             return { token: accessToken, user };
           } catch (_retryError) {
-            persistAccessToken(null);
-            persistAutoLoginPreference(false);
-            persistStoredCredentials(null);
+            clearPersistedSession();
             const retryMessage =
               _retryError instanceof AuthApiError
                 ? _retryError.message
@@ -148,9 +161,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
         }
       }
 
-      persistAccessToken(null);
-      persistAutoLoginPreference(false);
-      persistStoredCredentials(null);
+      clearPersistedSession();
       const message =
         _error instanceof AuthApiError ? _error.message : '读取登录状态失败，请重新登录。';
       return thunkAPI.rejectWithValue(message);

@@ -72,6 +72,9 @@ const authSlice = createSlice({
         state.error = undefined;
       })
       .addCase(loadStoredSession.rejected, (state, action) => {
+        if (state.status === 'authenticated' && Boolean(state.token)) {
+          return;
+        }
         state.error = action.payload ?? action.error.message;
         resetToDefaultState(state);
       })
