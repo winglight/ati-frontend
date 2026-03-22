@@ -159,6 +159,25 @@
   gap: var(--spacing-lg);
 }
 
+.workflowTitleBar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.workflowTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.workflowTabBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .tabBar {
   display: flex;
   flex-wrap: wrap;
@@ -392,15 +411,61 @@
 
 .workflowLayout {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(420px, 1fr) minmax(320px, 420px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
 .editorMainLayout {
-  display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  position: relative;
+  min-height: 700px;
+}
+
+.editorRegistryPanel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  width: 340px;
+  height: 492px;
+  display: flex;
+  flex-direction: column;
+}
+
+.editorRegistryList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  height: 420px;
+  padding-right: 4px;
+}
+
+.editorRegistryCard {
+  min-height: 96px;
+}
+
+.editorNodeDetailPanel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  padding: 14px;
+}
+
+.editorCloseButton {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 36px;
+  height: 32px;
+  z-index: 5;
 }
 
 .sidebarCard,
@@ -423,9 +488,7 @@
 }
 
 .nodeRail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: none;
 }
 
 .nodeRailItem {
@@ -479,7 +542,7 @@
 
 .workflowCanvas {
   position: relative;
-  min-height: 640px;
+  min-height: 700px;
   border-radius: var(--radius-xl);
   border: 1px dashed rgba(59, 130, 246, 0.28);
   background:
@@ -488,6 +551,22 @@
     linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
   background-size: auto, 24px 24px, 24px 24px;
   overflow: hidden;
+}
+
+.editorCanvasToggle {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 .workflowSvg {
@@ -728,7 +807,6 @@ button.templateCard {
 
 @media (max-width: 1100px) {
   .pageLayout,
-  .editorMainLayout,
   .workflowLayout,
   .inspectorLayout {
     grid-template-columns: 1fr;
@@ -736,5 +814,16 @@ button.templateCard {
 
   .sidebar {
     position: static;
+  }
+
+  .workflowTitleBar {
+    grid-template-columns: 1fr;
+  }
+
+  .editorRegistryPanel,
+  .editorNodeDetailPanel {
+    position: static;
+    width: 100%;
+    max-height: none;
   }
 }
