@@ -4,18 +4,19 @@ import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
 import {
   buildStrategyStudioDraft,
-  createStrategyStudioWorkspace,
-  deleteStrategyStudioWorkspace,
+  createStrategyStudioWorkflow,
+  deleteStrategyStudioWorkflow,
   fetchStrategyStudioBlueprint,
   fetchStrategyStudioNodeRegistry,
   fetchStrategyStudioOptionsCapability,
+  fetchStrategyStudioWorkflowById,
   fetchStrategyStudioWorkflowRun,
   fetchStrategyStudioWorkspaceById,
-  fetchStrategyStudioWorkspaces,
+  fetchStrategyStudioWorkflows,
   publishStrategyStudioSignal,
   runStrategyStudioWorkflow,
+  saveStrategyStudioWorkflowById,
   saveStrategyStudioWorkspaceById,
-  selectStrategyStudioWorkspace,
   startStrategyStudioStageJob,
   subscribeStrategyStudioStageJobs,
   updateStrategyStudioBinding,
@@ -34,7 +35,7 @@ import {
   type StrategyStudioWorkflowValidationIssue,
   type StrategyStudioWorkflowNode,
   type StrategyStudioWorkspace,
-  type StrategyStudioWorkspaceSummary
+  type StrategyStudioWorkflowSummary
 } from '@services/strategyStudioApi';
 import {
   createStrategyRequest,
@@ -56,10 +57,10 @@ type TabId = 'overview' | 'workflow' | 'binding' | 'runs' | 'prompts';
 type NodeDetailTabId = 'config' | 'run';
 
 const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'overview', label: '策略配置' },
+  { id: 'overview', label: '工作流配置' },
   { id: 'workflow', label: '工作流' },
-  { id: 'binding', label: '绑定上线' },
-  { id: 'runs', label: '运行状态' },
+  { id: 'binding', label: '发布策略' },
+  { id: 'runs', label: '运行记录' },
   { id: 'prompts', label: 'Prompt' }
 ];
 
@@ -483,7 +484,8 @@ const filterWorkspaceLogs = (items: LlmLogEntry[], workspaceId: string | null): 
 
 function StrategyStudioPage() {
   const token = useAppSelector((state) => state.auth.token);
-  const [workspaces, setWorkspaces] = useState<StrategyStudioWorkspaceSummary[]>([]);
+  const [workflowCatalog, setWorkflowCatalog] = useState<StrategyStudioWorkflowSummary[]>([]);
+  const [selectedWorkflowCatalogId, setSelectedWorkflowCatalogId] = useState<string | null>('trend-tracker-v1');
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(DEFAULT_WORKSPACE.workspaceId);
   const [workspace, setWorkspace] = useState<StrategyStudioWorkspace>(DEFAULT_WORKSPACE);
   const [nodeConfigInputs, setNodeConfigInputs] = useState<Record<string, string>>(
@@ -510,7 +512,7 @@ function StrategyStudioPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<
-    | 'create-workspace'
+    | 'create-workflow'
     | 'collect-node'
     | 'analyze-node'
     | 'binding'
@@ -625,6 +627,7 @@ function StrategyStudioPage() {
     const normalized = normaliseWorkspace(nextWorkspace);
     setWorkspace(normalized);
     setSelectedWorkspaceId(normalized.workspaceId);
+    setSelectedWorkflowCatalogId(normalized.selectedWorkflowId ?? normalized.workflowDefinitions?.[0]?.workflowId ?? null);
     setNodeConfigInputs(buildNodeConfigInputs(normalized.workflowNodes));
     const workflow = normalized.workflowDefinitions?.find((item) => item.workflowId === normalized.selectedWorkflowId) ?? normalized.workflowDefinitions?.[0] ?? null;
     setWorkflowNodeConfigInputs(buildDagNodeConfigInputs(workflow?.nodes ?? []));
@@ -661,7 +664,7 @@ function StrategyStudioPage() {
   );
 
   const refreshPage = useCallback(
-    async (preferredWorkspaceId?: string | null) => {
+    async (preferredWorkflowId?: string | null) => {
       if (!token) {
         setError('当前尚未登录，无法读取 Strategy Studio。');
         return;
@@ -669,9 +672,9 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workspaceList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse] =
+        const [workflowList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse] =
           await Promise.all([
-            fetchStrategyStudioWorkspaces(token),
+            fetchStrategyStudioWorkflows(token),
             fetchStrategyStudioBlueprint(token),
             fetchStrategyStudioOptionsCapability(token),
             fetchLlmTemplates(token),
@@ -679,21 +682,28 @@ function StrategyStudioPage() {
             fetchScreenerMetadata(token),
             fetchStrategyStudioNodeRegistry(token)
           ]);
-        const resolvedWorkspaceId =
-          preferredWorkspaceId ??
-          workspaceList.selectedWorkspaceId ??
-          workspaceList.items[0]?.workspaceId ??
-          DEFAULT_WORKSPACE.workspaceId;
-        const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, resolvedWorkspaceId);
-        setWorkspaces(workspaceList.items ?? []);
-        hydrateWorkspace(workspaceResponse.workspace);
+        const resolvedWorkflowId =
+          preferredWorkflowId ??
+          workflowList.selectedWorkflowId ??
+          workflowList.items[0]?.workflowId ??
+          'trend-tracker-v1';
+        const workflowDetail = await fetchStrategyStudioWorkflowById(token, resolvedWorkflowId);
+        const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, workflowDetail.sourceWorkspaceId);
+        setWorkflowCatalog(workflowList.items ?? []);
+        hydrateWorkspace({
+          ...workspaceResponse.workspace,
+          binding: workflowDetail.binding,
+          workflowDefinitions: [workflowDetail.workflow],
+          selectedWorkflowId: workflowDetail.workflow.workflowId,
+          workflowRuns: workflowDetail.workflowRuns
+        });
         setBlueprint(blueprintResponse);
         setCapability(capabilityResponse);
         setTemplates(templateResponse.templates ?? []);
         setStrategies(strategyItems);
         setScreenerMetadata(screenerMetadataResponse);
         setNodeRegistry(nodeRegistryResponse.items ?? []);
-        await refreshObservability(workspaceResponse.workspace.workspaceId);
+        await refreshObservability(workflowDetail.sourceWorkspaceId);
       } catch (refreshError) {
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
       } finally {
@@ -704,8 +714,8 @@ function StrategyStudioPage() {
   );
 
   useEffect(() => {
-    void refreshPage(selectedWorkspaceId);
-  }, [refreshPage, selectedWorkspaceId]);
+    void refreshPage(selectedWorkflowCatalogId);
+  }, [refreshPage, selectedWorkflowCatalogId]);
 
   const buildWorkspaceDraft = (): StrategyStudioWorkspace => {
     const nextNodes = workspace.workflowNodes.map((node) => ({
@@ -728,7 +738,7 @@ function StrategyStudioPage() {
   };
 
   const handleWorkspaceSave = async () => {
-    if (!token || !selectedWorkspaceId) {
+    if (!token || !selectedWorkspaceId || !activeWorkflow) {
       setError('当前尚未登录，无法保存。');
       return;
     }
@@ -737,60 +747,71 @@ function StrategyStudioPage() {
     setStatus(null);
     try {
       const payload = buildWorkspaceDraft();
-      const response = await saveStrategyStudioWorkspaceById(token, selectedWorkspaceId, payload);
+      const workflowToSave =
+        payload.workflowDefinitions?.find((item) => item.workflowId === payload.selectedWorkflowId) ?? activeWorkflow;
+      const workflowResponse = await saveStrategyStudioWorkflowById(
+        token,
+        workflowToSave.workflowId,
+        workflowToSave,
+        selectedWorkspaceId
+      );
+      const response = await saveStrategyStudioWorkspaceById(token, selectedWorkspaceId, {
+        ...payload,
+        binding: workflowResponse.binding,
+        workflowDefinitions: [workflowResponse.workflow],
+        selectedWorkflowId: workflowResponse.workflow.workflowId,
+        workflowRuns: workflowResponse.workflowRuns
+      });
       hydrateWorkspace(response.workspace);
-      setStatus('策略配置已保存。');
-      await refreshPage(response.workspace.workspaceId);
+      setStatus('工作流已保存。');
+      await refreshPage(workflowResponse.workflow.workflowId);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : '保存策略失败');
+      setError(saveError instanceof Error ? saveError.message : '保存工作流失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCreateWorkspace = async () => {
+  const handleCreateWorkflow = async () => {
     if (!token) {
-      setError('当前尚未登录，无法新建策略。');
+      setError('当前尚未登录，无法新建工作流。');
       return;
     }
-    setBusyAction('create-workspace');
+    setBusyAction('create-workflow');
     setError(null);
     setStatus(null);
     try {
-      const created = await createStrategyStudioWorkspace(token, {});
-      await selectStrategyStudioWorkspace(token, created.workspace.workspaceId);
-      setStatus('已创建新的 Strategy Studio 策略。');
-      setSelectedWorkspaceId(created.workspace.workspaceId);
+      const created = await createStrategyStudioWorkflow(token, {});
+      setStatus('已创建新的工作流。');
+      setSelectedWorkflowCatalogId(created.workflow.workflowId);
       setActiveTab('overview');
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : '新建策略失败');
+      setError(createError instanceof Error ? createError.message : '新建工作流失败');
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleSelectWorkspace = async (workspaceId: string) => {
-    if (!token) return;
+  const handleSelectWorkflow = async (workflowId: string) => {
     setError(null);
     setStatus(null);
     try {
-      await selectStrategyStudioWorkspace(token, workspaceId);
-      setSelectedWorkspaceId(workspaceId);
+      setSelectedWorkflowCatalogId(workflowId);
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : '切换策略失败');
+      setError(selectError instanceof Error ? selectError.message : '切换工作流失败');
     }
   };
 
-  const handleDeleteWorkspace = async (workspaceId: string) => {
+  const handleDeleteWorkflow = async (workflowId: string) => {
     if (!token) return;
     setError(null);
     setStatus(null);
     try {
-      await deleteStrategyStudioWorkspace(token, workspaceId);
-      setStatus('策略已删除。');
+      await deleteStrategyStudioWorkflow(token, workflowId);
+      setStatus('工作流已删除。');
       await refreshPage(null);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : '删除策略失败');
+      setError(deleteError instanceof Error ? deleteError.message : '删除工作流失败');
     }
   };
 
@@ -1795,7 +1816,7 @@ function StrategyStudioPage() {
         <div className={styles.sectionHeader}>
           <div>
             <h2 className={styles.sectionTitle}>策略概览</h2>
-            <p className={styles.sectionHint}>一个 Strategy Studio 策略对应一个 setup 工作流、一个绑定关系和一组运行结果。</p>
+            <p className={styles.sectionHint}>当前页面以 workflow 为主对象；发布后才会生成对应策略绑定和运行记录。</p>
           </div>
           <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgePartial}`}>
             {workspaceStatusLabel(workspace)}
@@ -2100,7 +2121,7 @@ function StrategyStudioPage() {
             ) : null}
           </div>
         ) : (
-          <div className={styles.emptyState}>当前 workspace 还没有 DAG 工作流定义。</div>
+          <div className={styles.emptyState}>当前工作流还没有可编辑的 DAG 节点定义。</div>
         )}
         <div className={styles.workflowLayout}>
           <div className={styles.nodeRail}>
@@ -2610,10 +2631,10 @@ function StrategyStudioPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="Strategy Studio"
-        description="用列表+详情+标签页管理 setup workflow。每个节点都遵循“先准备结构化数据，再交给 AI 分析”的执行模式。"
+        description="以 workflow 作为一等对象进行定义、运行和发布。每个节点都遵循“先准备结构化数据，再交给 AI 分析”的执行模式。"
         actions={[
-          { label: '新建策略', variant: 'outline', onClick: () => void handleCreateWorkspace(), disabled: busyAction === 'create-workspace' },
-          { label: saving ? '保存中...' : '保存当前策略', variant: 'primary', onClick: () => void handleWorkspaceSave(), disabled: saving }
+          { label: '新建工作流', variant: 'outline', onClick: () => void handleCreateWorkflow(), disabled: busyAction === 'create-workflow' },
+          { label: saving ? '保存中...' : '保存当前工作流', variant: 'primary', onClick: () => void handleWorkspaceSave(), disabled: saving }
         ]}
         headerMeta={
           <div className={styles.headerMeta}>
@@ -2631,18 +2652,18 @@ function StrategyStudioPage() {
       <div className={styles.pageLayout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
-            <h2 className={styles.sidebarTitle}>策略列表</h2>
-            <span className={styles.sidebarHint}>{workspaces.length} 个</span>
+            <h2 className={styles.sidebarTitle}>工作流列表</h2>
+            <span className={styles.sidebarHint}>{workflowCatalog.length} 个</span>
           </div>
           <div className={styles.workspaceList}>
-            {workspaces.map((item) => (
-              <div key={item.workspaceId} className={`${styles.workspaceItem} ${item.workspaceId === selectedWorkspaceId ? styles.workspaceItemActive : ''}`}>
-                <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkspace(item.workspaceId)}>
-                  <strong>{item.strategyName}</strong>
-                  <span>{item.name}</span>
-                  <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? '未绑定'}</span>
+            {workflowCatalog.map((item) => (
+              <div key={item.workflowId} className={`${styles.workspaceItem} ${item.workflowId === selectedWorkflowCatalogId ? styles.workspaceItemActive : ''}`}>
+                <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkflow(item.workflowId)}>
+                  <strong>{item.name}</strong>
+                  <span>{item.category ?? 'general'}</span>
+                  <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? '未发布'}</span>
                 </button>
-                <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkspace(item.workspaceId)}>
+                <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
                   删除
                 </button>
               </div>
@@ -2653,8 +2674,8 @@ function StrategyStudioPage() {
         <section className={styles.detailPane}>
           <div className={styles.detailHeader}>
             <div>
-              <h2 className={styles.detailTitle}>{workspace.strategyName}</h2>
-              <p className={styles.detailHint}>Workspace ID: {workspace.workspaceId}</p>
+              <h2 className={styles.detailTitle}>{activeWorkflow?.name ?? workspace.strategyName}</h2>
+              <p className={styles.detailHint}>Workflow ID: {activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'}</p>
             </div>
             {loading ? <span className={styles.loadingLabel}>加载中...</span> : null}
           </div>
