@@ -11,9 +11,7 @@ import {
   createStrategyStudioWorkflow,
   debugRunStrategyStudioNode,
   deleteStrategyStudioWorkflow,
-  fetchStrategyStudioBlueprint,
   fetchStrategyStudioNodeRegistry,
-  fetchStrategyStudioOptionsCapability,
   fetchStrategyStudioWorkflowById,
   fetchStrategyStudioWorkflowRunEvents,
   fetchStrategyStudioWorkflowRunNode,
@@ -35,14 +33,12 @@ import {
   updateStrategyStudioWorkflowBinding,
   validateStrategyStudioWorkflowById,
   type StrategyStudioDagWorkflowNode,
-  type StrategyStudioBlueprintResponse,
   type StrategyStudioBinding,
   type StrategyStudioDraftResponse,
   type StrategyStudioExecutionLogEntry,
   type StrategyStudioNodeDefinition,
   type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
-  type StrategyStudioOptionsCapability,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
   type StrategyStudioWorkflowRunEvent,
@@ -492,13 +488,6 @@ const createPromptTemplate = (module: string): LlmPromptTemplate => ({
   updated_at: new Date().toISOString()
 });
 
-const capabilityTone = (capability: StrategyStudioOptionsCapability | null): string => {
-  if (!capability) return styles.badgeBlocked;
-  if (capability.readiness === 'ready') return styles.badgeReady;
-  if (capability.readiness === 'partial') return styles.badgePartial;
-  return styles.badgeBlocked;
-};
-
 const workspaceStatusLabel = (workspace: StrategyStudioWorkspace): string => {
   if (workspace.binding.online) return '已上线';
   if (workspace.binding.strategyId) return '已绑定';
@@ -553,10 +542,8 @@ function StrategyStudioPage() {
   const [selectedWorkflowNodeId, setSelectedWorkflowNodeId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<TabId>('workflows');
   const [nodeDetailTab, setNodeDetailTab] = useState<NodeDetailTabId>('definition');
-  const [blueprint, setBlueprint] = useState<StrategyStudioBlueprintResponse | null>(null);
   const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
-  const [capability, setCapability] = useState<StrategyStudioOptionsCapability | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [workflowTemplates, setWorkflowTemplates] = useState<StrategyStudioWorkflowTemplateSummary[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
@@ -968,11 +955,9 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workflowList, blueprintResponse, capabilityResponse, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse, workflowTemplateResponse] =
+        const [workflowList, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse, workflowTemplateResponse] =
           await Promise.all([
             fetchStrategyStudioWorkflows(token),
-            fetchStrategyStudioBlueprint(token),
-            fetchStrategyStudioOptionsCapability(token),
             fetchLlmTemplates(token),
             listStrategiesMapped(token),
             fetchScreenerMetadata(token),
@@ -994,8 +979,6 @@ function StrategyStudioPage() {
           selectedWorkflowId: workflowDetail.workflow.workflowId,
           workflowRuns: workflowDetail.workflowRuns
         });
-        setBlueprint(blueprintResponse);
-        setCapability(capabilityResponse);
         setTemplates(templateResponse.templates ?? []);
         setWorkflowTemplates(workflowTemplateResponse.items ?? []);
         setStrategies(strategyItems);
@@ -2755,156 +2738,6 @@ function StrategyStudioPage() {
         </div>
       </section>
 
-      <section className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>Phase 1 Compatibility</h2>
-            <p className={styles.sectionHint}>下面这些字段仍用于兼容当前运行链路，后续阶段会继续从 workspace 模型剥离。</p>
-          </div>
-        </div>
-        <div className={styles.formGrid}>
-          <label className={styles.field}>
-            <span className={styles.label}>Asset Type</span>
-            <select
-              className={styles.select}
-              value={workspace.screener.instrument}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  screener: { ...prev.screener, instrument: event.target.value }
-                }))
-              }
-            >
-              {(instrumentOptions.length > 0 ? instrumentOptions : [{ value: 'STK', label: 'US Stocks', description: null }]).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Market Scope</span>
-            <select
-              className={styles.select}
-              value={workspace.screener.locationCode}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  screener: { ...prev.screener, locationCode: event.target.value }
-                }))
-              }
-            >
-              {(locationOptions.length > 0 ? locationOptions : [{ value: 'STK.US.MAJOR', label: 'Listed/NASDAQ', description: null }]).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Primary Interval</span>
-            <input
-              className={styles.input}
-              value={workspace.technical.primaryInterval}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  technical: { ...prev.technical, primaryInterval: event.target.value }
-                }))
-              }
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Execution Interval</span>
-            <input
-              className={styles.input}
-              value={workspace.technical.executionInterval}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  technical: { ...prev.technical, executionInterval: event.target.value }
-                }))
-              }
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Holding Days</span>
-            <input
-              className={styles.input}
-              type="number"
-              min={1}
-              value={workspace.technical.holdingPeriodDays}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  technical: { ...prev.technical, holdingPeriodDays: Math.max(1, Number(event.target.value) || 1) }
-                }))
-              }
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Target DTE</span>
-            <input
-              className={styles.input}
-              type="number"
-              min={1}
-              value={workspace.options.targetDteDays}
-              onChange={(event) =>
-                setWorkspace((prev) => ({
-                  ...prev,
-                  options: { ...prev.options, targetDteDays: Math.max(1, Number(event.target.value) || 1) }
-                }))
-              }
-            />
-          </label>
-          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>Notes</span>
-            <textarea
-              className={styles.textarea}
-              value={workspace.notes ?? ''}
-              onChange={(event) => setWorkspace((prev) => ({ ...prev, notes: event.target.value }))}
-            />
-          </label>
-        </div>
-        <div className={styles.summaryList}>
-          {(blueprint?.sourcePromptSummary ?? []).map((item) => (
-            <div key={item} className={styles.summaryItem}>
-              {item}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>期权数据能力</h2>
-            <p className={styles.sectionHint}>定价节点优先依赖 market_data 的期权链与 Greeks 能力。</p>
-          </div>
-          <span className={`${styles.badge} ${capabilityTone(capability)}`}>{capability?.readiness ?? 'unknown'}</span>
-        </div>
-        <div className={styles.keyValueGrid}>
-          <div className={styles.keyValueCard}>
-            <span>Contract</span>
-            <strong>{capability?.contractSupport ? 'Ready' : 'Missing'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Option Chain</span>
-            <strong>{capability?.optionChainSupport ? 'Ready' : 'Missing'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Greeks</span>
-            <strong>{capability?.greeksSnapshotSupport ? 'Ready' : 'Missing'}</strong>
-          </div>
-        </div>
-        {capability?.notes?.length ? (
-          <ul className={styles.noteList}>
-            {capability.notes.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
     </div>
   );
 
@@ -2959,44 +2792,45 @@ function StrategyStudioPage() {
                 ))}
               </div>
             ) : null}
-            <div className={styles.resultCard}>
-              <div className={styles.smallCardHeader}>
-                <h4 className={styles.resultTitle}>Node Registry</h4>
-                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
-              </div>
-              <div className={styles.templateList}>
-                {nodeRegistry.map((definition) => (
-                  <div
-                    key={definition.nodeType}
-                    className={styles.templateCard}
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData(
-                        'application/strategy-studio-node',
-                        JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
-                      );
-                    }}
-                  >
-                    <div className={styles.smallCardHeader}>
-                      <strong>{definition.title}</strong>
-                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
-                    </div>
-                    <div className={styles.metricLine}>{definition.nodeType}</div>
-                    <div className={styles.metricLine}>{definition.description}</div>
-                    <div className={styles.inlineActions}>
-                      <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
-                        插入节点
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         ) : (
           <div className={styles.emptyState}>当前工作流还没有可编辑的 DAG 节点定义。</div>
         )}
-        <div className={styles.workflowLayout}>
+        <div className={styles.editorMainLayout}>
+          <div className={styles.resultCard}>
+            <div className={styles.smallCardHeader}>
+              <h4 className={styles.resultTitle}>Node Registry</h4>
+              <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
+            </div>
+            <div className={styles.templateList}>
+              {nodeRegistry.map((definition) => (
+                <div
+                  key={definition.nodeType}
+                  className={styles.templateCard}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(
+                      'application/strategy-studio-node',
+                      JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
+                    );
+                  }}
+                >
+                  <div className={styles.smallCardHeader}>
+                    <strong>{definition.title}</strong>
+                    <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
+                  </div>
+                  <div className={styles.metricLine}>{definition.nodeType}</div>
+                  <div className={styles.metricLine}>{definition.description}</div>
+                  <div className={styles.inlineActions}>
+                    <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
+                      插入节点
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className={styles.workflowLayout}>
           <div className={styles.nodeRail}>
             {(activeWorkflow?.nodes ?? []).map((node, index) => {
               const runState = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId) ?? null;
@@ -3472,6 +3306,7 @@ function StrategyStudioPage() {
               )}
             </div>
           ) : null}
+          </div>
         </div>
       </section>
     </div>
@@ -4116,7 +3951,6 @@ function StrategyStudioPage() {
             <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
               {workspaceStatusLabel(workspace)}
             </span>
-            <span className={`${styles.badge} ${capabilityTone(capability)}`}>Options {capability?.readiness ?? 'unknown'}</span>
           </div>
         }
       />
@@ -4124,7 +3958,8 @@ function StrategyStudioPage() {
       {status ? <div className={`${styles.message} ${styles.messageSuccess}`}>{status}</div> : null}
       {error ? <div className={`${styles.message} ${styles.messageError}`}>{error}</div> : null}
 
-      <div className={styles.pageLayout}>
+      <div className={`${styles.pageLayout} ${activeTab === 'editor' ? styles.pageLayoutExpanded : ''}`}>
+        {activeTab === 'editor' ? null : (
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
             <h2 className={styles.sidebarTitle}>工作流列表</h2>
@@ -4132,7 +3967,7 @@ function StrategyStudioPage() {
           </div>
           <div className={styles.workspaceList}>
             {workflowCatalog.map((item) => (
-              <div key={item.workflowId} className={`${styles.workspaceItem} ${item.workflowId === selectedWorkflowCatalogId ? styles.workspaceItemActive : ''}`}>
+              <div key={item.workflowId} className={`${styles.workspaceItem} ${item.workflowId === activeWorkflow?.workflowId ? styles.workspaceItemActive : ''}`}>
                 <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkflow(item.workflowId)}>
                   <strong>{item.name}</strong>
                   <span>{item.category ?? 'general'}</span>
@@ -4141,10 +3976,12 @@ function StrategyStudioPage() {
                 <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
                   删除
                 </button>
+                {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>当前</span> : null}
               </div>
             ))}
           </div>
         </aside>
+        )}
 
         <section className={styles.detailPane}>
           <div className={styles.detailHeader}>

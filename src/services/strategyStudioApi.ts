@@ -553,10 +553,11 @@ export const createStrategyStudioWorkflow = async (
     description?: string | null;
     category?: string | null;
     cloneFromWorkflowId?: string | null;
-  }
+  } = {}
 ): Promise<StrategyStudioWorkflowDetailResponse> =>
   requestJson('/strategy-studio/workflows', token, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
 

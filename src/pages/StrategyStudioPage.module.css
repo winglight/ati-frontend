@@ -5,6 +5,10 @@
   align-items: start;
 }
 
+.pageLayoutExpanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .sidebar,
 .detailPane,
 .card,
@@ -102,6 +106,7 @@
 }
 
 .workspaceItem {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
@@ -130,6 +135,22 @@
 
 .workspaceButton strong {
   color: var(--color-text-primary);
+}
+
+.currentWorkflowTag {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .detailPane {
@@ -373,6 +394,13 @@
   display: grid;
   grid-template-columns: minmax(260px, 320px) minmax(420px, 1fr) minmax(320px, 420px);
   gap: 16px;
+}
+
+.editorMainLayout {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 
 .sidebarCard,
@@ -700,6 +728,7 @@ button.templateCard {
 
 @media (max-width: 1100px) {
   .pageLayout,
+  .editorMainLayout,
   .workflowLayout,
   .inspectorLayout {
     grid-template-columns: 1fr;
