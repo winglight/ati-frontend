@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
-import PageHeader from './components/PageHeader';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
@@ -542,6 +541,8 @@ function StrategyStudioPage() {
   const [selectedWorkflowNodeId, setSelectedWorkflowNodeId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<TabId>('workflows');
   const [nodeDetailTab, setNodeDetailTab] = useState<NodeDetailTabId>('definition');
+  const [editorRegistryVisible, setEditorRegistryVisible] = useState(false);
+  const [editorNodeDetailVisible, setEditorNodeDetailVisible] = useState(false);
   const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
@@ -739,7 +740,14 @@ function StrategyStudioPage() {
     setSelectedRunNodeDetail(null);
     setDebugNodeRun(null);
     setBindingStrategyId(normalized.binding.strategyId ?? '');
+    setEditorNodeDetailVisible(false);
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'editor') {
+      setEditorNodeDetailVisible(false);
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (!token || !selectedWorkflowRunId) {
@@ -2797,16 +2805,17 @@ function StrategyStudioPage() {
           <div className={styles.emptyState}>当前工作流还没有可编辑的 DAG 节点定义。</div>
         )}
         <div className={styles.editorMainLayout}>
-          <div className={styles.resultCard}>
+          {editorRegistryVisible ? (
+          <div className={`${styles.resultCard} ${styles.editorRegistryPanel}`}>
             <div className={styles.smallCardHeader}>
               <h4 className={styles.resultTitle}>Node Registry</h4>
               <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
             </div>
-            <div className={styles.templateList}>
+            <div className={`${styles.templateList} ${styles.editorRegistryList}`}>
               {nodeRegistry.map((definition) => (
                 <div
                   key={definition.nodeType}
-                  className={styles.templateCard}
+                  className={`${styles.templateCard} ${styles.editorRegistryCard}`}
                   draggable
                   onDragStart={(event) => {
                     event.dataTransfer.setData(
@@ -2830,6 +2839,7 @@ function StrategyStudioPage() {
               ))}
             </div>
           </div>
+          ) : null}
           <div className={styles.workflowLayout}>
           <div className={styles.nodeRail}>
             {(activeWorkflow?.nodes ?? []).map((node, index) => {
@@ -2889,6 +2899,14 @@ function StrategyStudioPage() {
             onDragOver={(event) => event.preventDefault()}
             onDrop={handleCanvasDrop}
           >
+            <button
+              type="button"
+              className={styles.editorCanvasToggle}
+              onClick={() => setEditorRegistryVisible((previous) => !previous)}
+              disabled={!activeWorkflow}
+            >
+              {editorRegistryVisible ? '×' : '+'}
+            </button>
             <svg className={styles.workflowSvg} viewBox="0 0 1200 640" preserveAspectRatio="none">
               {(activeWorkflow?.edges ?? []).map((edge, index) => {
                 const fromIndex = activeWorkflow?.nodes.findIndex((node) => node.nodeId === edge.fromNodeId) ?? 0;
@@ -2938,6 +2956,12 @@ function StrategyStudioPage() {
                     }
                     setSelectedWorkflowNodeId(node.nodeId);
                   }}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    setSelectedWorkflowNodeId(node.nodeId);
+                    setNodeDetailTab('definition');
+                    setEditorNodeDetailVisible(true);
+                  }}
                 >
                   <div className={styles.smallCardHeader}>
                     <strong>{node.title}</strong>
@@ -2964,14 +2988,22 @@ function StrategyStudioPage() {
             <div className={styles.canvasHint}>拖拽左侧注册表节点到画布生成工作流，拖动画布中的节点可调整布局，点击“开始连线”后再点目标节点即可创建 edge。</div>
           </div>
 
-          {selectedWorkflowNode ? (
-            <div className={styles.nodeDetail}>
+          {editorNodeDetailVisible && selectedWorkflowNode ? (
+            <div className={`${styles.nodeDetail} ${styles.editorNodeDetailPanel}`}>
+              <button type="button" className={`${styles.iconButton} ${styles.editorCloseButton}`} onClick={() => setEditorNodeDetailVisible(false)}>
+                ×
+              </button>
               <div className={styles.sectionHeader}>
                 <div>
                   <h3 className={styles.sectionTitle}>{selectedWorkflowNode.title}</h3>
                   <p className={styles.sectionHint}>{selectedWorkflowNode.description ?? selectedWorkflowNode.type}</p>
                 </div>
-                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedWorkflowNode.type}</span>
+                <div className={styles.inlineActions}>
+                  <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedWorkflowNode.type}</span>
+                  <button type="button" className={styles.iconButton} onClick={() => setEditorNodeDetailVisible(false)}>
+                    收起
+                  </button>
+                </div>
               </div>
               <div className={styles.subTabBar}>
                 <button
@@ -3938,23 +3970,6 @@ function StrategyStudioPage() {
 
   return (
     <div className={layoutStyles.page}>
-      <PageHeader
-        title="Strategy Studio"
-        description="第一阶段以 workflow definition 为主对象，页面按 Workflows / Editor / Run Inspector / Publish / Templates 组织。"
-        actions={[
-          { label: '新建工作流', variant: 'outline', onClick: () => void handleCreateWorkflow(), disabled: busyAction === 'create-workflow' },
-          { label: '克隆当前工作流', variant: 'outline', onClick: () => void handleCloneWorkflow(), disabled: busyAction === 'clone-workflow' || !activeWorkflow },
-          { label: saving ? '保存中...' : '保存当前工作流', variant: 'primary', onClick: () => void handleWorkspaceSave(), disabled: saving }
-        ]}
-        headerMeta={
-          <div className={styles.headerMeta}>
-            <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
-              {workspaceStatusLabel(workspace)}
-            </span>
-          </div>
-        }
-      />
-
       {status ? <div className={`${styles.message} ${styles.messageSuccess}`}>{status}</div> : null}
       {error ? <div className={`${styles.message} ${styles.messageError}`}>{error}</div> : null}
 
@@ -3963,7 +3978,17 @@ function StrategyStudioPage() {
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
             <h2 className={styles.sidebarTitle}>工作流列表</h2>
-            <span className={styles.sidebarHint}>{workflowCatalog.length} 个</span>
+            <div className={styles.inlineActions}>
+              <span className={styles.sidebarHint}>{workflowCatalog.length} 个</span>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void handleCreateWorkflow()}
+                disabled={busyAction === 'create-workflow'}
+              >
+                新建
+              </button>
+            </div>
           </div>
           <div className={styles.workspaceList}>
             {workflowCatalog.map((item) => (
@@ -3984,26 +4009,47 @@ function StrategyStudioPage() {
         )}
 
         <section className={styles.detailPane}>
-          <div className={styles.detailHeader}>
-            <div>
-              <h2 className={styles.detailTitle}>{activeWorkflow?.name ?? workspace.strategyName}</h2>
-              <p className={styles.detailHint}>Workflow ID: {activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'}</p>
+          <div className={styles.workflowTitleBar}>
+            <div className={styles.workflowTitleGroup}>
+              <h2 className={styles.detailTitle}>
+                {(activeWorkflow?.name ?? workspace.strategyName)} (ID: {activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'})
+              </h2>
+              <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
+                {workspaceStatusLabel(workspace)}
+              </span>
+              {loading ? <span className={styles.loadingLabel}>加载中...</span> : null}
             </div>
-            {loading ? <span className={styles.loadingLabel}>加载中...</span> : null}
-          </div>
-
-          <nav className={styles.tabBar}>
-            {TABS.map((tab) => (
+            <nav className={styles.workflowTabBar}>
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`${styles.tabButton} ${activeTab === tab.id ? styles.tabButtonActive : ''}`}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+            <div className={styles.inlineActions}>
               <button
-                key={tab.id}
                 type="button"
-                className={`${styles.tabButton} ${activeTab === tab.id ? styles.tabButtonActive : ''}`}
-                onClick={() => setActiveTab(tab.id)}
+                className={styles.secondaryButton}
+                onClick={() => void handleCloneWorkflow()}
+                disabled={busyAction === 'clone-workflow' || !activeWorkflow}
               >
-                {tab.label}
+                克隆
               </button>
-            ))}
-          </nav>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={() => void handleWorkspaceSave()}
+                disabled={saving}
+              >
+                {saving ? '保存中...' : '保存'}
+              </button>
+            </div>
+          </div>
 
           {activeTab === 'workflows' ? renderWorkflowsTab() : null}
           {activeTab === 'editor' ? renderEditorTab() : null}
