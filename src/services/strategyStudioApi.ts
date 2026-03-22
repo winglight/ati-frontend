@@ -55,18 +55,57 @@ export interface StrategyStudioWorkflowEdge {
 export interface StrategyStudioWorkflowDefinition {
   workflowId: string;
   name: string;
+  category?: string;
   description?: string | null;
   tags: string[];
+  status?: 'draft' | 'active' | 'archived';
+  entryWorkflow?: boolean;
   executionProfile: {
     mode: 'research' | 'backtest' | 'paper' | 'live' | 'replay';
     symbol?: string | null;
     timeframe?: string | null;
+    duration?: string | null;
+    timezone?: string | null;
     maxConcurrency?: number | null;
+  };
+  outputContract?: {
+    type: string;
+    publishable: boolean;
   };
   nodes: StrategyStudioDagWorkflowNode[];
   edges: StrategyStudioWorkflowEdge[];
   outputNodeId?: string | null;
+  layout?: Record<string, unknown>;
+  settings?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+}
+
+export interface StrategyStudioWorkflowSummary {
+  workflowId: string;
+  name: string;
+  category?: string;
+  description?: string | null;
+  tags: string[];
+  status?: 'draft' | 'active' | 'archived';
+  publishable: boolean;
+  sourceWorkspaceId: string;
+  boundStrategyId?: string | null;
+  boundStrategyName?: string | null;
+  online: boolean;
+  updatedAt?: string | null;
+}
+
+export interface StrategyStudioWorkflowListResponse {
+  items: StrategyStudioWorkflowSummary[];
+  selectedWorkflowId?: string | null;
+}
+
+export interface StrategyStudioWorkflowDetailResponse {
+  workflow: StrategyStudioWorkflowDefinition;
+  sourceWorkspaceId: string;
+  binding: StrategyStudioBinding;
+  workflowRuns: Record<string, StrategyStudioWorkflowRunState>;
+  updatedAt?: string | null;
 }
 
 export interface StrategyStudioWorkflowValidationIssue {
@@ -378,6 +417,50 @@ export const updateStrategyStudioBinding = async (
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ binding })
+  });
+
+export const fetchStrategyStudioWorkflows = async (
+  token: string
+): Promise<StrategyStudioWorkflowListResponse> =>
+  requestJson('/strategy-studio/workflows', token);
+
+export const fetchStrategyStudioWorkflowById = async (
+  token: string,
+  workflowId: string
+): Promise<StrategyStudioWorkflowDetailResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token);
+
+export const createStrategyStudioWorkflow = async (
+  token: string,
+  payload: {
+    name?: string | null;
+    description?: string | null;
+    category?: string | null;
+    cloneFromWorkflowId?: string | null;
+  }
+): Promise<StrategyStudioWorkflowDetailResponse> =>
+  requestJson('/strategy-studio/workflows', token, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const saveStrategyStudioWorkflowById = async (
+  token: string,
+  workflowId: string,
+  workflow: StrategyStudioWorkflowDefinition,
+  sourceWorkspaceId?: string | null
+): Promise<StrategyStudioWorkflowDetailResponse> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token, {
+    method: 'PUT',
+    body: JSON.stringify({ workflow, sourceWorkspaceId })
+  });
+
+export const deleteStrategyStudioWorkflow = async (
+  token: string,
+  workflowId: string
+): Promise<{ deleted: boolean }> =>
+  requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token, {
+    method: 'DELETE'
   });
 
 export const fetchStrategyStudioBlueprint = async (
