@@ -569,6 +569,7 @@ export const saveStrategyStudioWorkflowById = async (
 ): Promise<StrategyStudioWorkflowDetailResponse> =>
   requestJson(`/strategy-studio/workflows/${encodeURIComponent(workflowId)}`, token, {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ workflow, sourceWorkspaceId })
   });
 

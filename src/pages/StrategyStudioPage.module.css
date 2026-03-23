@@ -426,7 +426,7 @@
   left: 16px;
   z-index: 4;
   width: 340px;
-  height: 492px;
+  height: 560px;
   display: flex;
   flex-direction: column;
 }
@@ -434,10 +434,24 @@
 .editorRegistryList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   overflow-y: auto;
-  height: 420px;
+  height: 488px;
   padding-right: 4px;
+}
+
+.editorRegistryGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editorRegistryGroupTitle {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
 }
 
 .editorRegistryCard {
@@ -551,6 +565,22 @@
     linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
   background-size: auto, 24px 24px, 24px 24px;
   overflow: hidden;
+}
+
+.reactFlowPane {
+  width: 100%;
+  height: 100%;
+}
+
+.flowNodeLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flowNodeMeta {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
 }
 
 .editorCanvasToggle {
