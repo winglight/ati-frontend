@@ -1,4 +1,16 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  Background,
+  Controls,
+  MiniMap,
+  MarkerType,
+  ReactFlow,
+  type Connection,
+  type Edge as ReactFlowEdge,
+  type Node as ReactFlowNode,
+  type NodeChange
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
@@ -250,8 +262,12 @@ const buildArtifactId = (runId: string | null | undefined, nodeId: string | null
 
 const CANVAS_NODE_WIDTH = 220;
 const CANVAS_NODE_HEIGHT = 92;
-
-const clampCanvasPosition = (value: number, max: number): number => Math.max(16, Math.min(value, Math.max(16, max)));
+type EditorFlowNodeData = {
+  title: string;
+  nodeType: string;
+  statusLabel: string;
+  label?: ReactNode;
+};
 
 const extractSubflowRunId = (value: unknown): string | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -570,7 +586,6 @@ function StrategyStudioPage() {
   const [artifactPage, setArtifactPage] = useState<{ columns: string[]; rows: Array<Record<string, unknown>>; total: number; page: number; pageSize: number } | null>(null);
   const [artifactChart, setArtifactChart] = useState<Record<string, unknown> | null>(null);
   const [bindingStrategyId, setBindingStrategyId] = useState<string>('');
-  const [connectSourceNodeId, setConnectSourceNodeId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState<
@@ -614,6 +629,22 @@ function StrategyStudioPage() {
     () => templates.filter((template) => STUDIO_MODULES.has(template.module)),
     [templates]
   );
+
+  const groupedNodeRegistry = useMemo(() => {
+    const groups = new Map<string, StrategyStudioNodeDefinition[]>();
+    nodeRegistry.forEach((definition) => {
+      const key = definition.category || 'general';
+      const items = groups.get(key) ?? [];
+      items.push(definition);
+      groups.set(key, items);
+    });
+    return Array.from(groups.entries())
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([category, items]) => ({
+        category,
+        items: items.sort((left, right) => left.title.localeCompare(right.title))
+      }));
+  }, [nodeRegistry]);
 
   const instrumentOptions = screenerMetadata?.instruments ?? [];
   const locationOptions = useMemo(() => {
@@ -1224,7 +1255,7 @@ function StrategyStudioPage() {
     }));
   };
 
-  const updateActiveWorkflow = (updater: (workflow: StrategyStudioWorkflowDefinition) => StrategyStudioWorkflowDefinition) => {
+  const updateActiveWorkflow = useCallback((updater: (workflow: StrategyStudioWorkflowDefinition) => StrategyStudioWorkflowDefinition) => {
     setWorkspace((previous) => {
       const workflows = previous.workflowDefinitions ?? [];
       const selectedId = previous.selectedWorkflowId;
@@ -1235,7 +1266,7 @@ function StrategyStudioPage() {
         )
       };
     });
-  };
+  }, []);
 
   const updateWorkflowNode = (nodeId: string, updates: Partial<StrategyStudioDagWorkflowNode>) => {
     updateActiveWorkflow((workflow) => ({
@@ -1281,23 +1312,6 @@ function StrategyStudioPage() {
     [activeWorkflow]
   );
 
-  const updateWorkflowNodeLayout = (nodeId: string, next: { x: number; y: number }) => {
-    updateActiveWorkflow((workflow) => {
-      const currentLayout = (workflow.layout as { nodes?: Record<string, { x?: number; y?: number }> }) ?? {};
-      const currentNodes = currentLayout.nodes ?? {};
-      return {
-        ...workflow,
-        layout: {
-          ...currentLayout,
-          nodes: {
-            ...currentNodes,
-            [nodeId]: next
-          }
-        }
-      };
-    });
-  };
-
   const deleteWorkflowEdge = (edgeIndex: number) => {
     updateActiveWorkflow((workflow) => ({
       ...workflow,
@@ -1305,7 +1319,7 @@ function StrategyStudioPage() {
     }));
   };
 
-  const createWorkflowEdge = (fromNodeId: string, toNodeId: string) => {
+  const createWorkflowEdge = useCallback((fromNodeId: string, toNodeId: string) => {
     if (!activeWorkflow || fromNodeId === toNodeId) {
       return;
     }
@@ -1339,7 +1353,78 @@ function StrategyStudioPage() {
       ]
     }));
     setStatus(`已创建连线：${fromNodeId} -> ${toNodeId}.${inputKey}`);
-  };
+  }, [activeWorkflow, nodeRegistry, updateActiveWorkflow]);
+
+  const editorFlowNodes = useMemo<ReactFlowNode<EditorFlowNodeData>[]>(
+    () =>
+      (activeWorkflow?.nodes ?? []).map((node, index) => {
+        const runState = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId) ?? null;
+        const position = getWorkflowNodePosition(node.nodeId, index);
+        return {
+          id: node.nodeId,
+          position,
+          draggable: true,
+          data: {
+            title: node.title,
+            nodeType: node.type,
+            statusLabel: runState?.status ?? node.type
+          },
+          style: {
+            width: CANVAS_NODE_WIDTH,
+            minHeight: CANVAS_NODE_HEIGHT
+          }
+        };
+      }),
+    [activeWorkflow, getWorkflowNodePosition, selectedWorkflowRun]
+  );
+
+  const editorFlowEdges = useMemo<ReactFlowEdge[]>(
+    () =>
+      (activeWorkflow?.edges ?? []).map((edge, index) => ({
+        id: `${edge.fromNodeId}-${edge.toNodeId}-${edge.toInputKey}-${index}`,
+        source: edge.fromNodeId,
+        target: edge.toNodeId,
+        label: edge.toInputKey,
+        markerEnd: { type: MarkerType.ArrowClosed }
+      })),
+    [activeWorkflow]
+  );
+
+  const handleFlowNodesChange = useCallback(
+    (changes: Array<NodeChange<ReactFlowNode<EditorFlowNodeData>>>) => {
+      const positionUpdates = changes
+        .filter((change): change is NodeChange<ReactFlowNode<EditorFlowNodeData>> & { type: 'position'; position: { x: number; y: number } } => change.type === 'position' && !!change.position)
+        .map((change) => ({ nodeId: change.id, position: change.position }));
+      if (!positionUpdates.length) {
+        return;
+      }
+      updateActiveWorkflow((workflow) => {
+        const currentLayout = (workflow.layout as { nodes?: Record<string, { x?: number; y?: number }> }) ?? {};
+        const currentNodes = { ...(currentLayout.nodes ?? {}) };
+        positionUpdates.forEach((item) => {
+          currentNodes[item.nodeId] = { x: item.position.x, y: item.position.y };
+        });
+        return {
+          ...workflow,
+          layout: {
+            ...currentLayout,
+            nodes: currentNodes
+          }
+        };
+      });
+    },
+    [updateActiveWorkflow]
+  );
+
+  const handleFlowConnect = useCallback(
+    (connection: Connection) => {
+      if (!connection.source || !connection.target) {
+        return;
+      }
+      createWorkflowEdge(connection.source, connection.target);
+    },
+    [createWorkflowEdge]
+  );
 
   const handleInsertSubflowNode = (subflowWorkflowId: string, subflowName: string) => {
     if (!activeWorkflow || subflowWorkflowId === activeWorkflow.workflowId) {
@@ -1418,7 +1503,7 @@ function StrategyStudioPage() {
     setStatus(`已插入节点：${definition.title}`);
   };
 
-  const handleInsertRegistryNodeAt = (definition: StrategyStudioNodeDefinition, nextPosition?: { x: number; y: number }) => {
+  const handleInsertRegistryNodeAt = useCallback((definition: StrategyStudioNodeDefinition, nextPosition?: { x: number; y: number }) => {
     if (!activeWorkflow) {
       return;
     }
@@ -1467,9 +1552,9 @@ function StrategyStudioPage() {
     setActiveTab('editor');
     setNodeDetailTab('definition');
     setStatus(`已插入节点：${definition.title}`);
-  };
+  }, [activeWorkflow, updateActiveWorkflow]);
 
-  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>) => {
+  const handleFlowDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (!activeWorkflow) {
       return;
@@ -1478,28 +1563,26 @@ function StrategyStudioPage() {
     if (!raw) {
       return;
     }
-    let payload: { kind?: string; nodeType?: string; nodeId?: string } = {};
+    let payload: { kind?: string; nodeType?: string } = {};
     try {
-      payload = JSON.parse(raw) as { kind?: string; nodeType?: string; nodeId?: string };
+      payload = JSON.parse(raw) as { kind?: string; nodeType?: string };
     } catch {
+      return;
+    }
+    if (payload.kind !== 'registry' || !payload.nodeType) {
+      return;
+    }
+    const definition = nodeRegistry.find((item) => item.nodeType === payload.nodeType);
+    if (!definition) {
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
     const nextPosition = {
-      x: clampCanvasPosition(event.clientX - rect.left - CANVAS_NODE_WIDTH / 2, rect.width - CANVAS_NODE_WIDTH - 16),
-      y: clampCanvasPosition(event.clientY - rect.top - CANVAS_NODE_HEIGHT / 2, rect.height - CANVAS_NODE_HEIGHT - 16)
+      x: Math.max(16, event.clientX - rect.left - CANVAS_NODE_WIDTH / 2),
+      y: Math.max(16, event.clientY - rect.top - CANVAS_NODE_HEIGHT / 2)
     };
-    if (payload.kind === 'registry' && payload.nodeType) {
-      const definition = nodeRegistry.find((item) => item.nodeType === payload.nodeType);
-      if (definition) {
-        handleInsertRegistryNodeAt(definition, nextPosition);
-      }
-      return;
-    }
-    if (payload.kind === 'canvas' && payload.nodeId) {
-      updateWorkflowNodeLayout(payload.nodeId, nextPosition);
-    }
-  };
+    handleInsertRegistryNodeAt(definition, nextPosition);
+  }, [activeWorkflow, handleInsertRegistryNodeAt, nodeRegistry]);
 
   const patchNodeConfig = (nodeId: string, patch: Record<string, unknown>) => {
     const node = workspace.workflowNodes.find((item) => item.nodeId === nodeId);
@@ -2812,29 +2895,34 @@ function StrategyStudioPage() {
               <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
             </div>
             <div className={`${styles.templateList} ${styles.editorRegistryList}`}>
-              {nodeRegistry.map((definition) => (
-                <div
-                  key={definition.nodeType}
-                  className={`${styles.templateCard} ${styles.editorRegistryCard}`}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(
-                      'application/strategy-studio-node',
-                      JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
-                    );
-                  }}
-                >
-                  <div className={styles.smallCardHeader}>
-                    <strong>{definition.title}</strong>
-                    <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
-                  </div>
-                  <div className={styles.metricLine}>{definition.nodeType}</div>
-                  <div className={styles.metricLine}>{definition.description}</div>
-                  <div className={styles.inlineActions}>
-                    <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
-                      插入节点
-                    </button>
-                  </div>
+              {groupedNodeRegistry.map((group) => (
+                <div key={group.category} className={styles.editorRegistryGroup}>
+                  <div className={styles.editorRegistryGroupTitle}>{group.category}</div>
+                  {group.items.map((definition) => (
+                    <div
+                      key={definition.nodeType}
+                      className={`${styles.templateCard} ${styles.editorRegistryCard}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(
+                          'application/strategy-studio-node',
+                          JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
+                        );
+                      }}
+                    >
+                      <div className={styles.smallCardHeader}>
+                        <strong>{definition.title}</strong>
+                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
+                      </div>
+                      <div className={styles.metricLine}>{definition.nodeType}</div>
+                      <div className={styles.metricLine}>{definition.description}</div>
+                      <div className={styles.inlineActions}>
+                        <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
+                          插入节点
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
@@ -2897,7 +2985,7 @@ function StrategyStudioPage() {
           <div
             className={styles.workflowCanvas}
             onDragOver={(event) => event.preventDefault()}
-            onDrop={handleCanvasDrop}
+            onDrop={handleFlowDrop}
           >
             <button
               type="button"
@@ -2907,85 +2995,41 @@ function StrategyStudioPage() {
             >
               {editorRegistryVisible ? '×' : '+'}
             </button>
-            <svg className={styles.workflowSvg} viewBox="0 0 1200 640" preserveAspectRatio="none">
-              {(activeWorkflow?.edges ?? []).map((edge, index) => {
-                const fromIndex = activeWorkflow?.nodes.findIndex((node) => node.nodeId === edge.fromNodeId) ?? 0;
-                const toIndex = activeWorkflow?.nodes.findIndex((node) => node.nodeId === edge.toNodeId) ?? 0;
-                const from = getWorkflowNodePosition(edge.fromNodeId, Math.max(0, fromIndex));
-                const to = getWorkflowNodePosition(edge.toNodeId, Math.max(0, toIndex));
-                const x1 = from.x + CANVAS_NODE_WIDTH;
-                const y1 = from.y + CANVAS_NODE_HEIGHT / 2;
-                const x2 = to.x;
-                const y2 = to.y + CANVAS_NODE_HEIGHT / 2;
-                const cx1 = x1 + 60;
-                const cx2 = x2 - 60;
-                return (
-                  <g key={`${edge.fromNodeId}-${edge.toNodeId}-${index}`}>
-                    <path
-                      d={`M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`}
-                      className={styles.workflowEdge}
-                    />
-                    <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} className={styles.workflowEdgeLabel}>
-                      {edge.toInputKey}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-            {(activeWorkflow?.nodes ?? []).map((node, index) => {
-              const position = getWorkflowNodePosition(node.nodeId, index);
-              const runState = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId) ?? null;
-              const connectMode = connectSourceNodeId.length > 0;
-              const isConnectSource = connectSourceNodeId === node.nodeId;
-              return (
-                <div
-                  key={node.nodeId}
-                  className={`${styles.canvasNode} ${selectedWorkflowNode?.nodeId === node.nodeId ? styles.canvasNodeActive : ''} ${isConnectSource ? styles.canvasNodeConnectSource : ''}`}
-                  style={{ left: position.x, top: position.y, width: CANVAS_NODE_WIDTH, minHeight: CANVAS_NODE_HEIGHT }}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(
-                      'application/strategy-studio-node',
-                      JSON.stringify({ kind: 'canvas', nodeId: node.nodeId })
-                    );
-                  }}
-                  onClick={() => {
-                    if (connectMode && connectSourceNodeId && connectSourceNodeId !== node.nodeId) {
-                      createWorkflowEdge(connectSourceNodeId, node.nodeId);
-                      setConnectSourceNodeId('');
-                    }
-                    setSelectedWorkflowNodeId(node.nodeId);
-                  }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    setSelectedWorkflowNodeId(node.nodeId);
-                    setNodeDetailTab('definition');
-                    setEditorNodeDetailVisible(true);
-                  }}
-                >
-                  <div className={styles.smallCardHeader}>
-                    <strong>{node.title}</strong>
-                    <span className={`${styles.badge} ${runState?.status === 'completed' ? styles.badgeReady : runState?.status === 'failed' ? styles.badgeBlocked : styles.badgeNeutral}`}>
-                      {runState?.status ?? node.type}
-                    </span>
-                  </div>
-                  <div className={styles.metricLine}>{node.type}</div>
-                  <div className={styles.inlineActions}>
-                    <button
-                      type="button"
-                      className={styles.secondaryButton}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setConnectSourceNodeId((previous) => (previous === node.nodeId ? '' : node.nodeId));
-                      }}
-                    >
-                      {isConnectSource ? '取消连线' : '开始连线'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            <div className={styles.canvasHint}>拖拽左侧注册表节点到画布生成工作流，拖动画布中的节点可调整布局，点击“开始连线”后再点目标节点即可创建 edge。</div>
+            <ReactFlow
+              nodes={editorFlowNodes.map((node) => ({
+                ...node,
+                selected: selectedWorkflowNode?.nodeId === node.id,
+                data: {
+                  ...node.data,
+                  label: (
+                    <div className={styles.flowNodeLabel}>
+                      <strong>{node.data.title}</strong>
+                      <span className={styles.flowNodeMeta}>{node.data.nodeType}</span>
+                      <span className={styles.flowNodeMeta}>{node.data.statusLabel}</span>
+                    </div>
+                  )
+                }
+              }))}
+              edges={editorFlowEdges}
+              fitView
+              onNodesChange={handleFlowNodesChange}
+              onConnect={handleFlowConnect}
+              onNodeClick={(_event: unknown, node: ReactFlowNode<EditorFlowNodeData>) => {
+                setSelectedWorkflowNodeId(node.id);
+              }}
+              onNodeDoubleClick={(_event: unknown, node: ReactFlowNode<EditorFlowNodeData>) => {
+                setSelectedWorkflowNodeId(node.id);
+                setNodeDetailTab('definition');
+                setEditorNodeDetailVisible(true);
+              }}
+              defaultEdgeOptions={{ animated: false, markerEnd: { type: MarkerType.ArrowClosed } }}
+              className={styles.reactFlowPane}
+            >
+              <Background gap={24} size={1} />
+              <MiniMap pannable zoomable />
+              <Controls />
+            </ReactFlow>
+            <div className={styles.canvasHint}>拖拽左侧注册表节点到画布生成工作流，直接从节点拖出连线到目标节点输入，拖动画布中的节点可调整布局。</div>
           </div>
 
           {editorNodeDetailVisible && selectedWorkflowNode ? (
