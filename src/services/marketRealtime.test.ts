@@ -808,6 +808,72 @@ void (async () => {
 })();
 
 
+void (async () => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ',
+    timeframeProvider: () => '5m'
+  });
+
+  const internal = client as unknown as Record<string, unknown>;
+  internal['started'] = true;
+  let disposeCount = 0;
+  internal['socketHandle'] = {
+    isOpen: () => true,
+    send: () => true,
+    dispose: () => {
+      disposeCount += 1;
+    }
+  };
+
+  const messageHandler = client as unknown as {
+    handleMessage: (payload: string) => void;
+  };
+
+  const events: MarketRealtimeMetricEvent[] = [];
+  const unsubscribe = subscribeMarketRealtimeMetrics((event) => {
+    events.push(event);
+  });
+
+  try {
+    messageHandler.handleMessage(
+      JSON.stringify({
+        type: 'error',
+        action: 'subscribe',
+        symbol: 'MNQ',
+        timeframe: '5m',
+        message: '行情订阅创建失败'
+      })
+    );
+    await Promise.resolve();
+  } finally {
+    unsubscribe();
+  }
+
+  const failureAction = dispatched.find((action) => action.type === 'market/setMarketSubscriptionFailed');
+  if (!failureAction) {
+    throw new Error('WebSocket subscribe error payload should dispatch subscription failure');
+  }
+  assert(failureAction.payload?.symbol === 'MNQ', 'failure payload should retain symbol context');
+  assert(failureAction.payload?.timeframe === '5m', 'failure payload should retain timeframe context');
+  assert(disposeCount === 1, 'socket should be disposed after WebSocket subscribe error');
+  const failureEvent = events.find((event) => event.type === 'market.realtime.subscribe.failed');
+  if (!failureEvent) {
+    throw new Error('WebSocket subscribe error payload should emit telemetry failure event');
+  }
+})();
+
+
 (() => {
   const dispatched: AnyAction[] = [];
   const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {

@@ -708,6 +708,9 @@ export class MarketRealtimeClient {
         case 'ack':
           void this.handleAck(payload);
           break;
+        case 'error':
+          void this.handleErrorMessage(payload);
+          break;
         default:
           this.log('ignoring unsupported WebSocket message type', payload.type);
           break;
@@ -747,6 +750,20 @@ export class MarketRealtimeClient {
         this.log('ignoring ACK for unsupported action', payload.action);
         break;
     }
+  }
+
+  private async handleErrorMessage(payload: WebSocketEventPayload) {
+    const ack = payload as SubscriptionAckPayload;
+    const action = typeof ack.action === 'string' ? ack.action.trim().toLowerCase() : '';
+    if (action === 'subscribe') {
+      await this.handleSubscribeAck({
+        ...ack,
+        action: 'subscribe',
+        error: this.extractAckError(ack) ?? ack.error ?? ack.message ?? '行情订阅创建失败'
+      });
+      return;
+    }
+    this.warn('received WebSocket error payload', payload);
   }
 
   private async handleSubscribeAck(payload: SubscriptionAckPayload) {
