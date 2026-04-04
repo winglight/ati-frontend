@@ -547,12 +547,14 @@ const buildSnapshotKey = (params: {
   timeframe?: string | null;
   durationSeconds?: number;
   refreshAvailability?: boolean;
+  requireRealtime?: boolean;
 }): string =>
   [
     params.symbol,
     params.timeframe ?? '',
     params.durationSeconds ?? '',
-    params.refreshAvailability ? 'refresh' : 'default'
+    params.refreshAvailability ? 'refresh' : 'default',
+    params.requireRealtime ? 'realtime' : 'historical'
   ].join('__');
 
 const isSnapshotEmpty = (snapshot: MarketSnapshotResult): boolean =>
@@ -656,35 +658,63 @@ export const loadMarketSnapshot = async (
       normalizeSnapshotTimeframe(timeframe) ?? resolveKlineSourceTimeframe(intervalSeconds);
     const endAt = new Date();
     const startAt = new Date(endAt.getTime() - durationSeconds * 1000);
+    const availabilityCheckedAt = new Date();
 
     let datasetMissing = false;
     let kline: MarketKlineSnapshot | null = null;
+    let availability: MarketAvailability | null = null;
 
     try {
-      const historicalPayload = await fetchMarketHistorical(token, {
+      const availabilityPayload = await fetchMarketAvailability(token, {
         symbol: params.symbol,
         timeframe: sourceTimeframe,
-        start: startAt.toISOString(),
-        end: endAt.toISOString()
+        refresh: params.refreshAvailability ?? false
       });
-      kline = buildKlineFromHistoricalBars(
-        params.symbol,
-        timeframe,
-        intervalSeconds,
-        durationSeconds,
-        historicalPayload.items
-      );
+      availability = mapMarketAvailability(availabilityPayload, availabilityCheckedAt);
+      const availabilityStatus = String(availabilityPayload.status ?? '').trim().toLowerCase();
+      const fileCount =
+        typeof availabilityPayload.file_count === 'number' ? availabilityPayload.file_count : 0;
+      if (
+        fileCount <= 0 ||
+        availabilityStatus === 'missing' ||
+        availabilityStatus === 'empty' ||
+        availabilityStatus === 'unavailable'
+      ) {
+        datasetMissing = true;
+      }
     } catch (error) {
-      if (error instanceof MarketApiError) {
-        if (error.status === 404) {
-          datasetMissing = true;
-        } else if (error.status === 503) {
-          // service unavailable, fall through with empty snapshot
+      if (!(error instanceof MarketApiError) || error.status !== 503) {
+        throw error;
+      }
+    }
+
+    if (!datasetMissing) {
+      try {
+        const historicalPayload = await fetchMarketHistorical(token, {
+          symbol: params.symbol,
+          timeframe: sourceTimeframe,
+          start: startAt.toISOString(),
+          end: endAt.toISOString()
+        });
+        kline = buildKlineFromHistoricalBars(
+          params.symbol,
+          timeframe,
+          intervalSeconds,
+          durationSeconds,
+          historicalPayload.items
+        );
+      } catch (error) {
+        if (error instanceof MarketApiError) {
+          if (error.status === 404) {
+            datasetMissing = true;
+          } else if (error.status === 503) {
+            // service unavailable, fall through with empty snapshot
+          } else {
+            throw error;
+          }
         } else {
           throw error;
         }
-      } else {
-        throw error;
       }
     }
 
@@ -721,22 +751,22 @@ export const loadMarketSnapshot = async (
       );
     }
 
-    const availability = datasetMissing
-      ? {
-          symbol: params.symbol,
-          timeframe: params.timeframe ?? (kline?.timeframe ?? 'unknown'),
-          fileCount: 0,
-          totalSize: 0,
-          start: null,
-          end: null,
-          refreshedAt: new Date().toISOString(),
-          status: 'missing' as const,
-          suggestedStart: null,
-          suggestedEnd: null,
-          pendingBackfill: false,
-          backfillJobId: null
-        }
-      : null;
+    if (datasetMissing && !availability) {
+      availability = {
+        symbol: params.symbol,
+        timeframe: params.timeframe ?? (kline?.timeframe ?? sourceTimeframe),
+        fileCount: 0,
+        totalSize: 0,
+        start: null,
+        end: null,
+        refreshedAt: availabilityCheckedAt.toISOString(),
+        status: 'missing' as const,
+        suggestedStart: null,
+        suggestedEnd: null,
+        pendingBackfill: false,
+        backfillJobId: null
+      };
+    }
     const ticker = kline ? deriveTickerFromKline(kline) : null;
     return { kline, availability, ticker };
   })();

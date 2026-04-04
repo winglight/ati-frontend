@@ -8,6 +8,7 @@ export interface FetchMarketSnapshotArgs {
   timeframe: string;
   durationSeconds?: number;
   refreshAvailability?: boolean;
+  requireRealtime?: boolean;
   force?: boolean;
 }
 
@@ -20,7 +21,7 @@ const SNAPSHOT_REQUEST_COOLDOWN_MS = 5000;
 const EMPTY_SNAPSHOT_COOLDOWN_MS = 60000;
 
 const buildSnapshotKey = (args: FetchMarketSnapshotArgs): string =>
-  `${args.symbol}__${args.timeframe}__${args.durationSeconds ?? ''}`;
+  `${args.symbol}__${args.timeframe}__${args.durationSeconds ?? ''}__${args.requireRealtime ? 'realtime' : 'historical'}`;
 
 export const fetchMarketSnapshot = createAsyncThunk<
   FetchMarketSnapshotPayload,
@@ -28,27 +29,28 @@ export const fetchMarketSnapshot = createAsyncThunk<
   { state: RootState }
 >(
   'market/fetchSnapshot',
-  async ({ symbol, timeframe, durationSeconds, refreshAvailability }, thunkAPI) => {
-  const state = thunkAPI.getState();
-  const token = state.auth.token;
-  if (!token) {
-    throw new Error('缺少访问令牌，无法获取行情数据');
-  }
+  async ({ symbol, timeframe, durationSeconds, refreshAvailability, requireRealtime }, thunkAPI) => {
+    const state = thunkAPI.getState();
+    const token = state.auth.token;
+    if (!token) {
+      throw new Error('缺少访问令牌，无法获取行情数据');
+    }
 
-  const snapshot = await loadMarketSnapshot(token, {
-    symbol,
-    timeframe,
-    durationSeconds,
-    refreshAvailability,
-    ownerId: state.realtime.clientId ? `ws:${state.realtime.clientId}` : undefined
-  });
+    const snapshot = await loadMarketSnapshot(token, {
+      symbol,
+      timeframe,
+      durationSeconds,
+      refreshAvailability,
+      requireRealtime,
+      ownerId: state.realtime.clientId ? `ws:${state.realtime.clientId}` : undefined
+    });
 
-  return {
-    ...snapshot,
-    symbol,
-    timeframe
-  };
-},
+    return {
+      ...snapshot,
+      symbol,
+      timeframe
+    };
+  },
   {
     condition: (args, { getState }) => {
       if (args.force) {

@@ -31,7 +31,7 @@ import RiskRuleEditorModal, { type RiskRuleEditorContext } from '@components/mod
 import AccountAnalyticsModal from '@components/modals/AccountAnalyticsModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
-import { loadMarketSnapshot, resolveDurationSeconds } from '@services/marketApi';
+import { fetchLatestTicker, resolveDurationSeconds } from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
@@ -598,7 +598,8 @@ function DashboardPage() {
         symbol: selectedSymbol,
         timeframe: chartTimeframe,
         durationSeconds: chartDurationSeconds,
-        refreshAvailability: true
+        refreshAvailability: true,
+        requireRealtime: true
       })
     );
   }, [chartDurationSeconds, chartTimeframe, dispatch, monitorActive, selectedSymbol, token]);
@@ -734,14 +735,7 @@ function DashboardPage() {
         return null;
       }
       try {
-        const snapshot = await loadMarketSnapshot(token, {
-          symbol,
-          timeframe: '1m',
-          durationSeconds: 60 * 60,
-          refreshAvailability: false,
-          ownerId: 'watchlist-panel'
-        });
-        return snapshot.ticker ?? null;
+        return await fetchLatestTicker(token, symbol);
       } catch (_error) {
         return null;
       }
@@ -794,7 +788,8 @@ function DashboardPage() {
               symbol,
               timeframe: chartTimeframe,
               durationSeconds: chartDurationSeconds,
-              refreshAvailability: true
+              refreshAvailability: true,
+              requireRealtime: true
             })
           );
         }
@@ -847,7 +842,8 @@ function DashboardPage() {
           symbol: selectedSymbol,
           timeframe: chartTimeframe,
           durationSeconds: chartDurationSeconds,
-          refreshAvailability: true
+          refreshAvailability: true,
+          requireRealtime: true
         })
       );
     }
@@ -866,7 +862,8 @@ function DashboardPage() {
         symbol: selectedSymbol,
         timeframe: chartTimeframe,
         durationSeconds: chartDurationSeconds,
-        refreshAvailability: true
+        refreshAvailability: true,
+        requireRealtime: true
       })
     );
   }, [chartDurationSeconds, chartTimeframe, dispatch, selectedSymbol]);

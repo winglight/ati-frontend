@@ -433,8 +433,8 @@ const marketSlice = createSlice({
       .addCase(fetchMarketSnapshot.pending, (state, action) => {
         state.status = 'loading';
         state.error = undefined;
-        const { symbol, timeframe, durationSeconds } = action.meta.arg;
-        state.lastSnapshotKey = `${symbol}__${timeframe}__${durationSeconds ?? ''}`;
+        const { symbol, timeframe, durationSeconds, requireRealtime } = action.meta.arg;
+        state.lastSnapshotKey = `${symbol}__${timeframe}__${durationSeconds ?? ''}__${requireRealtime ? 'realtime' : 'historical'}`;
         state.lastSnapshotAt = Date.now();
         state.lastSnapshotEmpty = false;
       })
