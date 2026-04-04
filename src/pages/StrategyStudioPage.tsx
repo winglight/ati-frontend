@@ -695,6 +695,12 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
     Array.isArray(source.workflowNodes) && source.workflowNodes.length > 0
       ? source.workflowNodes
       : DEFAULT_WORKSPACE.workflowNodes;
+  const workflowDefinitions = normaliseWorkflowDefinitions(source.workflowDefinitions);
+  const availableWorkflowIds = new Set(workflowDefinitions.map((item) => item.workflowId));
+  const normalizedSelectedWorkflowId =
+    source.selectedWorkflowId && availableWorkflowIds.has(source.selectedWorkflowId)
+      ? source.selectedWorkflowId
+      : workflowDefinitions[0]?.workflowId ?? null;
   return {
     ...DEFAULT_WORKSPACE,
     ...source,
@@ -727,8 +733,8 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
       config: node.config ?? STAGE_META[node.stageId].defaultConfig()
     })),
     stageRuns: source.stageRuns ?? {},
-    workflowDefinitions: normaliseWorkflowDefinitions(source.workflowDefinitions),
-    selectedWorkflowId: source.selectedWorkflowId ?? source.workflowDefinitions?.[0]?.workflowId ?? null,
+    workflowDefinitions,
+    selectedWorkflowId: normalizedSelectedWorkflowId,
     workflowRuns: source.workflowRuns ?? {}
   };
 };
@@ -792,8 +798,8 @@ const filterWorkspaceLogs = (items: LlmLogEntry[], workspaceId: string | null): 
 function StrategyStudioPage() {
   const token = useAppSelector((state) => state.auth.token);
   const [workflowCatalog, setWorkflowCatalog] = useState<StrategyStudioWorkflowSummary[]>([]);
-  const [selectedWorkflowCatalogId, setSelectedWorkflowCatalogId] = useState<string | null>('trend-tracker-v1');
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(DEFAULT_WORKSPACE.workspaceId);
+  const [selectedWorkflowCatalogId, setSelectedWorkflowCatalogId] = useState<string | null>(null);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<StrategyStudioWorkspace>(DEFAULT_WORKSPACE);
   const [nodeConfigInputs, setNodeConfigInputs] = useState<Record<string, string>>(
     buildNodeConfigInputs(DEFAULT_WORKSPACE.workflowNodes)
@@ -846,6 +852,7 @@ function StrategyStudioPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const flowInstanceRef = useRef<FlowViewportHelper | null>(null);
+  const lastRefreshRequestRef = useRef<string | null>(null);
   const flowWrapperRef = useRef<HTMLDivElement | null>(null);
   const [busyAction, setBusyAction] = useState<
     | 'create-workflow'
@@ -1073,7 +1080,7 @@ function StrategyStudioPage() {
 
   const refreshSpecPanels = useCallback(
     async (workspaceId: string | null | undefined, workflowId: string | null | undefined) => {
-      if (!token || !workspaceId || !workflowId) {
+      if (!token || !workspaceId) {
         setStrategySpecDocument(null);
         setSpecSummary(null);
         setRuntimeSummary(null);
@@ -1456,8 +1463,20 @@ function StrategyStudioPage() {
   );
 
   useEffect(() => {
+    lastRefreshRequestRef.current = null;
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const requestKey = selectedWorkflowCatalogId ?? '__default__';
+    if (lastRefreshRequestRef.current === requestKey) {
+      return;
+    }
+    lastRefreshRequestRef.current = requestKey;
     void refreshPage(selectedWorkflowCatalogId);
-  }, [refreshPage, selectedWorkflowCatalogId]);
+  }, [refreshPage, selectedWorkflowCatalogId, token]);
 
   useEffect(() => {
     if (!token || activeTab !== 'publish' || strategies.length > 0) {
