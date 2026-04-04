@@ -296,6 +296,64 @@
   padding: 0 12px;
 }
 
+.combobox {
+  position: relative;
+}
+
+.comboboxList {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  z-index: 60;
+  padding: 0.35rem 0;
+}
+
+.comboboxItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #0f172a;
+  font-size: 0.78rem;
+}
+
+.comboboxItem:hover,
+.comboboxItem:focus-visible {
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.comboboxLabel {
+  font-weight: 600;
+}
+
+.comboboxValue {
+  font-size: 0.72rem;
+  color: rgba(71, 85, 105, 0.8);
+}
+
+.comboboxDescription {
+  font-size: 0.72rem;
+  color: rgba(71, 85, 105, 0.85);
+}
+
+.comboboxEmpty {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.75rem;
+  color: rgba(100, 116, 139, 0.9);
+}
+
 .textarea,
 .codeArea {
   padding: 10px 12px;
@@ -575,7 +633,26 @@
 .flowNodeLabel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+.flowNodeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.flowNodeDelete {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  height: 24px;
+  padding: 0 8px;
+  cursor: pointer;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .flowNodeMeta {
