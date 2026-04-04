@@ -81,6 +81,96 @@ export interface StrategyStudioStrategySpecSummary {
   };
 }
 
+export interface StrategyStudioSpecSubscriptionSummary {
+  subscriptionId: string;
+  symbol: string;
+  stream: string;
+  timeframe?: string | null;
+  historyLookback?: string | null;
+  realtimeRequired: boolean;
+}
+
+export interface StrategyStudioSpecNodeSummary {
+  nodeId: string;
+  nodeType: string;
+  title: string;
+  inputKeys: string[];
+  outputObjectType: string;
+  enabled: boolean;
+}
+
+export interface StrategyStudioMountedRiskSummary {
+  strategyRuleCount: number;
+  assetRuleCount: number;
+  globalRuleCount: number;
+  strategyRules: Array<Record<string, unknown>>;
+  assetRules: Array<Record<string, unknown>>;
+  globalRules: Array<Record<string, unknown>>;
+}
+
+export interface StrategyStudioSpecSummaryResponse {
+  workspaceId: string;
+  workflowId: string;
+  workflowName: string;
+  schemaVersion: string;
+  specHash: string;
+  generatedAt?: string | null;
+  mappings: Record<string, unknown>;
+  subscriptions: StrategyStudioSpecSubscriptionSummary[];
+  nodes: StrategyStudioSpecNodeSummary[];
+  mountedRisk: StrategyStudioMountedRiskSummary;
+  executionWiring: Record<string, unknown>;
+}
+
+export interface StrategyStudioSpecDeploymentRecord {
+  deploymentId: string;
+  deployVersion: number;
+  workspaceId: string;
+  workflowId: string;
+  workflowName: string;
+  schemaVersion: string;
+  specHash: string;
+  deployedAt: string;
+  specDeployTopic: string;
+  changeNote?: string | null;
+  published: boolean;
+}
+
+export interface StrategyStudioStrategySpecDeployResponse {
+  ok: boolean;
+  deployment: StrategyStudioSpecDeploymentRecord;
+  normalizedSpec: Record<string, unknown>;
+  summary: StrategyStudioSpecSummaryResponse;
+}
+
+export interface StrategyStudioSpecDeploymentListResponse {
+  items: StrategyStudioSpecDeploymentRecord[];
+}
+
+export interface StrategyStudioRuntimeObjectSummary {
+  nodeId: string;
+  nodeType: string;
+  objectType: string;
+  status: string;
+  preview: Record<string, unknown>;
+  decisionTraceId?: string | null;
+  simRunId?: string | null;
+  execPlanId?: string | null;
+  intentId?: string | null;
+  exitId?: string | null;
+  executionKind?: string | null;
+}
+
+export interface StrategyStudioRuntimeSummaryResponse {
+  workspaceId: string;
+  workflowId: string;
+  runId?: string | null;
+  status: string;
+  dataStatus: Record<string, unknown>;
+  latestDeployment?: StrategyStudioSpecDeploymentRecord | null;
+  objectSummaries: StrategyStudioRuntimeObjectSummary[];
+}
+
 export interface StrategyStudioWorkflowDefinition {
   workflowId: string;
   name: string;
@@ -231,6 +321,7 @@ export interface StrategyStudioWorkspace {
   strategySpec?: StrategyStudioStrategySpecSummary | null;
   strategySpecHash?: string | null;
   strategySpecUpdatedAt?: string | null;
+  specDeployments?: StrategyStudioSpecDeploymentRecord[];
 }
 
 export interface StrategyStudioWorkspaceSummary {
@@ -503,6 +594,88 @@ export const fetchStrategyStudioWorkspaceById = async (
   workspaceId: string
 ): Promise<{ workspace: StrategyStudioWorkspace; updatedAt?: string | null }> =>
   requestJson(`/strategy-studio/workspaces/${encodeURIComponent(workspaceId)}`, token);
+
+export const fetchStrategyStudioSpec = async (
+  token: string,
+  params: {
+    workspaceId?: string | null;
+    workflowId?: string | null;
+  } = {}
+): Promise<Record<string, unknown>> => {
+  const searchParams = new URLSearchParams();
+  if (params.workspaceId) {
+    searchParams.set('workspace_id', params.workspaceId);
+  }
+  if (params.workflowId) {
+    searchParams.set('workflow_id', params.workflowId);
+  }
+  const query = searchParams.toString();
+  return requestJson(`/strategy-studio/spec${query ? `?${query}` : ''}`, token);
+};
+
+export const fetchStrategyStudioSpecSummary = async (
+  token: string,
+  params: {
+    workspaceId?: string | null;
+    workflowId?: string | null;
+  } = {}
+): Promise<StrategyStudioSpecSummaryResponse> => {
+  const searchParams = new URLSearchParams();
+  if (params.workspaceId) {
+    searchParams.set('workspace_id', params.workspaceId);
+  }
+  if (params.workflowId) {
+    searchParams.set('workflow_id', params.workflowId);
+  }
+  const query = searchParams.toString();
+  return requestJson(`/strategy-studio/spec/summary${query ? `?${query}` : ''}`, token);
+};
+
+export const fetchStrategyStudioSpecDeployments = async (
+  token: string,
+  params: {
+    workspaceId?: string | null;
+  } = {}
+): Promise<StrategyStudioSpecDeploymentListResponse> => {
+  const searchParams = new URLSearchParams();
+  if (params.workspaceId) {
+    searchParams.set('workspace_id', params.workspaceId);
+  }
+  const query = searchParams.toString();
+  return requestJson(`/strategy-studio/spec/deployments${query ? `?${query}` : ''}`, token);
+};
+
+export const deployStrategyStudioSpec = async (
+  token: string,
+  payload: {
+    workspace?: StrategyStudioWorkspace | null;
+    workflowId?: string | null;
+    changeNote?: string | null;
+  } = {}
+): Promise<StrategyStudioStrategySpecDeployResponse> =>
+  requestJson('/strategy-studio/spec/deploy', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const fetchStrategyStudioRuntimeSummary = async (
+  token: string,
+  params: {
+    workspaceId?: string | null;
+    workflowId?: string | null;
+  } = {}
+): Promise<StrategyStudioRuntimeSummaryResponse> => {
+  const searchParams = new URLSearchParams();
+  if (params.workspaceId) {
+    searchParams.set('workspace_id', params.workspaceId);
+  }
+  if (params.workflowId) {
+    searchParams.set('workflow_id', params.workflowId);
+  }
+  const query = searchParams.toString();
+  return requestJson(`/strategy-studio/runtime/summary${query ? `?${query}` : ''}`, token);
+};
 
 export const createStrategyStudioWorkspace = async (
   token: string,

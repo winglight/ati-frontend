@@ -22,9 +22,14 @@ import {
   fetchStrategyStudioArtifactPreview,
   buildStrategyStudioDraft,
   createStrategyStudioWorkflow,
+  deployStrategyStudioSpec,
   debugRunStrategyStudioNode,
   deleteStrategyStudioWorkflow,
   fetchStrategyStudioNodeRegistry,
+  fetchStrategyStudioRuntimeSummary,
+  fetchStrategyStudioSpec,
+  fetchStrategyStudioSpecDeployments,
+  fetchStrategyStudioSpecSummary,
   fetchStrategyStudioWorkflowById,
   fetchStrategyStudioWorkflowRunEvents,
   fetchStrategyStudioWorkflowRunNode,
@@ -50,8 +55,11 @@ import {
   type StrategyStudioDraftResponse,
   type StrategyStudioExecutionLogEntry,
   type StrategyStudioNodeDefinition,
+  type StrategyStudioRuntimeSummaryResponse,
   type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
+  type StrategyStudioSpecDeploymentRecord,
+  type StrategyStudioSpecSummaryResponse,
   type StrategyStudioSubscriptionTarget,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
@@ -825,6 +833,11 @@ function StrategyStudioPage() {
   const [artifactChart, setArtifactChart] = useState<Record<string, unknown> | null>(null);
   const [bindingStrategyId, setBindingStrategyId] = useState<string>('');
   const [mountedRiskSpec, setMountedRiskSpec] = useState<RiskSpecSummaryResponse | null>(null);
+  const [strategySpecDocument, setStrategySpecDocument] = useState<Record<string, unknown> | null>(null);
+  const [specSummary, setSpecSummary] = useState<StrategyStudioSpecSummaryResponse | null>(null);
+  const [runtimeSummary, setRuntimeSummary] = useState<StrategyStudioRuntimeSummaryResponse | null>(null);
+  const [specDeployments, setSpecDeployments] = useState<StrategyStudioSpecDeploymentRecord[]>([]);
+  const [specChangeNote, setSpecChangeNote] = useState<string>('');
   const [loadingRiskSpec, setLoadingRiskSpec] = useState(false);
   const [strategyRiskRulesInput, setStrategyRiskRulesInput] = useState<string>('[]');
   const [assetRiskConfigInput, setAssetRiskConfigInput] = useState<string>('{}');
@@ -841,6 +854,7 @@ function StrategyStudioPage() {
     | 'analyze-node'
     | 'binding'
     | 'deploy'
+    | 'deploy-spec'
     | 'draft'
     | 'publish'
     | 'save-prompts'
@@ -1057,6 +1071,29 @@ function StrategyStudioPage() {
     };
   }, [activePrimarySubscriptionTarget?.symbol, activeWorkflow?.executionProfile.symbol, token]);
 
+  const refreshSpecPanels = useCallback(
+    async (workspaceId: string | null | undefined, workflowId: string | null | undefined) => {
+      if (!token || !workspaceId || !workflowId) {
+        setStrategySpecDocument(null);
+        setSpecSummary(null);
+        setRuntimeSummary(null);
+        setSpecDeployments([]);
+        return;
+      }
+      const [specDocument, summaryResponse, runtimeResponse, deploymentResponse] = await Promise.all([
+        fetchStrategyStudioSpec(token, { workspaceId, workflowId }),
+        fetchStrategyStudioSpecSummary(token, { workspaceId, workflowId }),
+        fetchStrategyStudioRuntimeSummary(token, { workspaceId, workflowId }),
+        fetchStrategyStudioSpecDeployments(token, { workspaceId })
+      ]);
+      setStrategySpecDocument(specDocument);
+      setSpecSummary(summaryResponse);
+      setRuntimeSummary(runtimeResponse);
+      setSpecDeployments(deploymentResponse.items ?? []);
+    },
+    [token]
+  );
+
   const selectedWorkflowNode = useMemo<StrategyStudioDagWorkflowNode | null>(() => {
     if (!activeWorkflow) {
       return null;
@@ -1263,6 +1300,7 @@ function StrategyStudioPage() {
                   [runResponse.runId]: runResponse
                 }
               }));
+              void refreshSpecPanels(selectedWorkspaceId, runResponse.workflowId);
               setStatus(runResponse.status === 'completed' ? '工作流已运行完成。' : '工作流运行失败。');
               if (runResponse.status !== 'completed' && runResponse.error) {
                 setError(runResponse.error);
@@ -1277,7 +1315,7 @@ function StrategyStudioPage() {
     return () => {
       subscription.dispose();
     };
-  }, [selectedWorkflowRunId, token, workspace.workflowRuns]);
+  }, [refreshSpecPanels, selectedWorkflowRunId, selectedWorkspaceId, token, workspace.workflowRuns]);
 
   useEffect(() => {
     if (!token || !selectedArtifactId) {
@@ -1406,6 +1444,7 @@ function StrategyStudioPage() {
           selectedWorkflowId: workflowDetail.workflow.workflowId,
           workflowRuns: workflowDetail.workflowRuns
         });
+        await refreshSpecPanels(workflowDetail.sourceWorkspaceId, workflowDetail.workflow.workflowId);
         await refreshObservability(workflowDetail.sourceWorkspaceId);
       } catch (refreshError) {
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
@@ -1413,7 +1452,7 @@ function StrategyStudioPage() {
         setLoading(false);
       }
     },
-    [hydrateWorkspace, refreshObservability, token]
+    [hydrateWorkspace, refreshObservability, refreshSpecPanels, token]
   );
 
   useEffect(() => {
@@ -2420,6 +2459,7 @@ function StrategyStudioPage() {
       setSelectedWorkflowRunId(response.run.runId);
       setWorkflowValidationIssues(response.run.validationIssues ?? []);
       setStatus('工作流已加入执行队列，正在实时更新运行状态。');
+      void refreshSpecPanels(selectedWorkspaceId, workflow.workflowId);
     } catch (runError) {
       setError(runError instanceof Error ? runError.message : '运行工作流失败');
     } finally {
@@ -2610,6 +2650,39 @@ function StrategyStudioPage() {
       await refreshPage(response.workflow.workflowId);
     } catch (deployError) {
       setError(deployError instanceof Error ? deployError.message : '上下线操作失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeploySpec = async () => {
+    if (!token || !activeWorkflow || !selectedWorkspaceId) {
+      setError('当前尚未登录，无法部署 Strategy Spec。');
+      return;
+    }
+    setBusyAction('deploy-spec');
+    setError(null);
+    setStatus(null);
+    try {
+      const payload = buildWorkspaceDraft();
+      const response = await deployStrategyStudioSpec(token, {
+        workspace: payload,
+        workflowId: activeWorkflow.workflowId,
+        changeNote: specChangeNote.trim() || null
+      });
+      hydrateWorkspace({
+        ...payload,
+        strategySpec: response.normalizedSpec as unknown as StrategyStudioWorkspace['strategySpec'],
+        strategySpecHash: response.summary.specHash,
+        strategySpecUpdatedAt: response.summary.generatedAt ?? new Date().toISOString(),
+        specDeployments: [response.deployment, ...specDeployments]
+      });
+      await refreshSpecPanels(selectedWorkspaceId, activeWorkflow.workflowId);
+      await refreshObservability(selectedWorkspaceId);
+      setStatus(`Strategy Spec 已部署，version=${response.deployment.deployVersion}`);
+      setSpecChangeNote('');
+    } catch (deployError) {
+      setError(deployError instanceof Error ? deployError.message : '部署 Strategy Spec 失败');
     } finally {
       setBusyAction(null);
     }
@@ -3616,17 +3689,18 @@ function StrategyStudioPage() {
           <span className={styles.inlineTag}>binding: {workspaceStatusLabel(workspace)}</span>
           <span className={styles.inlineTag}>nodes: {activeWorkflow?.nodes.length ?? 0}</span>
           <span className={styles.inlineTag}>edges: {activeWorkflow?.edges.length ?? 0}</span>
-          <span className={styles.inlineTag}>spec: {workspace.strategySpec?.kind ?? '—'}</span>
-          <span className={styles.inlineTag}>subscriptions: {workspace.strategySpec?.dataSubscriptionSpec?.subscriptions?.length ?? activeWorkflowSubscriptionTargets.length}</span>
+          <span className={styles.inlineTag}>spec: {workspace.strategySpec?.kind ?? (strategySpecDocument ? 'StrategySpec' : '—')}</span>
+          <span className={styles.inlineTag}>subscriptions: {specSummary?.subscriptions.length ?? workspace.strategySpec?.dataSubscriptionSpec?.subscriptions?.length ?? activeWorkflowSubscriptionTargets.length}</span>
         </div>
-        {workspace.strategySpec ? (
+        {specSummary ? (
           <div className={styles.stack}>
             <div className={styles.inlineMeta}>
-              <span className={styles.inlineTag}>spec hash: {workspace.strategySpecHash ?? '—'}</span>
-              <span className={styles.inlineTag}>spec updated: {formatTimestamp(workspace.strategySpecUpdatedAt ?? null)}</span>
+              <span className={styles.inlineTag}>spec hash: {specSummary.specHash ?? workspace.strategySpecHash ?? '—'}</span>
+              <span className={styles.inlineTag}>schema: {specSummary.schemaVersion}</span>
+              <span className={styles.inlineTag}>spec updated: {formatTimestamp(specSummary.generatedAt ?? workspace.strategySpecUpdatedAt ?? null)}</span>
             </div>
             <div className={styles.stack}>
-              {(workspace.strategySpec.dataSubscriptionSpec?.subscriptions ?? []).map((item, index) => (
+              {specSummary.subscriptions.map((item, index) => (
                 <div key={item.subscriptionId ?? `${item.symbol}-${item.stream}-${index}`} className={styles.keyValueCard}>
                   <strong>{item.symbol} / {item.stream}{item.timeframe ? ` / ${item.timeframe}` : ''}</strong>
                   <span>history: {item.historyLookback ?? '—'}</span>
@@ -3634,6 +3708,28 @@ function StrategyStudioPage() {
                 </div>
               ))}
             </div>
+            <div className={styles.sectionHeader}>
+              <div>
+                <h3 className={styles.subTitle}>StageGraph Spec</h3>
+                <p className={styles.sectionHint}>节点输入输出类型以统一 Spec 摘要为准，用于核对 runtime 对象类型和工作流连接关系。</p>
+              </div>
+            </div>
+            <div className={styles.cardsGrid}>
+              {specSummary.nodes.map((node) => (
+                <div key={node.nodeId} className={styles.keyValueCard}>
+                  <strong>{node.title}</strong>
+                  <span>nodeId: {node.nodeId}</span>
+                  <span>type: {node.nodeType}</span>
+                  <span>inputs: {node.inputKeys.length > 0 ? node.inputKeys.join(', ') : '—'}</span>
+                  <span>output: {node.outputObjectType}</span>
+                  <span>enabled: {node.enabled ? 'true' : 'false'}</span>
+                </div>
+              ))}
+            </div>
+            <details className={styles.detailsBlock}>
+              <summary>查看规范化 StrategySpec JSON</summary>
+              <pre className={styles.preBlock}>{formatJson(strategySpecDocument ?? workspace.strategySpec ?? {})}</pre>
+            </details>
           </div>
         ) : null}
       </section>
@@ -3648,9 +3744,9 @@ function StrategyStudioPage() {
           </div>
           <div className={styles.inlineMeta}>
             <span className={styles.inlineTag}>mounted symbol: {activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? '—'}</span>
-            <span className={styles.inlineTag}>strategy rules: {workspace.strategySpec?.riskManagementSpec?.strategyRules?.length ?? getWorkflowStrategyRiskRules(activeWorkflow).length}</span>
-            <span className={styles.inlineTag}>asset rules: {mountedRiskSpec?.assetRules?.length ?? 0}</span>
-            <span className={styles.inlineTag}>global rules: {mountedRiskSpec?.globalRules?.length ?? 0}</span>
+            <span className={styles.inlineTag}>strategy rules: {specSummary?.mountedRisk.strategyRuleCount ?? workspace.strategySpec?.riskManagementSpec?.strategyRules?.length ?? getWorkflowStrategyRiskRules(activeWorkflow).length}</span>
+            <span className={styles.inlineTag}>asset rules: {specSummary?.mountedRisk.assetRuleCount ?? mountedRiskSpec?.assetRules?.length ?? 0}</span>
+            <span className={styles.inlineTag}>global rules: {specSummary?.mountedRisk.globalRuleCount ?? mountedRiskSpec?.globalRules?.length ?? 0}</span>
             <span className={styles.inlineTag}>guardrails: {mountedRiskSpec?.guardrails ? 'loaded' : '—'}</span>
           </div>
         </div>
@@ -3727,12 +3823,12 @@ function StrategyStudioPage() {
               <span className={styles.inlineTag}>sim mode: {String(mountedRiskSpec?.simulationSettings?.effective_mode ?? '—')}</span>
               <span className={styles.inlineTag}>loading: {loadingRiskSpec ? 'true' : 'false'}</span>
             </div>
-            {workspace.strategySpec?.riskManagementSpec ? (
+            {specSummary?.mountedRisk ? (
               <div className={styles.keyValueCard}>
                 <strong>StrategySpec.riskManagementSpec</strong>
-                <span>strategy rules: {workspace.strategySpec.riskManagementSpec.strategyRules?.length ?? 0}</span>
-                <span>asset rules: {workspace.strategySpec.riskManagementSpec.assetRules?.length ?? 0}</span>
-                <span>global rules: {workspace.strategySpec.riskManagementSpec.globalRules?.length ?? 0}</span>
+                <span>strategy rules: {specSummary.mountedRisk.strategyRuleCount}</span>
+                <span>asset rules: {specSummary.mountedRisk.assetRuleCount}</span>
+                <span>global rules: {specSummary.mountedRisk.globalRuleCount}</span>
               </div>
             ) : null}
           </div>
@@ -4370,6 +4466,22 @@ function StrategyStudioPage() {
             <span>Bound Strategy</span>
             <strong>{workspace.binding.strategyName ?? workspace.binding.strategyId ?? '—'}</strong>
           </div>
+          <div className={styles.keyValueCard}>
+            <span>Spec Hash</span>
+            <strong>{specSummary?.specHash ?? workspace.strategySpecHash ?? '—'}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Latest Deploy</span>
+            <strong>{runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? '—'}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Runtime Status</span>
+            <strong>{runtimeSummary?.status ?? 'idle'}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Object Summaries</span>
+            <strong>{runtimeSummary?.objectSummaries.length ?? 0}</strong>
+          </div>
         </div>
 
         <div className={styles.formGrid}>
@@ -4406,6 +4518,99 @@ function StrategyStudioPage() {
           <button type="button" className={styles.primaryButton} onClick={() => void handleToggleOnline()} disabled={busyAction === 'deploy' || !activeWorkflow?.outputContract?.publishable}>
             {workspace.binding.online ? '下线已发布策略' : '上线已发布策略'}
           </button>
+        </div>
+
+        <div className={styles.stack}>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Spec Deploy Change Note</span>
+            <textarea
+              className={styles.textarea}
+              rows={3}
+              value={specChangeNote}
+              placeholder="说明这次 Spec 部署改了什么"
+              onChange={(event) => setSpecChangeNote(event.target.value)}
+            />
+          </label>
+          <div className={styles.inlineActions}>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleDeploySpec()} disabled={busyAction === 'deploy-spec' || !activeWorkflow}>
+              {busyAction === 'deploy-spec' ? '部署中...' : '部署当前 Strategy Spec'}
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.splitGrid}>
+          <div className={styles.subPanel}>
+            <h3 className={styles.subTitle}>Deployment History</h3>
+            {specDeployments.length > 0 ? (
+              <div className={styles.workspaceList}>
+                {specDeployments.map((item) => (
+                  <div key={item.deploymentId} className={styles.logCard}>
+                    <div className={styles.smallCardHeader}>
+                      <strong>v{item.deployVersion}</strong>
+                      <span className={`${styles.badge} ${item.published ? styles.badgeReady : styles.badgeNeutral}`}>
+                        {item.published ? 'published' : 'saved'}
+                      </span>
+                    </div>
+                    <div className={styles.metricLine}>time: {formatTimestamp(item.deployedAt)}</div>
+                    <div className={styles.metricLine}>workflow: {item.workflowName}</div>
+                    <div className={styles.metricLine}>topic: {item.specDeployTopic}</div>
+                    <div className={styles.metricLine}>hash: {item.specHash}</div>
+                    {item.changeNote ? <div className={styles.metricLine}>note: {item.changeNote}</div> : null}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.emptyState}>当前还没有 Spec deployment history。</div>
+            )}
+          </div>
+          <div className={styles.subPanel}>
+            <h3 className={styles.subTitle}>Runtime Summary</h3>
+            {runtimeSummary ? (
+              <div className={styles.stack}>
+                <div className={styles.inlineMeta}>
+                  <span className={styles.inlineTag}>run: {runtimeSummary.runId ?? '—'}</span>
+                  <span className={styles.inlineTag}>status: {runtimeSummary.status}</span>
+                  <span className={styles.inlineTag}>latest deploy: {runtimeSummary.latestDeployment?.deployVersion ?? '—'}</span>
+                </div>
+                <div className={styles.keyValueGrid}>
+                  {Object.entries(runtimeSummary.dataStatus ?? {}).slice(0, 6).map(([key, value]) => (
+                    <div key={key} className={styles.keyValueCard}>
+                      <span>{key}</span>
+                      <strong>{typeof value === 'object' ? summarizeLargeValue(value) : String(value)}</strong>
+                    </div>
+                  ))}
+                </div>
+                {runtimeSummary.objectSummaries.length > 0 ? (
+                  <div className={styles.cardsGrid}>
+                    {runtimeSummary.objectSummaries.map((item) => (
+                      <div key={`${item.nodeId}-${item.objectType}`} className={styles.keyValueCard}>
+                        <strong>{item.nodeId}</strong>
+                        <span>type: {item.nodeType}</span>
+                        <span>object: {item.objectType}</span>
+                        <span>status: {item.status}</span>
+                        <span>trace: {item.decisionTraceId ?? '—'}</span>
+                        <span>sim: {item.simRunId ?? '—'}</span>
+                        <span>plan: {item.execPlanId ?? '—'}</span>
+                        <span>intent: {item.intentId ?? '—'}</span>
+                        <span>exit: {item.exitId ?? '—'}</span>
+                        <span>kind: {item.executionKind ?? '—'}</span>
+                        {Object.keys(item.preview ?? {}).length > 0 ? (
+                          <details className={styles.detailsBlock}>
+                            <summary>preview</summary>
+                            <pre className={styles.preInline}>{formatJson(item.preview)}</pre>
+                          </details>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={styles.emptyState}>当前 runtime summary 还没有对象摘要。</div>
+                )}
+              </div>
+            ) : (
+              <div className={styles.emptyState}>当前还没有 runtime summary。</div>
+            )}
+          </div>
         </div>
 
         {draft ? (
