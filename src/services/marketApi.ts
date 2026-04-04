@@ -54,6 +54,7 @@ export interface MarketSubscriptionStartPayload {
   enableDom?: boolean;
   enableTicker?: boolean;
   enableBars?: boolean;
+  timeframe?: string | null;
   ownerId?: string | null;
   source?: string | null;
 }
@@ -189,6 +190,25 @@ const coerceRecordArray = (value: unknown): Record<string, unknown>[] | null => 
 
 const DEFAULT_MARKET_SUBSCRIPTION_SOURCE = 'frontend';
 
+const normalizeSnapshotTimeframe = (
+  value: string | null | undefined
+): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.startsWith('bar_')) {
+    return trimmed;
+  }
+  if (trimmed === '1M') {
+    return 'bar_1mo';
+  }
+  return `bar_${trimmed}`;
+};
+
 const normalizeTrimmedString = (
   value: string | null | undefined
 ): string | null => {
@@ -232,7 +252,10 @@ export const fetchMarketHistorical = async (
   const searchParams = new URLSearchParams();
   searchParams.set('symbol', params.symbol);
   if (params.timeframe) {
-    searchParams.set('timeframe', params.timeframe);
+    searchParams.set(
+      'timeframe',
+      normalizeSnapshotTimeframe(params.timeframe) ?? params.timeframe
+    );
   }
   if (params.start) {
     searchParams.set('start', params.start);
@@ -260,7 +283,10 @@ export const fetchMarketKline = async (
   searchParams.set('interval_seconds', params.intervalSeconds.toString());
   searchParams.set('duration_seconds', params.durationSeconds.toString());
   if (params.timeframe) {
-    searchParams.set('timeframe', params.timeframe);
+    searchParams.set(
+      'timeframe',
+      normalizeSnapshotTimeframe(params.timeframe) ?? params.timeframe
+    );
   }
   if (params.end) {
     searchParams.set('end', params.end);
@@ -310,6 +336,11 @@ export const startMarketSubscription = async (
     enable_bars: normalizeToggle(payload.enableBars),
     source
   };
+
+  const timeframe = normalizeTrimmedString(payload.timeframe ?? null);
+  if (timeframe && normalizeToggle(payload.enableBars)) {
+    body.bar_timeframe = timeframe;
+  }
 
   if (ownerId) {
     body.owner_id = ownerId;
@@ -361,6 +392,7 @@ const ensureInitialMarketSubscription = (
         enableDom: true,
         enableTicker: true,
         enableBars: true,
+        timeframe: params.timeframe,
         ownerId: params.ownerId ?? undefined
       });
     } catch (error) {
@@ -530,6 +562,7 @@ const timeframeWindow: Record<string, { intervalSeconds: number; durationSeconds
   '1m': { intervalSeconds: 60, durationSeconds: 60 * 60 },
   '5m': { intervalSeconds: 300, durationSeconds: 6 * 60 * 60 },
   '15m': { intervalSeconds: 900, durationSeconds: 24 * 60 * 60 },
+  '30m': { intervalSeconds: 1800, durationSeconds: 3 * 24 * 60 * 60 },
   '1h': { intervalSeconds: 3600, durationSeconds: 7 * 24 * 60 * 60 },
   '4h': { intervalSeconds: 4 * 3600, durationSeconds: 30 * 24 * 60 * 60 },
   '1d': { intervalSeconds: 24 * 3600, durationSeconds: 180 * 24 * 60 * 60 }
@@ -561,19 +594,29 @@ export const resolveAggregationWindow = (
 };
 
 export const resolveKlineSourceTimeframe = (intervalSeconds: number): string => {
-  if (intervalSeconds <= 60 * 60) {
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
     return 'bar_1m';
   }
-  if (intervalSeconds <= 24 * 60 * 60) {
-    return 'bar_1h';
+  const seconds = Math.floor(intervalSeconds);
+  if (seconds % (365 * 24 * 60 * 60) === 0) {
+    return `bar_${seconds / (365 * 24 * 60 * 60)}y`;
   }
-  if (intervalSeconds <= 7 * 24 * 60 * 60) {
-    return 'bar_1d';
+  if (seconds % (30 * 24 * 60 * 60) === 0) {
+    return `bar_${seconds / (30 * 24 * 60 * 60)}mo`;
   }
-  if (intervalSeconds <= 31 * 24 * 60 * 60) {
-    return 'bar_1w';
+  if (seconds % (7 * 24 * 60 * 60) === 0) {
+    return `bar_${seconds / (7 * 24 * 60 * 60)}w`;
   }
-  return 'bar_1mo';
+  if (seconds % (24 * 60 * 60) === 0) {
+    return `bar_${seconds / (24 * 60 * 60)}d`;
+  }
+  if (seconds % (60 * 60) === 0) {
+    return `bar_${seconds / (60 * 60)}h`;
+  }
+  if (seconds % 60 === 0) {
+    return `bar_${seconds / 60}m`;
+  }
+  return `bar_${seconds}s`;
 };
 
 export const loadMarketSnapshot = async (
@@ -609,26 +652,28 @@ export const loadMarketSnapshot = async (
     const intervalSeconds = params.intervalSeconds ?? window.intervalSeconds;
     const durationSeconds = params.durationSeconds ?? window.durationSeconds;
     const timeframe = params.timeframe ?? null;
-    const sourceTimeframe = resolveKlineSourceTimeframe(intervalSeconds);
+    const sourceTimeframe =
+      normalizeSnapshotTimeframe(timeframe) ?? resolveKlineSourceTimeframe(intervalSeconds);
+    const endAt = new Date();
+    const startAt = new Date(endAt.getTime() - durationSeconds * 1000);
 
     let datasetMissing = false;
     let kline: MarketKlineSnapshot | null = null;
 
     try {
-      const klinePayload = await fetchMarketKline(token, {
+      const historicalPayload = await fetchMarketHistorical(token, {
         symbol: params.symbol,
+        timeframe: sourceTimeframe,
+        start: startAt.toISOString(),
+        end: endAt.toISOString()
+      });
+      kline = buildKlineFromHistoricalBars(
+        params.symbol,
+        timeframe,
         intervalSeconds,
         durationSeconds,
-        timeframe: sourceTimeframe
-      });
-      let mappedKline = mapMarketKline(klinePayload);
-      if (timeframe) {
-        mappedKline = {
-          ...mappedKline,
-          timeframe
-        };
-      }
-      kline = mappedKline;
+        historicalPayload.items
+      );
     } catch (error) {
       if (error instanceof MarketApiError) {
         if (error.status === 404) {
@@ -1119,7 +1164,8 @@ export const listActiveSubscriptions = async (
       subscribers: MarketSubscriptionStreamSubscriberPayload[],
       enabledFlag: boolean | null | undefined,
       requestId: string | null,
-      timeframe: string | null
+      timeframe: string | null,
+      streamSubscriptionId?: string | null
     ): MarketSubscriptionStreamPayload | null => {
       const ownerIds = new Set(subscribers.map((entry) => entry.ownerId));
       let totalReferences: number | null = null;
@@ -1142,7 +1188,7 @@ export const listActiveSubscriptions = async (
         return null;
       }
       return {
-        subscriptionId,
+        subscriptionId: streamSubscriptionId ?? subscriptionId,
         streamType,
         enabled,
         ownerCount: ownerIds.size,
@@ -1170,6 +1216,11 @@ export const listActiveSubscriptions = async (
           typeof streamRecord.timeframe === 'string' && streamRecord.timeframe.trim()
             ? streamRecord.timeframe.trim()
             : null;
+        const streamSubscriptionId =
+          typeof streamRecord.subscription_id === 'string' &&
+          streamRecord.subscription_id.trim()
+            ? streamRecord.subscription_id.trim()
+            : null;
         let requestId = formatBarsRequestId(streamRecord.request_id);
         if (!requestId) {
           requestId = parseBarsStreamToken(streamRecord.stream_type);
@@ -1182,7 +1233,8 @@ export const listActiveSubscriptions = async (
           subscribers,
           streamRecord.enabled,
           requestId ?? null,
-          streamTimeframe
+          streamTimeframe,
+          streamSubscriptionId
         );
         if (payload) {
           streams.push(payload);

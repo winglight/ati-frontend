@@ -62,7 +62,7 @@ type CoverageSelection = {
 
 const STOCK_TYPES = new Set(['STK', 'ETF', 'CFD']);
 const FUTURES_TYPES = new Set(['FUT', 'FOP', 'FWD', 'CMDTY']);
-const BAR_TIMEFRAMES = ['1m', '1h', '1d', '1w', '1M', '1y'];
+const BAR_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M', '1y'];
 const DKT_DATA_COVERAGE_MODAL_LABEL = 'DKT coverage modal data coverage';
 
 const formatTimestamp = (value: string | null | undefined): string => {
@@ -205,8 +205,15 @@ const formatBackfillWindow = (window: BackfillWindow): string => {
   return `${window.value} ${unitLabel}`;
 };
 
-const toTimeframe = (interval: string): string =>
-  interval.startsWith('bar_') ? interval : `bar_${interval}`;
+const toTimeframe = (interval: string): string => {
+  if (interval.startsWith('bar_')) {
+    return interval;
+  }
+  if (interval === '1M') {
+    return 'bar_1mo';
+  }
+  return `bar_${interval}`;
+};
 
 const formatDateInputValue = (date: Date): string => date.toISOString().slice(0, 10);
 

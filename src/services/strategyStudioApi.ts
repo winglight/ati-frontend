@@ -52,6 +52,30 @@ export interface StrategyStudioWorkflowEdge {
   fromPath?: string;
 }
 
+export interface StrategyStudioSubscriptionTarget {
+  subscriptionId?: string | null;
+  symbol: string;
+  stream: 'bars' | 'ticker' | 'dom' | 'news' | 'calendar' | 'custom';
+  timeframe?: string | null;
+  historyLookback?: string | null;
+  realtimeRequired?: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface StrategyStudioStrategySpecSummary {
+  apiVersion: string;
+  kind: 'StrategySpec';
+  metadata: Record<string, unknown>;
+  dataSubscriptionSpec?: {
+    subscriptions: StrategyStudioSubscriptionTarget[];
+  };
+  stageGraphSpec?: {
+    nodes: Array<Record<string, unknown>>;
+    edges: Array<Record<string, unknown>>;
+    outputNodeId?: string | null;
+  };
+}
+
 export interface StrategyStudioWorkflowDefinition {
   workflowId: string;
   name: string;
@@ -67,6 +91,7 @@ export interface StrategyStudioWorkflowDefinition {
     duration?: string | null;
     timezone?: string | null;
     maxConcurrency?: number | null;
+    subscriptionTargets?: StrategyStudioSubscriptionTarget[];
   };
   outputContract?: {
     type: string;
@@ -198,6 +223,9 @@ export interface StrategyStudioWorkspace {
   workflowDefinitions?: StrategyStudioWorkflowDefinition[];
   selectedWorkflowId?: string | null;
   workflowRuns?: Record<string, StrategyStudioWorkflowRunState>;
+  strategySpec?: StrategyStudioStrategySpecSummary | null;
+  strategySpecHash?: string | null;
+  strategySpecUpdatedAt?: string | null;
 }
 
 export interface StrategyStudioWorkspaceSummary {

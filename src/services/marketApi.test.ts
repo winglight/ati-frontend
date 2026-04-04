@@ -13,15 +13,15 @@ const globalContext = globalThis as typeof globalThis & {
 
 assert(
   resolveKlineSourceTimeframe(60) === 'bar_1m',
-  '1-minute aggregation should source from bar_1m data'
+  '1-minute snapshots should query bar_1m directly'
 );
 assert(
-  resolveKlineSourceTimeframe(300) === 'bar_1m',
-  '5-minute aggregation should source from bar_1m data'
+  resolveKlineSourceTimeframe(300) === 'bar_5m',
+  '5-minute snapshots should query bar_5m directly'
 );
 assert(
-  resolveKlineSourceTimeframe(3600) === 'bar_1m',
-  '1-hour aggregation should keep sourcing from bar_1m data so the latest partial candle is available'
+  resolveKlineSourceTimeframe(3600) === 'bar_1h',
+  '1-hour snapshots should query bar_1h directly'
 );
 
 const originalFetch = globalContext.fetch;
@@ -38,9 +38,7 @@ globalContext.fetch = (async (input: RequestInfo | URL) => {
     text: async () =>
       JSON.stringify({
         symbol: 'MNQ',
-        timeframe: 'bar_1m',
-        interval_seconds: 300,
-        duration_seconds: 86400,
+        timeframe: 'bar_5m',
         count: 2,
         items: [
           {
@@ -75,16 +73,12 @@ try {
 
   assert(requestedUrls.length === 1, 'loadMarketSnapshot should fetch exactly one market data endpoint');
   assert(
-    requestedUrls[0]?.includes('/market/kline?'),
-    'loadMarketSnapshot should query the aggregated /market/kline endpoint'
+    requestedUrls[0]?.includes('/market/historical?'),
+    'loadMarketSnapshot should query the direct /market/historical endpoint'
   );
   assert(
-    requestedUrls[0]?.includes('timeframe=bar_1m'),
-    '5-minute chart snapshots should request bar_1m as the source timeframe'
-  );
-  assert(
-    requestedUrls[0]?.includes('interval_seconds=300'),
-    '5-minute chart snapshots should request a 300-second aggregation window'
+    requestedUrls[0]?.includes('timeframe=bar_5m'),
+    '5-minute chart snapshots should request bar_5m directly'
   );
   assert(snapshot.kline?.timeframe === '5m', 'mapped kline snapshots should preserve the selected chart timeframe');
   assert(snapshot.kline?.bars.length === 2, 'mapped kline snapshots should include the aggregated bars');
