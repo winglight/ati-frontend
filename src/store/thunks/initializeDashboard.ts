@@ -20,13 +20,7 @@ import {
 import { listOrders } from '@services/ordersApi';
 import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
 import { listNotifications } from '@services/notificationsApi';
-// 行情目录改为按需加载：移除初始化阶段的目录请求
-import {
-  loadMarketSnapshot,
-  MarketApiError,
-  resolveDurationSeconds
-} from '@services/marketApi';
-import type { MarketSnapshotResult } from '@services/marketApi';
+// 行情目录改为按需加载：首页初始化不再阻塞等待历史 K 线。
 import {
   fetchRiskEvents,
   fetchRiskMetrics,
@@ -48,7 +42,6 @@ const fallbackTimeframes: TimeframeOption[] = [
   { value: '1h', label: '1h' }
 ];
 const preferredDefaultTimeframe = '5m';
-const preferredDefaultDuration = '1D';
 const allowedTimeframeOrder = ['1m', '5m', '15m', '1h'] as const;
 
 const ensureAllowedTimeframes = (options: TimeframeOption[]): TimeframeOption[] => {
@@ -337,35 +330,6 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
       fallbackTimeframes.find((item) => item.value === preferredDefaultTimeframe)?.value ??
       fallbackTimeframes[0].value;
 
-    let marketKline: DashboardData['marketKline'] = null;
-    let marketAvailability: DashboardData['marketAvailability'] = null;
-    let marketTicker: DashboardData['marketTicker'] = null;
-
-    if (selectedSymbol && selectedTimeframe) {
-      let marketSnapshot: MarketSnapshotResult | null = null;
-      try {
-        const state = thunkAPI.getState();
-        const clientId = state.realtime.clientId ?? null;
-        marketSnapshot = await loadMarketSnapshot(token, {
-          symbol: selectedSymbol,
-          timeframe: selectedTimeframe,
-          durationSeconds: resolveDurationSeconds(preferredDefaultDuration) ?? undefined,
-          ownerId: clientId ? `ws:${clientId}` : undefined
-        });
-      } catch (error) {
-        if (error instanceof MarketApiError && error.status === 503) {
-          // 行情服务暂不可用，保留空快照
-        } else {
-          console.warn('加载行情快照失败，将使用空图表：', error);
-        }
-      }
-      if (marketSnapshot) {
-        marketKline = marketSnapshot.kline ?? null;
-        marketAvailability = marketSnapshot.availability ?? null;
-        marketTicker = marketSnapshot.ticker ?? null;
-      }
-    }
-
     const snapshot: DashboardData = {
       account,
       accountWarning: serviceWarning ?? null,
@@ -379,9 +343,9 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
       selectedSymbol: selectedSymbol ?? '',
       timeframes,
       selectedTimeframe,
-      marketKline,
-      marketAvailability,
-      marketTicker
+      marketKline: null,
+      marketAvailability: null,
+      marketTicker: null
     };
 
     return { snapshot, user, notificationsOverview };
