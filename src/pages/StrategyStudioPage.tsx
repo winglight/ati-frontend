@@ -52,6 +52,7 @@ import {
   type StrategyStudioNodeDefinition,
   type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
+  type StrategyStudioSubscriptionTarget,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
   type StrategyStudioWorkflowRunEvent,
@@ -66,7 +67,6 @@ import {
 } from '@services/strategyStudioApi';
 import {
   createStrategyRequest,
-  fetchScreenerMetadata,
   listStrategiesMapped,
   type ScreenerMetadata,
   type ScreenerMetadataOption,
@@ -557,28 +557,97 @@ const buildNodeConfigInputs = (nodes: StrategyStudioWorkflowNode[]): Record<stri
 const buildDagNodeConfigInputs = (nodes: StrategyStudioDagWorkflowNode[]): Record<string, string> =>
   Object.fromEntries(nodes.map((node) => [node.nodeId, formatJson(node.config)]));
 
+const normalizeSubscriptionTarget = (
+  target: StrategyStudioSubscriptionTarget,
+  fallbackDuration?: string | null
+): StrategyStudioSubscriptionTarget | null => {
+  const symbol = typeof target.symbol === 'string' ? target.symbol.trim().toUpperCase() : '';
+  const stream = typeof target.stream === 'string' ? target.stream.trim().toLowerCase() : '';
+  const timeframe = typeof target.timeframe === 'string' ? target.timeframe.trim() : '';
+  if (!symbol || !stream) {
+    return null;
+  }
+  if (stream === 'bars' && !timeframe) {
+    return null;
+  }
+  return {
+    subscriptionId: typeof target.subscriptionId === 'string' && target.subscriptionId.trim() ? target.subscriptionId.trim() : null,
+    symbol,
+    stream: stream as StrategyStudioSubscriptionTarget['stream'],
+    timeframe: stream === 'bars' ? timeframe || null : null,
+    historyLookback:
+      typeof target.historyLookback === 'string' && target.historyLookback.trim()
+        ? target.historyLookback.trim()
+        : fallbackDuration ?? null,
+    realtimeRequired: target.realtimeRequired !== false,
+    metadata: target.metadata ?? {}
+  };
+};
+
+const getExecutionProfileSubscriptionTargets = (
+  workflow: Pick<StrategyStudioWorkflowDefinition, 'executionProfile'> | null | undefined
+): StrategyStudioSubscriptionTarget[] => {
+  const profile = workflow?.executionProfile;
+  const explicitTargets = Array.isArray(profile?.subscriptionTargets)
+    ? profile.subscriptionTargets
+        .map((target) => normalizeSubscriptionTarget(target, profile?.duration ?? null))
+        .filter((target): target is StrategyStudioSubscriptionTarget => Boolean(target))
+    : [];
+  if (explicitTargets.length > 0) {
+    return explicitTargets;
+  }
+  const symbol = typeof profile?.symbol === 'string' ? profile.symbol.trim().toUpperCase() : '';
+  const timeframe = typeof profile?.timeframe === 'string' ? profile.timeframe.trim() : '';
+  if (!symbol || !timeframe) {
+    return [];
+  }
+  return [
+    {
+      subscriptionId: `${symbol}:bars:${timeframe}`,
+      symbol,
+      stream: 'bars',
+      timeframe,
+      historyLookback: profile?.duration ?? null,
+      realtimeRequired: true,
+      metadata: { source: 'execution_profile' }
+    }
+  ];
+};
+
+const getPrimaryBarsSubscriptionTarget = (
+  workflow: Pick<StrategyStudioWorkflowDefinition, 'executionProfile'> | null | undefined
+): StrategyStudioSubscriptionTarget | null =>
+  getExecutionProfileSubscriptionTargets(workflow).find((target) => target.stream === 'bars') ?? null;
+
 const normaliseWorkflowDefinitions = (
   workflows: StrategyStudioWorkflowDefinition[] | null | undefined
 ): StrategyStudioWorkflowDefinition[] =>
   Array.isArray(workflows)
-    ? workflows.map((workflow) => ({
-        ...workflow,
-        tags: Array.isArray(workflow.tags) ? workflow.tags : [],
-        executionProfile: {
-          mode: workflow.executionProfile?.mode ?? 'research',
-          symbol: workflow.executionProfile?.symbol ?? '',
-          timeframe: workflow.executionProfile?.timeframe ?? '',
-          maxConcurrency: workflow.executionProfile?.maxConcurrency ?? 1
-        },
-        nodes: Array.isArray(workflow.nodes)
-          ? workflow.nodes.map((node) => ({
-              ...node,
-              config: node.config ?? {}
-            }))
-          : [],
-        edges: Array.isArray(workflow.edges) ? workflow.edges : [],
-        metadata: workflow.metadata ?? {}
-      }))
+    ? workflows.map((workflow) => {
+        const subscriptionTargets = getExecutionProfileSubscriptionTargets(workflow);
+        const primaryBarsTarget = subscriptionTargets.find((target) => target.stream === 'bars') ?? null;
+        return {
+          ...workflow,
+          tags: Array.isArray(workflow.tags) ? workflow.tags : [],
+          executionProfile: {
+            mode: workflow.executionProfile?.mode ?? 'research',
+            symbol: primaryBarsTarget?.symbol ?? workflow.executionProfile?.symbol ?? '',
+            timeframe: primaryBarsTarget?.timeframe ?? workflow.executionProfile?.timeframe ?? '',
+            duration: workflow.executionProfile?.duration ?? '',
+            timezone: workflow.executionProfile?.timezone ?? '',
+            maxConcurrency: workflow.executionProfile?.maxConcurrency ?? 1,
+            subscriptionTargets
+          },
+          nodes: Array.isArray(workflow.nodes)
+            ? workflow.nodes.map((node) => ({
+                ...node,
+                config: node.config ?? {}
+              }))
+            : [],
+          edges: Array.isArray(workflow.edges) ? workflow.edges : [],
+          metadata: workflow.metadata ?? {}
+        };
+      })
     : [];
 
 const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefined): StrategyStudioWorkspace => {
@@ -797,7 +866,7 @@ function StrategyStudioPage() {
 
   const workflowTimeframeOptions = useMemo(() => {
     const dynamic = (workspace.workflowDefinitions ?? [])
-      .map((item) => item.executionProfile?.timeframe ?? '')
+      .flatMap((item) => getExecutionProfileSubscriptionTargets(item).map((target) => target.timeframe ?? ''))
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
     return Array.from(new Set([...WORKFLOW_TIMEFRAME_OPTIONS, ...dynamic]));
   }, [workspace.workflowDefinitions]);
@@ -829,7 +898,7 @@ function StrategyStudioPage() {
       (workspace.workflowDefinitions ?? []).find((item) => item.workflowId === workspace.selectedWorkflowId)
       ?? workspace.workflowDefinitions?.[0]
       ?? null;
-    const currentSymbol = selectedWorkflow?.executionProfile.symbol;
+    const currentSymbol = getPrimaryBarsSubscriptionTarget(selectedWorkflow)?.symbol ?? selectedWorkflow?.executionProfile.symbol;
     if (typeof currentSymbol === 'string' && currentSymbol.trim()) {
       values.add(currentSymbol.trim());
     }
@@ -889,6 +958,16 @@ function StrategyStudioPage() {
     }
     return items.find((item) => item.workflowId === workspace.selectedWorkflowId) ?? items[0] ?? null;
   }, [workspace.workflowDefinitions, workspace.selectedWorkflowId]);
+
+  const activeWorkflowSubscriptionTargets = useMemo<StrategyStudioSubscriptionTarget[]>(
+    () => getExecutionProfileSubscriptionTargets(activeWorkflow),
+    [activeWorkflow]
+  );
+
+  const activePrimarySubscriptionTarget = useMemo<StrategyStudioSubscriptionTarget | null>(
+    () => getPrimaryBarsSubscriptionTarget(activeWorkflow),
+    [activeWorkflow]
+  );
 
   const selectedWorkflowNode = useMemo<StrategyStudioDagWorkflowNode | null>(() => {
     if (!activeWorkflow) {
@@ -1194,23 +1273,44 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workflowList, templateResponse, strategyItems, screenerMetadataResponse, nodeRegistryResponse, workflowTemplateResponse] =
+        const [workflowList, templateResponse, nodeRegistryResponse, workflowTemplateResponse] =
           await Promise.all([
             fetchStrategyStudioWorkflows(token),
             fetchLlmTemplates(token),
-            listStrategiesMapped(token),
-            fetchScreenerMetadata(token),
             fetchStrategyStudioNodeRegistry(token),
             fetchStrategyStudioWorkflowTemplates(token)
           ]);
+        setWorkflowCatalog(workflowList.items ?? []);
+        setTemplates(templateResponse.templates ?? []);
+        setWorkflowTemplates(workflowTemplateResponse.items ?? []);
+        setNodeRegistry(nodeRegistryResponse.items ?? []);
+        setScreenerMetadata(null);
+        const availableWorkflowIds = new Set((workflowList.items ?? []).map((item) => item.workflowId));
+        const resolvedPreferredId =
+          preferredWorkflowId && availableWorkflowIds.has(preferredWorkflowId)
+            ? preferredWorkflowId
+            : null;
+        const resolvedSelectedId =
+          workflowList.selectedWorkflowId && availableWorkflowIds.has(workflowList.selectedWorkflowId)
+            ? workflowList.selectedWorkflowId
+            : null;
         const resolvedWorkflowId =
-          preferredWorkflowId ??
-          workflowList.selectedWorkflowId ??
+          resolvedPreferredId ??
+          resolvedSelectedId ??
           workflowList.items[0]?.workflowId ??
-          'trend-tracker-v1';
+          null;
+        if (!resolvedWorkflowId) {
+          setWorkspace((previous) => ({
+            ...previous,
+            workflowDefinitions: [],
+            selectedWorkflowId: null
+          }));
+          setSelectedWorkflowNodeId('');
+          setSelectedWorkflowRunId('');
+          return;
+        }
         const workflowDetail = await fetchStrategyStudioWorkflowById(token, resolvedWorkflowId);
         const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, workflowDetail.sourceWorkspaceId);
-        setWorkflowCatalog(workflowList.items ?? []);
         hydrateWorkspace({
           ...workspaceResponse.workspace,
           binding: workflowDetail.binding,
@@ -1218,11 +1318,6 @@ function StrategyStudioPage() {
           selectedWorkflowId: workflowDetail.workflow.workflowId,
           workflowRuns: workflowDetail.workflowRuns
         });
-        setTemplates(templateResponse.templates ?? []);
-        setWorkflowTemplates(workflowTemplateResponse.items ?? []);
-        setStrategies(strategyItems);
-        setScreenerMetadata(screenerMetadataResponse);
-        setNodeRegistry(nodeRegistryResponse.items ?? []);
         await refreshObservability(workflowDetail.sourceWorkspaceId);
       } catch (refreshError) {
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
@@ -1236,6 +1331,26 @@ function StrategyStudioPage() {
   useEffect(() => {
     void refreshPage(selectedWorkflowCatalogId);
   }, [refreshPage, selectedWorkflowCatalogId]);
+
+  useEffect(() => {
+    if (!token || activeTab !== 'publish' || strategies.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const items = await listStrategiesMapped(token);
+        if (cancelled) return;
+        setStrategies(items);
+      } catch {
+        if (cancelled) return;
+        setStrategies([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, strategies.length, token]);
 
   useEffect(() => {
     if (!workflowTemplates.length) {
@@ -1433,8 +1548,9 @@ function StrategyStudioPage() {
         runtimeMode: activeWorkflow.executionProfile.mode,
         workflowId: activeWorkflow.workflowId,
         variables: {
-          symbol: activeWorkflow.executionProfile.symbol ?? null,
-          timeframe: activeWorkflow.executionProfile.timeframe ?? null
+          symbol: activePrimarySubscriptionTarget?.symbol ?? activeWorkflow.executionProfile.symbol ?? null,
+          timeframe: activePrimarySubscriptionTarget?.timeframe ?? activeWorkflow.executionProfile.timeframe ?? null,
+          subscriptionTargets: activeWorkflowSubscriptionTargets
         }
       });
       setDebugNodeRun(response);
@@ -1467,6 +1583,36 @@ function StrategyStudioPage() {
       };
     });
   }, []);
+
+  const syncExecutionProfilePrimary = (
+    workflow: StrategyStudioWorkflowDefinition,
+    subscriptionTargets: StrategyStudioSubscriptionTarget[]
+  ): StrategyStudioWorkflowDefinition => {
+    const primaryBarsTarget = subscriptionTargets.find((target) => target.stream === 'bars') ?? null;
+    return {
+      ...workflow,
+      executionProfile: {
+        ...workflow.executionProfile,
+        symbol: primaryBarsTarget?.symbol ?? null,
+        timeframe: primaryBarsTarget?.timeframe ?? null,
+        subscriptionTargets
+      }
+    };
+  };
+
+  const updateSubscriptionTargets = (
+    updater: (targets: StrategyStudioSubscriptionTarget[]) => StrategyStudioSubscriptionTarget[]
+  ) => {
+    updateActiveWorkflow((workflow) => {
+      const nextTargets = updater(getExecutionProfileSubscriptionTargets(workflow)).map((target) => ({
+        ...target,
+        subscriptionId:
+          target.subscriptionId
+          ?? `${target.symbol}:${target.stream}${target.stream === 'bars' && target.timeframe ? `:${target.timeframe}` : ''}`
+      }));
+      return syncExecutionProfilePrimary(workflow, nextTargets);
+    });
+  };
 
   const updateWorkflowNode = (nodeId: string, updates: Partial<StrategyStudioDagWorkflowNode>) => {
     updateActiveWorkflow((workflow) => ({
@@ -2084,8 +2230,9 @@ function StrategyStudioPage() {
         workflow,
         workspace: payload,
         variables: {
-          symbol: workflow.executionProfile.symbol ?? null,
-          timeframe: workflow.executionProfile.timeframe ?? null
+          symbol: getPrimaryBarsSubscriptionTarget(workflow)?.symbol ?? workflow.executionProfile.symbol ?? null,
+          timeframe: getPrimaryBarsSubscriptionTarget(workflow)?.timeframe ?? workflow.executionProfile.timeframe ?? null,
+          subscriptionTargets: getExecutionProfileSubscriptionTargets(workflow)
         }
       });
       setWorkspace((previous) => ({
@@ -2992,35 +3139,57 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Symbol</span>
+            <span className={styles.label}>Primary Symbol</span>
             <InputCombobox
-              value={activeWorkflow?.executionProfile.symbol ?? ''}
+              value={activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? ''}
               options={symbolComboboxOptions}
               placeholder="输入或选择 symbol"
               onChange={(event) =>
-                updateActiveWorkflow((workflow) => ({
-                  ...workflow,
-                  executionProfile: {
-                    ...workflow.executionProfile,
-                    symbol: event
+                updateSubscriptionTargets((targets) => {
+                  const nextValue = event.trim().toUpperCase();
+                  if (targets.length === 0) {
+                    return nextValue
+                      ? [{
+                          subscriptionId: `${nextValue}:bars:${activeWorkflow?.executionProfile.timeframe ?? '1m'}`,
+                          symbol: nextValue,
+                          stream: 'bars',
+                          timeframe: activeWorkflow?.executionProfile.timeframe ?? '1m',
+                          historyLookback: activeWorkflow?.executionProfile.duration ?? null,
+                          realtimeRequired: true,
+                          metadata: { source: 'execution_profile' }
+                        }]
+                      : [];
                   }
-                }))
+                  return targets.map((target, index) => index === 0 ? { ...target, symbol: nextValue } : target);
+                })
               }
             />
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Timeframe</span>
+            <span className={styles.label}>Primary Timeframe</span>
             <select
               className={styles.select}
-              value={activeWorkflow?.executionProfile.timeframe ?? ''}
+              value={activePrimarySubscriptionTarget?.timeframe ?? activeWorkflow?.executionProfile.timeframe ?? ''}
               onChange={(event) =>
-                updateActiveWorkflow((workflow) => ({
-                  ...workflow,
-                  executionProfile: {
-                    ...workflow.executionProfile,
-                    timeframe: event.target.value
+                updateSubscriptionTargets((targets) => {
+                  const nextValue = event.target.value;
+                  if (targets.length === 0) {
+                    const symbol = (activeWorkflow?.executionProfile.symbol ?? '').trim().toUpperCase();
+                    if (!symbol || !nextValue) {
+                      return [];
+                    }
+                    return [{
+                      subscriptionId: `${symbol}:bars:${nextValue}`,
+                      symbol,
+                      stream: 'bars',
+                      timeframe: nextValue,
+                      historyLookback: activeWorkflow?.executionProfile.duration ?? null,
+                      realtimeRequired: true,
+                      metadata: { source: 'execution_profile' }
+                    }];
                   }
-                }))
+                  return targets.map((target, index) => index === 0 ? { ...target, timeframe: nextValue || null } : target);
+                })
               }
             >
               <option value="">请选择</option>
@@ -3111,6 +3280,154 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Subscription Targets</span>
+            <div className={styles.stack}>
+              {activeWorkflowSubscriptionTargets.length > 0 ? (
+                activeWorkflowSubscriptionTargets.map((target, index) => (
+                  <div key={target.subscriptionId ?? `${target.symbol}-${target.stream}-${target.timeframe ?? index}`} className={styles.keyValueCard}>
+                    <div className={styles.formGrid}>
+                      <label className={styles.field}>
+                        <span className={styles.label}>Symbol</span>
+                        <InputCombobox
+                          value={target.symbol}
+                          options={symbolComboboxOptions}
+                          placeholder="symbol"
+                          onChange={(value) =>
+                            updateSubscriptionTargets((targets) =>
+                              targets.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, symbol: value.trim().toUpperCase() } : item
+                              )
+                            )
+                          }
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.label}>Stream</span>
+                        <select
+                          className={styles.select}
+                          value={target.stream}
+                          onChange={(event) =>
+                            updateSubscriptionTargets((targets) =>
+                              targets.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...item,
+                                      stream: event.target.value as StrategyStudioSubscriptionTarget['stream'],
+                                      timeframe: event.target.value === 'bars' ? (item.timeframe ?? activeWorkflow?.executionProfile.timeframe ?? '1m') : null
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                        >
+                          <option value="bars">bars</option>
+                          <option value="ticker">ticker</option>
+                          <option value="dom">dom</option>
+                          <option value="news">news</option>
+                          <option value="custom">custom</option>
+                        </select>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.label}>Timeframe</span>
+                        <select
+                          className={styles.select}
+                          value={target.timeframe ?? ''}
+                          disabled={target.stream !== 'bars'}
+                          onChange={(event) =>
+                            updateSubscriptionTargets((targets) =>
+                              targets.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, timeframe: event.target.value || null } : item
+                              )
+                            )
+                          }
+                        >
+                          <option value="">请选择</option>
+                          {workflowTimeframeOptions.map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.label}>History</span>
+                        <select
+                          className={styles.select}
+                          value={target.historyLookback ?? activeWorkflow?.executionProfile.duration ?? ''}
+                          onChange={(event) =>
+                            updateSubscriptionTargets((targets) =>
+                              targets.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, historyLookback: event.target.value || null } : item
+                              )
+                            )
+                          }
+                        >
+                          <option value="">请选择</option>
+                          {workflowDurationOptions.map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.label}>Realtime</span>
+                        <select
+                          className={styles.select}
+                          value={target.realtimeRequired === false ? 'false' : 'true'}
+                          onChange={(event) =>
+                            updateSubscriptionTargets((targets) =>
+                              targets.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, realtimeRequired: event.target.value !== 'false' } : item
+                              )
+                            )
+                          }
+                        >
+                          <option value="true">true</option>
+                          <option value="false">false</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className={styles.inlineActions}>
+                      <span className={styles.inlineTag}>
+                        id: {target.subscriptionId ?? `${target.symbol}:${target.stream}${target.timeframe ? `:${target.timeframe}` : ''}`}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() => updateSubscriptionTargets((targets) => targets.filter((_, itemIndex) => itemIndex !== index))}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className={styles.keyValueCard}>
+                  <span>当前没有订阅项。策略服务在 Phase 2 下要求 bars 订阅显式声明 `symbol + timeframe`。</span>
+                </div>
+              )}
+              <div className={styles.inlineActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() =>
+                    updateSubscriptionTargets((targets) => [
+                      ...targets,
+                      {
+                        subscriptionId: null,
+                        symbol: activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? '',
+                        stream: 'bars',
+                        timeframe: activePrimarySubscriptionTarget?.timeframe ?? activeWorkflow?.executionProfile.timeframe ?? '1m',
+                        historyLookback: activeWorkflow?.executionProfile.duration ?? null,
+                        realtimeRequired: true,
+                        metadata: { source: 'execution_profile' }
+                      }
+                    ])
+                  }
+                >
+                  新增订阅项
+                </button>
+              </div>
+            </div>
+          </label>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
             <span className={styles.label}>Description</span>
             <textarea
               className={styles.textarea}
@@ -3124,7 +3441,26 @@ function StrategyStudioPage() {
           <span className={styles.inlineTag}>binding: {workspaceStatusLabel(workspace)}</span>
           <span className={styles.inlineTag}>nodes: {activeWorkflow?.nodes.length ?? 0}</span>
           <span className={styles.inlineTag}>edges: {activeWorkflow?.edges.length ?? 0}</span>
+          <span className={styles.inlineTag}>spec: {workspace.strategySpec?.kind ?? '—'}</span>
+          <span className={styles.inlineTag}>subscriptions: {workspace.strategySpec?.dataSubscriptionSpec?.subscriptions?.length ?? activeWorkflowSubscriptionTargets.length}</span>
         </div>
+        {workspace.strategySpec ? (
+          <div className={styles.stack}>
+            <div className={styles.inlineMeta}>
+              <span className={styles.inlineTag}>spec hash: {workspace.strategySpecHash ?? '—'}</span>
+              <span className={styles.inlineTag}>spec updated: {formatTimestamp(workspace.strategySpecUpdatedAt ?? null)}</span>
+            </div>
+            <div className={styles.stack}>
+              {(workspace.strategySpec.dataSubscriptionSpec?.subscriptions ?? []).map((item, index) => (
+                <div key={item.subscriptionId ?? `${item.symbol}-${item.stream}-${index}`} className={styles.keyValueCard}>
+                  <strong>{item.symbol} / {item.stream}{item.timeframe ? ` / ${item.timeframe}` : ''}</strong>
+                  <span>history: {item.historyLookback ?? '—'}</span>
+                  <span>realtime: {item.realtimeRequired === false ? 'false' : 'true'}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
     </div>
@@ -3162,8 +3498,9 @@ function StrategyStudioPage() {
             <div className={styles.inlineMeta}>
               <span className={styles.inlineTag}>workflow: {activeWorkflow.name}</span>
               <span className={styles.inlineTag}>mode: {activeWorkflow.executionProfile.mode}</span>
-              <span className={styles.inlineTag}>symbol: {activeWorkflow.executionProfile.symbol || '—'}</span>
-              <span className={styles.inlineTag}>timeframe: {activeWorkflow.executionProfile.timeframe || '—'}</span>
+              <span className={styles.inlineTag}>primary symbol: {activePrimarySubscriptionTarget?.symbol || activeWorkflow.executionProfile.symbol || '—'}</span>
+              <span className={styles.inlineTag}>primary timeframe: {activePrimarySubscriptionTarget?.timeframe || activeWorkflow.executionProfile.timeframe || '—'}</span>
+              <span className={styles.inlineTag}>subscriptions: {activeWorkflowSubscriptionTargets.length}</span>
               <span className={styles.inlineTag}>nodes: {activeWorkflow.nodes.length}</span>
               <span className={styles.inlineTag}>edges: {activeWorkflow.edges.length}</span>
             </div>

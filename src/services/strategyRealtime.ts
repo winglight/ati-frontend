@@ -1126,6 +1126,9 @@ export class StrategyRealtimeClient {
         const streamRecord = entry as Record<string, unknown>;
         const typeToken = this.pickText(streamRecord, 'stream', 'streamType', 'stream_type');
         const streamType = this.normalizeStreamType(typeToken ?? undefined);
+        const streamSubscriptionId =
+          this.pickIdentifier(streamRecord, 'subscriptionId', 'subscription_id') ??
+          fallbackSubscriptionId;
         const subscribers = parseCollection(streamRecord['subscribers'], streamType);
         let requestId = formatBarsRequestId(streamRecord['request_id']);
         if (!requestId) {
@@ -1150,7 +1153,7 @@ export class StrategyRealtimeClient {
           continue;
         }
         result.push({
-          subscriptionId: fallbackSubscriptionId,
+          subscriptionId: streamSubscriptionId,
           streamType,
           enabled,
           ownerCount: ownerIds.size,
