@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   Background,
+  ConnectionLineType,
   Controls,
   MiniMap,
   MarkerType,
+  Position,
   ReactFlow,
   type Connection,
   type Edge as ReactFlowEdge,
@@ -262,11 +264,147 @@ const buildArtifactId = (runId: string | null | undefined, nodeId: string | null
 
 const CANVAS_NODE_WIDTH = 220;
 const CANVAS_NODE_HEIGHT = 92;
+const WORKFLOW_CATEGORY_OPTIONS = ['general', 'signal', 'research', 'execution', 'template'];
+const WORKFLOW_TIMEFRAME_OPTIONS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M', '1y'];
+const WORKFLOW_DURATION_OPTIONS = ['1d', '3d', '5d', '10d', '20d', '1mo', '3mo', '6mo', '1y'];
+const WORKFLOW_TIMEZONE_OPTIONS = ['America/New_York', 'UTC', 'Asia/Shanghai', 'Europe/London'];
+const WORKFLOW_OUTPUT_TYPE_OPTIONS = ['generic_object', 'trade_signal', 'trade_signal_batch', 'analysis_report', 'table_preview'];
+
+type ComboboxOption = {
+  value: string;
+  label: string;
+  description?: string | null;
+};
+
+type FlowViewportHelper = {
+  getViewport: () => { x: number; y: number; zoom: number };
+  screenToFlowPosition: (position: { x: number; y: number }) => { x: number; y: number };
+};
+
+const filterComboboxOptions = (options: ComboboxOption[], query: string): ComboboxOption[] => {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return options.slice(0, 50);
+  }
+  return options
+    .filter((option) => `${option.value} ${option.label} ${option.description ?? ''}`.toLowerCase().includes(normalized))
+    .slice(0, 50);
+};
+
+function InputCombobox({
+  value,
+  options,
+  placeholder,
+  onChange
+}: {
+  value: string;
+  options: ComboboxOption[];
+  placeholder?: string;
+  onChange: (nextValue: string) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [inputValue, setInputValue] = useState(value);
+
+  useEffect(() => {
+    setInputValue(value);
+  }, [value]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [open]);
+
+  const filteredOptions = useMemo(() => filterComboboxOptions(options, inputValue), [options, inputValue]);
+
+  return (
+    <div className={styles.combobox} ref={containerRef}>
+      <input
+        className={styles.input}
+        value={inputValue}
+        placeholder={placeholder}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            setOpen(true);
+          }
+          if (event.key === 'Escape') {
+            setOpen(false);
+          }
+          if (event.key === 'Enter') {
+            onChange(inputValue.trim());
+            setInputValue(inputValue.trim());
+            setOpen(false);
+          }
+        }}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          setInputValue(nextValue);
+          setOpen(true);
+        }}
+        onBlur={() => {
+          onChange(inputValue.trim());
+          setInputValue(inputValue.trim());
+        }}
+      />
+      {open ? (
+        <div className={styles.comboboxList}>
+          {filteredOptions.length ? (
+            filteredOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={styles.comboboxItem}
+                onClick={() => {
+                  onChange(option.value);
+                  setInputValue(option.value);
+                  setOpen(false);
+                }}
+              >
+                <span className={styles.comboboxLabel}>{option.label}</span>
+                <span className={styles.comboboxValue}>{option.value}</span>
+                {option.description ? <span className={styles.comboboxDescription}>{option.description}</span> : null}
+              </button>
+            ))
+          ) : (
+            <div className={styles.comboboxEmpty}>暂无匹配选项</div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type EditorFlowNodeData = {
   title: string;
-  nodeType: string;
   statusLabel: string;
+  statusTone: 'ready' | 'blocked' | 'neutral' | 'partial';
+  summary: string[];
   label?: ReactNode;
+};
+
+const resolveNodeStatusTone = (status: string | null | undefined): 'ready' | 'blocked' | 'neutral' | 'partial' => {
+  if (status === 'completed') {
+    return 'ready';
+  }
+  if (status === 'failed') {
+    return 'blocked';
+  }
+  if (status === 'running' || status === 'queued' || status === 'validated') {
+    return 'partial';
+  }
+  return 'neutral';
 };
 
 const extractSubflowRunId = (value: unknown): string | null => {
@@ -588,6 +726,8 @@ function StrategyStudioPage() {
   const [bindingStrategyId, setBindingStrategyId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const flowInstanceRef = useRef<FlowViewportHelper | null>(null);
+  const flowWrapperRef = useRef<HTMLDivElement | null>(null);
   const [busyAction, setBusyAction] = useState<
     | 'create-workflow'
     | 'clone-workflow'
@@ -630,20 +770,14 @@ function StrategyStudioPage() {
     [templates]
   );
 
-  const groupedNodeRegistry = useMemo(() => {
-    const groups = new Map<string, StrategyStudioNodeDefinition[]>();
-    nodeRegistry.forEach((definition) => {
-      const key = definition.category || 'general';
-      const items = groups.get(key) ?? [];
-      items.push(definition);
-      groups.set(key, items);
+  const sortedNodeRegistry = useMemo(() => {
+    return [...nodeRegistry].sort((left, right) => {
+      const categoryCompare = (left.category || 'general').localeCompare(right.category || 'general');
+      if (categoryCompare !== 0) {
+        return categoryCompare;
+      }
+      return left.title.localeCompare(right.title);
     });
-    return Array.from(groups.entries())
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([category, items]) => ({
-        category,
-        items: items.sort((left, right) => left.title.localeCompare(right.title))
-      }));
   }, [nodeRegistry]);
 
   const instrumentOptions = screenerMetadata?.instruments ?? [];
@@ -653,6 +787,72 @@ function StrategyStudioPage() {
     const filtered = options.filter((item) => !item.instruments || item.instruments.length === 0 || item.instruments.includes(instrument));
     return filtered.length > 0 ? filtered : options;
   }, [screenerMetadata, workspace.screener.instrument]);
+
+  const workflowCategoryOptions = useMemo(() => {
+    const dynamic = (workspace.workflowDefinitions ?? [])
+      .map((item) => item.category ?? 'general')
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    return Array.from(new Set([...WORKFLOW_CATEGORY_OPTIONS, ...dynamic])).sort((left, right) => left.localeCompare(right));
+  }, [workspace.workflowDefinitions]);
+
+  const workflowTimeframeOptions = useMemo(() => {
+    const dynamic = (workspace.workflowDefinitions ?? [])
+      .map((item) => item.executionProfile?.timeframe ?? '')
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    return Array.from(new Set([...WORKFLOW_TIMEFRAME_OPTIONS, ...dynamic]));
+  }, [workspace.workflowDefinitions]);
+
+  const workflowDurationOptions = useMemo(() => {
+    const dynamic = (workspace.workflowDefinitions ?? [])
+      .map((item) => item.executionProfile?.duration ?? '')
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    return Array.from(new Set([...WORKFLOW_DURATION_OPTIONS, ...dynamic]));
+  }, [workspace.workflowDefinitions]);
+
+  const workflowTimezoneOptions = useMemo(() => {
+    const dynamic = (workspace.workflowDefinitions ?? [])
+      .map((item) => item.executionProfile?.timezone ?? '')
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    return Array.from(new Set([...WORKFLOW_TIMEZONE_OPTIONS, ...dynamic]));
+  }, [workspace.workflowDefinitions]);
+
+  const workflowOutputTypeOptions = useMemo(() => {
+    const dynamic = (workspace.workflowDefinitions ?? [])
+      .map((item) => item.outputContract?.type ?? '')
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    return Array.from(new Set([...WORKFLOW_OUTPUT_TYPE_OPTIONS, ...dynamic]));
+  }, [workspace.workflowDefinitions]);
+
+  const symbolComboboxOptions = useMemo<ComboboxOption[]>(() => {
+    const values = new Set<string>();
+    const selectedWorkflow =
+      (workspace.workflowDefinitions ?? []).find((item) => item.workflowId === workspace.selectedWorkflowId)
+      ?? workspace.workflowDefinitions?.[0]
+      ?? null;
+    const currentSymbol = selectedWorkflow?.executionProfile.symbol;
+    if (typeof currentSymbol === 'string' && currentSymbol.trim()) {
+      values.add(currentSymbol.trim());
+    }
+    (workspace.watchlistSymbols ?? []).forEach((item) => {
+      if (typeof item === 'string' && item.trim()) {
+        values.add(item.trim());
+      }
+    });
+    strategies.forEach((item) => {
+      if (typeof item.symbol === 'string' && item.symbol.trim()) {
+        values.add(item.symbol.trim());
+      }
+    });
+    (selectedWorkflow?.nodes ?? []).forEach((node) => {
+      const symbol = node.config?.symbol;
+      if (typeof symbol === 'string' && symbol.trim()) {
+        values.add(symbol.trim());
+      }
+    });
+    return Array.from(values)
+      .sort((left, right) => left.localeCompare(right))
+      .map((item) => ({ value: item, label: item }));
+  }, [strategies, workspace.selectedWorkflowId, workspace.watchlistSymbols, workspace.workflowDefinitions]);
 
   const filteredLogs = useMemo(
     () => filterWorkspaceLogs(llmLogs, selectedWorkspaceId),
@@ -1319,6 +1519,37 @@ function StrategyStudioPage() {
     }));
   };
 
+  const deleteWorkflowNode = useCallback((nodeId: string) => {
+    if (!activeWorkflow) {
+      return;
+    }
+    const remainingNodes = activeWorkflow.nodes.filter((node) => node.nodeId !== nodeId);
+    if (remainingNodes.length === activeWorkflow.nodes.length) {
+      return;
+    }
+    updateActiveWorkflow((workflow) => {
+      const currentLayout = (workflow.layout as { nodes?: Record<string, { x?: number; y?: number }> }) ?? {};
+      const nextLayoutNodes = { ...(currentLayout.nodes ?? {}) };
+      delete nextLayoutNodes[nodeId];
+      return {
+        ...workflow,
+        nodes: workflow.nodes.filter((node) => node.nodeId !== nodeId),
+        edges: workflow.edges.filter((edge) => edge.fromNodeId !== nodeId && edge.toNodeId !== nodeId),
+        layout: {
+          ...currentLayout,
+          nodes: nextLayoutNodes
+        }
+      };
+    });
+    setWorkflowNodeConfigInputs((previous) => {
+      const next = { ...previous };
+      delete next[nodeId];
+      return next;
+    });
+    setSelectedWorkflowNodeId((previous) => (previous === nodeId ? remainingNodes[0]?.nodeId ?? '' : previous));
+    setStatus(`已删除节点：${nodeId}`);
+  }, [activeWorkflow, updateActiveWorkflow]);
+
   const createWorkflowEdge = useCallback((fromNodeId: string, toNodeId: string) => {
     if (!activeWorkflow || fromNodeId === toNodeId) {
       return;
@@ -1360,14 +1591,29 @@ function StrategyStudioPage() {
       (activeWorkflow?.nodes ?? []).map((node, index) => {
         const runState = selectedWorkflowRun?.nodeRuns.find((item) => item.nodeId === node.nodeId) ?? null;
         const position = getWorkflowNodePosition(node.nodeId, index);
+        const summary: string[] = [];
+        const configSymbol = node.config?.symbol;
+        const configTimeframe = node.config?.timeframe;
+        if (typeof configSymbol === 'string' && configSymbol.trim()) {
+          summary.push(`Symbol: ${configSymbol.trim()}`);
+        }
+        if (typeof configTimeframe === 'string' && configTimeframe.trim()) {
+          summary.push(`Timeframe: ${configTimeframe.trim()}`);
+        }
+        if (!summary.length && node.description) {
+          summary.push(node.description);
+        }
         return {
           id: node.nodeId,
           position,
           draggable: true,
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
           data: {
             title: node.title,
-            nodeType: node.type,
-            statusLabel: runState?.status ?? node.type
+            statusLabel: runState?.status ?? '未执行',
+            statusTone: resolveNodeStatusTone(runState?.status),
+            summary
           },
           style: {
             width: CANVAS_NODE_WIDTH,
@@ -1385,6 +1631,7 @@ function StrategyStudioPage() {
         source: edge.fromNodeId,
         target: edge.toNodeId,
         label: edge.toInputKey,
+        type: 'smoothstep',
         markerEnd: { type: MarkerType.ArrowClosed }
       })),
     [activeWorkflow]
@@ -1465,43 +1712,25 @@ function StrategyStudioPage() {
     setStatus(`已插入子工作流节点：${subflowName}`);
   };
 
-  const handleInsertRegistryNode = (definition: StrategyStudioNodeDefinition) => {
-    if (!activeWorkflow) {
-      return;
+  const clampFlowPosition = useCallback((position: { x: number; y: number }) => {
+    const flowInstance = flowInstanceRef.current;
+    if (!flowInstance || !flowWrapperRef.current) {
+      return {
+        x: Math.max(16, position.x),
+        y: Math.max(16, position.y)
+      };
     }
-    const existingIds = new Set(activeWorkflow.nodes.map((node) => node.nodeId));
-    const base = definition.nodeType.split('.').pop() || 'node';
-    let index = 1;
-    let nextNodeId = `${base}-${index}`;
-    while (existingIds.has(nextNodeId)) {
-      index += 1;
-      nextNodeId = `${base}-${index}`;
-    }
-    const requiredKeys = Array.isArray((definition.configSchema as { required?: unknown }).required)
-      ? ((definition.configSchema as { required?: unknown }).required as unknown[]).filter((item): item is string => typeof item === 'string')
-      : [];
-    const config = Object.fromEntries(requiredKeys.map((key) => [key, '']));
-    const nextNode: StrategyStudioDagWorkflowNode = {
-      nodeId: nextNodeId,
-      type: definition.nodeType,
-      title: definition.title,
-      description: definition.description,
-      enabled: true,
-      config
+    const viewport = flowInstance.getViewport();
+    const rect = flowWrapperRef.current.getBoundingClientRect();
+    const minX = (-viewport.x) / viewport.zoom + 16;
+    const minY = (-viewport.y) / viewport.zoom + 16;
+    const maxX = minX + rect.width / viewport.zoom - CANVAS_NODE_WIDTH - 16;
+    const maxY = minY + rect.height / viewport.zoom - CANVAS_NODE_HEIGHT - 16;
+    return {
+      x: Math.min(Math.max(position.x, minX), Math.max(minX, maxX)),
+      y: Math.min(Math.max(position.y, minY), Math.max(minY, maxY))
     };
-    updateActiveWorkflow((workflow) => ({
-      ...workflow,
-      nodes: [...workflow.nodes, nextNode]
-    }));
-    setWorkflowNodeConfigInputs((previous) => ({
-      ...previous,
-      [nextNode.nodeId]: formatJson(nextNode.config)
-    }));
-    setSelectedWorkflowNodeId(nextNode.nodeId);
-    setActiveTab('editor');
-    setNodeDetailTab('definition');
-    setStatus(`已插入节点：${definition.title}`);
-  };
+  }, []);
 
   const handleInsertRegistryNodeAt = useCallback((definition: StrategyStudioNodeDefinition, nextPosition?: { x: number; y: number }) => {
     if (!activeWorkflow) {
@@ -1527,21 +1756,31 @@ function StrategyStudioPage() {
       enabled: true,
       config
     };
+    const viewport = flowInstanceRef.current?.getViewport();
+    const wrapperRect = flowWrapperRef.current?.getBoundingClientRect();
+    const fallbackPosition = viewport && wrapperRect
+      ? {
+          x: (-viewport.x) / viewport.zoom + 32 + (activeWorkflow.nodes.length % 3) * 44,
+          y: (-viewport.y) / viewport.zoom + 56 + Math.floor(activeWorkflow.nodes.length / 3) * 30
+        }
+      : {
+          x: 32 + (activeWorkflow.nodes.length % 3) * 250,
+          y: 32 + Math.floor(activeWorkflow.nodes.length / 3) * 140
+        };
+    const resolvedPosition = clampFlowPosition(nextPosition ?? fallbackPosition);
     updateActiveWorkflow((workflow) => {
       const currentLayout = (workflow.layout as { nodes?: Record<string, { x?: number; y?: number }> }) ?? {};
       const currentNodes = currentLayout.nodes ?? {};
       return {
         ...workflow,
         nodes: [...workflow.nodes, nextNode],
-        layout: nextPosition
-          ? {
-              ...currentLayout,
-              nodes: {
-                ...currentNodes,
-                [nextNodeId]: nextPosition
-              }
-            }
-          : workflow.layout
+        layout: {
+          ...currentLayout,
+          nodes: {
+            ...currentNodes,
+            [nextNodeId]: resolvedPosition
+          }
+        }
       };
     });
     setWorkflowNodeConfigInputs((previous) => ({
@@ -1552,7 +1791,11 @@ function StrategyStudioPage() {
     setActiveTab('editor');
     setNodeDetailTab('definition');
     setStatus(`已插入节点：${definition.title}`);
-  }, [activeWorkflow, updateActiveWorkflow]);
+  }, [activeWorkflow, clampFlowPosition, updateActiveWorkflow]);
+
+  const handleInsertRegistryNode = useCallback((definition: StrategyStudioNodeDefinition) => {
+    handleInsertRegistryNodeAt(definition);
+  }, [handleInsertRegistryNodeAt]);
 
   const handleFlowDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -1576,13 +1819,40 @@ function StrategyStudioPage() {
     if (!definition) {
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
-    const nextPosition = {
-      x: Math.max(16, event.clientX - rect.left - CANVAS_NODE_WIDTH / 2),
-      y: Math.max(16, event.clientY - rect.top - CANVAS_NODE_HEIGHT / 2)
-    };
+    const projectedPosition = flowInstanceRef.current
+      ? flowInstanceRef.current.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      : { x: event.clientX, y: event.clientY };
+    const nextPosition = clampFlowPosition({
+      x: projectedPosition.x - CANVAS_NODE_WIDTH / 2,
+      y: projectedPosition.y - CANVAS_NODE_HEIGHT / 2
+    });
     handleInsertRegistryNodeAt(definition, nextPosition);
-  }, [activeWorkflow, handleInsertRegistryNodeAt, nodeRegistry]);
+  }, [activeWorkflow, clampFlowPosition, handleInsertRegistryNodeAt, nodeRegistry]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (!target) {
+        return;
+      }
+      const tagName = target.tagName.toUpperCase();
+      if (target.isContentEditable || tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') {
+        return;
+      }
+      if (!selectedWorkflowNode?.nodeId) {
+        return;
+      }
+      event.preventDefault();
+      deleteWorkflowNode(selectedWorkflowNode.nodeId);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [deleteWorkflowNode, selectedWorkflowNode]);
 
   const patchNodeConfig = (nodeId: string, patch: Record<string, unknown>) => {
     const node = workspace.workflowNodes.find((item) => item.nodeId === nodeId);
@@ -2661,7 +2931,15 @@ function StrategyStudioPage() {
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Category</span>
-            <input className={styles.input} value={activeWorkflow?.category ?? ''} onChange={(event) => updateActiveWorkflow((workflow) => ({ ...workflow, category: event.target.value || 'general' }))} />
+            <select
+              className={styles.select}
+              value={activeWorkflow?.category ?? 'general'}
+              onChange={(event) => updateActiveWorkflow((workflow) => ({ ...workflow, category: event.target.value || 'general' }))}
+            >
+              {workflowCategoryOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Definition Status</span>
@@ -2715,15 +2993,16 @@ function StrategyStudioPage() {
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Symbol</span>
-            <input
-              className={styles.input}
+            <InputCombobox
               value={activeWorkflow?.executionProfile.symbol ?? ''}
+              options={symbolComboboxOptions}
+              placeholder="输入或选择 symbol"
               onChange={(event) =>
                 updateActiveWorkflow((workflow) => ({
                   ...workflow,
                   executionProfile: {
                     ...workflow.executionProfile,
-                    symbol: event.target.value
+                    symbol: event
                   }
                 }))
               }
@@ -2731,8 +3010,8 @@ function StrategyStudioPage() {
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Timeframe</span>
-            <input
-              className={styles.input}
+            <select
+              className={styles.select}
               value={activeWorkflow?.executionProfile.timeframe ?? ''}
               onChange={(event) =>
                 updateActiveWorkflow((workflow) => ({
@@ -2743,12 +3022,17 @@ function StrategyStudioPage() {
                   }
                 }))
               }
-            />
+            >
+              <option value="">请选择</option>
+              {workflowTimeframeOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Duration</span>
-            <input
-              className={styles.input}
+            <select
+              className={styles.select}
               value={activeWorkflow?.executionProfile.duration ?? ''}
               onChange={(event) =>
                 updateActiveWorkflow((workflow) => ({
@@ -2759,12 +3043,17 @@ function StrategyStudioPage() {
                   }
                 }))
               }
-            />
+            >
+              <option value="">请选择</option>
+              {workflowDurationOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Timezone</span>
-            <input
-              className={styles.input}
+            <select
+              className={styles.select}
               value={activeWorkflow?.executionProfile.timezone ?? ''}
               onChange={(event) =>
                 updateActiveWorkflow((workflow) => ({
@@ -2775,12 +3064,17 @@ function StrategyStudioPage() {
                   }
                 }))
               }
-            />
+            >
+              <option value="">请选择</option>
+              {workflowTimezoneOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Output Type</span>
-            <input
-              className={styles.input}
+            <select
+              className={styles.select}
               value={activeWorkflow?.outputContract?.type ?? ''}
               onChange={(event) =>
                 updateActiveWorkflow((workflow) => ({
@@ -2791,7 +3085,11 @@ function StrategyStudioPage() {
                   }
                 }))
               }
-            />
+            >
+              {workflowOutputTypeOptions.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Publishable</span>
@@ -2894,35 +3192,29 @@ function StrategyStudioPage() {
               <h4 className={styles.resultTitle}>Node Registry</h4>
               <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
             </div>
-            <div className={`${styles.templateList} ${styles.editorRegistryList}`}>
-              {groupedNodeRegistry.map((group) => (
-                <div key={group.category} className={styles.editorRegistryGroup}>
-                  <div className={styles.editorRegistryGroupTitle}>{group.category}</div>
-                  {group.items.map((definition) => (
-                    <div
-                      key={definition.nodeType}
-                      className={`${styles.templateCard} ${styles.editorRegistryCard}`}
-                      draggable
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(
-                          'application/strategy-studio-node',
-                          JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
-                        );
-                      }}
-                    >
-                      <div className={styles.smallCardHeader}>
-                        <strong>{definition.title}</strong>
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
-                      </div>
-                      <div className={styles.metricLine}>{definition.nodeType}</div>
-                      <div className={styles.metricLine}>{definition.description}</div>
-                      <div className={styles.inlineActions}>
-                        <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
-                          插入节点
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+            <div className={styles.editorRegistryList}>
+              {sortedNodeRegistry.map((definition) => (
+                <div
+                  key={definition.nodeType}
+                  className={`${styles.templateCard} ${styles.editorRegistryCard}`}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(
+                      'application/strategy-studio-node',
+                      JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
+                    );
+                  }}
+                >
+                  <div className={styles.smallCardHeader}>
+                    <strong>{definition.title}</strong>
+                    <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
+                  </div>
+                  <div className={styles.metricLine}>{definition.description}</div>
+                  <div className={styles.inlineActions}>
+                    <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
+                      插入节点
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -2983,6 +3275,7 @@ function StrategyStudioPage() {
           </div>
 
           <div
+            ref={flowWrapperRef}
             className={styles.workflowCanvas}
             onDragOver={(event) => event.preventDefault()}
             onDrop={handleFlowDrop}
@@ -3003,15 +3296,45 @@ function StrategyStudioPage() {
                   ...node.data,
                   label: (
                     <div className={styles.flowNodeLabel}>
-                      <strong>{node.data.title}</strong>
-                      <span className={styles.flowNodeMeta}>{node.data.nodeType}</span>
-                      <span className={styles.flowNodeMeta}>{node.data.statusLabel}</span>
+                      <div className={styles.flowNodeHeader}>
+                        <strong>{node.data.title}</strong>
+                        <button
+                          type="button"
+                          className={styles.flowNodeDelete}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            deleteWorkflowNode(node.id);
+                          }}
+                        >
+                          删除
+                        </button>
+                      </div>
+                      {node.data.summary.slice(0, 2).map((item) => (
+                        <span key={item} className={styles.flowNodeMeta}>{item}</span>
+                      ))}
+                      <span
+                        className={`${styles.badge} ${
+                          node.data.statusTone === 'ready'
+                            ? styles.badgeReady
+                            : node.data.statusTone === 'blocked'
+                              ? styles.badgeBlocked
+                              : node.data.statusTone === 'partial'
+                                ? styles.badgePartial
+                                : styles.badgeNeutral
+                        }`}
+                      >
+                        {node.data.statusLabel}
+                      </span>
                     </div>
                   )
                 }
               }))}
               edges={editorFlowEdges}
               fitView
+              onInit={(instance) => {
+                flowInstanceRef.current = instance;
+              }}
               onNodesChange={handleFlowNodesChange}
               onConnect={handleFlowConnect}
               onNodeClick={(_event: unknown, node: ReactFlowNode<EditorFlowNodeData>) => {
@@ -3022,7 +3345,8 @@ function StrategyStudioPage() {
                 setNodeDetailTab('definition');
                 setEditorNodeDetailVisible(true);
               }}
-              defaultEdgeOptions={{ animated: false, markerEnd: { type: MarkerType.ArrowClosed } }}
+              connectionLineType={ConnectionLineType.SmoothStep}
+              defaultEdgeOptions={{ type: 'smoothstep', animated: false, markerEnd: { type: MarkerType.ArrowClosed } }}
               className={styles.reactFlowPane}
             >
               <Background gap={24} size={1} />
