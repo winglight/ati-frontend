@@ -673,6 +673,31 @@ export interface GlobalRiskStatusResponse {
   timestamp: string;
 }
 
+export interface RiskSpecRulePayload {
+  ruleId: string;
+  scope: string;
+  symbol?: string | null;
+  enabled: boolean;
+  ruleType: string;
+  config: Record<string, unknown>;
+  notes?: string | null;
+}
+
+export interface RiskSpecSummaryResponse {
+  specVersion: string;
+  generatedAt: string;
+  symbol?: string | null;
+  strategyRules: RiskSpecRulePayload[];
+  assetRules: RiskSpecRulePayload[];
+  globalRules: RiskSpecRulePayload[];
+  exitTemplates: RiskSpecRulePayload[];
+  globalSettings: Record<string, unknown>;
+  globalStatus: Record<string, unknown>;
+  haltDiagnostics: Record<string, unknown>;
+  simulationSettings: Record<string, unknown>;
+  guardrails?: Record<string, unknown> | null;
+}
+
 export const fetchGlobalRiskSettings = async (
   token: string
 ): Promise<GlobalRiskSettingsPayload> => {
@@ -693,6 +718,19 @@ export const fetchGlobalRiskStatus = async (
   token: string
 ): Promise<GlobalRiskStatusResponse> => {
   return fetchJson<GlobalRiskStatusResponse>('/risk/global-status', token, { method: 'GET' });
+};
+
+export const fetchRiskSpecSummary = async (
+  token: string,
+  { symbol }: { symbol?: string | null } = {}
+): Promise<RiskSpecSummaryResponse> => {
+  const searchParams = new URLSearchParams();
+  if (symbol && symbol.trim()) {
+    searchParams.set('symbol', symbol.trim().toUpperCase());
+  }
+  const query = searchParams.toString();
+  const endpoint = query ? `/risk/spec-summary?${query}` : '/risk/spec-summary';
+  return fetchJson<RiskSpecSummaryResponse>(endpoint, token, { method: 'GET' });
 };
 
 export const fetchRiskSimSettings = async (

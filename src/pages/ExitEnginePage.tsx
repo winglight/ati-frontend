@@ -12,10 +12,12 @@ import {
   fetchExitEngineMigrationStatus,
   fetchExitEngineSummary,
   fetchExitTemplates,
+  fetchRiskSpecSummary,
   runExitEngineMigration,
   saveExitSettings,
   saveExitTemplate,
   type ExitEngineSummaryResponse,
+  type RiskSpecSummaryResponse,
   type ExitSymbolSummaryItem,
   type ExitTemplateInput,
   type ExitTemplateRecord
@@ -848,6 +850,7 @@ function ExitEnginePage() {
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
   const [assetEditingRuleId, setAssetEditingRuleId] = useState('');
   const [assetSettingsModalOpen, setAssetSettingsModalOpen] = useState(false);
+  const [riskSpecSummary, setRiskSpecSummary] = useState<RiskSpecSummaryResponse | null>(null);
   const [assetSaveFeedback, setAssetSaveFeedback] = useState<{
     variant: 'success' | 'error';
     message: string;
@@ -895,6 +898,29 @@ function ExitEnginePage() {
       return changed ? next : prev;
     });
   }, [templateForm.exitMode]);
+
+  useEffect(() => {
+    if (!token) {
+      setRiskSpecSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const summary = await fetchRiskSpecSummary(token);
+        if (!cancelled) {
+          setRiskSpecSummary(summary);
+        }
+      } catch {
+        if (!cancelled) {
+          setRiskSpecSummary(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const fetchHistoricalCloseOrders = useCallback(async (): Promise<CloseOrderRow[]> => {
     if (!token) {
@@ -1839,6 +1865,14 @@ function ExitEnginePage() {
           }
         ]}
       />
+
+      <div className={styles.syncStatus}>
+        risk spec：{riskSpecSummary?.specVersion ?? 'risk-spec/v0'} · asset rules：
+        {riskSpecSummary?.assetRules.length ?? 0} · global rules：
+        {riskSpecSummary?.globalRules.length ?? 0} · exit templates：
+        {riskSpecSummary?.exitTemplates.length ?? 0} · guardrails：
+        {riskSpecSummary?.guardrails ? 'loaded' : '—'}
+      </div>
 
       <div className={styles.syncStatus}>
         推送通道：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 迁移：{migrationCompleted ? '已完成' : '未完成'}
