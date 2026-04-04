@@ -84,6 +84,12 @@ export interface OrderItem {
   ruleId?: string | null;
   notes?: string | null;
   orderSource?: string | null;
+  decisionTraceId?: string | null;
+  simRunId?: string | null;
+  execPlanId?: string | null;
+  executionKind?: 'intent' | 'exit' | null;
+  intentId?: string | null;
+  exitId?: string | null;
   pnlEstimated?: boolean | null;
   raw?: Record<string, unknown>;
   rawStatus?: string | null;

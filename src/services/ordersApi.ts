@@ -30,8 +30,15 @@ export interface OrderRecordPayload {
   strategy?: string | null;
   strategy_name?: string | null;
   rule_id?: string | null;
+  decision_trace_id?: string | null;
+  sim_run_id?: string | null;
+  exec_plan_id?: string | null;
+  execution_kind?: string | null;
+  intent_id?: string | null;
+  exit_id?: string | null;
   pnl_estimated?: boolean | null;
   metadata?: Record<string, unknown> | null;
+  raw_payload?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
 
@@ -55,6 +62,9 @@ export interface OrderListParams {
   page?: number;
   pageSize?: number;
   symbol?: string;
+  decisionTraceId?: string;
+  simRunId?: string;
+  execPlanId?: string;
   status?: string[];
   strategy?: string;
   source?: string;
@@ -379,6 +389,44 @@ const resolvePnlEstimated = (payload: OrderRecordPayload): boolean => {
   return toNullableBoolean(rawMetadata?.pnl_estimated) ?? false;
 };
 
+const resolveExecutionKind = (
+  payload: OrderRecordPayload | OrderEventPayload
+): OrderItem['executionKind'] => {
+  const record = payload as Record<string, unknown>;
+  const rawPayload =
+    typeof payload.raw_payload === 'object' && payload.raw_payload
+      ? (payload.raw_payload as Record<string, unknown>)
+      : null;
+  const rawMetadata =
+    rawPayload && typeof rawPayload.metadata === 'object' && rawPayload.metadata
+      ? (rawPayload.metadata as Record<string, unknown>)
+      : null;
+  const candidates = [
+    payload.execution_kind,
+    record.executionKind,
+    rawPayload?.execution_kind,
+    rawPayload?.executionKind,
+    rawMetadata?.execution_kind,
+    rawMetadata?.executionKind
+  ];
+  for (const value of candidates) {
+    if (typeof value !== 'string') {
+      continue;
+    }
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'intent' || normalized === 'exit') {
+      return normalized;
+    }
+  }
+  if (payload.exit_id || rawPayload?.exit_id || rawPayload?.exitId || rawMetadata?.exit_id || rawMetadata?.exitId) {
+    return 'exit';
+  }
+  if (payload.intent_id || rawPayload?.intent_id || rawPayload?.intentId || rawMetadata?.intent_id || rawMetadata?.intentId) {
+    return 'intent';
+  }
+  return null;
+};
+
 const resolveTimestamp = (payload: OrderRecordPayload): string => {
   const candidates = [payload.timestamp, payload.updated_at, payload.created_at];
   for (const entry of candidates) {
@@ -500,6 +548,12 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     ruleId: payload.rule_id ?? null,
     notes,
     orderSource: toNullableString(payload.order_source),
+    decisionTraceId: toNullableString(payload.decision_trace_id),
+    simRunId: toNullableString(payload.sim_run_id),
+    execPlanId: toNullableString(payload.exec_plan_id),
+    executionKind: resolveExecutionKind(payload),
+    intentId: toNullableString(payload.intent_id),
+    exitId: toNullableString(payload.exit_id),
     pnlEstimated: resolvePnlEstimated(payload),
     raw: normalisePayload(payload)
   };
@@ -558,6 +612,24 @@ export const mapOrderEventToChanges = (
   }
   if (payload.rule_id !== undefined) {
     changes.ruleId = toNullableString(payload.rule_id);
+  }
+  if (payload.decision_trace_id !== undefined) {
+    changes.decisionTraceId = toNullableString(payload.decision_trace_id);
+  }
+  if (payload.sim_run_id !== undefined) {
+    changes.simRunId = toNullableString(payload.sim_run_id);
+  }
+  if (payload.exec_plan_id !== undefined) {
+    changes.execPlanId = toNullableString(payload.exec_plan_id);
+  }
+  if (payload.execution_kind !== undefined || recordMap.executionKind !== undefined || payload.raw_payload !== undefined) {
+    changes.executionKind = resolveExecutionKind(payload);
+  }
+  if (payload.intent_id !== undefined) {
+    changes.intentId = toNullableString(payload.intent_id);
+  }
+  if (payload.exit_id !== undefined) {
+    changes.exitId = toNullableString(payload.exit_id);
   }
   if (payload.quantity !== undefined && payload.quantity !== null) {
     changes.quantity = toNumber(payload.quantity);
@@ -692,6 +764,15 @@ export const listOrders = async (
   }
   if (params.symbol) {
     searchParams.set('symbol', params.symbol);
+  }
+  if (params.decisionTraceId) {
+    searchParams.set('decision_trace_id', params.decisionTraceId);
+  }
+  if (params.simRunId) {
+    searchParams.set('sim_run_id', params.simRunId);
+  }
+  if (params.execPlanId) {
+    searchParams.set('exec_plan_id', params.execPlanId);
   }
   if (params.status && params.status.length) {
     for (const value of params.status) {

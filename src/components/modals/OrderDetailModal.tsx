@@ -80,6 +80,16 @@ const formatDetailValue = (key: string, value: unknown, t: TFunction): string =>
   }
 };
 
+const formatExecutionKind = (value: OrderItem['executionKind'], t: TFunction): string => {
+  if (value === 'exit') {
+    return t('common.labels.exit', 'Exit');
+  }
+  if (value === 'intent') {
+    return t('common.labels.intent', 'Intent');
+  }
+  return '—';
+};
+
 function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
   const { t } = useTranslation();
   const remaining =
@@ -157,6 +167,20 @@ function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
           value: strategyLabel,
           muted: strategyLabel === '—'
         },
+        {
+          label: 'Execution Kind',
+          value: formatExecutionKind(order.executionKind, t),
+          muted: !order.executionKind
+        },
+        { label: 'Intent ID', value: order.intentId ?? '—', muted: !order.intentId },
+        { label: 'Exit ID', value: order.exitId ?? '—', muted: !order.exitId },
+        {
+          label: 'Decision Trace',
+          value: order.decisionTraceId ?? '—',
+          muted: !order.decisionTraceId
+        },
+        { label: 'Sim Run', value: order.simRunId ?? '—', muted: !order.simRunId },
+        { label: 'Exec Plan', value: order.execPlanId ?? '—', muted: !order.execPlanId },
         {
           label: t('modals.order_detail.summary.exchange_security_type'),
           value: `${order.exchange ?? '—'} / ${order.secType ?? '—'}`,

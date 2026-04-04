@@ -216,6 +216,14 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   const labelStopLoss = i18n.language === 'zh' ? '止损' : 'Stop Loss';
   const labelTimeout = i18n.language === 'zh' ? '超时' : 'Timeout';
   const labelRiskPrefix = i18n.t('dashboard.orders.card.origin.risk_prefix');
+  const executionKind = (order.executionKind ?? '').trim().toLowerCase();
+
+  if (executionKind === 'exit') {
+    return labelClose;
+  }
+  if (executionKind === 'intent') {
+    return labelOpen;
+  }
 
   const effectTags = [
     raw?.position_effect,
