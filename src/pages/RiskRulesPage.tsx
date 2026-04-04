@@ -21,6 +21,7 @@ import { resetRiskRuleSave } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import { toUpsertInputFromRule } from '../utils/riskRules';
+import { fetchRiskSpecSummary, type RiskSpecSummaryResponse } from '@services/riskApi';
 
 function RiskRulesPage() {
   const { t } = useTranslation();
@@ -43,6 +44,7 @@ function RiskRulesPage() {
   const [editingRule, setEditingRule] = useState<RiskRuleItem | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Partial<UpsertRiskRuleInput> | null>(null);
   const [ruleContext, setRuleContext] = useState<RiskRuleEditorContext | null>(null);
+  const [riskSpecSummary, setRiskSpecSummary] = useState<RiskSpecSummaryResponse | null>(null);
 
   useEffect(() => {
     if (!token || status !== 'idle') {
@@ -79,6 +81,29 @@ function RiskRulesPage() {
       void client.disconnect();
     };
   }, [dispatch, store, token]);
+
+  useEffect(() => {
+    if (!token) {
+      setRiskSpecSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const summary = await fetchRiskSpecSummary(token);
+        if (!cancelled) {
+          setRiskSpecSummary(summary);
+        }
+      } catch {
+        if (!cancelled) {
+          setRiskSpecSummary(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   if (status === 'loading' && rules.length === 0) {
     return <LoadingIndicator message={t('risk_rules.loading')} />;
@@ -190,6 +215,14 @@ function RiskRulesPage() {
           { label: t('risk_rules.actions.bulk_import'), variant: 'outline' }
         ]}
       />
+      <div className={styles.card}>
+        <strong>Risk Spec Summary</strong>
+        <div>strategy rules: {riskSpecSummary?.strategyRules.length ?? 0}</div>
+        <div>asset rules: {riskSpecSummary?.assetRules.length ?? 0}</div>
+        <div>global rules: {riskSpecSummary?.globalRules.length ?? 0}</div>
+        <div>exit templates: {riskSpecSummary?.exitTemplates.length ?? 0}</div>
+        <div>guardrails: {riskSpecSummary?.guardrails ? 'loaded' : '—'}</div>
+      </div>
       <div className={styles.gridTwoColumn}>
         <div className={styles.column}>
           <RiskMetricsPanel metrics={metrics} realtimeError={realtimeError} />

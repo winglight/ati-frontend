@@ -69,6 +69,11 @@ export interface StrategyStudioStrategySpecSummary {
   dataSubscriptionSpec?: {
     subscriptions: StrategyStudioSubscriptionTarget[];
   };
+  riskManagementSpec?: {
+    strategyRules?: Array<Record<string, unknown>>;
+    assetRules?: Array<Record<string, unknown>>;
+    globalRules?: Array<Record<string, unknown>>;
+  };
   stageGraphSpec?: {
     nodes: Array<Record<string, unknown>>;
     edges: Array<Record<string, unknown>>;

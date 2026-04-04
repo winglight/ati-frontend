@@ -78,6 +78,19 @@ import type { StrategyItem, StrategyParameterConfig } from '@features/dashboard/
 import type { MarketBar, TradeMarker } from '@features/dashboard/types';
 import { fetchAuditEvents, fetchAuditIssues, type AuditEventItem, type AuditIssue } from '@services/auditService';
 import { fetchLlmLogs, fetchLlmTemplates, saveLlmTemplates, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
+import {
+  fetchGlobalRiskSettings,
+  fetchRiskSpecSummary,
+  saveExitSettings,
+  saveGlobalRiskSettings,
+  type GlobalRiskSettingsPayload,
+  type RiskSpecSummaryResponse
+} from '@services/riskApi';
+import {
+  fetchDomGuardrailsConfig,
+  saveDomGuardrailsConfig,
+  type DomGuardrailsConfig
+} from '@services/guardrailsApi';
 import { useAppSelector } from '@store/hooks';
 
 type StageId = StrategyStudioWorkflowNode['stageId'];
@@ -619,6 +632,24 @@ const getPrimaryBarsSubscriptionTarget = (
 ): StrategyStudioSubscriptionTarget | null =>
   getExecutionProfileSubscriptionTargets(workflow).find((target) => target.stream === 'bars') ?? null;
 
+const getWorkflowRiskManagement = (
+  workflow: Pick<StrategyStudioWorkflowDefinition, 'settings'> | null | undefined
+): Record<string, unknown> => {
+  const raw = workflow?.settings?.riskManagement;
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+};
+
+const getWorkflowStrategyRiskRules = (
+  workflow: Pick<StrategyStudioWorkflowDefinition, 'settings'> | null | undefined
+): Array<Record<string, unknown>> => {
+  const riskManagement = getWorkflowRiskManagement(workflow);
+  return Array.isArray(riskManagement.strategyRules)
+    ? riskManagement.strategyRules.filter(
+        (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item)
+      )
+    : [];
+};
+
 const normaliseWorkflowDefinitions = (
   workflows: StrategyStudioWorkflowDefinition[] | null | undefined
 ): StrategyStudioWorkflowDefinition[] =>
@@ -793,6 +824,12 @@ function StrategyStudioPage() {
   const [artifactPage, setArtifactPage] = useState<{ columns: string[]; rows: Array<Record<string, unknown>>; total: number; page: number; pageSize: number } | null>(null);
   const [artifactChart, setArtifactChart] = useState<Record<string, unknown> | null>(null);
   const [bindingStrategyId, setBindingStrategyId] = useState<string>('');
+  const [mountedRiskSpec, setMountedRiskSpec] = useState<RiskSpecSummaryResponse | null>(null);
+  const [loadingRiskSpec, setLoadingRiskSpec] = useState(false);
+  const [strategyRiskRulesInput, setStrategyRiskRulesInput] = useState<string>('[]');
+  const [assetRiskConfigInput, setAssetRiskConfigInput] = useState<string>('{}');
+  const [globalRiskSettingsInput, setGlobalRiskSettingsInput] = useState<string>('{}');
+  const [guardrailsSpecInput, setGuardrailsSpecInput] = useState<string>('{}');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const flowInstanceRef = useRef<FlowViewportHelper | null>(null);
@@ -968,6 +1005,57 @@ function StrategyStudioPage() {
     () => getPrimaryBarsSubscriptionTarget(activeWorkflow),
     [activeWorkflow]
   );
+
+  useEffect(() => {
+    setStrategyRiskRulesInput(formatJson(getWorkflowStrategyRiskRules(activeWorkflow)));
+  }, [activeWorkflow]);
+
+  useEffect(() => {
+    if (!token) {
+      setMountedRiskSpec(null);
+      setAssetRiskConfigInput('{}');
+      setGlobalRiskSettingsInput('{}');
+      setGuardrailsSpecInput('{}');
+      return;
+    }
+    const mountedSymbol = activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? null;
+    let cancelled = false;
+    setLoadingRiskSpec(true);
+    void (async () => {
+      try {
+        const [specSummary, globalSettings, guardrailsResponse] = await Promise.all([
+          fetchRiskSpecSummary(token, { symbol: mountedSymbol }),
+          fetchGlobalRiskSettings(token),
+          fetchDomGuardrailsConfig(token)
+        ]);
+        if (cancelled) {
+          return;
+        }
+        setMountedRiskSpec(specSummary);
+        const mountedAssetConfig =
+          (specSummary.assetRules.find((item) => item.symbol === mountedSymbol)?.config as Record<string, unknown> | undefined)
+          ?? {};
+        setAssetRiskConfigInput(formatJson(mountedAssetConfig));
+        setGlobalRiskSettingsInput(formatJson(globalSettings));
+        setGuardrailsSpecInput(formatJson(guardrailsResponse.config ?? {}));
+      } catch {
+        if (cancelled) {
+          return;
+        }
+        setMountedRiskSpec(null);
+        setAssetRiskConfigInput('{}');
+        setGlobalRiskSettingsInput('{}');
+        setGuardrailsSpecInput('{}');
+      } finally {
+        if (!cancelled) {
+          setLoadingRiskSpec(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePrimarySubscriptionTarget?.symbol, activeWorkflow?.executionProfile.symbol, token]);
 
   const selectedWorkflowNode = useMemo<StrategyStudioDagWorkflowNode | null>(() => {
     if (!activeWorkflow) {
@@ -1612,6 +1700,93 @@ function StrategyStudioPage() {
       }));
       return syncExecutionProfilePrimary(workflow, nextTargets);
     });
+  };
+
+  const handleApplyStrategyRiskRules = () => {
+    try {
+      const parsed = JSON.parse(strategyRiskRulesInput) as unknown;
+      if (!Array.isArray(parsed)) {
+        throw new Error('策略级风控规则必须是 JSON array');
+      }
+      updateActiveWorkflow((workflow) => ({
+        ...workflow,
+        settings: {
+          ...(workflow.settings ?? {}),
+          riskManagement: {
+            ...getWorkflowRiskManagement(workflow),
+            strategyRules: parsed
+          }
+        }
+      }));
+      setStatus('已更新工作流中的 strategy-level risk rules，保存工作区后会写入 StrategySpec。');
+      setError(null);
+    } catch (riskError) {
+      setError(riskError instanceof Error ? riskError.message : '策略级风控规则格式错误');
+    }
+  };
+
+  const handleSaveMountedAssetRisk = async () => {
+    if (!token) {
+      setError('当前尚未登录，无法保存资产级风控配置。');
+      return;
+    }
+    const symbol = activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? '';
+    if (!symbol.trim()) {
+      setError('当前工作流未选择 symbol，无法保存资产级风控配置。');
+      return;
+    }
+    try {
+      const payload = parseJsonObject(assetRiskConfigInput, '资产级风控 Spec');
+      await saveExitSettings(token, {
+        symbol: symbol.trim().toUpperCase(),
+        enabled: payload.enabled !== false,
+        ...(payload as Record<string, unknown>)
+      });
+      const summary = await fetchRiskSpecSummary(token, { symbol });
+      setMountedRiskSpec(summary);
+      setStatus(`已保存 ${symbol.trim().toUpperCase()} 的资产级风控 Spec。`);
+      setError(null);
+    } catch (riskError) {
+      setError(riskError instanceof Error ? riskError.message : '保存资产级风控配置失败');
+    }
+  };
+
+  const handleSaveGlobalRiskSpec = async () => {
+    if (!token) {
+      setError('当前尚未登录，无法保存全局风控配置。');
+      return;
+    }
+    try {
+      const payload = parseJsonObject(globalRiskSettingsInput, '全局风控 Spec');
+      await saveGlobalRiskSettings(token, payload as unknown as GlobalRiskSettingsPayload);
+      const summary = await fetchRiskSpecSummary(token, {
+        symbol: activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? null
+      });
+      setMountedRiskSpec(summary);
+      setStatus('已保存全局风控 Spec。');
+      setError(null);
+    } catch (riskError) {
+      setError(riskError instanceof Error ? riskError.message : '保存全局风控配置失败');
+    }
+  };
+
+  const handleSaveGuardrailsSpec = async () => {
+    if (!token) {
+      setError('当前尚未登录，无法保存 guardrails 配置。');
+      return;
+    }
+    try {
+      const payload = parseJsonObject(guardrailsSpecInput, 'Guardrails Spec');
+      await saveDomGuardrailsConfig(token, payload as unknown as DomGuardrailsConfig);
+      const summary = await fetchRiskSpecSummary(token, {
+        symbol: activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? null
+      });
+      setMountedRiskSpec(summary);
+      setStatus('已保存 guardrails Spec。');
+      setError(null);
+    } catch (riskError) {
+      setError(riskError instanceof Error ? riskError.message : '保存 guardrails 配置失败');
+    }
   };
 
   const updateWorkflowNode = (nodeId: string, updates: Partial<StrategyStudioDagWorkflowNode>) => {
@@ -3461,6 +3636,107 @@ function StrategyStudioPage() {
             </div>
           </div>
         ) : null}
+      </section>
+
+      <section className={styles.card}>
+        <div className={styles.sectionHeader}>
+          <div>
+            <h2 className={styles.sectionTitle}>Risk Spec</h2>
+            <p className={styles.sectionHint}>
+              Strategy rules 写入当前 StrategySpec；资产级 Exit Engine、全局风控、guardrails 会按当前 symbol 自动挂载，并直接保存到对应服务。
+            </p>
+          </div>
+          <div className={styles.inlineMeta}>
+            <span className={styles.inlineTag}>mounted symbol: {activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? '—'}</span>
+            <span className={styles.inlineTag}>strategy rules: {workspace.strategySpec?.riskManagementSpec?.strategyRules?.length ?? getWorkflowStrategyRiskRules(activeWorkflow).length}</span>
+            <span className={styles.inlineTag}>asset rules: {mountedRiskSpec?.assetRules?.length ?? 0}</span>
+            <span className={styles.inlineTag}>global rules: {mountedRiskSpec?.globalRules?.length ?? 0}</span>
+            <span className={styles.inlineTag}>guardrails: {mountedRiskSpec?.guardrails ? 'loaded' : '—'}</span>
+          </div>
+        </div>
+        <div className={styles.stack}>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Strategy Rules (写入 StrategySpec.riskManagementSpec.strategyRules)</span>
+            <textarea
+              className={styles.textarea}
+              rows={10}
+              value={strategyRiskRulesInput}
+              onChange={(event) => setStrategyRiskRulesInput(event.target.value)}
+            />
+            <div className={styles.inlineActions}>
+              <button type="button" className={styles.secondaryButton} onClick={handleApplyStrategyRiskRules}>
+                应用到当前工作流
+              </button>
+            </div>
+          </label>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Mounted Asset Risk Spec (Exit Engine)</span>
+            <textarea
+              className={styles.textarea}
+              rows={12}
+              value={assetRiskConfigInput}
+              onChange={(event) => setAssetRiskConfigInput(event.target.value)}
+            />
+            <div className={styles.inlineActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => setAssetRiskConfigInput(formatJson(mountedRiskSpec?.assetRules.find((item) => item.symbol === (activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? null))?.config ?? {}))}>
+                还原挂载内容
+              </button>
+              <button type="button" className={styles.primaryButton} onClick={() => void handleSaveMountedAssetRisk()}>
+                保存资产级风控
+              </button>
+            </div>
+          </label>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Global Risk Spec</span>
+            <textarea
+              className={styles.textarea}
+              rows={8}
+              value={globalRiskSettingsInput}
+              onChange={(event) => setGlobalRiskSettingsInput(event.target.value)}
+            />
+            <div className={styles.inlineActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => setGlobalRiskSettingsInput(formatJson(mountedRiskSpec?.globalSettings ?? {}))}>
+                还原挂载内容
+              </button>
+              <button type="button" className={styles.primaryButton} onClick={() => void handleSaveGlobalRiskSpec()}>
+                保存全局风控
+              </button>
+            </div>
+          </label>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>Guardrails Spec</span>
+            <textarea
+              className={styles.textarea}
+              rows={10}
+              value={guardrailsSpecInput}
+              onChange={(event) => setGuardrailsSpecInput(event.target.value)}
+            />
+            <div className={styles.inlineActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => setGuardrailsSpecInput(formatJson(mountedRiskSpec?.guardrails ?? {}))}>
+                还原挂载内容
+              </button>
+              <button type="button" className={styles.primaryButton} onClick={() => void handleSaveGuardrailsSpec()}>
+                保存 Guardrails
+              </button>
+            </div>
+          </label>
+          <div className={styles.stack}>
+            <div className={styles.inlineMeta}>
+              <span className={styles.inlineTag}>spec version: {mountedRiskSpec?.specVersion ?? 'risk-spec/v0'}</span>
+              <span className={styles.inlineTag}>generated: {formatTimestamp(mountedRiskSpec?.generatedAt ?? null)}</span>
+              <span className={styles.inlineTag}>sim mode: {String(mountedRiskSpec?.simulationSettings?.effective_mode ?? '—')}</span>
+              <span className={styles.inlineTag}>loading: {loadingRiskSpec ? 'true' : 'false'}</span>
+            </div>
+            {workspace.strategySpec?.riskManagementSpec ? (
+              <div className={styles.keyValueCard}>
+                <strong>StrategySpec.riskManagementSpec</strong>
+                <span>strategy rules: {workspace.strategySpec.riskManagementSpec.strategyRules?.length ?? 0}</span>
+                <span>asset rules: {workspace.strategySpec.riskManagementSpec.assetRules?.length ?? 0}</span>
+                <span>global rules: {workspace.strategySpec.riskManagementSpec.globalRules?.length ?? 0}</span>
+              </div>
+            ) : null}
+          </div>
+        </div>
       </section>
 
     </div>
