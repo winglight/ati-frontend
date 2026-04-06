@@ -581,6 +581,14 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               <span className={styles.detailsLabel}>有效至</span>
               <span className={styles.detailsValue}>{haltDiagnostics.halt_until ?? '—'}</span>
             </div>
+            <div className={styles.detailsRow}>
+              <span className={styles.detailsLabel}>剩余中断</span>
+              <span className={styles.detailsValue}>{haltDiagnostics.remaining_duration ?? '—'}</span>
+            </div>
+            <div className={styles.detailsRow}>
+              <span className={styles.detailsLabel}>触发摘要</span>
+              <span className={styles.detailsValue}>{haltDiagnostics.halt_reason_summary ?? '—'}</span>
+            </div>
             <div className={styles.detailsSection}>
               <h4 className={styles.detailsTitle}>触发阈值</h4>
               <div className={styles.detailsGrid}>
@@ -649,6 +657,18 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 </div>
               </div>
             </div>
+            {haltDiagnostics.active_reasons?.length ? (
+              <div className={styles.detailsSection}>
+                <h4 className={styles.detailsTitle}>命中条件</h4>
+                <div className={styles.detailsGrid}>
+                  {haltDiagnostics.active_reasons.map((reason) => (
+                    <div key={reason} className={styles.detailsCard}>
+                      <span className={styles.detailsValue}>{reason}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>
