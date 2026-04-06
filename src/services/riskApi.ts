@@ -84,7 +84,13 @@ export interface RiskRuleEventsResponse {
 
 export interface GlobalHaltDiagnosticsResponse {
   daily_halt: boolean;
+  halt_active?: boolean | null;
+  halt_scope?: string | null;
   halt_until: string | null;
+  remaining_seconds?: number | null;
+  remaining_duration?: string | null;
+  halt_reason_summary?: string | null;
+  active_reasons?: string[] | null;
   timestamp: string;
   thresholds: {
     max_drawdown_ratio: number;

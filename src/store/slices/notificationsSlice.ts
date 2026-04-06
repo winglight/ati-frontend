@@ -75,12 +75,43 @@ const syncUnreadState = (state: NotificationsState) => {
   state.unreadCount = state.unreadIds.length;
 };
 
+const dedupeNotifications = (items: NotificationItem[]): NotificationItem[] => {
+  const unique = new Map<string, NotificationItem>();
+  for (const item of items) {
+    const existing = unique.get(item.id);
+    if (!existing) {
+      unique.set(item.id, item);
+      continue;
+    }
+    const existingTs = toMillis(existing.timestamp);
+    const nextTs = toMillis(item.timestamp);
+    if (nextTs >= existingTs) {
+      unique.set(item.id, item);
+    }
+  }
+  return Array.from(unique.values()).sort(sortByTimestampDesc);
+};
+
 const notificationsSlice = createSlice({
   name: 'notifications',
   initialState,
   reducers: {
     pushNotification(state, action: PayloadAction<NotificationItem>) {
       const incoming = { ...action.payload, read: action.payload.read ?? false };
+      const existingByIdIndex = state.items.findIndex((item) => item.id === incoming.id);
+      if (existingByIdIndex !== -1) {
+        const existing = state.items[existingByIdIndex];
+        const merged: NotificationItem = {
+          ...existing,
+          ...incoming,
+          read: incoming.read ?? existing.read ?? false
+        };
+        state.items.splice(existingByIdIndex, 1);
+        state.items.unshift(merged);
+        state.items = dedupeNotifications(state.items).slice(0, MAX_NOTIFICATIONS);
+        syncUnreadState(state);
+        return;
+      }
       const incomingThrottleKey = buildThrottleKey(incoming);
       const incomingTs = toMillis(incoming.timestamp);
       const existingIndex = state.items.findIndex((item) => {
@@ -115,7 +146,7 @@ const notificationsSlice = createSlice({
         return;
       }
 
-      state.items = [incoming, ...state.items].slice(0, MAX_NOTIFICATIONS);
+      state.items = dedupeNotifications([incoming, ...state.items]).slice(0, MAX_NOTIFICATIONS);
       syncUnreadState(state);
       state.total += 1;
     },
@@ -169,11 +200,11 @@ const notificationsSlice = createSlice({
         state.deletingIds = [];
       })
       .addCase(initializeDashboard.fulfilled, (state, action) => {
-        const notifications = [...action.payload.snapshot.notifications].sort(sortByTimestampDesc);
+        const notifications = dedupeNotifications([...action.payload.snapshot.notifications]);
         const existing = state.items.filter(
           (item) => !notifications.some((incoming) => incoming.id === item.id)
         );
-        state.items = [...notifications, ...existing].slice(0, MAX_NOTIFICATIONS);
+        state.items = dedupeNotifications([...notifications, ...existing]).slice(0, MAX_NOTIFICATIONS);
         syncUnreadState(state);
         const overview = action.payload.notificationsOverview;
         state.total = Math.max(overview?.total ?? notifications.length, state.items.length);
@@ -191,11 +222,11 @@ const notificationsSlice = createSlice({
         state.error = undefined;
       })
       .addCase(fetchNotifications.fulfilled, (state, action) => {
-        const notifications = [...action.payload.items].sort(sortByTimestampDesc);
+        const notifications = dedupeNotifications([...action.payload.items]);
         const existing = state.items.filter(
           (item) => !notifications.some((incoming) => incoming.id === item.id)
         );
-        state.items = [...notifications, ...existing].slice(0, MAX_NOTIFICATIONS);
+        state.items = dedupeNotifications([...notifications, ...existing]).slice(0, MAX_NOTIFICATIONS);
         syncUnreadState(state);
         state.total = Math.max(action.payload.total, state.items.length);
         state.lastFetchedAt = action.payload.receivedAt;

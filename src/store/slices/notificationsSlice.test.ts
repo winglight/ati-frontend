@@ -57,7 +57,23 @@ const runTests = () => {
   );
   assert(outsideWindow.items.length === 2, '超过节流窗口后应新增通知');
 
-  let bulk = outsideWindow;
+  const duplicateId = notificationsReducer(
+    outsideWindow,
+    pushNotification({
+      id: 'n3',
+      severity: 'warning',
+      title: '风险告警 · MES',
+      message: 'Updated duplicate id payload',
+      timestamp: '2026-02-18T01:02:31.000Z',
+      channel: 'risk.alert',
+      event: 'strategy.order.blocked'
+    })
+  );
+  assert(duplicateId.items.length === 2, '重复 ID 的通知应被覆盖而不是重复插入');
+  assert(duplicateId.items[0]?.id === 'n3', '重复 ID 覆盖后应保留原有标识');
+  assert(duplicateId.items[0]?.message === 'Updated duplicate id payload', '重复 ID 覆盖后应刷新内容');
+
+  let bulk = duplicateId;
   for (let index = 0; index < 180; index += 1) {
     bulk = notificationsReducer(
       bulk,
