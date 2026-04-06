@@ -12,6 +12,7 @@ interface LoginDialogProps {
 
 function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProps) {
   const usernameRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [autoLogin, setAutoLogin] = useState(false);
@@ -56,12 +57,39 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
     }
   }, [open, autoLogin]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!username.trim() || !password.trim() || loading) {
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') {
       return;
     }
-    onSubmit({ username: username.trim(), password, autoLogin });
+    const syncCredentialsFromDom = () => {
+      const nextUsername = usernameRef.current?.value ?? '';
+      const nextPassword = passwordRef.current?.value ?? '';
+      setUsername((currentUsername) =>
+        currentUsername === nextUsername ? currentUsername : nextUsername,
+      );
+      setPassword((currentPassword) =>
+        currentPassword === nextPassword ? currentPassword : nextPassword,
+      );
+    };
+
+    const frameId = window.requestAnimationFrame(syncCredentialsFromDom);
+    const timeoutId = window.setTimeout(syncCredentialsFromDom, 250);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(timeoutId);
+    };
+  }, [open]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const submittedUsername = (usernameRef.current?.value ?? username).trim();
+    const submittedPassword = passwordRef.current?.value ?? password;
+    if (!submittedUsername || !submittedPassword.trim() || loading) {
+      return;
+    }
+    setUsername(submittedUsername);
+    setPassword(submittedPassword);
+    onSubmit({ username: submittedUsername, password: submittedPassword, autoLogin });
   };
 
   if (!open) {
@@ -87,6 +115,8 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
             <input
               ref={usernameRef}
               className={styles.input}
+              id="login-username"
+              name="username"
               type="text"
               autoComplete="username"
               placeholder="请输入用户名"
@@ -98,7 +128,10 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
           <label className={styles.field}>
             <span className={styles.label}>密码</span>
             <input
+              ref={passwordRef}
               className={styles.input}
+              id="login-password"
+              name="password"
               type="password"
               autoComplete="current-password"
               placeholder="请输入密码"
