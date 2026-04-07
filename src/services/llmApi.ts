@@ -43,6 +43,14 @@ export interface LlmTemplateResponse {
   updated_at?: string | null;
 }
 
+export interface LlmHealthResponse {
+  ok: boolean;
+  status_code?: number | null;
+  url?: string | null;
+  message?: string | null;
+  payload?: unknown;
+}
+
 export interface LlmLogsResponse {
   items: LlmLogEntry[];
   total: number;
@@ -137,6 +145,16 @@ export const saveLlmConfig = async (
 ): Promise<LlmConfigResponse> =>
   requestJson<LlmConfigResponse>('/llm/config', token, {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config })
+  });
+
+export const testLlmHealth = async (
+  token: string,
+  config: Pick<LlmProviderConfig, 'url' | 'token' | 'timeout_seconds'>
+): Promise<LlmHealthResponse> =>
+  requestJson<LlmHealthResponse>('/llm/healthz', token, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ config })
   });

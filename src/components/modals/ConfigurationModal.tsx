@@ -17,9 +17,11 @@ import {
 } from '@services/systemApi';
 import {
   fetchLlmConfig,
+  testLlmHealth,
   fetchLlmTemplates,
   saveLlmConfig,
   saveLlmTemplates,
+  type LlmHealthResponse,
   type LlmProviderConfig,
   type LlmPromptTemplate
 } from '@services/llmApi';
@@ -88,10 +90,12 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   });
   const [llmLoading, setLlmLoading] = useState(false);
   const [llmSaving, setLlmSaving] = useState(false);
+  const [llmTesting, setLlmTesting] = useState(false);
   const [llmConfigForm, setLlmConfigForm] = useState<LlmProviderConfig>(
     DEFAULT_LLM_CONFIG
   );
   const [llmUpdatedAt, setLlmUpdatedAt] = useState<string | null>(null);
+  const [llmHealthResult, setLlmHealthResult] = useState<LlmHealthResponse | null>(null);
   const [llmTemplates, setLlmTemplates] = useState<LlmPromptTemplate[]>([]);
   const [guardrailsLoading, setGuardrailsLoading] = useState(false);
   const [guardrailsSaving, setGuardrailsSaving] = useState(false);
@@ -393,6 +397,50 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
       setLlmUpdatedAt(configResponse.updated_at ?? templateResponse.updated_at ?? null);
     } finally {
       setLlmSaving(false);
+    }
+  };
+
+  const runLlmHealthCheck = async () => {
+    if (!token) {
+      return;
+    }
+    setLlmTesting(true);
+    setLlmHealthResult(null);
+    try {
+      const result = await testLlmHealth(token, {
+        url: llmConfigForm.url,
+        token: llmConfigForm.token,
+        timeout_seconds: llmConfigForm.timeout_seconds
+      });
+      setLlmHealthResult(result);
+      dispatch(
+        addToast({
+          message: result.ok
+            ? `AI 服务健康检查正常：${result.message || result.url || 'ok'}`
+            : `AI 服务健康检查失败：${result.message || '未知错误'}`,
+          variant: result.ok ? 'success' : 'warning',
+          statusCode: result.status_code ?? undefined,
+          preventDuplicates: true
+        })
+      );
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setLlmHealthResult({
+        ok: false,
+        status_code: null,
+        url: llmConfigForm.url || null,
+        message,
+        payload: null
+      });
+      dispatch(
+        addToast({
+          message: `AI 服务健康检查失败：${message}`,
+          variant: 'error',
+          preventDuplicates: true
+        })
+      );
+    } finally {
+      setLlmTesting(false);
     }
   };
 
@@ -775,6 +823,14 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
           </div>
+          {llmHealthResult ? (
+            <div className={styles.sectionSubtitle}>
+              测试结果：
+              {llmHealthResult.ok ? '正常' : '异常'}
+              {llmHealthResult.status_code != null ? ` · HTTP ${llmHealthResult.status_code}` : ''}
+              {llmHealthResult.message ? ` · ${llmHealthResult.message}` : ''}
+            </div>
+          ) : null}
           <div className={styles.infoGrid}>
             {llmTemplates.map((item, index) => (
               <div className={styles.infoCard} key={`${item.id}-${index}`}>
@@ -823,6 +879,13 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
             ))}
           </div>
           <div className={styles.actions}>
+            <button
+              className={styles.actionButton}
+              disabled={llmSaving || llmLoading || llmTesting || !llmConfigForm.url.trim()}
+              onClick={runLlmHealthCheck}
+            >
+              {llmTesting ? '测试中…' : '测试AI'}
+            </button>
             <button className={styles.actionButton} disabled={llmSaving} onClick={saveLlm}>
               {llmSaving ? '保存中…' : '保存'}
             </button>
