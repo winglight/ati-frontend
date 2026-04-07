@@ -407,6 +407,7 @@ function PnLCalendarPage() {
   const logPrefillSeqRef = useRef(0);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
+  const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
 
   const formatPnlValue = (value: number): string => {
     const formatter = new Intl.NumberFormat(locale, {
@@ -506,7 +507,7 @@ function PnLCalendarPage() {
       end: dateRange.end || undefined,
       symbol: symbolFilter.trim() || undefined,
       strategy: strategyFilter,
-      monthAnchor: formatDateKey(monthAnchor, PNL_TIMEZONE)
+      monthAnchor: monthAnchorKey
     })
       .then((nextOverview) => {
         if (!active) {
@@ -524,7 +525,7 @@ function PnLCalendarPage() {
     return () => {
       active = false;
     };
-  }, [dateRange.end, dateRange.start, monthAnchor, strategyFilter, symbolFilter, token]);
+  }, [dateRange.end, dateRange.start, monthAnchorKey, strategyFilter, symbolFilter, token]);
 
   const strategyOptions = overview.strategyOptions;
   const baseSymbolOptions = overview.baseSymbolOptions;
@@ -557,12 +558,18 @@ function PnLCalendarPage() {
     if (tradeDates.length === 0) {
       return;
     }
-    const lastTradeDate = tradeDates[tradeDates.length - 1];
-    const parsed = parseDateKey(lastTradeDate);
-    if (parsed) {
-      setMonthAnchor(parsed);
+    const lastTradeDate = tradeDates[tradeDates.length - 1] ?? '';
+    const [yearText, monthText] = lastTradeDate.split('-');
+    const parsedYear = Number(yearText);
+    const parsedMonth = Number(monthText);
+    if (Number.isFinite(parsedYear) && Number.isFinite(parsedMonth)) {
+      const anchorParts = getZonedDateParts(monthAnchor, PNL_TIMEZONE);
+      if (parsedYear === anchorParts.year && parsedMonth === anchorParts.month) {
+        return;
+      }
+      setMonthAnchor(buildZonedDate({ year: parsedYear, month: parsedMonth - 1, date: 1 }, PNL_TIMEZONE));
     }
-  }, [tradeDates]);
+  }, [monthAnchor, tradeDates]);
 
   useEffect(() => {
     if (selectedDate && !dayMap.has(selectedDate)) {
