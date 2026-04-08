@@ -591,8 +591,12 @@ const normalizeSubscriptionTarget = (
   if (stream === 'bars' && !timeframe) {
     return null;
   }
+  const subscriptionId =
+    symbol && stream
+      ? `${symbol}:${stream}${stream === 'bars' && timeframe ? `:${timeframe}` : ''}`
+      : null;
   return {
-    subscriptionId: typeof target.subscriptionId === 'string' && target.subscriptionId.trim() ? target.subscriptionId.trim() : null,
+    subscriptionId,
     symbol,
     stream: stream as StrategyStudioSubscriptionTarget['stream'],
     timeframe: stream === 'bars' ? timeframe || null : null,
@@ -605,14 +609,34 @@ const normalizeSubscriptionTarget = (
   };
 };
 
+const dedupeSubscriptionTargets = (
+  targets: StrategyStudioSubscriptionTarget[],
+  fallbackDuration?: string | null
+): StrategyStudioSubscriptionTarget[] => {
+  const seen = new Set<string>();
+  const deduped: StrategyStudioSubscriptionTarget[] = [];
+  targets.forEach((target, index) => {
+    const normalized = normalizeSubscriptionTarget(target, fallbackDuration);
+    if (!normalized) {
+      return;
+    }
+    const dedupeKey =
+      normalized.subscriptionId ?? `${normalized.symbol}:${normalized.stream}:${normalized.timeframe ?? index}`;
+    if (seen.has(dedupeKey)) {
+      return;
+    }
+    seen.add(dedupeKey);
+    deduped.push(normalized);
+  });
+  return deduped;
+};
+
 const getExecutionProfileSubscriptionTargets = (
   workflow: Pick<StrategyStudioWorkflowDefinition, 'executionProfile'> | null | undefined
 ): StrategyStudioSubscriptionTarget[] => {
   const profile = workflow?.executionProfile;
   const explicitTargets = Array.isArray(profile?.subscriptionTargets)
-    ? profile.subscriptionTargets
-        .map((target) => normalizeSubscriptionTarget(target, profile?.duration ?? null))
-        .filter((target): target is StrategyStudioSubscriptionTarget => Boolean(target))
+    ? dedupeSubscriptionTargets(profile.subscriptionTargets, profile?.duration ?? null)
     : [];
   if (explicitTargets.length > 0) {
     return explicitTargets;
@@ -1444,10 +1468,24 @@ function StrategyStudioPage() {
         }
         const workflowDetail = await fetchStrategyStudioWorkflowById(token, resolvedWorkflowId);
         const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, workflowDetail.sourceWorkspaceId);
+        const nextWorkflowDefinitions = (() => {
+          const currentDefinitions = Array.isArray(workspaceResponse.workspace.workflowDefinitions)
+            ? workspaceResponse.workspace.workflowDefinitions
+            : [];
+          const hasMatchedWorkflow = currentDefinitions.some(
+            (item) => item.workflowId === workflowDetail.workflow.workflowId
+          );
+          if (!hasMatchedWorkflow) {
+            return [...currentDefinitions, workflowDetail.workflow];
+          }
+          return currentDefinitions.map((item) =>
+            item.workflowId === workflowDetail.workflow.workflowId ? workflowDetail.workflow : item
+          );
+        })();
         hydrateWorkspace({
           ...workspaceResponse.workspace,
           binding: workflowDetail.binding,
-          workflowDefinitions: [workflowDetail.workflow],
+          workflowDefinitions: nextWorkflowDefinitions,
           selectedWorkflowId: workflowDetail.workflow.workflowId,
           workflowRuns: workflowDetail.workflowRuns
         });
@@ -1583,10 +1621,13 @@ function StrategyStudioPage() {
         workflowToSave,
         selectedWorkspaceId
       );
+      const nextWorkflowDefinitions = (payload.workflowDefinitions ?? []).map((item) =>
+        item.workflowId === workflowResponse.workflow.workflowId ? workflowResponse.workflow : item
+      );
       const response = await saveStrategyStudioWorkspaceById(token, selectedWorkspaceId, {
         ...payload,
         binding: workflowResponse.binding,
-        workflowDefinitions: [workflowResponse.workflow],
+        workflowDefinitions: nextWorkflowDefinitions,
         selectedWorkflowId: workflowResponse.workflow.workflowId,
         workflowRuns: workflowResponse.workflowRuns
       });
@@ -1750,12 +1791,10 @@ function StrategyStudioPage() {
     updater: (targets: StrategyStudioSubscriptionTarget[]) => StrategyStudioSubscriptionTarget[]
   ) => {
     updateActiveWorkflow((workflow) => {
-      const nextTargets = updater(getExecutionProfileSubscriptionTargets(workflow)).map((target) => ({
-        ...target,
-        subscriptionId:
-          target.subscriptionId
-          ?? `${target.symbol}:${target.stream}${target.stream === 'bars' && target.timeframe ? `:${target.timeframe}` : ''}`
-      }));
+      const nextTargets = dedupeSubscriptionTargets(
+        updater(getExecutionProfileSubscriptionTargets(workflow)),
+        workflow.executionProfile.duration ?? null
+      );
       return syncExecutionProfilePrimary(workflow, nextTargets);
     });
   };
@@ -3551,7 +3590,7 @@ function StrategyStudioPage() {
             <div className={styles.stack}>
               {activeWorkflowSubscriptionTargets.length > 0 ? (
                 activeWorkflowSubscriptionTargets.map((target, index) => (
-                  <div key={target.subscriptionId ?? `${target.symbol}-${target.stream}-${target.timeframe ?? index}`} className={styles.keyValueCard}>
+                  <div key={`${target.subscriptionId ?? `${target.symbol}-${target.stream}-${target.timeframe ?? 'na'}`}-${index}`} className={styles.keyValueCard}>
                     <div className={styles.formGrid}>
                       <label className={styles.field}>
                         <span className={styles.label}>Symbol</span>
