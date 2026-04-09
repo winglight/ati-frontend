@@ -57,6 +57,16 @@ export interface LlmLogsResponse {
   day?: string | null;
 }
 
+export interface LlmRunResponse {
+  ok: boolean;
+  text?: string | null;
+  json_payload?: Record<string, unknown> | null;
+  error?: string | null;
+  log_id?: string | null;
+  model?: string | null;
+  duration_ms?: number | null;
+}
+
 export interface TradeLogAiGenerateResponse {
   payload: Record<string, unknown>;
   llm: {
@@ -184,6 +194,21 @@ export const fetchLlmLogs = async (
   });
   return requestJson<LlmLogsResponse>(`/llm/logs${query}`, token);
 };
+
+export const runLlmPrompt = async (
+  token: string,
+  payload: {
+    module: string;
+    template_id?: string | null;
+    variables?: Record<string, unknown>;
+    request_id?: string | null;
+  }
+): Promise<LlmRunResponse> =>
+  requestJson<LlmRunResponse>('/llm/run', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
 
 export const generateTradeLogByAi = async (
   token: string,

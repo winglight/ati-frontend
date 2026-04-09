@@ -35,11 +35,8 @@ import {
   fetchStrategyStudioWorkflowRunNode,
   fetchStrategyStudioWorkflowRunNodes,
   fetchStrategyStudioWorkflowRun,
-  fetchStrategyStudioWorkflowTemplate,
-  fetchStrategyStudioWorkflowTemplates,
   fetchStrategyStudioWorkspaceById,
   fetchStrategyStudioWorkflows,
-  installStrategyStudioWorkflowTemplate,
   publishStrategyStudioSignal,
   resolveStrategyStudioWorkflowBindings,
   runStrategyStudioWorkflowByIdAsync,
@@ -68,14 +65,13 @@ import {
   type StrategyStudioWorkflowRunState,
   type StrategyStudioWorkflowValidationIssue,
   type StrategyStudioWorkflowNode,
-  type StrategyStudioWorkflowTemplate,
-  type StrategyStudioWorkflowTemplateSummary,
   type StrategyStudioWorkspace,
   type StrategyStudioWorkflowSummary
 } from '@services/strategyStudioApi';
 import {
   createStrategyRequest,
   listStrategiesMapped,
+  mapStrategyRecord,
   type ScreenerMetadata,
   type ScreenerMetadataOption,
   startStrategyRequest,
@@ -85,7 +81,7 @@ import {
 import type { StrategyItem, StrategyParameterConfig } from '@features/dashboard/types';
 import type { MarketBar, TradeMarker } from '@features/dashboard/types';
 import { fetchAuditEvents, fetchAuditIssues, type AuditEventItem, type AuditIssue } from '@services/auditService';
-import { fetchLlmLogs, fetchLlmTemplates, saveLlmTemplates, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
+import { fetchLlmLogs, fetchLlmTemplates, runLlmPrompt, saveLlmTemplates, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
 import {
   fetchGlobalRiskSettings,
   fetchRiskSpecSummary,
@@ -177,6 +173,90 @@ const STAGE_META: Record<
 
 const STAGE_SEQUENCE: StageId[] = ['screener', 'technical', 'options', 'signal'];
 const STUDIO_MODULES = new Set(Object.values(STAGE_META).map((item) => item.module));
+const CODED_SIGNAL_NODE_TYPE = 'decision.coded_signal';
+const CODED_SIGNAL_TEMPLATE_MODULE = 'strategy_studio_coded_signal_codegen';
+const STUDIO_TEMPLATE_MODULES = new Set([...STUDIO_MODULES, CODED_SIGNAL_TEMPLATE_MODULE]);
+const NODE_CATEGORY_LABELS: Record<string, string> = {
+  source: 'Data Source',
+  content: 'Content',
+  analysis: 'Analysis',
+  selector: 'Selector',
+  feature: 'Feature',
+  decision: 'Decision',
+  risk: 'Risk',
+  execution: 'Execution',
+  strategy: 'Strategy',
+  output: 'Output',
+  workflow: 'Workflow'
+};
+const CODED_SIGNAL_SOURCE_TEMPLATE = `def generate_signal(inputs, config, helpers):
+    features = inputs.get("features") or {}
+    analysis = inputs.get("analysis") or {}
+    bars = inputs.get("bars") or {}
+    latest = dict(helpers.get("latest") or {})
+
+    close = helpers["coerce_float"](latest.get("close")) or 0.0
+    hma = helpers["coerce_float"](latest.get("hma")) or close
+    rsi = helpers["coerce_float"](latest.get("rsi")) or 50.0
+
+    action = "HOLD"
+    confidence = 0.35
+    reason = "coded_signal_default"
+
+    if close >= hma and rsi >= 55:
+        action = "BUY"
+        confidence = 0.74
+        reason = "price_above_hma_and_rsi_strong"
+    elif close < hma and rsi <= 45:
+        action = "SELL"
+        confidence = 0.7
+        reason = "price_below_hma_and_rsi_weak"
+
+    result = helpers["decision_result"](
+        action=action,
+        confidence=confidence,
+        latest=latest,
+        reason=reason,
+    )
+    result["meta"]["engine"] = "coded_signal"
+    result["trace"]["used_inputs"] = sorted(inputs.keys())
+    return result
+`;
+const CODED_SIGNAL_DEVELOPMENT_GUIDE = `目标:
+- 生成一个可在 Strategy Studio 的 Coded Signal 节点中直接执行的 Python 函数。
+
+约定:
+- 必须定义函数: generate_signal(inputs, config, helpers)
+- 返回值必须是 dict
+- 推荐直接返回 helpers["decision_result"](...) 生成的 decision_result
+- 可读取的输入包括 inputs["features"] / inputs["analysis"] / inputs["bars"] / inputs["market"] / inputs["account"]
+- helpers 可用键: decision_result, coerce_float, latest
+
+要求:
+- 不要导入外部包
+- 不要访问网络、文件或系统资源
+- 尽量只使用 inputs / config / helpers
+- 如果条件不满足，返回 HOLD
+- 输出 reason，便于审计和调试
+`;
+const DEFAULT_CODEGEN_TEMPLATE: LlmPromptTemplate = {
+  id: 'strategy-studio-coded-signal-default',
+  module: CODED_SIGNAL_TEMPLATE_MODULE,
+  name: 'Coded Signal 代码生成',
+  description: '根据自然语言需求、开发说明和代码模板生成可执行的 Coded Signal 节点代码。',
+  template: [
+    '你是 Strategy Studio 的 Python 策略节点开发助手。请只输出 Python 代码，不要输出 Markdown 包裹或额外解释。',
+    '用户需求: {{user_request}}',
+    '当前节点配置: {{node_config}}',
+    '当前已有代码: {{current_code}}',
+    '请严格遵守附件中的开发说明和代码模板，只返回一个完整的 generate_signal(inputs, config, helpers) 函数。'
+  ].join('\n'),
+  output_schema_hint: 'Python source code',
+  enabled: true,
+  updated_at: null
+};
+
+type DemoWorkflowPreset = 'trend_coded' | 'news_regime' | 'guardrailed';
 
 const createNodeId = (stageId: StageId): string =>
   `${stageId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
@@ -772,9 +852,12 @@ const createPromptTemplate = (module: string): LlmPromptTemplate => ({
   id: `strategy-studio-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
   module,
   name: `${module}-template`,
-  template: '请严格基于 data_context 分析并输出 JSON。',
+  template:
+    module === CODED_SIGNAL_TEMPLATE_MODULE
+      ? DEFAULT_CODEGEN_TEMPLATE.template
+      : '请严格基于 data_context 分析并输出 JSON。',
   description: null,
-  output_schema_hint: null,
+  output_schema_hint: module === CODED_SIGNAL_TEMPLATE_MODULE ? 'Python source code' : null,
   enabled: true,
   updated_at: new Date().toISOString()
 });
@@ -807,7 +890,7 @@ const toStrategyMutationPayload = (draft: StrategyStudioDraftResponse): Strategy
 
 const filterWorkspaceLogs = (items: LlmLogEntry[], workspaceId: string | null): LlmLogEntry[] =>
   items.filter((item) => {
-    if (!STUDIO_MODULES.has(item.module)) {
+    if (!STUDIO_TEMPLATE_MODULES.has(item.module)) {
       return false;
     }
     if (!workspaceId) {
@@ -818,6 +901,161 @@ const filterWorkspaceLogs = (items: LlmLogEntry[], workspaceId: string | null): 
     }
     return JSON.stringify(item.request_payload ?? {}).includes(workspaceId);
   });
+
+const makeDagNode = (
+  nodeId: string,
+  type: string,
+  title: string,
+  description: string,
+  config: Record<string, unknown> = {}
+): StrategyStudioDagWorkflowNode => ({
+  nodeId,
+  type,
+  title,
+  description,
+  enabled: true,
+  config
+});
+
+const buildDemoWorkflowDefinition = (
+  workflowId: string,
+  name: string,
+  preset: DemoWorkflowPreset
+): StrategyStudioWorkflowDefinition => {
+  const executionProfile = {
+    mode: 'research' as const,
+    symbol: 'MNQ',
+    timeframe: '5m',
+    duration: '10d',
+    timezone: 'America/New_York',
+    maxConcurrency: 1,
+    subscriptionTargets: [
+      {
+        symbol: 'MNQ',
+        stream: 'bars' as const,
+        timeframe: '5m',
+        historyLookback: '10d',
+        realtimeRequired: true,
+        metadata: { source: 'demo' }
+      }
+    ]
+  };
+  if (preset === 'trend_coded') {
+    return {
+      workflowId,
+      name,
+      category: 'signal',
+      description: 'Demo: bars + feature pack + coded signal + trade signal batch。',
+      tags: ['demo', 'coded-signal', 'trend'],
+      status: 'draft',
+      entryWorkflow: true,
+      executionProfile,
+      outputContract: { type: 'trade_signal_batch', publishable: true },
+      nodes: [
+        makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
+        makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 30, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
+        makeDagNode('coded-signal', CODED_SIGNAL_NODE_TYPE, 'Coded Signal', '用 Python 代码实现交易信号逻辑。', {
+          entryFunction: 'generate_signal',
+          promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id,
+          sourceCode: CODED_SIGNAL_SOURCE_TEMPLATE
+        }),
+        makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
+      ],
+      edges: [
+        { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
+        { fromNodeId: 'feature-pack', toNodeId: 'coded-signal', toInputKey: 'features', fromPath: '$' },
+        { fromNodeId: 'coded-signal', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
+      ],
+      outputNodeId: 'trade-signal-batch',
+      layout: {},
+      settings: {},
+      metadata: { starter: 'trend_coded' }
+    };
+  }
+  if (preset === 'news_regime') {
+    return {
+      workflowId,
+      name,
+      category: 'signal',
+      description: 'Demo: bars + news + regime + EE signal engine。',
+      tags: ['demo', 'news', 'regime'],
+      status: 'draft',
+      entryWorkflow: true,
+      executionProfile,
+      outputContract: { type: 'trade_signal_batch', publishable: true },
+      nodes: [
+        makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
+        makeDagNode('news-fetch', 'content.news_fetch', 'News Fetch', '读取新闻内容。', { symbol: 'MNQ' }),
+        makeDagNode('market-regime', 'analysis.market_regime', 'Market Regime', '结合 bars 和新闻判断市场状态。'),
+        makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 21, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
+        makeDagNode('ee-signal', 'decision.ee_signal_engine', 'EE Signal Engine', '使用市场状态增强交易信号。'),
+        makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
+      ],
+      edges: [
+        { fromNodeId: 'bars-source', toNodeId: 'market-regime', toInputKey: 'bars', fromPath: '$' },
+        { fromNodeId: 'news-fetch', toNodeId: 'market-regime', toInputKey: 'content', fromPath: '$' },
+        { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
+        { fromNodeId: 'feature-pack', toNodeId: 'ee-signal', toInputKey: 'features', fromPath: '$' },
+        { fromNodeId: 'market-regime', toNodeId: 'ee-signal', toInputKey: 'analysis', fromPath: '$' },
+        { fromNodeId: 'ee-signal', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
+      ],
+      outputNodeId: 'trade-signal-batch',
+      layout: {},
+      settings: {},
+      metadata: { starter: 'news_regime' }
+    };
+  }
+  return {
+    workflowId,
+    name,
+    category: 'signal',
+    description: 'Demo: coded signal + quote/account guardrails。',
+    tags: ['demo', 'guardrails', 'risk'],
+    status: 'draft',
+    entryWorkflow: true,
+    executionProfile,
+    outputContract: { type: 'trade_signal_batch', publishable: true },
+    nodes: [
+      makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
+      makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 34, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
+      makeDagNode('coded-signal', CODED_SIGNAL_NODE_TYPE, 'Coded Signal', '用 Python 代码实现交易信号逻辑。', {
+        entryFunction: 'generate_signal',
+        promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id,
+        sourceCode: CODED_SIGNAL_SOURCE_TEMPLATE
+      }),
+      makeDagNode('market-quote', 'source.market_quote', 'Market Quote', '读取实时行情快照。', { symbol: 'MNQ' }),
+      makeDagNode('account-positions', 'source.account_positions', 'Account Positions', '读取账户仓位与风险状态。'),
+      makeDagNode('signal-guardrails', 'risk.signal_guardrails', 'Signal Guardrails', '对交易信号进行风险过滤。', { maxPositions: 2 }),
+      makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
+    ],
+    edges: [
+      { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
+      { fromNodeId: 'feature-pack', toNodeId: 'coded-signal', toInputKey: 'features', fromPath: '$' },
+      { fromNodeId: 'coded-signal', toNodeId: 'signal-guardrails', toInputKey: 'decision', fromPath: '$' },
+      { fromNodeId: 'market-quote', toNodeId: 'signal-guardrails', toInputKey: 'market', fromPath: '$' },
+      { fromNodeId: 'account-positions', toNodeId: 'signal-guardrails', toInputKey: 'account', fromPath: '$' },
+      { fromNodeId: 'signal-guardrails', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
+    ],
+    outputNodeId: 'trade-signal-batch',
+    layout: {},
+    settings: {},
+    metadata: { starter: 'guardrailed' }
+  };
+};
+
+const mergeStrategyOption = (
+  items: StrategyItem[],
+  nextItem: StrategyItem | null | undefined
+): StrategyItem[] => {
+  if (!nextItem) {
+    return items;
+  }
+  const existingIndex = items.findIndex((item) => item.id === nextItem.id);
+  if (existingIndex < 0) {
+    return [nextItem, ...items];
+  }
+  return items.map((item, index) => (index === existingIndex ? { ...item, ...nextItem } : item));
+};
 
 function StrategyStudioPage() {
   const token = useAppSelector((state) => state.auth.token);
@@ -838,11 +1076,6 @@ function StrategyStudioPage() {
   const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
-  const [workflowTemplates, setWorkflowTemplates] = useState<StrategyStudioWorkflowTemplateSummary[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
-  const [selectedTemplate, setSelectedTemplate] = useState<StrategyStudioWorkflowTemplate | null>(null);
-  const [templateInstallName, setTemplateInstallName] = useState<string>('');
-  const [templateInstallParameters, setTemplateInstallParameters] = useState<Record<string, string>>({});
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
   const [auditIssues, setAuditIssues] = useState<AuditIssue[]>([]);
@@ -878,6 +1111,12 @@ function StrategyStudioPage() {
   const flowInstanceRef = useRef<FlowViewportHelper | null>(null);
   const lastRefreshRequestRef = useRef<string | null>(null);
   const flowWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [codedSignalModalOpen, setCodedSignalModalOpen] = useState(false);
+  const [codedSignalEditorMode, setCodedSignalEditorMode] = useState<'code' | 'ai'>('code');
+  const [codedSignalSourceInput, setCodedSignalSourceInput] = useState(CODED_SIGNAL_SOURCE_TEMPLATE);
+  const [codedSignalPromptInput, setCodedSignalPromptInput] = useState('');
+  const [codedSignalTemplateId, setCodedSignalTemplateId] = useState(DEFAULT_CODEGEN_TEMPLATE.id);
+  const [codedSignalGenerateMessage, setCodedSignalGenerateMessage] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<
     | 'create-workflow'
     | 'clone-workflow'
@@ -888,8 +1127,8 @@ function StrategyStudioPage() {
     | 'deploy-spec'
     | 'draft'
     | 'publish'
+    | 'generate-coded-signal'
     | 'save-prompts'
-    | 'install-template'
     | 'validate-workflow'
     | 'run-workflow'
     | null
@@ -916,9 +1155,20 @@ function StrategyStudioPage() {
     [selectedNodeId, workspace.workflowNodes]
   );
 
-  const studioTemplates = useMemo(
-    () => templates.filter((template) => STUDIO_MODULES.has(template.module)),
-    [templates]
+  const studioTemplates = useMemo(() => {
+    const next = templates.filter((template) => STUDIO_TEMPLATE_MODULES.has(template.module));
+    if (next.some((template) => template.module === CODED_SIGNAL_TEMPLATE_MODULE)) {
+      return next;
+    }
+    return [...next, DEFAULT_CODEGEN_TEMPLATE];
+  }, [templates]);
+  const codegenTemplates = useMemo(
+    () => studioTemplates.filter((template) => template.module === CODED_SIGNAL_TEMPLATE_MODULE),
+    [studioTemplates]
+  );
+  const analysisTemplates = useMemo(
+    () => studioTemplates.filter((template) => template.module !== CODED_SIGNAL_TEMPLATE_MODULE),
+    [studioTemplates]
   );
 
   const sortedNodeRegistry = useMemo(() => {
@@ -930,6 +1180,31 @@ function StrategyStudioPage() {
       return left.title.localeCompare(right.title);
     });
   }, [nodeRegistry]);
+  const groupedNodeRegistry = useMemo(() => {
+    const groups = new Map<string, StrategyStudioNodeDefinition[]>();
+    sortedNodeRegistry.forEach((definition) => {
+      const key = definition.category || 'general';
+      const current = groups.get(key) ?? [];
+      current.push(definition);
+      groups.set(key, current);
+    });
+    return Array.from(groups.entries()).map(([category, items]) => ({
+      category,
+      label: NODE_CATEGORY_LABELS[category] ?? category,
+      items
+    }));
+  }, [sortedNodeRegistry]);
+
+  useEffect(() => {
+    if (templates.some((template) => template.module === CODED_SIGNAL_TEMPLATE_MODULE)) {
+      return;
+    }
+    setTemplates((previous) =>
+      previous.some((template) => template.module === CODED_SIGNAL_TEMPLATE_MODULE)
+        ? previous
+        : [...previous, DEFAULT_CODEGEN_TEMPLATE]
+    );
+  }, [templates]);
 
   const instrumentOptions = screenerMetadata?.instruments ?? [];
   const locationOptions = useMemo(() => {
@@ -1051,6 +1326,32 @@ function StrategyStudioPage() {
     [activeWorkflow]
   );
 
+  const strategyBindingOptions = useMemo(() => {
+    let nextItems = [...strategies];
+    const boundStrategyId = typeof workspace.binding.strategyId === 'string' ? workspace.binding.strategyId : '';
+    if (boundStrategyId.trim()) {
+      nextItems = mergeStrategyOption(nextItems, {
+        id: boundStrategyId,
+        name: workspace.binding.strategyName ?? boundStrategyId,
+        symbol: activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? '',
+        status: workspace.binding.online ? 'running' : 'stopped',
+        mode: workspace.signal.mode === 'live' ? 'live' : 'paper',
+        returnRate: 0,
+        enabled: true,
+        active: workspace.binding.online
+      });
+    }
+    return nextItems;
+  }, [
+    strategies,
+    workspace.binding.online,
+    workspace.binding.strategyId,
+    workspace.binding.strategyName,
+    workspace.signal.mode,
+    activePrimarySubscriptionTarget?.symbol,
+    activeWorkflow?.executionProfile.symbol
+  ]);
+
   useEffect(() => {
     setStrategyRiskRulesInput(formatJson(getWorkflowStrategyRiskRules(activeWorkflow)));
   }, [activeWorkflow]);
@@ -1132,6 +1433,24 @@ function StrategyStudioPage() {
     return activeWorkflow.nodes.find((node) => node.nodeId === selectedWorkflowNodeId) ?? activeWorkflow.nodes[0] ?? null;
   }, [activeWorkflow, selectedWorkflowNodeId]);
 
+  useEffect(() => {
+    if (!selectedWorkflowNode || selectedWorkflowNode.type !== CODED_SIGNAL_NODE_TYPE) {
+      return;
+    }
+    const currentConfig = selectedWorkflowNode.config ?? {};
+    setCodedSignalSourceInput(
+      typeof currentConfig.sourceCode === 'string' && currentConfig.sourceCode.trim()
+        ? currentConfig.sourceCode
+        : CODED_SIGNAL_SOURCE_TEMPLATE
+    );
+    setCodedSignalTemplateId(
+      typeof currentConfig.promptTemplateId === 'string' && currentConfig.promptTemplateId.trim()
+        ? currentConfig.promptTemplateId
+        : DEFAULT_CODEGEN_TEMPLATE.id
+    );
+    setCodedSignalGenerateMessage(null);
+  }, [selectedWorkflowNode]);
+
   const selectedWorkflowNodeBindings = useMemo(
     () => bindingResolution?.items.find((item) => item.nodeId === selectedWorkflowNodeId) ?? null,
     [bindingResolution, selectedWorkflowNodeId]
@@ -1141,6 +1460,7 @@ function StrategyStudioPage() {
     () => nodeRegistry.find((item) => item.nodeType === selectedWorkflowNode?.type) ?? null,
     [nodeRegistry, selectedWorkflowNode]
   );
+  const isSelectedCodedSignalNode = selectedWorkflowNode?.type === CODED_SIGNAL_NODE_TYPE;
 
   const selectedWorkflowRun = useMemo<StrategyStudioWorkflowRunState | null>(() => {
     const runs = workspace.workflowRuns ?? {};
@@ -1430,16 +1750,14 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workflowList, templateResponse, nodeRegistryResponse, workflowTemplateResponse] =
+        const [workflowList, templateResponse, nodeRegistryResponse] =
           await Promise.all([
             fetchStrategyStudioWorkflows(token),
             fetchLlmTemplates(token),
-            fetchStrategyStudioNodeRegistry(token),
-            fetchStrategyStudioWorkflowTemplates(token)
+            fetchStrategyStudioNodeRegistry(token)
           ]);
         setWorkflowCatalog(workflowList.items ?? []);
         setTemplates(templateResponse.templates ?? []);
-        setWorkflowTemplates(workflowTemplateResponse.items ?? []);
         setNodeRegistry(nodeRegistryResponse.items ?? []);
         setScreenerMetadata(null);
         const availableWorkflowIds = new Set((workflowList.items ?? []).map((item) => item.workflowId));
@@ -1536,53 +1854,6 @@ function StrategyStudioPage() {
     };
   }, [activeTab, strategies.length, token]);
 
-  useEffect(() => {
-    if (!workflowTemplates.length) {
-      setSelectedTemplateId('');
-      return;
-    }
-    setSelectedTemplateId((previous) =>
-      previous && workflowTemplates.some((item) => item.templateId === previous) ? previous : workflowTemplates[0].templateId
-    );
-  }, [workflowTemplates]);
-
-  useEffect(() => {
-    if (!token || !selectedTemplateId) {
-      setSelectedTemplate(null);
-      setTemplateInstallName('');
-      setTemplateInstallParameters({});
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetchStrategyStudioWorkflowTemplate(token, selectedTemplateId);
-        if (cancelled) return;
-        setSelectedTemplate(response.template);
-        setTemplateInstallName(`${response.template.name} Workflow`);
-        const templateSchema = response.template.parameterSchema as { fields?: Array<Record<string, unknown>> } | undefined;
-        const fields = Array.isArray(templateSchema?.fields)
-          ? templateSchema.fields
-          : [];
-        const nextParameters: Record<string, string> = {};
-        fields.forEach((field) => {
-          if (typeof field.name === 'string') {
-            nextParameters[field.name] = field.default == null ? '' : String(field.default);
-          }
-        });
-        setTemplateInstallParameters(nextParameters);
-      } catch {
-        if (cancelled) return;
-        setSelectedTemplate(null);
-        setTemplateInstallName('');
-        setTemplateInstallParameters({});
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedTemplateId, token]);
-
   const buildWorkspaceDraft = (): StrategyStudioWorkspace => {
     const nextNodes = workspace.workflowNodes.map((node) => ({
       ...node,
@@ -1641,7 +1912,10 @@ function StrategyStudioPage() {
     }
   };
 
-  const handleCreateWorkflow = async () => {
+  const createWorkflowFromPreset = useCallback(async (
+    preset: 'blank' | DemoWorkflowPreset,
+    customName?: string
+  ) => {
     if (!token) {
       setError('当前尚未登录，无法新建工作流。');
       return;
@@ -1650,15 +1924,42 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
-      const created = await createStrategyStudioWorkflow(token, {});
-      setStatus('已创建新的工作流。');
+      const created = await createStrategyStudioWorkflow(token, {
+        name:
+          customName
+          ?? (preset === 'blank'
+            ? 'Blank Workflow'
+            : preset === 'trend_coded'
+              ? 'Trend Coded Signal Demo'
+              : preset === 'news_regime'
+                ? 'News Regime Demo'
+                : 'Guardrailed Signal Demo')
+      });
+      if (preset !== 'blank') {
+        const seededWorkflow = buildDemoWorkflowDefinition(
+          created.workflow.workflowId,
+          customName ?? created.workflow.name,
+          preset
+        );
+        await saveStrategyStudioWorkflowById(
+          token,
+          created.workflow.workflowId,
+          seededWorkflow,
+          created.sourceWorkspaceId
+        );
+      }
+      setStatus(preset === 'blank' ? '已创建空白工作流。' : '已创建示例工作流。');
       setSelectedWorkflowCatalogId(created.workflow.workflowId);
-      setActiveTab('workflows');
+      setActiveTab('editor');
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : '新建工作流失败');
     } finally {
       setBusyAction(null);
     }
+  }, [token]);
+
+  const handleCreateWorkflow = async () => {
+    await createWorkflowFromPreset('blank');
   };
 
   const handleCloneWorkflow = async () => {
@@ -1704,6 +2005,94 @@ function StrategyStudioPage() {
       await refreshPage(null);
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : '删除工作流失败');
+    }
+  };
+
+  const handleOpenCodedSignalEditor = () => {
+    if (!isSelectedCodedSignalNode || !selectedWorkflowNode) {
+      return;
+    }
+    setCodedSignalSourceInput(
+      typeof selectedWorkflowNode.config?.sourceCode === 'string' && selectedWorkflowNode.config.sourceCode.trim()
+        ? String(selectedWorkflowNode.config.sourceCode)
+        : CODED_SIGNAL_SOURCE_TEMPLATE
+    );
+    setCodedSignalTemplateId(
+      typeof selectedWorkflowNode.config?.promptTemplateId === 'string' && selectedWorkflowNode.config.promptTemplateId.trim()
+        ? String(selectedWorkflowNode.config.promptTemplateId)
+        : DEFAULT_CODEGEN_TEMPLATE.id
+    );
+    setCodedSignalPromptInput('');
+    setCodedSignalGenerateMessage(null);
+    setCodedSignalEditorMode('code');
+    setCodedSignalModalOpen(true);
+  };
+
+  const handleSaveCodedSignalEditor = () => {
+    if (!selectedWorkflowNode) {
+      return;
+    }
+    const nextConfig = {
+      ...(selectedWorkflowNode.config ?? {}),
+      sourceCode: codedSignalSourceInput,
+      entryFunction: typeof selectedWorkflowNode.config?.entryFunction === 'string'
+        ? selectedWorkflowNode.config.entryFunction
+        : 'generate_signal',
+      promptTemplateId: codedSignalTemplateId
+    };
+    updateWorkflowNode(selectedWorkflowNode.nodeId, { config: nextConfig });
+    setWorkflowNodeConfigInputs((previous) => ({
+      ...previous,
+      [selectedWorkflowNode.nodeId]: formatJson(nextConfig)
+    }));
+    setCodedSignalModalOpen(false);
+    setStatus('Coded Signal 节点代码已更新。');
+    setError(null);
+  };
+
+  const handleGenerateCodedSignalCode = async () => {
+    if (!token || !selectedWorkflowNode) {
+      setError('当前尚未登录或没有选中的 Coded Signal 节点。');
+      return;
+    }
+    const template = codegenTemplates.find((item) => item.id === codedSignalTemplateId) ?? DEFAULT_CODEGEN_TEMPLATE;
+    if (!codedSignalPromptInput.trim()) {
+      setError('请先输入自然语言需求。');
+      return;
+    }
+    setBusyAction('generate-coded-signal');
+    setError(null);
+    setCodedSignalGenerateMessage('正在调用 AI 生成代码...');
+    try {
+      const result = await runLlmPrompt(token, {
+        module: CODED_SIGNAL_TEMPLATE_MODULE,
+        template_id: template.id,
+        request_id: `strategy-studio-coded-signal-${selectedWorkflowNode.nodeId}-${Date.now()}`,
+        variables: {
+          user_request: codedSignalPromptInput.trim(),
+          current_code: codedSignalSourceInput,
+          node_config: selectedWorkflowNode.config ?? {},
+          files: [
+            { name: 'coded_signal_development_guide.md', content: CODED_SIGNAL_DEVELOPMENT_GUIDE },
+            { name: 'coded_signal_template.py', content: CODED_SIGNAL_SOURCE_TEMPLATE }
+          ]
+        }
+      });
+      if (!result.ok) {
+        throw new Error(result.error || 'AI 代码生成失败');
+      }
+      const nextCode = String(result.text || result.json_payload?.code || '').trim();
+      if (!nextCode) {
+        throw new Error('AI 没有返回可用代码');
+      }
+      setCodedSignalSourceInput(nextCode);
+      setCodedSignalEditorMode('code');
+      setCodedSignalGenerateMessage(`代码生成完成${result.model ? ` · ${result.model}` : ''}`);
+    } catch (generateError) {
+      setError(generateError instanceof Error ? generateError.message : 'AI 生成代码失败');
+      setCodedSignalGenerateMessage(null);
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -2091,7 +2480,7 @@ function StrategyStudioPage() {
     [createWorkflowEdge]
   );
 
-  const handleInsertSubflowNode = (subflowWorkflowId: string, subflowName: string) => {
+  const _handleInsertSubflowNode = (subflowWorkflowId: string, subflowName: string) => {
     if (!activeWorkflow || subflowWorkflowId === activeWorkflow.workflowId) {
       return;
     }
@@ -2165,7 +2554,14 @@ function StrategyStudioPage() {
     const requiredKeys = Array.isArray((definition.configSchema as { required?: unknown }).required)
       ? ((definition.configSchema as { required?: unknown }).required as unknown[]).filter((item): item is string => typeof item === 'string')
       : [];
-    const config = Object.fromEntries(requiredKeys.map((key) => [key, '']));
+    const config =
+      definition.nodeType === CODED_SIGNAL_NODE_TYPE
+        ? {
+            sourceCode: CODED_SIGNAL_SOURCE_TEMPLATE,
+            entryFunction: 'generate_signal',
+            promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id
+          }
+        : Object.fromEntries(requiredKeys.map((key) => [key, '']));
     const nextNode: StrategyStudioDagWorkflowNode = {
       nodeId: nextNodeId,
       type: definition.nodeType,
@@ -2525,33 +2921,6 @@ function StrategyStudioPage() {
     }
   };
 
-  const handleInstallWorkflowTemplate = async () => {
-    if (!token || !selectedTemplate) {
-      setError('当前没有可安装的工作流模板。');
-      return;
-    }
-    setBusyAction('install-template');
-    setError(null);
-    setStatus(null);
-    try {
-      const parameters = Object.fromEntries(
-        Object.entries(templateInstallParameters).map(([key, value]) => [key, value.trim()])
-      );
-      const response = await installStrategyStudioWorkflowTemplate(token, selectedTemplate.templateId, {
-        name: templateInstallName.trim() || `${selectedTemplate.name} Workflow`,
-        parameters
-      });
-      setSelectedWorkflowCatalogId(response.workflow.workflowId);
-      setStatus(`模板 ${selectedTemplate.name} 已安装为工作流。`);
-      await refreshPage(response.workflow.workflowId);
-      setActiveTab('editor');
-    } catch (installError) {
-      setError(installError instanceof Error ? installError.message : '安装工作流模板失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const handleSaveTemplates = async () => {
     if (!token) {
       setError('当前尚未登录，无法保存 Prompt 模板。');
@@ -2562,7 +2931,7 @@ function StrategyStudioPage() {
     setStatus(null);
     try {
       const current = await fetchLlmTemplates(token);
-      const preserved = (current.templates ?? []).filter((item) => !STUDIO_MODULES.has(item.module));
+      const preserved = (current.templates ?? []).filter((item) => !STUDIO_TEMPLATE_MODULES.has(item.module));
       const response = await saveLlmTemplates(token, [...preserved, ...studioTemplates]);
       setTemplates(response.templates ?? []);
       setStatus('Prompt 模板已保存。');
@@ -2606,6 +2975,7 @@ function StrategyStudioPage() {
       const draftResponse = draft ?? (await buildStrategyStudioDraft(token, null));
       setDraft(draftResponse);
       const created = await createStrategyRequest(token, toStrategyMutationPayload(draftResponse));
+      const createdStrategyItem = mapStrategyRecord(created.strategy);
       const nextBinding: StrategyStudioBinding = {
         ...workspace.binding,
         strategyId: String(created.strategy.id),
@@ -2624,6 +2994,7 @@ function StrategyStudioPage() {
         selectedWorkflowId: response.workflow.workflowId,
         workflowRuns: response.workflowRuns
       });
+      setStrategies((previous) => mergeStrategyOption(previous, createdStrategyItem));
       setBindingStrategyId(String(created.strategy.id));
       setStatus(`已创建并绑定策略 ${created.strategy.name}。`);
       await refreshPage(response.workflow.workflowId);
@@ -2639,7 +3010,7 @@ function StrategyStudioPage() {
       setError('当前尚未登录，无法绑定策略。');
       return;
     }
-    const target = strategies.find((item) => item.id === bindingStrategyId);
+    const target = strategyBindingOptions.find((item) => item.id === bindingStrategyId);
     if (!target) {
       setError('请选择需要绑定的策略。');
       return;
@@ -2664,6 +3035,7 @@ function StrategyStudioPage() {
         selectedWorkflowId: response.workflow.workflowId,
         workflowRuns: response.workflowRuns
       });
+      setStrategies((previous) => mergeStrategyOption(previous, target));
       setStatus(`已绑定策略 ${target.name}。`);
       await refreshPage(response.workflow.workflowId);
     } catch (bindingError) {
@@ -3960,28 +4332,33 @@ function StrategyStudioPage() {
               <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
             </div>
             <div className={styles.editorRegistryList}>
-              {sortedNodeRegistry.map((definition) => (
-                <div
-                  key={definition.nodeType}
-                  className={`${styles.templateCard} ${styles.editorRegistryCard}`}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(
-                      'application/strategy-studio-node',
-                      JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
-                    );
-                  }}
-                >
-                  <div className={styles.smallCardHeader}>
-                    <strong>{definition.title}</strong>
-                    <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
-                  </div>
-                  <div className={styles.metricLine}>{definition.description}</div>
-                  <div className={styles.inlineActions}>
-                    <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
-                      插入节点
-                    </button>
-                  </div>
+              {groupedNodeRegistry.map((group) => (
+                <div key={group.category} className={styles.editorRegistryGroup}>
+                  <div className={styles.editorRegistryGroupTitle}>{group.label}</div>
+                  {group.items.map((definition) => (
+                    <div
+                      key={definition.nodeType}
+                      className={`${styles.templateCard} ${styles.editorRegistryCard}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(
+                          'application/strategy-studio-node',
+                          JSON.stringify({ kind: 'registry', nodeType: definition.nodeType })
+                        );
+                      }}
+                    >
+                      <div className={styles.smallCardHeader}>
+                        <strong>{definition.title}</strong>
+                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>{definition.category}</span>
+                      </div>
+                      <div className={styles.metricLine}>{definition.description}</div>
+                      <div className={styles.inlineActions}>
+                        <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
+                          插入节点
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
@@ -4203,6 +4580,15 @@ function StrategyStudioPage() {
               ) : nodeDetailTab === 'config' ? (
                 <div className={styles.stack}>
                   <div className={styles.inlineActions}>
+                    {isSelectedCodedSignalNode ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={handleOpenCodedSignalEditor}
+                      >
+                        编辑代码
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className={styles.primaryButton}
@@ -4560,7 +4946,7 @@ function StrategyStudioPage() {
               onChange={(event) => setBindingStrategyId(event.target.value)}
             >
               <option value="">请选择</option>
-              {strategies.map((item) => (
+              {strategyBindingOptions.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name} ({item.status})
                 </option>
@@ -5034,128 +5420,63 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Workflow Templates</h2>
-            <p className={styles.sectionHint}>模板市场支持查看模板结构、填写初始化参数并安装为新的工作流。</p>
+            <h2 className={styles.sectionTitle}>Workflow Starters</h2>
+            <p className={styles.sectionHint}>新工作流默认从空白流程开始。这里提供几个 demo starter，方便参考不同数据源和信号逻辑组合。</p>
           </div>
           <div className={styles.inlineActions}>
-            <span className={`${styles.badge} ${styles.badgeNeutral}`}>Marketplace</span>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void createWorkflowFromPreset('blank')}
+              disabled={busyAction === 'create-workflow'}
+            >
+              {busyAction === 'create-workflow' ? '创建中...' : '新建空白工作流'}
+            </button>
           </div>
         </div>
-        <div className={styles.workflowLayout}>
-          <div className={styles.sidebarCard}>
-            <div className={styles.templateList}>
-              {workflowTemplates.map((item) => (
-                <button
-                  key={item.templateId}
-                  type="button"
-                  className={`${styles.templateCard} ${selectedTemplateId === item.templateId ? styles.nodeRailItemActive : ''}`}
-                  onClick={() => setSelectedTemplateId(item.templateId)}
-                >
-                  <div className={styles.smallCardHeader}>
-                    <strong>{item.name}</strong>
-                    <span className={`${styles.badge} ${styles.badgeNeutral}`}>{item.category || 'general'}</span>
-                  </div>
-                  <div className={styles.metricLine}>{item.description || '无描述'}</div>
-                  <div className={styles.metricLine}>version: {item.version}</div>
-                  <div className={styles.metricLine}>installs: {item.installCount}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className={styles.cardSection}>
-            {selectedTemplate ? (
-              <div className={styles.templateCard}>
-                <div className={styles.smallCardHeader}>
-                  <strong>{selectedTemplate.name}</strong>
-                  <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedTemplate.category || 'general'}</span>
-                </div>
-                <div className={styles.metricLine}>{selectedTemplate.description || '无描述'}</div>
-                <div className={styles.metricLine}>author: {selectedTemplate.author || 'system'}</div>
-                <div className={styles.metricLine}>version: {selectedTemplate.version}</div>
-                <div className={styles.metricLine}>tags: {selectedTemplate.tags.join(', ') || 'none'}</div>
-                <div className={styles.formGrid}>
-                  <label className={styles.field}>
-                    <span className={styles.label}>安装后的工作流名称</span>
-                    <input className={styles.input} value={templateInstallName} onChange={(event) => setTemplateInstallName(event.target.value)} />
-                  </label>
-                  {Array.isArray((selectedTemplate.parameterSchema as { fields?: Array<Record<string, unknown>> } | undefined)?.fields)
-                    ? ((selectedTemplate.parameterSchema as { fields?: Array<Record<string, unknown>> }).fields ?? []).map((field) => {
-                        if (typeof field.name !== 'string') {
-                          return null;
-                        }
-                        const fieldName = field.name;
-                        const component = typeof field.component === 'string' ? field.component : 'text';
-                        const label = typeof field.label === 'string' ? field.label : fieldName;
-                        const options = Array.isArray(field.options) ? field.options : [];
-                        if (component === 'select' && options.length > 0) {
-                          return (
-                            <label key={fieldName} className={styles.field}>
-                              <span className={styles.label}>{label}</span>
-                              <select
-                                className={styles.select}
-                                value={templateInstallParameters[fieldName] ?? ''}
-                                onChange={(event) =>
-                                  setTemplateInstallParameters((previous) => ({ ...previous, [fieldName]: event.target.value }))
-                                }
-                              >
-                                {options.map((option) => (
-                                  <option key={String(option)} value={String(option)}>
-                                    {String(option)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          );
-                        }
-                        return (
-                          <label key={fieldName} className={styles.field}>
-                            <span className={styles.label}>{label}</span>
-                            <input
-                              className={styles.input}
-                              value={templateInstallParameters[fieldName] ?? ''}
-                              onChange={(event) =>
-                                setTemplateInstallParameters((previous) => ({ ...previous, [fieldName]: event.target.value }))
-                              }
-                            />
-                          </label>
-                        );
-                      })
-                    : null}
-                  <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                    <span className={styles.label}>模板工作流预览</span>
-                    <textarea className={styles.codeArea} value={formatJson(selectedTemplate.workflowJson)} readOnly />
-                  </label>
-                </div>
-                <div className={styles.inlineActions}>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => void handleInstallWorkflowTemplate()}
-                    disabled={busyAction === 'install-template'}
-                  >
-                    {busyAction === 'install-template' ? '安装中...' : '安装为新工作流'}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => handleInsertSubflowNode(selectedTemplate.workflowJson.workflowId, selectedTemplate.name)}
-                    disabled={!activeWorkflow}
-                  >
-                    插入当前工作流为子图
-                  </button>
-                </div>
+        <div className={styles.templateList}>
+          {[
+            {
+              preset: 'trend_coded' as const,
+              name: 'Trend Coded Signal',
+              description: 'bars + feature pack + coded signal，自定义代码驱动信号。'
+            },
+            {
+              preset: 'news_regime' as const,
+              name: 'News Regime',
+              description: 'bars + news + market regime + EE signal engine。'
+            },
+            {
+              preset: 'guardrailed' as const,
+              name: 'Guardrailed Signal',
+              description: 'coded signal + market quote/account positions + guardrails。'
+            }
+          ].map((item) => (
+            <div key={item.preset} className={styles.templateCard}>
+              <div className={styles.smallCardHeader}>
+                <strong>{item.name}</strong>
+                <span className={`${styles.badge} ${styles.badgeNeutral}`}>demo</span>
               </div>
-            ) : (
-              <div className={styles.emptyState}>选择左侧模板以查看结构和安装参数。</div>
-            )}
-          </div>
+              <div className={styles.metricLine}>{item.description}</div>
+              <div className={styles.inlineActions}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => void createWorkflowFromPreset(item.preset, item.name)}
+                  disabled={busyAction === 'create-workflow'}
+                >
+                  生成示例工作流
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
             <h2 className={styles.sectionTitle}>Prompt Templates</h2>
-            <p className={styles.sectionHint}>保留节点级 Prompt 模板编辑，用于 AI 分析节点的提示词维护。</p>
+            <p className={styles.sectionHint}>维护 AI 分析节点和 Coded Signal 代码生成所使用的 prompt 模板。</p>
           </div>
           <div className={styles.inlineActions}>
             {selectedNode ? (
@@ -5167,13 +5488,62 @@ function StrategyStudioPage() {
                 新增当前节点模板
               </button>
             ) : null}
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => setTemplates((previous) => [...previous, createPromptTemplate(CODED_SIGNAL_TEMPLATE_MODULE)])}
+            >
+              新增代码生成模板
+            </button>
             <button type="button" className={styles.primaryButton} onClick={() => void handleSaveTemplates()} disabled={busyAction === 'save-prompts'}>
               保存 Prompt 模板
             </button>
           </div>
         </div>
         <div className={styles.templateList}>
-          {studioTemplates.map((template) => (
+          {analysisTemplates.map((template) => (
+            <div key={template.id} className={styles.templateCard}>
+              <div className={styles.formGrid}>
+                <label className={styles.field}>
+                  <span className={styles.label}>名称</span>
+                  <input
+                    className={styles.input}
+                    value={template.name}
+                    onChange={(event) =>
+                      setTemplates((previous) =>
+                        previous.map((item) => (item.id === template.id ? { ...item, name: event.target.value } : item))
+                      )
+                    }
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span className={styles.label}>模块</span>
+                  <input className={styles.input} value={template.module} readOnly />
+                </label>
+                <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                  <span className={styles.label}>模板内容</span>
+                  <textarea
+                    className={styles.codeArea}
+                    value={template.template}
+                    onChange={(event) =>
+                      setTemplates((previous) =>
+                        previous.map((item) => (item.id === template.id ? { ...item, template: event.target.value } : item))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className={styles.sectionHeader}>
+          <div>
+            <h3 className={styles.subTitle}>Coded Signal Codegen Templates</h3>
+            <p className={styles.sectionHint}>自然语言生成代码时使用，AI 会收到开发说明和代码模板附件。</p>
+          </div>
+        </div>
+        <div className={styles.templateList}>
+          {codegenTemplates.map((template) => (
             <div key={template.id} className={styles.templateCard}>
               <div className={styles.formGrid}>
                 <label className={styles.field}>
@@ -5211,6 +5581,106 @@ function StrategyStudioPage() {
       </section>
     </div>
   );
+
+  const renderCodedSignalModal = () => {
+    if (!codedSignalModalOpen || !selectedWorkflowNode || !isSelectedCodedSignalNode) {
+      return null;
+    }
+    return (
+      <div className={styles.editorModalOverlay}>
+        <div className={styles.editorModal}>
+          <div className={styles.sectionHeader}>
+            <div>
+              <h3 className={styles.sectionTitle}>Coded Signal Editor</h3>
+              <p className={styles.sectionHint}>支持直接改代码，或者输入自然语言由 AI 生成 `generate_signal(inputs, config, helpers)`。</p>
+            </div>
+            <div className={styles.inlineActions}>
+              <button type="button" className={styles.iconButton} onClick={() => setCodedSignalModalOpen(false)}>
+                关闭
+              </button>
+            </div>
+          </div>
+          <div className={styles.subTabBar}>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${codedSignalEditorMode === 'code' ? styles.tabButtonActive : ''}`}
+              onClick={() => setCodedSignalEditorMode('code')}
+            >
+              代码编辑
+            </button>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${codedSignalEditorMode === 'ai' ? styles.tabButtonActive : ''}`}
+              onClick={() => setCodedSignalEditorMode('ai')}
+            >
+              自然语言生成
+            </button>
+          </div>
+          {codedSignalEditorMode === 'code' ? (
+            <div className={styles.stack}>
+              <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                <span className={styles.label}>Python Source</span>
+                <textarea
+                  className={styles.codeArea}
+                  value={codedSignalSourceInput}
+                  onChange={(event) => setCodedSignalSourceInput(event.target.value)}
+                />
+              </label>
+            </div>
+          ) : (
+            <div className={styles.stack}>
+              <label className={styles.field}>
+                <span className={styles.label}>Prompt Template</span>
+                <select
+                  className={styles.select}
+                  value={codedSignalTemplateId}
+                  onChange={(event) => setCodedSignalTemplateId(event.target.value)}
+                >
+                  {codegenTemplates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                <span className={styles.label}>需求描述</span>
+                <textarea
+                  className={styles.textarea}
+                  value={codedSignalPromptInput}
+                  onChange={(event) => setCodedSignalPromptInput(event.target.value)}
+                  placeholder="例如：当 close 上穿 HMA 且 RSI 从 50 下方向上突破时做多；若 news sentiment 为 negative，则只允许 HOLD 或 SELL。"
+                />
+              </label>
+              <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                <span className={styles.label}>当前代码预览</span>
+                <textarea className={styles.codeArea} value={codedSignalSourceInput} readOnly />
+              </label>
+              {codedSignalGenerateMessage ? <div className={styles.messageSuccess}>{codedSignalGenerateMessage}</div> : null}
+              <div className={styles.inlineActions}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => void handleGenerateCodedSignalCode()}
+                  disabled={busyAction === 'generate-coded-signal'}
+                >
+                  {busyAction === 'generate-coded-signal' ? '生成中...' : '调用 AI 生成代码'}
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={styles.inlineActions}>
+            <button type="button" className={styles.secondaryButton} onClick={() => setCodedSignalModalOpen(false)}>
+              取消
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={handleSaveCodedSignalEditor}>
+              应用到节点
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className={layoutStyles.page}>
@@ -5302,6 +5772,7 @@ function StrategyStudioPage() {
           {activeTab === 'templates' ? renderTemplatesTab() : null}
         </section>
       </div>
+      {renderCodedSignalModal()}
     </div>
   );
 }
