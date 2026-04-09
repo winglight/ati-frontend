@@ -93,35 +93,6 @@ const tickerRequestedUrls: string[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
   tickerRequestedUrls.push(url);
-  if (url.includes('/market/subscription/active')) {
-    return {
-      ok: true,
-      status: 200,
-      text: async () =>
-        JSON.stringify([
-          {
-            subscription_id: 'MNQ',
-            symbol: 'MNQ',
-            streams: [{ stream_type: 'ticker', enabled: true, subscribers: [] }]
-          }
-        ]),
-      json: async () => [
-        {
-          subscription_id: 'MNQ',
-          symbol: 'MNQ',
-          streams: [{ stream_type: 'ticker', enabled: true, subscribers: [] }]
-        }
-      ]
-    } as Response;
-  }
-  if (url.includes('/market/ticker/latest?subscription_id=MNQ')) {
-    return {
-      ok: false,
-      status: 404,
-      text: async () => JSON.stringify({ detail: 'Subscription not found' }),
-      json: async () => ({ detail: 'Subscription not found' })
-    } as Response;
-  }
   if (url.includes('/market/ticker/latest?symbol=MNQ')) {
     return {
       ok: true,
@@ -147,18 +118,18 @@ try {
   assert(ticker?.symbol === 'MNQ', 'fetchLatestTicker should return the fetched ticker payload');
   assert(
     ticker?.last === 24123.5,
-    'fetchLatestTicker should preserve the fallback ticker last price'
-  );
-  assert(
-    tickerRequestedUrls.some((url) => url.includes('/market/ticker/latest?subscription_id=MNQ')),
-    'fetchLatestTicker should try the active subscription first'
+    'fetchLatestTicker should preserve the fetched ticker last price'
   );
   assert(
     tickerRequestedUrls.some((url) => url.includes('/market/ticker/latest?symbol=MNQ')),
-    'fetchLatestTicker should retry with symbol lookup when the subscription returns 404'
+    'fetchLatestTicker should request the latest ticker by symbol'
+  );
+  assert(
+    tickerRequestedUrls.every((url) => !url.includes('subscription_id=')),
+    'fetchLatestTicker should not use deprecated subscription_id query parameters'
   );
 
-  console.log('marketApi latest ticker fallback tests passed');
+  console.log('marketApi latest ticker symbol lookup tests passed');
 } finally {
   globalContext.fetch = originalFetch;
 }
