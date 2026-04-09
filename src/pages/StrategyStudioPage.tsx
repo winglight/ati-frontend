@@ -873,6 +873,12 @@ const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null):
   return workflow.status ?? 'draft';
 };
 
+const resolveWorkflowBindingSymbol = (workflow: StrategyStudioWorkflowDefinition | null): string => {
+  if (!workflow) return '';
+  const primaryTarget = getPrimaryBarsSubscriptionTarget(workflow);
+  return (primaryTarget?.symbol ?? workflow.executionProfile.symbol ?? '').trim().toUpperCase();
+};
+
 const toStrategyMutationPayload = (draft: StrategyStudioDraftResponse): StrategyMutationPayload => {
   const payload = draft.strategyPayload ?? {};
   return {
@@ -1323,6 +1329,11 @@ function StrategyStudioPage() {
 
   const activePrimarySubscriptionTarget = useMemo<StrategyStudioSubscriptionTarget | null>(
     () => getPrimaryBarsSubscriptionTarget(activeWorkflow),
+    [activeWorkflow]
+  );
+
+  const activeWorkflowBindingSymbol = useMemo(
+    () => resolveWorkflowBindingSymbol(activeWorkflow),
     [activeWorkflow]
   );
 
@@ -1877,7 +1888,7 @@ function StrategyStudioPage() {
   const handleWorkspaceSave = async () => {
     if (!token || !selectedWorkspaceId || !activeWorkflow) {
       setError('当前尚未登录，无法保存。');
-      return;
+      return false;
     }
     setSaving(true);
     setError(null);
@@ -1905,8 +1916,10 @@ function StrategyStudioPage() {
       hydrateWorkspace(response.workspace);
       setStatus('工作流已保存。');
       await refreshPage(workflowResponse.workflow.workflowId);
+      return true;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : '保存工作流失败');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -2951,7 +2964,10 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
-      await handleWorkspaceSave();
+      const saved = await handleWorkspaceSave();
+      if (!saved) {
+        return;
+      }
       const response = await buildStrategyStudioDraft(token, null);
       setDraft(response);
       setStatus('已生成策略草稿。');
@@ -2968,11 +2984,19 @@ function StrategyStudioPage() {
       setError('当前尚未登录，无法创建绑定策略。');
       return;
     }
+    if (!activeWorkflowBindingSymbol) {
+      setError('当前 workflow 未指定 symbol，无法绑定策略。请先在 execution profile 中设置 symbol。');
+      return;
+    }
     setBusyAction('binding');
     setError(null);
     setStatus(null);
     try {
-      const draftResponse = draft ?? (await buildStrategyStudioDraft(token, null));
+      const saved = await handleWorkspaceSave();
+      if (!saved) {
+        return;
+      }
+      const draftResponse = await buildStrategyStudioDraft(token, null);
       setDraft(draftResponse);
       const created = await createStrategyRequest(token, toStrategyMutationPayload(draftResponse));
       const createdStrategyItem = mapStrategyRecord(created.strategy);
@@ -3010,6 +3034,10 @@ function StrategyStudioPage() {
       setError('当前尚未登录，无法绑定策略。');
       return;
     }
+    if (!activeWorkflowBindingSymbol) {
+      setError('当前 workflow 未指定 symbol，无法绑定策略。请先在 execution profile 中设置 symbol。');
+      return;
+    }
     const target = strategyBindingOptions.find((item) => item.id === bindingStrategyId);
     if (!target) {
       setError('请选择需要绑定的策略。');
@@ -3019,6 +3047,10 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
+      const saved = await handleWorkspaceSave();
+      if (!saved) {
+        return;
+      }
       const response = await updateStrategyStudioWorkflowBinding(token, activeWorkflow.workflowId, {
         ...workspace.binding,
         strategyId: target.id,
@@ -4886,7 +4918,7 @@ function StrategyStudioPage() {
               type="button"
               className={styles.primaryButton}
               onClick={() => void handleCreateBoundStrategy()}
-              disabled={busyAction === 'binding' || !activeWorkflow?.outputContract?.publishable}
+              disabled={busyAction === 'binding' || !activeWorkflow?.outputContract?.publishable || !activeWorkflowBindingSymbol}
             >
               创建并绑定
             </button>
@@ -4909,6 +4941,10 @@ function StrategyStudioPage() {
           <div className={styles.keyValueCard}>
             <span>Bound Strategy</span>
             <strong>{workspace.binding.strategyName ?? workspace.binding.strategyId ?? '—'}</strong>
+          </div>
+          <div className={styles.keyValueCard}>
+            <span>Workflow Symbol</span>
+            <strong>{activeWorkflowBindingSymbol || '未配置'}</strong>
           </div>
           <div className={styles.keyValueCard}>
             <span>Spec Hash</span>
@@ -4956,13 +4992,22 @@ function StrategyStudioPage() {
         </div>
 
         <div className={styles.inlineActions}>
-          <button type="button" className={styles.secondaryButton} onClick={() => void handleBindExistingStrategy()} disabled={!activeWorkflow?.outputContract?.publishable}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => void handleBindExistingStrategy()}
+            disabled={!activeWorkflow?.outputContract?.publishable || !activeWorkflowBindingSymbol}
+          >
             绑定现有策略
           </button>
           <button type="button" className={styles.primaryButton} onClick={() => void handleToggleOnline()} disabled={busyAction === 'deploy' || !activeWorkflow?.outputContract?.publishable}>
             {workspace.binding.online ? '下线已发布策略' : '上线已发布策略'}
           </button>
         </div>
+
+        {!activeWorkflowBindingSymbol ? (
+          <p className={styles.sectionHint}>当前 workflow 还没有配置 symbol，必须先在 execution profile 或主 bars 订阅中指定 symbol，之后才能绑定策略。</p>
+        ) : null}
 
         <div className={styles.stack}>
           <label className={`${styles.field} ${styles.fieldSpanFull}`}>
