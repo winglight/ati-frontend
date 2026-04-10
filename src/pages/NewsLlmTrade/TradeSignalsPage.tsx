@@ -5,21 +5,7 @@ import NewsLlmTradeNav from './NewsLlmTradeNav';
 import styles from './NewsLlmTrade.module.css';
 import { fetchNewsLlmSignals, type NewsLlmSignalEntry } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
-
-const formatTimestamp = (value?: string | null): string => {
-  if (!value) {
-    return '—';
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })}`;
-};
+import { formatNewsTimestamp } from '@utils/newsTime';
 
 function NewsLlmTradeSignalsPage() {
   const token = useAppSelector((state) => state.auth.token);
@@ -181,7 +167,7 @@ function NewsLlmTradeSignalsPage() {
                 ) : null}
                 {signals.map((signal) => (
                   <tr key={signal.id}>
-                    <td>{formatTimestamp(signal.createdAt)}</td>
+                    <td>{formatNewsTimestamp(signal.createdAt)}</td>
                     <td>{signal.symbol}</td>
                     <td>
                       <div>评分: {signal.rating.toFixed(2)}</div>

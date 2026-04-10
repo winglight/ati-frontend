@@ -88,12 +88,77 @@ const METRIC_FIELDS: (keyof OrderItem)[] = ['commission', 'pnl', 'realizedPnl', 
 
 const METRIC_TOLERANCE = 1e-9;
 
+const ORDER_STATUS_PRIORITY: Record<OrderItem['status'], number> = {
+  pending: 10,
+  working: 20,
+  inactive: 40,
+  cancelled: 50,
+  rejected: 60,
+  filled: 100
+};
+
+const FAILURE_STATUSES = new Set<OrderItem['status']>(['inactive', 'cancelled', 'rejected']);
+
+const resolveMergedStatus = (
+  existing: OrderItem,
+  incoming: Partial<OrderItem>
+): OrderItem['status'] | undefined => {
+  const incomingStatus = incoming.status;
+  if (!incomingStatus) {
+    return undefined;
+  }
+  if (incomingStatus === 'filled') {
+    return 'filled';
+  }
+  if (existing.status === 'filled') {
+    return 'filled';
+  }
+  const existingFilled =
+    typeof existing.filled === 'number' && Number.isFinite(existing.filled) ? existing.filled : 0;
+  const incomingFilled =
+    typeof incoming.filled === 'number' && Number.isFinite(incoming.filled)
+      ? incoming.filled
+      : undefined;
+  const quantity =
+    typeof incoming.quantity === 'number' && Number.isFinite(incoming.quantity)
+      ? incoming.quantity
+      : existing.quantity;
+  const isFullyFilled =
+    Number.isFinite(quantity) &&
+    existingFilled >= Math.max((quantity ?? 0) - METRIC_TOLERANCE, 0) &&
+    existingFilled > METRIC_TOLERANCE;
+  if (
+    isFullyFilled &&
+    FAILURE_STATUSES.has(incomingStatus) &&
+    (incomingFilled === undefined || incomingFilled >= existingFilled - METRIC_TOLERANCE)
+  ) {
+    return 'filled';
+  }
+  if (ORDER_STATUS_PRIORITY[incomingStatus] >= ORDER_STATUS_PRIORITY[existing.status]) {
+    return incomingStatus;
+  }
+  return existing.status;
+};
+
 const mergeOrderFields = (existing: OrderItem, incoming: Partial<OrderItem>): OrderItem => {
   const filtered: Partial<Record<keyof OrderItem, OrderItem[keyof OrderItem]>> = {};
+  const mergedStatus = resolveMergedStatus(existing, incoming);
   for (const key of Object.keys(incoming) as (keyof OrderItem)[]) {
     const value = incoming[key];
     if (value === null || value === undefined) {
       continue;
+    }
+
+    if (key === 'status') {
+      if (mergedStatus !== undefined) {
+        filtered.status = mergedStatus;
+      }
+      continue;
+    }
+    if (key === 'rawStatus') {
+      if (mergedStatus !== undefined && mergedStatus !== incoming.status) {
+        continue;
+      }
     }
 
     if (METRIC_FIELDS.includes(key) && typeof value === 'number') {

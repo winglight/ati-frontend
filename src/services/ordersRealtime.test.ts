@@ -298,4 +298,87 @@ const setupFakeTimers = () => {
   }
 }
 
+// Test: stale inactive notifications should be suppressed once the order is already filled
+{
+  const { actions, dispatch } = createDispatch();
+  const timers = setupFakeTimers();
+  const client = new OrdersRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    stateProvider: () =>
+      ({
+        auth: { token: 'token' },
+        realtime: {
+          status: 'connected',
+          subscriptions: [],
+          clientId: null,
+          connections: {}
+        },
+        orders: {
+          items: [
+            {
+              id: '4278',
+              symbol: 'M2K',
+              side: 'buy',
+              type: 'market',
+              quantity: 1,
+              filled: 1,
+              remaining: 0,
+              status: 'filled',
+              source: 'broker',
+              updatedAt: '2024-01-01T00:00:00.000Z'
+            }
+          ],
+          status: 'succeeded',
+          error: undefined,
+          total: 1,
+          page: 1,
+          pageSize: 25,
+          hasNext: false,
+          filters: { status: [], symbol: '', source: '', includeDeleted: false },
+          lastUpdated: undefined,
+          cancellingIds: [],
+          bulkCancelStatus: 'idle',
+          cancelAllSummary: null,
+          submitStatus: 'idle',
+          submitError: undefined,
+          positionCloseStatus: 'idle',
+          positionCloseError: undefined,
+          positionReverseStatus: 'idle',
+          positionReverseError: undefined,
+          syncStatus: 'idle'
+        },
+        strategies: { items: [] }
+      }) as never,
+    pollIntervalMs: 25,
+    refreshDebounceMs: 10
+  });
+
+  try {
+    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+      event: 'orders.status',
+      payload: {
+        id: '4278',
+        symbol: 'M2K',
+        status: 'Inactive',
+        quantity: 1,
+        filled_quantity: 1,
+        order_type: 'market'
+      },
+      timestamp: '2024-01-01T00:00:01.000Z'
+    });
+
+    assert(
+      !actions.some(
+        (action) =>
+          action.type === 'notifications/pushNotification' &&
+          action.payload?.event === 'order_inactive'
+      ),
+      'Inactive notifications should be suppressed when the tracked order is already filled'
+    );
+  } finally {
+    timers.restore();
+  }
+}
+
 console.log('ordersRealtime snapshot tests passed');

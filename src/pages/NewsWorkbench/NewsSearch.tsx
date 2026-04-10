@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { NewsArticle, SentimentSignal } from '@services/newsService';
 import styles from './NewsWorkbench.module.css';
+import { formatNewsTimestamp } from '@utils/newsTime';
 
 export interface NewsSearchFilters {
   symbol: string;
@@ -18,18 +19,6 @@ export interface NewsSearchProps {
   onSearch: (filters: NewsSearchFilters) => void;
   error?: string | null;
 }
-
-const formatDateTime = (value: string): string => {
-  try {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-    return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  } catch (_error) {
-    return value;
-  }
-};
 
 const clampLimit = (value: number): number => {
   if (!Number.isFinite(value)) {
@@ -108,7 +97,7 @@ function NewsSearch({ filters, loading, news, total, lastUpdated, recentSignals,
           </p>
         </div>
         {lastUpdated ? (
-          <span className={styles.sectionDescription}>最近更新：{formatDateTime(lastUpdated)}</span>
+          <span className={styles.sectionDescription}>最近更新：{formatNewsTimestamp(lastUpdated, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
         ) : null}
       </div>
       <div className={styles.sectionBody}>
@@ -189,7 +178,7 @@ function NewsSearch({ filters, loading, news, total, lastUpdated, recentSignals,
               <tbody>
                 {filteredNews.map((item) => (
                   <tr key={item.id}>
-                    <td>{formatDateTime(item.publishedAt)}</td>
+                    <td>{formatNewsTimestamp(item.publishedAt, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</td>
                     <td>{item.title}</td>
                     <td>{item.source}</td>
                     <td>

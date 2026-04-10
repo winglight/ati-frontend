@@ -45,7 +45,7 @@ const afterStatusOnlyUpsert = reducer(stateWithFilledOrder, upsertOrder(statusOn
 
 const orderAfterUpsert = afterStatusOnlyUpsert.items[0];
 
-assert(orderAfterUpsert.status === 'cancelled', 'Order status should update from subsequent payloads');
+assert(orderAfterUpsert.status === 'filled', 'Filled orders should not regress to cancelled');
 assert(orderAfterUpsert.commission === 1.5, 'Commission should persist when subsequent payload omits metrics');
 assert(orderAfterUpsert.pnl === 320, 'PnL should persist when subsequent payload omits metrics');
 assert(orderAfterUpsert.realizedPnl === 300, 'Realized PnL should persist when subsequent payload omits metrics');
@@ -165,6 +165,40 @@ assert(
 assert(
   orderAfterEpsilonUpdate.unrealizedPnl === 25,
   'Unrealized PnL should ignore near-zero updates when an existing value is present'
+);
+
+const workingOrder = {
+  ...baseOrder,
+  id: 'order-3',
+  filled: 1,
+  quantity: 1,
+  status: 'working' as const
+};
+
+const stateWithFullyFilledWorkingOrder = reducer(createBaseState(), upsertOrder(workingOrder));
+
+const afterInactiveRegression = reducer(
+  stateWithFullyFilledWorkingOrder,
+  updateOrder({
+    id: 'order-3',
+    changes: {
+      status: 'inactive',
+      rawStatus: 'Inactive',
+      filled: 1,
+      remaining: 0
+    }
+  })
+);
+
+const orderAfterInactiveRegression = afterInactiveRegression.items[0];
+
+assert(
+  orderAfterInactiveRegression.status === 'filled',
+  'Fully filled orders should remain filled when stale inactive events arrive'
+);
+assert(
+  orderAfterInactiveRegression.rawStatus !== 'Inactive',
+  'Suppressed inactive regressions should not overwrite the raw status'
 );
 
 const snapshotOrder = {
