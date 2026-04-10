@@ -37,7 +37,7 @@ const positionsPayload = {
   account: 'DU123456',
   currency: 'USD',
   updated_at: '2024-05-01T10:00:00Z',
-  count: 5,
+  count: 7,
   positions: [
     {
       account: 'DU123456',
@@ -98,13 +98,37 @@ const positionsPayload = {
       avg_cost: 4925,
       mark_price: 4930,
       unrealized_pnl: 25
+    },
+    {
+      account: 'DU123456',
+      contract_id: null,
+      symbol: 'M2K',
+      sec_type: 'FUT',
+      exchange: 'CME',
+      currency: 'USD',
+      position: 0,
+      avg_cost: 0,
+      mark_price: 2634.5,
+      unrealized_pnl: 0
+    },
+    {
+      account: 'DU123456',
+      contract_id: null,
+      symbol: 'MNQ',
+      sec_type: 'FUT',
+      exchange: 'CME',
+      currency: 'USD',
+      position: 0,
+      avg_cost: 0,
+      mark_price: 25048.75,
+      unrealized_pnl: 0
     }
   ]
 } as const satisfies Parameters<typeof mapAccountPositions>[0];
 
 const mappedPositions = mapAccountPositions(positionsPayload);
 
-assert(mappedPositions.length === 3, 'Duplicate contract and symbol entries should be removed');
+assert(mappedPositions.length === 5, 'Duplicate contract and symbol entries should be removed while preserving zero positions');
 
 const m2k = mappedPositions.find((item) => item.symbol === 'M2KZ4');
 assert(m2k, 'Mapped positions should contain the original M2K contract');
@@ -114,5 +138,13 @@ assert(m2k?.id === '101', 'Contract-based identifiers should use the numeric con
 const mes = mappedPositions.find((item) => item.symbol === 'MESZ4');
 assert(mes, 'Mapped positions should contain the MES contract once');
 assert(mes?.id === 'DU123456:MESZ4', 'Synthetic identifiers should fall back to account and symbol');
+assert(
+  mappedPositions.some((item) => item.symbol === 'M2K' && item.quantity === 0),
+  'Zero-quantity rows should be preserved when the backend includes them'
+);
+assert(
+  mappedPositions.some((item) => item.symbol === 'MNQ' && item.quantity === 0),
+  'Multiple zero-quantity symbols should remain available to the UI'
+);
 
 console.log('accountApi positions mapping deduplication tests passed');

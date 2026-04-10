@@ -20,10 +20,23 @@ import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
 import { OrdersRealtimeClient } from './ordersRealtime.js';
 
-const createDispatch = () => {
+const createDispatch = (
+  overrides?: Partial<{
+    realtime: {
+      connections: {
+        account?: {
+          status: 'disconnected' | 'connecting' | 'connected' | 'offline';
+        };
+      };
+    };
+  }>
+) => {
   const actions: AnyAction[] = [];
   const baseState = {
     auth: { token: 'token' },
+    realtime: {
+      connections: {}
+    },
     orders: {
       items: [],
       status: 'succeeded',
@@ -44,7 +57,8 @@ const createDispatch = () => {
       positionReverseStatus: 'idle',
       positionReverseError: undefined,
       syncStatus: 'idle'
-    }
+    },
+    ...overrides
   } as const;
 
   const dispatch: AppDispatch = ((
@@ -199,6 +213,85 @@ const setupFakeTimers = () => {
     assert(
       timers.timers.size === 0,
       'Status updates should not schedule refresh timers once snapshots are flowing'
+    );
+  } finally {
+    timers.restore();
+  }
+}
+
+// Test: account refresh falls back only when account realtime is unavailable
+{
+  const { actions, dispatch } = createDispatch({
+    realtime: {
+      connections: {
+        account: { status: 'connected' }
+      }
+    }
+  });
+  const timers = setupFakeTimers();
+  const client = new OrdersRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    stateProvider: () => ({
+      auth: { token: 'token' },
+      realtime: {
+        status: 'connected',
+        subscriptions: [],
+        clientId: null,
+        connections: {
+          account: { status: 'connected' }
+        }
+      },
+      orders: {
+        items: [],
+        status: 'succeeded',
+        error: undefined,
+        total: 0,
+        page: 1,
+        pageSize: 25,
+        hasNext: false,
+        filters: { status: [], symbol: '', source: '', includeDeleted: false },
+        lastUpdated: undefined,
+        cancellingIds: [],
+        bulkCancelStatus: 'idle',
+        cancelAllSummary: null,
+        submitStatus: 'idle',
+        submitError: undefined,
+        positionCloseStatus: 'idle',
+        positionCloseError: undefined,
+        positionReverseStatus: 'idle',
+        positionReverseError: undefined,
+        syncStatus: 'idle'
+      },
+      strategies: { items: [] }
+    } as never),
+    pollIntervalMs: 25,
+    refreshDebounceMs: 10
+  });
+
+  try {
+    (client as unknown as { started: boolean }).started = true;
+
+    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+      event: 'orders.fill',
+      payload: {
+        id: 'order-1',
+        symbol: 'MES',
+        status: 'filled',
+        quantity: 1,
+        filled_quantity: 1,
+        order_type: 'market'
+      },
+      timestamp: '2024-01-01T00:00:00.000Z'
+    });
+
+    assert(
+      !actions.some((action) => action.type === 'account/refreshPositions/pending'),
+      'Connected account realtime should prevent orders channel from forcing positions refresh'
+    );
+    assert(
+      !actions.some((action) => action.type === 'account/refreshSummary/pending'),
+      'Connected account realtime should prevent orders channel from forcing summary refresh'
     );
   } finally {
     timers.restore();
