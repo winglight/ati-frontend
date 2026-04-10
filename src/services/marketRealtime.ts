@@ -21,7 +21,6 @@ import {
   updateDepthSnapshot,
   upsertMarketBar
 } from '@store/slices/marketSlice';
-import { updatePositionPricing } from '@store/slices/accountSlice';
 import { logout } from '@store/slices/authSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { normalizeTimestampToUtc } from '@utils/timezone';
@@ -1507,11 +1506,6 @@ export class MarketRealtimeClient {
       }
       this.log('dispatching depth snapshot', normalizedSnapshot);
       this.dispatch(updateDepthSnapshot(normalizedSnapshot));
-      const price = this.derivePriceFromDepth(normalizedSnapshot);
-      const pricingSymbol = normalizedSnapshot.symbol ?? targetSymbol ?? null;
-      if (pricingSymbol && price !== null) {
-        this.dispatch(updatePositionPricing({ symbol: pricingSymbol, price }));
-      }
     } else {
       this.log('depth payload ignored after normalization');
     }
@@ -1690,11 +1684,6 @@ export class MarketRealtimeClient {
       const normalizedTicker = this.normalizeTickerSnapshot(ticker, targetSymbol);
       this.log('dispatching ticker snapshot', normalizedTicker);
       this.dispatch(setTickerSnapshot(normalizedTicker));
-      const price = this.derivePriceFromTicker(normalizedTicker);
-      const pricingSymbol = normalizedTicker.symbol ?? ticker.symbol ?? targetSymbol ?? null;
-      if (pricingSymbol && price !== null) {
-        this.dispatch(updatePositionPricing({ symbol: pricingSymbol, price }));
-      }
     } else {
       this.log('ticker payload ignored after normalization');
     }

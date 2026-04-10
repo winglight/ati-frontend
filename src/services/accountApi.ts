@@ -298,17 +298,6 @@ const normalizePositionSymbol = (value: unknown): string => normalizeKeySegment(
 const buildPositionIdentity = (
   position: AccountPositionsPayload['positions'][number]
 ): { id: string; key: string } => {
-  const contractId = position.contract_id;
-  if (contractId != null) {
-    const normalizedContract = normalizeKeySegment(contractId);
-    if (normalizedContract) {
-      return {
-        id: contractId.toString(),
-        key: `contract:${normalizedContract}`
-      };
-    }
-  }
-
   const account = normalizeKeySegment(position.account);
   const symbol = normalizeKeySegment(position.symbol) || 'UNKNOWN';
   const secType = normalizeKeySegment(position.sec_type);
@@ -316,8 +305,19 @@ const buildPositionIdentity = (
   const currency = normalizeKeySegment(position.currency);
   const syntheticKey = `synthetic:${account}:${symbol}:${secType}:${exchange}:${currency}`;
 
+  const contractId = position.contract_id;
+  if (contractId != null) {
+    const normalizedContract = normalizeKeySegment(contractId);
+    if (normalizedContract) {
+      return {
+        id: syntheticKey,
+        key: `contract:${normalizedContract}:${syntheticKey}`
+      };
+    }
+  }
+
   return {
-    id: `${account}:${symbol}`,
+    id: syntheticKey,
     key: syntheticKey
   };
 };
