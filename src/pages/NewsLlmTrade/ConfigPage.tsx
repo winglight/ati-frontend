@@ -19,6 +19,7 @@ import {
   type LlmProviderConfig
 } from '@services/llmApi';
 import { useAppSelector } from '@store/hooks';
+import { formatNewsTimestamp } from '@utils/newsTime';
 
 const EMPTY_CONFIG: NewsLlmConfig = {
   symbols: [],
@@ -440,7 +441,7 @@ function NewsLlmTradeConfigPage() {
                       onChange={(event) => updatePrompt(index, { template: event.target.value })}
                     />
                   </div>
-                  <div className={styles.sectionHint}>更新时间：{prompt.updatedAt ? new Date(prompt.updatedAt).toLocaleString() : '—'}</div>
+                  <div className={styles.sectionHint}>更新时间：{formatNewsTimestamp(prompt.updatedAt)}</div>
                   <div className={styles.buttonRow}>
                     <button
                       type="button"

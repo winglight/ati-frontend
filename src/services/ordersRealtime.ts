@@ -18,7 +18,7 @@ import {
   type WebSocketSubscription
 } from './websocketHub';
 import { pushNotification } from '@store/slices/notificationsSlice';
-import type { NotificationItem } from '@features/dashboard/types';
+import type { NotificationItem, OrderItem } from '@features/dashboard/types';
 
 interface OrdersRealtimeClientOptions {
   dispatch: AppDispatch;
@@ -126,6 +126,8 @@ const resolveOrderIdentifier = (payload: OrderEventPayload): string | null => {
   }
   return null;
 };
+
+const FAILURE_NOTIFICATION_STATUSES = new Set(['inactive', 'cancelled', 'canceled', 'apicancelled']);
 
 export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
@@ -371,6 +373,9 @@ export class OrdersRealtimeClient {
       filled !== null && filled !== undefined && !Number.isNaN(Number(filled))
         ? Number(filled).toString()
         : null;
+    if (this.shouldSuppressOrderNotification(payload, statusKey)) {
+      return;
+    }
 
     const descriptors: Record<string, { title: string; message: string; severity: NotificationItem['severity']; event: string }> = {
       filled: {
@@ -441,6 +446,51 @@ export class OrdersRealtimeClient {
     };
 
     this.dispatch(pushNotification(notification));
+  }
+
+  private findTrackedOrder(identifier: string | null): OrderItem | null {
+    if (!identifier || !this.stateProvider) {
+      return null;
+    }
+    const state = this.stateProvider();
+    const items = state?.orders?.items;
+    if (!Array.isArray(items)) {
+      return null;
+    }
+    return (
+      items.find(
+        (item) =>
+          item.id === identifier || item.ibOrderId === identifier || item.clientOrderId === identifier
+      ) ?? null
+    );
+  }
+
+  private shouldSuppressOrderNotification(payload: OrderEventPayload, statusKey: string): boolean {
+    if (!FAILURE_NOTIFICATION_STATUSES.has(statusKey)) {
+      return false;
+    }
+    const identifier = resolveOrderIdentifier(payload);
+    const tracked = this.findTrackedOrder(identifier);
+    if (tracked?.status === 'filled') {
+      return true;
+    }
+    const filledRaw = payload.filled_quantity ?? payload.filled;
+    const filled = filledRaw !== null && filledRaw !== undefined ? Number(filledRaw) : null;
+    const quantityRaw =
+      payload.quantity !== null && payload.quantity !== undefined
+        ? Number(payload.quantity)
+        : tracked?.quantity ?? null;
+    if (
+      filled !== null &&
+      Number.isFinite(filled) &&
+      filled > 0 &&
+      quantityRaw !== null &&
+      Number.isFinite(quantityRaw) &&
+      filled >= Math.max(quantityRaw - 1e-9, 0)
+    ) {
+      return true;
+    }
+    return false;
   }
 
   private buildOrderNotificationKey(identifier: string, statusKey: string, filled: string | null) {

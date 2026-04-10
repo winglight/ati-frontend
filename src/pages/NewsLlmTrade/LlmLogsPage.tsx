@@ -5,44 +5,11 @@ import NewsLlmTradeNav from './NewsLlmTradeNav';
 import styles from './NewsLlmTrade.module.css';
 import { fetchNewsLlmLogs, type NewsLlmLogEntry } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
-
-const formatTimestamp = (value?: string | null): string => {
-  if (!value) {
-    return '—';
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })}`;
-};
-
-const toInputValue = (value: string | null): string => {
-  if (!value) {
-    return '';
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return '';
-  }
-  const pad = (num: number) => num.toString().padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-};
-
-const fromInputValue = (value: string): string | null => {
-  if (!value) {
-    return null;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toISOString();
-};
+import {
+  formatNewsTimestamp,
+  parseNewsDateTimeLocalInput,
+  toNewsDateTimeLocalInputValue
+} from '@utils/newsTime';
 
 function NewsLlmTradeLogsPage() {
   const token = useAppSelector((state) => state.auth.token);
@@ -99,7 +66,7 @@ function NewsLlmTradeLogsPage() {
   const handleStartChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setStartInput(value);
-    const iso = fromInputValue(value);
+    const iso = parseNewsDateTimeLocalInput(value);
     setStart(iso);
     setPage(1);
   }, []);
@@ -107,14 +74,14 @@ function NewsLlmTradeLogsPage() {
   const handleEndChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setEndInput(value);
-    const iso = fromInputValue(value);
+    const iso = parseNewsDateTimeLocalInput(value);
     setEnd(iso);
     setPage(1);
   }, []);
 
   useEffect(() => {
-    setStartInput(toInputValue(start));
-    setEndInput(toInputValue(end));
+    setStartInput(toNewsDateTimeLocalInputValue(start));
+    setEndInput(toNewsDateTimeLocalInputValue(end));
   }, [start, end]);
 
   const statusBadgeClass = (value: string) => {
@@ -231,7 +198,7 @@ function NewsLlmTradeLogsPage() {
                 ) : null}
                 {logs.map((entry) => (
                   <tr key={entry.id}>
-                    <td>{formatTimestamp(entry.createdAt)}</td>
+                    <td>{formatNewsTimestamp(entry.createdAt)}</td>
                     <td>
                       <span className={`${styles.badge} ${statusBadgeClass(entry.status)}`}>
                         {entry.status || 'unknown'}

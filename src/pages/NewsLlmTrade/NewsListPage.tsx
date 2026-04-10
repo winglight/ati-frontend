@@ -13,21 +13,7 @@ import {
 } from '@services/newsService';
 import { fetchNewsLlmConfig } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
-
-const formatTimestamp = (value?: string | null): string => {
-  if (!value) {
-    return '—';
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })}`;
-};
+import { formatNewsTimestamp } from '@utils/newsTime';
 
 function NewsLlmTradeNewsListPage() {
   const token = useAppSelector((state) => state.auth.token);
@@ -332,7 +318,7 @@ function NewsLlmTradeNewsListPage() {
                 ) : null}
                 {visibleNews.map((item) => (
                   <tr key={item.id}>
-                    <td>{formatTimestamp(item.publishedAt)}</td>
+                    <td>{formatNewsTimestamp(item.publishedAt)}</td>
                     <td>{item.source ?? '—'}</td>
                     <td>{item.title}</td>
                     <td>{item.symbols.join(', ')}</td>

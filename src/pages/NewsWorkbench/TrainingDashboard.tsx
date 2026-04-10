@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ModelMetadata, NewsServiceEvent, SentimentSignal } from '@services/newsService';
 import styles from './NewsWorkbench.module.css';
+import { formatNewsTimestamp } from '@utils/newsTime';
 
 export interface TrainingDashboardProps {
   events: NewsServiceEvent[];
@@ -21,18 +22,6 @@ const summarizeSignals = (signals: SentimentSignal[]) => {
   return Array.from(versions.entries())
     .map(([version, count]) => ({ version, count }))
     .sort((a, b) => b.count - a.count);
-};
-
-const formatTimestamp = (value: string): string => {
-  try {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-    return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-  } catch (_error) {
-    return value;
-  }
 };
 
 const toDisplayPayload = (payload: Record<string, unknown>): string => {
@@ -156,7 +145,7 @@ function TrainingDashboard({
                 <div key={`${event.receivedAt}-${event.channel}`} className={styles.eventItem}>
                   <div className={styles.eventMeta}>
                     <span>{event.type}</span>
-                    <span>{formatTimestamp(event.receivedAt)}</span>
+                    <span>{formatNewsTimestamp(event.receivedAt)}</span>
                   </div>
                   <pre className={styles.eventPayload}>{toDisplayPayload(event.payload)}</pre>
                 </div>
