@@ -5,7 +5,6 @@ const assert = (condition: unknown, message: string): void => {
 };
 
 import reducer, { setPositions, updatePositionPricing } from './accountSlice.js';
-import { setTickerSnapshot as setMarketTickerSnapshot } from './marketSlice.js';
 
 const createBaseState = () => reducer(undefined, { type: '@@INIT' });
 
@@ -67,28 +66,6 @@ const rootPricingPosition = rootPricingUpdated.positions[0];
 assert(rootPricingPosition.markPrice === 4210, 'Root symbol positions should update with month symbol pricing');
 assert(rootPricingPosition.pnl === 10, 'Root symbol pricing should compute floating PnL against month symbol updates');
 
-const tickerState = reducer(createBaseState(), setPositions([rootPosition]));
-const tickerUpdated = reducer(
-  tickerState,
-  setMarketTickerSnapshot({
-    symbol: 'ESM4',
-    last: 4220,
-    close: 4200,
-    bid: 4219.75,
-    ask: 4220.25
-  } as Parameters<typeof setMarketTickerSnapshot>[0])
-);
-const tickerUpdatedPosition = tickerUpdated.positions[0];
-
-assert(
-  tickerUpdatedPosition.markPrice === 4220,
-  'Ticker snapshots using month symbols should update root symbol positions'
-);
-assert(
-  tickerUpdatedPosition.pnl === 20,
-  'Ticker snapshots should compute PnL updates for root symbol positions when month symbol snapshots arrive'
-);
-
 const m2kRootPosition = {
   id: 'm2k-root-1',
   symbol: 'M2K',
@@ -114,28 +91,6 @@ assert(
 assert(
   m2kPricingPosition.pnl === 1.5,
   'M2K pricing should compute floating PnL correctly for long positions'
-);
-
-const m2kTickerState = reducer(createBaseState(), setPositions([m2kRootPosition]));
-const m2kTickerUpdated = reducer(
-  m2kTickerState,
-  setMarketTickerSnapshot({
-    symbol: 'M2KZ5',
-    last: 1800.2,
-    close: 1800.0,
-    bid: 1800.15,
-    ask: 1800.25
-  } as Parameters<typeof setMarketTickerSnapshot>[0])
-);
-const m2kTickerPosition = m2kTickerUpdated.positions[0];
-
-assert(
-  m2kTickerPosition.markPrice === 1800.2,
-  'Ticker snapshots using month symbols should update M2K root positions'
-);
-assert(
-  m2kTickerPosition.pnl === 3,
-  'Ticker snapshots should compute PnL updates for M2K root positions'
 );
 
 console.log('accountSlice floating PnL tests passed');

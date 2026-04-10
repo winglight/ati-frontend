@@ -363,6 +363,17 @@ function PositionsPanel({
     [sortedWatchlistGroups]
   );
 
+  const sortedPositions = useMemo(() => {
+    return [...positions].sort((left, right) => {
+      const leftHasPosition = Math.abs(left.quantity ?? 0) > 1e-9;
+      const rightHasPosition = Math.abs(right.quantity ?? 0) > 1e-9;
+      if (leftHasPosition !== rightHasPosition) {
+        return leftHasPosition ? -1 : 1;
+      }
+      return left.symbol.localeCompare(right.symbol, undefined, { sensitivity: 'base' });
+    });
+  }, [positions]);
+
   const watchlistSymbols = useMemo(() => {
     const seen = new Set<string>();
     for (const group of sortedWatchlistGroups) {
@@ -629,12 +640,12 @@ function PositionsPanel({
   };
 
   const renderPositionsTab = () => {
-    if (positions.length === 0) {
+    if (sortedPositions.length === 0) {
       return <div className={styles.emptyState}>{t('dashboard.positions.empty')}</div>;
     }
     return (
       <div className={styles.cardsList}>
-        {positions.map((position, index) => {
+        {sortedPositions.map((position, index) => {
           const target = exitTargets[position.symbol.trim().toUpperCase()] ?? null;
           const quantityValue = position.quantity ?? 0;
           const hasPosition = Math.abs(quantityValue) > 0;

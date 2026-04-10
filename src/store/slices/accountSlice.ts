@@ -1,8 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import type { AccountSummary, MarketTickerSnapshot, PositionItem } from '@features/dashboard/types';
+import type { AccountSummary, PositionItem } from '@features/dashboard/types';
 import { extractRootSymbol, normalizePriceByTick, getTickValue } from '@features/dashboard/utils/priceFormatting';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
-import { setTickerSnapshot } from '@store/slices/marketSlice';
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -23,24 +22,6 @@ const computeFloatingPnl = (position: PositionItem, rawMarkPrice: number) => {
   const multiplier = position.multiplier ?? getTickValue(position.symbol) ?? 1;
   const raw = (markPrice - position.avgPrice) * absQuantity * multiplier * directionSign;
   return Number(raw.toFixed(2));
-};
-
-const pickFirstFinite = (...values: Array<number | null | undefined>): number | null => {
-  for (const value of values) {
-    if (isFiniteNumber(value)) {
-      return value;
-    }
-  }
-  return null;
-};
-
-const deriveTickerPrice = (ticker: MarketTickerSnapshot): number | null => {
-  const bidAskMid =
-    isFiniteNumber(ticker.bid) && isFiniteNumber(ticker.ask)
-      ? Number(((ticker.bid + ticker.ask) / 2).toFixed(4))
-      : null;
-  // 优先使用中间价，减少成交价跳动导致的 PnL 抖动
-  return pickFirstFinite(ticker.midPrice, bidAskMid, ticker.last, ticker.close, ticker.bid, ticker.ask);
 };
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -154,34 +135,6 @@ const accountSlice = createSlice({
       .addCase(initializeDashboard.rejected, (state, action) => {
         state.status = 'failed';
         state.error = action.error.message;
-      })
-      .addCase(setTickerSnapshot, (state, action) => {
-        const snapshot = action.payload;
-        if (!snapshot || !snapshot.symbol) {
-          return;
-        }
-        const price = deriveTickerPrice(snapshot);
-        if (price === null) {
-          return;
-        }
-        const normalized = normalizeSymbol(snapshot.symbol);
-        const normalizedRoot = extractRootSymbol(normalized);
-        for (const position of state.positions) {
-          const positionSymbol = normalizeSymbol(position.symbol);
-          if (positionSymbol === normalized) {
-            position.markPrice = price;
-            position.pnl = computeFloatingPnl(position, price);
-            continue;
-          }
-          if (!normalizedRoot) {
-            continue;
-          }
-          const positionRoot = extractRootSymbol(positionSymbol);
-          if (positionRoot && positionRoot === normalizedRoot) {
-            position.markPrice = price;
-            position.pnl = computeFloatingPnl(position, price);
-          }
-        }
       });
   }
 });

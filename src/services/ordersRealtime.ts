@@ -286,7 +286,19 @@ export class OrdersRealtimeClient {
     this.socketHandle?.send(message);
   }
 
+  private shouldUseAccountRefreshFallback() {
+    if (!this.stateProvider) {
+      return true;
+    }
+    const state = this.stateProvider();
+    const accountConnectionStatus = state.realtime.connections.account?.status;
+    return accountConnectionStatus !== 'connected';
+  }
+
   private triggerAccountRefresh() {
+    if (!this.shouldUseAccountRefreshFallback()) {
+      return;
+    }
     if (this.accountRefreshTimer) {
       return;
     }

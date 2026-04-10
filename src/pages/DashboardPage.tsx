@@ -372,7 +372,7 @@ function DashboardPage() {
   }, [accountStatus, dispatch, ordersState.page, ordersState.pageSize, ordersState.status, token]);
 
   useEffect(() => {
-    if (accountStatus !== 'succeeded' || marketStatus !== 'succeeded' || !token) {
+    if (accountStatus !== 'succeeded' || !token) {
       return;
     }
     const realtime = new AccountRealtimeClient({
@@ -383,7 +383,7 @@ function DashboardPage() {
     return () => {
       void realtime.disconnect();
     };
-  }, [accountStatus, marketStatus, dispatch, store, token]);
+  }, [accountStatus, dispatch, store, token]);
 
   useEffect(() => {
     if (marketStatus !== 'succeeded' || !token || !monitorActive) {
