@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -274,6 +275,174 @@ const formatSignedValue = (value: number, text: string, signed = false): string 
   return text;
 };
 
+interface PositionCardProps {
+  position: PositionItem;
+  index: number;
+  symbols?: SymbolInfo[];
+  target: { sl: number | null; tp: number | null } | null;
+  onSelectSymbol: (symbol: string) => void;
+  onConfigureRiskRule: (position: PositionItem) => void;
+  onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
+  onQuickReversePosition?: (symbol: string, position: PositionItem) => void;
+  isClosingPosition: boolean;
+  isReversingPosition: boolean;
+  quickActionError: string | null;
+  markPriceLabel: string;
+  avgPriceLabel: string;
+  configureRiskLabel: string;
+  quickCloseLabel: string;
+  quickClosingLabel: string;
+  quickReverseLabel: string;
+  quickReversingLabel: string;
+}
+
+const PositionCard = memo(function PositionCard({
+  position,
+  index,
+  symbols,
+  target,
+  onSelectSymbol,
+  onConfigureRiskRule,
+  onQuickClosePosition,
+  onQuickReversePosition,
+  isClosingPosition,
+  isReversingPosition,
+  quickActionError,
+  markPriceLabel,
+  avgPriceLabel,
+  configureRiskLabel,
+  quickCloseLabel,
+  quickClosingLabel,
+  quickReverseLabel,
+  quickReversingLabel
+}: PositionCardProps) {
+  const quantityValue = position.quantity ?? 0;
+  const hasPosition = Math.abs(quantityValue) > 0;
+  const absoluteQuantity = Math.abs(quantityValue);
+  const avgPrice = position.avgPrice ?? 0;
+  const notional =
+    absoluteQuantity && avgPrice
+      ? absoluteQuantity * avgPrice * (position.multiplier ?? 1)
+      : null;
+  const pnlPercent = notional ? (position.pnl / notional) * 100 : null;
+  const formattedPnlPercent = formatPercent(pnlPercent);
+  const pnlPercentLabel = formattedPnlPercent === '—' ? '—' : `(${formattedPnlPercent})`;
+
+  return (
+    <article className={styles.positionCard}>
+      <div className={styles.positionHeader}>
+        <div className={styles.positionHeaderMain}>
+          <button
+            type="button"
+            className={`${styles.symbolButton} ${
+              position.direction === 'long' ? styles.symbolButtonLong : styles.symbolButtonShort
+            }`}
+            onClick={() => onSelectSymbol(position.symbol)}
+          >
+            {position.symbol}
+          </button>
+          <div className={styles.inlineSummary}>
+            <span className={styles.inlineQuantity}>{position.quantity.toLocaleString()}</span>
+            <span
+              className={`${styles.inlinePnl} ${
+                position.pnl >= 0 ? styles.pnlPositive : styles.pnlNegative
+              }`}
+            >
+              <span className={styles.pnlAmount}>{position.pnl.toFixed(2)}</span>
+              <span className={styles.pnlPercent}>{pnlPercentLabel}</span>
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className={styles.riskButtonInline}
+          onClick={() => onConfigureRiskRule(position)}
+        >
+          {configureRiskLabel}
+        </button>
+      </div>
+      <div className={styles.positionDetails}>
+        <div className={styles.detailItem}>
+          <span className={styles.detailLabel}>{markPriceLabel}</span>
+          <span className={styles.detailValue}>
+            {formatPriceWithTick(position.markPrice, position.symbol, {
+              tickSize: resolveTickSize(position.symbol, symbols)
+            })}
+          </span>
+        </div>
+        <div className={styles.detailItem}>
+          <span className={styles.detailLabel}>{avgPriceLabel}</span>
+          <span className={styles.detailValue}>
+            {formatPriceWithTick(position.avgPrice, position.symbol, {
+              tickSize: resolveTickSize(position.symbol, symbols),
+              reference: position.markPrice ?? undefined,
+              allowDownscale: true
+            })}
+          </span>
+        </div>
+        {hasPosition ? (
+          <>
+            <div className={styles.detailItem}>
+              <span className={styles.detailLabel}>SL价格</span>
+              <span className={`${styles.detailValue} ${styles.slPriceValue}`}>
+                {formatPriceWithTick(target?.sl ?? null, position.symbol, {
+                  tickSize: resolveTickSize(position.symbol, symbols)
+                })}
+              </span>
+            </div>
+            <div className={styles.detailItem}>
+              <span className={styles.detailLabel}>TP价格</span>
+              <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>
+                {formatPriceWithTick(target?.tp ?? null, position.symbol, {
+                  tickSize: resolveTickSize(position.symbol, symbols)
+                })}
+              </span>
+            </div>
+          </>
+        ) : null}
+      </div>
+      <div className={styles.cardFooter}>
+        {(onQuickClosePosition || onQuickReversePosition) && (
+          <div className={styles.quickActions}>
+            {onQuickClosePosition && (
+              <button
+                type="button"
+                className={styles.quickButton}
+                onClick={() => onQuickClosePosition(position.symbol, position)}
+                disabled={isClosingPosition || isReversingPosition}
+              >
+                {isClosingPosition ? quickClosingLabel : quickCloseLabel}
+              </button>
+            )}
+            {onQuickReversePosition && (
+              <button
+                type="button"
+                className={styles.quickButton}
+                onClick={() => onQuickReversePosition(position.symbol, position)}
+                disabled={isClosingPosition || isReversingPosition}
+              >
+                {isReversingPosition ? quickReversingLabel : quickReverseLabel}
+              </button>
+            )}
+          </div>
+        )}
+        {quickActionError && index === 0 ? (
+          <div className={styles.quickError} role="alert">
+            {quickActionError}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className={styles.riskButton}
+          onClick={() => onConfigureRiskRule(position)}
+        >
+          {configureRiskLabel}
+        </button>
+      </div>
+    </article>
+  );
+});
+
 function PositionsPanel({
   positions,
   symbols,
@@ -327,9 +496,9 @@ function PositionsPanel({
   const isClosingPosition = quickCloseStatus === 'loading';
   const isReversingPosition = quickReverseStatus === 'loading';
   const quickActionError = quickCloseStatus === 'failed'
-    ? quickCloseError
+    ? quickCloseError ?? null
     : quickReverseStatus === 'failed'
-      ? quickReverseError
+      ? quickReverseError ?? null
       : null;
 
   const watchlistBusy = watchlistStatus === 'loading' || watchlistSaving;
@@ -643,134 +812,39 @@ function PositionsPanel({
     if (sortedPositions.length === 0) {
       return <div className={styles.emptyState}>{t('dashboard.positions.empty')}</div>;
     }
+    const configureRiskLabel = t('dashboard.positions.configure_risk', 'Risk');
+    const markPriceLabel = t('dashboard.positions.labels.mark_price', '最新价');
+    const avgPriceLabel = t('dashboard.positions.labels.avg_price', '均价');
+    const quickCloseLabel = t('dashboard.positions.quick.close', '平仓');
+    const quickClosingLabel = t('dashboard.positions.quick.closing', '平仓中…');
+    const quickReverseLabel = t('dashboard.positions.quick.reverse', '反手');
+    const quickReversingLabel = t('dashboard.positions.quick.reversing', '反手中…');
+
     return (
       <div className={styles.cardsList}>
         {sortedPositions.map((position, index) => {
-          const target = exitTargets[position.symbol.trim().toUpperCase()] ?? null;
-          const quantityValue = position.quantity ?? 0;
-          const hasPosition = Math.abs(quantityValue) > 0;
-          const absoluteQuantity = Math.abs(quantityValue);
-          const avgPrice = position.avgPrice ?? 0;
-          const notional =
-            absoluteQuantity && avgPrice
-              ? absoluteQuantity * avgPrice * (position.multiplier ?? 1)
-              : null;
-          const pnlPercent = notional ? (position.pnl / notional) * 100 : null;
-          const formattedPnlPercent = formatPercent(pnlPercent);
-          const pnlPercentLabel = formattedPnlPercent === '—' ? '—' : `(${formattedPnlPercent})`;
-
           return (
-            <article key={position.id} className={styles.positionCard}>
-              <div className={styles.positionHeader}>
-                <div className={styles.positionHeaderMain}>
-                  <button
-                    type="button"
-                    className={`${styles.symbolButton} ${
-                      position.direction === 'long' ? styles.symbolButtonLong : styles.symbolButtonShort
-                    }`}
-                    onClick={() => onSelectSymbol(position.symbol)}
-                  >
-                    {position.symbol}
-                  </button>
-                  <div className={styles.inlineSummary}>
-                    <span className={styles.inlineQuantity}>{position.quantity.toLocaleString()}</span>
-                    <span
-                      className={`${styles.inlinePnl} ${
-                        position.pnl >= 0 ? styles.pnlPositive : styles.pnlNegative
-                      }`}
-                    >
-                      <span className={styles.pnlAmount}>{position.pnl.toFixed(2)}</span>
-                      <span className={styles.pnlPercent}>{pnlPercentLabel}</span>
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={styles.riskButtonInline}
-                  onClick={() => onConfigureRiskRule(position)}
-                >
-                  {t('dashboard.positions.configure_risk')}
-                </button>
-              </div>
-              <div className={styles.positionDetails}>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.mark_price')}</span>
-                  <span className={styles.detailValue}>
-                    {formatPriceWithTick(position.markPrice, position.symbol, {
-                      tickSize: resolveTickSize(position.symbol, symbols)
-                    })}
-                  </span>
-                </div>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>{t('dashboard.positions.labels.avg_price')}</span>
-                  <span className={styles.detailValue}>
-                    {formatPriceWithTick(position.avgPrice, position.symbol, {
-                      tickSize: resolveTickSize(position.symbol, symbols),
-                      reference: position.markPrice ?? undefined,
-                      allowDownscale: true
-                    })}
-                  </span>
-                </div>
-                {hasPosition ? (
-                  <>
-                    <div className={styles.detailItem}>
-                      <span className={styles.detailLabel}>SL价格</span>
-                      <span className={`${styles.detailValue} ${styles.slPriceValue}`}>
-                        {formatPriceWithTick(target?.sl ?? null, position.symbol, {
-                          tickSize: resolveTickSize(position.symbol, symbols)
-                        })}
-                      </span>
-                    </div>
-                    <div className={styles.detailItem}>
-                      <span className={styles.detailLabel}>TP价格</span>
-                      <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>
-                        {formatPriceWithTick(target?.tp ?? null, position.symbol, {
-                          tickSize: resolveTickSize(position.symbol, symbols)
-                        })}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
-              </div>
-              <div className={styles.cardFooter}>
-                {(onQuickClosePosition || onQuickReversePosition) && (
-                  <div className={styles.quickActions}>
-                    {onQuickClosePosition && (
-                      <button
-                        type="button"
-                        className={styles.quickButton}
-                        onClick={() => onQuickClosePosition(position.symbol, position)}
-                        disabled={isClosingPosition || isReversingPosition}
-                      >
-                        {isClosingPosition ? t('dashboard.positions.quick.closing') : t('dashboard.positions.quick.close')}
-                      </button>
-                    )}
-                    {onQuickReversePosition && (
-                      <button
-                        type="button"
-                        className={styles.quickButton}
-                        onClick={() => onQuickReversePosition(position.symbol, position)}
-                        disabled={isClosingPosition || isReversingPosition}
-                      >
-                        {isReversingPosition ? t('dashboard.positions.quick.reversing') : t('dashboard.positions.quick.reverse')}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {quickActionError && index === 0 ? (
-                  <div className={styles.quickError} role="alert">
-                    {quickActionError}
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  className={styles.riskButton}
-                  onClick={() => onConfigureRiskRule(position)}
-                >
-                  {t('dashboard.positions.configure_risk')}
-                </button>
-              </div>
-            </article>
+            <PositionCard
+              key={position.id}
+              position={position}
+              index={index}
+              symbols={symbols}
+              target={exitTargets[position.symbol.trim().toUpperCase()] ?? null}
+              onSelectSymbol={onSelectSymbol}
+              onConfigureRiskRule={onConfigureRiskRule}
+              onQuickClosePosition={onQuickClosePosition}
+              onQuickReversePosition={onQuickReversePosition}
+              isClosingPosition={isClosingPosition}
+              isReversingPosition={isReversingPosition}
+              quickActionError={quickActionError}
+              markPriceLabel={markPriceLabel}
+              avgPriceLabel={avgPriceLabel}
+              configureRiskLabel={configureRiskLabel}
+              quickCloseLabel={quickCloseLabel}
+              quickClosingLabel={quickClosingLabel}
+              quickReverseLabel={quickReverseLabel}
+              quickReversingLabel={quickReversingLabel}
+            />
           );
         })}
       </div>
