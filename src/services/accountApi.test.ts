@@ -133,11 +133,17 @@ assert(mappedPositions.length === 5, 'Duplicate contract and symbol entries shou
 const m2k = mappedPositions.find((item) => item.symbol === 'M2KZ4');
 assert(m2k, 'Mapped positions should contain the original M2K contract');
 assert(m2k?.quantity === 3, 'The first occurrence of a duplicate contract should be retained');
-assert(m2k?.id === '101', 'Contract-based identifiers should use the numeric contract id');
+assert(
+  m2k?.id === 'synthetic:DU123456:M2KZ4:FUT:CME:USD',
+  'Position identifiers should stay stable even when contract ids are intermittently present'
+);
 
 const mes = mappedPositions.find((item) => item.symbol === 'MESZ4');
 assert(mes, 'Mapped positions should contain the MES contract once');
-assert(mes?.id === 'DU123456:MESZ4', 'Synthetic identifiers should normalize account and symbol');
+assert(
+  mes?.id === 'synthetic:DU123456:MESZ4:FUT:CME:USD',
+  'Synthetic identifiers should normalize account and symbol'
+);
 assert(
   mappedPositions.some((item) => item.symbol === 'M2K' && item.quantity === 0),
   'Zero-quantity rows should be preserved when the backend includes them'
@@ -183,7 +189,61 @@ const normalizedSymbolPayload = {
 const normalizedMappedPositions = mapAccountPositions(normalizedSymbolPayload);
 
 assert(normalizedMappedPositions.length === 1, 'Normalized symbol/account values should collapse to a single logical position');
-assert(normalizedMappedPositions[0]?.id === 'DU123456:MES', 'Normalized logical positions should have stable ids across payload formatting differences');
+assert(
+  normalizedMappedPositions[0]?.id === 'synthetic:DU123456:MES:FUT:CME:USD',
+  'Normalized logical positions should have stable ids across payload formatting differences'
+);
 assert(normalizedMappedPositions[0]?.symbol === 'MES', 'Displayed symbols should be trimmed and uppercased');
+
+const contractFlipPayloads = [
+  {
+    account: 'DU123456',
+    currency: 'USD',
+    updated_at: '2024-05-01T10:00:00Z',
+    count: 1,
+    positions: [
+      {
+        account: 'DU123456',
+        contract_id: 5001,
+        symbol: 'MESU4',
+        sec_type: 'FUT',
+        exchange: 'CME',
+        currency: 'USD',
+        position: 1,
+        avg_cost: 5300,
+        mark_price: 5301,
+        unrealized_pnl: 5
+      }
+    ]
+  },
+  {
+    account: 'DU123456',
+    currency: 'USD',
+    updated_at: '2024-05-01T10:00:01Z',
+    count: 1,
+    positions: [
+      {
+        account: 'DU123456',
+        contract_id: null,
+        symbol: 'MESU4',
+        sec_type: 'FUT',
+        exchange: 'CME',
+        currency: 'USD',
+        position: 1,
+        avg_cost: 5300,
+        mark_price: 5301,
+        unrealized_pnl: 5
+      }
+    ]
+  }
+] as const satisfies Array<Parameters<typeof mapAccountPositions>[0]>;
+
+const contractFlipFirst = mapAccountPositions(contractFlipPayloads[0])[0];
+const contractFlipSecond = mapAccountPositions(contractFlipPayloads[1])[0];
+
+assert(
+  contractFlipFirst?.id === contractFlipSecond?.id,
+  'Position ids should remain stable when the backend alternates between contract ids and synthetic rows'
+);
 
 console.log('accountApi positions mapping deduplication tests passed');
