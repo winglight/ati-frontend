@@ -137,7 +137,7 @@ assert(m2k?.id === '101', 'Contract-based identifiers should use the numeric con
 
 const mes = mappedPositions.find((item) => item.symbol === 'MESZ4');
 assert(mes, 'Mapped positions should contain the MES contract once');
-assert(mes?.id === 'DU123456:MESZ4', 'Synthetic identifiers should fall back to account and symbol');
+assert(mes?.id === 'DU123456:MESZ4', 'Synthetic identifiers should normalize account and symbol');
 assert(
   mappedPositions.some((item) => item.symbol === 'M2K' && item.quantity === 0),
   'Zero-quantity rows should be preserved when the backend includes them'
@@ -146,5 +146,44 @@ assert(
   mappedPositions.some((item) => item.symbol === 'MNQ' && item.quantity === 0),
   'Multiple zero-quantity symbols should remain available to the UI'
 );
+
+const normalizedSymbolPayload = {
+  account: 'DU123456',
+  currency: 'USD',
+  updated_at: '2024-05-01T10:00:00Z',
+  count: 2,
+  positions: [
+    {
+      account: 'DU123456',
+      contract_id: null,
+      symbol: ' mes ',
+      sec_type: 'FUT',
+      exchange: 'CME',
+      currency: 'USD',
+      position: 1,
+      avg_cost: 5000,
+      mark_price: 5001,
+      unrealized_pnl: 5
+    },
+    {
+      account: 'du123456',
+      contract_id: null,
+      symbol: 'MES',
+      sec_type: 'FUT',
+      exchange: 'cme',
+      currency: 'usd',
+      position: 1,
+      avg_cost: 5000,
+      mark_price: 5001,
+      unrealized_pnl: 5
+    }
+  ]
+} as const satisfies Parameters<typeof mapAccountPositions>[0];
+
+const normalizedMappedPositions = mapAccountPositions(normalizedSymbolPayload);
+
+assert(normalizedMappedPositions.length === 1, 'Normalized symbol/account values should collapse to a single logical position');
+assert(normalizedMappedPositions[0]?.id === 'DU123456:MES', 'Normalized logical positions should have stable ids across payload formatting differences');
+assert(normalizedMappedPositions[0]?.symbol === 'MES', 'Displayed symbols should be trimmed and uppercased');
 
 console.log('accountApi positions mapping deduplication tests passed');

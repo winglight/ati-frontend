@@ -293,6 +293,8 @@ const normalizeKeySegment = (value: unknown): string => {
   return normalized.toUpperCase();
 };
 
+const normalizePositionSymbol = (value: unknown): string => normalizeKeySegment(value) || '—';
+
 const buildPositionIdentity = (
   position: AccountPositionsPayload['positions'][number]
 ): { id: string; key: string } => {
@@ -315,7 +317,7 @@ const buildPositionIdentity = (
   const syntheticKey = `synthetic:${account}:${symbol}:${secType}:${exchange}:${currency}`;
 
   return {
-    id: `${position.account ?? ''}:${position.symbol ?? 'UNKNOWN'}`,
+    id: `${account}:${symbol}`,
     key: syntheticKey
   };
 };
@@ -392,7 +394,7 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
 
     deduplicated.push({
       id: identity.id,
-      symbol: position.symbol ?? '—',
+      symbol: normalizePositionSymbol(position.symbol),
       direction,
       quantity,
       avgPrice: effectiveAvg,
