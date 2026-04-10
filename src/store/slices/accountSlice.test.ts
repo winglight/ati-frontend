@@ -93,4 +93,60 @@ assert(
   'M2K pricing should compute floating PnL correctly for long positions'
 );
 
+const stablePositionA = {
+  id: 'stable-a',
+  symbol: 'MES',
+  direction: 'long' as const,
+  quantity: 1,
+  avgPrice: 5000,
+  markPrice: 5001,
+  pnl: 5,
+  multiplier: 5
+};
+
+const stablePositionB = {
+  id: 'stable-b',
+  symbol: 'MNQ',
+  direction: 'long' as const,
+  quantity: 0,
+  avgPrice: 0,
+  markPrice: 21000,
+  pnl: 0,
+  multiplier: 2
+};
+
+const stableOrderState = reducer(createBaseState(), setPositions([stablePositionA, stablePositionB]));
+const reorderedStableState = reducer(stableOrderState, setPositions([stablePositionB, stablePositionA]));
+
+assert(
+  reorderedStableState.positions[0].id === 'stable-a' && reorderedStableState.positions[1].id === 'stable-b',
+  'Incoming position snapshots should preserve existing UI order when the same ids are received in a different order'
+);
+assert(
+  reorderedStableState.positions[0] === stableOrderState.positions[0] &&
+    reorderedStableState.positions[1] === stableOrderState.positions[1],
+  'Unchanged positions should retain object identity so unrelated rows do not rerender'
+);
+
+const updatedStableState = reducer(
+  stableOrderState,
+  setPositions([
+    stablePositionA,
+    {
+      ...stablePositionB,
+      markPrice: 21010,
+      pnl: 20
+    }
+  ])
+);
+
+assert(
+  updatedStableState.positions[0] === stableOrderState.positions[0],
+  'Rows without field changes should keep the same reference during snapshot reconciliation'
+);
+assert(
+  updatedStableState.positions[1] !== stableOrderState.positions[1],
+  'Only the position that actually changed should receive a new object reference'
+);
+
 console.log('accountSlice floating PnL tests passed');

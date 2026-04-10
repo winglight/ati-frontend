@@ -8,6 +8,64 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const normalizeSymbol = (value: string) => value.trim().toUpperCase();
 
+const positionsEqual = (left: PositionItem, right: PositionItem) =>
+  left.id === right.id &&
+  left.symbol === right.symbol &&
+  left.direction === right.direction &&
+  left.quantity === right.quantity &&
+  left.avgPrice === right.avgPrice &&
+  left.markPrice === right.markPrice &&
+  left.pnl === right.pnl &&
+  left.multiplier === right.multiplier;
+
+const reconcilePositions = (current: PositionItem[], incoming: PositionItem[]) => {
+  if (current.length === 0) {
+    return incoming;
+  }
+  if (incoming.length === 0) {
+    return incoming;
+  }
+
+  const currentById = new Map(current.map((position) => [position.id, position]));
+  const incomingById = new Map(incoming.map((position) => [position.id, position]));
+  const nextIds: string[] = [];
+
+  for (const position of current) {
+    if (incomingById.has(position.id)) {
+      nextIds.push(position.id);
+    }
+  }
+  for (const position of incoming) {
+    if (!currentById.has(position.id)) {
+      nextIds.push(position.id);
+    }
+  }
+
+  let changed = nextIds.length !== current.length;
+  const nextPositions = nextIds.map((id, index) => {
+    const previous = currentById.get(id) ?? null;
+    const latest = incomingById.get(id);
+    if (!latest) {
+      changed = true;
+      return previous as PositionItem;
+    }
+    if (!previous) {
+      changed = true;
+      return latest;
+    }
+    if (current[index]?.id !== id) {
+      changed = true;
+    }
+    if (positionsEqual(previous, latest)) {
+      return previous;
+    }
+    changed = true;
+    return latest;
+  });
+
+  return changed ? nextPositions : current;
+};
+
 const computeFloatingPnl = (position: PositionItem, rawMarkPrice: number) => {
   const absQuantity = Math.abs(position.quantity ?? 0);
   if (!absQuantity) {
@@ -49,7 +107,10 @@ const accountSlice = createSlice({
       state.summary = action.payload;
     },
     setPositions(state, action: PayloadAction<PositionItem[]>) {
-      state.positions = action.payload;
+      const next = reconcilePositions(state.positions, action.payload);
+      if (next !== state.positions) {
+        state.positions = next;
+      }
     },
     setAccountServiceWarning(state, action: PayloadAction<string | null | undefined>) {
       state.serviceWarning = action.payload ?? null;
