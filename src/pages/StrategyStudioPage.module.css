@@ -785,6 +785,57 @@ button.templateCard {
   gap: 12px;
 }
 
+.publishFlow,
+.publishActionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.publishStep {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-subtle);
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.publishStepHeader,
+.publishStepTitleRow,
+.publishActionRow {
+  display: flex;
+  gap: 12px;
+}
+
+.publishStepHeader {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.publishStepTitleRow {
+  align-items: flex-start;
+}
+
+.publishActionRow {
+  flex-wrap: wrap;
+}
+
+.publishStepIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--color-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
 .inlineMeta {
   display: flex;
   flex-wrap: wrap;
