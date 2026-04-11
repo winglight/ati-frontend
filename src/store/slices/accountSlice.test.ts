@@ -149,4 +149,18 @@ assert(
   'Only the position that actually changed should receive a new object reference'
 );
 
+const subsetStableState = reducer(
+  stableOrderState,
+  setPositions([stablePositionA])
+);
+
+assert(
+  subsetStableState.positions.length === 2,
+  'Subset snapshots should preserve existing zero-quantity rows to avoid panel blinking between full and current-only payloads'
+);
+assert(
+  subsetStableState.positions[1]?.id === 'stable-b' && subsetStableState.positions[1]?.quantity === 0,
+  'Zero-quantity rows should remain visible when a later snapshot omits them'
+);
+
 console.log('accountSlice floating PnL tests passed');
