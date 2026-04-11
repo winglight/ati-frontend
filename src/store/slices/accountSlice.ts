@@ -23,7 +23,9 @@ const reconcilePositions = (current: PositionItem[], incoming: PositionItem[]) =
     return incoming;
   }
   if (incoming.length === 0) {
-    return incoming;
+    return current.some((position) => Math.abs(position.quantity) <= 1e-9)
+      ? current
+      : incoming;
   }
 
   const currentById = new Map(current.map((position) => [position.id, position]));
@@ -31,7 +33,7 @@ const reconcilePositions = (current: PositionItem[], incoming: PositionItem[]) =
   const nextIds: string[] = [];
 
   for (const position of current) {
-    if (incomingById.has(position.id)) {
+    if (incomingById.has(position.id) || Math.abs(position.quantity) <= 1e-9) {
       nextIds.push(position.id);
     }
   }
