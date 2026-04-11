@@ -863,14 +863,56 @@ const createPromptTemplate = (module: string): LlmPromptTemplate => ({
 });
 
 const workspaceStatusLabel = (workspace: StrategyStudioWorkspace): string => {
-  if (workspace.binding.online) return '已上线';
+  if (workspace.binding.online) return '已启动';
   if (workspace.binding.strategyId) return '已绑定';
   return '未绑定';
 };
 
 const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null): string => {
-  if (!workflow) return 'draft';
-  return workflow.status ?? 'draft';
+  const status = workflow?.status ?? 'draft';
+  if (status === 'active') return '启用';
+  if (status === 'archived') return '归档';
+  return '草稿';
+};
+
+const runtimeStatusLabel = (status: string | null | undefined): string => {
+  switch (status) {
+    case 'queued':
+      return '排队中';
+    case 'running':
+      return '运行中';
+    case 'completed':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'validated':
+      return '已校验';
+    case 'idle':
+      return '未运行';
+    case 'configured':
+      return '已配置';
+    case 'skipped':
+      return '已跳过';
+    default:
+      return status ?? '—';
+  }
+};
+
+const deploymentRecordStatusLabel = (published: boolean): string => (published ? '已发布' : '已保存');
+
+const runtimeDataStatusLabel = (key: string): string => {
+  switch (key) {
+    case 'subscriptionCount':
+      return '订阅数量';
+    case 'realtimeRequiredCount':
+      return '实时订阅数量';
+    case 'subscriptionIds':
+      return '订阅 ID 列表';
+    case 'latestRunAt':
+      return '最近运行时间';
+    default:
+      return key;
+  }
 };
 
 const resolveWorkflowBindingSymbol = (workflow: StrategyStudioWorkflowDefinition | null): string => {
@@ -1107,6 +1149,8 @@ function StrategyStudioPage() {
   const [runtimeSummary, setRuntimeSummary] = useState<StrategyStudioRuntimeSummaryResponse | null>(null);
   const [specDeployments, setSpecDeployments] = useState<StrategyStudioSpecDeploymentRecord[]>([]);
   const [specChangeNote, setSpecChangeNote] = useState<string>('');
+  const [specDeployFeedback, setSpecDeployFeedback] = useState<string | null>(null);
+  const [lastPublishedDraftKey, setLastPublishedDraftKey] = useState<string | null>(null);
   const [loadingRiskSpec, setLoadingRiskSpec] = useState(false);
   const [strategyRiskRulesInput, setStrategyRiskRulesInput] = useState<string>('[]');
   const [assetRiskConfigInput, setAssetRiskConfigInput] = useState<string>('{}');
@@ -1363,9 +1407,45 @@ function StrategyStudioPage() {
     activeWorkflow?.executionProfile.symbol
   ]);
 
+  const boundStrategyId = typeof workspace.binding.strategyId === 'string' ? workspace.binding.strategyId.trim() : '';
+  const boundStrategyName = typeof workspace.binding.strategyName === 'string' ? workspace.binding.strategyName.trim() : '';
+  const currentBoundStrategyLabel = boundStrategyName || boundStrategyId || '未绑定';
+  const isWorkflowPublishable = Boolean(activeWorkflow?.outputContract?.publishable);
+  const hasWorkflowBindingSymbol = Boolean(activeWorkflowBindingSymbol);
+  const hasBoundStrategy = Boolean(boundStrategyId);
+  const latestDeploymentVersion = runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? null;
+  const hasDeployedSpec = latestDeploymentVersion !== null;
+  const currentSpecHash = specSummary?.specHash ?? workspace.strategySpecHash ?? null;
+  const latestDeployedSpecHash = runtimeSummary?.latestDeployment?.specHash ?? specDeployments[0]?.specHash ?? null;
+  const currentPublishDraftKey = useMemo(
+    () =>
+      JSON.stringify({
+        workflowId: activeWorkflow?.workflowId ?? null,
+        workflow: activeWorkflow ?? null,
+        workflowNodeConfigInputs,
+        strategyRiskRulesInput,
+        assetRiskConfigInput,
+        globalRiskSettingsInput,
+        guardrailsSpecInput
+      }),
+    [activeWorkflow, workflowNodeConfigInputs, strategyRiskRulesInput, assetRiskConfigInput, globalRiskSettingsInput, guardrailsSpecInput]
+  );
+  const isCurrentSpecAlreadyPublished =
+    (Boolean(currentSpecHash) && Boolean(latestDeployedSpecHash) && currentSpecHash === latestDeployedSpecHash) ||
+    (lastPublishedDraftKey !== null && lastPublishedDraftKey === currentPublishDraftKey);
+  const canBindStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasWorkflowBindingSymbol && !hasBoundStrategy);
+  const canStartBoundStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasBoundStrategy && hasDeployedSpec && !workspace.binding.online);
+  const canStopBoundStrategy = Boolean(activeWorkflow && hasBoundStrategy && workspace.binding.online);
+
   useEffect(() => {
     setStrategyRiskRulesInput(formatJson(getWorkflowStrategyRiskRules(activeWorkflow)));
   }, [activeWorkflow]);
+
+  useEffect(() => {
+    if (lastPublishedDraftKey !== null && lastPublishedDraftKey !== currentPublishDraftKey) {
+      setSpecDeployFeedback(null);
+    }
+  }, [currentPublishDraftKey, lastPublishedDraftKey]);
 
   useEffect(() => {
     if (!token) {
@@ -3108,10 +3188,10 @@ function StrategyStudioPage() {
         selectedWorkflowId: response.workflow.workflowId,
         workflowRuns: response.workflowRuns
       });
-      setStatus(response.binding.online ? '策略已上线。' : '策略已下线。');
+      setStatus(response.binding.online ? '策略已启动。' : '策略已停止。');
       await refreshPage(response.workflow.workflowId);
     } catch (deployError) {
-      setError(deployError instanceof Error ? deployError.message : '上下线操作失败');
+      setError(deployError instanceof Error ? deployError.message : '启动或停止策略失败');
     } finally {
       setBusyAction(null);
     }
@@ -3119,12 +3199,18 @@ function StrategyStudioPage() {
 
   const handleDeploySpec = async () => {
     if (!token || !activeWorkflow || !selectedWorkspaceId) {
-      setError('当前尚未登录，无法部署 Strategy Spec。');
+      setError('当前尚未登录，无法发布运行时配置。');
+      return;
+    }
+    if (isCurrentSpecAlreadyPublished) {
+      setSpecDeployFeedback('当前配置与最近一次已发布版本一致，无需重复发布。');
+      setStatus('当前运行时配置没有变化。');
       return;
     }
     setBusyAction('deploy-spec');
     setError(null);
     setStatus(null);
+    setSpecDeployFeedback(null);
     try {
       const payload = buildWorkspaceDraft();
       const response = await deployStrategyStudioSpec(token, {
@@ -3141,10 +3227,12 @@ function StrategyStudioPage() {
       });
       await refreshSpecPanels(selectedWorkspaceId, activeWorkflow.workflowId);
       await refreshObservability(selectedWorkspaceId);
-      setStatus(`Strategy Spec 已部署，version=${response.deployment.deployVersion}`);
+      setLastPublishedDraftKey(currentPublishDraftKey);
+      setSpecDeployFeedback(`已发布运行时配置，当前版本为 v${response.deployment.deployVersion}。`);
+      setStatus(`运行时配置已发布，版本 v${response.deployment.deployVersion}`);
       setSpecChangeNote('');
     } catch (deployError) {
-      setError(deployError instanceof Error ? deployError.message : '部署 Strategy Spec 失败');
+      setError(deployError instanceof Error ? deployError.message : '发布运行时配置失败');
     } finally {
       setBusyAction(null);
     }
@@ -4902,134 +4990,240 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Publish Workflow As Strategy</h2>
-            <p className={styles.sectionHint}>只有 `publishable=true` 的 workflow 才应该在这里生成策略模板、创建策略记录并绑定上线。</p>
-          </div>
-          <div className={styles.inlineActions}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => void handleBuildDraft()}
-              disabled={busyAction === 'draft' || saving || !activeWorkflow?.outputContract?.publishable}
-            >
-              生成策略草稿
-            </button>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={() => void handleCreateBoundStrategy()}
-              disabled={busyAction === 'binding' || !activeWorkflow?.outputContract?.publishable || !activeWorkflowBindingSymbol}
-            >
-              创建并绑定
-            </button>
+            <h2 className={styles.sectionTitle}>将 Workflow 接入策略执行链路</h2>
+            <p className={styles.sectionHint}>这里负责把 workflow 接到真实执行链路，操作顺序固定为：确认可发布条件 → 绑定策略记录 → 发布运行时 Spec → 启动或停止已绑定策略。</p>
           </div>
         </div>
 
-        <div className={styles.cardsGrid}>
-          <div className={styles.keyValueCard}>
-            <span>Publishable</span>
-            <strong>{activeWorkflow?.outputContract?.publishable ? 'true' : 'false'}</strong>
+        <div className={styles.publishFlow}>
+          <div className={styles.publishStep}>
+            <div className={styles.publishStepHeader}>
+              <div className={styles.publishStepTitleRow}>
+                <span className={styles.publishStepIndex}>1</span>
+                <div>
+                  <h3 className={styles.subTitle}>确认发布前置条件</h3>
+                  <p className={styles.sectionHint}>只有可发布 workflow 才能绑定到策略服务；symbol 也是绑定与运行时配置的必填项。</p>
+                </div>
+              </div>
+            </div>
+            <div className={styles.cardsGrid}>
+              <div className={styles.keyValueCard}>
+                <span>工作流编辑状态</span>
+                <strong>{workflowStatusLabel(activeWorkflow)}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>可发布</span>
+                <strong>{isWorkflowPublishable ? 'true' : 'false'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>信号契约</span>
+                <strong>{activeWorkflow?.outputContract?.type ?? 'generic_object'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>Workflow Symbol</span>
+                <strong>{activeWorkflowBindingSymbol || '未配置'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>策略关联状态</span>
+                <strong>{workspaceStatusLabel(workspace)}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>当前绑定策略</span>
+                <strong>{currentBoundStrategyLabel}</strong>
+              </div>
+            </div>
+            {!isWorkflowPublishable ? (
+              <div className={styles.emptyState}>当前 workflow 的 `publishable` 不是 `true`，因此不能进入绑定、Spec 发布或策略启动流程。</div>
+            ) : null}
+            {!hasWorkflowBindingSymbol ? (
+              <div className={styles.emptyState}>当前 workflow 还没有配置 symbol。请先在 execution profile 或主 bars 订阅里指定 symbol，再继续绑定策略。</div>
+            ) : null}
           </div>
-          <div className={styles.keyValueCard}>
-            <span>Signal Contract</span>
-            <strong>{activeWorkflow?.outputContract?.type ?? 'generic_object'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Binding Status</span>
-            <strong>{workspaceStatusLabel(workspace)}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Bound Strategy</span>
-            <strong>{workspace.binding.strategyName ?? workspace.binding.strategyId ?? '—'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Workflow Symbol</span>
-            <strong>{activeWorkflowBindingSymbol || '未配置'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Spec Hash</span>
-            <strong>{specSummary?.specHash ?? workspace.strategySpecHash ?? '—'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Latest Deploy</span>
-            <strong>{runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? '—'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Runtime Status</span>
-            <strong>{runtimeSummary?.status ?? 'idle'}</strong>
-          </div>
-          <div className={styles.keyValueCard}>
-            <span>Object Summaries</span>
-            <strong>{runtimeSummary?.objectSummaries.length ?? 0}</strong>
-          </div>
-        </div>
 
-        <div className={styles.formGrid}>
-          <label className={styles.field}>
-            <span className={styles.label}>Current Strategy</span>
-            <input
-              className={styles.input}
-              value={workspace.binding.strategyName ?? workspace.binding.strategyId ?? ''}
-              placeholder="尚未绑定"
-              readOnly
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Attach Existing Strategy</span>
-            <select
-              className={styles.select}
-              value={bindingStrategyId}
-              onChange={(event) => setBindingStrategyId(event.target.value)}
-            >
-              <option value="">请选择</option>
-              {strategyBindingOptions.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} ({item.status})
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+          <div className={styles.publishStep}>
+            <div className={styles.publishStepHeader}>
+              <div className={styles.publishStepTitleRow}>
+                <span className={styles.publishStepIndex}>2</span>
+                <div>
+                  <h3 className={styles.subTitle}>绑定执行策略</h3>
+                  <p className={styles.sectionHint}>这一步只负责把当前 workflow 关联到一个 strategy_service 里的策略记录。创建新策略并绑定，与绑定现有策略是两种互斥方式。</p>
+                </div>
+              </div>
+            </div>
 
-        <div className={styles.inlineActions}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => void handleBindExistingStrategy()}
-            disabled={!activeWorkflow?.outputContract?.publishable || !activeWorkflowBindingSymbol}
-          >
-            绑定现有策略
-          </button>
-          <button type="button" className={styles.primaryButton} onClick={() => void handleToggleOnline()} disabled={busyAction === 'deploy' || !activeWorkflow?.outputContract?.publishable}>
-            {workspace.binding.online ? '下线已发布策略' : '上线已发布策略'}
-          </button>
-        </div>
+            <div className={styles.formGrid}>
+              <label className={styles.field}>
+                <span className={styles.label}>当前已绑定策略</span>
+                <input className={styles.input} value={currentBoundStrategyLabel === '未绑定' ? '' : currentBoundStrategyLabel} placeholder="尚未绑定" readOnly />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>选择现有策略</span>
+                <select
+                  className={styles.select}
+                  value={bindingStrategyId}
+                  onChange={(event) => setBindingStrategyId(event.target.value)}
+                  disabled={!canBindStrategy || busyAction === 'binding'}
+                >
+                  <option value="">{hasBoundStrategy ? '当前 workflow 已绑定策略' : '请选择'}</option>
+                  {strategyBindingOptions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} ({item.status})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-        {!activeWorkflowBindingSymbol ? (
-          <p className={styles.sectionHint}>当前 workflow 还没有配置 symbol，必须先在 execution profile 或主 bars 订阅中指定 symbol，之后才能绑定策略。</p>
-        ) : null}
+            {!hasBoundStrategy ? (
+              <div className={styles.publishActionGroup}>
+                <div className={styles.publishActionRow}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleBuildDraft()}
+                    disabled={busyAction === 'draft' || saving || !canBindStrategy}
+                  >
+                    预览策略草稿
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => void handleCreateBoundStrategy()}
+                    disabled={busyAction === 'binding' || !canBindStrategy}
+                  >
+                    创建新策略并绑定
+                  </button>
+                </div>
+                <div className={styles.publishActionRow}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleBindExistingStrategy()}
+                    disabled={busyAction === 'binding' || !canBindStrategy || !bindingStrategyId}
+                  >
+                    绑定所选现有策略
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.emptyState}>
+                当前 workflow 已绑定到策略 `{currentBoundStrategyLabel}`。为避免重复创建或误换绑，当前页面已锁定“创建新策略并绑定”和“绑定现有策略”操作。
+              </div>
+            )}
 
-        <div className={styles.stack}>
-          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>Spec Deploy Change Note</span>
-            <textarea
-              className={styles.textarea}
-              rows={3}
-              value={specChangeNote}
-              placeholder="说明这次 Spec 部署改了什么"
-              onChange={(event) => setSpecChangeNote(event.target.value)}
-            />
-          </label>
-          <div className={styles.inlineActions}>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleDeploySpec()} disabled={busyAction === 'deploy-spec' || !activeWorkflow}>
-              {busyAction === 'deploy-spec' ? '部署中...' : '部署当前 Strategy Spec'}
-            </button>
+            {draft ? (
+              <div className={styles.resultCard}>
+                <h4 className={styles.resultTitle}>策略草稿预览</h4>
+                <pre className={styles.preBlock}>{formatJson(draft.strategyPayload)}</pre>
+                {draft.notes?.length ? (
+                  <ul className={styles.noteList}>
+                    {draft.notes.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        </div>
 
-        <div className={styles.splitGrid}>
-          <div className={styles.subPanel}>
-            <h3 className={styles.subTitle}>Deployment History</h3>
+          <div className={styles.publishStep}>
+            <div className={styles.publishStepHeader}>
+              <div className={styles.publishStepTitleRow}>
+                <span className={styles.publishStepIndex}>3</span>
+                <div>
+                  <h3 className={styles.subTitle}>发布当前工作流运行时配置</h3>
+                  <p className={styles.sectionHint}>这一步会把当前 workflow 转成运行时配置并发布到运行时通道。绑定策略只是在 Studio 和策略实例之间建立关系；真正让策略实例加载最新 workflow 配置，仍然要靠这一步。</p>
+                </div>
+              </div>
+            </div>
+            <div className={styles.cardsGrid}>
+              <div className={styles.keyValueCard}>
+                <span>最近发布版本</span>
+                <strong>{latestDeploymentVersion ?? '—'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>运行时配置通道</span>
+                <strong>{runtimeSummary?.latestDeployment?.specDeployTopic ?? specDeployments[0]?.specDeployTopic ?? '—'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>当前配置状态</span>
+                <strong>{isCurrentSpecAlreadyPublished ? '已是最新发布版本' : '有待发布变更'}</strong>
+              </div>
+            </div>
+            {specDeployFeedback ? <div className={`${styles.message} ${styles.messageSuccess}`}>{specDeployFeedback}</div> : null}
+            <div className={styles.stack}>
+              <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+                <span className={styles.label}>运行时配置变更说明</span>
+                <textarea
+                  className={styles.textarea}
+                  rows={3}
+                  value={specChangeNote}
+                  placeholder={isCurrentSpecAlreadyPublished ? '当前没有待发布变更。修改 workflow 配置后，这里会重新开放编辑。' : '说明这次运行时配置发布修改了什么'}
+                  onChange={(event) => setSpecChangeNote(event.target.value)}
+                  disabled={busyAction === 'deploy-spec' || isCurrentSpecAlreadyPublished}
+                />
+              </label>
+              <div className={styles.publishActionRow}>
+                <button type="button" className={styles.primaryButton} onClick={() => void handleDeploySpec()} disabled={busyAction === 'deploy-spec' || !activeWorkflow || isCurrentSpecAlreadyPublished}>
+                  {busyAction === 'deploy-spec' ? '发布中...' : '发布当前工作流运行时配置'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.publishStep}>
+            <div className={styles.publishStepHeader}>
+              <div className={styles.publishStepTitleRow}>
+                <span className={styles.publishStepIndex}>4</span>
+                <div>
+                  <h3 className={styles.subTitle}>启动或停止已绑定策略</h3>
+                  <p className={styles.sectionHint}>这里操作的是 `strategy_service` 中的策略实例运行状态，不是 workflow 的绑定状态。只有先绑定策略并发布过 Workflow Spec，才允许启动。</p>
+                </div>
+              </div>
+            </div>
+            <div className={styles.cardsGrid}>
+              <div className={styles.keyValueCard}>
+                <span>策略实例</span>
+                <strong>{currentBoundStrategyLabel}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>运行状态</span>
+                <strong>{workspace.binding.online ? '运行中' : '未启动'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>启动前要求</span>
+                <strong>{hasBoundStrategy ? (hasDeployedSpec ? '已满足' : '需先发布 Workflow Spec') : '需先绑定策略'}</strong>
+              </div>
+            </div>
+            <div className={styles.publishActionRow}>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={() => void handleToggleOnline()}
+                disabled={busyAction === 'deploy' || (!workspace.binding.online && !canStartBoundStrategy) || (workspace.binding.online && !canStopBoundStrategy)}
+              >
+                {workspace.binding.online ? '停止已绑定策略' : '启动已绑定策略'}
+              </button>
+            </div>
+            {!hasBoundStrategy ? <div className={styles.emptyState}>当前还没有绑定策略，无法启动或停止策略实例。</div> : null}
+            {hasBoundStrategy && !hasDeployedSpec && !workspace.binding.online ? (
+              <div className={styles.emptyState}>当前还没有发布过 Workflow Spec。请先完成步骤 3，再启动已绑定策略。</div>
+            ) : null}
+          </div>
+
+          <div className={styles.publishStep}>
+            <div className={styles.publishStepHeader}>
+              <div className={styles.publishStepTitleRow}>
+                <span className={styles.publishStepIndex}>5</span>
+                <div>
+                <h3 className={styles.subTitle}>查看发布记录与最近运行摘要</h3>
+                  <p className={styles.sectionHint}>“运行时配置发布记录”只对应步骤 3 的运行时配置发布；“最近运行摘要”展示的是 workflow 最近一次运行及其对象级输出，不是绑定动作本身。</p>
+                </div>
+              </div>
+            </div>
+            <div className={styles.splitGrid}>
+              <div className={styles.subPanel}>
+                <h3 className={styles.subTitle}>运行时配置发布记录</h3>
             {specDeployments.length > 0 ? (
               <div className={styles.workspaceList}>
                 {specDeployments.map((item) => (
@@ -5037,34 +5231,33 @@ function StrategyStudioPage() {
                     <div className={styles.smallCardHeader}>
                       <strong>v{item.deployVersion}</strong>
                       <span className={`${styles.badge} ${item.published ? styles.badgeReady : styles.badgeNeutral}`}>
-                        {item.published ? 'published' : 'saved'}
+                        {deploymentRecordStatusLabel(item.published)}
                       </span>
                     </div>
-                    <div className={styles.metricLine}>time: {formatTimestamp(item.deployedAt)}</div>
-                    <div className={styles.metricLine}>workflow: {item.workflowName}</div>
-                    <div className={styles.metricLine}>topic: {item.specDeployTopic}</div>
-                    <div className={styles.metricLine}>hash: {item.specHash}</div>
-                    {item.changeNote ? <div className={styles.metricLine}>note: {item.changeNote}</div> : null}
+                    <div className={styles.metricLine}>发布时间: {formatTimestamp(item.deployedAt)}</div>
+                    <div className={styles.metricLine}>工作流: {item.workflowName}</div>
+                    <div className={styles.metricLine}>配置通道: {item.specDeployTopic}</div>
+                    {item.changeNote ? <div className={styles.metricLine}>变更说明: {item.changeNote}</div> : null}
                   </div>
                 ))}
               </div>
             ) : (
-              <div className={styles.emptyState}>当前还没有 Spec deployment history。</div>
+              <div className={styles.emptyState}>当前还没有运行时 Spec 发布记录。</div>
             )}
           </div>
           <div className={styles.subPanel}>
-            <h3 className={styles.subTitle}>Runtime Summary</h3>
+            <h3 className={styles.subTitle}>最近运行摘要</h3>
             {runtimeSummary ? (
               <div className={styles.stack}>
                 <div className={styles.inlineMeta}>
-                  <span className={styles.inlineTag}>run: {runtimeSummary.runId ?? '—'}</span>
-                  <span className={styles.inlineTag}>status: {runtimeSummary.status}</span>
-                  <span className={styles.inlineTag}>latest deploy: {runtimeSummary.latestDeployment?.deployVersion ?? '—'}</span>
+                  <span className={styles.inlineTag}>运行 ID：{runtimeSummary.runId ?? '—'}</span>
+                  <span className={styles.inlineTag}>运行状态：{runtimeStatusLabel(runtimeSummary.status)}</span>
+                  <span className={styles.inlineTag}>最近发布版本：{runtimeSummary.latestDeployment?.deployVersion ?? '—'}</span>
                 </div>
                 <div className={styles.keyValueGrid}>
                   {Object.entries(runtimeSummary.dataStatus ?? {}).slice(0, 6).map(([key, value]) => (
                     <div key={key} className={styles.keyValueCard}>
-                      <span>{key}</span>
+                      <span>{runtimeDataStatusLabel(key)}</span>
                       <strong>{typeof value === 'object' ? summarizeLargeValue(value) : String(value)}</strong>
                     </div>
                   ))}
@@ -5074,18 +5267,18 @@ function StrategyStudioPage() {
                     {runtimeSummary.objectSummaries.map((item) => (
                       <div key={`${item.nodeId}-${item.objectType}`} className={styles.keyValueCard}>
                         <strong>{item.nodeId}</strong>
-                        <span>type: {item.nodeType}</span>
-                        <span>object: {item.objectType}</span>
-                        <span>status: {item.status}</span>
-                        <span>trace: {item.decisionTraceId ?? '—'}</span>
-                        <span>sim: {item.simRunId ?? '—'}</span>
-                        <span>plan: {item.execPlanId ?? '—'}</span>
-                        <span>intent: {item.intentId ?? '—'}</span>
-                        <span>exit: {item.exitId ?? '—'}</span>
-                        <span>kind: {item.executionKind ?? '—'}</span>
+                        <span>节点类型: {item.nodeType}</span>
+                        <span>对象类型: {item.objectType}</span>
+                        <span>状态: {runtimeStatusLabel(item.status)}</span>
+                        <span>决策追踪: {item.decisionTraceId ?? '—'}</span>
+                        <span>仿真运行: {item.simRunId ?? '—'}</span>
+                        <span>执行计划: {item.execPlanId ?? '—'}</span>
+                        <span>意图 ID: {item.intentId ?? '—'}</span>
+                        <span>退出 ID: {item.exitId ?? '—'}</span>
+                        <span>执行类型: {item.executionKind ?? '—'}</span>
                         {Object.keys(item.preview ?? {}).length > 0 ? (
                           <details className={styles.detailsBlock}>
-                            <summary>preview</summary>
+                            <summary>查看预览</summary>
                             <pre className={styles.preInline}>{formatJson(item.preview)}</pre>
                           </details>
                         ) : null}
@@ -5093,28 +5286,16 @@ function StrategyStudioPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className={styles.emptyState}>当前 runtime summary 还没有对象摘要。</div>
+                  <div className={styles.emptyState}>最近一次运行还没有对象摘要。</div>
                 )}
               </div>
             ) : (
-              <div className={styles.emptyState}>当前还没有 runtime summary。</div>
+              <div className={styles.emptyState}>当前还没有运行摘要。</div>
             )}
           </div>
         </div>
-
-        {draft ? (
-          <div className={styles.resultCard}>
-            <h4 className={styles.resultTitle}>Generated Strategy Draft</h4>
-            <pre className={styles.preBlock}>{formatJson(draft.strategyPayload)}</pre>
-            {draft.notes?.length ? (
-              <ul className={styles.noteList}>
-                {draft.notes.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            ) : null}
           </div>
-        ) : null}
+        </div>
       </section>
     </div>
   );
