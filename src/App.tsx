@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom';
 
 function App() {
   const element = useAppRoutes();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
   const location = useLocation();
 
@@ -53,13 +53,13 @@ function App() {
       case '/news-llm-trade/signals':
         return 'ATI - News LLM Signals';
       case '/strategy-studio':
-        return 'ATI - Strategy Studio';
+        return i18n.language === 'en' ? 'ATI - Strategy Studio' : 'ATI - 策略工作台';
       case '/login':
         return 'ATI - Login';
       default:
         return 'ATI';
     }
-  }, [location.pathname]);
+  }, [i18n.language, location.pathname]);
 
   useEffect(() => {
     initGA();

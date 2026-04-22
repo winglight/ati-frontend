@@ -95,18 +95,19 @@ import {
   saveDomGuardrailsConfig,
   type DomGuardrailsConfig
 } from '@services/guardrailsApi';
+import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
 
 type StageId = StrategyStudioWorkflowNode['stageId'];
 type TabId = 'workflows' | 'editor' | 'publish' | 'runs' | 'templates';
 type NodeDetailTabId = 'definition' | 'config' | 'bindings' | 'run';
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'editor', label: 'Editor' },
-  { id: 'runs', label: 'Run Inspector' },
-  { id: 'publish', label: 'Publish' },
-  { id: 'templates', label: 'Templates' }
+const TABS: Array<{ id: TabId; label: { zh: string; en: string } }> = [
+  { id: 'workflows', label: { zh: '工作流', en: 'Workflows' } },
+  { id: 'editor', label: { zh: '编辑器', en: 'Editor' } },
+  { id: 'runs', label: { zh: '运行检查', en: 'Run Inspector' } },
+  { id: 'publish', label: { zh: '发布', en: 'Publish' } },
+  { id: 'templates', label: { zh: '模板', en: 'Templates' } }
 ];
 
 const STAGE_META: Record<
@@ -862,57 +863,65 @@ const createPromptTemplate = (module: string): LlmPromptTemplate => ({
   updated_at: new Date().toISOString()
 });
 
-const workspaceStatusLabel = (workspace: StrategyStudioWorkspace): string => {
-  if (workspace.binding.online) return '已启动';
-  if (workspace.binding.strategyId) return '已绑定';
-  return '未绑定';
+const workspaceStatusLabel = (workspace: StrategyStudioWorkspace, isEnglish: boolean): string => {
+  if (workspace.binding.online) return isEnglish ? 'Started' : '已启动';
+  if (workspace.binding.strategyId) return isEnglish ? 'Bound' : '已绑定';
+  return isEnglish ? 'Unbound' : '未绑定';
 };
 
-const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null): string => {
+const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null, isEnglish: boolean): string => {
   const status = workflow?.status ?? 'draft';
-  if (status === 'active') return '启用';
-  if (status === 'archived') return '归档';
-  return '草稿';
+  if (status === 'active') return isEnglish ? 'Active' : '启用';
+  if (status === 'archived') return isEnglish ? 'Archived' : '归档';
+  return isEnglish ? 'Draft' : '草稿';
 };
 
-const runtimeStatusLabel = (status: string | null | undefined): string => {
+const runtimeStatusLabel = (status: string | null | undefined, isEnglish: boolean): string => {
   switch (status) {
     case 'queued':
-      return '排队中';
+      return isEnglish ? 'Queued' : '排队中';
     case 'running':
-      return '运行中';
+      return isEnglish ? 'Running' : '运行中';
     case 'completed':
-      return '已完成';
+      return isEnglish ? 'Completed' : '已完成';
     case 'failed':
-      return '失败';
+      return isEnglish ? 'Failed' : '失败';
     case 'validated':
-      return '已校验';
+      return isEnglish ? 'Validated' : '已校验';
     case 'idle':
-      return '未运行';
+      return isEnglish ? 'Idle' : '未运行';
     case 'configured':
-      return '已配置';
+      return isEnglish ? 'Configured' : '已配置';
     case 'skipped':
-      return '已跳过';
+      return isEnglish ? 'Skipped' : '已跳过';
     default:
       return status ?? '—';
   }
 };
 
-const deploymentRecordStatusLabel = (published: boolean): string => (published ? '已发布' : '已保存');
+const deploymentRecordStatusLabel = (published: boolean, isEnglish: boolean): string =>
+  published ? (isEnglish ? 'Published' : '已发布') : (isEnglish ? 'Saved' : '已保存');
 
-const runtimeDataStatusLabel = (key: string): string => {
+const runtimeDataStatusLabel = (key: string, isEnglish: boolean): string => {
   switch (key) {
     case 'subscriptionCount':
-      return '订阅数量';
+      return isEnglish ? 'Subscription Count' : '订阅数量';
     case 'realtimeRequiredCount':
-      return '实时订阅数量';
+      return isEnglish ? 'Realtime Subscription Count' : '实时订阅数量';
     case 'subscriptionIds':
-      return '订阅 ID 列表';
+      return isEnglish ? 'Subscription IDs' : '订阅 ID 列表';
     case 'latestRunAt':
-      return '最近运行时间';
+      return isEnglish ? 'Latest Run At' : '最近运行时间';
     default:
       return key;
   }
+};
+
+const localizedBoolean = (value: boolean, isEnglish: boolean): string => {
+  if (isEnglish) {
+    return value ? 'Yes' : 'No';
+  }
+  return value ? '是' : '否';
 };
 
 const resolveWorkflowBindingSymbol = (workflow: StrategyStudioWorkflowDefinition | null): string => {
@@ -1106,6 +1115,9 @@ const mergeStrategyOption = (
 };
 
 function StrategyStudioPage() {
+  const { i18n } = useTranslation();
+  const isEnglish = i18n.language === 'en';
+  const sx = useCallback((zh: string, en: string) => (isEnglish ? en : zh), [isEnglish]);
   const token = useAppSelector((state) => state.auth.token);
   const [workflowCatalog, setWorkflowCatalog] = useState<StrategyStudioWorkflowSummary[]>([]);
   const [selectedWorkflowCatalogId, setSelectedWorkflowCatalogId] = useState<string | null>(null);
@@ -1719,6 +1731,10 @@ function StrategyStudioPage() {
                 fetchStrategyStudioWorkflowRun(token, selectedWorkflowRunId)
               ]);
               setSelectedRunNodes(nodeResponse.items ?? []);
+              const nextNodeId = nodeResponse.items?.[0]?.nodeId ?? '';
+              setSelectedRunNodeId((previous) =>
+                previous && nodeResponse.items.some((item) => item.nodeId === previous) ? previous : nextNodeId
+              );
               setWorkspace((previous) => ({
                 ...previous,
                 workflowRuns: {
@@ -3003,6 +3019,16 @@ function StrategyStudioPage() {
           [response.run.runId]: response.run
         }
       }));
+      setSelectedRunNodes([]);
+      setSelectedRunEvents([]);
+      setSelectedRunNodeId('');
+      setSelectedRunNodeDetail(null);
+      setDebugNodeRun(null);
+      setSelectedArtifactId('');
+      setArtifactPageIndex(1);
+      setArtifactPreview(null);
+      setArtifactPage(null);
+      setArtifactChart(null);
       setSelectedWorkflowRunId(response.run.runId);
       setWorkflowValidationIssues(response.run.validationIssues ?? []);
       setStatus('工作流已加入执行队列，正在实时更新运行状态。');
@@ -3835,39 +3861,107 @@ function StrategyStudioPage() {
     );
   };
 
+  const shouldShowRunNodeRawJson = (nodeRun: StrategyStudioWorkflowNodeRun) => {
+    if (nodeRun.nodeId !== 'bars-source') {
+      return true;
+    }
+    const payload = toRecord(nodeRun.output);
+    const bars = payload?.bars;
+    return !Array.isArray(bars) || bars.length === 0;
+  };
+
+  const isSignalArtifactPreview = artifactPreview?.type === 'signal_preview';
+
+  const renderArtifactPageTable = () => {
+    if (!artifactPage) {
+      return null;
+    }
+    const totalPages = Math.max(1, Math.ceil((artifactPage.total || 0) / Math.max(1, artifactPage.pageSize || 20)));
+    return (
+      <div className={styles.stack}>
+        <div className={styles.inlineActions}>
+          <span className={`${styles.badge} ${styles.badgeNeutral}`}>
+            第 {artifactPage.page} / {totalPages} 页
+          </span>
+          <span className={styles.metricLine}>总行数: {artifactPage.total}</span>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => setArtifactPageIndex((previous) => Math.max(1, previous - 1))}
+            disabled={artifactPage.page <= 1}
+          >
+            上一页
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() =>
+              setArtifactPageIndex((previous) =>
+                previous * Math.max(1, artifactPage.pageSize || 20) >= artifactPage.total ? previous : previous + 1
+              )
+            }
+            disabled={artifactPage.page * Math.max(1, artifactPage.pageSize || 20) >= artifactPage.total}
+          >
+            下一页
+          </button>
+        </div>
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                {artifactPage.columns.map((column) => (
+                  <th key={column}>{column}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {artifactPage.rows.map((row, index) => (
+                <tr key={index}>
+                  {artifactPage.columns.map((column) => (
+                    <td key={column}>{typeof row[column] === 'object' ? summarizeLargeValue(row[column]) : String(row[column] ?? '')}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
   const renderWorkflowsTab = () => (
     <div className={styles.tabContent}>
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Workflow Definition</h2>
-            <p className={styles.sectionHint}>第一阶段已经切到 workflow-first。这里维护的是 workflow definition，本身不再保存节点运行状态。</p>
+            <h2 className={styles.sectionTitle}>{sx('工作流定义', 'Workflow Definition')}</h2>
+            <p className={styles.sectionHint}>{sx('第一阶段已经切到 workflow-first。这里维护的是 workflow definition，本身不再保存节点运行状态。', 'The page is workflow-first now. This tab maintains workflow definitions only, without persisting node runtime state.')}</p>
           </div>
           <span className={`${styles.badge} ${activeWorkflow?.outputContract?.publishable ? styles.badgeReady : styles.badgeNeutral}`}>
-            {activeWorkflow?.outputContract?.publishable ? 'publishable' : 'analysis only'}
+            {activeWorkflow?.outputContract?.publishable ? sx('可发布', 'Publishable') : sx('仅分析', 'Analysis only')}
           </span>
         </div>
         <div className={styles.cardsGrid}>
           <div className={styles.keyValueCard}>
-            <span>Workflow ID</span>
+            <span>{sx('工作流 ID', 'Workflow ID')}</span>
             <strong>{activeWorkflow?.workflowId ?? '—'}</strong>
           </div>
           <div className={styles.keyValueCard}>
-            <span>Category</span>
+            <span>{sx('分类', 'Category')}</span>
             <strong>{activeWorkflow?.category ?? 'general'}</strong>
           </div>
           <div className={styles.keyValueCard}>
-            <span>Status</span>
-            <strong>{workflowStatusLabel(activeWorkflow)}</strong>
+            <span>{sx('状态', 'Status')}</span>
+            <strong>{workflowStatusLabel(activeWorkflow, isEnglish)}</strong>
           </div>
           <div className={styles.keyValueCard}>
-            <span>Output Contract</span>
+            <span>{sx('输出契约', 'Output Contract')}</span>
             <strong>{activeWorkflow?.outputContract?.type ?? 'generic_object'}</strong>
           </div>
         </div>
         <div className={styles.formGrid}>
           <label className={styles.field}>
-            <span className={styles.label}>Workflow Name</span>
+            <span className={styles.label}>{sx('工作流名称', 'Workflow Name')}</span>
             <input
               className={styles.input}
               value={activeWorkflow?.name ?? ''}
@@ -3875,7 +3969,7 @@ function StrategyStudioPage() {
             />
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Category</span>
+            <span className={styles.label}>{sx('分类', 'Category')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.category ?? 'general'}
@@ -3887,7 +3981,7 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Definition Status</span>
+            <span className={styles.label}>{sx('定义状态', 'Definition Status')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.status ?? 'draft'}
@@ -3899,7 +3993,7 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Entry Workflow</span>
+            <span className={styles.label}>{sx('入口工作流', 'Entry Workflow')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.entryWorkflow === false ? 'false' : 'true'}
@@ -3915,7 +4009,7 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Mode</span>
+            <span className={styles.label}>{sx('模式', 'Mode')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.executionProfile.mode ?? 'research'}
@@ -3937,11 +4031,11 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Primary Symbol</span>
+            <span className={styles.label}>{sx('主标的', 'Primary Symbol')}</span>
             <InputCombobox
               value={activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? ''}
               options={symbolComboboxOptions}
-              placeholder="输入或选择 symbol"
+              placeholder={sx('输入或选择 symbol', 'Enter or select a symbol')}
               onChange={(event) =>
                 updateSubscriptionTargets((targets) => {
                   const nextValue = event.trim().toUpperCase();
@@ -3964,7 +4058,7 @@ function StrategyStudioPage() {
             />
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Primary Timeframe</span>
+            <span className={styles.label}>{sx('主周期', 'Primary Timeframe')}</span>
             <select
               className={styles.select}
               value={activePrimarySubscriptionTarget?.timeframe ?? activeWorkflow?.executionProfile.timeframe ?? ''}
@@ -3990,14 +4084,14 @@ function StrategyStudioPage() {
                 })
               }
             >
-              <option value="">请选择</option>
+              <option value="">{sx('请选择', 'Select')}</option>
               {workflowTimeframeOptions.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Duration</span>
+            <span className={styles.label}>{sx('历史窗口', 'Duration')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.executionProfile.duration ?? ''}
@@ -4011,14 +4105,14 @@ function StrategyStudioPage() {
                 }))
               }
             >
-              <option value="">请选择</option>
+              <option value="">{sx('请选择', 'Select')}</option>
               {workflowDurationOptions.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Timezone</span>
+            <span className={styles.label}>{sx('时区', 'Timezone')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.executionProfile.timezone ?? ''}
@@ -4032,14 +4126,14 @@ function StrategyStudioPage() {
                 }))
               }
             >
-              <option value="">请选择</option>
+              <option value="">{sx('请选择', 'Select')}</option>
               {workflowTimezoneOptions.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Output Type</span>
+            <span className={styles.label}>{sx('输出类型', 'Output Type')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.outputContract?.type ?? ''}
@@ -4059,7 +4153,7 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>Publishable</span>
+            <span className={styles.label}>{sx('可发布', 'Publishable')}</span>
             <select
               className={styles.select}
               value={activeWorkflow?.outputContract?.publishable ? 'true' : 'false'}
@@ -4078,18 +4172,18 @@ function StrategyStudioPage() {
             </select>
           </label>
           <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>Subscription Targets</span>
+            <span className={styles.label}>{sx('订阅目标', 'Subscription Targets')}</span>
             <div className={styles.stack}>
               {activeWorkflowSubscriptionTargets.length > 0 ? (
                 activeWorkflowSubscriptionTargets.map((target, index) => (
                   <div key={`${target.subscriptionId ?? `${target.symbol}-${target.stream}-${target.timeframe ?? 'na'}`}-${index}`} className={styles.keyValueCard}>
                     <div className={styles.formGrid}>
                       <label className={styles.field}>
-                        <span className={styles.label}>Symbol</span>
+                        <span className={styles.label}>{sx('标的', 'Symbol')}</span>
                         <InputCombobox
                           value={target.symbol}
                           options={symbolComboboxOptions}
-                          placeholder="symbol"
+                          placeholder={sx('标的', 'Symbol')}
                           onChange={(value) =>
                             updateSubscriptionTargets((targets) =>
                               targets.map((item, itemIndex) =>
@@ -4100,7 +4194,7 @@ function StrategyStudioPage() {
                         />
                       </label>
                       <label className={styles.field}>
-                        <span className={styles.label}>Stream</span>
+                        <span className={styles.label}>{sx('数据流', 'Stream')}</span>
                         <select
                           className={styles.select}
                           value={target.stream}
@@ -4126,7 +4220,7 @@ function StrategyStudioPage() {
                         </select>
                       </label>
                       <label className={styles.field}>
-                        <span className={styles.label}>Timeframe</span>
+                        <span className={styles.label}>{sx('周期', 'Timeframe')}</span>
                         <select
                           className={styles.select}
                           value={target.timeframe ?? ''}
@@ -4139,14 +4233,14 @@ function StrategyStudioPage() {
                             )
                           }
                         >
-                          <option value="">请选择</option>
+                          <option value="">{sx('请选择', 'Select')}</option>
                           {workflowTimeframeOptions.map((option) => (
                             <option key={option} value={option}>{option}</option>
                           ))}
                         </select>
                       </label>
                       <label className={styles.field}>
-                        <span className={styles.label}>History</span>
+                        <span className={styles.label}>{sx('历史窗口', 'History')}</span>
                         <select
                           className={styles.select}
                           value={target.historyLookback ?? activeWorkflow?.executionProfile.duration ?? ''}
@@ -4158,14 +4252,14 @@ function StrategyStudioPage() {
                             )
                           }
                         >
-                          <option value="">请选择</option>
+                          <option value="">{sx('请选择', 'Select')}</option>
                           {workflowDurationOptions.map((option) => (
                             <option key={option} value={option}>{option}</option>
                           ))}
                         </select>
                       </label>
                       <label className={styles.field}>
-                        <span className={styles.label}>Realtime</span>
+                        <span className={styles.label}>{sx('实时订阅', 'Realtime')}</span>
                         <select
                           className={styles.select}
                           value={target.realtimeRequired === false ? 'false' : 'true'}
@@ -4191,14 +4285,14 @@ function StrategyStudioPage() {
                         className={styles.secondaryButton}
                         onClick={() => updateSubscriptionTargets((targets) => targets.filter((_, itemIndex) => itemIndex !== index))}
                       >
-                        删除
+                        {sx('删除', 'Delete')}
                       </button>
                     </div>
                   </div>
                 ))
               ) : (
                 <div className={styles.keyValueCard}>
-                  <span>当前没有订阅项。策略服务在 Phase 2 下要求 bars 订阅显式声明 `symbol + timeframe`。</span>
+                  <span>{sx('当前没有订阅项。策略服务在 Phase 2 下要求 bars 订阅显式声明 `symbol + timeframe`。', 'No subscriptions are configured. In Phase 2, the strategy service requires bars subscriptions to explicitly declare `symbol + timeframe`.')}</span>
                 </div>
               )}
               <div className={styles.inlineActions}>
@@ -4220,13 +4314,13 @@ function StrategyStudioPage() {
                     ])
                   }
                 >
-                  新增订阅项
+                  {sx('新增订阅项', 'Add subscription')}
                 </button>
               </div>
             </div>
           </label>
           <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>Description</span>
+            <span className={styles.label}>{sx('说明', 'Description')}</span>
             <textarea
               className={styles.textarea}
               value={activeWorkflow?.description ?? ''}
@@ -4235,12 +4329,12 @@ function StrategyStudioPage() {
           </label>
         </div>
         <div className={styles.inlineMeta}>
-          <span className={styles.inlineTag}>source workspace: {selectedWorkspaceId ?? '—'}</span>
-          <span className={styles.inlineTag}>binding: {workspaceStatusLabel(workspace)}</span>
-          <span className={styles.inlineTag}>nodes: {activeWorkflow?.nodes.length ?? 0}</span>
-          <span className={styles.inlineTag}>edges: {activeWorkflow?.edges.length ?? 0}</span>
-          <span className={styles.inlineTag}>spec: {workspace.strategySpec?.kind ?? (strategySpecDocument ? 'StrategySpec' : '—')}</span>
-          <span className={styles.inlineTag}>subscriptions: {specSummary?.subscriptions.length ?? workspace.strategySpec?.dataSubscriptionSpec?.subscriptions?.length ?? activeWorkflowSubscriptionTargets.length}</span>
+          <span className={styles.inlineTag}>{sx('来源工作区', 'Source workspace')}: {selectedWorkspaceId ?? '—'}</span>
+          <span className={styles.inlineTag}>{sx('绑定状态', 'Binding')}: {workspaceStatusLabel(workspace, isEnglish)}</span>
+          <span className={styles.inlineTag}>{sx('节点数', 'Nodes')}: {activeWorkflow?.nodes.length ?? 0}</span>
+          <span className={styles.inlineTag}>{sx('连线数', 'Edges')}: {activeWorkflow?.edges.length ?? 0}</span>
+          <span className={styles.inlineTag}>{sx('规范类型', 'Spec')}: {workspace.strategySpec?.kind ?? (strategySpecDocument ? 'StrategySpec' : '—')}</span>
+          <span className={styles.inlineTag}>{sx('订阅数', 'Subscriptions')}: {specSummary?.subscriptions.length ?? workspace.strategySpec?.dataSubscriptionSpec?.subscriptions?.length ?? activeWorkflowSubscriptionTargets.length}</span>
         </div>
         {specSummary ? (
           <div className={styles.stack}>
@@ -4393,8 +4487,8 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>工作流节点</h2>
-            <p className={styles.sectionHint}>当前页面优先展示 DAG 工作流定义，支持校验、运行，并查看每个节点的输入输出。</p>
+            <h2 className={styles.sectionTitle}>{sx('工作流节点', 'Workflow Nodes')}</h2>
+            <p className={styles.sectionHint}>{sx('当前页面优先展示 DAG 工作流定义，支持校验、运行，并查看每个节点的输入输出。', 'This tab focuses on the DAG workflow definition. You can validate it, run it, and inspect inputs and outputs for each node.')}</p>
           </div>
           <div className={styles.inlineActions}>
             <button
@@ -4403,7 +4497,7 @@ function StrategyStudioPage() {
               onClick={() => void handleValidateWorkflow()}
               disabled={busyAction === 'validate-workflow' || !activeWorkflow}
             >
-              {busyAction === 'validate-workflow' ? '校验中...' : '校验工作流'}
+              {busyAction === 'validate-workflow' ? sx('校验中...', 'Validating...') : sx('校验工作流', 'Validate Workflow')}
             </button>
             <button
               type="button"
@@ -4411,7 +4505,7 @@ function StrategyStudioPage() {
               onClick={() => void handleRunWorkflow()}
               disabled={busyAction === 'run-workflow' || !activeWorkflow}
             >
-              {busyAction === 'run-workflow' ? '运行中...' : '运行工作流'}
+              {busyAction === 'run-workflow' ? sx('运行中...', 'Running...') : sx('运行工作流', 'Run Workflow')}
             </button>
           </div>
         </div>
@@ -4442,14 +4536,14 @@ function StrategyStudioPage() {
             ) : null}
           </div>
         ) : (
-          <div className={styles.emptyState}>当前工作流还没有可编辑的 DAG 节点定义。</div>
+          <div className={styles.emptyState}>{sx('当前工作流还没有可编辑的 DAG 节点定义。', 'No editable DAG node definition is available for the current workflow yet.')}</div>
         )}
         <div className={styles.editorMainLayout}>
           {editorRegistryVisible ? (
           <div className={`${styles.resultCard} ${styles.editorRegistryPanel}`}>
             <div className={styles.smallCardHeader}>
-              <h4 className={styles.resultTitle}>Node Registry</h4>
-              <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} nodes</span>
+              <h4 className={styles.resultTitle}>{sx('节点注册表', 'Node Registry')}</h4>
+              <span className={`${styles.badge} ${styles.badgeNeutral}`}>{nodeRegistry.length} {sx('个节点', 'nodes')}</span>
             </div>
             <div className={styles.editorRegistryList}>
               {groupedNodeRegistry.map((group) => (
@@ -4474,7 +4568,7 @@ function StrategyStudioPage() {
                       <div className={styles.metricLine}>{definition.description}</div>
                       <div className={styles.inlineActions}>
                         <button type="button" className={styles.secondaryButton} onClick={() => handleInsertRegistryNode(definition)}>
-                          插入节点
+                          {sx('插入节点', 'Insert Node')}
                         </button>
                       </div>
                     </div>
@@ -4511,13 +4605,13 @@ function StrategyStudioPage() {
                           : styles.badgeNeutral
                     }`}
                   >
-                    {runState?.status ?? '未执行'}
+                    {runState?.status ?? sx('未执行', 'Not run')}
                   </span>
                 </button>
               );
             })}
             <div className={styles.resultCard}>
-              <h4 className={styles.resultTitle}>Edges</h4>
+              <h4 className={styles.resultTitle}>{sx('连线', 'Edges')}</h4>
               {(activeWorkflow?.edges ?? []).length > 0 ? (
                 <div className={styles.stack}>
                   {(activeWorkflow?.edges ?? []).map((edge, index) => (
@@ -4526,14 +4620,14 @@ function StrategyStudioPage() {
                       <div className={styles.metricLine}>→ {edge.toNodeId}.{edge.toInputKey}</div>
                       <div className={styles.inlineActions}>
                         <button type="button" className={styles.secondaryButton} onClick={() => deleteWorkflowEdge(index)}>
-                          删除连线
+                          {sx('删除连线', 'Delete Edge')}
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className={styles.emptyState}>当前工作流还没有 edges。</div>
+                <div className={styles.emptyState}>{sx('当前工作流还没有连线。', 'The current workflow does not have any edges yet.')}</div>
               )}
             </div>
           </div>
@@ -4617,7 +4711,7 @@ function StrategyStudioPage() {
               <MiniMap pannable zoomable />
               <Controls />
             </ReactFlow>
-            <div className={styles.canvasHint}>拖拽左侧注册表节点到画布生成工作流，直接从节点拖出连线到目标节点输入，拖动画布中的节点可调整布局。</div>
+            <div className={styles.canvasHint}>{sx('拖拽左侧注册表节点到画布生成工作流，直接从节点拖出连线到目标节点输入，拖动画布中的节点可调整布局。', 'Drag nodes from the registry onto the canvas to build a workflow. Drag edges from a node to a target input, and move nodes on the canvas to adjust layout.')}</div>
           </div>
 
           {editorNodeDetailVisible && selectedWorkflowNode ? (
@@ -4633,7 +4727,7 @@ function StrategyStudioPage() {
                 <div className={styles.inlineActions}>
                   <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedWorkflowNode.type}</span>
                   <button type="button" className={styles.iconButton} onClick={() => setEditorNodeDetailVisible(false)}>
-                    收起
+                    {sx('收起', 'Collapse')}
                   </button>
                 </div>
               </div>
@@ -4643,28 +4737,28 @@ function StrategyStudioPage() {
                   className={`${styles.tabButton} ${nodeDetailTab === 'definition' ? styles.tabButtonActive : ''}`}
                   onClick={() => setNodeDetailTab('definition')}
                 >
-                  Definition
+                  {sx('定义', 'Definition')}
                 </button>
                 <button
                   type="button"
                   className={`${styles.tabButton} ${nodeDetailTab === 'config' ? styles.tabButtonActive : ''}`}
                   onClick={() => setNodeDetailTab('config')}
                 >
-                  Config
+                  {sx('配置', 'Config')}
                 </button>
                 <button
                   type="button"
                   className={`${styles.tabButton} ${nodeDetailTab === 'bindings' ? styles.tabButtonActive : ''}`}
                   onClick={() => setNodeDetailTab('bindings')}
                 >
-                  Bindings
+                  {sx('绑定', 'Bindings')}
                 </button>
                 <button
                   type="button"
                   className={`${styles.tabButton} ${nodeDetailTab === 'run' ? styles.tabButtonActive : ''}`}
                   onClick={() => setNodeDetailTab('run')}
                 >
-                  Debug
+                  {sx('调试', 'Debug')}
                 </button>
               </div>
 
@@ -4990,8 +5084,8 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>将 Workflow 接入策略执行链路</h2>
-            <p className={styles.sectionHint}>这里负责把 workflow 接到真实执行链路，操作顺序固定为：确认可发布条件 → 绑定策略记录 → 发布运行时 Spec → 启动或停止已绑定策略。</p>
+            <h2 className={styles.sectionTitle}>{sx('将 Workflow 接入策略执行链路', 'Connect Workflow To Strategy Execution')}</h2>
+            <p className={styles.sectionHint}>{sx('这里负责把 workflow 接到真实执行链路，操作顺序固定为：确认可发布条件 → 绑定策略记录 → 发布运行时 Spec → 启动或停止已绑定策略。', 'This tab connects the workflow to the live execution chain in a fixed order: validate prerequisites -> bind a strategy record -> publish runtime config -> start or stop the bound strategy.')}</p>
           </div>
         </div>
 
@@ -5001,34 +5095,30 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>1</span>
                 <div>
-                  <h3 className={styles.subTitle}>确认发布前置条件</h3>
-                  <p className={styles.sectionHint}>只有可发布 workflow 才能绑定到策略服务；symbol 也是绑定与运行时配置的必填项。</p>
+                  <h3 className={styles.subTitle}>{sx('确认发布前置条件', 'Verify Publish Prerequisites')}</h3>
+                  <p className={styles.sectionHint}>{sx('只有可发布 workflow 才能绑定到策略服务；symbol 也是绑定与运行时配置的必填项。工作流定义状态请回到 Workflows 标签页查看和修改。', 'Only publishable workflows can be bound to strategy_service, and symbol is required for both binding and runtime configuration. View and edit workflow definition status in the Workflows tab.')}</p>
                 </div>
               </div>
             </div>
             <div className={styles.cardsGrid}>
               <div className={styles.keyValueCard}>
-                <span>工作流编辑状态</span>
-                <strong>{workflowStatusLabel(activeWorkflow)}</strong>
+                <span>{sx('可发布', 'Publishable')}</span>
+                <strong>{localizedBoolean(isWorkflowPublishable, isEnglish)}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>可发布</span>
-                <strong>{isWorkflowPublishable ? 'true' : 'false'}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>信号契约</span>
+                <span>{sx('信号契约', 'Signal Contract')}</span>
                 <strong>{activeWorkflow?.outputContract?.type ?? 'generic_object'}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>Workflow Symbol</span>
+                <span>{sx('工作流标的', 'Workflow Symbol')}</span>
                 <strong>{activeWorkflowBindingSymbol || '未配置'}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>策略关联状态</span>
-                <strong>{workspaceStatusLabel(workspace)}</strong>
+                <span>{sx('策略关联状态', 'Strategy Binding Status')}</span>
+                <strong>{workspaceStatusLabel(workspace, isEnglish)}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>当前绑定策略</span>
+                <span>{sx('当前绑定策略', 'Currently Bound Strategy')}</span>
                 <strong>{currentBoundStrategyLabel}</strong>
               </div>
             </div>
@@ -5045,19 +5135,19 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>2</span>
                 <div>
-                  <h3 className={styles.subTitle}>绑定执行策略</h3>
-                  <p className={styles.sectionHint}>这一步只负责把当前 workflow 关联到一个 strategy_service 里的策略记录。创建新策略并绑定，与绑定现有策略是两种互斥方式。</p>
+                  <h3 className={styles.subTitle}>{sx('绑定执行策略', 'Bind Execution Strategy')}</h3>
+                  <p className={styles.sectionHint}>{sx('这一步只负责把当前 workflow 关联到一个 strategy_service 里的策略记录。创建新策略并绑定，与绑定现有策略是两种互斥方式。', 'This step only links the current workflow to one strategy record in strategy_service. Creating a new strategy and binding it is mutually exclusive with binding an existing one.')}</p>
                 </div>
               </div>
             </div>
 
             <div className={styles.formGrid}>
               <label className={styles.field}>
-                <span className={styles.label}>当前已绑定策略</span>
+                <span className={styles.label}>{sx('当前已绑定策略', 'Bound Strategy')}</span>
                 <input className={styles.input} value={currentBoundStrategyLabel === '未绑定' ? '' : currentBoundStrategyLabel} placeholder="尚未绑定" readOnly />
               </label>
               <label className={styles.field}>
-                <span className={styles.label}>选择现有策略</span>
+                <span className={styles.label}>{sx('选择现有策略', 'Select Existing Strategy')}</span>
                 <select
                   className={styles.select}
                   value={bindingStrategyId}
@@ -5083,7 +5173,7 @@ function StrategyStudioPage() {
                     onClick={() => void handleBuildDraft()}
                     disabled={busyAction === 'draft' || saving || !canBindStrategy}
                   >
-                    预览策略草稿
+                    {sx('预览策略草稿', 'Preview Strategy Draft')}
                   </button>
                   <button
                     type="button"
@@ -5091,7 +5181,7 @@ function StrategyStudioPage() {
                     onClick={() => void handleCreateBoundStrategy()}
                     disabled={busyAction === 'binding' || !canBindStrategy}
                   >
-                    创建新策略并绑定
+                    {sx('创建新策略并绑定', 'Create And Bind New Strategy')}
                   </button>
                 </div>
                 <div className={styles.publishActionRow}>
@@ -5101,7 +5191,7 @@ function StrategyStudioPage() {
                     onClick={() => void handleBindExistingStrategy()}
                     disabled={busyAction === 'binding' || !canBindStrategy || !bindingStrategyId}
                   >
-                    绑定所选现有策略
+                    {sx('绑定所选现有策略', 'Bind Selected Existing Strategy')}
                   </button>
                 </div>
               </div>
@@ -5113,7 +5203,7 @@ function StrategyStudioPage() {
 
             {draft ? (
               <div className={styles.resultCard}>
-                <h4 className={styles.resultTitle}>策略草稿预览</h4>
+                <h4 className={styles.resultTitle}>{sx('策略草稿预览', 'Strategy Draft Preview')}</h4>
                 <pre className={styles.preBlock}>{formatJson(draft.strategyPayload)}</pre>
                 {draft.notes?.length ? (
                   <ul className={styles.noteList}>
@@ -5131,29 +5221,29 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>3</span>
                 <div>
-                  <h3 className={styles.subTitle}>发布当前工作流运行时配置</h3>
-                  <p className={styles.sectionHint}>这一步会把当前 workflow 转成运行时配置并发布到运行时通道。绑定策略只是在 Studio 和策略实例之间建立关系；真正让策略实例加载最新 workflow 配置，仍然要靠这一步。</p>
+                  <h3 className={styles.subTitle}>{sx('发布当前工作流运行时配置', 'Publish Current Workflow Runtime Config')}</h3>
+                  <p className={styles.sectionHint}>{sx('这一步会把当前 workflow 转成运行时配置并发布到运行时通道。绑定策略只是在 Studio 和策略实例之间建立关系；真正让策略实例加载最新 workflow 配置，仍然要靠这一步。', 'This step converts the current workflow into runtime configuration and publishes it to the runtime channel. Binding only creates the relationship between Studio and the strategy instance; this step is what makes the instance load the latest workflow config.')}</p>
                 </div>
               </div>
             </div>
             <div className={styles.cardsGrid}>
               <div className={styles.keyValueCard}>
-                <span>最近发布版本</span>
+                <span>{sx('最近发布版本', 'Latest Published Version')}</span>
                 <strong>{latestDeploymentVersion ?? '—'}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>运行时配置通道</span>
+                <span>{sx('运行时配置通道', 'Runtime Config Channel')}</span>
                 <strong>{runtimeSummary?.latestDeployment?.specDeployTopic ?? specDeployments[0]?.specDeployTopic ?? '—'}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>当前配置状态</span>
+                <span>{sx('当前配置状态', 'Current Config State')}</span>
                 <strong>{isCurrentSpecAlreadyPublished ? '已是最新发布版本' : '有待发布变更'}</strong>
               </div>
             </div>
             {specDeployFeedback ? <div className={`${styles.message} ${styles.messageSuccess}`}>{specDeployFeedback}</div> : null}
             <div className={styles.stack}>
               <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                <span className={styles.label}>运行时配置变更说明</span>
+                <span className={styles.label}>{sx('运行时配置变更说明', 'Runtime Config Change Note')}</span>
                 <textarea
                   className={styles.textarea}
                   rows={3}
@@ -5165,7 +5255,7 @@ function StrategyStudioPage() {
               </label>
               <div className={styles.publishActionRow}>
                 <button type="button" className={styles.primaryButton} onClick={() => void handleDeploySpec()} disabled={busyAction === 'deploy-spec' || !activeWorkflow || isCurrentSpecAlreadyPublished}>
-                  {busyAction === 'deploy-spec' ? '发布中...' : '发布当前工作流运行时配置'}
+                  {busyAction === 'deploy-spec' ? sx('发布中...', 'Publishing...') : sx('发布当前工作流运行时配置', 'Publish Current Workflow Runtime Config')}
                 </button>
               </div>
             </div>
@@ -5176,22 +5266,22 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>4</span>
                 <div>
-                  <h3 className={styles.subTitle}>启动或停止已绑定策略</h3>
-                  <p className={styles.sectionHint}>这里操作的是 `strategy_service` 中的策略实例运行状态，不是 workflow 的绑定状态。只有先绑定策略并发布过 Workflow Spec，才允许启动。</p>
+                  <h3 className={styles.subTitle}>{sx('启动或停止已绑定策略', 'Start Or Stop Bound Strategy')}</h3>
+                  <p className={styles.sectionHint}>{sx('这里操作的是 `strategy_service` 中的策略实例运行状态，不是 workflow 的绑定状态。只有先绑定策略并发布过 Workflow Spec，才允许启动。', 'This controls the runtime state of the strategy instance in strategy_service, not the workflow binding state. The first start is allowed only after binding a strategy and publishing workflow runtime config.')}</p>
                 </div>
               </div>
             </div>
             <div className={styles.cardsGrid}>
               <div className={styles.keyValueCard}>
-                <span>策略实例</span>
+                <span>{sx('策略实例', 'Strategy Instance')}</span>
                 <strong>{currentBoundStrategyLabel}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>运行状态</span>
+                <span>{sx('运行状态', 'Runtime Status')}</span>
                 <strong>{workspace.binding.online ? '运行中' : '未启动'}</strong>
               </div>
               <div className={styles.keyValueCard}>
-                <span>启动前要求</span>
+                <span>{sx('启动前要求', 'Start Requirements')}</span>
                 <strong>{hasBoundStrategy ? (hasDeployedSpec ? '已满足' : '需先发布 Workflow Spec') : '需先绑定策略'}</strong>
               </div>
             </div>
@@ -5202,7 +5292,7 @@ function StrategyStudioPage() {
                 onClick={() => void handleToggleOnline()}
                 disabled={busyAction === 'deploy' || (!workspace.binding.online && !canStartBoundStrategy) || (workspace.binding.online && !canStopBoundStrategy)}
               >
-                {workspace.binding.online ? '停止已绑定策略' : '启动已绑定策略'}
+                {workspace.binding.online ? sx('停止已绑定策略', 'Stop Bound Strategy') : sx('启动已绑定策略', 'Start Bound Strategy')}
               </button>
             </div>
             {!hasBoundStrategy ? <div className={styles.emptyState}>当前还没有绑定策略，无法启动或停止策略实例。</div> : null}
@@ -5231,7 +5321,7 @@ function StrategyStudioPage() {
                     <div className={styles.smallCardHeader}>
                       <strong>v{item.deployVersion}</strong>
                       <span className={`${styles.badge} ${item.published ? styles.badgeReady : styles.badgeNeutral}`}>
-                        {deploymentRecordStatusLabel(item.published)}
+                        {deploymentRecordStatusLabel(item.published, isEnglish)}
                       </span>
                     </div>
                     <div className={styles.metricLine}>发布时间: {formatTimestamp(item.deployedAt)}</div>
@@ -5251,13 +5341,13 @@ function StrategyStudioPage() {
               <div className={styles.stack}>
                 <div className={styles.inlineMeta}>
                   <span className={styles.inlineTag}>运行 ID：{runtimeSummary.runId ?? '—'}</span>
-                  <span className={styles.inlineTag}>运行状态：{runtimeStatusLabel(runtimeSummary.status)}</span>
+                  <span className={styles.inlineTag}>{sx('运行状态：', 'Runtime Status: ')}{runtimeStatusLabel(runtimeSummary.status, isEnglish)}</span>
                   <span className={styles.inlineTag}>最近发布版本：{runtimeSummary.latestDeployment?.deployVersion ?? '—'}</span>
                 </div>
                 <div className={styles.keyValueGrid}>
                   {Object.entries(runtimeSummary.dataStatus ?? {}).slice(0, 6).map(([key, value]) => (
                     <div key={key} className={styles.keyValueCard}>
-                      <span>{runtimeDataStatusLabel(key)}</span>
+                      <span>{runtimeDataStatusLabel(key, isEnglish)}</span>
                       <strong>{typeof value === 'object' ? summarizeLargeValue(value) : String(value)}</strong>
                     </div>
                   ))}
@@ -5269,7 +5359,7 @@ function StrategyStudioPage() {
                         <strong>{item.nodeId}</strong>
                         <span>节点类型: {item.nodeType}</span>
                         <span>对象类型: {item.objectType}</span>
-                        <span>状态: {runtimeStatusLabel(item.status)}</span>
+                        <span>{sx('状态', 'Status')}: {runtimeStatusLabel(item.status, isEnglish)}</span>
                         <span>决策追踪: {item.decisionTraceId ?? '—'}</span>
                         <span>仿真运行: {item.simRunId ?? '—'}</span>
                         <span>执行计划: {item.execPlanId ?? '—'}</span>
@@ -5305,23 +5395,23 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Run Inspector</h2>
-            <p className={styles.sectionHint}>definition 默认不携带状态。这里单独查看某次 run 的节点状态、输出摘要和历史记录。</p>
+            <h2 className={styles.sectionTitle}>{sx('运行检查', 'Run Inspector')}</h2>
+            <p className={styles.sectionHint}>{sx('definition 默认不携带状态。这里单独查看某次 run 的节点状态、输出摘要和历史记录。', 'Definitions do not carry runtime state by default. Inspect node states, output summaries, and history for a selected run here.')}</p>
           </div>
           <div className={styles.inlineActions}>
             <button type="button" className={styles.secondaryButton} onClick={() => setSelectedWorkflowRunId('')} disabled={!selectedWorkflowRunId}>
-              清空当前 Run 选择
+              {sx('清空当前运行选择', 'Clear run selection')}
             </button>
             {selectedWorkflowRun?.output && toRecord(selectedWorkflowRun.output)?.latestSignal ? (
               <button type="button" className={styles.primaryButton} onClick={() => void handlePublishSelectedSignal()} disabled={busyAction === 'publish'}>
-                发布当前信号
+                {sx('发布当前信号', 'Publish current signal')}
               </button>
             ) : null}
           </div>
         </div>
         <div className={styles.inspectorLayout}>
           <div className={styles.inspectorColumn}>
-            <h3 className={styles.subTitle}>Runs</h3>
+            <h3 className={styles.subTitle}>{sx('运行记录', 'Runs')}</h3>
             <div className={styles.workspaceList}>
               {Object.values(workspace.workflowRuns ?? {})
                 .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
@@ -5347,7 +5437,7 @@ function StrategyStudioPage() {
           </div>
 
           <div className={styles.inspectorColumn}>
-            <h3 className={styles.subTitle}>Node Runs</h3>
+            <h3 className={styles.subTitle}>{sx('节点运行', 'Node Runs')}</h3>
             {selectedWorkflowRun ? (
               <div className={styles.workspaceList}>
                 {selectedRunNodes.map((nodeRun) => (
@@ -5370,17 +5460,17 @@ function StrategyStudioPage() {
                 ))}
               </div>
             ) : (
-              <div className={styles.emptyState}>先选择一个 run。</div>
+              <div className={styles.emptyState}>{sx('先选择一个运行记录。', 'Select a run first.')}</div>
             )}
           </div>
 
           <div className={styles.inspectorColumn}>
-            <h3 className={styles.subTitle}>Node Inspector</h3>
+            <h3 className={styles.subTitle}>{sx('节点检查器', 'Node Inspector')}</h3>
             {selectedWorkflowRun ? (
               <div className={styles.stack}>
                 <div className={styles.resultCard}>
                   <div className={styles.smallCardHeader}>
-                    <strong>Run Summary</strong>
+                    <strong>{sx('运行摘要', 'Run Summary')}</strong>
                     <span className={`${styles.badge} ${selectedWorkflowRun.status === 'completed' ? styles.badgeReady : selectedWorkflowRun.status === 'failed' ? styles.badgeBlocked : styles.badgeNeutral}`}>
                       {selectedWorkflowRun.status}
                     </span>
@@ -5390,7 +5480,7 @@ function StrategyStudioPage() {
                 {selectedRunNodeDetail ? (
                   <>
                     <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Input Preview</h4>
+                      <h4 className={styles.resultTitle}>{sx('输入预览', 'Input Preview')}</h4>
                       <div className={styles.keyValueGrid}>
                         {Object.entries(selectedRunNodeDetail.inputs ?? {}).slice(0, 8).map(([key, value]) => (
                           <div key={key} className={styles.keyValueCard}>
@@ -5401,11 +5491,17 @@ function StrategyStudioPage() {
                       </div>
                     </div>
                     <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Output Preview</h4>
+                      <h4 className={styles.resultTitle}>{sx('输出预览', 'Output Preview')}</h4>
                       {renderWorkflowNodeOutputSummary(selectedRunNodeDetail.output)}
+                      {isSignalArtifactPreview ? (
+                        <div className={styles.stack}>
+                          <div className={styles.metricLine}>{sx('完整交易信号列表', 'Full trade signal list')}</div>
+                          {renderArtifactPageTable()}
+                        </div>
+                      ) : null}
                     </div>
                     <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Metrics & Explainability</h4>
+                      <h4 className={styles.resultTitle}>{sx('指标与解释信息', 'Metrics & Explainability')}</h4>
                       {selectedRunNodeDetail.metrics && Object.keys(selectedRunNodeDetail.metrics).length > 0 ? (
                         <div className={styles.keyValueGrid}>
                           {Object.entries(selectedRunNodeDetail.metrics).map(([key, value]) => (
@@ -5416,12 +5512,12 @@ function StrategyStudioPage() {
                           ))}
                         </div>
                       ) : (
-                        <div className={styles.emptyState}>当前 node run 还没有 metrics。</div>
+                        <div className={styles.emptyState}>{sx('当前节点运行还没有指标。', 'No metrics are available for this node run yet.')}</div>
                       )}
                     </div>
                     <div className={styles.resultCard}>
                       <div className={styles.smallCardHeader}>
-                        <h4 className={styles.resultTitle}>Artifacts</h4>
+                        <h4 className={styles.resultTitle}>{sx('产物', 'Artifacts')}</h4>
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>{selectedArtifactId || '—'}</span>
                       </div>
                       {artifactPreview ? (
@@ -5434,67 +5530,20 @@ function StrategyStudioPage() {
                               height={320}
                             />
                           ) : null}
-                          {artifactPage ? (
-                            <div className={styles.stack}>
-                              <div className={styles.inlineActions}>
-                                <span className={`${styles.badge} ${styles.badgeNeutral}`}>
-                                  第 {artifactPage.page} / {Math.max(1, Math.ceil((artifactPage.total || 0) / Math.max(1, artifactPage.pageSize || 20)))} 页
-                                </span>
-                                <span className={styles.metricLine}>总行数: {artifactPage.total}</span>
-                                <button
-                                  type="button"
-                                  className={styles.secondaryButton}
-                                  onClick={() => setArtifactPageIndex((previous) => Math.max(1, previous - 1))}
-                                  disabled={artifactPage.page <= 1}
-                                >
-                                  上一页
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.secondaryButton}
-                                  onClick={() =>
-                                    setArtifactPageIndex((previous) =>
-                                      previous * Math.max(1, artifactPage.pageSize || 20) >= artifactPage.total ? previous : previous + 1
-                                    )
-                                  }
-                                  disabled={artifactPage.page * Math.max(1, artifactPage.pageSize || 20) >= artifactPage.total}
-                                >
-                                  下一页
-                                </button>
-                              </div>
-                              <div className={styles.tableWrapper}>
-                                <table className={styles.table}>
-                                  <thead>
-                                    <tr>
-                                      {artifactPage.columns.map((column) => (
-                                        <th key={column}>{column}</th>
-                                      ))}
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {artifactPage.rows.map((row, index) => (
-                                      <tr key={index}>
-                                        {artifactPage.columns.map((column) => (
-                                          <td key={column}>{typeof row[column] === 'object' ? summarizeLargeValue(row[column]) : String(row[column] ?? '')}</td>
-                                        ))}
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-                          ) : null}
+                          {artifactPage && !isSignalArtifactPreview ? renderArtifactPageTable() : null}
                         </div>
                       ) : (
-                        <div className={styles.emptyState}>当前 node run 还没有可查看的 artifact。</div>
+                        <div className={styles.emptyState}>{sx('当前节点运行还没有可查看的产物。', 'No artifacts are available for this node run yet.')}</div>
                       )}
                     </div>
+                    {shouldShowRunNodeRawJson(selectedRunNodeDetail) ? (
+                      <div className={styles.resultCard}>
+                        <h4 className={styles.resultTitle}>{sx('原始 JSON', 'Raw JSON')}</h4>
+                        <pre className={styles.preBlock}>{formatJson(selectedRunNodeDetail.output ?? {})}</pre>
+                      </div>
+                    ) : null}
                     <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Raw JSON</h4>
-                      <pre className={styles.preBlock}>{formatJson(selectedRunNodeDetail.output ?? {})}</pre>
-                    </div>
-                    <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Run Timeline</h4>
+                      <h4 className={styles.resultTitle}>{sx('运行时间线', 'Run Timeline')}</h4>
                       {selectedRunTimeline.length > 0 ? (
                         <div className={styles.stack}>
                           {selectedRunTimeline.map((item, index) => (
@@ -5513,11 +5562,11 @@ function StrategyStudioPage() {
                           ))}
                         </div>
                       ) : (
-                        <div className={styles.emptyState}>当前 run 还没有 timeline 事件。</div>
+                        <div className={styles.emptyState}>{sx('当前运行还没有时间线事件。', 'No timeline events are available for this run yet.')}</div>
                       )}
                     </div>
                     <div className={styles.resultCard}>
-                      <h4 className={styles.resultTitle}>Audit Trace</h4>
+                      <h4 className={styles.resultTitle}>{sx('审计追踪', 'Audit Trace')}</h4>
                       {selectedRunAuditEvents.length > 0 ? (
                         <div className={styles.stack}>
                           {selectedRunAuditEvents.slice(0, 12).map((item) => (
@@ -5533,16 +5582,16 @@ function StrategyStudioPage() {
                           ))}
                         </div>
                       ) : (
-                        <div className={styles.emptyState}>当前 run / node 暂无 audit trace。</div>
+                        <div className={styles.emptyState}>{sx('当前运行或节点暂无审计追踪。', 'No audit trace is available for the current run or node.')}</div>
                       )}
                     </div>
                   </>
                 ) : (
-                  <div className={styles.emptyState}>选择一个 node run 查看详情。</div>
+                  <div className={styles.emptyState}>{sx('选择一个节点运行以查看详情。', 'Select a node run to inspect details.')}</div>
                 )}
               </div>
             ) : (
-              <div className={styles.emptyState}>当前还没有选中 run。</div>
+              <div className={styles.emptyState}>{sx('当前还没有选中运行记录。', 'No run is selected yet.')}</div>
             )}
           </div>
         </div>
@@ -5646,8 +5695,8 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Workflow Starters</h2>
-            <p className={styles.sectionHint}>新工作流默认从空白流程开始。这里提供几个 demo starter，方便参考不同数据源和信号逻辑组合。</p>
+            <h2 className={styles.sectionTitle}>{sx('工作流起步模板', 'Workflow Starters')}</h2>
+            <p className={styles.sectionHint}>{sx('新工作流默认从空白流程开始。这里提供几个 demo starter，方便参考不同数据源和信号逻辑组合。', 'New workflows start from a blank flow by default. These demo starters provide references for different data sources and signal logic combinations.')}</p>
           </div>
           <div className={styles.inlineActions}>
             <button
@@ -5656,7 +5705,7 @@ function StrategyStudioPage() {
               onClick={() => void createWorkflowFromPreset('blank')}
               disabled={busyAction === 'create-workflow'}
             >
-              {busyAction === 'create-workflow' ? '创建中...' : '新建空白工作流'}
+              {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('新建空白工作流', 'Create blank workflow')}
             </button>
           </div>
         </div>
@@ -5681,7 +5730,7 @@ function StrategyStudioPage() {
             <div key={item.preset} className={styles.templateCard}>
               <div className={styles.smallCardHeader}>
                 <strong>{item.name}</strong>
-                <span className={`${styles.badge} ${styles.badgeNeutral}`}>demo</span>
+                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{sx('示例', 'Demo')}</span>
               </div>
               <div className={styles.metricLine}>{item.description}</div>
               <div className={styles.inlineActions}>
@@ -5691,7 +5740,7 @@ function StrategyStudioPage() {
                   onClick={() => void createWorkflowFromPreset(item.preset, item.name)}
                   disabled={busyAction === 'create-workflow'}
                 >
-                  生成示例工作流
+                  {sx('生成示例工作流', 'Create example workflow')}
                 </button>
               </div>
             </div>
@@ -5701,8 +5750,8 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>Prompt Templates</h2>
-            <p className={styles.sectionHint}>维护 AI 分析节点和 Coded Signal 代码生成所使用的 prompt 模板。</p>
+            <h2 className={styles.sectionTitle}>{sx('Prompt 模板', 'Prompt Templates')}</h2>
+            <p className={styles.sectionHint}>{sx('维护 AI 分析节点和 Coded Signal 代码生成所使用的 prompt 模板。', 'Manage prompt templates used by AI analysis nodes and Coded Signal code generation.')}</p>
           </div>
           <div className={styles.inlineActions}>
             {selectedNode ? (
@@ -5711,7 +5760,7 @@ function StrategyStudioPage() {
                 className={styles.secondaryButton}
                 onClick={() => setTemplates((previous) => [...previous, createPromptTemplate(STAGE_META[selectedNode.stageId].module)])}
               >
-                新增当前节点模板
+                {sx('新增当前节点模板', 'Add template for current node')}
               </button>
             ) : null}
             <button
@@ -5719,10 +5768,10 @@ function StrategyStudioPage() {
               className={styles.secondaryButton}
               onClick={() => setTemplates((previous) => [...previous, createPromptTemplate(CODED_SIGNAL_TEMPLATE_MODULE)])}
             >
-              新增代码生成模板
+              {sx('新增代码生成模板', 'Add codegen template')}
             </button>
             <button type="button" className={styles.primaryButton} onClick={() => void handleSaveTemplates()} disabled={busyAction === 'save-prompts'}>
-              保存 Prompt 模板
+              {sx('保存 Prompt 模板', 'Save prompt templates')}
             </button>
           </div>
         </div>
@@ -5731,7 +5780,7 @@ function StrategyStudioPage() {
             <div key={template.id} className={styles.templateCard}>
               <div className={styles.formGrid}>
                 <label className={styles.field}>
-                  <span className={styles.label}>名称</span>
+                  <span className={styles.label}>{sx('名称', 'Name')}</span>
                   <input
                     className={styles.input}
                     value={template.name}
@@ -5743,11 +5792,11 @@ function StrategyStudioPage() {
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>模块</span>
+                  <span className={styles.label}>{sx('模块', 'Module')}</span>
                   <input className={styles.input} value={template.module} readOnly />
                 </label>
                 <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>模板内容</span>
+                  <span className={styles.label}>{sx('模板内容', 'Template content')}</span>
                   <textarea
                     className={styles.codeArea}
                     value={template.template}
@@ -5764,8 +5813,8 @@ function StrategyStudioPage() {
         </div>
         <div className={styles.sectionHeader}>
           <div>
-            <h3 className={styles.subTitle}>Coded Signal Codegen Templates</h3>
-            <p className={styles.sectionHint}>自然语言生成代码时使用，AI 会收到开发说明和代码模板附件。</p>
+            <h3 className={styles.subTitle}>{sx('Coded Signal 代码生成模板', 'Coded Signal Codegen Templates')}</h3>
+            <p className={styles.sectionHint}>{sx('自然语言生成代码时使用，AI 会收到开发说明和代码模板附件。', 'Used for natural-language code generation. The AI receives developer instructions and the code template as context.')}</p>
           </div>
         </div>
         <div className={styles.templateList}>
@@ -5773,7 +5822,7 @@ function StrategyStudioPage() {
             <div key={template.id} className={styles.templateCard}>
               <div className={styles.formGrid}>
                 <label className={styles.field}>
-                  <span className={styles.label}>名称</span>
+                  <span className={styles.label}>{sx('名称', 'Name')}</span>
                   <input
                     className={styles.input}
                     value={template.name}
@@ -5785,11 +5834,11 @@ function StrategyStudioPage() {
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>模块</span>
+                  <span className={styles.label}>{sx('模块', 'Module')}</span>
                   <input className={styles.input} value={template.module} readOnly />
                 </label>
                 <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>模板内容</span>
+                  <span className={styles.label}>{sx('模板内容', 'Template content')}</span>
                   <textarea
                     className={styles.codeArea}
                     value={template.template}
@@ -5817,12 +5866,12 @@ function StrategyStudioPage() {
         <div className={styles.editorModal}>
           <div className={styles.sectionHeader}>
             <div>
-              <h3 className={styles.sectionTitle}>Coded Signal Editor</h3>
-              <p className={styles.sectionHint}>支持直接改代码，或者输入自然语言由 AI 生成 `generate_signal(inputs, config, helpers)`。</p>
+              <h3 className={styles.sectionTitle}>{sx('Coded Signal 编辑器', 'Coded Signal Editor')}</h3>
+              <p className={styles.sectionHint}>{sx('支持直接改代码，或者输入自然语言由 AI 生成 `generate_signal(inputs, config, helpers)`。', 'Edit code directly or generate `generate_signal(inputs, config, helpers)` from natural language.')}</p>
             </div>
             <div className={styles.inlineActions}>
               <button type="button" className={styles.iconButton} onClick={() => setCodedSignalModalOpen(false)}>
-                关闭
+                {sx('关闭', 'Close')}
               </button>
             </div>
           </div>
@@ -5832,20 +5881,20 @@ function StrategyStudioPage() {
               className={`${styles.tabButton} ${codedSignalEditorMode === 'code' ? styles.tabButtonActive : ''}`}
               onClick={() => setCodedSignalEditorMode('code')}
             >
-              代码编辑
+              {sx('代码编辑', 'Code')}
             </button>
             <button
               type="button"
               className={`${styles.tabButton} ${codedSignalEditorMode === 'ai' ? styles.tabButtonActive : ''}`}
               onClick={() => setCodedSignalEditorMode('ai')}
             >
-              自然语言生成
+              {sx('自然语言生成', 'AI Generate')}
             </button>
           </div>
           {codedSignalEditorMode === 'code' ? (
             <div className={styles.stack}>
               <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                <span className={styles.label}>Python Source</span>
+                <span className={styles.label}>{sx('Python 源码', 'Python Source')}</span>
                 <textarea
                   className={styles.codeArea}
                   value={codedSignalSourceInput}
@@ -5856,7 +5905,7 @@ function StrategyStudioPage() {
           ) : (
             <div className={styles.stack}>
               <label className={styles.field}>
-                <span className={styles.label}>Prompt Template</span>
+                <span className={styles.label}>{sx('Prompt 模板', 'Prompt Template')}</span>
                 <select
                   className={styles.select}
                   value={codedSignalTemplateId}
@@ -5870,16 +5919,16 @@ function StrategyStudioPage() {
                 </select>
               </label>
               <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                <span className={styles.label}>需求描述</span>
+                <span className={styles.label}>{sx('需求描述', 'Prompt')}</span>
                 <textarea
                   className={styles.textarea}
                   value={codedSignalPromptInput}
                   onChange={(event) => setCodedSignalPromptInput(event.target.value)}
-                  placeholder="例如：当 close 上穿 HMA 且 RSI 从 50 下方向上突破时做多；若 news sentiment 为 negative，则只允许 HOLD 或 SELL。"
+                  placeholder={sx('例如：当 close 上穿 HMA 且 RSI 从 50 下方向上突破时做多；若 news sentiment 为 negative，则只允许 HOLD 或 SELL。', 'Example: Go long when close crosses above HMA and RSI crosses upward through 50; if news sentiment is negative, only allow HOLD or SELL.')}
                 />
               </label>
               <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                <span className={styles.label}>当前代码预览</span>
+                <span className={styles.label}>{sx('当前代码预览', 'Current code preview')}</span>
                 <textarea className={styles.codeArea} value={codedSignalSourceInput} readOnly />
               </label>
               {codedSignalGenerateMessage ? <div className={styles.messageSuccess}>{codedSignalGenerateMessage}</div> : null}
@@ -5890,17 +5939,17 @@ function StrategyStudioPage() {
                   onClick={() => void handleGenerateCodedSignalCode()}
                   disabled={busyAction === 'generate-coded-signal'}
                 >
-                  {busyAction === 'generate-coded-signal' ? '生成中...' : '调用 AI 生成代码'}
+                  {busyAction === 'generate-coded-signal' ? sx('生成中...', 'Generating...') : sx('调用 AI 生成代码', 'Generate code with AI')}
                 </button>
               </div>
             </div>
           )}
           <div className={styles.inlineActions}>
             <button type="button" className={styles.secondaryButton} onClick={() => setCodedSignalModalOpen(false)}>
-              取消
+              {sx('取消', 'Cancel')}
             </button>
             <button type="button" className={styles.primaryButton} onClick={handleSaveCodedSignalEditor}>
-              应用到节点
+              {sx('应用到节点', 'Apply to node')}
             </button>
           </div>
         </div>
@@ -5917,16 +5966,16 @@ function StrategyStudioPage() {
         {activeTab === 'editor' ? null : (
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
-            <h2 className={styles.sidebarTitle}>工作流列表</h2>
+            <h2 className={styles.sidebarTitle}>{sx('工作流列表', 'Workflow List')}</h2>
             <div className={styles.inlineActions}>
-              <span className={styles.sidebarHint}>{workflowCatalog.length} 个</span>
+              <span className={styles.sidebarHint}>{workflowCatalog.length} {sx('个', 'items')}</span>
               <button
                 type="button"
                 className={styles.secondaryButton}
                 onClick={() => void handleCreateWorkflow()}
                 disabled={busyAction === 'create-workflow'}
               >
-                新建
+                {sx('新建', 'New')}
               </button>
             </div>
           </div>
@@ -5936,12 +5985,12 @@ function StrategyStudioPage() {
                 <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkflow(item.workflowId)}>
                   <strong>{item.name}</strong>
                   <span>{item.category ?? 'general'}</span>
-                  <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? '未发布'}</span>
+                  <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? sx('未发布', 'Not published')}</span>
                 </button>
                 <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
-                  删除
+                  {sx('删除', 'Delete')}
                 </button>
-                {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>当前</span> : null}
+                {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>{sx('当前', 'Current')}</span> : null}
               </div>
             ))}
           </div>
@@ -5955,9 +6004,9 @@ function StrategyStudioPage() {
                 {(activeWorkflow?.name ?? workspace.strategyName)} (ID: {activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'})
               </h2>
               <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
-                {workspaceStatusLabel(workspace)}
+                {workspaceStatusLabel(workspace, isEnglish)}
               </span>
-              {loading ? <span className={styles.loadingLabel}>加载中...</span> : null}
+              {loading ? <span className={styles.loadingLabel}>{sx('加载中...', 'Loading...')}</span> : null}
             </div>
             <nav className={styles.workflowTabBar}>
               {TABS.map((tab) => (
@@ -5967,7 +6016,7 @@ function StrategyStudioPage() {
                   className={`${styles.tabButton} ${activeTab === tab.id ? styles.tabButtonActive : ''}`}
                   onClick={() => setActiveTab(tab.id)}
                 >
-                  {tab.label}
+                  {isEnglish ? tab.label.en : tab.label.zh}
                 </button>
               ))}
             </nav>
@@ -5978,7 +6027,7 @@ function StrategyStudioPage() {
                 onClick={() => void handleCloneWorkflow()}
                 disabled={busyAction === 'clone-workflow' || !activeWorkflow}
               >
-                克隆
+                {sx('克隆', 'Clone')}
               </button>
               <button
                 type="button"
@@ -5986,7 +6035,7 @@ function StrategyStudioPage() {
                 onClick={() => void handleWorkspaceSave()}
                 disabled={saving}
               >
-                {saving ? '保存中...' : '保存'}
+                {saving ? sx('保存中...', 'Saving...') : sx('保存', 'Save')}
               </button>
             </div>
           </div>
