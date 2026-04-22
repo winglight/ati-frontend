@@ -5,6 +5,7 @@ import type {
   StrategyFallbackMode,
   StrategyItem,
   StrategyMetricsSnapshot,
+  StrategyOrderItem,
   StrategyPerformanceSnapshot,
   StrategyPerformanceSection,
   StrategyDetailSummary,
@@ -1228,6 +1229,111 @@ const formatRuntimeLogDetailValue = (key: string, raw: string): string => {
   return parsed.toFixed(3);
 };
 
+const describeRuntimeLogValue = (value: unknown): string => {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+const flattenRuntimeLogDetails = (details: unknown): Array<{ key: string; value: string }> => {
+  if (Array.isArray(details)) {
+    return details.flatMap((entry, index) => {
+      if (isRecord(entry)) {
+        const key = typeof entry.key === 'string' && entry.key.trim() ? entry.key.trim() : `detail_${index + 1}`;
+        const rawValue = 'value' in entry ? entry.value : entry;
+        return [{ key, value: describeRuntimeLogValue(rawValue) }];
+      }
+      return [{ key: `detail_${index + 1}`, value: describeRuntimeLogValue(entry) }];
+    });
+  }
+  if (isRecord(details)) {
+    return Object.entries(details).map(([key, value]) => ({
+      key,
+      value: describeRuntimeLogValue(value)
+    }));
+  }
+  return [];
+};
+
+const resolveWorkflowLogDetail = (
+  details: Array<{ key: string; value: string }>,
+  candidates: string[]
+): string | null => {
+  const normalizedCandidates = candidates.map((item) => item.toLowerCase());
+  const match = details.find((item) => normalizedCandidates.includes(item.key.toLowerCase()));
+  return match?.value ?? null;
+};
+
+const buildStudioWorkflowMessageLogs = (
+  runtimeDetail: StrategyRuntimeDetail | null,
+  workflowId: string | null
+): StudioWorkflowMessageViewModel[] => {
+  const runtimeLogs = Array.isArray(runtimeDetail?.snapshot?.logs) ? runtimeDetail.snapshot.logs : [];
+  const normalizedWorkflowId = workflowId?.trim().toLowerCase() ?? '';
+  const mapped = runtimeLogs.map((entry, index) => {
+    const details = flattenRuntimeLogDetails(entry.details);
+    const workflowFromDetails = resolveWorkflowLogDetail(details, ['workflow_id', 'workflowId']);
+    const signalSide = resolveWorkflowLogDetail(details, ['side', 'action', 'signal_side']);
+    return {
+      id: entry.id || `studio-runtime-${index}`,
+      timestamp: entry.timestamp ?? null,
+      level: entry.level?.toUpperCase() ?? 'INFO',
+      tone: normalizeRuntimeTone(entry.tone, entry.level),
+      message: entry.message?.trim() || '—',
+      details,
+      signalSide: signalSide ? signalSide.toUpperCase() : null,
+      workflowId: workflowFromDetails
+    };
+  });
+  const filtered = mapped.filter((entry) => {
+    const detailText = entry.details.map((item) => `${item.key}:${item.value}`).join(' ').toLowerCase();
+    const haystack = `${entry.message} ${detailText}`.toLowerCase();
+    if (normalizedWorkflowId && (entry.workflowId?.toLowerCase() === normalizedWorkflowId || haystack.includes(normalizedWorkflowId))) {
+      return true;
+    }
+    return (
+      haystack.includes('strategy_studio') ||
+      haystack.includes('trade_signal') ||
+      haystack.includes('signal push') ||
+      haystack.includes('publish signal') ||
+      haystack.includes('workflow') ||
+      entry.signalSide !== null
+    );
+  });
+  return (filtered.length > 0 ? filtered : mapped).slice(0, 12);
+};
+
+const getOrderMetadataRecord = (order: StrategyOrderItem): Record<string, unknown> | null =>
+  isRecord(order.metadata) ? order.metadata : null;
+
+const resolveOrderMetadataText = (
+  order: StrategyOrderItem,
+  candidates: string[]
+): string | null => {
+  const metadata = getOrderMetadataRecord(order);
+  if (!metadata) {
+    return null;
+  }
+  for (const candidate of candidates) {
+    const direct = metadata[candidate];
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+  }
+  return null;
+};
+
 interface RuntimeTargetViewModel {
   role: string;
   symbol: string;
@@ -1249,6 +1355,17 @@ interface PairDebugEventViewModel {
   level: string;
   tone: RuntimeLogTone;
   details: Array<{ key: string; value: string }>;
+}
+
+interface StudioWorkflowMessageViewModel {
+  id: string;
+  timestamp: string | null;
+  level: string;
+  tone: RuntimeLogTone;
+  message: string;
+  details: Array<{ key: string; value: string }>;
+  signalSide: string | null;
+  workflowId: string | null;
 }
 
 const normalizeRuntimeTone = (tone: unknown, level: unknown): RuntimeLogTone => {
@@ -3222,12 +3339,78 @@ function StrategyDetailPanel({
     return domRuntimeMetricsList[0];
   }, [detail?.primarySymbol, domRuntimeMetricsList, strategy?.symbol]);
   const klineRuntimeMetrics = useKlineRuntimeMetrics(runtimeDetail, normalizedRuntimeTemplate);
+  const isStrategyStudioWorkflowStrategy = useMemo(() => {
+    const candidates = [
+      detail?.strategyType,
+      strategyTypeCandidate,
+      strategy?.templateId,
+      detail?.strategyOrigin,
+      strategy?.strategyOrigin
+    ];
+    return candidates.some((candidate) => {
+      if (typeof candidate !== 'string') {
+        return false;
+      }
+      const normalized = candidate.trim().toLowerCase();
+      return (
+        normalized.includes('strategy_studio_signal') ||
+        normalized.includes('strategy_studio') ||
+        normalized.includes('workflow')
+      );
+    });
+  }, [
+    detail?.strategyType,
+    strategyTypeCandidate,
+    strategy?.templateId,
+    detail?.strategyOrigin,
+    strategy?.strategyOrigin
+  ]);
   const runtimeLogHintText = useMemo(
-    () => (isKlineStrategy ? null : formatDataFeedHint(primaryDomRuntimeMetrics)),
-    [isKlineStrategy, primaryDomRuntimeMetrics]
+    () => (isKlineStrategy || isStrategyStudioWorkflowStrategy ? null : formatDataFeedHint(primaryDomRuntimeMetrics)),
+    [isKlineStrategy, isStrategyStudioWorkflowStrategy, primaryDomRuntimeMetrics]
   );
   const receivingHintText = runtimeLogHintText;
-  const runtimeMode: 'dom' | 'kline' = isKlineStrategy ? 'kline' : 'dom';
+  const runtimeMode: 'dom' | 'kline' | 'studio_workflow' = isStrategyStudioWorkflowStrategy
+    ? 'studio_workflow'
+    : isKlineStrategy
+      ? 'kline'
+      : 'dom';
+  const studioWorkflowId = useMemo(() => {
+    const candidates = [
+      detail?.parameters,
+      detailParameters,
+      runtimeDetail?.snapshot?.metadata,
+      runtimeDetail?.snapshot
+    ];
+    for (const candidate of candidates) {
+      if (!isRecord(candidate)) {
+        continue;
+      }
+      const workflowId =
+        (typeof candidate.workflow_id === 'string' && candidate.workflow_id.trim() ? candidate.workflow_id.trim() : null) ??
+        (typeof candidate.workflowId === 'string' && candidate.workflowId.trim() ? candidate.workflowId.trim() : null);
+      if (workflowId) {
+        return workflowId;
+      }
+    }
+    return null;
+  }, [detail?.parameters, detailParameters, runtimeDetail?.snapshot]);
+  const studioWorkflowMessages = useMemo(
+    () => buildStudioWorkflowMessageLogs(runtimeDetail, studioWorkflowId),
+    [runtimeDetail, studioWorkflowId]
+  );
+  const studioWorkflowOrders = useMemo(() => {
+    const list = performanceFromStore?.orders ?? performance?.orders ?? [];
+    return list.filter((order) => {
+      const metadata = getOrderMetadataRecord(order);
+      const workflowFromOrder = resolveOrderMetadataText(order, ['workflow_id', 'workflowId']);
+      const signalSource = resolveOrderMetadataText(order, ['signal_source', 'signalSource']);
+      if (studioWorkflowId && workflowFromOrder && workflowFromOrder === studioWorkflowId) {
+        return true;
+      }
+      return signalSource?.toLowerCase() === 'strategy_studio' || Boolean(metadata);
+    });
+  }, [performanceFromStore?.orders, performance?.orders, studioWorkflowId]);
 
   const resubscribeSymbol = useMemo(() => {
     if (isKlineStrategy) {
@@ -4248,8 +4431,11 @@ function StrategyDetailPanel({
     const type = (detail?.strategyType ?? strategy?.templateId ?? '').toString().toLowerCase();
     const dsFlag = ds.includes('dom');
     const typeFlag = type.includes('dom');
+    if (isStrategyStudioWorkflowStrategy) {
+      return false;
+    }
     return dsFlag || typeFlag || !isKlineStrategy;
-  }, [detail?.dataSource, strategy?.dataSource, detail?.strategyType, strategy?.templateId, isKlineStrategy]);
+  }, [detail?.dataSource, strategy?.dataSource, detail?.strategyType, strategy?.templateId, isKlineStrategy, isStrategyStudioWorkflowStrategy]);
 
   const buildExitOptions = useCallback(
     (
@@ -6115,7 +6301,186 @@ function StrategyDetailPanel({
                   </ul>
                 </div>
               ) : null}
-              {runtimeMode === 'dom' ? (
+              {runtimeMode === 'studio_workflow' ? (
+                <>
+                  <div className={styles.runtimeMetricsGrid}>
+                    {runnerMetricCard}
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Workflow</div>
+                      <div className={styles.runtimeMetricValue}>{studioWorkflowId ?? '—'}</div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Push Logs</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {formatNumber(studioWorkflowMessages.length, 0)}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Orders</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {formatNumber(studioWorkflowOrders.length, 0)}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Buy Signals</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {formatNumber(runtimeDetail?.snapshot?.summary?.buy_signals ?? null, 0)}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Sell Signals</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {formatNumber(runtimeDetail?.snapshot?.summary?.sell_signals ?? null, 0)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className={styles.runtimeLogSection}>
+                    <div className={styles.runtimeLogHeaderRow}>
+                      <div className={styles.runtimeLogTitle}>Workflow Push Log</div>
+                      <div className={styles.runtimeLogHint}>展示 Strategy Studio workflow 推送到策略实例的消息</div>
+                    </div>
+                    {studioWorkflowMessages.length ? (
+                      <ul className={styles.runtimeLogList}>
+                        {studioWorkflowMessages.map((log, index) => {
+                          const key = `${log.id}-${index}`;
+                          return (
+                            <li key={key} className={styles.runtimeLogItem}>
+                              <div className={styles.runtimeLogHeader}>
+                                <span
+                                  className={clsx(
+                                    styles.runtimeLogLevel,
+                                    RUNTIME_LOG_LEVEL_CLASS[log.tone] ?? styles.runtimeLogLevelInfo
+                                  )}
+                                >
+                                  {log.signalSide ?? log.level}
+                                </span>
+                                {log.timestamp ? (
+                                  <span className={styles.runtimeLogTimestamp}>
+                                    {formatTimestamp(log.timestamp)}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className={styles.runtimeLogMessage}>{log.message}</div>
+                              <div className={styles.runtimeLogHint}>
+                                Workflow: {log.workflowId ?? studioWorkflowId ?? '—'}
+                              </div>
+                              {log.details.length ? (
+                                <dl className={styles.runtimeLogDetails}>
+                                  {log.details.map((detail, detailIndex) => (
+                                    <div
+                                      key={`${key}-detail-${detailIndex}`}
+                                      className={styles.runtimeLogDetail}
+                                    >
+                                      <dt className={styles.runtimeLogDetailKey}>{detail.key}</dt>
+                                      <dd className={styles.runtimeLogDetailValue}>
+                                        {formatRuntimeLogDetailValue(detail.key, detail.value)}
+                                      </dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <div className={styles.emptyBody}>暂无 workflow 推送日志</div>
+                    )}
+                  </div>
+                  <div className={styles.runtimeLogSection}>
+                    <div className={styles.runtimeLogHeaderRow}>
+                      <div className={styles.runtimeLogTitle}>Order Execution</div>
+                      <div className={styles.runtimeLogHint}>展示 workflow 推送后的订单执行记录</div>
+                    </div>
+                    <div className={styles.tableWrapper}>
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>ID</th>
+                            <th>Symbol</th>
+                            <th>Action</th>
+                            <th>Qty</th>
+                            <th>Price</th>
+                            <th>Status</th>
+                            <th>Executed At</th>
+                            <th>PnL</th>
+                            <th>Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {studioWorkflowOrders.length ? (
+                            studioWorkflowOrders.map((order) => {
+                              const resolvedSymbol = order.symbol ?? strategy?.symbol ?? '—';
+                              const rawStatus = order.status ?? order.metadata?.status;
+                              const resolvedStatus =
+                                rawStatus === null || rawStatus === undefined
+                                  ? '—'
+                                  : typeof rawStatus === 'string'
+                                    ? rawStatus
+                                    : String(rawStatus);
+                              const resolvedQuantity = order.filledQuantity ?? order.quantity;
+                              const resolvedPrice = order.averagePrice ?? order.price;
+                              const resolvedTimestamp = order.executedAt ?? order.timestamp;
+                              const metadataPnlRaw = order.metadata?.pnl;
+                              const metadataPnl =
+                                typeof metadataPnlRaw === 'number'
+                                  ? metadataPnlRaw
+                                  : typeof metadataPnlRaw === 'string'
+                                    ? Number(metadataPnlRaw)
+                                    : null;
+                              const resolvedPnl =
+                                order.realizedPnl ??
+                                order.pnl ??
+                                (typeof metadataPnl === 'number' && Number.isFinite(metadataPnl) ? metadataPnl : null);
+                              const pnlClass =
+                                resolvedPnl === null
+                                  ? undefined
+                                  : resolvedPnl < 0
+                                    ? styles.valueNegative
+                                    : resolvedPnl > 0
+                                      ? styles.valuePositive
+                                      : undefined;
+                              const rawOrderNotes =
+                                order.notes === undefined || order.notes === null || order.notes === ''
+                                  ? order.metadata?.notes ?? order.metadata?.reason ?? order.metadata?.signal_source
+                                  : order.notes;
+                              const orderNotes =
+                                rawOrderNotes === null || rawOrderNotes === undefined
+                                  ? '—'
+                                  : typeof rawOrderNotes === 'string'
+                                    ? rawOrderNotes
+                                    : String(rawOrderNotes);
+                              return (
+                                <tr key={order.id}>
+                                  <td>{order.id}</td>
+                                  <td>{resolvedSymbol}</td>
+                                  <td>{order.side}</td>
+                                  <td>{formatNumber(resolvedQuantity, 4)}</td>
+                                  <td>{formatNumber(resolvedPrice, 4)}</td>
+                                  <td>{resolvedStatus}</td>
+                                  <td>{formatTimestamp(resolvedTimestamp)}</td>
+                                  <td className={clsx(pnlClass)}>
+                                    {resolvedPnl === null || resolvedPnl === undefined
+                                      ? '—'
+                                      : formatCurrency(resolvedPnl)}
+                                  </td>
+                                  <td>{orderNotes}</td>
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td colSpan={9} className={styles.emptyBody}>
+                                暂无与当前 workflow 关联的订单记录。
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : runtimeMode === 'dom' ? (
                 <>
                   {domRuntimeMetricsList.length > 1 ? (
                     <>

@@ -70,15 +70,18 @@ import {
 } from '@services/strategyStudioApi';
 import {
   createStrategyRequest,
+  fetchStrategyPerformanceOrders,
+  getStrategyRuntimeSnapshot,
   listStrategiesMapped,
   mapStrategyRecord,
+  type StrategyOrderPayload,
   type ScreenerMetadata,
   type ScreenerMetadataOption,
   startStrategyRequest,
   stopStrategyRequest,
   type StrategyMutationPayload
 } from '@services/strategyApi';
-import type { StrategyItem, StrategyParameterConfig } from '@features/dashboard/types';
+import type { StrategyItem, StrategyParameterConfig, StrategyRuntimeDetail } from '@features/dashboard/types';
 import type { MarketBar, TradeMarker } from '@features/dashboard/types';
 import { fetchAuditEvents, fetchAuditIssues, type AuditEventItem, type AuditIssue } from '@services/auditService';
 import { fetchLlmLogs, fetchLlmTemplates, runLlmPrompt, saveLlmTemplates, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
@@ -635,6 +638,201 @@ const toRecord = (value: unknown): Record<string, unknown> | null =>
 const toStringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
+const toNumberValue = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+const formatCurrency = (value: number | null | undefined): string => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value);
+};
+
+const describeUnknownValue = (value: unknown): string => {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+type StrategyStudioExecutionMessage = {
+  id: string;
+  timestamp: string | null;
+  level: string;
+  message: string;
+  details: Array<{ key: string; value: string }>;
+  signalSide: string | null;
+  workflowId: string | null;
+};
+
+type StrategyStudioOrderSummary = {
+  id: string;
+  symbol: string | null;
+  side: string;
+  quantity: number | null;
+  price: number | null;
+  status: string | null;
+  executedAt: string | null;
+  pnl: number | null;
+  commission: number | null;
+  notes: string | null;
+  workflowId: string | null;
+  signalSource: string | null;
+};
+
+const flattenRuntimeLogDetails = (details: unknown): Array<{ key: string; value: string }> => {
+  if (Array.isArray(details)) {
+    return details.flatMap((entry, index) => {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        const record = entry as Record<string, unknown>;
+        const key = typeof record.key === 'string' ? record.key : `detail_${index + 1}`;
+        const value = 'value' in record ? describeUnknownValue(record.value) : describeUnknownValue(record);
+        return [{ key, value }];
+      }
+      return [{ key: `detail_${index + 1}`, value: describeUnknownValue(entry) }];
+    });
+  }
+  const record = toRecord(details);
+  if (record) {
+    return Object.entries(record).map(([key, value]) => ({
+      key,
+      value: describeUnknownValue(value)
+    }));
+  }
+  return [];
+};
+
+const resolveDetailValue = (
+  details: Array<{ key: string; value: string }>,
+  candidates: string[]
+): string | null => {
+  const normalizedCandidates = candidates.map((item) => item.toLowerCase());
+  const found = details.find((item) => normalizedCandidates.includes(item.key.toLowerCase()));
+  return found?.value ?? null;
+};
+
+const collectStrategyStudioExecutionMessages = (
+  runtimeDetail: StrategyRuntimeDetail | null,
+  workflowId: string | null
+): StrategyStudioExecutionMessage[] => {
+  const logs = Array.isArray(runtimeDetail?.snapshot?.logs) ? runtimeDetail.snapshot.logs : [];
+  const normalizedWorkflowId = typeof workflowId === 'string' ? workflowId.trim().toLowerCase() : '';
+  const mapped = logs.map((entry, index) => {
+    const details = flattenRuntimeLogDetails(entry.details);
+    const workflowFromDetails = resolveDetailValue(details, ['workflow_id', 'workflowId']);
+    const signalSide = resolveDetailValue(details, ['side', 'action', 'signal_side']);
+    return {
+      id: entry.id || `runtime-log-${index}`,
+      timestamp: entry.timestamp ?? null,
+      level: entry.level?.toUpperCase() ?? 'INFO',
+      message: entry.message?.trim() || '—',
+      details,
+      signalSide: signalSide ? signalSide.toUpperCase() : null,
+      workflowId: workflowFromDetails
+    };
+  });
+  const filtered = mapped.filter((entry) => {
+    const detailText = entry.details.map((item) => `${item.key}:${item.value}`).join(' ').toLowerCase();
+    const haystack = `${entry.message} ${detailText}`.toLowerCase();
+    if (normalizedWorkflowId && (entry.workflowId?.toLowerCase() === normalizedWorkflowId || haystack.includes(normalizedWorkflowId))) {
+      return true;
+    }
+    return (
+      haystack.includes('strategy_studio') ||
+      haystack.includes('trade_signal') ||
+      haystack.includes('signal push') ||
+      haystack.includes('publish signal') ||
+      haystack.includes('workflow')
+    );
+  });
+  return (filtered.length > 0 ? filtered : mapped).slice(0, 8);
+};
+
+const mapStrategyStudioOrderSummary = (payload: StrategyOrderPayload, index: number): StrategyStudioOrderSummary => {
+  const metadata = toRecord(payload.metadata);
+  const workflowId =
+    (typeof payload.workflow_id === 'string' ? payload.workflow_id : null) ??
+    (typeof metadata?.workflow_id === 'string' ? metadata.workflow_id : null) ??
+    null;
+  const signalSource =
+    (typeof payload.signal_source === 'string' ? payload.signal_source : null) ??
+    (typeof metadata?.signal_source === 'string' ? metadata.signal_source : null) ??
+    null;
+  const pnl =
+    toNumberValue(payload.realized_pnl) ??
+    toNumberValue(payload.pnl) ??
+    toNumberValue(metadata?.pnl) ??
+    null;
+  const commission =
+    toNumberValue(payload.commission) ??
+    toNumberValue(payload.fee) ??
+    toNumberValue(payload.fees) ??
+    null;
+  const executedAt =
+    typeof payload.executed_at === 'string'
+      ? payload.executed_at
+      : typeof payload.completed_at === 'string'
+        ? payload.completed_at
+        : typeof payload.timestamp === 'string'
+          ? payload.timestamp
+          : null;
+  const notesSource =
+    payload.notes ??
+    metadata?.notes ??
+    metadata?.reason ??
+    metadata?.message ??
+    null;
+  return {
+    id:
+      (typeof payload.order_id === 'string' ? payload.order_id : null) ??
+      (typeof payload.id === 'string' ? payload.id : null) ??
+      `order-${index}`,
+    symbol: typeof payload.symbol === 'string' ? payload.symbol : null,
+    side: typeof payload.side === 'string' ? payload.side : 'UNKNOWN',
+    quantity:
+      toNumberValue(payload.filled_quantity) ??
+      toNumberValue(payload.executed_quantity) ??
+      toNumberValue(payload.executed_qty) ??
+      toNumberValue(payload.quantity),
+    price:
+      toNumberValue(payload.avg_fill_price) ??
+      toNumberValue(payload.fill_price) ??
+      toNumberValue(payload.average_price) ??
+      toNumberValue(payload.avg_price) ??
+      toNumberValue(payload.price),
+    status: typeof payload.status === 'string' ? payload.status : null,
+    executedAt,
+    pnl,
+    commission,
+    notes: typeof notesSource === 'string' ? notesSource : notesSource == null ? null : String(notesSource),
+    workflowId,
+    signalSource
+  };
+};
+
 const parseJsonObject = (value: string, label: string): Record<string, unknown> => {
   if (!value.trim()) {
     return {};
@@ -876,46 +1074,8 @@ const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null, 
   return isEnglish ? 'Draft' : '草稿';
 };
 
-const runtimeStatusLabel = (status: string | null | undefined, isEnglish: boolean): string => {
-  switch (status) {
-    case 'queued':
-      return isEnglish ? 'Queued' : '排队中';
-    case 'running':
-      return isEnglish ? 'Running' : '运行中';
-    case 'completed':
-      return isEnglish ? 'Completed' : '已完成';
-    case 'failed':
-      return isEnglish ? 'Failed' : '失败';
-    case 'validated':
-      return isEnglish ? 'Validated' : '已校验';
-    case 'idle':
-      return isEnglish ? 'Idle' : '未运行';
-    case 'configured':
-      return isEnglish ? 'Configured' : '已配置';
-    case 'skipped':
-      return isEnglish ? 'Skipped' : '已跳过';
-    default:
-      return status ?? '—';
-  }
-};
-
 const deploymentRecordStatusLabel = (published: boolean, isEnglish: boolean): string =>
   published ? (isEnglish ? 'Published' : '已发布') : (isEnglish ? 'Saved' : '已保存');
-
-const runtimeDataStatusLabel = (key: string, isEnglish: boolean): string => {
-  switch (key) {
-    case 'subscriptionCount':
-      return isEnglish ? 'Subscription Count' : '订阅数量';
-    case 'realtimeRequiredCount':
-      return isEnglish ? 'Realtime Subscription Count' : '实时订阅数量';
-    case 'subscriptionIds':
-      return isEnglish ? 'Subscription IDs' : '订阅 ID 列表';
-    case 'latestRunAt':
-      return isEnglish ? 'Latest Run At' : '最近运行时间';
-    default:
-      return key;
-  }
-};
 
 const localizedBoolean = (value: boolean, isEnglish: boolean): string => {
   if (isEnglish) {
@@ -1160,6 +1320,10 @@ function StrategyStudioPage() {
   const [specSummary, setSpecSummary] = useState<StrategyStudioSpecSummaryResponse | null>(null);
   const [runtimeSummary, setRuntimeSummary] = useState<StrategyStudioRuntimeSummaryResponse | null>(null);
   const [specDeployments, setSpecDeployments] = useState<StrategyStudioSpecDeploymentRecord[]>([]);
+  const [boundStrategyRuntime, setBoundStrategyRuntime] = useState<StrategyRuntimeDetail | null>(null);
+  const [boundStrategyOrderItems, setBoundStrategyOrderItems] = useState<StrategyOrderPayload[]>([]);
+  const [loadingBoundStrategyExecution, setLoadingBoundStrategyExecution] = useState(false);
+  const [boundStrategyExecutionError, setBoundStrategyExecutionError] = useState<string | null>(null);
   const [specChangeNote, setSpecChangeNote] = useState<string>('');
   const [specDeployFeedback, setSpecDeployFeedback] = useState<string | null>(null);
   const [lastPublishedDraftKey, setLastPublishedDraftKey] = useState<string | null>(null);
@@ -1448,10 +1612,67 @@ function StrategyStudioPage() {
   const canBindStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasWorkflowBindingSymbol && !hasBoundStrategy);
   const canStartBoundStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasBoundStrategy && hasDeployedSpec && !workspace.binding.online);
   const canStopBoundStrategy = Boolean(activeWorkflow && hasBoundStrategy && workspace.binding.online);
+  const boundStrategyExecutionMessages = useMemo(
+    () => collectStrategyStudioExecutionMessages(boundStrategyRuntime, activeWorkflow?.workflowId ?? null),
+    [boundStrategyRuntime, activeWorkflow?.workflowId]
+  );
+  const boundStrategyRecentOrders = useMemo(
+    () => boundStrategyOrderItems.map((item, index) => mapStrategyStudioOrderSummary(item, index)).slice(0, 8),
+    [boundStrategyOrderItems]
+  );
+  const boundStrategySignalCount = useMemo(
+    () => boundStrategyExecutionMessages.filter((item) => item.signalSide && item.signalSide !== 'HOLD').length,
+    [boundStrategyExecutionMessages]
+  );
 
   useEffect(() => {
     setStrategyRiskRulesInput(formatJson(getWorkflowStrategyRiskRules(activeWorkflow)));
   }, [activeWorkflow]);
+
+  useEffect(() => {
+    if (!token || !boundStrategyId) {
+      setBoundStrategyRuntime(null);
+      setBoundStrategyOrderItems([]);
+      setBoundStrategyExecutionError(null);
+      setLoadingBoundStrategyExecution(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingBoundStrategyExecution(true);
+    setBoundStrategyExecutionError(null);
+    void (async () => {
+      try {
+        const [runtimeDetail, ordersResponse] = await Promise.all([
+          getStrategyRuntimeSnapshot(token, { strategyId: boundStrategyId, refresh: true }),
+          fetchStrategyPerformanceOrders(token, {
+            strategyId: boundStrategyId,
+            period: 'day',
+            page: 1,
+            pageSize: 8
+          })
+        ]);
+        if (cancelled) {
+          return;
+        }
+        setBoundStrategyRuntime(runtimeDetail);
+        setBoundStrategyOrderItems(Array.isArray(ordersResponse.orders?.items) ? ordersResponse.orders.items : []);
+      } catch (loadError) {
+        if (cancelled) {
+          return;
+        }
+        setBoundStrategyRuntime(null);
+        setBoundStrategyOrderItems([]);
+        setBoundStrategyExecutionError(loadError instanceof Error ? loadError.message : '加载绑定策略执行摘要失败。');
+      } finally {
+        if (!cancelled) {
+          setLoadingBoundStrategyExecution(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, boundStrategyId, workspace.binding.online, workspace.binding.lastSyncedAt, activeWorkflow?.workflowId]);
 
   useEffect(() => {
     if (lastPublishedDraftKey !== null && lastPublishedDraftKey !== currentPublishDraftKey) {
@@ -5306,8 +5527,8 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>5</span>
                 <div>
-                <h3 className={styles.subTitle}>查看发布记录与最近运行摘要</h3>
-                  <p className={styles.sectionHint}>“运行时配置发布记录”只对应步骤 3 的运行时配置发布；“最近运行摘要”展示的是 workflow 最近一次运行及其对象级输出，不是绑定动作本身。</p>
+                <h3 className={styles.subTitle}>查看发布记录与最近策略执行摘要</h3>
+                  <p className={styles.sectionHint}>“运行时配置发布记录”只对应步骤 3 的运行时配置发布；右侧摘要展示的是绑定策略接收到的 workflow 推送日志与后续订单执行结果。</p>
                 </div>
               </div>
             </div>
@@ -5336,51 +5557,126 @@ function StrategyStudioPage() {
             )}
           </div>
           <div className={styles.subPanel}>
-            <h3 className={styles.subTitle}>最近运行摘要</h3>
-            {runtimeSummary ? (
+            <h3 className={styles.subTitle}>最近策略执行摘要</h3>
+            {!hasBoundStrategy ? (
+              <div className={styles.emptyState}>当前还没有绑定策略，暂无可关联的推送与执行记录。</div>
+            ) : loadingBoundStrategyExecution ? (
+              <div className={styles.emptyState}>正在加载绑定策略的推送日志与执行结果...</div>
+            ) : boundStrategyExecutionError ? (
+              <div className={styles.emptyState}>加载失败：{boundStrategyExecutionError}</div>
+            ) : boundStrategyRuntime || boundStrategyRecentOrders.length > 0 ? (
               <div className={styles.stack}>
                 <div className={styles.inlineMeta}>
-                  <span className={styles.inlineTag}>运行 ID：{runtimeSummary.runId ?? '—'}</span>
-                  <span className={styles.inlineTag}>{sx('运行状态：', 'Runtime Status: ')}{runtimeStatusLabel(runtimeSummary.status, isEnglish)}</span>
-                  <span className={styles.inlineTag}>最近发布版本：{runtimeSummary.latestDeployment?.deployVersion ?? '—'}</span>
+                  <span className={styles.inlineTag}>绑定策略：{currentBoundStrategyLabel}</span>
+                  <span className={styles.inlineTag}>运行状态：{boundStrategyRuntime?.status.active ? '运行中' : boundStrategyRuntime?.status.enabled ? '待调度' : '未启用'}</span>
+                  <span className={styles.inlineTag}>最近发布版本：{runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? '—'}</span>
+                  <span className={styles.inlineTag}>最近刷新：{formatTimestamp(boundStrategyRuntime?.snapshot?.refreshedAt ?? null)}</span>
                 </div>
                 <div className={styles.keyValueGrid}>
-                  {Object.entries(runtimeSummary.dataStatus ?? {}).slice(0, 6).map(([key, value]) => (
-                    <div key={key} className={styles.keyValueCard}>
-                      <span>{runtimeDataStatusLabel(key, isEnglish)}</span>
-                      <strong>{typeof value === 'object' ? summarizeLargeValue(value) : String(value)}</strong>
-                    </div>
-                  ))}
-                </div>
-                {runtimeSummary.objectSummaries.length > 0 ? (
-                  <div className={styles.cardsGrid}>
-                    {runtimeSummary.objectSummaries.map((item) => (
-                      <div key={`${item.nodeId}-${item.objectType}`} className={styles.keyValueCard}>
-                        <strong>{item.nodeId}</strong>
-                        <span>节点类型: {item.nodeType}</span>
-                        <span>对象类型: {item.objectType}</span>
-                        <span>{sx('状态', 'Status')}: {runtimeStatusLabel(item.status, isEnglish)}</span>
-                        <span>决策追踪: {item.decisionTraceId ?? '—'}</span>
-                        <span>仿真运行: {item.simRunId ?? '—'}</span>
-                        <span>执行计划: {item.execPlanId ?? '—'}</span>
-                        <span>意图 ID: {item.intentId ?? '—'}</span>
-                        <span>退出 ID: {item.exitId ?? '—'}</span>
-                        <span>执行类型: {item.executionKind ?? '—'}</span>
-                        {Object.keys(item.preview ?? {}).length > 0 ? (
-                          <details className={styles.detailsBlock}>
-                            <summary>查看预览</summary>
-                            <pre className={styles.preInline}>{formatJson(item.preview)}</pre>
-                          </details>
-                        ) : null}
-                      </div>
-                    ))}
+                  <div className={styles.keyValueCard}>
+                    <span>最近触发</span>
+                    <strong>{formatTimestamp(boundStrategyRuntime?.lastTriggeredAt ?? null)}</strong>
                   </div>
-                ) : (
-                  <div className={styles.emptyState}>最近一次运行还没有对象摘要。</div>
-                )}
+                  <div className={styles.keyValueCard}>
+                    <span>推送日志</span>
+                    <strong>{boundStrategyExecutionMessages.length}</strong>
+                  </div>
+                  <div className={styles.keyValueCard}>
+                    <span>信号条数</span>
+                    <strong>{boundStrategySignalCount}</strong>
+                  </div>
+                  <div className={styles.keyValueCard}>
+                    <span>最近订单数</span>
+                    <strong>{boundStrategyRecentOrders.length}</strong>
+                  </div>
+                  <div className={styles.keyValueCard}>
+                    <span>买入信号</span>
+                    <strong>{formatNumber(boundStrategyRuntime?.snapshot?.summary?.buy_signals ?? null, 0)}</strong>
+                  </div>
+                  <div className={styles.keyValueCard}>
+                    <span>卖出信号</span>
+                    <strong>{formatNumber(boundStrategyRuntime?.snapshot?.summary?.sell_signals ?? null, 0)}</strong>
+                  </div>
+                </div>
+                <div className={styles.stack}>
+                  <h4 className={styles.subTitle}>Workflow 推送消息日志</h4>
+                  {boundStrategyExecutionMessages.length > 0 ? (
+                    <div className={styles.workspaceList}>
+                      {boundStrategyExecutionMessages.map((item) => (
+                        <div key={item.id} className={styles.logCard}>
+                          <div className={styles.smallCardHeader}>
+                            <strong>{item.message}</strong>
+                            <span className={`${styles.badge} ${item.level === 'ERROR' ? styles.badgeBlocked : item.level === 'WARN' ? styles.badgeNeutral : styles.badgeReady}`}>
+                              {item.signalSide ?? item.level}
+                            </span>
+                          </div>
+                          <div className={styles.metricLine}>时间: {formatTimestamp(item.timestamp)}</div>
+                          <div className={styles.metricLine}>Workflow: {item.workflowId ?? activeWorkflow?.workflowId ?? '—'}</div>
+                          {item.details.length > 0 ? (
+                            <details className={styles.detailsBlock}>
+                              <summary>查看日志详情</summary>
+                              <div className={styles.stack}>
+                                {item.details.map((detail) => (
+                                  <div key={`${item.id}-${detail.key}`} className={styles.metricLine}>
+                                    {detail.key}: {detail.value}
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={styles.emptyState}>暂未捕获到与当前 workflow 关联的推送日志。</div>
+                  )}
+                </div>
+                <div className={styles.stack}>
+                  <h4 className={styles.subTitle}>最近交易订单记录</h4>
+                  <div className={styles.tableWrapper}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>Symbol</th>
+                          <th>Side</th>
+                          <th>Qty</th>
+                          <th>Price</th>
+                          <th>Status</th>
+                          <th>Executed At</th>
+                          <th>PnL</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {boundStrategyRecentOrders.length > 0 ? (
+                          boundStrategyRecentOrders.map((item) => (
+                            <tr key={item.id}>
+                              <td>{item.id}</td>
+                              <td>{item.symbol ?? '—'}</td>
+                              <td>{item.side}</td>
+                              <td>{item.quantity === null ? '—' : formatNumber(item.quantity, 4)}</td>
+                              <td>{item.price === null ? '—' : formatNumber(item.price, 4)}</td>
+                              <td>{item.status ?? '—'}</td>
+                              <td>{formatTimestamp(item.executedAt)}</td>
+                              <td>{formatCurrency(item.pnl)}</td>
+                              <td>{item.notes ?? item.signalSource ?? '—'}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={9} className={styles.emptyCell}>
+                              暂无订单执行记录。
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             ) : (
-              <div className={styles.emptyState}>当前还没有运行摘要。</div>
+              <div className={styles.emptyState}>绑定策略已存在，但当前还没有可展示的推送或执行记录。</div>
             )}
           </div>
         </div>

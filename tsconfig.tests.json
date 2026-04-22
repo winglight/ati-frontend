@@ -68,6 +68,7 @@
     "src/features/strategies/components/scanner/ScannerChildrenTab.test.tsx",
     "src/features/strategies/components/scanner/ScannerSummarySection.test.tsx",
     "src/features/strategies/components/kline/KlineSummarySection.test.tsx",
+    "src/features/dashboard/components/CandlestickChart.test.tsx",
     "src/features/dashboard/components/MarketMonitorPanel.test.tsx",
     "src/features/dashboard/components/OrdersPanel.test.tsx",
     "src/features/strategies/components/runtimeMetrics.test.ts",
