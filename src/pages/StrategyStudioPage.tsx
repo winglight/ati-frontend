@@ -365,6 +365,21 @@ const summarizeLargeValue = (value: unknown): string => {
   return String(value ?? '—');
 };
 
+const renderExpandableSummaryValue = (value: unknown) => {
+  if (!value || typeof value !== 'object') {
+    return <strong>{String(value ?? '—')}</strong>;
+  }
+  return (
+    <>
+      <strong>{summarizeLargeValue(value)}</strong>
+      <details className={styles.detailsBlock}>
+        <summary>查看详情</summary>
+        <pre className={styles.preInline}>{formatJson(value)}</pre>
+      </details>
+    </>
+  );
+};
+
 const buildArtifactId = (runId: string | null | undefined, nodeId: string | null | undefined, direction: 'input' | 'output'): string =>
   runId && nodeId ? `${runId}:${nodeId}:${direction}` : '';
 
@@ -4428,7 +4443,7 @@ function StrategyStudioPage() {
         {Object.entries(payload).slice(0, 6).map(([key, value]) => (
           <div key={key} className={styles.keyValueCard}>
             <span>{key}</span>
-            <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
+            {renderExpandableSummaryValue(value)}
           </div>
         ))}
       </div>
@@ -4469,7 +4484,7 @@ function StrategyStudioPage() {
               {Object.entries(resultPayload).slice(0, 6).map(([key, value]) => (
                 <div key={key} className={styles.keyValueCard}>
                   <span>{key}</span>
-                  <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
+                  {renderExpandableSummaryValue(value)}
                 </div>
               ))}
             </div>
@@ -4500,7 +4515,7 @@ function StrategyStudioPage() {
         {Object.entries(payload).slice(0, 8).map(([key, value]) => (
           <div key={key} className={styles.keyValueCard}>
             <span>{key}</span>
-            <strong>{typeof value === 'object' ? '查看详情' : String(value)}</strong>
+            {renderExpandableSummaryValue(value)}
           </div>
         ))}
       </div>
