@@ -12,6 +12,7 @@ export interface PnLCalendarTrade {
   FifoPnlRealized: number;
   'Buy/Sell': 'Buy' | 'Sell';
   OpenDateTime: string | null;
+  TradeAmount?: number | null;
   Instrument?: string | null;
   Strategy?: string | null;
   StrategyName?: string | null;
@@ -163,6 +164,12 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
       typeof record.FifoPnlRealized === 'number' ? record.FifoPnlRealized : Number(record.FifoPnlRealized ?? 0),
     'Buy/Sell': record['Buy/Sell'] === 'Sell' ? 'Sell' : 'Buy',
     OpenDateTime: typeof record.OpenDateTime === 'string' ? record.OpenDateTime : null,
+    TradeAmount:
+      typeof record.TradeAmount === 'number'
+        ? record.TradeAmount
+        : record.TradeAmount === null || record.TradeAmount === undefined || record.TradeAmount === ''
+          ? null
+          : Number(record.TradeAmount),
     Instrument: typeof record.Instrument === 'string' ? record.Instrument : null,
     Strategy: typeof record.Strategy === 'string' ? record.Strategy : null,
     StrategyName: typeof record.StrategyName === 'string' ? record.StrategyName : null,
@@ -568,6 +575,7 @@ export const mapPnLCalendarTrades = (orders: OrderItem[]): PnLCalendarTrade[] =>
         FifoPnlRealized: realized,
         'Buy/Sell': order.side === 'sell' ? 'Sell' : 'Buy',
         OpenDateTime: inferOpenDateTime(order, dateTime, timeline),
+        TradeAmount: null,
         Instrument: resolveRawInstrument(order),
         Strategy: strategy,
         StrategyName: strategyName,

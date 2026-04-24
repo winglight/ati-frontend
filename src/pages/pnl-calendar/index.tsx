@@ -56,6 +56,8 @@ interface MergedTradeGroup {
   trades: PnLCalendarTrade[];
 }
 
+const STRATEGY_ID_LIKE_PATTERN = /^\d+$/;
+
 interface DayAggregate {
   date: string;
   netPnl: number;
@@ -203,11 +205,11 @@ const resolveTradeDurationMinutes = (openTime?: string | null, closeTime?: strin
   return (close - open) / 60000;
 };
 
-const resolveNetRoi = (netPnl: number, absPnl: number): number | null => {
-  if (!absPnl) {
+const resolveNetRoi = (netPnl: number, tradeAmount: number | null | undefined): number | null => {
+  if (!tradeAmount) {
     return null;
   }
-  return netPnl / absPnl;
+  return netPnl / tradeAmount;
 };
 
 const resolveTradePositionSide = (trade: PnLCalendarTrade): 'Long' | 'Short' => {
@@ -224,13 +226,24 @@ const resolveTradeEntryStrategies = (trade: PnLCalendarTrade): string[] => {
   const attributed = (trade.AttributedStrategyNames ?? [])
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
-  if (attributed.length > 0) {
-    return attributed;
+  const readableAttributed = attributed.filter((item) => !STRATEGY_ID_LIKE_PATTERN.test(item));
+  if (readableAttributed.length > 0) {
+    return Array.from(new Set(readableAttributed));
   }
-  const fallback = [trade.StrategyName, trade.Strategy]
-    .map((item) => (typeof item === 'string' ? item.trim() : ''))
-    .filter((item) => item.length > 0);
-  return Array.from(new Set(fallback));
+  if (attributed.length > 0) {
+    return Array.from(new Set(attributed));
+  }
+  const strategyName = typeof trade.StrategyName === 'string' ? trade.StrategyName.trim() : '';
+  if (strategyName) {
+    return [strategyName];
+  }
+  const strategy = typeof trade.Strategy === 'string' ? trade.Strategy.trim() : '';
+  return strategy ? [strategy] : [];
+};
+
+const resolveGroupTradeAmount = (group: MergedTradeGroup): number | null => {
+  const tradeAmount = group.trades.reduce((total, trade) => total + (trade.TradeAmount ?? 0), 0);
+  return tradeAmount > 0 ? tradeAmount : null;
 };
 
 const parseDateKey = (value: string): Date | null => {
@@ -1668,6 +1681,7 @@ function PnLCalendarPage() {
                   <table className={styles.detailTable}>
                     <thead>
                       <tr>
+                        <th>{t('pnl_calendar.detail.table.id')}</th>
                         <th>{t('pnl_calendar.detail.table.open_time')}</th>
                         <th>{t('pnl_calendar.detail.table.close_time')}</th>
                         <th>{t('pnl_calendar.detail.table.entry_strategies')}</th>
@@ -1682,6 +1696,7 @@ function PnLCalendarPage() {
                     <tbody>
                       {selectedGroup.trades.map((trade) => (
                         <tr key={trade.TransactionID}>
+                          <td className={styles.cellId}>{trade.TransactionID || t('pnl_calendar.common.empty')}</td>
                           <td>{formatDateTime(trade.OpenDateTime)}</td>
                           <td>{formatDateTime(trade.DateTime)}</td>
                           <td>
@@ -1715,7 +1730,7 @@ function PnLCalendarPage() {
                           >
                             {formatPnlValue(trade.FifoPnlRealized ?? 0)}
                           </td>
-                          <td>{formatPercent(resolveNetRoi(trade.FifoPnlRealized ?? 0, Math.abs(trade.FifoPnlRealized ?? 0)))}</td>
+                          <td>{formatPercent(resolveNetRoi(trade.FifoPnlRealized ?? 0, trade.TradeAmount))}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1774,7 +1789,7 @@ function PnLCalendarPage() {
                             >
                               {formatPnlValue(group.netPnl)}
                             </td>
-                            <td>{formatPercent(resolveNetRoi(group.netPnl, group.absPnl))}</td>
+                            <td>{formatPercent(resolveNetRoi(group.netPnl, resolveGroupTradeAmount(group)))}</td>
                             <td>{formatPercent(group.tradeTimes ? group.winCount / group.tradeTimes : null)}</td>
                             <td>{formatPercent(group.absPnl ? group.netPnl / group.absPnl : null)}</td>
                             <td>

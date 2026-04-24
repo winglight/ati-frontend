@@ -1033,18 +1033,19 @@
 }
 
 .tableWrapper {
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid rgba(148, 163, 184, 0.55);
   border-radius: 14px;
   background: #fff;
 }
 
 .detailTable {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  min-width: 0;
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .detailTable th,
@@ -1057,7 +1058,8 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  width: 25%;
+  width: auto;
+  min-width: 110px;
 }
 
 .detailTable th {
@@ -1092,6 +1094,10 @@
   line-height: 1.4;
   white-space: normal;
   word-break: break-word;
+}
+
+.cellId {
+  min-width: 84px;
 }
 
 .linkButton {

@@ -536,6 +536,7 @@
       "view_details": "查看明细",
       "empty": "暂无交易明细。",
       "table": {
+        "id": "ID",
         "open_time": "开仓时间",
         "close_time": "平仓时间",
         "entry_strategies": "触发开仓策略",
