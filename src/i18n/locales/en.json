@@ -539,6 +539,7 @@
       "table": {
         "open_time": "Open Time",
         "close_time": "Close Time",
+        "entry_strategies": "Entry Strategies",
         "instrument": "Instrument",
         "side": "Side",
         "quantity": "Qty",

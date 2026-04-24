@@ -1079,6 +1079,21 @@
   border-bottom: none;
 }
 
+.strategyList {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  white-space: normal;
+}
+
+.strategyListItem {
+  display: block;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+}
+
 .linkButton {
   border: none;
   background: none;

@@ -220,6 +220,19 @@ const resolveTradePositionSide = (trade: PnLCalendarTrade): 'Long' | 'Short' => 
   return trade['Buy/Sell'] === 'Sell' ? 'Short' : 'Long';
 };
 
+const resolveTradeEntryStrategies = (trade: PnLCalendarTrade): string[] => {
+  const attributed = (trade.AttributedStrategyNames ?? [])
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (attributed.length > 0) {
+    return attributed;
+  }
+  const fallback = [trade.StrategyName, trade.Strategy]
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter((item) => item.length > 0);
+  return Array.from(new Set(fallback));
+};
+
 const parseDateKey = (value: string): Date | null => {
   const [yearRaw, monthRaw, dayRaw] = value.split('-');
   const year = Number(yearRaw);
@@ -1657,6 +1670,7 @@ function PnLCalendarPage() {
                       <tr>
                         <th>{t('pnl_calendar.detail.table.open_time')}</th>
                         <th>{t('pnl_calendar.detail.table.close_time')}</th>
+                        <th>{t('pnl_calendar.detail.table.entry_strategies')}</th>
                         <th>{t('pnl_calendar.detail.table.instrument')}</th>
                         <th>{t('pnl_calendar.detail.table.side')}</th>
                         <th>{t('pnl_calendar.detail.table.quantity')}</th>
@@ -1670,6 +1684,23 @@ function PnLCalendarPage() {
                         <tr key={trade.TransactionID}>
                           <td>{formatDateTime(trade.OpenDateTime)}</td>
                           <td>{formatDateTime(trade.DateTime)}</td>
+                          <td>
+                            {(() => {
+                              const entryStrategies = resolveTradeEntryStrategies(trade);
+                              if (entryStrategies.length === 0) {
+                                return t('pnl_calendar.common.empty');
+                              }
+                              return (
+                                <div className={styles.strategyList}>
+                                  {entryStrategies.map((strategyName) => (
+                                    <span key={`${trade.TransactionID}-${strategyName}`} className={styles.strategyListItem}>
+                                      {strategyName}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </td>
                           <td>{formatInstrument(trade.Instrument)}</td>
                           <td>
                             {t(`pnl_calendar.detail.side.${resolveTradePositionSide(trade).toLowerCase()}`)} ({trade['Buy/Sell']})
