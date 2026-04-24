@@ -279,16 +279,50 @@ const STATUS_PATTERNS: Array<[RegExp, OrderItem['status']]> = [
   [/(submit|work|live|open)/, 'working']
 ];
 
-const normalizeStatus = (value: string | null | undefined): OrderItem['status'] => {
+const resolveEffectiveFilledState = (context?: {
+  quantity?: number | null;
+  filled?: number | null;
+  remaining?: number | null;
+}): boolean => {
+  if (!context) {
+    return false;
+  }
+  const quantity = typeof context.quantity === 'number' && Number.isFinite(context.quantity) ? context.quantity : null;
+  const filled = typeof context.filled === 'number' && Number.isFinite(context.filled) ? context.filled : null;
+  const remaining =
+    typeof context.remaining === 'number' && Number.isFinite(context.remaining) ? context.remaining : null;
+  const tolerance = 1e-9;
+
+  if (filled === null || filled <= tolerance) {
+    return false;
+  }
+  if (quantity !== null && filled >= Math.max(quantity - tolerance, 0)) {
+    return true;
+  }
+  return remaining !== null && remaining <= tolerance;
+};
+
+const normalizeStatus = (
+  value: string | null | undefined,
+  context?: {
+    quantity?: number | null;
+    filled?: number | null;
+    remaining?: number | null;
+  }
+): OrderItem['status'] => {
   if (value === null || value === undefined) {
-    return 'working';
+    return resolveEffectiveFilledState(context) ? 'filled' : 'working';
   }
   const text = value.toString().trim();
   if (!text) {
-    return 'working';
+    return resolveEffectiveFilledState(context) ? 'filled' : 'working';
   }
 
   const canonical = normalizeStatusKey(text);
+  const effectivelyFilled = resolveEffectiveFilledState(context);
+  if (effectivelyFilled && (canonical in STATUS_LOOKUP || /inactive|cancel|cxl/.test(canonical))) {
+    return 'filled';
+  }
   if (canonical in STATUS_LOOKUP) {
     return STATUS_LOOKUP[canonical];
   }
@@ -299,7 +333,7 @@ const normalizeStatus = (value: string | null | undefined): OrderItem['status'] 
     }
   }
 
-  return 'working';
+  return effectivelyFilled ? 'filled' : 'working';
 };
 
 const extractRawStatus = (value: unknown): string | null => {
@@ -525,7 +559,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     limitPrice: toNullableNumber(payload.limit_price),
     stopPrice: toNullableNumber(payload.stop_price),
     fillPrice: toNullableNumber(fillPriceCandidate),
-    status: normalizeStatus(payload.status),
+    status: normalizeStatus(payload.status, { quantity, filled, remaining }),
     rawStatus: extractRawStatus(payload.status),
     source: resolveSource(payload),
     updatedAt: resolveTimestamp(payload),
@@ -583,6 +617,16 @@ export const mapOrderEventToChanges = (
 
   const changes: Partial<OrderItem> = {};
   const recordMap = payload as Record<string, unknown>;
+  const quantityValue =
+    payload.quantity !== undefined && payload.quantity !== null ? toNumber(payload.quantity) : undefined;
+  const filledValue =
+    payload.filled_quantity !== undefined || payload.filled !== undefined
+      ? toNumber(payload.filled_quantity ?? payload.filled ?? 0)
+      : undefined;
+  const remainingValue =
+    payload.remaining_quantity !== undefined && payload.remaining_quantity !== null
+      ? toNumber(payload.remaining_quantity)
+      : undefined;
 
   if (payload.symbol !== undefined && payload.symbol !== null) {
     changes.symbol = String(payload.symbol);
@@ -644,7 +688,11 @@ export const mapOrderEventToChanges = (
     changes.remaining = Math.max(changes.quantity - changes.filled, 0);
   }
   if (payload.status !== undefined && payload.status !== null) {
-    changes.status = normalizeStatus(payload.status);
+    changes.status = normalizeStatus(payload.status, {
+      quantity: quantityValue,
+      filled: filledValue,
+      remaining: remainingValue
+    });
     changes.rawStatus = extractRawStatus(payload.status);
   }
   const price = resolvePrice(payload);

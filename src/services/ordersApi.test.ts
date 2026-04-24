@@ -92,6 +92,20 @@ const inactiveRecord = mapOrderRecord({
 assert(inactiveRecord.status === 'inactive', 'mapOrderRecord should classify inactive orders');
 assert(inactiveRecord.rawStatus === 'Inactive', 'mapOrderRecord should retain inactive raw status');
 
+const inactiveFilledRecord = mapOrderRecord({
+  ...record,
+  id: 100,
+  status: 'Inactive',
+  quantity: 1,
+  filled_quantity: 1,
+  remaining_quantity: 0
+});
+
+assert(
+  inactiveFilledRecord.status === 'filled',
+  'mapOrderRecord should promote inactive orders with a full fill snapshot to filled'
+);
+
 const cancelledEvent = mapOrderEventToChanges({ order_id: 'B2', status: 'ApiCancelled' });
 
 assert(cancelledEvent, 'mapOrderEventToChanges should handle ApiCancelled status');
