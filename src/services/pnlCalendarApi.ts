@@ -15,6 +15,9 @@ export interface PnLCalendarTrade {
   Instrument?: string | null;
   Strategy?: string | null;
   StrategyName?: string | null;
+  PositionSide?: 'Long' | 'Short' | null;
+  AttributedStrategyIds?: string[];
+  AttributedStrategyNames?: string[];
 }
 
 export interface PnLCalendarGroup {
@@ -162,7 +165,10 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
     OpenDateTime: typeof record.OpenDateTime === 'string' ? record.OpenDateTime : null,
     Instrument: typeof record.Instrument === 'string' ? record.Instrument : null,
     Strategy: typeof record.Strategy === 'string' ? record.Strategy : null,
-    StrategyName: typeof record.StrategyName === 'string' ? record.StrategyName : null
+    StrategyName: typeof record.StrategyName === 'string' ? record.StrategyName : null,
+    PositionSide: record.PositionSide === 'Short' ? 'Short' : record.PositionSide === 'Long' ? 'Long' : null,
+    AttributedStrategyIds: normalizeStringList(record.AttributedStrategyIds),
+    AttributedStrategyNames: normalizeStringList(record.AttributedStrategyNames)
   };
 };
 
@@ -564,7 +570,10 @@ export const mapPnLCalendarTrades = (orders: OrderItem[]): PnLCalendarTrade[] =>
         OpenDateTime: inferOpenDateTime(order, dateTime, timeline),
         Instrument: resolveRawInstrument(order),
         Strategy: strategy,
-        StrategyName: strategyName
+        StrategyName: strategyName,
+        PositionSide: null,
+        AttributedStrategyIds: [],
+        AttributedStrategyNames: []
       };
     });
 };
