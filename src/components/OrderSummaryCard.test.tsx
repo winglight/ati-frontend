@@ -1,4 +1,3 @@
-import React from 'react';
 import { renderToString } from 'react-dom/server';
 import OrderSummaryCard from './OrderSummaryCard.js';
 import type { OrderItem } from '../features/dashboard/types';
@@ -55,6 +54,37 @@ assert(
   manualRender.includes('手动'),
   'Manual orders should display Manual origin label without prefix'
 );
+assert(
+  manualRender.includes('买入 2 / 1 / 1'),
+  'Order summary should keep side and quantity breakdown'
+);
+assert(
+  !manualRender.includes('买入 2 / 1 / 1 ES'),
+  'Order summary should no longer append the symbol after the quantity breakdown'
+);
+assert(
+  manualRender.includes('M@4200.00'),
+  'Fixed-price orders should show M before the displayed price'
+);
+assert(
+  !manualRender.includes('LIMIT@4200.00'),
+  'Fixed-price orders should no longer display the full order type label'
+);
+
+const marketPriceOrder = makeOrder({
+  type: 'market',
+  status: 'filled',
+  fillPrice: 4200
+});
+const marketPriceRender = renderOrder(marketPriceOrder);
+assert(
+  marketPriceRender.includes('@4200.00'),
+  'Market orders should still display the execution price'
+);
+assert(
+  !marketPriceRender.includes('市价@4200.00'),
+  'Market orders should no longer display the 市价 label before the price'
+);
 
 const riskOrder = makeOrder({ source: 'risk', orderSource: 'risk', ruleId: 'TP' });
 const riskRender = renderOrder(riskOrder);
@@ -73,8 +103,8 @@ const strategyIntentExitOrder = makeOrder({
 });
 const strategyIntentExitRender = renderOrder(strategyIntentExitOrder);
 assert(
-  strategyIntentExitRender.includes('策略-') && strategyIntentExitRender.includes('策略-Brr'),
-  'Risk-source strategy-intent exits should display strategy origin label'
+  strategyIntentExitRender.includes('策略-Brr') && !strategyIntentExitRender.includes('策略-策略-Brr'),
+  'Risk-source strategy-intent exits should display the strategy name without duplicating the 策略 prefix'
 );
 
 const exitEngineOrder = makeOrder({
@@ -124,8 +154,8 @@ assert(
 const strategyOrder = makeOrder({ source: 'strategy', orderSource: 'strategy' });
 const strategyRender = renderOrder(strategyOrder);
 assert(
-  strategyRender.includes('策略-') && strategyRender.includes('Alpha Strategy'),
-  'Strategy orders should display 策略 origin label with strategy name'
+  strategyRender.includes('Alpha Strategy') && !strategyRender.includes('策略-Alpha Strategy'),
+  'Strategy orders should display the strategy name without the 策略 prefix'
 );
 
 const protectiveStopOrder = makeOrder({
@@ -147,9 +177,9 @@ const unknownAutoStopOrder = makeOrder({
 });
 const unknownAutoStopRender = renderOrder(unknownAutoStopOrder);
 assert(
-  unknownAutoStopRender.includes('策略-') &&
-    unknownAutoStopRender.includes('Alpha Strategy（自动止损（custom_reason））'),
-  'Orders with unknown auto stop reason should fall back to displaying the code'
+  unknownAutoStopRender.includes('Alpha Strategy（自动止损（custom_reason））') &&
+    !unknownAutoStopRender.includes('策略-Alpha Strategy（自动止损（custom_reason））'),
+  'Orders with unknown auto stop reason should show the strategy name without the 策略 prefix'
 );
 
 const expectedTimestamp = formatLocalDateTime(baseOrder.createdAt);

@@ -103,19 +103,19 @@ function OrderSummaryCard({
     : Math.max(quantityValue - (order.filled ?? 0), 0);
   const symbolLabel = order.symbol || '—';
   const sideText = order.side === 'buy' ? t('dashboard.orders.card.side.buy') : t('dashboard.orders.card.side.sell');
-  const typeLabel = order.type === 'market' ? t('dashboard.orders.card.order_type.market') : order.type.toUpperCase();
   const entryPrice =
     order.type === 'market'
       ? order.fillPrice ?? null
       : order.limitPrice ?? order.price ?? order.stopPrice ?? null;
 
+  const priceMarker = order.type === 'market' ? '' : 'M';
   const typeSummary =
     entryPrice === null || entryPrice === undefined
-      ? typeLabel
-      : `${typeLabel}@${formatNumber(entryPrice, 2)}`;
+      ? ''
+      : `${priceMarker}@${formatNumber(entryPrice, 2)}`;
   const lineOne = buildLineItems([
-    { key: 'summary', text: `${sideText} ${quantityValue} / ${order.filled} / ${remainingValue} ${symbolLabel}` },
-    { key: 'type', text: typeSummary }
+    { key: 'summary', text: `${sideText} ${quantityValue} / ${order.filled} / ${remainingValue}` },
+    typeSummary ? { key: 'type', text: typeSummary } : null
   ]);
 
   // PnL & Commission row
@@ -309,12 +309,7 @@ function OrderSummaryCard({
             const prefix = `${sp}-`;
             if (ol.startsWith(prefix)) {
               const name = ol.slice(prefix.length);
-              return (
-                <>
-                  <span className={styles.originPrefix}>{prefix}</span>
-                  <span className={styles.originNameEm}>{name}</span>
-                </>
-              );
+              return <span className={styles.originNameEm}>{name}</span>;
             }
             return <span className={styles.originPurple}>{ol}</span>;
           })()}

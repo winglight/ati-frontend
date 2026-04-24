@@ -215,8 +215,8 @@
 
 .originNameEm {
   color: #7c3aed;
-  font-size: 1.2rem;
-  font-weight: 700;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .bottomRight {
