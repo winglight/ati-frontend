@@ -537,6 +537,7 @@
       "view_details": "View details",
       "empty": "No trade details.",
       "table": {
+        "id": "ID",
         "open_time": "Open Time",
         "close_time": "Close Time",
         "entry_strategies": "Entry Strategies",
