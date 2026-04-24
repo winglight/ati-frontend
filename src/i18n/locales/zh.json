@@ -522,6 +522,7 @@
     "detail": {
       "title": "交易明细",
       "title_with_date": "{{date}} 交易明细",
+      "summary_title": "交易汇总",
       "subtitle": "净盈亏 {{pnl}} · 交易 {{trades}} 笔",
       "prev_day": "← 前一交易日",
       "next_day": "后一交易日 →",

@@ -140,14 +140,14 @@ try {
       },
       signal: {
         channel: 'strategy_studio.trade_signals',
-        strategyTemplate: 'strategy_studio_signal',
+        strategyTemplate: 'stage_graph_spec',
         defaultQuantity: 1,
         mode: 'paper'
       },
       binding: {
         strategyId: null,
         strategyName: null,
-        templateId: 'strategy_studio_signal',
+        templateId: 'stage_graph_spec',
         online: false,
         lastSyncedAt: null
       },

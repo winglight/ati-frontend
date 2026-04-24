@@ -1590,7 +1590,7 @@ function PnLCalendarPage() {
       />
       <Modal
         open={Boolean(selectedDate)}
-        title={selectedDate ? t('pnl_calendar.detail.title_with_date', { date: selectedDate }) : t('pnl_calendar.detail.title')}
+        title={t('pnl_calendar.detail.summary_title')}
         subtitle={
           selectedDay
             ? t('pnl_calendar.detail.subtitle', {
@@ -1736,12 +1736,9 @@ function PnLCalendarPage() {
                   <table className={styles.detailTable}>
                     <thead>
                       <tr>
-                        <th>{t('pnl_calendar.detail.table.open_time')}</th>
                         <th>{t('pnl_calendar.detail.table.instrument')}</th>
                         <th>{t('pnl_calendar.detail.table.symbol')}</th>
-                        <th>{t('pnl_calendar.detail.table.side')}</th>
                         <th>{t('pnl_calendar.detail.table.merged_trades')}</th>
-                        <th>{t('pnl_calendar.detail.table.trade_times')}</th>
                         <th>{t('pnl_calendar.detail.table.net_pnl')}</th>
                         <th>{t('pnl_calendar.detail.table.net_roi')}</th>
                         <th>{t('pnl_calendar.detail.table.win_rate')}</th>
@@ -1751,28 +1748,11 @@ function PnLCalendarPage() {
                     </thead>
                     <tbody>
                       {selectedDay.groups.map((group) => {
-                        const averageDuration = (() => {
-                          let total = 0;
-                          let count = 0;
-                          group.trades.forEach((trade) => {
-                            const duration = resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime);
-                            if (duration === null) {
-                              return;
-                            }
-                            total += duration;
-                            count += 1;
-                          });
-                          return count ? total / count : null;
-                        })();
-
                         return (
                           <tr key={group.key}>
-                            <td>{formatDateTime(group.openDateTime)}</td>
                             <td>{formatInstrument(group.instrument)}</td>
                             <td>{group.symbol}</td>
-                            <td>{t(`pnl_calendar.detail.side.${group.side.toLowerCase()}`)}</td>
                             <td>{group.tradeTimes}</td>
-                            <td>{formatTradeDuration(averageDuration)}</td>
                             <td
                               className={clsx({
                                 [styles.positive]: group.netPnl > 0,
