@@ -3460,19 +3460,26 @@ function StrategyStudioPage() {
     setSpecDeployFeedback(null);
     try {
       const payload = buildWorkspaceDraft();
+      const deployWorkflow =
+        payload.workflowDefinitions?.find((item) => item.workflowId === activeWorkflow.workflowId) ?? activeWorkflow;
+      const deployWorkspace: StrategyStudioWorkspace = {
+        ...payload,
+        workflowDefinitions: [deployWorkflow],
+        selectedWorkflowId: deployWorkflow.workflowId
+      };
       const response = await deployStrategyStudioSpec(token, {
-        workspace: payload,
-        workflowId: activeWorkflow.workflowId,
+        workspace: deployWorkspace,
+        workflowId: deployWorkflow.workflowId,
         changeNote: specChangeNote.trim() || null
       });
       hydrateWorkspace({
-        ...payload,
+        ...deployWorkspace,
         strategySpec: response.normalizedSpec as unknown as StrategyStudioWorkspace['strategySpec'],
         strategySpecHash: response.summary.specHash,
         strategySpecUpdatedAt: response.summary.generatedAt ?? new Date().toISOString(),
         specDeployments: [response.deployment, ...specDeployments]
       });
-      await refreshSpecPanels(selectedWorkspaceId, activeWorkflow.workflowId);
+      await refreshSpecPanels(selectedWorkspaceId, deployWorkflow.workflowId);
       await refreshObservability(selectedWorkspaceId);
       setLastPublishedDraftKey(currentPublishDraftKey);
       setSpecDeployFeedback(`已发布运行时配置，当前版本为 v${response.deployment.deployVersion}。`);
