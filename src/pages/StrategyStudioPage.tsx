@@ -1502,7 +1502,6 @@ const buildDemoWorkflowDefinition = (
           levels: ['PDH', 'PDL', 'PMH', 'PML'],
           emaPeriods: [13, 48, 200],
           preferredDte: 0,
-          fallbackDte: 1,
           sourceCode: OPTIONS_KEY_LEVEL_CODED_SIGNAL_SOURCE
         }),
         makeDagNode('signal-guardrails', 'risk.signal_guardrails', 'Risk Guardrails', '过滤最大持仓、单笔风险、时间窗口和基础行情约束。', {
@@ -1520,7 +1519,7 @@ const buildDemoWorkflowDefinition = (
         })
       ],
       edges: [
-        { fromNodeId: 'underlying-bars', toNodeId: 'ema-features', toInputKey: 'bars', fromPath: '$' },
+        { fromNodeId: 'underlying-bars', toNodeId: 'ema-features', toInputKey: 'bars', fromPath: '$.data.rows' },
         { fromNodeId: 'ema-features', toNodeId: 'key-level-options-signal', toInputKey: 'features', fromPath: '$' },
         { fromNodeId: 'option-chain', toNodeId: 'key-level-options-signal', toInputKey: 'option_chain', fromPath: '$' },
         { fromNodeId: 'key-level-options-signal', toNodeId: 'signal-guardrails', toInputKey: 'decision', fromPath: '$' },
@@ -1608,6 +1607,34 @@ const mergeStrategyOption = (
     return [nextItem, ...items];
   }
   return items.map((item, index) => (index === existingIndex ? { ...item, ...nextItem } : item));
+};
+
+const normalizeStrategyMatchValue = (value: string | null | undefined): string =>
+  typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+const findReusableStrategyForDraft = (
+  items: StrategyItem[],
+  payload: StrategyMutationPayload
+): StrategyItem | null => {
+  const expectedName = normalizeStrategyMatchValue(payload.name);
+  const expectedTemplateId = normalizeStrategyMatchValue(payload.templateId);
+  if (!expectedName) {
+    return null;
+  }
+  return (
+    items.find((item) => {
+      const matchesIdentity = [item.id, item.name].some(
+        (candidate) => normalizeStrategyMatchValue(candidate) === expectedName
+      );
+      if (!matchesIdentity) {
+        return false;
+      }
+      if (!expectedTemplateId) {
+        return true;
+      }
+      return normalizeStrategyMatchValue(item.templateId) === expectedTemplateId;
+    }) ?? null
+  );
 };
 
 function StrategyStudioPage() {
@@ -2482,6 +2509,28 @@ function StrategyStudioPage() {
     [hydrateWorkspace, refreshObservability, refreshSpecPanels, token]
   );
 
+  const resolveExistingOrCreateStrategy = useCallback(
+    async (
+      draftResponse: StrategyStudioDraftResponse
+    ): Promise<{ strategy: StrategyItem; reused: boolean }> => {
+      if (!token) {
+        throw new Error('当前尚未登录，无法创建或复用策略。');
+      }
+      const mutationPayload = toStrategyMutationPayload(draftResponse);
+      const latestStrategies = await listStrategiesMapped(token);
+      const existingStrategy = findReusableStrategyForDraft(latestStrategies, mutationPayload);
+      if (existingStrategy) {
+        setStrategies(latestStrategies);
+        return { strategy: existingStrategy, reused: true };
+      }
+      const createdResponse = await createStrategyRequest(token, mutationPayload);
+      const createdStrategy = mapStrategyRecord(createdResponse.strategy);
+      setStrategies(mergeStrategyOption(latestStrategies, createdStrategy));
+      return { strategy: createdStrategy, reused: false };
+    },
+    [token]
+  );
+
   useEffect(() => {
     lastRefreshRequestRef.current = null;
   }, [token]);
@@ -2604,6 +2653,7 @@ function StrategyStudioPage() {
                   : 'Guardrailed Signal Demo')
       });
       let workflowId = created.workflow.workflowId;
+      let reusedExistingStrategy = false;
       if (preset !== 'blank') {
         const seededWorkflow = buildDemoWorkflowDefinition(
           created.workflow.workflowId,
@@ -2620,26 +2670,28 @@ function StrategyStudioPage() {
         if (preset === 'options_key_level_retest') {
           const draftResponse = await buildStrategyStudioDraft(token, null);
           setDraft(draftResponse);
-          const createdStrategy = await createStrategyRequest(token, toStrategyMutationPayload(draftResponse));
-          const createdStrategyItem = mapStrategyRecord(createdStrategy.strategy);
+          const resolved = await resolveExistingOrCreateStrategy(draftResponse);
+          const resolvedStrategy = resolved.strategy;
+          reusedExistingStrategy = resolved.reused;
           const nextBinding: StrategyStudioBinding = {
-            strategyId: String(createdStrategy.strategy.id),
-            strategyName: createdStrategy.strategy.name,
-            templateId: 'stage_graph_spec',
+            strategyId: String(resolvedStrategy.id),
+            strategyName: resolvedStrategy.name,
+            templateId: resolvedStrategy.templateId ?? STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID,
             online: false,
             lastSyncedAt: new Date().toISOString()
           };
           const boundWorkflow = await updateStrategyStudioWorkflowBinding(token, workflowId, nextBinding);
           workflowId = boundWorkflow.workflow.workflowId;
-          setStrategies((previous) => mergeStrategyOption(previous, createdStrategyItem));
-          setBindingStrategyId(String(createdStrategy.strategy.id));
+          setBindingStrategyId(String(resolvedStrategy.id));
         }
       }
       setStatus(
         preset === 'blank'
           ? '已创建空白工作流。'
           : preset === 'options_key_level_retest'
-            ? '已创建期权策略示例工作流，并自动创建 strategy_service 策略记录完成绑定。'
+            ? reusedExistingStrategy
+              ? '已创建期权策略示例工作流，并复用已有 strategy_service 策略完成绑定。'
+              : '已创建期权策略示例工作流，并自动创建 strategy_service 策略记录完成绑定。'
             : '已创建示例工作流。'
       );
       setSelectedWorkflowCatalogId(workflowId);
@@ -2650,7 +2702,7 @@ function StrategyStudioPage() {
     } finally {
       setBusyAction(null);
     }
-  }, [refreshPage, token]);
+  }, [refreshPage, resolveExistingOrCreateStrategy, token]);
 
   const handleCreateWorkflow = async () => {
     await createWorkflowFromPreset('blank');
@@ -3689,13 +3741,12 @@ function StrategyStudioPage() {
       }
       const draftResponse = await buildStrategyStudioDraft(token, null);
       setDraft(draftResponse);
-      const created = await createStrategyRequest(token, toStrategyMutationPayload(draftResponse));
-      const createdStrategyItem = mapStrategyRecord(created.strategy);
+      const { strategy: resolvedStrategy, reused } = await resolveExistingOrCreateStrategy(draftResponse);
       const nextBinding: StrategyStudioBinding = {
         ...workspace.binding,
-        strategyId: String(created.strategy.id),
-        strategyName: created.strategy.name,
-        templateId: STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID,
+        strategyId: String(resolvedStrategy.id),
+        strategyName: resolvedStrategy.name,
+        templateId: resolvedStrategy.templateId ?? STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID,
         online: false,
         lastSyncedAt: new Date().toISOString()
       };
@@ -3709,9 +3760,12 @@ function StrategyStudioPage() {
         selectedWorkflowId: response.workflow.workflowId,
         workflowRuns: response.workflowRuns
       });
-      setStrategies((previous) => mergeStrategyOption(previous, createdStrategyItem));
-      setBindingStrategyId(String(created.strategy.id));
-      setStatus(`已创建并绑定策略 ${created.strategy.name}。`);
+      setBindingStrategyId(String(resolvedStrategy.id));
+      setStatus(
+        reused
+          ? `已复用并绑定已有策略 ${resolvedStrategy.name}。`
+          : `已创建并绑定策略 ${resolvedStrategy.name}。`
+      );
       await refreshPage(response.workflow.workflowId);
     } catch (bindingError) {
       setError(bindingError instanceof Error ? bindingError.message : '创建绑定策略失败');
