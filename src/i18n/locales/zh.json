@@ -538,6 +538,7 @@
       "table": {
         "open_time": "开仓时间",
         "close_time": "平仓时间",
+        "entry_strategies": "触发开仓策略",
         "instrument": "合约",
         "side": "方向",
         "quantity": "数量",
