@@ -210,6 +210,16 @@ const resolveNetRoi = (netPnl: number, absPnl: number): number | null => {
   return netPnl / absPnl;
 };
 
+const resolveTradePositionSide = (trade: PnLCalendarTrade): 'Long' | 'Short' => {
+  if (trade.PositionSide === 'Short') {
+    return 'Short';
+  }
+  if (trade.PositionSide === 'Long') {
+    return 'Long';
+  }
+  return trade['Buy/Sell'] === 'Sell' ? 'Short' : 'Long';
+};
+
 const parseDateKey = (value: string): Date | null => {
   const [yearRaw, monthRaw, dayRaw] = value.split('-');
   const year = Number(yearRaw);
@@ -1662,7 +1672,7 @@ function PnLCalendarPage() {
                           <td>{formatDateTime(trade.DateTime)}</td>
                           <td>{formatInstrument(trade.Instrument)}</td>
                           <td>
-                            {t(`pnl_calendar.detail.side.${trade['Buy/Sell'] === 'Buy' ? 'long' : 'short'}`)} ({trade['Buy/Sell']})
+                            {t(`pnl_calendar.detail.side.${resolveTradePositionSide(trade).toLowerCase()}`)} ({trade['Buy/Sell']})
                           </td>
                           <td>{trade.Quantity}</td>
                           <td>{formatTradeDuration(resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime))}</td>
