@@ -30,6 +30,8 @@ export interface OrderRecordPayload {
   strategy?: string | null;
   strategy_name?: string | null;
   rule_id?: string | null;
+  display_source_label?: string | null;
+  display_action_label?: string | null;
   decision_trace_id?: string | null;
   sim_run_id?: string | null;
   exec_plan_id?: string | null;
@@ -582,6 +584,8 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     ruleId: payload.rule_id ?? null,
     notes,
     orderSource: toNullableString(payload.order_source),
+    displaySourceLabel: toNullableString(payload.display_source_label),
+    displayActionLabel: toNullableString(payload.display_action_label),
     decisionTraceId: toNullableString(payload.decision_trace_id),
     simRunId: toNullableString(payload.sim_run_id),
     execPlanId: toNullableString(payload.exec_plan_id),
@@ -656,6 +660,12 @@ export const mapOrderEventToChanges = (
   }
   if (payload.rule_id !== undefined) {
     changes.ruleId = toNullableString(payload.rule_id);
+  }
+  if (payload.display_source_label !== undefined) {
+    changes.displaySourceLabel = toNullableString(payload.display_source_label);
+  }
+  if (payload.display_action_label !== undefined) {
+    changes.displayActionLabel = toNullableString(payload.display_action_label);
   }
   if (payload.decision_trace_id !== undefined) {
     changes.decisionTraceId = toNullableString(payload.decision_trace_id);

@@ -230,15 +230,7 @@ const resolveTradeEntryStrategies = (trade: PnLCalendarTrade): string[] => {
   if (readableAttributed.length > 0) {
     return Array.from(new Set(readableAttributed));
   }
-  if (attributed.length > 0) {
-    return Array.from(new Set(attributed));
-  }
-  const strategyName = typeof trade.StrategyName === 'string' ? trade.StrategyName.trim() : '';
-  if (strategyName) {
-    return [strategyName];
-  }
-  const strategy = typeof trade.Strategy === 'string' ? trade.Strategy.trim() : '';
-  return strategy ? [strategy] : [];
+  return [];
 };
 
 const resolveGroupTradeAmount = (group: MergedTradeGroup): number | null => {
