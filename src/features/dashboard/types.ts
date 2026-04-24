@@ -84,6 +84,8 @@ export interface OrderItem {
   ruleId?: string | null;
   notes?: string | null;
   orderSource?: string | null;
+  displaySourceLabel?: string | null;
+  displayActionLabel?: string | null;
   decisionTraceId?: string | null;
   simRunId?: string | null;
   execPlanId?: string | null;

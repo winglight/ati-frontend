@@ -33,6 +33,10 @@ const normaliseOrderTag = (value: string | null | undefined): string | null => {
 };
 
 export const resolveOrderSourceLabel = (order: OrderItem): string => {
+  const explicit = normaliseOrderTag(order.displaySourceLabel);
+  if (explicit) {
+    return explicit;
+  }
   const candidates = [order.orderSource, order.source];
   for (const candidate of candidates) {
     const label = normaliseOrderTag(candidate);
@@ -44,6 +48,10 @@ export const resolveOrderSourceLabel = (order: OrderItem): string => {
 };
 
 export const resolveOrderStrategyLabel = (order: OrderItem): string => {
+  const explicit = normaliseOrderTag(order.displayActionLabel);
+  if (explicit) {
+    return explicit;
+  }
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
   const notes = (order.notes ?? '').toLowerCase();
@@ -120,6 +128,10 @@ const resolveAutoStopReasonLabel = (notes: OrderItem['notes']): string | null =>
 };
 
 export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
+  const explicit = normaliseOrderTag(order.displaySourceLabel);
+  if (explicit) {
+    return explicit;
+  }
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
   const notes = (order.notes ?? '').toLowerCase();
@@ -166,6 +178,10 @@ export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
 };
 
 export const resolveOrderActionStatus = (order: OrderItem): string => {
+  const explicit = normaliseOrderTag(order.displayActionLabel);
+  if (explicit) {
+    return explicit;
+  }
   const normalizeTag = (value: unknown): string | null => {
     if (typeof value !== 'string') {
       return null;
