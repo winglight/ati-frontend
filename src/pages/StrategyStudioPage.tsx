@@ -365,17 +365,36 @@ const summarizeLargeValue = (value: unknown): string => {
   return String(value ?? '—');
 };
 
+const summarizeObjectPreview = (value: Record<string, unknown>): string => {
+  if (Array.isArray(value.signals)) {
+    return value.signals.length > 0 ? `signals(${value.signals.length})` : 'no signals';
+  }
+  if (Array.isArray(value.rows)) {
+    return `rows(${value.rows.length})`;
+  }
+  if (Array.isArray(value.bars)) {
+    return `bars(${value.bars.length})`;
+  }
+  const keys = Object.keys(value);
+  if (!keys.length) {
+    return 'empty object';
+  }
+  return keys.slice(0, 4).join(', ') + (keys.length > 4 ? ` +${keys.length - 4}` : '');
+};
+
 const renderExpandableSummaryValue = (value: unknown) => {
   if (!value || typeof value !== 'object') {
     return <strong>{String(value ?? '—')}</strong>;
   }
+  const preview = Array.isArray(value)
+    ? value.length > 0
+      ? `array(${value.length})`
+      : 'empty array'
+    : summarizeObjectPreview(value as Record<string, unknown>);
   return (
     <>
       <strong>{summarizeLargeValue(value)}</strong>
-      <details className={styles.detailsBlock}>
-        <summary>查看详情</summary>
-        <pre className={styles.preInline}>{formatJson(value)}</pre>
-      </details>
+      <span className={styles.metricLine}>{preview}</span>
     </>
   );
 };
@@ -1225,6 +1244,20 @@ def _pick_contract(contracts, direction):
     return best
 
 
+def _inside_option_entry_window(bars, config, helpers):
+    if not bars:
+        return False, "missing bars timestamp for option session gate"
+    last_bar = bars[-1]
+    timestamp = last_bar.get("timestamp") or last_bar.get("time")
+    session_checker = helpers.get("is_us_equity_option_session")
+    if not callable(session_checker):
+        return False, "option session helper unavailable"
+    symbol = config.get("underlyingSymbol") or config.get("symbol") or "SPY"
+    if not session_checker(timestamp, symbol):
+        return False, "outside US equity option trading session"
+    return True, None
+
+
 def generate_signal(inputs, config, helpers):
     features = inputs.get("features") or {}
     feature_data = features.get("data") if isinstance(features, dict) else {}
@@ -1241,6 +1274,14 @@ def generate_signal(inputs, config, helpers):
     lows = [value for value in lows if value is not None]
     if len(closes) < 60 or not highs or not lows:
         return {"action": "HOLD", "confidence": 0.0, "reason": "missing OHLC fields for key level model"}
+    option_window_ok, option_window_reason = _inside_option_entry_window(bars, config, helpers)
+    if not option_window_ok:
+        return {
+            "action": "HOLD",
+            "confidence": 0.0,
+            "symbol": config.get("underlyingSymbol") or config.get("symbol") or "SPY",
+            "reason": option_window_reason,
+        }
 
     close = _num(latest.get("close"), closes[-1])
     atr = _num(latest.get("atr"), 0.0)
