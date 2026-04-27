@@ -59,6 +59,9 @@ function App() {
       case '/login':
         return 'ATI - Login';
       default:
+        if (pathname.startsWith('/agents')) {
+          return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
+        }
         return 'ATI';
     }
   }, [i18n.language, location.pathname]);

@@ -1,11 +1,22 @@
 import { resolveRequestUrl } from './config.js';
 
 export interface LlmProviderConfig {
+  providerId?: string;
+  provider?: string;
+  name?: string;
+  enabled?: boolean;
   url: string;
+  baseUrl?: string;
   token: string;
   model: string;
   timeout_seconds: number;
   is_new_session: boolean;
+}
+
+export interface LlmProviderRegistryResponse {
+  providers: LlmProviderConfig[];
+  activeProviderId?: string | null;
+  updated_at?: string | null;
 }
 
 export interface LlmPromptTemplate {
@@ -161,12 +172,28 @@ export const saveLlmConfig = async (
 
 export const testLlmHealth = async (
   token: string,
-  config: Pick<LlmProviderConfig, 'url' | 'token' | 'timeout_seconds'>
+  config: Pick<LlmProviderConfig, 'url' | 'token' | 'timeout_seconds'> & Partial<Pick<LlmProviderConfig, 'baseUrl'>>
 ): Promise<LlmHealthResponse> =>
   requestJson<LlmHealthResponse>('/llm/healthz', token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ config })
+  });
+
+export const fetchLlmProviders = async (token: string): Promise<LlmProviderRegistryResponse> =>
+  requestJson<LlmProviderRegistryResponse>('/llm/providers', token);
+
+export const saveLlmProviders = async (
+  token: string,
+  payload: {
+    providers: LlmProviderConfig[];
+    activeProviderId?: string | null;
+  }
+): Promise<LlmProviderRegistryResponse> =>
+  requestJson<LlmProviderRegistryResponse>('/llm/providers', token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
   });
 
 export const fetchLlmTemplates = async (token: string): Promise<LlmTemplateResponse> =>
