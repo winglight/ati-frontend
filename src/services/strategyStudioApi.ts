@@ -488,43 +488,55 @@ export interface StrategyStudioWorkflowBindingResolutionResponse {
   }>;
 }
 
-export interface StrategyStudioWorkflowTemplate {
-  templateId: string;
+export interface StrategyStudioPresetParameterField {
+  name: string;
+  label?: string | null;
+  component?: string | null;
+  default?: unknown;
+  options?: unknown[];
+}
+
+export interface StrategyStudioPreset {
+  presetId: string;
+  version: string;
   name: string;
   category?: string;
   description?: string | null;
-  workflowJson: StrategyStudioWorkflowDefinition;
-  parameterSchema: Record<string, unknown>;
-  previewImage?: string | null;
-  author?: string | null;
-  version: string;
-  installCount: number;
+  lifecycle: Record<string, unknown>;
   tags: string[];
+  parameters: {
+    fields?: StrategyStudioPresetParameterField[];
+  };
+  workflow: StrategyStudioWorkflowDefinition;
+  source?: string | null;
+  createdBy?: string | null;
+  installCount: number;
 }
 
-export interface StrategyStudioWorkflowTemplateSummary {
-  templateId: string;
+export interface StrategyStudioPresetSummary {
+  presetId: string;
+  version: string;
   name: string;
   category?: string;
   description?: string | null;
-  previewImage?: string | null;
-  author?: string | null;
-  version: string;
-  installCount: number;
+  source?: string | null;
+  status: string;
+  requiresReview: boolean;
   tags: string[];
+  installCount: number;
 }
 
-export interface StrategyStudioWorkflowTemplateListResponse {
-  items: StrategyStudioWorkflowTemplateSummary[];
+export interface StrategyStudioPresetListResponse {
+  items: StrategyStudioPresetSummary[];
 }
 
-export interface StrategyStudioWorkflowTemplateDetailResponse {
-  template: StrategyStudioWorkflowTemplate;
+export interface StrategyStudioPresetDetailResponse {
+  preset: StrategyStudioPreset;
   updatedAt?: string | null;
 }
 
-export interface StrategyStudioWorkflowTemplateInstallResponse {
-  templateId: string;
+export interface StrategyStudioWorkflowFromPresetResponse {
+  presetId: string;
   workflow: StrategyStudioWorkflowDefinition;
   sourceWorkspaceId: string;
   updatedAt?: string | null;
@@ -1028,26 +1040,27 @@ export const fetchStrategyStudioWorkflowRun = async (
 ): Promise<StrategyStudioWorkflowRunState> =>
   requestJson(`/strategy-studio/runs/${encodeURIComponent(runId)}`, token);
 
-export const fetchStrategyStudioWorkflowTemplates = async (
+export const fetchStrategyStudioPresets = async (
   token: string
-): Promise<StrategyStudioWorkflowTemplateListResponse> =>
-  requestJson('/strategy-studio/templates', token);
+): Promise<StrategyStudioPresetListResponse> =>
+  requestJson('/strategy-studio/presets', token);
 
-export const fetchStrategyStudioWorkflowTemplate = async (
+export const fetchStrategyStudioPreset = async (
   token: string,
-  templateId: string
-): Promise<StrategyStudioWorkflowTemplateDetailResponse> =>
-  requestJson(`/strategy-studio/templates/${encodeURIComponent(templateId)}`, token);
+  presetId: string
+): Promise<StrategyStudioPresetDetailResponse> =>
+  requestJson(`/strategy-studio/presets/${encodeURIComponent(presetId)}`, token);
 
-export const installStrategyStudioWorkflowTemplate = async (
+export const createStrategyStudioWorkflowFromPreset = async (
   token: string,
-  templateId: string,
   payload: {
+    presetId: string;
     name?: string | null;
     parameters?: Record<string, unknown>;
+    workspaceId?: string | null;
   }
-): Promise<StrategyStudioWorkflowTemplateInstallResponse> =>
-  requestJson(`/strategy-studio/templates/${encodeURIComponent(templateId)}/install`, token, {
+): Promise<StrategyStudioWorkflowFromPresetResponse> =>
+  requestJson('/strategy-studio/workflows/from-preset', token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
