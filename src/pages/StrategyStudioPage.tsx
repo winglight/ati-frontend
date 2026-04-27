@@ -14,8 +14,17 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
+import Modal from '@components/modals/Modal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
+import {
+  appendAgentMessage,
+  createAgentSession,
+  fetchAgents,
+  triggerAgentAction,
+  type AgentChatSession,
+  type AgentDefinition
+} from '@services/agentsApi';
 import {
   fetchStrategyStudioArtifactChart,
   fetchStrategyStudioArtifactPage,
@@ -90,7 +99,7 @@ import {
 import type { StrategyItem, StrategyParameterConfig, StrategyRuntimeDetail } from '@features/dashboard/types';
 import type { MarketBar, TradeMarker } from '@features/dashboard/types';
 import { fetchAuditEvents, fetchAuditIssues, type AuditEventItem, type AuditIssue } from '@services/auditService';
-import { fetchLlmLogs, fetchLlmTemplates, runLlmPrompt, saveLlmTemplates, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
+import { fetchLlmLogs, fetchLlmTemplates, runLlmPrompt, type LlmLogEntry, type LlmPromptTemplate } from '@services/llmApi';
 import {
   fetchGlobalRiskSettings,
   fetchRiskSpecSummary,
@@ -108,15 +117,14 @@ import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
 
 type StageId = StrategyStudioWorkflowNode['stageId'];
-type TabId = 'workflows' | 'editor' | 'publish' | 'runs' | 'templates';
+type TabId = 'workflows' | 'editor' | 'publish' | 'runs' | 'presets';
 type NodeDetailTabId = 'definition' | 'config' | 'bindings' | 'run';
 
 const TABS: Array<{ id: TabId; label: { zh: string; en: string } }> = [
   { id: 'workflows', label: { zh: '工作流', en: 'Workflows' } },
   { id: 'editor', label: { zh: '编辑器', en: 'Editor' } },
   { id: 'runs', label: { zh: '运行检查', en: 'Run Inspector' } },
-  { id: 'publish', label: { zh: '发布', en: 'Publish' } },
-  { id: 'templates', label: { zh: '模板', en: 'Templates' } }
+  { id: 'publish', label: { zh: '发布', en: 'Publish' } }
 ];
 
 const STAGE_META: Record<
@@ -413,6 +421,18 @@ const WORKFLOW_TIMEFRAME_OPTIONS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', 
 const WORKFLOW_DURATION_OPTIONS = ['1d', '3d', '5d', '10d', '20d', '1mo', '3mo', '6mo', '1y'];
 const WORKFLOW_TIMEZONE_OPTIONS = ['America/New_York', 'UTC', 'Asia/Shanghai', 'Europe/London'];
 const WORKFLOW_OUTPUT_TYPE_OPTIONS = ['generic_object', 'trade_signal', 'trade_signal_batch', 'analysis_report', 'table_preview'];
+const PRESET_AGENT_ACTION_OPTIONS = [
+  {
+    id: 'generate_preset_yaml',
+    label: { zh: '生成 Preset YAML', en: 'Generate Preset YAML' },
+    description: { zh: '让 Agent 基于当前会话生成 preset YAML。', en: 'Ask the agent to generate preset YAML from the current conversation.' }
+  },
+  {
+    id: 'create_workflow_from_preset',
+    label: { zh: '基于当前 Preset 创建工作流', en: 'Create Workflow From Preset' },
+    description: { zh: '触发 Agent 的 preset 到 workflow 动作。', en: 'Trigger the agent action that converts the current preset into a workflow.' }
+  }
+] as const;
 
 type ComboboxOption = {
   value: string;
@@ -1086,20 +1106,6 @@ const findMetadataLabel = (options: ScreenerMetadataOption[], value: string | nu
   return matched?.label ?? value ?? '—';
 };
 
-const createPromptTemplate = (module: string): LlmPromptTemplate => ({
-  id: `strategy-studio-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
-  module,
-  name: `${module}-template`,
-  template:
-    module === CODED_SIGNAL_TEMPLATE_MODULE
-      ? DEFAULT_CODEGEN_TEMPLATE.template
-      : '请严格基于 data_context 分析并输出 JSON。',
-  description: null,
-  output_schema_hint: module === CODED_SIGNAL_TEMPLATE_MODULE ? 'Python source code' : null,
-  enabled: true,
-  updated_at: new Date().toISOString()
-});
-
 const buildPresetDefaultParameters = (preset: StrategyStudioPreset): Record<string, unknown> => {
   const fields = Array.isArray(preset.parameters?.fields) ? preset.parameters.fields : [];
   return fields.reduce<Record<string, unknown>>((result, field) => {
@@ -1247,6 +1253,13 @@ function StrategyStudioPage() {
   const [workflowPresets, setWorkflowPresets] = useState<StrategyStudioPresetSummary[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [selectedPresetDetail, setSelectedPresetDetail] = useState<StrategyStudioPresetDetailResponse | null>(null);
+  const [presetAgentModalOpen, setPresetAgentModalOpen] = useState(false);
+  const [presetAgents, setPresetAgents] = useState<AgentDefinition[]>([]);
+  const [selectedPresetAgentId, setSelectedPresetAgentId] = useState('');
+  const [presetAgentSession, setPresetAgentSession] = useState<AgentChatSession | null>(null);
+  const [presetAgentChatInput, setPresetAgentChatInput] = useState('');
+  const [presetAgentBusy, setPresetAgentBusy] = useState<'load' | 'create-session' | 'send-message' | 'trigger-action' | null>(null);
+  const [presetAgentInfo, setPresetAgentInfo] = useState<string | null>(null);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -1307,7 +1320,6 @@ function StrategyStudioPage() {
     | 'draft'
     | 'publish'
     | 'generate-coded-signal'
-    | 'save-prompts'
     | 'validate-workflow'
     | 'run-workflow'
     | null
@@ -1343,10 +1355,6 @@ function StrategyStudioPage() {
   }, [templates]);
   const codegenTemplates = useMemo(
     () => studioTemplates.filter((template) => template.module === CODED_SIGNAL_TEMPLATE_MODULE),
-    [studioTemplates]
-  );
-  const analysisTemplates = useMemo(
-    () => studioTemplates.filter((template) => template.module !== CODED_SIGNAL_TEMPLATE_MODULE),
     [studioTemplates]
   );
 
@@ -1450,6 +1458,43 @@ function StrategyStudioPage() {
       cancelled = true;
     };
   }, [selectedPresetId, token]);
+
+  useEffect(() => {
+    if (!presetAgentModalOpen || !token) {
+      return;
+    }
+    let cancelled = false;
+    setPresetAgentBusy('load');
+    setPresetAgentInfo(null);
+    void (async () => {
+      try {
+        const response = await fetchAgents(token);
+        if (cancelled) {
+          return;
+        }
+        const items = response.items ?? [];
+        setPresetAgents(items);
+        setSelectedPresetAgentId((previous) => {
+          if (previous && items.some((item) => item.agentId === previous)) {
+            return previous;
+          }
+          return items.find((item) => item.agentId === 'strategy_studio_agent')?.agentId ?? items[0]?.agentId ?? '';
+        });
+      } catch (loadError) {
+        if (!cancelled) {
+          setPresetAgents([]);
+          setError(loadError instanceof Error ? loadError.message : '加载 Agents 失败');
+        }
+      } finally {
+        if (!cancelled) {
+          setPresetAgentBusy(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [presetAgentModalOpen, token]);
 
   const workflowTimezoneOptions = useMemo(() => {
     const dynamic = (workspace.workflowDefinitions ?? [])
@@ -2327,10 +2372,6 @@ function StrategyStudioPage() {
     }
   }, [refreshPage, resolveExistingOrCreateStrategy, selectedWorkspaceId, token]);
 
-  const handleCreateWorkflow = async () => {
-    await createWorkflowFromPreset(null);
-  };
-
   const handleCloneWorkflow = async () => {
     if (!token || !activeWorkflow) {
       setError('当前没有可复制的工作流。');
@@ -2359,10 +2400,75 @@ function StrategyStudioPage() {
     setStatus(null);
     try {
       setSelectedWorkflowCatalogId(workflowId);
+      setActiveTab((previous) => (previous === 'presets' ? 'workflows' : previous));
     } catch (selectError) {
       setError(selectError instanceof Error ? selectError.message : '切换工作流失败');
     }
   };
+
+  const handleSelectPreset = useCallback((presetId: string) => {
+    setSelectedPresetId(presetId);
+    setActiveTab('presets');
+    setError(null);
+    setStatus(null);
+  }, []);
+
+  const ensurePresetAgentSession = useCallback(async (): Promise<AgentChatSession> => {
+    if (!token) {
+      throw new Error('当前尚未登录，无法创建 Agent 会话。');
+    }
+    if (presetAgentSession) {
+      return presetAgentSession;
+    }
+    if (!selectedPresetAgentId) {
+      throw new Error('当前没有可用的 Agent。');
+    }
+    setPresetAgentBusy('create-session');
+    const session = await createAgentSession(token, {
+      agentId: selectedPresetAgentId,
+      title: 'Strategy Studio Preset'
+    });
+    setPresetAgentSession(session);
+    setPresetAgentInfo('已创建 Agent 会话。当前后端会持久化对话与 action run，不会自动生成 assistant 回复。');
+    setPresetAgentBusy(null);
+    return session;
+  }, [presetAgentSession, selectedPresetAgentId, token]);
+
+  const handleSendPresetAgentMessage = useCallback(async () => {
+    if (!presetAgentChatInput.trim()) {
+      return;
+    }
+    try {
+      setError(null);
+      setPresetAgentBusy('send-message');
+      const session = await ensurePresetAgentSession();
+      const updated = await appendAgentMessage(token as string, session.sessionId, {
+        role: 'user',
+        content: presetAgentChatInput.trim()
+      });
+      setPresetAgentSession(updated);
+      setPresetAgentChatInput('');
+      setPresetAgentInfo('消息已写入 Agent 会话。');
+    } catch (agentError) {
+      setError(agentError instanceof Error ? agentError.message : '发送 Agent 消息失败');
+    } finally {
+      setPresetAgentBusy(null);
+    }
+  }, [ensurePresetAgentSession, presetAgentChatInput, token]);
+
+  const handleTriggerPresetAgentAction = useCallback(async (actionId: string) => {
+    try {
+      setError(null);
+      setPresetAgentBusy('trigger-action');
+      const session = await ensurePresetAgentSession();
+      await triggerAgentAction(token as string, session.sessionId, actionId);
+      setPresetAgentInfo(`已触发 Agent 动作：${actionId}。`);
+    } catch (agentError) {
+      setError(agentError instanceof Error ? agentError.message : '触发 Agent 动作失败');
+    } finally {
+      setPresetAgentBusy(null);
+    }
+  }, [ensurePresetAgentSession, token]);
 
   const handleDeleteWorkflow = async (workflowId: string) => {
     if (!token) return;
@@ -3295,27 +3401,6 @@ function StrategyStudioPage() {
       void refreshSpecPanels(selectedWorkspaceId, workflow.workflowId);
     } catch (runError) {
       setError(runError instanceof Error ? runError.message : '运行工作流失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleSaveTemplates = async () => {
-    if (!token) {
-      setError('当前尚未登录，无法保存 Prompt 模板。');
-      return;
-    }
-    setBusyAction('save-prompts');
-    setError(null);
-    setStatus(null);
-    try {
-      const current = await fetchLlmTemplates(token);
-      const preserved = (current.templates ?? []).filter((item) => !STUDIO_TEMPLATE_MODULES.has(item.module));
-      const response = await saveLlmTemplates(token, [...preserved, ...studioTemplates]);
-      setTemplates(response.templates ?? []);
-      setStatus('Prompt 模板已保存。');
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : '保存 Prompt 模板失败');
     } finally {
       setBusyAction(null);
     }
@@ -6034,85 +6119,29 @@ function StrategyStudioPage() {
     </div>
   );
 
-  const renderTemplatesTab = () => (
+  const renderPresetsTab = () => (
     <div className={styles.tabContent}>
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>{sx('Preset 工作流', 'Preset Workflows')}</h2>
-            <p className={styles.sectionHint}>{sx('所有 starter preset 由后端统一管理。前端只展示 preset 元数据，并通过 preset API 创建工作流。', 'Starter presets are managed by the backend. The frontend only renders preset metadata and creates workflows through the preset API.')}</p>
-          </div>
-          <div className={styles.inlineActions}>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={() => void createWorkflowFromPreset(null)}
-              disabled={busyAction === 'create-workflow'}
-            >
-              {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('新建空白工作流', 'Create blank workflow')}
-            </button>
-          </div>
-        </div>
-        <div className={styles.templateList}>
-          {workflowPresets.length === 0 ? <div className={styles.emptyState}>{sx('暂无 preset。', 'No presets available.')}</div> : null}
-          {workflowPresets.map((item) => (
-            <div
-              key={item.presetId}
-              className={`${styles.templateCard} ${selectedPresetId === item.presetId ? styles.templateCardActive : ''}`}
-            >
-              <div className={styles.smallCardHeader}>
-                <strong>{item.name}</strong>
-                <span className={`${styles.badge} ${item.requiresReview ? styles.badgePartial : styles.badgeNeutral}`}>
-                  {item.requiresReview ? sx('需审核', 'Review Required') : sx('可用', 'Ready')}
-                </span>
-              </div>
-              <div className={styles.metricLine}>{item.description ?? sx('未提供 preset 描述。', 'No preset description provided.')}</div>
-              <div className={styles.logMetaRow}>
-                <span>{item.category ?? 'general'}</span>
-                <span>{item.version}</span>
-                <span>{sx('来源', 'Source')}: {item.source ?? 'system'}</span>
-                <span>{sx('安装次数', 'Installs')}: {item.installCount}</span>
-              </div>
-              <div className={styles.metricLine}>{sx('最近更新时间', 'Updated')}: {formatTimestamp(item.updatedAt ?? null)}</div>
-              {item.tags.length > 0 ? (
-                <div className={styles.inlineActions}>
-                  {item.tags.slice(0, 4).map((tag) => (
-                    <span key={tag} className={`${styles.badge} ${styles.badgeNeutral}`}>{tag}</span>
-                  ))}
-                </div>
-              ) : null}
-              <div className={styles.inlineActions}>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => setSelectedPresetId(item.presetId)}
-                >
-                  {sx('查看详情', 'View details')}
-                </button>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => void createWorkflowFromPreset(item.presetId, item.name)}
-                  disabled={busyAction === 'create-workflow'}
-                >
-                  {sx('基于 preset 创建工作流', 'Create workflow from preset')}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div>
             <h2 className={styles.sectionTitle}>{sx('Preset 详情', 'Preset Detail')}</h2>
-            <p className={styles.sectionHint}>{sx('展示 preset YAML、参数 schema、版本、来源、最近更新时间和安装次数。', 'Show preset YAML, parameter schema, version, source, updated time, and install count.')}</p>
+            <p className={styles.sectionHint}>{sx('Preset 与工作流解耦后，右侧只展示当前选中 Preset 的基本信息、参数与原始定义。', 'Presets are independent of workflows, so the detail pane only shows the selected preset metadata, parameters, and source definition.')}</p>
           </div>
         </div>
         {!selectedPresetDetail ? (
           <div className={styles.emptyState}>{sx('选择一个 preset 查看详情。', 'Select a preset to inspect details.')}</div>
         ) : (
           <div className={styles.stack}>
+            <div className={styles.inlineActions}>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={() => void createWorkflowFromPreset(selectedPresetDetail.preset.presetId, selectedPresetDetail.preset.name)}
+                disabled={busyAction === 'create-workflow'}
+              >
+                {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('基于 Preset 创建工作流', 'Create Workflow From Preset')}
+              </button>
+            </div>
             <div className={styles.cardsGrid}>
               <div className={styles.keyValueCard}>
                 <span>{sx('Preset ID', 'Preset ID')}</span>
@@ -6134,6 +6163,10 @@ function StrategyStudioPage() {
                 <span>{sx('安装次数', 'Installs')}</span>
                 <strong>{selectedPresetDetail.preset.installCount}</strong>
               </div>
+              <div className={styles.keyValueCard}>
+                <span>{sx('状态', 'Status')}</span>
+                <strong>{String(selectedPresetDetail.preset.lifecycle?.['status'] ?? 'draft')}</strong>
+              </div>
             </div>
             <div className={styles.splitGrid}>
               <div className={styles.smallCard}>
@@ -6152,114 +6185,95 @@ function StrategyStudioPage() {
           </div>
         )}
       </section>
-      <section className={styles.card}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>{sx('Prompt 模板', 'Prompt Templates')}</h2>
-            <p className={styles.sectionHint}>{sx('维护 AI 分析节点和 Coded Signal 代码生成所使用的 prompt 模板。', 'Manage prompt templates used by AI analysis nodes and Coded Signal code generation.')}</p>
-          </div>
-          <div className={styles.inlineActions}>
-            {selectedNode ? (
+    </div>
+  );
+
+  const renderPresetAgentModal = () => (
+    <Modal
+      open={presetAgentModalOpen}
+      onClose={() => {
+        setPresetAgentModalOpen(false);
+        setPresetAgentInfo(null);
+      }}
+      title={sx('新建 Preset', 'New Preset')}
+      subtitle={sx('通过 agents 服务打开一个嵌入式对话框，先描述策略意图，再触发 preset 生成动作。', 'Open an embedded agents dialog, describe the strategy intent, then trigger preset generation actions.')}
+      size="lg"
+    >
+      <div className={styles.agentDialogLayout}>
+        <div className={styles.agentDialogSidebar}>
+          <label className={styles.field}>
+            <span className={styles.label}>{sx('Agent', 'Agent')}</span>
+            <select
+              className={styles.select}
+              value={selectedPresetAgentId}
+              onChange={(event) => setSelectedPresetAgentId(event.target.value)}
+              disabled={presetAgentBusy === 'load'}
+            >
+              {presetAgents.map((agent) => (
+                <option key={agent.agentId} value={agent.agentId}>
+                  {agent.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.stack}>
+            {PRESET_AGENT_ACTION_OPTIONS.map((action) => (
               <button
+                key={action.id}
                 type="button"
                 className={styles.secondaryButton}
-                onClick={() => setTemplates((previous) => [...previous, createPromptTemplate(STAGE_META[selectedNode.stageId].module)])}
+                onClick={() => void handleTriggerPresetAgentAction(action.id)}
+                disabled={Boolean(presetAgentBusy)}
               >
-                {sx('新增当前节点模板', 'Add template for current node')}
+                {isEnglish ? action.label.en : action.label.zh}
               </button>
-            ) : null}
+            ))}
+          </div>
+          <div className={styles.metricLine}>
+            {sx('当前后端会持久化对话和 action run；assistant 自动回复链路暂未接入。', 'The current backend persists chat sessions and action runs; automatic assistant replies are not wired yet.')}
+          </div>
+        </div>
+        <div className={styles.agentDialogMain}>
+          <div className={styles.agentMessageList}>
+            {presetAgentSession?.messages?.length ? (
+              presetAgentSession.messages.map((message) => (
+                <div key={message.messageId} className={styles.agentMessageCard}>
+                  <div className={styles.smallCardHeader}>
+                    <strong>{message.role}</strong>
+                    <span className={styles.metricLine}>{formatTimestamp(message.createdAt)}</span>
+                  </div>
+                  <div className={styles.preBlock}>{message.content}</div>
+                </div>
+              ))
+            ) : (
+              <div className={styles.emptyState}>
+                {sx('还没有会话消息。先输入你的策略需求，例如：生成一个 MNQ 5m 趋势突破 preset。', 'No session messages yet. Start with a strategy request, for example: generate an MNQ 5m breakout preset.')}
+              </div>
+            )}
+          </div>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>{sx('需求描述', 'Prompt')}</span>
+            <textarea
+              className={styles.textarea}
+              value={presetAgentChatInput}
+              onChange={(event) => setPresetAgentChatInput(event.target.value)}
+              placeholder={sx('描述你想创建的 preset、周期、市场、节点和约束。', 'Describe the preset you want to create, including market, timeframe, nodes, and constraints.')}
+            />
+          </label>
+          <div className={styles.inlineActions}>
             <button
               type="button"
-              className={styles.secondaryButton}
-              onClick={() => setTemplates((previous) => [...previous, createPromptTemplate(CODED_SIGNAL_TEMPLATE_MODULE)])}
+              className={styles.primaryButton}
+              onClick={() => void handleSendPresetAgentMessage()}
+              disabled={Boolean(presetAgentBusy) || !presetAgentChatInput.trim()}
             >
-              {sx('新增代码生成模板', 'Add codegen template')}
-            </button>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleSaveTemplates()} disabled={busyAction === 'save-prompts'}>
-              {sx('保存 Prompt 模板', 'Save prompt templates')}
+              {presetAgentBusy === 'send-message' ? sx('发送中...', 'Sending...') : sx('发送消息', 'Send Message')}
             </button>
           </div>
+          {presetAgentInfo ? <div className={styles.messageSuccess}>{presetAgentInfo}</div> : null}
         </div>
-        <div className={styles.templateList}>
-          {analysisTemplates.map((template) => (
-            <div key={template.id} className={styles.templateCard}>
-              <div className={styles.formGrid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>{sx('名称', 'Name')}</span>
-                  <input
-                    className={styles.input}
-                    value={template.name}
-                    onChange={(event) =>
-                      setTemplates((previous) =>
-                        previous.map((item) => (item.id === template.id ? { ...item, name: event.target.value } : item))
-                      )
-                    }
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.label}>{sx('模块', 'Module')}</span>
-                  <input className={styles.input} value={template.module} readOnly />
-                </label>
-                <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>{sx('模板内容', 'Template content')}</span>
-                  <textarea
-                    className={styles.codeArea}
-                    value={template.template}
-                    onChange={(event) =>
-                      setTemplates((previous) =>
-                        previous.map((item) => (item.id === template.id ? { ...item, template: event.target.value } : item))
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h3 className={styles.subTitle}>{sx('Coded Signal 代码生成模板', 'Coded Signal Codegen Templates')}</h3>
-            <p className={styles.sectionHint}>{sx('自然语言生成代码时使用，AI 会收到开发说明和代码模板附件。', 'Used for natural-language code generation. The AI receives developer instructions and the code template as context.')}</p>
-          </div>
-        </div>
-        <div className={styles.templateList}>
-          {codegenTemplates.map((template) => (
-            <div key={template.id} className={styles.templateCard}>
-              <div className={styles.formGrid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>{sx('名称', 'Name')}</span>
-                  <input
-                    className={styles.input}
-                    value={template.name}
-                    onChange={(event) =>
-                      setTemplates((previous) =>
-                        previous.map((item) => (item.id === template.id ? { ...item, name: event.target.value } : item))
-                      )
-                    }
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.label}>{sx('模块', 'Module')}</span>
-                  <input className={styles.input} value={template.module} readOnly />
-                </label>
-                <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                  <span className={styles.label}>{sx('模板内容', 'Template content')}</span>
-                  <textarea
-                    className={styles.codeArea}
-                    value={template.template}
-                    onChange={(event) =>
-                      setTemplates((previous) =>
-                        previous.map((item) => (item.id === template.id ? { ...item, template: event.target.value } : item))
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
+      </div>
+    </Modal>
   );
 
   const renderCodedSignalModal = () => {
@@ -6370,34 +6384,64 @@ function StrategyStudioPage() {
       <div className={`${styles.pageLayout} ${activeTab === 'editor' ? styles.pageLayoutExpanded : ''}`}>
         {activeTab === 'editor' ? null : (
         <aside className={styles.sidebar}>
-          <div className={styles.sidebarHeader}>
-            <h2 className={styles.sidebarTitle}>{sx('工作流列表', 'Workflow List')}</h2>
-            <div className={styles.inlineActions}>
-              <span className={styles.sidebarHint}>{workflowCatalog.length} {sx('个', 'items')}</span>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => void handleCreateWorkflow()}
-                disabled={busyAction === 'create-workflow'}
-              >
-                {sx('新建', 'New')}
-              </button>
-            </div>
-          </div>
-          <div className={styles.workspaceList}>
-            {workflowCatalog.map((item) => (
-              <div key={item.workflowId} className={`${styles.workspaceItem} ${item.workflowId === activeWorkflow?.workflowId ? styles.workspaceItemActive : ''}`}>
-                <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkflow(item.workflowId)}>
-                  <strong>{item.name}</strong>
-                  <span>{item.category ?? 'general'}</span>
-                  <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? sx('未发布', 'Not published')}</span>
-                </button>
-                <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
-                  {sx('删除', 'Delete')}
-                </button>
-                {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>{sx('当前', 'Current')}</span> : null}
+          <div className={styles.sidebarSections}>
+            <div className={styles.sidebarSection}>
+              <div className={styles.sidebarHeader}>
+                <h2 className={styles.sidebarTitle}>{sx('工作流列表', 'Workflow List')}</h2>
+                <div className={styles.inlineActions}>
+                  <span className={styles.sidebarHint}>{workflowCatalog.length} {sx('个', 'items')}</span>
+                </div>
               </div>
-            ))}
+              <div className={styles.sidebarScrollList}>
+                {workflowCatalog.map((item) => (
+                  <div key={item.workflowId} className={`${styles.workspaceItem} ${item.workflowId === activeWorkflow?.workflowId ? styles.workspaceItemActive : ''}`}>
+                    <button type="button" className={styles.workspaceButton} onClick={() => void handleSelectWorkflow(item.workflowId)}>
+                      <strong>{item.name}</strong>
+                      <span>{item.category ?? 'general'}</span>
+                      <span className={styles.workspaceMeta}>{item.boundStrategyName ?? item.boundStrategyId ?? sx('未发布', 'Not published')}</span>
+                    </button>
+                    <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
+                      {sx('删除', 'Delete')}
+                    </button>
+                    {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>{sx('当前', 'Current')}</span> : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={styles.sidebarSection}>
+              <div className={styles.sidebarHeader}>
+                <h2 className={styles.sidebarTitle}>{sx('Preset 列表', 'Preset List')}</h2>
+                <div className={styles.inlineActions}>
+                  <span className={styles.sidebarHint}>{workflowPresets.length} {sx('个', 'items')}</span>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setPresetAgentModalOpen(true)}>
+                    {sx('新建', 'New')}
+                  </button>
+                </div>
+              </div>
+              <div className={styles.sidebarScrollList}>
+                {workflowPresets.length === 0 ? <div className={styles.emptyState}>{sx('暂无 preset。', 'No presets available.')}</div> : null}
+                {workflowPresets.map((item) => (
+                  <button
+                    key={item.presetId}
+                    type="button"
+                    className={`${styles.templateCard} ${selectedPresetId === item.presetId ? styles.templateCardActive : ''}`}
+                    onClick={() => handleSelectPreset(item.presetId)}
+                  >
+                    <div className={styles.smallCardHeader}>
+                      <strong>{item.name}</strong>
+                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>{item.version}</span>
+                    </div>
+                    <div className={styles.metricLine}>{item.description ?? sx('未提供 preset 描述。', 'No preset description provided.')}</div>
+                    <div className={styles.logMetaRow}>
+                      <span>{item.category ?? 'general'}</span>
+                      <span>{sx('来源', 'Source')}: {item.source ?? 'system'}</span>
+                      <span>{sx('安装次数', 'Installs')}: {item.installCount}</span>
+                    </div>
+                    <div className={styles.metricLine}>{sx('最近更新时间', 'Updated')}: {formatTimestamp(item.updatedAt ?? null)}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </aside>
         )}
@@ -6406,11 +6450,15 @@ function StrategyStudioPage() {
           <div className={styles.workflowTitleBar}>
             <div className={styles.workflowTitleGroup}>
               <h2 className={styles.detailTitle}>
-                {(activeWorkflow?.name ?? workspace.strategyName)} (ID: {activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'})
+                {activeTab === 'presets'
+                  ? `${selectedPresetDetail?.preset.name ?? workflowPresets.find((item) => item.presetId === selectedPresetId)?.name ?? sx('Preset 详情', 'Preset Detail')} (ID: ${selectedPresetDetail?.preset.presetId ?? selectedPresetId ?? '—'})`
+                  : `${activeWorkflow?.name ?? workspace.strategyName} (ID: ${activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'})`}
               </h2>
-              <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
-                {workspaceStatusLabel(workspace, isEnglish)}
-              </span>
+              {activeTab === 'presets' ? null : (
+                <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
+                  {workspaceStatusLabel(workspace, isEnglish)}
+                </span>
+              )}
               {loading ? <span className={styles.loadingLabel}>{sx('加载中...', 'Loading...')}</span> : null}
             </div>
             <nav className={styles.workflowTabBar}>
@@ -6426,22 +6474,37 @@ function StrategyStudioPage() {
               ))}
             </nav>
             <div className={styles.inlineActions}>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => void handleCloneWorkflow()}
-                disabled={busyAction === 'clone-workflow' || !activeWorkflow}
-              >
-                {sx('克隆', 'Clone')}
-              </button>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => void handleWorkspaceSave()}
-                disabled={saving}
-              >
-                {saving ? sx('保存中...', 'Saving...') : sx('保存', 'Save')}
-              </button>
+              {activeTab === 'presets' ? (
+                selectedPresetDetail ? (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => void createWorkflowFromPreset(selectedPresetDetail.preset.presetId, selectedPresetDetail.preset.name)}
+                    disabled={busyAction === 'create-workflow'}
+                  >
+                    {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('基于 Preset 创建工作流', 'Create Workflow From Preset')}
+                  </button>
+                ) : null
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleCloneWorkflow()}
+                    disabled={busyAction === 'clone-workflow' || !activeWorkflow}
+                  >
+                    {sx('克隆', 'Clone')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => void handleWorkspaceSave()}
+                    disabled={saving}
+                  >
+                    {saving ? sx('保存中...', 'Saving...') : sx('保存', 'Save')}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -6449,10 +6512,11 @@ function StrategyStudioPage() {
           {activeTab === 'editor' ? renderEditorTab() : null}
           {activeTab === 'runs' ? renderRunsTab() : null}
           {activeTab === 'publish' ? renderPublishTab() : null}
-          {activeTab === 'templates' ? renderTemplatesTab() : null}
+          {activeTab === 'presets' ? renderPresetsTab() : null}
         </section>
       </div>
       {renderCodedSignalModal()}
+      {renderPresetAgentModal()}
     </div>
   );
 }
