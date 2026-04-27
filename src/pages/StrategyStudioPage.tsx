@@ -21,11 +21,14 @@ import {
   fetchStrategyStudioArtifactPage,
   fetchStrategyStudioArtifactPreview,
   buildStrategyStudioDraft,
+  createStrategyStudioWorkflowFromPreset,
   createStrategyStudioWorkflow,
   deployStrategyStudioSpec,
   debugRunStrategyStudioNode,
   deleteStrategyStudioWorkflow,
   fetchStrategyStudioNodeRegistry,
+  fetchStrategyStudioPreset,
+  fetchStrategyStudioPresets,
   fetchStrategyStudioRuntimeSummary,
   fetchStrategyStudioSpec,
   fetchStrategyStudioSpecDeployments,
@@ -58,6 +61,8 @@ import {
   type StrategyStudioSpecDeploymentRecord,
   type StrategyStudioSpecSummaryResponse,
   type StrategyStudioSubscriptionTarget,
+  type StrategyStudioPreset,
+  type StrategyStudioPresetSummary,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
   type StrategyStudioWorkflowRunEvent,
@@ -260,8 +265,6 @@ const DEFAULT_CODEGEN_TEMPLATE: LlmPromptTemplate = {
   enabled: true,
   updated_at: null
 };
-
-type DemoWorkflowPreset = 'trend_coded' | 'news_regime' | 'guardrailed' | 'options_key_level_retest';
 
 const createNodeId = (stageId: StageId): string =>
   `${stageId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
@@ -1096,6 +1099,23 @@ const createPromptTemplate = (module: string): LlmPromptTemplate => ({
   updated_at: new Date().toISOString()
 });
 
+const buildPresetDefaultParameters = (preset: StrategyStudioPreset): Record<string, unknown> => {
+  const fields = Array.isArray(preset.parameters?.fields) ? preset.parameters.fields : [];
+  return fields.reduce<Record<string, unknown>>((result, field) => {
+    if (typeof field.name === 'string' && field.name.trim() && field.default !== undefined) {
+      result[field.name] = field.default;
+    }
+    return result;
+  }, {});
+};
+
+const isAutoBindablePreset = (preset: StrategyStudioPreset): boolean =>
+  Boolean(
+    preset.workflow.metadata &&
+    typeof preset.workflow.metadata === 'object' &&
+    (preset.workflow.metadata as { autoBindStrategyService?: unknown }).autoBindStrategyService
+  );
+
 const workspaceStatusLabel = (workspace: StrategyStudioWorkspace, isEnglish: boolean): string => {
   if (workspace.binding.online) return isEnglish ? 'Started' : '已启动';
   if (workspace.binding.strategyId) return isEnglish ? 'Bound' : '已绑定';
@@ -1161,496 +1181,6 @@ const filterWorkspaceLogs = (items: LlmLogEntry[], workspaceId: string | null): 
     return JSON.stringify(item.request_payload ?? {}).includes(workspaceId);
   });
 
-const makeDagNode = (
-  nodeId: string,
-  type: string,
-  title: string,
-  description: string,
-  config: Record<string, unknown> = {}
-): StrategyStudioDagWorkflowNode => ({
-  nodeId,
-  type,
-  title,
-  description,
-  enabled: true,
-  config
-});
-
-const OPTIONS_KEY_LEVEL_CODED_SIGNAL_SOURCE = `
-def _num(value, default=None):
-    try:
-        if value is None:
-            return default
-        return float(value)
-    except:
-        return default
-
-
-def _ema(values, period):
-    if not values:
-        return None
-    alpha = 2.0 / (period + 1.0)
-    current = values[0]
-    for value in values[1:]:
-        current = (value * alpha) + (current * (1.0 - alpha))
-    return current
-
-
-def _contract_delta(contract):
-    greeks = contract.get("greeks")
-    if not isinstance(greeks, dict):
-        greeks = {}
-    return _num(contract.get("delta") or contract.get("Delta") or greeks.get("delta"), 0.0)
-
-
-def _contract_mid(contract):
-    bid = _num(contract.get("bid"))
-    ask = _num(contract.get("ask"))
-    mark = _num(contract.get("mark") or contract.get("last"))
-    if bid is not None and ask is not None and ask > 0:
-        return (bid + ask) / 2.0
-    return mark
-
-
-def _pick_contract(contracts, direction):
-    right = "C" if direction == "CALL" else "P"
-    best = None
-    best_score = None
-    for contract in contracts:
-        contract_right = str(contract.get("right") or contract.get("type") or contract.get("putCall") or "").upper()
-        if direction == "CALL" and contract_right not in ("C", "CALL"):
-            continue
-        if direction == "PUT" and contract_right not in ("P", "PUT"):
-            continue
-        delta = _contract_delta(contract)
-        if direction == "CALL" and not (0.45 <= delta <= 0.70):
-            continue
-        if direction == "PUT" and not (-0.70 <= delta <= -0.45):
-            continue
-        volume = _num(contract.get("volume"), 0.0)
-        open_interest = _num(contract.get("openInterest") or contract.get("open_interest"), 0.0)
-        bid = _num(contract.get("bid"))
-        ask = _num(contract.get("ask"))
-        mid = _contract_mid(contract)
-        if volume < 500 or open_interest < 1000 or mid is None or mid <= 0:
-            continue
-        spread_pct = ((ask - bid) / mid * 100.0) if bid is not None and ask is not None else 999.0
-        if spread_pct > 8.0:
-            continue
-        score = abs(abs(delta) - 0.55) + (spread_pct / 100.0)
-        if best is None or score < best_score:
-            best = contract
-            best_score = score
-    return best
-
-
-def _inside_option_entry_window(bars, config, helpers):
-    if not bars:
-        return False, "missing bars timestamp for option session gate"
-    last_bar = bars[-1]
-    timestamp = last_bar.get("timestamp") or last_bar.get("time")
-    session_checker = helpers.get("is_us_equity_option_session")
-    if not callable(session_checker):
-        return False, "option session helper unavailable"
-    symbol = config.get("underlyingSymbol") or config.get("symbol") or "SPY"
-    if not session_checker(timestamp, symbol):
-        return False, "outside US equity option trading session"
-    return True, None
-
-
-def generate_signal(inputs, config, helpers):
-    features = inputs.get("features") or {}
-    feature_data = features.get("data") if isinstance(features, dict) else {}
-    latest = feature_data.get("latest") if isinstance(feature_data, dict) else {}
-    bars = features.get("artifacts", {}).get("bars") if isinstance(features, dict) else []
-    if not isinstance(bars, list) or len(bars) < 60:
-        return {"action": "HOLD", "confidence": 0.0, "reason": "insufficient bars for PDH/PDL/PMH/PML retest model"}
-
-    closes = [_num(bar.get("close")) for bar in bars]
-    highs = [_num(bar.get("high")) for bar in bars]
-    lows = [_num(bar.get("low")) for bar in bars]
-    closes = [value for value in closes if value is not None]
-    highs = [value for value in highs if value is not None]
-    lows = [value for value in lows if value is not None]
-    if len(closes) < 60 or not highs or not lows:
-        return {"action": "HOLD", "confidence": 0.0, "reason": "missing OHLC fields for key level model"}
-    option_window_ok, option_window_reason = _inside_option_entry_window(bars, config, helpers)
-    if not option_window_ok:
-        return {
-            "action": "HOLD",
-            "confidence": 0.0,
-            "symbol": config.get("underlyingSymbol") or config.get("symbol") or "SPY",
-            "reason": option_window_reason,
-        }
-
-    close = _num(latest.get("close"), closes[-1])
-    atr = _num(latest.get("atr"), 0.0)
-    ema13 = _ema(closes[-60:], 13)
-    ema48 = _ema(closes[-120:] if len(closes) >= 120 else closes, 48)
-    ema200 = _ema(closes[-240:] if len(closes) >= 240 else closes, 200)
-    if close is None or ema13 is None or ema48 is None or ema200 is None:
-        return {"action": "HOLD", "confidence": 0.0, "reason": "EMA trend state unavailable"}
-
-    regular_window = min(195, len(highs) - 1)
-    premarket_window = min(165, max(len(highs) - regular_window - 1, 20))
-    previous_highs = highs[-regular_window - premarket_window:-premarket_window] if premarket_window else highs[:-1]
-    previous_lows = lows[-regular_window - premarket_window:-premarket_window] if premarket_window else lows[:-1]
-    premarket_highs = highs[-premarket_window - 1:-1]
-    premarket_lows = lows[-premarket_window - 1:-1]
-    levels = {
-        "PDH": max(previous_highs) if previous_highs else max(highs[:-1]),
-        "PDL": min(previous_lows) if previous_lows else min(lows[:-1]),
-        "PMH": max(premarket_highs) if premarket_highs else max(highs[:-1]),
-        "PML": min(premarket_lows) if premarket_lows else min(lows[:-1]),
-    }
-    zone = max(close * 0.0008, atr * 0.25 if atr else 0.0)
-    recent_high = max(highs[-4:])
-    recent_low = min(lows[-4:])
-    prior_high = max(highs[-12:-4]) if len(highs) >= 12 else max(highs[:-4])
-    prior_low = min(lows[-12:-4]) if len(lows) >= 12 else min(lows[:-4])
-    bullish_trend = close > ema13 and ema13 > ema48 and ema48 > ema200
-    bearish_trend = close < ema13 and ema13 < ema48 and ema48 < ema200
-
-    direction = None
-    trigger_level = None
-    structure = None
-    for name in ("PMH", "PDH"):
-        level = levels[name]
-        if bullish_trend and prior_high > level and recent_low <= level + zone and close > level and close > ema13:
-            direction = "CALL"
-            trigger_level = name
-            structure = "bullish_break_retest"
-            break
-        if bullish_trend and recent_low < level - zone and close > level and close > ema13:
-            direction = "CALL"
-            trigger_level = name
-            structure = "bullish_rejection"
-            break
-    if direction is None:
-        for name in ("PML", "PDL"):
-            level = levels[name]
-            if bearish_trend and prior_low < level and recent_high >= level - zone and close < level and close < ema13:
-                direction = "PUT"
-                trigger_level = name
-                structure = "bearish_break_retest"
-                break
-            if bearish_trend and recent_high > level + zone and close < level and close < ema13:
-                direction = "PUT"
-                trigger_level = name
-                structure = "bearish_rejection"
-                break
-    if direction is None:
-        return {
-            "action": "HOLD",
-            "confidence": 0.35,
-            "symbol": config.get("underlyingSymbol") or config.get("symbol") or "SPY",
-            "reason": "waiting for key-level break/retest or rejection confirmation",
-            "levels": levels,
-            "ema": {"ema13": ema13, "ema48": ema48, "ema200": ema200},
-        }
-
-    option_chain = inputs.get("option_chain") or {}
-    option_data = option_chain.get("data") if isinstance(option_chain, dict) else {}
-    contracts = option_data.get("contracts") if isinstance(option_data, dict) else []
-    if not isinstance(contracts, list):
-        contracts = []
-    selected = _pick_contract(contracts, direction)
-    if selected is None:
-        return {
-            "action": "HOLD",
-            "confidence": 0.45,
-            "symbol": config.get("underlyingSymbol") or config.get("symbol") or "SPY",
-            "reason": "no liquid option contract matched delta, volume, open-interest and spread filters",
-            "direction": direction,
-            "triggerLevel": trigger_level,
-            "structure": structure,
-        }
-
-    option_symbol = selected.get("localSymbol") or selected.get("symbol") or selected.get("contractSymbol")
-    confidence = 0.78 if structure and "retest" in structure else 0.72
-    return {
-        "action": "BUY",
-        "confidence": confidence,
-        "symbol": option_symbol,
-        "underlyingSymbol": config.get("underlyingSymbol") or config.get("symbol") or "SPY",
-        "direction": direction,
-        "contract": selected,
-        "entryPrice": _contract_mid(selected),
-        "reason": "options_key_level_" + str(structure) + "_" + str(trigger_level),
-        "levels": levels,
-        "ema": {"ema13": ema13, "ema48": ema48, "ema200": ema200},
-        "risk": {
-            "premiumStopLossPct": 35,
-            "maxAccountRiskPct": 1.0,
-            "exitBeforeCloseMinutes": 10,
-        },
-    }
-`.trim();
-
-const buildDemoWorkflowDefinition = (
-  workflowId: string,
-  name: string,
-  preset: DemoWorkflowPreset
-): StrategyStudioWorkflowDefinition => {
-  const executionProfile = {
-    mode: 'research' as const,
-    symbol: 'MNQ',
-    timeframe: '5m',
-    duration: '10d',
-    timezone: 'America/New_York',
-    maxConcurrency: 1,
-    subscriptionTargets: [
-      {
-        symbol: 'MNQ',
-        stream: 'bars' as const,
-        timeframe: '5m',
-        historyLookback: '10d',
-        realtimeRequired: true,
-        metadata: { source: 'demo' }
-      }
-    ]
-  };
-  if (preset === 'trend_coded') {
-    return {
-      workflowId,
-      name,
-      category: 'signal',
-      description: 'Demo: bars + feature pack + coded signal + trade signal batch。',
-      tags: ['demo', 'coded-signal', 'trend'],
-      status: 'draft',
-      entryWorkflow: true,
-      executionProfile,
-      outputContract: { type: 'trade_signal_batch', publishable: true },
-      nodes: [
-        makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
-        makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 30, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
-        makeDagNode('coded-signal', CODED_SIGNAL_NODE_TYPE, 'Coded Signal', '用 Python 代码实现交易信号逻辑。', {
-          entryFunction: 'generate_signal',
-          promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id,
-          sourceCode: CODED_SIGNAL_SOURCE_TEMPLATE
-        }),
-        makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
-      ],
-      edges: [
-        { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
-        { fromNodeId: 'feature-pack', toNodeId: 'coded-signal', toInputKey: 'features', fromPath: '$' },
-        { fromNodeId: 'coded-signal', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
-      ],
-      outputNodeId: 'trade-signal-batch',
-      layout: {},
-      settings: {},
-      metadata: { starter: 'trend_coded' }
-    };
-  }
-  if (preset === 'news_regime') {
-    return {
-      workflowId,
-      name,
-      category: 'signal',
-      description: 'Demo: bars + news + regime + EE signal engine。',
-      tags: ['demo', 'news', 'regime'],
-      status: 'draft',
-      entryWorkflow: true,
-      executionProfile,
-      outputContract: { type: 'trade_signal_batch', publishable: true },
-      nodes: [
-        makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
-        makeDagNode('news-fetch', 'content.news_fetch', 'News Fetch', '读取新闻内容。', { symbol: 'MNQ' }),
-        makeDagNode('market-regime', 'analysis.market_regime', 'Market Regime', '结合 bars 和新闻判断市场状态。'),
-        makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 21, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
-        makeDagNode('ee-signal', 'decision.ee_signal_engine', 'EE Signal Engine', '使用市场状态增强交易信号。'),
-        makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
-      ],
-      edges: [
-        { fromNodeId: 'bars-source', toNodeId: 'market-regime', toInputKey: 'bars', fromPath: '$' },
-        { fromNodeId: 'news-fetch', toNodeId: 'market-regime', toInputKey: 'content', fromPath: '$' },
-        { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
-        { fromNodeId: 'feature-pack', toNodeId: 'ee-signal', toInputKey: 'features', fromPath: '$' },
-        { fromNodeId: 'market-regime', toNodeId: 'ee-signal', toInputKey: 'analysis', fromPath: '$' },
-        { fromNodeId: 'ee-signal', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
-      ],
-      outputNodeId: 'trade-signal-batch',
-      layout: {},
-      settings: {},
-      metadata: { starter: 'news_regime' }
-    };
-  }
-  if (preset === 'options_key_level_retest') {
-    const optionsExecutionProfile = {
-      mode: 'paper' as const,
-      symbol: 'SPY',
-      timeframe: '2m',
-      duration: '5d',
-      timezone: 'America/New_York',
-      maxConcurrency: 1,
-      subscriptionTargets: [
-        {
-          symbol: 'SPY',
-          stream: 'bars' as const,
-          timeframe: '2m',
-          historyLookback: '5d',
-          realtimeRequired: true,
-          metadata: { source: 'options_key_level_retest', includeExtendedHours: true }
-        },
-        {
-          symbol: 'SPY',
-          stream: 'ticker' as const,
-          timeframe: null,
-          historyLookback: null,
-          realtimeRequired: true,
-          metadata: { source: 'options_key_level_retest' }
-        },
-        {
-          symbol: 'SPY',
-          stream: 'custom' as const,
-          timeframe: null,
-          historyLookback: null,
-          realtimeRequired: true,
-          metadata: { source: 'options_key_level_retest', dataType: 'option_chain' }
-        }
-      ]
-    };
-    return {
-      workflowId,
-      name,
-      category: 'signal',
-      description: 'SPY/QQQ/IWM options workflow using PDH/PDL/PMH/PML levels, EMA trend alignment, break-and-retest/rejection confirmation, option selection and guardrails.',
-      tags: ['demo', 'options', 'key-levels', 'break-retest', 'ema'],
-      status: 'draft',
-      entryWorkflow: true,
-      executionProfile: optionsExecutionProfile,
-      outputContract: { type: 'trade_signal_batch', publishable: true },
-      nodes: [
-        makeDagNode('underlying-bars', 'source.market_bars', 'Underlying Bars', '读取包含盘前和常规时段的 ETF K 线。', {
-          symbol: 'SPY',
-          timeframe: '2m',
-          lookbackBars: 720,
-          includeExtendedHours: true,
-          levels: ['PDH', 'PDL', 'PMH', 'PML']
-        }),
-        makeDagNode('ema-features', 'feature.indicator_pack', 'EMA / Momentum Features', '计算基础动量特征，并为 Coded Signal 提供 bars artifacts。', {
-          hmaLen: 30,
-          rsiLen: 14,
-          adxLen: 14,
-          adxSmooth: 14,
-          emaPeriods: [13, 48, 200],
-          primaryTimeframe: '2m'
-        }),
-        makeDagNode('option-chain', 'source.option_chain', 'Option Chain', '读取近 ATM/轻度 ITM 的 0DTE/1DTE 期权链快照。', {
-          symbol: 'SPY',
-          expirations: ['0DTE', '1DTE'],
-          strikeWindowPct: 2,
-          includeGreeks: true,
-          maxBidAskSpreadPct: 8,
-          minVolume: 500,
-          minOpenInterest: 1000
-        }),
-        makeDagNode('market-quote', 'source.market_quote', 'Underlying Quote', '读取 ETF 实时报价，用于风控和审计。', { symbol: 'SPY' }),
-        makeDagNode('account-positions', 'source.account_positions', 'Account Positions', '读取账户持仓，限制单标的重复开仓。', { maxPositionsPerSymbol: 1 }),
-        makeDagNode('key-level-options-signal', CODED_SIGNAL_NODE_TYPE, 'Key Level Options Signal', '实现 PDH/PDL/PMH/PML + EMA + break/retest/rejection + option selector 逻辑。', {
-          entryFunction: 'generate_signal',
-          promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id,
-          symbol: 'SPY',
-          underlyingSymbol: 'SPY',
-          tradableUnderlyings: ['SPY', 'QQQ', 'IWM'],
-          primaryTimeframe: '2m',
-          secondaryTimeframes: ['5m', '15m'],
-          levels: ['PDH', 'PDL', 'PMH', 'PML'],
-          emaPeriods: [13, 48, 200],
-          preferredDte: 0,
-          sourceCode: OPTIONS_KEY_LEVEL_CODED_SIGNAL_SOURCE
-        }),
-        makeDagNode('signal-guardrails', 'risk.signal_guardrails', 'Risk Guardrails', '过滤最大持仓、单笔风险、时间窗口和基础行情约束。', {
-          maxPositions: 1,
-          maxTradesPerDay: 3,
-          maxAccountRiskPerTradePct: 1,
-          maxPremiumRiskPerTradePct: 0.5,
-          avoidFirstMinutesAfterOpen: 5,
-          avoidNewTradeAfterTime: '15:30:00'
-        }),
-        makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '输出可发布并可绑定 strategy_service 的标准信号批次。', {
-          defaultOrderType: 'LIMIT',
-          limitPriceMode: 'mid_or_mark_plus_slippage',
-          maxEntrySlippagePct: 3
-        })
-      ],
-      edges: [
-        { fromNodeId: 'underlying-bars', toNodeId: 'ema-features', toInputKey: 'bars', fromPath: '$.data.rows' },
-        { fromNodeId: 'ema-features', toNodeId: 'key-level-options-signal', toInputKey: 'features', fromPath: '$' },
-        { fromNodeId: 'option-chain', toNodeId: 'key-level-options-signal', toInputKey: 'option_chain', fromPath: '$' },
-        { fromNodeId: 'key-level-options-signal', toNodeId: 'signal-guardrails', toInputKey: 'decision', fromPath: '$' },
-        { fromNodeId: 'market-quote', toNodeId: 'signal-guardrails', toInputKey: 'market', fromPath: '$' },
-        { fromNodeId: 'account-positions', toNodeId: 'signal-guardrails', toInputKey: 'account', fromPath: '$' },
-        { fromNodeId: 'signal-guardrails', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
-      ],
-      outputNodeId: 'trade-signal-batch',
-      layout: {},
-      settings: {
-        orderRouting: {
-          instrument: 'OPT',
-          underlyingAssetClass: 'equity_etf',
-          allowedUnderlyings: ['SPY', 'QQQ', 'IWM']
-        },
-        riskManagement: {
-          strategyRules: [
-            { name: 'premium_stop_loss_pct', value: 35 },
-            { name: 'partial_take_profit_pct', value: [30, 60] },
-            { name: 'exit_before_close_minutes', value: 10 },
-            { name: 'one_position_per_symbol', value: true }
-          ]
-        },
-        audit: {
-          namespace: 'strategy.key_level_retest_options',
-          storeDecisionTrace: true,
-          storeRejectedSignals: true
-        }
-      },
-      metadata: {
-        starter: 'options_key_level_retest',
-        conceptDoc: 'docs/strategy/strategy_idea/options_support_resistence.md',
-        workflowDoc: 'docs/strategy/strategy_idea/options_support_resistence_workflow.md',
-        autoBindStrategyService: true
-      }
-    };
-  }
-  return {
-    workflowId,
-    name,
-    category: 'signal',
-    description: 'Demo: coded signal + quote/account guardrails。',
-    tags: ['demo', 'guardrails', 'risk'],
-    status: 'draft',
-    entryWorkflow: true,
-    executionProfile,
-    outputContract: { type: 'trade_signal_batch', publishable: true },
-    nodes: [
-      makeDagNode('bars-source', 'source.market_bars', 'Market Bars', '读取策略主数据源。', { symbol: 'MNQ', timeframe: '5m', lookbackBars: 720 }),
-      makeDagNode('feature-pack', 'feature.indicator_pack', 'Indicator Pack', '提取基础技术指标。', { hmaLen: 34, rsiLen: 14, adxLen: 14, adxSmooth: 14 }),
-      makeDagNode('coded-signal', CODED_SIGNAL_NODE_TYPE, 'Coded Signal', '用 Python 代码实现交易信号逻辑。', {
-        entryFunction: 'generate_signal',
-        promptTemplateId: DEFAULT_CODEGEN_TEMPLATE.id,
-        sourceCode: CODED_SIGNAL_SOURCE_TEMPLATE
-      }),
-      makeDagNode('market-quote', 'source.market_quote', 'Market Quote', '读取实时行情快照。', { symbol: 'MNQ' }),
-      makeDagNode('account-positions', 'source.account_positions', 'Account Positions', '读取账户仓位与风险状态。'),
-      makeDagNode('signal-guardrails', 'risk.signal_guardrails', 'Signal Guardrails', '对交易信号进行风险过滤。', { maxPositions: 2 }),
-      makeDagNode('trade-signal-batch', 'execution.trade_signal_batch', 'Trade Signal Batch', '标准化输出可发布的交易信号。')
-    ],
-    edges: [
-      { fromNodeId: 'bars-source', toNodeId: 'feature-pack', toInputKey: 'bars', fromPath: '$' },
-      { fromNodeId: 'feature-pack', toNodeId: 'coded-signal', toInputKey: 'features', fromPath: '$' },
-      { fromNodeId: 'coded-signal', toNodeId: 'signal-guardrails', toInputKey: 'decision', fromPath: '$' },
-      { fromNodeId: 'market-quote', toNodeId: 'signal-guardrails', toInputKey: 'market', fromPath: '$' },
-      { fromNodeId: 'account-positions', toNodeId: 'signal-guardrails', toInputKey: 'account', fromPath: '$' },
-      { fromNodeId: 'signal-guardrails', toNodeId: 'trade-signal-batch', toInputKey: 'decision', fromPath: '$' }
-    ],
-    outputNodeId: 'trade-signal-batch',
-    layout: {},
-    settings: {},
-    metadata: { starter: 'guardrailed' }
-  };
-};
-
 const mergeStrategyOption = (
   items: StrategyItem[],
   nextItem: StrategyItem | null | undefined
@@ -1713,6 +1243,7 @@ function StrategyStudioPage() {
   const [editorRegistryVisible, setEditorRegistryVisible] = useState(false);
   const [editorNodeDetailVisible, setEditorNodeDetailVisible] = useState(false);
   const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
+  const [workflowPresets, setWorkflowPresets] = useState<StrategyStudioPresetSummary[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -2497,13 +2028,15 @@ function StrategyStudioPage() {
       setLoading(true);
       setError(null);
       try {
-        const [workflowList, templateResponse, nodeRegistryResponse] =
+        const [workflowList, presetResponse, templateResponse, nodeRegistryResponse] =
           await Promise.all([
             fetchStrategyStudioWorkflows(token),
+            fetchStrategyStudioPresets(token),
             fetchLlmTemplates(token),
             fetchStrategyStudioNodeRegistry(token)
           ]);
         setWorkflowCatalog(workflowList.items ?? []);
+        setWorkflowPresets(presetResponse.items ?? []);
         setTemplates(templateResponse.templates ?? []);
         setNodeRegistry(nodeRegistryResponse.items ?? []);
         setScreenerMetadata(null);
@@ -2684,7 +2217,7 @@ function StrategyStudioPage() {
   };
 
   const createWorkflowFromPreset = useCallback(async (
-    preset: 'blank' | DemoWorkflowPreset,
+    presetId: string | null,
     customName?: string
   ) => {
     if (!token) {
@@ -2695,35 +2228,28 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
-      const created = await createStrategyStudioWorkflow(token, {
-        name:
-          customName
-          ?? (preset === 'blank'
-            ? 'Blank Workflow'
-            : preset === 'trend_coded'
-              ? 'Trend Coded Signal Demo'
-              : preset === 'news_regime'
-                ? 'News Regime Demo'
-                : preset === 'options_key_level_retest'
-                  ? 'Options Key Level Retest Demo'
-                  : 'Guardrailed Signal Demo')
-      });
-      let workflowId = created.workflow.workflowId;
+      let workflowId = '';
+      let targetTab: TabId = 'editor';
       let reusedExistingStrategy = false;
-      if (preset !== 'blank') {
-        const seededWorkflow = buildDemoWorkflowDefinition(
-          created.workflow.workflowId,
-          customName ?? created.workflow.name,
-          preset
-        );
-        const savedWorkflow = await saveStrategyStudioWorkflowById(
-          token,
-          created.workflow.workflowId,
-          seededWorkflow,
-          created.sourceWorkspaceId
-        );
-        workflowId = savedWorkflow.workflow.workflowId;
-        if (preset === 'options_key_level_retest') {
+      let presetName = customName ?? 'Workflow';
+      if (!presetId) {
+        const created = await createStrategyStudioWorkflow(token, {
+          name: customName ?? 'Blank Workflow'
+        });
+        workflowId = created.workflow.workflowId;
+        presetName = created.workflow.name;
+      } else {
+        const presetDetail = await fetchStrategyStudioPreset(token, presetId);
+        const parameters = buildPresetDefaultParameters(presetDetail.preset);
+        const created = await createStrategyStudioWorkflowFromPreset(token, {
+          presetId,
+          name: customName ?? presetDetail.preset.name,
+          parameters,
+          workspaceId: selectedWorkspaceId || undefined
+        });
+        workflowId = created.workflow.workflowId;
+        presetName = presetDetail.preset.name;
+        if (isAutoBindablePreset(presetDetail.preset)) {
           const draftResponse = await buildStrategyStudioDraft(token, null);
           setDraft(draftResponse);
           const resolved = await resolveExistingOrCreateStrategy(draftResponse);
@@ -2739,29 +2265,30 @@ function StrategyStudioPage() {
           const boundWorkflow = await updateStrategyStudioWorkflowBinding(token, workflowId, nextBinding);
           workflowId = boundWorkflow.workflow.workflowId;
           setBindingStrategyId(String(resolvedStrategy.id));
+          targetTab = 'publish';
         }
       }
       setStatus(
-        preset === 'blank'
+        !presetId
           ? '已创建空白工作流。'
-          : preset === 'options_key_level_retest'
+          : targetTab === 'publish'
             ? reusedExistingStrategy
-              ? '已创建期权策略示例工作流，并复用已有 strategy_service 策略完成绑定。'
-              : '已创建期权策略示例工作流，并自动创建 strategy_service 策略记录完成绑定。'
-            : '已创建示例工作流。'
+              ? `已基于 preset「${presetName}」创建工作流，并复用已有 strategy_service 策略完成绑定。`
+              : `已基于 preset「${presetName}」创建工作流，并自动创建 strategy_service 策略记录完成绑定。`
+            : `已基于 preset「${presetName}」创建工作流。`
       );
       setSelectedWorkflowCatalogId(workflowId);
-      setActiveTab(preset === 'options_key_level_retest' ? 'publish' : 'editor');
+      setActiveTab(targetTab);
       await refreshPage(workflowId);
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : '新建工作流失败');
     } finally {
       setBusyAction(null);
     }
-  }, [refreshPage, resolveExistingOrCreateStrategy, token]);
+  }, [refreshPage, resolveExistingOrCreateStrategy, selectedWorkspaceId, token]);
 
   const handleCreateWorkflow = async () => {
-    await createWorkflowFromPreset('blank');
+    await createWorkflowFromPreset(null);
   };
 
   const handleCloneWorkflow = async () => {
@@ -6472,14 +5999,14 @@ function StrategyStudioPage() {
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
-            <h2 className={styles.sectionTitle}>{sx('工作流起步模板', 'Workflow Starters')}</h2>
-            <p className={styles.sectionHint}>{sx('新工作流默认从空白流程开始。这里提供几个 demo starter，方便参考不同数据源和信号逻辑组合。', 'New workflows start from a blank flow by default. These demo starters provide references for different data sources and signal logic combinations.')}</p>
+            <h2 className={styles.sectionTitle}>{sx('Preset 工作流', 'Preset Workflows')}</h2>
+            <p className={styles.sectionHint}>{sx('所有 starter preset 由后端统一管理。前端只展示 preset 元数据，并通过 preset API 创建工作流。', 'Starter presets are managed by the backend. The frontend only renders preset metadata and creates workflows through the preset API.')}</p>
           </div>
           <div className={styles.inlineActions}>
             <button
               type="button"
               className={styles.primaryButton}
-              onClick={() => void createWorkflowFromPreset('blank')}
+              onClick={() => void createWorkflowFromPreset(null)}
               disabled={busyAction === 'create-workflow'}
             >
               {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('新建空白工作流', 'Create blank workflow')}
@@ -6487,42 +6014,36 @@ function StrategyStudioPage() {
           </div>
         </div>
         <div className={styles.templateList}>
-          {[
-            {
-              preset: 'trend_coded' as const,
-              name: 'Trend Coded Signal',
-              description: 'bars + feature pack + coded signal，自定义代码驱动信号。'
-            },
-            {
-              preset: 'news_regime' as const,
-              name: 'News Regime',
-              description: 'bars + news + market regime + EE signal engine。'
-            },
-            {
-              preset: 'guardrailed' as const,
-              name: 'Guardrailed Signal',
-              description: 'coded signal + market quote/account positions + guardrails。'
-            },
-            {
-              preset: 'options_key_level_retest' as const,
-              name: 'Options Key Level Retest',
-              description: 'SPY/QQQ/IWM 期权：PDH/PDL/PMH/PML + EMA + 突破回踩/拒绝 + 自动绑定策略服务。'
-            }
-          ].map((item) => (
-            <div key={item.preset} className={styles.templateCard}>
+          {workflowPresets.length === 0 ? <div className={styles.emptyState}>{sx('暂无 preset。', 'No presets available.')}</div> : null}
+          {workflowPresets.map((item) => (
+            <div key={item.presetId} className={styles.templateCard}>
               <div className={styles.smallCardHeader}>
                 <strong>{item.name}</strong>
-                <span className={`${styles.badge} ${styles.badgeNeutral}`}>{sx('示例', 'Demo')}</span>
+                <span className={`${styles.badge} ${item.requiresReview ? styles.badgePartial : styles.badgeNeutral}`}>
+                  {item.requiresReview ? sx('需审核', 'Review Required') : sx('可用', 'Ready')}
+                </span>
               </div>
-              <div className={styles.metricLine}>{item.description}</div>
+              <div className={styles.metricLine}>{item.description ?? sx('未提供 preset 描述。', 'No preset description provided.')}</div>
+              <div className={styles.logMetaRow}>
+                <span>{item.category ?? 'general'}</span>
+                <span>{item.version}</span>
+                <span>{sx('安装次数', 'Installs')}: {item.installCount}</span>
+              </div>
+              {item.tags.length > 0 ? (
+                <div className={styles.inlineActions}>
+                  {item.tags.slice(0, 4).map((tag) => (
+                    <span key={tag} className={`${styles.badge} ${styles.badgeNeutral}`}>{tag}</span>
+                  ))}
+                </div>
+              ) : null}
               <div className={styles.inlineActions}>
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  onClick={() => void createWorkflowFromPreset(item.preset, item.name)}
+                  onClick={() => void createWorkflowFromPreset(item.presetId, item.name)}
                   disabled={busyAction === 'create-workflow'}
                 >
-                  {sx('生成示例工作流', 'Create example workflow')}
+                  {sx('基于 preset 创建工作流', 'Create workflow from preset')}
                 </button>
               </div>
             </div>
