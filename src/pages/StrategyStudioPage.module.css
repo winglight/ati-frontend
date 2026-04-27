@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
   gap: var(--spacing-xl);
-  align-items: start;
+  align-items: stretch;
 }
 
 .pageLayoutExpanded {
@@ -33,9 +33,33 @@
 .sidebar {
   display: flex;
   flex-direction: column;
+  min-height: 760px;
+}
+
+.sidebarSections {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: var(--spacing-lg);
-  position: sticky;
-  top: calc(var(--spacing-xl) + 72px);
+  min-height: 0;
+}
+
+.sidebarSection {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-height: 0;
+}
+
+.sidebarScrollList {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .sidebarHeader,
@@ -777,6 +801,32 @@ button.templateCard {
   color: inherit;
 }
 
+.agentDialogLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.agentDialogSidebar,
+.agentDialogMain,
+.agentMessageCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agentDialogSidebar {
+  padding-right: 8px;
+}
+
+.agentMessageList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
 .runStatusCard {
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border-subtle);
@@ -1002,6 +1052,17 @@ button.templateCard {
 
   .sidebar {
     position: static;
+    min-height: auto;
+  }
+
+  .sidebarSections,
+  .sidebarSection,
+  .sidebarScrollList {
+    min-height: auto;
+  }
+
+  .agentDialogLayout {
+    grid-template-columns: 1fr;
   }
 
   .workflowTitleBar {
