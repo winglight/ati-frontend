@@ -76,6 +76,42 @@ const formatNumber = (value: number | null | undefined, digits = 2): string => {
   return value.toFixed(digits);
 };
 
+const resolveHaltStatusLabel = (
+  diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
+): string => {
+  return diagnostics.halt_active ?? diagnostics.daily_halt ? '已触发' : '未触发';
+};
+
+const resolveHaltReasonSummary = (
+  diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
+): string => {
+  if (diagnostics.halt_reason_summary) {
+    return diagnostics.halt_reason_summary;
+  }
+  if (diagnostics.active_reasons?.length) {
+    return diagnostics.active_reasons.join('；');
+  }
+  if (diagnostics.halt_active ?? diagnostics.daily_halt) {
+    return diagnostics.trigger_snapshot
+      ? '全局停交易窗口仍在生效'
+      : '全局停交易窗口仍在生效（历史触发快照缺失）';
+  }
+  return '—';
+};
+
+const resolveSnapshotReasonSummary = (
+  diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
+): string => {
+  const snapshot = diagnostics.trigger_snapshot;
+  if (snapshot?.halt_reason_summary) {
+    return snapshot.halt_reason_summary;
+  }
+  if (snapshot?.active_reasons?.length) {
+    return snapshot.active_reasons.join('；');
+  }
+  return resolveHaltReasonSummary(diagnostics);
+};
+
 function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
@@ -316,6 +352,14 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       }
     },
     [token]
+  );
+
+  const snapshotThresholds = haltDiagnostics?.trigger_snapshot?.thresholds ?? null;
+  const snapshotMetrics = haltDiagnostics?.trigger_snapshot?.metrics ?? null;
+  const snapshotTriggers = haltDiagnostics?.trigger_snapshot?.triggers ?? null;
+  const showTriggerSnapshot = Boolean(
+    haltDiagnostics?.trigger_snapshot &&
+      (snapshotMetrics || snapshotThresholds || haltDiagnostics.trigger_snapshot?.active_reasons?.length)
   );
 
   return (
@@ -575,7 +619,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
           <div className={styles.detailsBody}>
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>状态</span>
-              <span className={styles.detailsValue}>{haltDiagnostics.daily_halt ? '已触发' : '未触发'}</span>
+              <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
             </div>
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>有效至</span>
@@ -587,39 +631,125 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             </div>
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>触发摘要</span>
-              <span className={styles.detailsValue}>{haltDiagnostics.halt_reason_summary ?? '—'}</span>
+              <span className={styles.detailsValue}>{resolveHaltReasonSummary(haltDiagnostics)}</span>
             </div>
-            <div className={styles.detailsSection}>
-              <h4 className={styles.detailsTitle}>触发阈值</h4>
-              <div className={styles.detailsGrid}>
-                <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>最大回撤</span>
-                  <span className={styles.detailsValue}>
-                    {formatNumber(haltDiagnostics.thresholds.max_drawdown_ratio, 4)}
-                  </span>
+            {showTriggerSnapshot ? (
+              <>
+                <div className={styles.detailsSection}>
+                  <h4 className={styles.detailsTitle}>触发时摘要</h4>
+                  <div className={styles.detailsRow}>
+                    <span className={styles.detailsLabel}>触发条件</span>
+                    <span className={styles.detailsValue}>{resolveSnapshotReasonSummary(haltDiagnostics)}</span>
+                  </div>
+                  <div className={styles.detailsRow}>
+                    <span className={styles.detailsLabel}>触发时间</span>
+                    <span className={styles.detailsValue}>
+                      {haltDiagnostics.trigger_snapshot?.captured_at
+                        ? formatTime(haltDiagnostics.trigger_snapshot.captured_at)
+                        : '—'}
+                    </span>
+                  </div>
                 </div>
-                <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>连亏笔数</span>
-                  <span className={styles.detailsValue}>{haltDiagnostics.thresholds.max_loss_streak_trades}</span>
+                <div className={styles.detailsSection}>
+                  <h4 className={styles.detailsTitle}>触发时阈值</h4>
+                  <div className={styles.detailsGrid}>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>最大回撤</span>
+                      <span className={styles.detailsValue}>
+                        {formatNumber(snapshotThresholds?.max_drawdown_ratio, 4)}
+                      </span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>连亏笔数</span>
+                      <span className={styles.detailsValue}>{snapshotThresholds?.max_loss_streak_trades ?? '—'}</span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>连亏天数</span>
+                      <span className={styles.detailsValue}>
+                        {snapshotThresholds?.consecutive_loss_days_threshold ?? '—'}
+                      </span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>日内亏损</span>
+                      <span className={styles.detailsValue}>
+                        {snapshotThresholds?.daily_max_loss != null
+                          ? formatNumber(snapshotThresholds.daily_max_loss, 2)
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>连亏天数</span>
-                  <span className={styles.detailsValue}>
-                    {haltDiagnostics.thresholds.consecutive_loss_days_threshold}
-                  </span>
+                <div className={styles.detailsSection}>
+                  <h4 className={styles.detailsTitle}>触发时指标</h4>
+                  <div className={styles.detailsGrid}>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>回撤比例</span>
+                      <span className={styles.detailsValue}>
+                        {formatNumber(snapshotMetrics?.drawdown_ratio, 4)}
+                      </span>
+                      <span className={styles.detailsBadge}>
+                        {snapshotTriggers?.drawdown ? '已触发' : '未触发'}
+                      </span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>当日盈亏</span>
+                      <span className={styles.detailsValue}>
+                        {snapshotMetrics?.daily_pnl != null ? formatNumber(snapshotMetrics.daily_pnl, 2) : '—'}
+                      </span>
+                      <span className={styles.detailsBadge}>
+                        {snapshotTriggers?.daily_max_loss ? '已触发' : '未触发'}
+                      </span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>连亏笔数</span>
+                      <span className={styles.detailsValue}>{snapshotMetrics?.loss_streak_trades ?? '—'}</span>
+                      <span className={styles.detailsBadge}>
+                        {snapshotTriggers?.loss_streak_trades ? '已触发' : '未触发'}
+                      </span>
+                    </div>
+                    <div className={styles.detailsCard}>
+                      <span className={styles.detailsLabel}>连亏天数</span>
+                      <span className={styles.detailsValue}>{snapshotMetrics?.loss_streak_days ?? '—'}</span>
+                      <span className={styles.detailsBadge}>
+                        {snapshotTriggers?.loss_streak_days ? '已触发' : '未触发'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>日内亏损</span>
-                  <span className={styles.detailsValue}>
-                    {haltDiagnostics.thresholds.daily_max_loss != null
-                      ? formatNumber(haltDiagnostics.thresholds.daily_max_loss, 2)
-                      : '—'}
-                  </span>
+              </>
+            ) : (
+              <div className={styles.detailsSection}>
+                <h4 className={styles.detailsTitle}>触发阈值</h4>
+                <div className={styles.detailsGrid}>
+                  <div className={styles.detailsCard}>
+                    <span className={styles.detailsLabel}>最大回撤</span>
+                    <span className={styles.detailsValue}>
+                      {formatNumber(haltDiagnostics.thresholds.max_drawdown_ratio, 4)}
+                    </span>
+                  </div>
+                  <div className={styles.detailsCard}>
+                    <span className={styles.detailsLabel}>连亏笔数</span>
+                    <span className={styles.detailsValue}>{haltDiagnostics.thresholds.max_loss_streak_trades}</span>
+                  </div>
+                  <div className={styles.detailsCard}>
+                    <span className={styles.detailsLabel}>连亏天数</span>
+                    <span className={styles.detailsValue}>
+                      {haltDiagnostics.thresholds.consecutive_loss_days_threshold}
+                    </span>
+                  </div>
+                  <div className={styles.detailsCard}>
+                    <span className={styles.detailsLabel}>日内亏损</span>
+                    <span className={styles.detailsValue}>
+                      {haltDiagnostics.thresholds.daily_max_loss != null
+                        ? formatNumber(haltDiagnostics.thresholds.daily_max_loss, 2)
+                        : '—'}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
             <div className={styles.detailsSection}>
-              <h4 className={styles.detailsTitle}>实时指标</h4>
+              <h4 className={styles.detailsTitle}>当前实时指标</h4>
               <div className={styles.detailsGrid}>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>回撤比例</span>

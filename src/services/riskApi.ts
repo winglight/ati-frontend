@@ -111,6 +111,32 @@ export interface GlobalHaltDiagnosticsResponse {
     daily_max_loss: boolean | null;
     loss_streak_days: boolean;
   };
+  trigger_snapshot?: {
+    captured_at?: string | null;
+    scope?: string | null;
+    halt_until?: string | null;
+    halt_reason_summary?: string | null;
+    active_reasons?: string[] | null;
+    thresholds?: {
+      max_drawdown_ratio: number;
+      max_loss_streak_trades: number;
+      consecutive_loss_days_threshold: number;
+      daily_max_loss: number | null;
+      single_trade_max_loss: number | null;
+    } | null;
+    metrics?: {
+      drawdown_ratio: number;
+      daily_pnl: number | null;
+      loss_streak_trades: number;
+      loss_streak_days: number;
+    } | null;
+    triggers?: {
+      drawdown: boolean;
+      loss_streak_trades: boolean;
+      daily_max_loss: boolean | null;
+      loss_streak_days: boolean;
+    } | null;
+  } | null;
 }
 
 export interface RiskRuleMetricsPayload {

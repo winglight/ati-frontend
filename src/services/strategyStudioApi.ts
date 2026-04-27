@@ -510,6 +510,7 @@ export interface StrategyStudioPreset {
   workflow: StrategyStudioWorkflowDefinition;
   source?: string | null;
   createdBy?: string | null;
+  updatedAt?: string | null;
   installCount: number;
 }
 
@@ -523,6 +524,7 @@ export interface StrategyStudioPresetSummary {
   status: string;
   requiresReview: boolean;
   tags: string[];
+  updatedAt?: string | null;
   installCount: number;
 }
 
@@ -532,6 +534,7 @@ export interface StrategyStudioPresetListResponse {
 
 export interface StrategyStudioPresetDetailResponse {
   preset: StrategyStudioPreset;
+  presetYaml?: string | null;
   updatedAt?: string | null;
 }
 
@@ -1050,6 +1053,27 @@ export const fetchStrategyStudioPreset = async (
   presetId: string
 ): Promise<StrategyStudioPresetDetailResponse> =>
   requestJson(`/strategy-studio/presets/${encodeURIComponent(presetId)}`, token);
+
+export const installStrategyStudioPreset = async (
+  token: string,
+  payload: {
+    presetId: string;
+    version?: string | null;
+    name?: string | null;
+    parameters?: Record<string, unknown>;
+    workspaceId?: string | null;
+  }
+): Promise<StrategyStudioWorkflowFromPresetResponse> =>
+  requestJson(`/strategy-studio/presets/${encodeURIComponent(payload.presetId)}/install`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      version: payload.version,
+      name: payload.name,
+      parameters: payload.parameters,
+      workspaceId: payload.workspaceId
+    })
+  });
 
 export const createStrategyStudioWorkflowFromPreset = async (
   token: string,

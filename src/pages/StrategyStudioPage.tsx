@@ -21,7 +21,6 @@ import {
   fetchStrategyStudioArtifactPage,
   fetchStrategyStudioArtifactPreview,
   buildStrategyStudioDraft,
-  createStrategyStudioWorkflowFromPreset,
   createStrategyStudioWorkflow,
   deployStrategyStudioSpec,
   debugRunStrategyStudioNode,
@@ -29,6 +28,7 @@ import {
   fetchStrategyStudioNodeRegistry,
   fetchStrategyStudioPreset,
   fetchStrategyStudioPresets,
+  installStrategyStudioPreset,
   fetchStrategyStudioRuntimeSummary,
   fetchStrategyStudioSpec,
   fetchStrategyStudioSpecDeployments,
@@ -62,6 +62,7 @@ import {
   type StrategyStudioSpecSummaryResponse,
   type StrategyStudioSubscriptionTarget,
   type StrategyStudioPreset,
+  type StrategyStudioPresetDetailResponse,
   type StrategyStudioPresetSummary,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
@@ -1244,6 +1245,8 @@ function StrategyStudioPage() {
   const [editorNodeDetailVisible, setEditorNodeDetailVisible] = useState(false);
   const [nodeRegistry, setNodeRegistry] = useState<StrategyStudioNodeDefinition[]>([]);
   const [workflowPresets, setWorkflowPresets] = useState<StrategyStudioPresetSummary[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [selectedPresetDetail, setSelectedPresetDetail] = useState<StrategyStudioPresetDetailResponse | null>(null);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -1410,6 +1413,43 @@ function StrategyStudioPage() {
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
     return Array.from(new Set([...WORKFLOW_DURATION_OPTIONS, ...dynamic]));
   }, [workspace.workflowDefinitions]);
+
+  useEffect(() => {
+    if (!workflowPresets.length) {
+      setSelectedPresetId(null);
+      setSelectedPresetDetail(null);
+      return;
+    }
+    setSelectedPresetId((previous) => {
+      if (previous && workflowPresets.some((item) => item.presetId === previous)) {
+        return previous;
+      }
+      return workflowPresets[0]?.presetId ?? null;
+    });
+  }, [workflowPresets]);
+
+  useEffect(() => {
+    if (!token || !selectedPresetId) {
+      setSelectedPresetDetail(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const detail = await fetchStrategyStudioPreset(token, selectedPresetId);
+        if (!cancelled) {
+          setSelectedPresetDetail(detail);
+        }
+      } catch {
+        if (!cancelled) {
+          setSelectedPresetDetail(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPresetId, token]);
 
   const workflowTimezoneOptions = useMemo(() => {
     const dynamic = (workspace.workflowDefinitions ?? [])
@@ -2241,7 +2281,7 @@ function StrategyStudioPage() {
       } else {
         const presetDetail = await fetchStrategyStudioPreset(token, presetId);
         const parameters = buildPresetDefaultParameters(presetDetail.preset);
-        const created = await createStrategyStudioWorkflowFromPreset(token, {
+        const created = await installStrategyStudioPreset(token, {
           presetId,
           name: customName ?? presetDetail.preset.name,
           parameters,
@@ -6016,7 +6056,10 @@ function StrategyStudioPage() {
         <div className={styles.templateList}>
           {workflowPresets.length === 0 ? <div className={styles.emptyState}>{sx('暂无 preset。', 'No presets available.')}</div> : null}
           {workflowPresets.map((item) => (
-            <div key={item.presetId} className={styles.templateCard}>
+            <div
+              key={item.presetId}
+              className={`${styles.templateCard} ${selectedPresetId === item.presetId ? styles.templateCardActive : ''}`}
+            >
               <div className={styles.smallCardHeader}>
                 <strong>{item.name}</strong>
                 <span className={`${styles.badge} ${item.requiresReview ? styles.badgePartial : styles.badgeNeutral}`}>
@@ -6027,8 +6070,10 @@ function StrategyStudioPage() {
               <div className={styles.logMetaRow}>
                 <span>{item.category ?? 'general'}</span>
                 <span>{item.version}</span>
+                <span>{sx('来源', 'Source')}: {item.source ?? 'system'}</span>
                 <span>{sx('安装次数', 'Installs')}: {item.installCount}</span>
               </div>
+              <div className={styles.metricLine}>{sx('最近更新时间', 'Updated')}: {formatTimestamp(item.updatedAt ?? null)}</div>
               {item.tags.length > 0 ? (
                 <div className={styles.inlineActions}>
                   {item.tags.slice(0, 4).map((tag) => (
@@ -6037,6 +6082,13 @@ function StrategyStudioPage() {
                 </div>
               ) : null}
               <div className={styles.inlineActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setSelectedPresetId(item.presetId)}
+                >
+                  {sx('查看详情', 'View details')}
+                </button>
                 <button
                   type="button"
                   className={styles.primaryButton}
@@ -6049,6 +6101,56 @@ function StrategyStudioPage() {
             </div>
           ))}
         </div>
+      </section>
+      <section className={styles.card}>
+        <div className={styles.sectionHeader}>
+          <div>
+            <h2 className={styles.sectionTitle}>{sx('Preset 详情', 'Preset Detail')}</h2>
+            <p className={styles.sectionHint}>{sx('展示 preset YAML、参数 schema、版本、来源、最近更新时间和安装次数。', 'Show preset YAML, parameter schema, version, source, updated time, and install count.')}</p>
+          </div>
+        </div>
+        {!selectedPresetDetail ? (
+          <div className={styles.emptyState}>{sx('选择一个 preset 查看详情。', 'Select a preset to inspect details.')}</div>
+        ) : (
+          <div className={styles.stack}>
+            <div className={styles.cardsGrid}>
+              <div className={styles.keyValueCard}>
+                <span>{sx('Preset ID', 'Preset ID')}</span>
+                <strong>{selectedPresetDetail.preset.presetId}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>{sx('版本', 'Version')}</span>
+                <strong>{selectedPresetDetail.preset.version}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>{sx('来源', 'Source')}</span>
+                <strong>{selectedPresetDetail.preset.source ?? 'system'}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>{sx('最近更新时间', 'Updated')}</span>
+                <strong>{formatTimestamp(selectedPresetDetail.preset.updatedAt ?? selectedPresetDetail.updatedAt ?? null)}</strong>
+              </div>
+              <div className={styles.keyValueCard}>
+                <span>{sx('安装次数', 'Installs')}</span>
+                <strong>{selectedPresetDetail.preset.installCount}</strong>
+              </div>
+            </div>
+            <div className={styles.splitGrid}>
+              <div className={styles.smallCard}>
+                <div className={styles.smallCardHeader}>
+                  <strong>{sx('参数 Schema', 'Parameter Schema')}</strong>
+                </div>
+                <pre className={styles.preInline}>{formatJson(selectedPresetDetail.preset.parameters ?? {})}</pre>
+              </div>
+              <div className={styles.smallCard}>
+                <div className={styles.smallCardHeader}>
+                  <strong>YAML</strong>
+                </div>
+                <pre className={styles.preInline}>{selectedPresetDetail.presetYaml ?? formatJson(selectedPresetDetail.preset)}</pre>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
       <section className={styles.card}>
         <div className={styles.sectionHeader}>

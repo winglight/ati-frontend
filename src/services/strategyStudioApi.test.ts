@@ -6,10 +6,13 @@ const assert = (condition: unknown, message: string): void => {
 
 import {
   deployStrategyStudioSpec,
+  fetchStrategyStudioPreset,
+  fetchStrategyStudioPresets,
   fetchStrategyStudioRuntimeSummary,
   fetchStrategyStudioSpec,
   fetchStrategyStudioSpecDeployments,
-  fetchStrategyStudioSpecSummary
+  fetchStrategyStudioSpecSummary,
+  installStrategyStudioPreset
 } from './strategyStudioApi.js';
 
 const originalFetch = globalThis.fetch;
@@ -98,6 +101,24 @@ globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   }
+  if (url.endsWith('/strategy-studio/presets')) {
+    return new Response(JSON.stringify({ items: [{ presetId: 'guardrailed_signal', name: 'Guardrailed Signal', version: '1.0.0', status: 'draft', requiresReview: true, tags: [], installCount: 2 }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+  if (url.includes('/strategy-studio/presets/guardrailed_signal/install')) {
+    return new Response(JSON.stringify({ presetId: 'guardrailed_signal', workflow: { workflowId: 'wf-preset-1', name: 'Guardrailed Signal', nodes: [], edges: [], executionProfile: {}, outputContract: { type: 'trade_signal_batch', publishable: true } }, sourceWorkspaceId: 'ws-1' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+  if (url.includes('/strategy-studio/presets/guardrailed_signal')) {
+    return new Response(JSON.stringify({ preset: { presetId: 'guardrailed_signal', name: 'Guardrailed Signal', version: '1.0.0', lifecycle: {}, tags: [], parameters: {}, workflow: { workflowId: 'wf-template-1', name: 'Guardrailed Signal', nodes: [], edges: [], executionProfile: {}, outputContract: { type: 'trade_signal_batch', publishable: true } }, installCount: 2 }, presetYaml: 'preset:\\n  id: guardrailed_signal\\n' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
   return new Response(JSON.stringify({ kind: 'StrategySpec', metadata: { workflowId: 'wf-1' } }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' }
@@ -109,6 +130,13 @@ try {
   await fetchStrategyStudioSpecSummary('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
   await fetchStrategyStudioRuntimeSummary('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
   await fetchStrategyStudioSpecDeployments('token', { workspaceId: 'ws-1' });
+  const presetListResponse = await fetchStrategyStudioPresets('token');
+  const presetDetailResponse = await fetchStrategyStudioPreset('token', 'guardrailed_signal');
+  const installResponse = await installStrategyStudioPreset('token', {
+    presetId: 'guardrailed_signal',
+    parameters: { symbol: 'MNQ' },
+    workspaceId: 'ws-1'
+  });
   const deployResponse = await deployStrategyStudioSpec('token', {
     workflowId: 'wf-1',
     changeNote: 'ship new stage graph',
@@ -159,7 +187,7 @@ try {
     }
   });
 
-  assert(issuedRequests.length === 5, 'strategyStudioApi should issue five requests');
+  assert(issuedRequests.length === 8, 'strategyStudioApi should issue eight requests');
 
   const specRequest = String(issuedRequests[0]?.input ?? '');
   assert(
@@ -185,7 +213,31 @@ try {
     'fetchStrategyStudioSpecDeployments should encode workspace_id'
   );
 
-  const deployRequest = issuedRequests[4];
+  const presetListRequest = String(issuedRequests[4]?.input ?? '');
+  assert(
+    presetListRequest.endsWith('/strategy-studio/presets'),
+    'fetchStrategyStudioPresets should target preset list endpoint'
+  );
+
+  const presetDetailRequest = String(issuedRequests[5]?.input ?? '');
+  assert(
+    presetDetailRequest.includes('/strategy-studio/presets/guardrailed_signal'),
+    'fetchStrategyStudioPreset should target preset detail endpoint'
+  );
+  assert(presetDetailResponse.presetYaml?.includes('guardrailed_signal'), 'fetchStrategyStudioPreset should parse presetYaml');
+
+  const installRequest = issuedRequests[6];
+  const installUrl = String(installRequest?.input ?? '');
+  const installBody = JSON.parse(typeof installRequest?.init?.body === 'string' ? installRequest.init.body : '{}') as Record<string, unknown>;
+  assert(
+    installUrl.includes('/strategy-studio/presets/guardrailed_signal/install'),
+    'installStrategyStudioPreset should target preset install endpoint'
+  );
+  assert((installBody.parameters as Record<string, unknown>)?.symbol === 'MNQ', 'installStrategyStudioPreset should send parameters');
+  assert(installResponse.workflow.workflowId === 'wf-preset-1', 'installStrategyStudioPreset should parse workflow response');
+  assert(presetListResponse.items[0]?.presetId === 'guardrailed_signal', 'fetchStrategyStudioPresets should parse preset list');
+
+  const deployRequest = issuedRequests[7];
   const deployUrl = String(deployRequest?.input ?? '');
   const deployBody = JSON.parse(typeof deployRequest?.init?.body === 'string' ? deployRequest.init.body : '{}') as Record<string, unknown>;
   assert(

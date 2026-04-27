@@ -765,6 +765,11 @@
   padding: 14px;
 }
 
+.templateCardActive {
+  border-color: rgba(59, 130, 246, 0.28);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.08);
+}
+
 button.templateCard {
   width: 100%;
   text-align: left;
