@@ -4,18 +4,107 @@
   gap: 24px;
 }
 
-.hero {
+.workspaceLayout {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 20px;
+  align-items: start;
 }
 
-.panel {
+.sideRail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 24px;
+}
+
+.sideGroup,
+.panel,
+.listPanel {
   background: linear-gradient(180deg, rgba(246, 248, 252, 0.96), rgba(234, 239, 246, 0.92));
   border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 16px;
-  padding: 20px;
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
+}
+
+.sideGroup {
+  padding: 16px;
+}
+
+.sideTitle {
+  margin: 0 0 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--muted-text-color);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sideList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sideLink,
+.sideButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-color);
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.sideLink:hover,
+.sideButton:hover,
+.clickableRow:hover {
+  transform: translateY(-1px);
+  border-color: rgba(30, 64, 175, 0.24);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+}
+
+.sideLinkActive {
+  background: linear-gradient(135deg, rgba(219, 234, 254, 0.88), rgba(239, 246, 255, 0.96));
+  border-color: rgba(37, 99, 235, 0.28);
+  color: #1d4ed8;
+}
+
+.mainPanel,
+.pageStack,
+.section,
+.listStack,
+.noteList,
+.actionList,
+.timeline,
+.templateList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: 20px;
+}
+
+.panel,
+.listPanel {
+  padding: 20px;
 }
 
 .panelTitle {
@@ -24,20 +113,120 @@
   font-weight: 700;
 }
 
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sectionTitle,
+.subTitle {
+  margin: 0;
+}
+
+.subTitle {
+  font-size: 0.95rem;
+}
+
 .muted {
   margin: 0;
   color: var(--muted-text-color);
 }
 
-.metricGrid {
+.inlineActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton {
+  border-radius: 12px;
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.primaryButton {
+  border: 1px solid rgba(30, 64, 175, 0.2);
+  background: linear-gradient(135deg, #0f766e, #1d4ed8);
+  color: #fff;
+  box-shadow: 0 12px 28px rgba(29, 78, 216, 0.18);
+}
+
+.secondaryButton {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--text-color);
+}
+
+.primaryButton:hover,
+.secondaryButton:hover {
+  transform: translateY(-1px);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.sideButton:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.metricGrid,
+.gridTwo,
+.gridThree,
+.cardGrid,
+.formGrid,
+.keyValueGrid {
   display: grid;
+  gap: 16px;
+}
+
+.metricGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+}
+
+.gridTwo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gridThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cardGrid {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.formGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.keyValueGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.metricCard,
+.agentCard,
+.templateCard,
+.noteItem,
+.messageItem,
+.radioCard,
+.timelineItem,
+.timelineItemStatic {
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 14px;
 }
 
 .metricCard {
-  background: rgba(255, 255, 255, 0.72);
-  border-radius: 12px;
   padding: 14px;
 }
 
@@ -47,40 +236,35 @@
   color: var(--muted-text-color);
 }
 
-.metricValue {
+.metricValue,
+.metricValueSm {
   display: block;
   margin-top: 8px;
-  font-size: 1.35rem;
   font-weight: 700;
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.metricValue {
+  font-size: 1.35rem;
 }
 
-.cardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
+.metricValueSm {
+  font-size: 0.95rem;
+  word-break: break-word;
 }
 
-.agentCard {
-  background: var(--surface-elevated);
-  border-radius: 14px;
-  padding: 18px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+.agentCard,
+.templateCard {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 18px;
 }
 
 .cardHeader {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
   align-items: flex-start;
+  gap: 12px;
 }
 
 .badge {
@@ -103,24 +287,129 @@
   color: #475569;
 }
 
-.tokenRow {
+.tokenRow,
+.commandList {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.token {
-  background: rgba(15, 23, 42, 0.06);
+.token,
+.commandChip {
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 0.78rem;
 }
 
-.listPanel {
-  background: var(--surface-elevated);
+.token {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.commandChip {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+
+.listRow,
+.timelineItem {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.76);
   border-radius: 14px;
-  padding: 18px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.noteItem,
+.messageItem,
+.timelineItemStatic {
+  padding: 14px;
+}
+
+.field,
+.checkboxField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checkboxField {
+  flex-direction: row;
+  align-items: center;
+}
+
+.input,
+.select,
+.textarea,
+.codeArea {
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.86);
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--text-color);
+}
+
+.textarea,
+.codeArea {
+  min-height: 180px;
+  resize: vertical;
+}
+
+.messageFeed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.messageMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted-text-color);
+  font-size: 0.82rem;
+}
+
+.radioCard {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 14px;
+}
+
+.radioCard p {
+  margin: 4px 0 0;
+  color: var(--muted-text-color);
+}
+
+.timelineItemStatic {
+  display: grid;
+  gap: 4px;
+}
+
+.preBlock,
+.preInline {
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preInline {
+  background: rgba(30, 41, 59, 0.94);
 }
 
 .table {
@@ -142,9 +431,18 @@
   text-transform: uppercase;
 }
 
-.empty {
-  padding: 24px;
+.clickableRow {
+  cursor: pointer;
+}
+
+.empty,
+.errorBanner,
+.successBanner {
+  padding: 14px 16px;
   border-radius: 12px;
+}
+
+.empty {
   background: rgba(148, 163, 184, 0.12);
   color: var(--muted-text-color);
   text-align: center;
@@ -153,16 +451,37 @@
 .errorBanner {
   background: rgba(220, 53, 69, 0.12);
   color: #dc3545;
-  border-radius: 10px;
-  padding: 12px 16px;
 }
 
-@media (max-width: 900px) {
-  .hero {
+.successBanner {
+  background: rgba(34, 197, 94, 0.12);
+  color: #166534;
+}
+
+@media (max-width: 1180px) {
+  .workspaceLayout,
+  .hero,
+  .gridTwo,
+  .gridThree {
     grid-template-columns: 1fr;
   }
 
-  .metricGrid {
+  .sideRail {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .metricGrid,
+  .formGrid,
+  .keyValueGrid {
     grid-template-columns: 1fr;
+  }
+
+  .sectionHeader,
+  .cardHeader,
+  .messageMeta {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

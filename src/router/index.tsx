@@ -128,6 +128,41 @@ const baseRoutes: RouteObject[] = [
     errorElement: <RouteError />
   },
   {
+    path: '/agents/chat',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/chat/:sessionId',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/llm/providers',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/prompts',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/runs',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/audit',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/agents/:agentId',
+    element: <AgentsPage />,
+    errorElement: <RouteError />
+  },
+  {
     path: '/settings',
     element: <SettingsPage />,
     errorElement: <RouteError />

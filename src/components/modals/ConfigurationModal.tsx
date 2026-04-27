@@ -16,16 +16,6 @@ import {
   stopIbGateway
 } from '@services/systemApi';
 import {
-  fetchLlmConfig,
-  testLlmHealth,
-  fetchLlmTemplates,
-  saveLlmConfig,
-  saveLlmTemplates,
-  type LlmHealthResponse,
-  type LlmProviderConfig,
-  type LlmPromptTemplate
-} from '@services/llmApi';
-import {
   fetchDomGuardrailsConfig,
   saveDomGuardrailsConfig,
   type DomGuardrailsConfig
@@ -35,14 +25,6 @@ interface ConfigurationModalProps {
   open: boolean;
   onClose: () => void;
 }
-
-const DEFAULT_LLM_CONFIG: LlmProviderConfig = {
-  url: '',
-  token: '',
-  model: 'gpt-4o-mini',
-  timeout_seconds: 90,
-  is_new_session: true
-};
 
 const DEFAULT_DOM_GUARDRAILS_CONFIG: DomGuardrailsConfig = {
   dom_guardrails_dom_enabled: true,
@@ -88,15 +70,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     consecutive_loss_days_threshold: 2,
     halt_duration_days: 1
   });
-  const [llmLoading, setLlmLoading] = useState(false);
-  const [llmSaving, setLlmSaving] = useState(false);
-  const [llmTesting, setLlmTesting] = useState(false);
-  const [llmConfigForm, setLlmConfigForm] = useState<LlmProviderConfig>(
-    DEFAULT_LLM_CONFIG
-  );
-  const [llmUpdatedAt, setLlmUpdatedAt] = useState<string | null>(null);
-  const [llmHealthResult, setLlmHealthResult] = useState<LlmHealthResponse | null>(null);
-  const [llmTemplates, setLlmTemplates] = useState<LlmPromptTemplate[]>([]);
   const [guardrailsLoading, setGuardrailsLoading] = useState(false);
   const [guardrailsSaving, setGuardrailsSaving] = useState(false);
   const [guardrailsUpdatedAt, setGuardrailsUpdatedAt] = useState<string | null>(null);
@@ -150,23 +123,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           setGuardrailsUpdatedAt(null);
         })
         .finally(() => setGuardrailsLoading(false));
-
-      setLlmLoading(true);
-      Promise.all([fetchLlmConfig(token), fetchLlmTemplates(token)])
-        .then(([configResponse, templatesResponse]) => {
-          setLlmConfigForm({
-            ...DEFAULT_LLM_CONFIG,
-            ...(configResponse.config ?? {})
-          });
-          setLlmTemplates(templatesResponse.templates ?? []);
-          setLlmUpdatedAt(configResponse.updated_at ?? templatesResponse.updated_at ?? null);
-        })
-        .catch(() => {
-          setLlmConfigForm(DEFAULT_LLM_CONFIG);
-          setLlmTemplates([]);
-          setLlmUpdatedAt(null);
-        })
-        .finally(() => setLlmLoading(false));
     }
   }, [dispatch, infoStatus, servicesStatus, open, token]);
 
@@ -222,10 +178,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     } finally {
       setGlobalRiskSaving(false);
     }
-  };
-
-  const updateLlmConfig = (patch: Partial<LlmProviderConfig>) => {
-    setLlmConfigForm((prev) => ({ ...prev, ...patch }));
   };
 
   const updateGuardrails = (patch: Partial<DomGuardrailsConfig>) => {
@@ -378,69 +330,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     } finally {
       setRuntimeActionLoading(false);
       void refreshRuntimeStatus();
-    }
-  };
-
-  const saveLlm = async () => {
-    if (!token) return;
-    setLlmSaving(true);
-    try {
-      const [configResponse, templateResponse] = await Promise.all([
-        saveLlmConfig(token, llmConfigForm),
-        saveLlmTemplates(token, llmTemplates)
-      ]);
-      setLlmConfigForm({
-        ...DEFAULT_LLM_CONFIG,
-        ...(configResponse.config ?? llmConfigForm)
-      });
-      setLlmTemplates(templateResponse.templates ?? llmTemplates);
-      setLlmUpdatedAt(configResponse.updated_at ?? templateResponse.updated_at ?? null);
-    } finally {
-      setLlmSaving(false);
-    }
-  };
-
-  const runLlmHealthCheck = async () => {
-    if (!token) {
-      return;
-    }
-    setLlmTesting(true);
-    setLlmHealthResult(null);
-    try {
-      const result = await testLlmHealth(token, {
-        url: llmConfigForm.url,
-        token: llmConfigForm.token,
-        timeout_seconds: llmConfigForm.timeout_seconds
-      });
-      setLlmHealthResult(result);
-      dispatch(
-        addToast({
-          message: result.ok
-            ? `AI 服务健康检查正常：${result.message || result.url || 'ok'}`
-            : `AI 服务健康检查失败：${result.message || '未知错误'}`,
-          variant: result.ok ? 'success' : 'warning',
-          statusCode: result.status_code ?? undefined,
-          preventDuplicates: true
-        })
-      );
-    } catch (error) {
-      const message = getErrorMessage(error);
-      setLlmHealthResult({
-        ok: false,
-        status_code: null,
-        url: llmConfigForm.url || null,
-        message,
-        payload: null
-      });
-      dispatch(
-        addToast({
-          message: `AI 服务健康检查失败：${message}`,
-          variant: 'error',
-          preventDuplicates: true
-        })
-      );
-    } finally {
-      setLlmTesting(false);
     }
   };
 
@@ -763,134 +652,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           </div>
         </div>
 
-        <div className={styles.section}>
-          <div className={styles.sectionTitle}>统一 LLM 配置与模板</div>
-          <div className={styles.sectionSubtitle}>
-            Screener 与复盘共享该配置。上次更新：{formatTimestamp(llmUpdatedAt)}
-          </div>
-          <div className={styles.infoGrid}>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>API URL</span>
-              <input
-                className={styles.input}
-                value={llmConfigForm.url}
-                disabled={llmLoading || llmSaving}
-                onChange={(event) => updateLlmConfig({ url: event.target.value })}
-                placeholder="http://localhost:8000/chat"
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>Token</span>
-              <input
-                className={styles.input}
-                value={llmConfigForm.token}
-                disabled={llmLoading || llmSaving}
-                onChange={(event) => updateLlmConfig({ token: event.target.value })}
-                placeholder="Bearer Token"
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>Model</span>
-              <input
-                className={styles.input}
-                value={llmConfigForm.model}
-                disabled={llmLoading || llmSaving}
-                onChange={(event) => updateLlmConfig({ model: event.target.value })}
-                placeholder="gpt-4o-mini"
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>超时（秒）</span>
-              <input
-                type="number"
-                min={1}
-                max={600}
-                className={styles.input}
-                value={llmConfigForm.timeout_seconds}
-                disabled={llmLoading || llmSaving}
-                onChange={(event) =>
-                  updateLlmConfig({ timeout_seconds: Math.max(1, Number(event.target.value) || 90) })
-                }
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>每次新会话</span>
-              <input
-                type="checkbox"
-                checked={llmConfigForm.is_new_session}
-                disabled={llmLoading || llmSaving}
-                onChange={(event) => updateLlmConfig({ is_new_session: event.target.checked })}
-              />
-            </div>
-          </div>
-          {llmHealthResult ? (
-            <div className={styles.sectionSubtitle}>
-              测试结果：
-              {llmHealthResult.ok ? '正常' : '异常'}
-              {llmHealthResult.status_code != null ? ` · HTTP ${llmHealthResult.status_code}` : ''}
-              {llmHealthResult.message ? ` · ${llmHealthResult.message}` : ''}
-            </div>
-          ) : null}
-          <div className={styles.infoGrid}>
-            {llmTemplates.map((item, index) => (
-              <div className={styles.infoCard} key={`${item.id}-${index}`}>
-                <span className={styles.infoLabel}>模板 {item.id}</span>
-                <input
-                  className={styles.input}
-                  value={item.module}
-                  disabled={llmLoading || llmSaving}
-                  onChange={(event) =>
-                    setLlmTemplates((prev) =>
-                      prev.map((entry, idx) =>
-                        idx === index ? { ...entry, module: event.target.value } : entry
-                      )
-                    )
-                  }
-                  placeholder="module"
-                />
-                <input
-                  className={styles.input}
-                  value={item.name}
-                  disabled={llmLoading || llmSaving}
-                  onChange={(event) =>
-                    setLlmTemplates((prev) =>
-                      prev.map((entry, idx) =>
-                        idx === index ? { ...entry, name: event.target.value } : entry
-                      )
-                    )
-                  }
-                  placeholder="模板名称"
-                />
-                <textarea
-                  className={styles.input}
-                  value={item.template}
-                  disabled={llmLoading || llmSaving}
-                  onChange={(event) =>
-                    setLlmTemplates((prev) =>
-                      prev.map((entry, idx) =>
-                        idx === index ? { ...entry, template: event.target.value } : entry
-                      )
-                    )
-                  }
-                  placeholder="Prompt 模板"
-                  rows={6}
-                />
-              </div>
-            ))}
-          </div>
-          <div className={styles.actions}>
-            <button
-              className={styles.actionButton}
-              disabled={llmSaving || llmLoading || llmTesting || !llmConfigForm.url.trim()}
-              onClick={runLlmHealthCheck}
-            >
-              {llmTesting ? '测试中…' : '测试AI'}
-            </button>
-            <button className={styles.actionButton} disabled={llmSaving} onClick={saveLlm}>
-              {llmSaving ? '保存中…' : '保存'}
-            </button>
-          </div>
-        </div>
       </div>
     </Modal>
   );
