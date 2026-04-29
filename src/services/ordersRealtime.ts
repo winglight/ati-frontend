@@ -39,6 +39,7 @@ interface WebSocketEnvelope {
 
 const DEFAULT_POLL_INTERVAL = 15000;
 const DEFAULT_REFRESH_DEBOUNCE = 1200;
+const FAILURE_NOTIFICATION_DELAY_MS = 2500;
 
 const ORDER_STATUS_EVENTS = new Set(['filled', 'cancelled', 'canceled', 'apicancelled', 'rejected', 'inactive']);
 
@@ -142,6 +143,7 @@ export class OrdersRealtimeClient {
   private refreshAllStrategiesPending = false;
   private pendingStrategyRefreshes = new Set<string>();
   private recentOrderNotifications = new Map<string, number>();
+  private pendingFailureNotifications = new Map<string, number>();
   private readonly orderNotificationDedupeWindowMs = 4000;
 
   private readonly dispatch: AppDispatch;
@@ -175,6 +177,7 @@ export class OrdersRealtimeClient {
       window.clearTimeout(this.accountRefreshTimer);
       this.accountRefreshTimer = null;
     }
+    this.clearPendingFailureNotifications();
     this.stopPolling();
     this.socketHandle?.dispose();
     this.socketHandle = null;
@@ -421,6 +424,13 @@ export class OrdersRealtimeClient {
       return;
     }
 
+    const failureNotificationKey = this.buildFailureNotificationKey(
+      identifier ?? symbol ?? 'unknown'
+    );
+    if (statusKey === 'filled') {
+      this.clearPendingFailureNotification(failureNotificationKey);
+    }
+
     const dedupeKey = this.buildOrderNotificationKey(
       identifier ?? symbol ?? 'unknown',
       statusKey,
@@ -444,6 +454,11 @@ export class OrdersRealtimeClient {
       status: statusRaw,
       event: descriptor.event
     };
+
+    if (FAILURE_NOTIFICATION_STATUSES.has(statusKey)) {
+      this.scheduleFailureNotification(failureNotificationKey, dedupeKey, notification);
+      return;
+    }
 
     this.dispatch(pushNotification(notification));
   }
@@ -495,6 +510,42 @@ export class OrdersRealtimeClient {
 
   private buildOrderNotificationKey(identifier: string, statusKey: string, filled: string | null) {
     return `order:${identifier}:${statusKey}:${filled ?? ''}`;
+  }
+
+  private buildFailureNotificationKey(identifier: string) {
+    return `order-failure:${identifier}`;
+  }
+
+  private scheduleFailureNotification(
+    failureKey: string,
+    dedupeKey: string,
+    notification: NotificationItem
+  ) {
+    this.clearPendingFailureNotification(failureKey);
+    const timer = window.setTimeout(() => {
+      this.pendingFailureNotifications.delete(failureKey);
+      if (!this.shouldEmitOrderNotification(dedupeKey, notification.timestamp)) {
+        return;
+      }
+      this.dispatch(pushNotification(notification));
+    }, FAILURE_NOTIFICATION_DELAY_MS);
+    this.pendingFailureNotifications.set(failureKey, timer);
+  }
+
+  private clearPendingFailureNotification(failureKey: string) {
+    const timer = this.pendingFailureNotifications.get(failureKey);
+    if (timer === undefined) {
+      return;
+    }
+    window.clearTimeout(timer);
+    this.pendingFailureNotifications.delete(failureKey);
+  }
+
+  private clearPendingFailureNotifications() {
+    for (const timer of this.pendingFailureNotifications.values()) {
+      window.clearTimeout(timer);
+    }
+    this.pendingFailureNotifications.clear();
   }
 
   private shouldEmitOrderNotification(key: string, timestamp?: string): boolean {

@@ -381,4 +381,113 @@ const setupFakeTimers = () => {
   }
 }
 
+// Test: transient inactive notifications are cancelled when a fill arrives shortly after
+{
+  const { actions, dispatch } = createDispatch();
+  const timers = setupFakeTimers();
+  const client = new OrdersRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    pollIntervalMs: 25,
+    refreshDebounceMs: 10
+  });
+
+  try {
+    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+      event: 'orders.status',
+      payload: {
+        id: 'late-fill-1',
+        symbol: 'MNQ',
+        status: 'Inactive',
+        quantity: 1,
+        filled_quantity: 0,
+        order_type: 'market'
+      },
+      timestamp: '2024-01-01T00:00:01.000Z'
+    });
+
+    assert(timers.timers.size >= 1, 'Inactive notifications should be delayed');
+
+    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+      event: 'orders.status',
+      payload: {
+        id: 'late-fill-1',
+        symbol: 'MNQ',
+        status: 'Filled',
+        quantity: 1,
+        filled_quantity: 1,
+        order_type: 'market'
+      },
+      timestamp: '2024-01-01T00:00:02.000Z'
+    });
+
+    for (const callback of Array.from(timers.timers.values())) {
+      callback();
+    }
+
+    const inactiveNotifications = actions.filter(
+      (action) =>
+        action.type === 'notifications/pushNotification' &&
+        action.payload?.event === 'order_inactive'
+    );
+    const filledNotifications = actions.filter(
+      (action) =>
+        action.type === 'notifications/pushNotification' &&
+        action.payload?.event === 'order_filled'
+    );
+    assert(
+      inactiveNotifications.length === 0,
+      'Transient inactive notification should be cancelled after fill recovery'
+    );
+    assert(
+      filledNotifications.length === 1,
+      'Recovered fill should still emit a single filled notification'
+    );
+  } finally {
+    timers.restore();
+  }
+}
+
+// Test: failure notifications still emit when no recovery arrives
+{
+  const { actions, dispatch } = createDispatch();
+  const timers = setupFakeTimers();
+  const client = new OrdersRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    pollIntervalMs: 25,
+    refreshDebounceMs: 10
+  });
+
+  try {
+    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+      event: 'orders.status',
+      payload: {
+        id: 'inactive-1',
+        symbol: 'MES',
+        status: 'Inactive',
+        quantity: 1,
+        filled_quantity: 0,
+        order_type: 'market'
+      },
+      timestamp: '2024-01-01T00:00:01.000Z'
+    });
+
+    for (const callback of Array.from(timers.timers.values())) {
+      callback();
+    }
+
+    assert(
+      actions.some(
+        (action) =>
+          action.type === 'notifications/pushNotification' &&
+          action.payload?.event === 'order_inactive'
+      ),
+      'Inactive notification should still emit after the grace window when no fill arrives'
+    );
+  } finally {
+    timers.restore();
+  }
+}
+
 console.log('ordersRealtime snapshot tests passed');
