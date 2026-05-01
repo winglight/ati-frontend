@@ -1,4 +1,5 @@
 import { resolveRequestUrl } from './config.js';
+import { subscribeWebSocket, type WebSocketSubscription } from './websocketHub';
 
 export interface AgentDefinition {
   agentId: string;
@@ -79,6 +80,10 @@ export interface AgentActionRun {
   steps: AgentActionRunStep[];
   createdAt: string;
   updatedAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  estimatedDurationMs?: number | null;
+  error?: string | null;
 }
 
 export interface AgentRunListResponse {
@@ -101,6 +106,22 @@ export interface AgentRunEventListResponse {
 
 export interface AgentActionTriggerResponse {
   run: AgentActionRun;
+}
+
+export interface AgentSessionUpdateEvent {
+  sessionId: string;
+  agentId?: string;
+  updatedAt?: string;
+  session: AgentChatSession;
+}
+
+export interface AgentRunUpdateEvent {
+  runId: string;
+  sessionId: string;
+  agentId?: string;
+  updatedAt?: string;
+  run: AgentActionRun;
+  event?: AgentRunEvent | null;
 }
 
 class AgentsApiError extends Error {
@@ -204,3 +225,225 @@ export const fetchAgentRunEvents = async (
   runId: string
 ): Promise<AgentRunEventListResponse> =>
   requestJson(`/agents/runs/${encodeURIComponent(runId)}/events`, token);
+
+const toAgentSessionUpdateEvent = (value: unknown): AgentSessionUpdateEvent | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const raw = value as Record<string, unknown>;
+  const session = raw.session;
+  if (!session || typeof session !== 'object' || Array.isArray(session)) {
+    return null;
+  }
+  const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId : (session as { sessionId?: unknown }).sessionId;
+  if (typeof sessionId !== 'string' || !sessionId) {
+    return null;
+  }
+  return {
+    sessionId,
+    agentId: typeof raw.agentId === 'string' ? raw.agentId : undefined,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+    session: session as AgentChatSession
+  };
+};
+
+const toAgentRunUpdateEvent = (value: unknown): AgentRunUpdateEvent | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const raw = value as Record<string, unknown>;
+  const run = raw.run;
+  if (!run || typeof run !== 'object' || Array.isArray(run)) {
+    return null;
+  }
+  const runId = typeof raw.runId === 'string' ? raw.runId : (run as { runId?: unknown }).runId;
+  const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId : (run as { sessionId?: unknown }).sessionId;
+  if (typeof runId !== 'string' || !runId || typeof sessionId !== 'string' || !sessionId) {
+    return null;
+  }
+  return {
+    runId,
+    sessionId,
+    agentId: typeof raw.agentId === 'string' ? raw.agentId : undefined,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+    run: run as AgentActionRun,
+    event:
+      raw.event && typeof raw.event === 'object' && !Array.isArray(raw.event)
+        ? (raw.event as AgentRunEvent)
+        : null
+  };
+};
+
+export const subscribeAgentSessionEvents = (options: {
+  tokenProvider: () => string | null;
+  sessionId?: string | null;
+  onSubscribed?: () => void;
+  onEvent: (event: AgentSessionUpdateEvent) => void;
+  onError?: (error: Error) => void;
+  onClose?: (event: CloseEvent) => void;
+}): WebSocketSubscription => {
+  const topic = 'agents.session';
+  let subscribed = false;
+  let disposed = false;
+  let readyNotified = false;
+
+  const sendSubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed && handle.send({ action: 'subscribe', topics: [topic] })) {
+      subscribed = true;
+    }
+  };
+
+  const sendUnsubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed) {
+      return;
+    }
+    handle.send({ action: 'unsubscribe', topics: [topic] });
+    subscribed = false;
+  };
+
+  const subscription = subscribeWebSocket({
+    name: 'agents-session-events',
+    path: '/ws/events',
+    tokenProvider: options.tokenProvider,
+    onOpen: () => {
+      subscribed = false;
+      sendSubscribe(subscription);
+    },
+    onMessage: (raw) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return;
+      }
+      const envelope = parsed as Record<string, unknown>;
+      if (envelope.type === 'ack' && envelope.action === 'subscribe') {
+        const topics = Array.isArray(envelope.topics) ? envelope.topics : [];
+        if (!readyNotified && topics.includes(topic)) {
+          readyNotified = true;
+          options.onSubscribed?.();
+        }
+        return;
+      }
+      const payload = envelope.type === 'event' && envelope.event === topic ? toAgentSessionUpdateEvent(envelope.payload) : null;
+      if (!payload) {
+        return;
+      }
+      if (options.sessionId && payload.sessionId !== options.sessionId) {
+        return;
+      }
+      options.onEvent(payload);
+    },
+    onError: () => options.onError?.(new Error('Agents session 实时通道异常')),
+    onClose: (event) => {
+      subscribed = false;
+      options.onClose?.(event);
+    }
+  });
+  sendSubscribe(subscription);
+
+  return {
+    send: subscription.send,
+    isOpen: subscription.isOpen,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      sendUnsubscribe(subscription);
+      subscription.dispose();
+    }
+  };
+};
+
+export const subscribeAgentRunEvents = (options: {
+  tokenProvider: () => string | null;
+  sessionId?: string | null;
+  runId?: string | null;
+  onSubscribed?: () => void;
+  onEvent: (event: AgentRunUpdateEvent) => void;
+  onError?: (error: Error) => void;
+  onClose?: (event: CloseEvent) => void;
+}): WebSocketSubscription => {
+  const topic = 'agents.run';
+  let subscribed = false;
+  let disposed = false;
+  let readyNotified = false;
+
+  const sendSubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed && handle.send({ action: 'subscribe', topics: [topic] })) {
+      subscribed = true;
+    }
+  };
+
+  const sendUnsubscribe = (handle: WebSocketSubscription) => {
+    if (!subscribed) {
+      return;
+    }
+    handle.send({ action: 'unsubscribe', topics: [topic] });
+    subscribed = false;
+  };
+
+  const subscription = subscribeWebSocket({
+    name: 'agents-run-events',
+    path: '/ws/events',
+    tokenProvider: options.tokenProvider,
+    onOpen: () => {
+      subscribed = false;
+      sendSubscribe(subscription);
+    },
+    onMessage: (raw) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return;
+      }
+      const envelope = parsed as Record<string, unknown>;
+      if (envelope.type === 'ack' && envelope.action === 'subscribe') {
+        const topics = Array.isArray(envelope.topics) ? envelope.topics : [];
+        if (!readyNotified && topics.includes(topic)) {
+          readyNotified = true;
+          options.onSubscribed?.();
+        }
+        return;
+      }
+      const payload = envelope.type === 'event' && envelope.event === topic ? toAgentRunUpdateEvent(envelope.payload) : null;
+      if (!payload) {
+        return;
+      }
+      if (options.sessionId && payload.sessionId !== options.sessionId) {
+        return;
+      }
+      if (options.runId && payload.runId !== options.runId) {
+        return;
+      }
+      options.onEvent(payload);
+    },
+    onError: () => options.onError?.(new Error('Agents run 实时通道异常')),
+    onClose: (event) => {
+      subscribed = false;
+      options.onClose?.(event);
+    }
+  });
+  sendSubscribe(subscription);
+
+  return {
+    send: subscription.send,
+    isOpen: subscription.isOpen,
+    dispose: () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      sendUnsubscribe(subscription);
+      subscription.dispose();
+    }
+  };
+};

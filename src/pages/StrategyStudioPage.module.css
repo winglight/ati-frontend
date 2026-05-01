@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
   gap: var(--spacing-xl);
-  align-items: stretch;
+  align-items: start;
 }
 
 .pageLayoutExpanded {
@@ -31,9 +31,12 @@
 }
 
 .sidebar {
+  align-self: start;
   display: flex;
   flex-direction: column;
-  min-height: 760px;
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
+  min-height: min(760px, calc(100vh - 48px));
 }
 
 .sidebarSections {
@@ -141,7 +144,6 @@
 }
 
 .workspaceItemActive {
-  border-color: rgba(59, 130, 246, 0.28);
   background: rgba(59, 130, 246, 0.08);
 }
 
@@ -159,22 +161,6 @@
 
 .workspaceButton strong {
   color: var(--color-text-primary);
-}
-
-.currentWorkflowTag {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: rgba(59, 130, 246, 0.14);
-  color: var(--color-primary);
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 
 .detailPane {
@@ -1052,6 +1038,8 @@ button.templateCard {
 
   .sidebar {
     position: static;
+    height: auto;
+    max-height: none;
     min-height: auto;
   }
 
