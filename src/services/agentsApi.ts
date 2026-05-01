@@ -21,6 +21,24 @@ export interface AgentMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   createdAt: string;
+  actions?: AgentUiAction[];
+}
+
+export interface AgentUiAction {
+  actionId: string;
+  label: string;
+  command: string;
+  requiresConfirmation?: boolean;
+  variant?: 'primary' | 'secondary';
+}
+
+export interface AgentArtifact {
+  artifactId: string;
+  type: string;
+  title: string;
+  content?: unknown;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface AgentChatSession {
@@ -30,7 +48,7 @@ export interface AgentChatSession {
   state: string;
   createdAt: string;
   updatedAt: string;
-  artifacts?: Array<Record<string, unknown>>;
+  artifacts?: AgentArtifact[];
   messages: AgentMessage[];
 }
 

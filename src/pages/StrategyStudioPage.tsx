@@ -13,18 +13,11 @@ import {
   type NodeChange
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import EmbeddedAgentsPanel from '@components/agents/EmbeddedAgentsPanel';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import Modal from '@components/modals/Modal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
-import {
-  appendAgentMessage,
-  createAgentSession,
-  fetchAgents,
-  triggerAgentAction,
-  type AgentChatSession,
-  type AgentDefinition
-} from '@services/agentsApi';
 import {
   fetchStrategyStudioArtifactChart,
   fetchStrategyStudioArtifactPage,
@@ -421,19 +414,6 @@ const WORKFLOW_TIMEFRAME_OPTIONS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', 
 const WORKFLOW_DURATION_OPTIONS = ['1d', '3d', '5d', '10d', '20d', '1mo', '3mo', '6mo', '1y'];
 const WORKFLOW_TIMEZONE_OPTIONS = ['America/New_York', 'UTC', 'Asia/Shanghai', 'Europe/London'];
 const WORKFLOW_OUTPUT_TYPE_OPTIONS = ['generic_object', 'trade_signal', 'trade_signal_batch', 'analysis_report', 'table_preview'];
-const PRESET_AGENT_ACTION_OPTIONS = [
-  {
-    id: 'generate_preset_yaml',
-    label: { zh: '生成 Preset YAML', en: 'Generate Preset YAML' },
-    description: { zh: '让 Agent 基于当前会话生成 preset YAML。', en: 'Ask the agent to generate preset YAML from the current conversation.' }
-  },
-  {
-    id: 'create_workflow_from_preset',
-    label: { zh: '基于当前 Preset 创建工作流', en: 'Create Workflow From Preset' },
-    description: { zh: '触发 Agent 的 preset 到 workflow 动作。', en: 'Trigger the agent action that converts the current preset into a workflow.' }
-  }
-] as const;
-
 type ComboboxOption = {
   value: string;
   label: string;
@@ -1254,12 +1234,6 @@ function StrategyStudioPage() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [selectedPresetDetail, setSelectedPresetDetail] = useState<StrategyStudioPresetDetailResponse | null>(null);
   const [presetAgentModalOpen, setPresetAgentModalOpen] = useState(false);
-  const [presetAgents, setPresetAgents] = useState<AgentDefinition[]>([]);
-  const [selectedPresetAgentId, setSelectedPresetAgentId] = useState('');
-  const [presetAgentSession, setPresetAgentSession] = useState<AgentChatSession | null>(null);
-  const [presetAgentChatInput, setPresetAgentChatInput] = useState('');
-  const [presetAgentBusy, setPresetAgentBusy] = useState<'load' | 'create-session' | 'send-message' | 'trigger-action' | null>(null);
-  const [presetAgentInfo, setPresetAgentInfo] = useState<string | null>(null);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -1458,43 +1432,6 @@ function StrategyStudioPage() {
       cancelled = true;
     };
   }, [selectedPresetId, token]);
-
-  useEffect(() => {
-    if (!presetAgentModalOpen || !token) {
-      return;
-    }
-    let cancelled = false;
-    setPresetAgentBusy('load');
-    setPresetAgentInfo(null);
-    void (async () => {
-      try {
-        const response = await fetchAgents(token);
-        if (cancelled) {
-          return;
-        }
-        const items = response.items ?? [];
-        setPresetAgents(items);
-        setSelectedPresetAgentId((previous) => {
-          if (previous && items.some((item) => item.agentId === previous)) {
-            return previous;
-          }
-          return items.find((item) => item.agentId === 'strategy_studio_agent')?.agentId ?? items[0]?.agentId ?? '';
-        });
-      } catch (loadError) {
-        if (!cancelled) {
-          setPresetAgents([]);
-          setError(loadError instanceof Error ? loadError.message : '加载 Agents 失败');
-        }
-      } finally {
-        if (!cancelled) {
-          setPresetAgentBusy(null);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [presetAgentModalOpen, token]);
 
   const workflowTimezoneOptions = useMemo(() => {
     const dynamic = (workspace.workflowDefinitions ?? [])
@@ -2412,63 +2349,6 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
   }, []);
-
-  const ensurePresetAgentSession = useCallback(async (): Promise<AgentChatSession> => {
-    if (!token) {
-      throw new Error('当前尚未登录，无法创建 Agent 会话。');
-    }
-    if (presetAgentSession) {
-      return presetAgentSession;
-    }
-    if (!selectedPresetAgentId) {
-      throw new Error('当前没有可用的 Agent。');
-    }
-    setPresetAgentBusy('create-session');
-    const session = await createAgentSession(token, {
-      agentId: selectedPresetAgentId,
-      title: 'Strategy Studio Preset'
-    });
-    setPresetAgentSession(session);
-    setPresetAgentInfo('已创建 Agent 会话。当前后端会持久化对话与 action run，不会自动生成 assistant 回复。');
-    setPresetAgentBusy(null);
-    return session;
-  }, [presetAgentSession, selectedPresetAgentId, token]);
-
-  const handleSendPresetAgentMessage = useCallback(async () => {
-    if (!presetAgentChatInput.trim()) {
-      return;
-    }
-    try {
-      setError(null);
-      setPresetAgentBusy('send-message');
-      const session = await ensurePresetAgentSession();
-      const updated = await appendAgentMessage(token as string, session.sessionId, {
-        role: 'user',
-        content: presetAgentChatInput.trim()
-      });
-      setPresetAgentSession(updated);
-      setPresetAgentChatInput('');
-      setPresetAgentInfo('消息已写入 Agent 会话。');
-    } catch (agentError) {
-      setError(agentError instanceof Error ? agentError.message : '发送 Agent 消息失败');
-    } finally {
-      setPresetAgentBusy(null);
-    }
-  }, [ensurePresetAgentSession, presetAgentChatInput, token]);
-
-  const handleTriggerPresetAgentAction = useCallback(async (actionId: string) => {
-    try {
-      setError(null);
-      setPresetAgentBusy('trigger-action');
-      const session = await ensurePresetAgentSession();
-      await triggerAgentAction(token as string, session.sessionId, actionId);
-      setPresetAgentInfo(`已触发 Agent 动作：${actionId}。`);
-    } catch (agentError) {
-      setError(agentError instanceof Error ? agentError.message : '触发 Agent 动作失败');
-    } finally {
-      setPresetAgentBusy(null);
-    }
-  }, [ensurePresetAgentSession, token]);
 
   const handleDeleteWorkflow = async (workflowId: string) => {
     if (!token) return;
@@ -6191,88 +6071,19 @@ function StrategyStudioPage() {
   const renderPresetAgentModal = () => (
     <Modal
       open={presetAgentModalOpen}
-      onClose={() => {
-        setPresetAgentModalOpen(false);
-        setPresetAgentInfo(null);
-      }}
+      onClose={() => setPresetAgentModalOpen(false)}
       title={sx('新建 Preset', 'New Preset')}
-      subtitle={sx('通过 agents 服务打开一个嵌入式对话框，先描述策略意图，再触发 preset 生成动作。', 'Open an embedded agents dialog, describe the strategy intent, then trigger preset generation actions.')}
-      size="lg"
+      subtitle={sx('使用标准 Agents 对话框，通过 `/` 命令或回复按钮生成 Preset，并在写入前显式确认。', 'Use the standard Agents dialog to generate a preset with slash commands or reply actions, with explicit confirmation before writes.')}
+      size="xl"
     >
-      <div className={styles.agentDialogLayout}>
-        <div className={styles.agentDialogSidebar}>
-          <label className={styles.field}>
-            <span className={styles.label}>{sx('Agent', 'Agent')}</span>
-            <select
-              className={styles.select}
-              value={selectedPresetAgentId}
-              onChange={(event) => setSelectedPresetAgentId(event.target.value)}
-              disabled={presetAgentBusy === 'load'}
-            >
-              {presetAgents.map((agent) => (
-                <option key={agent.agentId} value={agent.agentId}>
-                  {agent.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className={styles.stack}>
-            {PRESET_AGENT_ACTION_OPTIONS.map((action) => (
-              <button
-                key={action.id}
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => void handleTriggerPresetAgentAction(action.id)}
-                disabled={Boolean(presetAgentBusy)}
-              >
-                {isEnglish ? action.label.en : action.label.zh}
-              </button>
-            ))}
-          </div>
-          <div className={styles.metricLine}>
-            {sx('当前后端会持久化对话和 action run；assistant 自动回复链路暂未接入。', 'The current backend persists chat sessions and action runs; automatic assistant replies are not wired yet.')}
-          </div>
-        </div>
-        <div className={styles.agentDialogMain}>
-          <div className={styles.agentMessageList}>
-            {presetAgentSession?.messages?.length ? (
-              presetAgentSession.messages.map((message) => (
-                <div key={message.messageId} className={styles.agentMessageCard}>
-                  <div className={styles.smallCardHeader}>
-                    <strong>{message.role}</strong>
-                    <span className={styles.metricLine}>{formatTimestamp(message.createdAt)}</span>
-                  </div>
-                  <div className={styles.preBlock}>{message.content}</div>
-                </div>
-              ))
-            ) : (
-              <div className={styles.emptyState}>
-                {sx('还没有会话消息。先输入你的策略需求，例如：生成一个 MNQ 5m 趋势突破 preset。', 'No session messages yet. Start with a strategy request, for example: generate an MNQ 5m breakout preset.')}
-              </div>
-            )}
-          </div>
-          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-            <span className={styles.label}>{sx('需求描述', 'Prompt')}</span>
-            <textarea
-              className={styles.textarea}
-              value={presetAgentChatInput}
-              onChange={(event) => setPresetAgentChatInput(event.target.value)}
-              placeholder={sx('描述你想创建的 preset、周期、市场、节点和约束。', 'Describe the preset you want to create, including market, timeframe, nodes, and constraints.')}
-            />
-          </label>
-          <div className={styles.inlineActions}>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={() => void handleSendPresetAgentMessage()}
-              disabled={Boolean(presetAgentBusy) || !presetAgentChatInput.trim()}
-            >
-              {presetAgentBusy === 'send-message' ? sx('发送中...', 'Sending...') : sx('发送消息', 'Send Message')}
-            </button>
-          </div>
-          {presetAgentInfo ? <div className={styles.messageSuccess}>{presetAgentInfo}</div> : null}
-        </div>
-      </div>
+      <EmbeddedAgentsPanel
+        preferredAgentId="strategy_studio_agent"
+        defaultSessionTitle="Strategy Studio Preset"
+        introText={sx(
+          '先描述你的策略需求，或直接输入 `/generate_strategy_intent`、`/generate_preset_yaml`。当 Agent 准备写入 Strategy Studio 时，会先要求你确认。',
+          'Describe the preset you want, or start with `/generate_strategy_intent` or `/generate_preset_yaml`. The agent asks for confirmation before writing to Strategy Studio.'
+        )}
+      />
     </Modal>
   );
 

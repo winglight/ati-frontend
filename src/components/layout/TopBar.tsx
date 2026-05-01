@@ -175,6 +175,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           <button type="button" className={styles.iconButton} onClick={() => navigate('/strategy-studio')}>
             Studio
           </button>
+          <button type="button" className={styles.iconButton} onClick={() => navigate('/agents')}>
+            Agents
+          </button>
           <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
             {t('topbar.buttons.config')}
           </button>
@@ -247,6 +250,16 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 }}
               >
                 Studio
+              </button>
+              <button
+                type="button"
+                className={styles.mobileMenuItem}
+                onClick={() => {
+                  navigate('/agents');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                Agents
               </button>
               <button
                 type="button"
