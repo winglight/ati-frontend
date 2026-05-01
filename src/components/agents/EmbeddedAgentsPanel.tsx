@@ -348,7 +348,7 @@ function EmbeddedAgentsPanel({
             ))
           ) : (
             <div className={styles.empty}>
-              还没有会话消息。可以直接描述需求，或输入 `/help`、`/examples`、`/generate_preset_yaml`。
+              还没有会话消息。可以直接描述需求，或输入 `/help`、`/examples`。
             </div>
           )}
         </div>
@@ -379,9 +379,6 @@ function EmbeddedAgentsPanel({
         <div className={styles.footerActions}>
           <button type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand('/help')}>
             /help
-          </button>
-          <button type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand('/status')}>
-            /status
           </button>
           <button type="button" className={styles.sendButton} disabled={busy || (!input.trim() && !session)} onClick={() => void handleSend()}>
             {busy ? '处理中...' : '发送'}

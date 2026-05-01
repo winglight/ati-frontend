@@ -6209,15 +6209,15 @@ function StrategyStudioPage() {
       open={presetAgentModalOpen}
       onClose={() => setPresetAgentModalOpen(false)}
       title={sx('新建 Preset', 'New Preset')}
-      subtitle={sx('使用标准 Agents 对话框，通过 `/` 命令或回复按钮生成 Preset，并在写入前显式确认。', 'Use the standard Agents dialog to generate a preset with slash commands or reply actions, with explicit confirmation before writes.')}
+      subtitle={sx('输入需求后会自动生成 `Strategy Intent` 和 `Preset YAML`，写入 Strategy Studio 前仍会要求你显式确认。', 'After you describe the requirement, the agent automatically generates `Strategy Intent` and `Preset YAML`; writes to Strategy Studio still require explicit confirmation.')}
       size="xl"
     >
       <EmbeddedAgentsPanel
         preferredAgentId="strategy_studio_agent"
         defaultSessionTitle="Strategy Studio Preset"
         introText={sx(
-          '先描述你的策略需求，或直接输入 `/generate_strategy_intent`、`/generate_preset_yaml`。当 Agent 准备写入 Strategy Studio 时，会先要求你确认。',
-          'Describe the preset you want, or start with `/generate_strategy_intent` or `/generate_preset_yaml`. The agent asks for confirmation before writing to Strategy Studio.'
+          '直接描述你的策略需求即可；系统会先自动生成 `Strategy Intent`，成功后继续生成 `Preset YAML`。当 Agent 准备写入 Strategy Studio 时，会先要求你确认。',
+          'Describe the preset you want. The agent automatically generates `Strategy Intent` first, then `Preset YAML` if that succeeds. It asks for confirmation before writing to Strategy Studio.'
         )}
       />
     </Modal>
