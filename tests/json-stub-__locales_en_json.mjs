@@ -521,6 +521,7 @@ export default {
         "detail": {
             "title": "Trade Detail",
             "title_with_date": "{{date}} Trade Detail",
+            "summary_title": "Trade Summary",
             "subtitle": "Net {{pnl}} · {{trades}} trades",
             "prev_day": "← Previous day",
             "next_day": "Next day →",
@@ -535,8 +536,10 @@ export default {
             "view_details": "View details",
             "empty": "No trade details.",
             "table": {
+                "id": "ID",
                 "open_time": "Open Time",
                 "close_time": "Close Time",
+                "entry_strategies": "Entry Strategies",
                 "instrument": "Instrument",
                 "side": "Side",
                 "quantity": "Qty",

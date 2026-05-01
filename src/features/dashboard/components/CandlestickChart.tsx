@@ -120,6 +120,7 @@ function CandlestickChart({
   intervalSeconds = null
 }: CandlestickChartProps) { // 恢复合理的默认高度
   const svgRef = useRef<SVGSVGElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { t, i18n } = useTranslation();
 
@@ -375,11 +376,11 @@ function CandlestickChart({
     if (isDragging) {
       return;
     }
-    const container = containerRef.current;
-    if (!container) {
+    const shell = shellRef.current;
+    if (!shell) {
       return;
     }
-    const rect = container.getBoundingClientRect();
+    const rect = shell.getBoundingClientRect();
     setHoverState({
       index,
       clientX: event.clientX - rect.left,
@@ -434,7 +435,7 @@ function CandlestickChart({
   const priceHeight = height * 0.7 - X_AXIS_HEIGHT; // 调整价格区域高度
   const volumeHeight = height * 0.3;
   const gap = 2;
-  const rawChartWidth = data.length * (candleWidth + gap) + gap + Y_AXIS_WIDTH;
+  const rawChartWidth = data.length * (candleWidth + gap) + gap;
   const chartWidth = Math.max(rawChartWidth, viewportWidth || 0);
   
   const prices = data
@@ -501,7 +502,7 @@ function CandlestickChart({
     window.addEventListener('pointerup', handleUp);
   };
 
-  const labelCount = Math.max(1, Math.floor((chartWidth - Y_AXIS_WIDTH) / APPROX_LABEL_WIDTH));
+  const labelCount = Math.max(1, Math.floor(chartWidth / APPROX_LABEL_WIDTH));
   const labelInterval = Math.max(1, Math.ceil(data.length / labelCount));
 
   const hoveredBar = hoverState ? data[hoverState.index] : null;
@@ -514,69 +515,37 @@ function CandlestickChart({
 
   return (
     <div
-      ref={containerRef}
-      style={{
-        width: '100%',
-        height: `${height}px`,
-        overflowX: 'auto',
-        overflowY: 'hidden',
-        cursor: isDragging ? 'grabbing' : 'grab',
-        userSelect: 'none',
-        position: 'relative'
-      }}
-      onPointerDown={handlePointerDown}
-      onPointerLeave={clearHoverState}
-      onScroll={clearHoverState}
+      ref={shellRef}
+      className={styles.chartShell}
+      style={{ height: `${height}px` }}
     >
       <svg
-        ref={svgRef}
-        width={chartWidth}
+        width={Y_AXIS_WIDTH}
         height="100%"
-        viewBox={`0 0 ${chartWidth} ${height}`}
+        viewBox={`0 0 ${Y_AXIS_WIDTH} ${height}`}
         preserveAspectRatio="none"
-        role="img"
-        aria-label={t('dashboard.kline.chart.aria_label')}
-        style={{ display: 'block', width: `${chartWidth}px` }}
+        aria-hidden="true"
+        className={styles.chartAxis}
       >
-        {/* 价格区域背景 */}
-        <rect
-          x={Y_AXIS_WIDTH}
-          y={0}
-          width={chartWidth - Y_AXIS_WIDTH}
-          height={priceHeight + PRICE_AREA_PADDING * 2}
-          fill="rgba(248, 250, 252, 0.5)"
-          stroke="rgba(148, 163, 184, 0.2)"
+        <rect x={0} y={0} width={Y_AXIS_WIDTH} height={height} fill="#ffffff" />
+        <line
+          x1={Y_AXIS_WIDTH - 0.5}
+          x2={Y_AXIS_WIDTH - 0.5}
+          y1={0}
+          y2={height}
+          stroke="rgba(148, 163, 184, 0.24)"
+          strokeWidth={1}
         />
-        
-        {/* 成交量区域背景 */}
-        <rect
-          x={Y_AXIS_WIDTH}
-          y={priceHeight + PRICE_AREA_PADDING * 2 + 10}
-          width={chartWidth - Y_AXIS_WIDTH}
-          height={volumeHeight}
-          fill="rgba(241, 245, 249, 0.5)"
-          stroke="rgba(148, 163, 184, 0.2)"
-        />
-
-        {/* Y轴价格刻度 */}
         {priceTicks.map((price, index) => {
           const y = yForPrice(price);
           return (
-            <g key={index}>
+            <g key={`axis-price-${index}`}>
               <line
                 x1={Y_AXIS_WIDTH - 5}
                 x2={Y_AXIS_WIDTH}
                 y1={y}
                 y2={y}
                 stroke="rgba(148, 163, 184, 0.6)"
-                strokeWidth={1}
-              />
-              <line
-                x1={Y_AXIS_WIDTH}
-                x2={chartWidth}
-                y1={y}
-                y2={y}
-                stroke="rgba(148, 163, 184, 0.1)"
                 strokeWidth={1}
               />
               <text
@@ -592,11 +561,93 @@ function CandlestickChart({
             </g>
           );
         })}
+        <line
+          x1={0}
+          x2={Y_AXIS_WIDTH}
+          y1={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          y2={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          stroke="rgba(148, 163, 184, 0.4)"
+          strokeWidth={1}
+        />
+        <text
+          x={15}
+          y={priceHeight / 2}
+          textAnchor="middle"
+          fontSize={12}
+          fill="rgba(71, 85, 105, 0.7)"
+          fontWeight={600}
+          transform={`rotate(-90, 15, ${priceHeight / 2})`}
+        >
+          {t('dashboard.kline.chart.y_axis_price')}
+        </text>
+        <text
+          x={15}
+          y={priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2}
+          textAnchor="middle"
+          fontSize={12}
+          fill="rgba(71, 85, 105, 0.7)"
+          fontWeight={600}
+          transform={`rotate(-90, 15, ${priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2})`}
+        >
+          {t('dashboard.kline.chart.y_axis_volume')}
+        </text>
+      </svg>
+      <div
+        ref={containerRef}
+        className={styles.chartViewport}
+        style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+        onPointerDown={handlePointerDown}
+        onPointerLeave={clearHoverState}
+        onScroll={clearHoverState}
+      >
+      <svg
+        ref={svgRef}
+        width={chartWidth}
+        height="100%"
+        viewBox={`0 0 ${chartWidth} ${height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={t('dashboard.kline.chart.aria_label')}
+        style={{ display: 'block', width: `${chartWidth}px` }}
+      >
+        {/* 价格区域背景 */}
+        <rect
+          x={0}
+          y={0}
+          width={chartWidth}
+          height={priceHeight + PRICE_AREA_PADDING * 2}
+          fill="rgba(248, 250, 252, 0.5)"
+          stroke="rgba(148, 163, 184, 0.2)"
+        />
+        
+        {/* 成交量区域背景 */}
+        <rect
+          x={0}
+          y={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          width={chartWidth}
+          height={volumeHeight}
+          fill="rgba(241, 245, 249, 0.5)"
+          stroke="rgba(148, 163, 184, 0.2)"
+        />
+        {priceTicks.map((price, index) => {
+          const y = yForPrice(price);
+          return (
+            <line
+              key={`grid-price-${index}`}
+              x1={0}
+              x2={chartWidth}
+              y1={y}
+              y2={y}
+              stroke="rgba(148, 163, 184, 0.1)"
+              strokeWidth={1}
+            />
+          );
+        })}
 
         {/* X轴时间刻度 */}
         {data.map((bar, index) => {
           if (index % labelInterval !== 0) return null;
-          const x = Y_AXIS_WIDTH + index * (candleWidth + gap) + gap + candleWidth / 2;
+          const x = index * (candleWidth + gap) + gap + candleWidth / 2;
           const timeY = height - 5;
           return (
             <g key={`time-${index}`}>
@@ -624,7 +675,7 @@ function CandlestickChart({
 
         {/* K线数据 */}
         {data.map((bar, index) => {
-          const x = Y_AXIS_WIDTH + index * (candleWidth + gap) + gap;
+          const x = index * (candleWidth + gap) + gap;
           const open = bar.open ?? bar.close ?? 0;
           const close = bar.close ?? bar.open ?? 0;
           const high = bar.high ?? Math.max(open, close);
@@ -678,7 +729,7 @@ function CandlestickChart({
 
         {/* 交易标记 */}
         {visibleTradeMarkers.map((marker) => {
-          const x = Y_AXIS_WIDTH + marker.barIndex * (candleWidth + gap) + gap + candleWidth / 2;
+          const x = marker.barIndex * (candleWidth + gap) + gap + candleWidth / 2;
           const size = clamp(candleWidth * 0.6, 5, 12);
           const isBuy = marker.side === 'buy';
           const bar = data[marker.barIndex];
@@ -725,7 +776,7 @@ function CandlestickChart({
 
         {/* 价格和成交量区域分隔线 */}
         <line
-          x1={Y_AXIS_WIDTH}
+          x1={0}
           x2={chartWidth}
           y1={priceHeight + PRICE_AREA_PADDING * 2 + 10}
           y2={priceHeight + PRICE_AREA_PADDING * 2 + 10}
@@ -773,11 +824,11 @@ function CandlestickChart({
               return null;
             }
             const textY = layout.placement === 'above' ? layout.y - 6 : layout.y + 14;
-            const textX = Y_AXIS_WIDTH + 8;
+            const textX = 8;
             return (
               <g key={overlay.id}>
                 <line
-                  x1={Y_AXIS_WIDTH}
+                  x1={0}
                   x2={chartWidth}
                   y1={layout.y}
                   y2={layout.y}
@@ -813,51 +864,17 @@ function CandlestickChart({
             );
           });
         })()}
-
-        {/* Y轴标签 */}
-        <text
-          x={15}
-          y={priceHeight / 2}
-          textAnchor="middle"
-          fontSize={12}
-          fill="rgba(71, 85, 105, 0.7)"
-          fontWeight={600}
-          transform={`rotate(-90, 15, ${priceHeight / 2})`}
-        >
-          {t('dashboard.kline.chart.y_axis_price')}
-        </text>
-        
-        <text
-          x={15}
-          y={priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2}
-          textAnchor="middle"
-          fontSize={12}
-          fill="rgba(71, 85, 105, 0.7)"
-          fontWeight={600}
-          transform={`rotate(-90, 15, ${priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2})`}
-        >
-          {t('dashboard.kline.chart.y_axis_volume')}
-        </text>
       </svg>
-      
+      </div>
       {hoveredBar && hoverState ? (
         <div
+          className={styles.chartTooltip}
           style={{
-            position: 'absolute',
             left: Math.min(
-              Math.max(hoverState.clientX + 12, 8),
-              Math.max(8, (containerRef.current?.clientWidth ?? 0) - 180)
+              Math.max(hoverState.clientX + 12, Y_AXIS_WIDTH + 8),
+              Math.max(Y_AXIS_WIDTH + 8, (shellRef.current?.clientWidth ?? 0) - 180)
             ),
-            top: Math.max(hoverState.clientY - 110, 8),
-            background: 'rgba(15, 23, 42, 0.88)',
-            color: '#f8fafc',
-            padding: '10px 12px',
-            borderRadius: '8px',
-            fontSize: '12px',
-            fontFamily: 'monospace',
-            lineHeight: 1.6,
-            pointerEvents: 'none',
-            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.35)'
+            top: Math.max(hoverState.clientY - 110, 8)
           }}
         >
           <div>

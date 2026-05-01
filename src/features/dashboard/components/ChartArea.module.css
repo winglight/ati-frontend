@@ -98,6 +98,44 @@
   font-weight: 500;
 }
 
+.chartShell {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
+
+.chartAxis {
+  display: block;
+  width: 80px;
+  min-width: 80px;
+  background: #ffffff;
+  z-index: 1;
+}
+
+.chartViewport {
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+}
+
+.chartTooltip {
+  position: absolute;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: monospace;
+  line-height: 1.6;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.35);
+  z-index: 2;
+}
+
 .loadingSkeleton {
   display: flex;
   gap: 6px;
