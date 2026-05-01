@@ -22,6 +22,7 @@ export interface LlmProviderRegistryResponse {
 export interface LlmPromptTemplate {
   id: string;
   module: string;
+  group?: string | null;
   name: string;
   template: string;
   description?: string | null;

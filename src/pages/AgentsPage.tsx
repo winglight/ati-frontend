@@ -16,7 +16,6 @@ import {
   fetchAgentRuns,
   fetchAgentSession,
   fetchAgentSessions,
-  triggerAgentAction,
   type AgentActionRun,
   type AgentChatSession,
   type AgentDefinition,
@@ -26,7 +25,6 @@ import {
   fetchLlmProviders,
   fetchLlmLogs,
   fetchLlmTemplates,
-  runLlmPrompt,
   saveLlmProviders,
   saveLlmTemplates,
   testLlmHealth,
@@ -149,12 +147,8 @@ function AgentsPage() {
   const [savingProviders, setSavingProviders] = useState(false);
   const [testingProviders, setTestingProviders] = useState(false);
   const [savingPrompts, setSavingPrompts] = useState(false);
-  const [runningTemplate, setRunningTemplate] = useState<string | null>(null);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('web-ai');
   const [providerForm, setProviderForm] = useState<LlmProviderConfig>(DEFAULT_PROVIDER_FORM);
-  const [templatePreviewId, setTemplatePreviewId] = useState<string>('');
-  const [templatePreviewVariables, setTemplatePreviewVariables] = useState('{\n  "user_request": "帮我生成一个 MNQ 5m 趋势策略 preset"\n}');
-  const [templatePreviewResult, setTemplatePreviewResult] = useState<string | null>(null);
 
   const section = useMemo<SectionKey>(() => {
     const pathname = location.pathname.replace(/\/$/, '');
@@ -201,10 +195,24 @@ function AgentsPage() {
     () => runs.find((item) => item.runId === selectedRunId) ?? filteredSessionRuns[0] ?? filteredAgentRuns[0] ?? runs[0] ?? null,
     [filteredAgentRuns, filteredSessionRuns, runs, selectedRunId]
   );
-  const selectedTemplate = useMemo(
-    () => llmTemplates.find((item) => item.id === templatePreviewId) ?? llmTemplates[0] ?? null,
-    [llmTemplates, templatePreviewId]
-  );
+  const groupedTemplates = useMemo(() => {
+    const groups = new Map<string, LlmPromptTemplate[]>();
+    llmTemplates.forEach((item) => {
+      const groupLabel = `${item.group?.trim() || 'default'} / ${item.module}`;
+      const list = groups.get(groupLabel);
+      if (list) {
+        list.push(item);
+      } else {
+        groups.set(groupLabel, [item]);
+      }
+    });
+    return Array.from(groups.entries())
+      .sort(([left], [right]) => left.localeCompare(right, 'zh-CN'))
+      .map(([label, items]) => ({
+        label,
+        items: items.slice().sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'))
+      }));
+  }, [llmTemplates]);
   const activeProvider = useMemo(
     () =>
       llmProviders.find((item) => item.providerId === activeProviderId) ??
@@ -256,7 +264,6 @@ function AgentsPage() {
     setLlmTemplates(templateResponse.templates ?? []);
     setLlmLogs(logResponse.items ?? []);
     setAuditEvents(auditResponse);
-    setTemplatePreviewId((previous) => previous || templateResponse.templates?.[0]?.id || '');
   }, [token]);
 
   const refreshPage = useCallback(async () => {
@@ -277,6 +284,32 @@ function AgentsPage() {
   useEffect(() => {
     void refreshPage();
   }, [refreshPage]);
+
+  useEffect(() => {
+    if (!token || !['chat', 'runs', 'overview', 'agent'].includes(section)) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          await refreshCore();
+          if (section === 'chat' && sessionId) {
+            const session = await fetchAgentSession(token, sessionId);
+            if (!cancelled) {
+              setSelectedSession(session);
+            }
+          }
+        } catch {
+          // Keep the current snapshot and retry on the next tick.
+        }
+      })();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [refreshCore, section, sessionId, token]);
 
   useEffect(() => {
     if (!token || section !== 'agent' || !agentId) {
@@ -429,7 +462,7 @@ function AgentsPage() {
       });
       setSelectedSession(session);
       setChatInput('');
-      setMessage('消息已写入 session。当前 Phase 2 后端会持久化消息和 action run，但不会自动生成 assistant 回复。');
+      setMessage('消息已发送到 Agent 会话，系统会异步刷新回复、Artifacts 和运行进度。');
       await refreshCore();
     } catch (messageError) {
       setError(extractErrorMessage(messageError, '发送消息失败'));
@@ -442,9 +475,17 @@ function AgentsPage() {
     }
     try {
       setError(null);
-      const response = await triggerAgentAction(token, selectedSession.sessionId, selectedActionId);
-      setMessage(`已确认并排队 action：${selectedActionId}。`);
-      setSelectedRunId(response.run.runId);
+      const command = `/${selectedActionId}`;
+      const session = await appendAgentMessage(token, selectedSession.sessionId, {
+        role: 'user',
+        content: command
+      });
+      setSelectedSession(session);
+      setMessage(
+        selectedActionId === 'create_workflow_from_preset'
+          ? '已发送写入确认请求，请在对话中继续确认。'
+          : `已发送命令：${command}。`
+      );
       await refreshCore();
     } catch (actionError) {
       setError(extractErrorMessage(actionError, '触发 Agent action 失败'));
@@ -559,32 +600,6 @@ function AgentsPage() {
       setSavingPrompts(false);
     }
   }, [llmTemplates, token]);
-
-  const handleRunTemplate = useCallback(async () => {
-    if (!token || !selectedTemplate) {
-      return;
-    }
-    let variables: Record<string, unknown> = {};
-    try {
-      variables = JSON.parse(templatePreviewVariables) as Record<string, unknown>;
-    } catch (parseError) {
-      setError(extractErrorMessage(parseError, '模板变量必须是合法 JSON'));
-      return;
-    }
-    setRunningTemplate(selectedTemplate.id);
-    try {
-      const response = await runLlmPrompt(token, {
-        module: selectedTemplate.module,
-        template_id: selectedTemplate.id,
-        variables
-      });
-      setTemplatePreviewResult(formatJson(response.json_payload ?? response.text ?? response));
-    } catch (runError) {
-      setError(extractErrorMessage(runError, '试运行 Prompt Template 失败'));
-    } finally {
-      setRunningTemplate(null);
-    }
-  }, [selectedTemplate, templatePreviewVariables, token]);
 
   const updateTemplateField = useCallback((templateId: string, key: keyof LlmPromptTemplate, value: unknown) => {
     setLlmTemplates((previous) =>
@@ -869,7 +884,7 @@ function AgentsPage() {
         </div>
         <div className={styles.listPanel}>
           <h2 className={styles.panelTitle}>Action Confirmation</h2>
-          <p className={styles.muted}>当前后端支持把 action queue 到 run store，用于查看 progress timeline。</p>
+          <p className={styles.muted}>这里会统一通过 `/` 命令驱动 Agent；涉及写入的动作会先进入确认对话，再由用户显式确认。</p>
           <div className={styles.actionList}>
             {CHAT_ACTION_OPTIONS.map((item) => (
               <label key={item.id} className={styles.radioCard}>
@@ -1117,7 +1132,7 @@ function AgentsPage() {
 
   const renderPrompts = () => (
     <div className={styles.pageStack}>
-      <section className={styles.gridTwo}>
+      <section className={styles.pageStack}>
         <div className={styles.listPanel}>
           <div className={styles.sectionHeader}>
             <h2 className={styles.panelTitle}>Prompt Templates</h2>
@@ -1126,48 +1141,40 @@ function AgentsPage() {
             </button>
           </div>
           <div className={styles.templateList}>
-            {llmTemplates.map((item) => (
-              <article key={item.id} className={styles.templateCard}>
-                <div className={styles.cardHeader}>
-                  <div>
-                    <strong>{item.name}</strong>
-                    <div className={styles.muted}>{item.module} · {item.id}</div>
-                  </div>
-                  <label className={styles.checkboxField}>
-                    <input type="checkbox" checked={item.enabled} onChange={(event) => updateTemplateField(item.id, 'enabled', event.target.checked)} />
-                    <span>enabled</span>
-                  </label>
+            {groupedTemplates.map((group) => (
+              <section key={group.label} className={styles.stack}>
+                <div className={styles.noteItem}>
+                  <strong>{group.label}</strong>
+                  <div className={styles.muted}>{group.items.length} 个模板</div>
                 </div>
-                <input className={styles.input} value={item.name} onChange={(event) => updateTemplateField(item.id, 'name', event.target.value)} />
-                <textarea className={styles.textarea} value={item.template} onChange={(event) => updateTemplateField(item.id, 'template', event.target.value)} />
-                <div className={styles.inlineActions}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => setTemplatePreviewId(item.id)}>
-                    预览 / 试运行
-                  </button>
-                </div>
-              </article>
+                {group.items.map((item) => (
+                  <article key={item.id} className={styles.templateCard}>
+                    <div className={styles.cardHeader}>
+                      <div>
+                        <strong>{item.name}</strong>
+                        <div className={styles.muted}>{item.module} · {item.id}</div>
+                      </div>
+                      <label className={styles.checkboxField}>
+                        <input type="checkbox" checked={item.enabled} onChange={(event) => updateTemplateField(item.id, 'enabled', event.target.checked)} />
+                        <span>enabled</span>
+                      </label>
+                    </div>
+                    <input className={styles.input} value={item.name} onChange={(event) => updateTemplateField(item.id, 'name', event.target.value)} />
+                    <textarea className={styles.textarea} value={item.template} onChange={(event) => updateTemplateField(item.id, 'template', event.target.value)} />
+                  </article>
+                ))}
+              </section>
             ))}
           </div>
         </div>
         <div className={styles.listPanel}>
-          <h2 className={styles.panelTitle}>Template Preview / Test Run</h2>
-          {selectedTemplate ? (
-            <>
-              <div className={styles.noteItem}>
-                <strong>{selectedTemplate.name}</strong>
-                <div className={styles.muted}>{selectedTemplate.module}</div>
-              </div>
-              <textarea className={styles.codeArea} value={templatePreviewVariables} onChange={(event) => setTemplatePreviewVariables(event.target.value)} />
-              <div className={styles.inlineActions}>
-                <button type="button" className={styles.primaryButton} disabled={runningTemplate === selectedTemplate.id} onClick={() => void handleRunTemplate()}>
-                  {runningTemplate === selectedTemplate.id ? '运行中...' : '试运行'}
-                </button>
-              </div>
-              <pre className={styles.preBlock}>{templatePreviewResult ?? '运行结果会显示在这里。'}</pre>
-            </>
-          ) : (
-            <div className={styles.empty}>当前还没有 Prompt Template。</div>
-          )}
+          <h2 className={styles.panelTitle}>说明</h2>
+          <div className={styles.noteItem}>
+            <strong>已移除预览 / 试运行</strong>
+            <div className={styles.muted}>
+              该功能当前无法可靠填充变量，占位符缺失时只会改变标题而不会同步 payload，已按服务/模块分组保留模板编辑能力。
+            </div>
+          </div>
         </div>
       </section>
     </div>
