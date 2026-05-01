@@ -521,6 +521,7 @@ export default {
         "detail": {
             "title": "交易明细",
             "title_with_date": "{{date}} 交易明细",
+            "summary_title": "交易汇总",
             "subtitle": "净盈亏 {{pnl}} · 交易 {{trades}} 笔",
             "prev_day": "← 前一交易日",
             "next_day": "后一交易日 →",
@@ -535,8 +536,10 @@ export default {
             "view_details": "查看明细",
             "empty": "暂无交易明细。",
             "table": {
+                "id": "ID",
                 "open_time": "开仓时间",
                 "close_time": "平仓时间",
+                "entry_strategies": "触发开仓策略",
                 "instrument": "合约",
                 "side": "方向",
                 "quantity": "数量",

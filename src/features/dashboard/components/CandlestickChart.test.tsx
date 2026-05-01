@@ -94,11 +94,13 @@ const assert = (condition: unknown, message: string): void => {
     assert(view.container.textContent?.includes('100.50'), 'buy marker price label should render');
     assert(view.container.textContent?.includes('118.50'), 'sell marker price label should render');
 
-    const svg = view.container.querySelector('svg');
-    if (!(svg instanceof SVGElement)) {
-      throw new Error('svg element should render');
+    const svgs = view.container.querySelectorAll('svg');
+    assert(svgs.length === 2, 'chart should render a fixed y-axis svg and a scrollable plot svg');
+    const plotSvg = svgs[1];
+    if (!(plotSvg instanceof SVGElement)) {
+      throw new Error('plot svg should render');
     }
-    assert(svg.style.width === '362px', 'chart width should follow the full bar series width');
+    assert(plotSvg.style.width === '282px', 'plot width should follow the full bar series width');
   } finally {
     cleanup();
     if (originalClientWidth) {
