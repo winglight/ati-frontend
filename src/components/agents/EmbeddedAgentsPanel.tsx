@@ -378,7 +378,7 @@ function EmbeddedAgentsPanel({
                     <div className={styles.actionRow}>
                       {message.actions.map((action) => (
                         <button
-                          key={`${message.messageId}-${action.actionId}`}
+                          key={`${message.messageId}-${action.actionId}-${action.command}`}
                           type="button"
                           className={action.variant === 'primary' ? styles.primaryAction : styles.secondaryAction}
                           disabled={busy}
