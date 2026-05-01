@@ -51,6 +51,12 @@ import VolatilityRegimeMultipliersModal from './VolatilityRegimeMultipliersModal
 import DisabledRegimesModal from './DisabledRegimesModal';
 import KlineSummarySection from './kline/KlineSummarySection';
 import DynamicOrbRuntimePanel from './DynamicOrbRuntimePanel';
+import {
+  fetchStrategyStudioWorkflowById,
+  fetchStrategyStudioWorkflowRunEvents,
+  type StrategyStudioWorkflowRunEvent,
+  type StrategyStudioWorkflowRunState
+} from '@services/strategyStudioApi';
 import { DEFAULT_TIMEZONE as DEFAULT_SCHEDULE_TIMEZONE, getTimezoneOptions } from '../utils/timezoneOptions';
 import { buildPeriodRange, buildZonedDate, getLocalTimezone, getZonedDateParts } from '../utils/dateAggregation';
 import {
@@ -1246,6 +1252,14 @@ const describeRuntimeLogValue = (value: unknown): string => {
   }
 };
 
+const formatJson = (value: unknown): string => {
+  try {
+    return JSON.stringify(value ?? {}, null, 2);
+  } catch {
+    return String(value ?? '{}');
+  }
+};
+
 const flattenRuntimeLogDetails = (details: unknown): Array<{ key: string; value: string }> => {
   if (Array.isArray(details)) {
     return details.flatMap((entry, index) => {
@@ -1367,6 +1381,42 @@ interface StudioWorkflowMessageViewModel {
   signalSide: string | null;
   workflowId: string | null;
 }
+
+const parseWorkflowRunTimestamp = (value: string | null | undefined): number => {
+  if (!value) {
+    return 0;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const selectLatestStrategyStudioWorkflowRun = (
+  workflowRuns: Record<string, StrategyStudioWorkflowRunState> | null | undefined
+): StrategyStudioWorkflowRunState | null => {
+  const runs = Object.values(workflowRuns ?? {});
+  if (!runs.length) {
+    return null;
+  }
+  return [...runs].sort((left, right) => {
+    const rightTimestamp = Math.max(
+      parseWorkflowRunTimestamp(right.finishedAt),
+      parseWorkflowRunTimestamp(right.startedAt)
+    );
+    const leftTimestamp = Math.max(
+      parseWorkflowRunTimestamp(left.finishedAt),
+      parseWorkflowRunTimestamp(left.startedAt)
+    );
+    return rightTimestamp - leftTimestamp;
+  })[0] ?? null;
+};
+
+const sortStrategyStudioWorkflowEvents = (
+  events: StrategyStudioWorkflowRunEvent[]
+): StrategyStudioWorkflowRunEvent[] =>
+  [...events].sort(
+    (left, right) =>
+      parseWorkflowRunTimestamp(right.timestamp) - parseWorkflowRunTimestamp(left.timestamp)
+  );
 
 const normalizeRuntimeTone = (tone: unknown, level: unknown): RuntimeLogTone => {
   if (typeof tone === 'string') {
@@ -2431,6 +2481,10 @@ function StrategyDetailPanel({
     strategy?.id ? state.strategies.riskSaveError[strategy.id] : undefined
   );
   const [exitEngineMigrationCompleted, setExitEngineMigrationCompleted] = useState<boolean>(false);
+  const [studioWorkflowRun, setStudioWorkflowRun] = useState<StrategyStudioWorkflowRunState | null>(null);
+  const [studioWorkflowRunEvents, setStudioWorkflowRunEvents] = useState<StrategyStudioWorkflowRunEvent[]>([]);
+  const [studioWorkflowRunStatus, setStudioWorkflowRunStatus] = useState<RequestStatus>('idle');
+  const [studioWorkflowRunError, setStudioWorkflowRunError] = useState<string | null>(null);
 
   const memoizedRiskLogs: RiskLogView[] = useMemo(
     () =>
@@ -3399,6 +3453,52 @@ function StrategyDetailPanel({
     () => buildStudioWorkflowMessageLogs(runtimeDetail, studioWorkflowId),
     [runtimeDetail, studioWorkflowId]
   );
+  useEffect(() => {
+    if (!active || !authToken || runtimeMode !== 'studio_workflow' || !studioWorkflowId) {
+      setStudioWorkflowRun(null);
+      setStudioWorkflowRunEvents([]);
+      setStudioWorkflowRunStatus('idle');
+      setStudioWorkflowRunError(null);
+      return;
+    }
+    let cancelled = false;
+    setStudioWorkflowRunStatus('loading');
+    setStudioWorkflowRunError(null);
+    void (async () => {
+      try {
+        const workflowDetail = await fetchStrategyStudioWorkflowById(authToken, studioWorkflowId);
+        if (cancelled) {
+          return;
+        }
+        const latestRun = selectLatestStrategyStudioWorkflowRun(workflowDetail.workflowRuns);
+        setStudioWorkflowRun(latestRun);
+        if (!latestRun?.runId) {
+          setStudioWorkflowRunEvents([]);
+          setStudioWorkflowRunStatus('succeeded');
+          return;
+        }
+        const eventResponse = await fetchStrategyStudioWorkflowRunEvents(authToken, latestRun.runId);
+        if (cancelled) {
+          return;
+        }
+        setStudioWorkflowRunEvents(sortStrategyStudioWorkflowEvents(eventResponse.items ?? []));
+        setStudioWorkflowRunStatus('succeeded');
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setStudioWorkflowRun(null);
+        setStudioWorkflowRunEvents([]);
+        setStudioWorkflowRunStatus('failed');
+        setStudioWorkflowRunError(
+          error instanceof Error ? error.message : '加载 workflow 运行记录失败'
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active, authToken, runtimeMode, studioWorkflowId]);
   const studioWorkflowOrders = useMemo(() => {
     const list = performanceFromStore?.orders ?? performance?.orders ?? [];
     return list.filter((order) => {
@@ -3411,6 +3511,23 @@ function StrategyDetailPanel({
       return signalSource?.toLowerCase() === 'strategy_studio' || Boolean(metadata);
     });
   }, [performanceFromStore?.orders, performance?.orders, studioWorkflowId]);
+  const studioWorkflowNodeRuns = studioWorkflowRun?.nodeRuns ?? [];
+  const studioWorkflowEventsByNode = useMemo(() => {
+    const grouped = new Map<string, StrategyStudioWorkflowRunEvent[]>();
+    for (const item of studioWorkflowRunEvents) {
+      if (!item.nodeId) {
+        continue;
+      }
+      const current = grouped.get(item.nodeId) ?? [];
+      current.push(item);
+      grouped.set(item.nodeId, current);
+    }
+    return grouped;
+  }, [studioWorkflowRunEvents]);
+  const studioWorkflowRunLevelEvents = useMemo(
+    () => studioWorkflowRunEvents.filter((item) => !item.nodeId),
+    [studioWorkflowRunEvents]
+  );
 
   const resubscribeSymbol = useMemo(() => {
     if (isKlineStrategy) {
@@ -6310,6 +6427,24 @@ function StrategyDetailPanel({
                       <div className={styles.runtimeMetricValue}>{studioWorkflowId ?? '—'}</div>
                     </div>
                     <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Latest Run</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {studioWorkflowRun?.runId ?? '—'}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Run Status</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {studioWorkflowRun?.status ?? 'idle'}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
+                      <div className={styles.runtimeMetricLabel}>Node Runs</div>
+                      <div className={styles.runtimeMetricValue}>
+                        {formatNumber(studioWorkflowNodeRuns.length, 0)}
+                      </div>
+                    </div>
+                    <div className={styles.runtimeMetric}>
                       <div className={styles.runtimeMetricLabel}>Push Logs</div>
                       <div className={styles.runtimeMetricValue}>
                         {formatNumber(studioWorkflowMessages.length, 0)}
@@ -6333,6 +6468,238 @@ function StrategyDetailPanel({
                         {formatNumber(runtimeDetail?.snapshot?.summary?.sell_signals ?? null, 0)}
                       </div>
                     </div>
+                  </div>
+                  <div className={styles.runtimeLogSection}>
+                    <div className={styles.runtimeLogHeaderRow}>
+                      <div className={styles.runtimeLogTitle}>Workflow Node Execution</div>
+                      <div className={styles.runtimeLogHint}>
+                        展示 Strategy Studio 最新一次运行的节点输入、输出、指标与时间线
+                      </div>
+                    </div>
+                    {studioWorkflowRunStatus === 'loading' ? (
+                      <div className={styles.emptyBody}>正在加载 workflow 运行记录...</div>
+                    ) : studioWorkflowRunError ? (
+                      <div className={clsx(styles.statusMessage, styles.statusError)}>
+                        {studioWorkflowRunError}
+                      </div>
+                    ) : studioWorkflowRun ? (
+                      <>
+                        <div className={styles.runtimeMetricsGrid}>
+                          <div className={styles.runtimeMetric}>
+                            <div className={styles.runtimeMetricLabel}>Started</div>
+                            <div className={styles.runtimeMetricValue}>
+                              {formatTimestamp(studioWorkflowRun.startedAt)}
+                            </div>
+                          </div>
+                          <div className={styles.runtimeMetric}>
+                            <div className={styles.runtimeMetricLabel}>Finished</div>
+                            <div className={styles.runtimeMetricValue}>
+                              {formatTimestamp(studioWorkflowRun.finishedAt ?? null)}
+                            </div>
+                          </div>
+                          <div className={styles.runtimeMetric}>
+                            <div className={styles.runtimeMetricLabel}>Run Events</div>
+                            <div className={styles.runtimeMetricValue}>
+                              {formatNumber(studioWorkflowRunEvents.length, 0)}
+                            </div>
+                          </div>
+                          <div className={styles.runtimeMetric}>
+                            <div className={styles.runtimeMetricLabel}>Validation Issues</div>
+                            <div className={styles.runtimeMetricValue}>
+                              {formatNumber(studioWorkflowRun.validationIssues.length, 0)}
+                            </div>
+                          </div>
+                        </div>
+                        {studioWorkflowRunLevelEvents.length ? (
+                          <div className={styles.runtimePhaseLogs}>
+                            <div className={styles.runtimePhaseLogsTitle}>Workflow Timeline</div>
+                            <ul className={styles.runtimeLogList}>
+                              {studioWorkflowRunLevelEvents.slice(0, 8).map((event, index) => {
+                                const logTone = normalizeRuntimeTone(event.status, event.status);
+                                const eventKey = `${event.kind}-${event.timestamp ?? index}`;
+                                return (
+                                  <li key={eventKey} className={styles.runtimeLogItem}>
+                                    <div className={styles.runtimeLogHeader}>
+                                      <span
+                                        className={clsx(
+                                          styles.runtimeLogLevel,
+                                          RUNTIME_LOG_LEVEL_CLASS[logTone] ?? styles.runtimeLogLevelInfo
+                                        )}
+                                      >
+                                        {event.status ?? event.kind}
+                                      </span>
+                                      {event.timestamp ? (
+                                        <span className={styles.runtimeLogTimestamp}>
+                                          {formatTimestamp(event.timestamp)}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className={styles.runtimeLogMessage}>{event.kind}</div>
+                                    {event.metrics || event.error ? (
+                                      <dl className={styles.runtimeLogDetails}>
+                                        {event.metrics ? (
+                                          <div className={styles.runtimeLogDetail}>
+                                            <dt className={styles.runtimeLogDetailKey}>metrics</dt>
+                                            <dd className={styles.runtimeLogDetailValue}>
+                                              {describeRuntimeLogValue(event.metrics)}
+                                            </dd>
+                                          </div>
+                                        ) : null}
+                                        {event.error ? (
+                                          <div className={styles.runtimeLogDetail}>
+                                            <dt className={styles.runtimeLogDetailKey}>error</dt>
+                                            <dd className={styles.runtimeLogDetailValue}>
+                                              {event.error}
+                                            </dd>
+                                          </div>
+                                        ) : null}
+                                      </dl>
+                                    ) : null}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        ) : null}
+                        <div className={styles.runtimePhaseGrid}>
+                          {studioWorkflowNodeRuns.length ? (
+                            studioWorkflowNodeRuns.map((nodeRun) => {
+                              const nodeEvents = studioWorkflowEventsByNode.get(nodeRun.nodeId) ?? [];
+                              const nodeTone = normalizeRuntimeTone(nodeRun.status, nodeRun.status);
+                              const metricEntries = Object.entries(nodeRun.metrics ?? {}).slice(0, 8);
+                              return (
+                                <section key={nodeRun.nodeId} className={styles.runtimePhaseCard}>
+                                  <div className={styles.runtimePhaseHeader}>
+                                    <div className={styles.runtimePhaseTitleRow}>
+                                      <div className={styles.runtimePhaseTitle}>
+                                        {nodeRun.nodeId}
+                                      </div>
+                                      <span
+                                        className={clsx(
+                                          styles.runtimeLogLevel,
+                                          RUNTIME_LOG_LEVEL_CLASS[nodeTone] ?? styles.runtimeLogLevelInfo
+                                        )}
+                                      >
+                                        {nodeRun.status}
+                                      </span>
+                                    </div>
+                                    <div className={styles.runtimePhaseDescriptor}>
+                                      {nodeRun.nodeType}
+                                    </div>
+                                    {nodeRun.error ? (
+                                      <div className={styles.runtimePhaseCause}>{nodeRun.error}</div>
+                                    ) : null}
+                                  </div>
+                                  <dl className={styles.runtimePhaseMetrics}>
+                                    <div className={styles.runtimePhaseMetricRow}>
+                                      <dt className={styles.runtimePhaseMetricLabel}>Started</dt>
+                                      <dd className={styles.runtimePhaseMetricValue}>
+                                        {formatTimestamp(nodeRun.startedAt ?? null)}
+                                      </dd>
+                                    </div>
+                                    <div className={styles.runtimePhaseMetricRow}>
+                                      <dt className={styles.runtimePhaseMetricLabel}>Finished</dt>
+                                      <dd className={styles.runtimePhaseMetricValue}>
+                                        {formatTimestamp(nodeRun.finishedAt ?? null)}
+                                      </dd>
+                                    </div>
+                                    <div className={styles.runtimePhaseMetricRow}>
+                                      <dt className={styles.runtimePhaseMetricLabel}>Duration (ms)</dt>
+                                      <dd className={styles.runtimePhaseMetricValue}>
+                                        {formatNumber(nodeRun.durationMs ?? null, 2)}
+                                      </dd>
+                                    </div>
+                                    <div className={styles.runtimePhaseMetricRow}>
+                                      <dt className={styles.runtimePhaseMetricLabel}>Events</dt>
+                                      <dd className={styles.runtimePhaseMetricValue}>
+                                        {formatNumber(nodeEvents.length, 0)}
+                                      </dd>
+                                    </div>
+                                    {metricEntries.map(([key, value]) => (
+                                      <div key={`${nodeRun.nodeId}-${key}`} className={styles.runtimePhaseMetricRow}>
+                                        <dt className={styles.runtimePhaseMetricLabel}>{key}</dt>
+                                        <dd className={styles.runtimePhaseMetricValue}>
+                                          {describeRuntimeLogValue(value)}
+                                        </dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                  <div className={styles.runtimePhaseLogs}>
+                                    <div className={styles.runtimePhaseLogsTitle}>Node Events</div>
+                                    {nodeEvents.length ? (
+                                      <ul className={styles.runtimeLogList}>
+                                        {nodeEvents.slice(0, 8).map((event, index) => {
+                                          const eventTone = normalizeRuntimeTone(event.status, event.status);
+                                          const eventKey = `${nodeRun.nodeId}-${event.kind}-${event.timestamp ?? index}`;
+                                          return (
+                                            <li key={eventKey} className={styles.runtimeLogItem}>
+                                              <div className={styles.runtimeLogHeader}>
+                                                <span
+                                                  className={clsx(
+                                                    styles.runtimeLogLevel,
+                                                    RUNTIME_LOG_LEVEL_CLASS[eventTone] ?? styles.runtimeLogLevelInfo
+                                                  )}
+                                                >
+                                                  {event.status ?? event.kind}
+                                                </span>
+                                                {event.timestamp ? (
+                                                  <span className={styles.runtimeLogTimestamp}>
+                                                    {formatTimestamp(event.timestamp)}
+                                                  </span>
+                                                ) : null}
+                                              </div>
+                                              <div className={styles.runtimeLogMessage}>{event.kind}</div>
+                                              {event.metrics || event.error ? (
+                                                <dl className={styles.runtimeLogDetails}>
+                                                  {event.metrics ? (
+                                                    <div className={styles.runtimeLogDetail}>
+                                                      <dt className={styles.runtimeLogDetailKey}>metrics</dt>
+                                                      <dd className={styles.runtimeLogDetailValue}>
+                                                        {describeRuntimeLogValue(event.metrics)}
+                                                      </dd>
+                                                    </div>
+                                                  ) : null}
+                                                  {event.error ? (
+                                                    <div className={styles.runtimeLogDetail}>
+                                                      <dt className={styles.runtimeLogDetailKey}>error</dt>
+                                                      <dd className={styles.runtimeLogDetailValue}>
+                                                        {event.error}
+                                                      </dd>
+                                                    </div>
+                                                  ) : null}
+                                                </dl>
+                                              ) : null}
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    ) : (
+                                      <div className={styles.runtimePhaseEmpty}>暂无节点时间线事件</div>
+                                    )}
+                                  </div>
+                                  <details className={styles.detailsBlock}>
+                                    <summary>查看节点输入 JSON</summary>
+                                    <pre className={styles.preInline}>
+                                      {formatJson(nodeRun.inputs ?? {})}
+                                    </pre>
+                                  </details>
+                                  <details className={styles.detailsBlock}>
+                                    <summary>查看节点输出 JSON</summary>
+                                    <pre className={styles.preInline}>
+                                      {formatJson(nodeRun.output ?? {})}
+                                    </pre>
+                                  </details>
+                                </section>
+                              );
+                            })
+                          ) : (
+                            <div className={styles.emptyBody}>当前 workflow 还没有节点运行记录。</div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className={styles.emptyBody}>当前 workflow 还没有可用的运行记录。</div>
+                    )}
                   </div>
                   <div className={styles.runtimeLogSection}>
                     <div className={styles.runtimeLogHeaderRow}>
