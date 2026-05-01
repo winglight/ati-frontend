@@ -387,6 +387,54 @@ const summarizeObjectPreview = (value: Record<string, unknown>): string => {
   return keys.slice(0, 4).join(', ') + (keys.length > 4 ? ` +${keys.length - 4}` : '');
 };
 
+const summarizeNodeOutputCount = (value: unknown): string | null => {
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      return 'items(0)';
+    }
+    const first = value[0];
+    if (first && typeof first === 'object' && !Array.isArray(first)) {
+      const record = first as Record<string, unknown>;
+      if (['open', 'high', 'low', 'close'].some((key) => key in record)) {
+        return `bars(${value.length})`;
+      }
+      if ('action' in record) {
+        return `signals(${value.length})`;
+      }
+    }
+    return `items(${value.length})`;
+  }
+  const payload = toRecord(value);
+  if (!payload) {
+    return null;
+  }
+  if (Array.isArray(payload.bars)) {
+    return `bars(${payload.bars.length})`;
+  }
+  if (Array.isArray(payload.signals)) {
+    return `signals(${payload.signals.length})`;
+  }
+  if (Array.isArray(payload.rows)) {
+    return `rows(${payload.rows.length})`;
+  }
+  if (Array.isArray(payload.items)) {
+    return `items(${payload.items.length})`;
+  }
+  if (typeof payload.count === 'number' && Number.isFinite(payload.count)) {
+    return `items(${payload.count})`;
+  }
+  return null;
+};
+
+const buildNodeStatusLabel = (status: string | null | undefined, output: unknown): string => {
+  const normalizedStatus = status ?? '未执行';
+  if (status !== 'completed') {
+    return normalizedStatus;
+  }
+  const outputCount = summarizeNodeOutputCount(output);
+  return outputCount ? `${normalizedStatus} · ${outputCount}` : normalizedStatus;
+};
+
 const renderExpandableSummaryValue = (value: unknown) => {
   if (!value || typeof value !== 'object') {
     return <strong>{String(value ?? '—')}</strong>;
@@ -2773,7 +2821,7 @@ function StrategyStudioPage() {
           targetPosition: Position.Left,
           data: {
             title: node.title,
-            statusLabel: runState?.status ?? '未执行',
+            statusLabel: buildNodeStatusLabel(runState?.status, runState?.output),
             statusTone: resolveNodeStatusTone(runState?.status),
             summary
           },
@@ -6005,23 +6053,12 @@ function StrategyStudioPage() {
         <div className={styles.sectionHeader}>
           <div>
             <h2 className={styles.sectionTitle}>{sx('Preset 详情', 'Preset Detail')}</h2>
-            <p className={styles.sectionHint}>{sx('Preset 与工作流解耦后，右侧只展示当前选中 Preset 的基本信息、参数与原始定义。', 'Presets are independent of workflows, so the detail pane only shows the selected preset metadata, parameters, and source definition.')}</p>
           </div>
         </div>
         {!selectedPresetDetail ? (
           <div className={styles.emptyState}>{sx('选择一个 preset 查看详情。', 'Select a preset to inspect details.')}</div>
         ) : (
           <div className={styles.stack}>
-            <div className={styles.inlineActions}>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => void createWorkflowFromPreset(selectedPresetDetail.preset.presetId, selectedPresetDetail.preset.name)}
-                disabled={busyAction === 'create-workflow'}
-              >
-                {busyAction === 'create-workflow' ? sx('创建中...', 'Creating...') : sx('基于 Preset 创建工作流', 'Create Workflow From Preset')}
-              </button>
-            </div>
             <div className={styles.cardsGrid}>
               <div className={styles.keyValueCard}>
                 <span>{sx('Preset ID', 'Preset ID')}</span>
@@ -6214,7 +6251,6 @@ function StrategyStudioPage() {
                     <button type="button" className={styles.iconButton} onClick={() => void handleDeleteWorkflow(item.workflowId)}>
                       {sx('删除', 'Delete')}
                     </button>
-                    {item.workflowId === activeWorkflow?.workflowId ? <span className={styles.currentWorkflowTag}>{sx('当前', 'Current')}</span> : null}
                   </div>
                 ))}
               </div>
@@ -6272,18 +6308,20 @@ function StrategyStudioPage() {
               )}
               {loading ? <span className={styles.loadingLabel}>{sx('加载中...', 'Loading...')}</span> : null}
             </div>
-            <nav className={styles.workflowTabBar}>
-              {TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`${styles.tabButton} ${activeTab === tab.id ? styles.tabButtonActive : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  {isEnglish ? tab.label.en : tab.label.zh}
-                </button>
-              ))}
-            </nav>
+            {activeTab === 'presets' ? null : (
+              <nav className={styles.workflowTabBar}>
+                {TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`${styles.tabButton} ${activeTab === tab.id ? styles.tabButtonActive : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    {isEnglish ? tab.label.en : tab.label.zh}
+                  </button>
+                ))}
+              </nav>
+            )}
             <div className={styles.inlineActions}>
               {activeTab === 'presets' ? (
                 selectedPresetDetail ? (

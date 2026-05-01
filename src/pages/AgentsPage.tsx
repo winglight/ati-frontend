@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -16,6 +16,8 @@ import {
   fetchAgentRuns,
   fetchAgentSession,
   fetchAgentSessions,
+  subscribeAgentRunEvents,
+  subscribeAgentSessionEvents,
   type AgentActionRun,
   type AgentChatSession,
   type AgentDefinition,
@@ -110,6 +112,34 @@ const formatJson = (value: unknown): string => {
   }
 };
 
+const formatDuration = (valueMs: number | null | undefined): string => {
+  if (!valueMs || valueMs <= 0) {
+    return '0s';
+  }
+  const totalSeconds = Math.max(1, Math.round(valueMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes <= 0) {
+    return `${seconds}s`;
+  }
+  return `${minutes}m ${seconds}s`;
+};
+
+const resolveElapsedMs = (run: AgentActionRun | null, nowMs: number): number | null => {
+  if (!run?.startedAt) {
+    return null;
+  }
+  const startedAtMs = Date.parse(run.startedAt);
+  if (Number.isNaN(startedAtMs)) {
+    return null;
+  }
+  const finishedAtMs = run.finishedAt ? Date.parse(run.finishedAt) : nowMs;
+  if (Number.isNaN(finishedAtMs)) {
+    return null;
+  }
+  return Math.max(0, finishedAtMs - startedAtMs);
+};
+
 const extractErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof Error && error.message.trim()) {
     return error.message.trim();
@@ -149,6 +179,9 @@ function AgentsPage() {
   const [savingPrompts, setSavingPrompts] = useState(false);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('web-ai');
   const [providerForm, setProviderForm] = useState<LlmProviderConfig>(DEFAULT_PROVIDER_FORM);
+  const [selectedLlmLogId, setSelectedLlmLogId] = useState<string>('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const messageFeedRef = useRef<HTMLDivElement | null>(null);
 
   const section = useMemo<SectionKey>(() => {
     const pathname = location.pathname.replace(/\/$/, '');
@@ -191,10 +224,19 @@ function AgentsPage() {
     () => auditEvents.filter((item) => item.service === 'agents' || item.eventName.startsWith('agent.')),
     [auditEvents]
   );
+  const filteredAgentLlmLogs = useMemo(
+    () => llmLogs.filter((item) => item.module?.startsWith('agents_') || item.template_id?.startsWith('agents-')),
+    [llmLogs]
+  );
   const selectedRun = useMemo(
     () => runs.find((item) => item.runId === selectedRunId) ?? filteredSessionRuns[0] ?? filteredAgentRuns[0] ?? runs[0] ?? null,
     [filteredAgentRuns, filteredSessionRuns, runs, selectedRunId]
   );
+  const selectedLlmLog = useMemo(
+    () => filteredAgentLlmLogs.find((item) => item.id === selectedLlmLogId) ?? filteredAgentLlmLogs[0] ?? null,
+    [filteredAgentLlmLogs, selectedLlmLogId]
+  );
+  const selectedRunElapsedMs = useMemo(() => resolveElapsedMs(selectedRun, nowMs), [nowMs, selectedRun]);
   const groupedTemplates = useMemo(() => {
     const groups = new Map<string, LlmPromptTemplate[]>();
     llmTemplates.forEach((item) => {
@@ -286,30 +328,13 @@ function AgentsPage() {
   }, [refreshPage]);
 
   useEffect(() => {
-    if (!token || !['chat', 'runs', 'overview', 'agent'].includes(section)) {
-      return;
-    }
-    let cancelled = false;
     const timer = window.setInterval(() => {
-      void (async () => {
-        try {
-          await refreshCore();
-          if (section === 'chat' && sessionId) {
-            const session = await fetchAgentSession(token, sessionId);
-            if (!cancelled) {
-              setSelectedSession(session);
-            }
-          }
-        } catch {
-          // Keep the current snapshot and retry on the next tick.
-        }
-      })();
-    }, 2500);
+      setNowMs(Date.now());
+    }, 1000);
     return () => {
-      cancelled = true;
       window.clearInterval(timer);
     };
-  }, [refreshCore, section, sessionId, token]);
+  }, []);
 
   useEffect(() => {
     if (!token || section !== 'agent' || !agentId) {
@@ -385,6 +410,69 @@ function AgentsPage() {
       cancelled = true;
     };
   }, [selectedRun?.runId, token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const sessionSubscription = subscribeAgentSessionEvents({
+      tokenProvider: () => token,
+      onEvent: (event) => {
+        setSessions((current) => {
+          const next = [...current];
+          const index = next.findIndex((item) => item.sessionId === event.sessionId);
+          if (index >= 0) {
+            next[index] = event.session;
+          } else {
+            next.unshift(event.session);
+          }
+          return next;
+        });
+        setSelectedSession((current) => (current?.sessionId === event.sessionId ? event.session : current));
+      },
+      onError: (subscriptionError) => {
+        setError(subscriptionError.message);
+      }
+    });
+    const runSubscription = subscribeAgentRunEvents({
+      tokenProvider: () => token,
+      onEvent: (event) => {
+        setRuns((current) => {
+          const next = [...current];
+          const index = next.findIndex((item) => item.runId === event.runId);
+          if (index >= 0) {
+            next[index] = event.run;
+          } else {
+            next.unshift(event.run);
+          }
+          next.sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+          return next;
+        });
+        if (event.event && event.runId === selectedRun?.runId) {
+          setSelectedRunEvents((current) => {
+            if (current.some((item) => item.eventId === event.event?.eventId)) {
+              return current;
+            }
+            return [...current, event.event as AgentRunEvent];
+          });
+        }
+      },
+      onError: (subscriptionError) => {
+        setError(subscriptionError.message);
+      }
+    });
+    return () => {
+      sessionSubscription.dispose();
+      runSubscription.dispose();
+    };
+  }, [selectedRun?.runId, token]);
+
+  useEffect(() => {
+    if (!messageFeedRef.current) {
+      return;
+    }
+    messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
+  }, [selectedSession?.messages.length]);
 
   useEffect(() => {
     const selected =
@@ -826,7 +914,14 @@ function AgentsPage() {
                     <td>{item.runId}</td>
                     <td>{item.actionId}</td>
                     <td>{item.status}</td>
-                    <td>{item.progress}%</td>
+                    <td>
+                      <div className={styles.progressCell}>
+                        <div className={styles.progressTrack}>
+                          <div className={styles.progressFill} style={{ width: `${item.progress}%` }} />
+                        </div>
+                        <span>{item.progress}%</span>
+                      </div>
+                    </td>
                     <td>{formatTimestamp(item.updatedAt)}</td>
                   </tr>
                 ))}
@@ -910,7 +1005,7 @@ function AgentsPage() {
           <h3 className={styles.panelTitle}>Messages</h3>
           {selectedSession ? (
             <>
-              <div className={styles.messageFeed}>
+              <div ref={messageFeedRef} className={styles.messageFeed}>
                 {selectedSession.messages.map((item) => (
                   <div key={item.messageId} className={styles.messageItem}>
                     <div className={styles.messageMeta}>
@@ -952,6 +1047,12 @@ function AgentsPage() {
                 <button key={item.runId} type="button" className={styles.timelineItem} onClick={() => setSelectedRunId(item.runId)}>
                   <strong>{item.actionId}</strong>
                   <span>{item.status} · {item.progress}%</span>
+                  <div className={styles.progressTrack}>
+                    <div className={styles.progressFill} style={{ width: `${item.progress}%` }} />
+                  </div>
+                  <span>已用 {formatDuration(resolveElapsedMs(item, nowMs))}</span>
+                  <span>预计 {formatDuration(item.estimatedDurationMs)}</span>
+                  {item.error ? <span className={styles.inlineError}>{item.error}</span> : null}
                   <span>{formatTimestamp(item.updatedAt)}</span>
                 </button>
               ))}
@@ -1205,7 +1306,14 @@ function AgentsPage() {
                     <td>{item.sessionId}</td>
                     <td>{item.agentId}</td>
                     <td>{item.status}</td>
-                    <td>{item.progress}%</td>
+                    <td>
+                      <div className={styles.progressCell}>
+                        <div className={styles.progressTrack}>
+                          <div className={styles.progressFill} style={{ width: `${item.progress}%` }} />
+                        </div>
+                        <span>{item.progress}%</span>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1229,6 +1337,22 @@ function AgentsPage() {
                   <span className={styles.metricLabel}>Updated</span>
                   <span className={styles.metricValueSm}>{formatTimestamp(selectedRun.updatedAt)}</span>
                 </div>
+                <div className={styles.metricCard}>
+                  <span className={styles.metricLabel}>Elapsed / ETA</span>
+                  <span className={styles.metricValueSm}>
+                    {formatDuration(selectedRunElapsedMs)} / {formatDuration(selectedRun.estimatedDurationMs)}
+                  </span>
+                </div>
+              </div>
+              <div className={styles.progressPanel}>
+                <div className={styles.progressHeader}>
+                  <strong>任务进度</strong>
+                  <span>{selectedRun.progress}%</span>
+                </div>
+                <div className={styles.progressTrack}>
+                  <div className={styles.progressFill} style={{ width: `${selectedRun.progress}%` }} />
+                </div>
+                {selectedRun.error ? <div className={styles.inlineError}>{selectedRun.error}</div> : null}
               </div>
               <div className={styles.timeline}>
                 {selectedRun.steps.map((step) => (
@@ -1259,6 +1383,61 @@ function AgentsPage() {
 
   const renderAudit = () => (
     <div className={styles.pageStack}>
+      <section className={styles.gridTwo}>
+        <div className={styles.listPanel}>
+          <h2 className={styles.panelTitle}>AI Request / Response Logs</h2>
+          <p className={styles.muted}>展示 Agents 相关的 LLM 调用日志，包括 request payload、response payload、耗时与错误。</p>
+          {filteredAgentLlmLogs.length === 0 ? (
+            <div className={styles.empty}>当前没有 Agents 相关的 AI 调用日志。</div>
+          ) : (
+            <div className={styles.timeline}>
+              {filteredAgentLlmLogs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={styles.timelineItem}
+                  onClick={() => setSelectedLlmLogId(item.id)}
+                >
+                  <strong>{item.module}</strong>
+                  <span>{item.template_id ?? '—'}</span>
+                  <span>{item.status} · {item.model ?? 'unknown model'}</span>
+                  <span>{item.duration_ms ? `${item.duration_ms} ms` : '—'}</span>
+                  <span>{formatTimestamp(item.timestamp)}</span>
+                  {item.error ? <span className={styles.inlineError}>{item.error}</span> : null}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className={styles.listPanel}>
+          <h2 className={styles.panelTitle}>Log Detail</h2>
+          {selectedLlmLog ? (
+            <div className={styles.pageStack}>
+              <div className={styles.keyValueGrid}>
+                <div className={styles.metricCard}>
+                  <span className={styles.metricLabel}>Module</span>
+                  <span className={styles.metricValueSm}>{selectedLlmLog.module}</span>
+                </div>
+                <div className={styles.metricCard}>
+                  <span className={styles.metricLabel}>Status</span>
+                  <span className={styles.metricValueSm}>{selectedLlmLog.status}</span>
+                </div>
+                <div className={styles.metricCard}>
+                  <span className={styles.metricLabel}>Duration</span>
+                  <span className={styles.metricValueSm}>{selectedLlmLog.duration_ms ? `${selectedLlmLog.duration_ms} ms` : '—'}</span>
+                </div>
+              </div>
+              {selectedLlmLog.error ? <div className={styles.inlineError}>{selectedLlmLog.error}</div> : null}
+              <h3 className={styles.subTitle}>Request</h3>
+              <pre className={styles.preBlock}>{formatJson(selectedLlmLog.request_payload ?? {})}</pre>
+              <h3 className={styles.subTitle}>Response</h3>
+              <pre className={styles.preBlock}>{formatJson(selectedLlmLog.response_payload ?? {})}</pre>
+            </div>
+          ) : (
+            <div className={styles.empty}>请选择一条 AI 调用日志查看详情。</div>
+          )}
+        </div>
+      </section>
       <section className={styles.listPanel}>
         <h2 className={styles.panelTitle}>Agents Audit</h2>
         <p className={styles.muted}>使用统一 audit 事件流，并在前端过滤 `service=agents` 或 `event_name` 前缀为 `agent.` 的记录。</p>

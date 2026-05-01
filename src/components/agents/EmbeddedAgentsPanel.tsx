@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   appendAgentMessage,
   createAgentSession,
   fetchAgents,
-  fetchAgentSession,
+  fetchAgentRuns,
+  subscribeAgentRunEvents,
+  subscribeAgentSessionEvents,
+  type AgentActionRun,
   type AgentArtifact,
   type AgentChatSession,
   type AgentDefinition,
@@ -34,6 +37,34 @@ const formatArtifactContent = (artifact: AgentArtifact): string => {
   return formatJson(artifact.content);
 };
 
+const formatDuration = (valueMs: number | null | undefined): string => {
+  if (!valueMs || valueMs <= 0) {
+    return '0s';
+  }
+  const totalSeconds = Math.max(1, Math.round(valueMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes <= 0) {
+    return `${seconds}s`;
+  }
+  return `${minutes}m ${seconds}s`;
+};
+
+const resolveElapsedMs = (run: AgentActionRun | null, nowMs: number): number | null => {
+  if (!run?.startedAt) {
+    return null;
+  }
+  const started = Date.parse(run.startedAt);
+  if (Number.isNaN(started)) {
+    return null;
+  }
+  const ended = run.finishedAt ? Date.parse(run.finishedAt) : nowMs;
+  if (Number.isNaN(ended)) {
+    return null;
+  }
+  return Math.max(0, ended - started);
+};
+
 function EmbeddedAgentsPanel({
   preferredAgentId,
   defaultSessionTitle = 'Agents Chat',
@@ -48,6 +79,9 @@ function EmbeddedAgentsPanel({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [latestRun, setLatestRun] = useState<AgentActionRun | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const messageListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!preferredAgentId) {
@@ -99,27 +133,82 @@ function EmbeddedAgentsPanel({
   }, [preferredAgentId, token]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!token || !session?.sessionId) {
       return;
     }
     let cancelled = false;
-    const timer = window.setInterval(() => {
-      void (async () => {
-        try {
-          const nextSession = await fetchAgentSession(token, session.sessionId);
-          if (!cancelled) {
-            setSession(nextSession);
-          }
-        } catch {
-          // Keep the last known conversation state and retry on the next tick.
+    void (async () => {
+      try {
+        const response = await fetchAgentRuns(token);
+        if (cancelled) {
+          return;
         }
-      })();
-    }, 2500);
+        const matched = (response.items ?? [])
+          .filter((item) => item.sessionId === session.sessionId)
+          .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+        setLatestRun(matched[0] ?? null);
+      } catch {
+        // Ignore initial run hydration errors and wait for realtime updates.
+      }
+    })();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
     };
   }, [session?.sessionId, token]);
+
+  useEffect(() => {
+    if (!token || !session?.sessionId) {
+      return;
+    }
+    const subscription = subscribeAgentSessionEvents({
+      tokenProvider: () => token,
+      sessionId: session.sessionId,
+      onEvent: (event) => {
+        setSession(event.session);
+      },
+      onError: (subscriptionError) => {
+        setError(subscriptionError.message);
+      }
+    });
+    return () => {
+      subscription.dispose();
+    };
+  }, [session?.sessionId, token]);
+
+  useEffect(() => {
+    if (!token || !session?.sessionId) {
+      return;
+    }
+    const subscription = subscribeAgentRunEvents({
+      tokenProvider: () => token,
+      sessionId: session.sessionId,
+      onEvent: (event) => {
+        setLatestRun(event.run);
+      },
+      onError: (subscriptionError) => {
+        setError(subscriptionError.message);
+      }
+    });
+    return () => {
+      subscription.dispose();
+    };
+  }, [session?.sessionId, token]);
+
+  useEffect(() => {
+    if (!messageListRef.current) {
+      return;
+    }
+    messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
+  }, [session?.messages.length]);
 
   const selectedAgent = useMemo(
     () => agents.find((item) => item.agentId === selectedAgentId) ?? null,
@@ -176,6 +265,8 @@ function EmbeddedAgentsPanel({
     await sendCommand(action.command);
   }, [sendCommand]);
 
+  const elapsedMs = useMemo(() => resolveElapsedMs(latestRun, nowMs), [latestRun, nowMs]);
+
   return (
     <div className={`${styles.panel} ${compact ? styles.compact : ''}`}>
       <div className={styles.header}>
@@ -207,9 +298,25 @@ function EmbeddedAgentsPanel({
           <span>{selectedAgent.capabilities.join(' · ')}</span>
         </div>
       ) : null}
+      {latestRun ? (
+        <div className={styles.runCard}>
+          <div className={styles.runHeader}>
+            <strong>{latestRun.actionId}</strong>
+            <span>{latestRun.status} · {latestRun.progress}%</span>
+          </div>
+          <div className={styles.progressTrack}>
+            <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, latestRun.progress))}%` }} />
+          </div>
+          <div className={styles.runMeta}>
+            <span>已用 {formatDuration(elapsedMs)}</span>
+            <span>预计 {formatDuration(latestRun.estimatedDurationMs ?? null)}</span>
+          </div>
+          {latestRun.error ? <div className={styles.runError}>{latestRun.error}</div> : null}
+        </div>
+      ) : null}
       {error ? <div className={styles.error}>{error}</div> : null}
       <div className={styles.body}>
-        <div className={styles.messages}>
+        <div ref={messageListRef} className={styles.messages}>
           {session?.messages?.length ? (
             session.messages.map((message) => (
               <div
