@@ -65,6 +65,38 @@ const resolveElapsedMs = (run: AgentActionRun | null, nowMs: number): number | n
   return Math.max(0, ended - started);
 };
 
+const buildManualInputHint = (state: string | null | undefined) => {
+  if (state === 'awaiting_manual_strategy_intent') {
+    return {
+      title: '可直接粘贴 Strategy Intent JSON',
+      description: 'AI 生成 intent 失败后，你可以直接发送符合结构的 JSON；后端会校验通过后继续生成 Preset。',
+      placeholder: `{
+  "summary": "波段交易策略",
+  "market": { "symbols": ["AAPL"], "instrument": "stock" },
+  "strategy": { "style": "swing", "direction": "long_only", "timeframe": "daily" },
+  "rules": { "entry": ["突破前高"], "exit": ["跌破8EMA"], "risk": ["止损设在近期支撑位下方"] },
+  "constraints": { "max_trades_per_day": null, "session": "11:00-16:00 ET" },
+  "notes": ["手工输入 intent"]
+}`,
+      acceptLabel: '发送 JSON'
+    };
+  }
+  if (state === 'awaiting_manual_preset_yaml') {
+    return {
+      title: '可直接粘贴 Preset YAML 或 JSON',
+      description: 'AI 生成 preset 失败后，你可以直接发送完整 YAML，或发送顶层为对象的 Preset JSON；后端会先校验，再作为正式结果使用。',
+      placeholder: `preset:
+  name: swing-trading-preset
+  category: swing
+  lifecycle:
+    status: draft
+    requires_review: true`,
+      acceptLabel: '发送 YAML / JSON'
+    };
+  }
+  return null;
+};
+
 function EmbeddedAgentsPanel({
   preferredAgentId,
   defaultSessionTitle = 'Agents Chat',
@@ -266,6 +298,7 @@ function EmbeddedAgentsPanel({
   }, [sendCommand]);
 
   const elapsedMs = useMemo(() => resolveElapsedMs(latestRun, nowMs), [latestRun, nowMs]);
+  const manualInputHint = useMemo(() => buildManualInputHint(session?.state), [session?.state]);
 
   return (
     <div className={`${styles.panel} ${compact ? styles.compact : ''}`}>
@@ -315,6 +348,13 @@ function EmbeddedAgentsPanel({
         </div>
       ) : null}
       {error ? <div className={styles.error}>{error}</div> : null}
+      {manualInputHint ? (
+        <div className={styles.helperCard}>
+          <div className={styles.helperTitle}>{manualInputHint.title}</div>
+          <div className={styles.helperText}>{manualInputHint.description}</div>
+          <pre className={styles.helperCode}>{manualInputHint.placeholder}</pre>
+        </div>
+      ) : null}
       <div className={styles.body}>
         <div ref={messageListRef} className={styles.messages}>
           {session?.messages?.length ? (
@@ -374,14 +414,14 @@ function EmbeddedAgentsPanel({
           className={styles.input}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="描述策略需求，或输入 / 开头命令"
+          placeholder={manualInputHint?.placeholder ?? '描述策略需求，或输入 / 开头命令'}
         />
         <div className={styles.footerActions}>
           <button type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand('/help')}>
             /help
           </button>
           <button type="button" className={styles.sendButton} disabled={busy || (!input.trim() && !session)} onClick={() => void handleSend()}>
-            {busy ? '处理中...' : '发送'}
+            {busy ? '处理中...' : manualInputHint?.acceptLabel ?? '发送'}
           </button>
         </div>
       </div>
