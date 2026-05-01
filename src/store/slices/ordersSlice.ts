@@ -184,10 +184,11 @@ const upsertOrderItem = (state: OrdersState, order: OrderItem) => {
   const { raw, ...rest } = order;
   const index = state.items.findIndex((item) => item.id === order.id);
   if (index === -1) {
-    if (state.pageSize > 0 && state.items.length >= state.pageSize) {
-      return;
-    }
     state.items.unshift({ ...rest, raw: raw ? { ...raw } : undefined });
+    if (state.pageSize > 0 && state.items.length > state.pageSize) {
+      state.items = state.items.slice(0, state.pageSize);
+    }
+    state.total = Math.max(state.total + 1, state.items.length);
     return;
   }
   const existing = state.items[index];
