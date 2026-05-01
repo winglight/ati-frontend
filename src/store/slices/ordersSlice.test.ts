@@ -235,4 +235,31 @@ assert(afterSnapshot.pageSize === 50, 'Snapshot reducer should update page size'
 assert(afterSnapshot.hasNext === true, 'Snapshot reducer should update pagination flags');
 assert(afterSnapshot.lastUpdated === '2024-01-01T01:05:00.000Z', 'Snapshot reducer should update lastUpdated timestamp');
 
+const fullFirstPageState = {
+  ...createBaseState(),
+  items: Array.from({ length: 2 }, (_, index) => ({
+    ...baseOrder,
+    id: `existing-${index + 1}`,
+    updatedAt: `2024-01-01T00:0${index}:00.000Z`
+  })),
+  page: 1,
+  pageSize: 2,
+  total: 2,
+  status: 'succeeded' as const
+};
+
+const newRealtimeOrder = {
+  ...baseOrder,
+  id: 'incoming-order',
+  status: 'working' as const,
+  updatedAt: '2024-01-01T02:00:00.000Z'
+};
+
+const afterRealtimeInsert = reducer(fullFirstPageState, upsertOrder(newRealtimeOrder));
+
+assert(afterRealtimeInsert.items.length === 2, 'Realtime inserts should preserve the current page size');
+assert(afterRealtimeInsert.items[0].id === 'incoming-order', 'Realtime inserts should prepend the latest order');
+assert(afterRealtimeInsert.items[1].id === 'existing-1', 'Realtime inserts should evict the oldest visible order');
+assert(afterRealtimeInsert.total === 3, 'Realtime inserts should increment the visible total count');
+
 console.log('ordersSlice reducer tests passed');

@@ -299,9 +299,13 @@ function EmbeddedAgentsPanel({
     await sendCommand(action.command);
   }, [sendCommand]);
 
-  const elapsedMs = useMemo(() => resolveElapsedMs(latestRun, nowMs), [latestRun, nowMs]);
   const manualInputHint = useMemo(() => buildManualInputHint(session?.state), [session?.state]);
   const isPresetDialog = mode === 'preset-dialog';
+  const activeRun = useMemo(
+    () => (latestRun && (latestRun.status === 'queued' || latestRun.status === 'running') ? latestRun : null),
+    [latestRun]
+  );
+  const activeElapsedMs = useMemo(() => resolveElapsedMs(activeRun, nowMs), [activeRun, nowMs]);
 
   return (
     <div className={`${styles.panel} ${compact ? styles.compact : ''}`}>
@@ -336,20 +340,20 @@ function EmbeddedAgentsPanel({
           <span>{selectedAgent.capabilities.join(' · ')}</span>
         </div>
       ) : null}
-      {!isPresetDialog && latestRun ? (
+      {!isPresetDialog && activeRun ? (
         <div className={styles.runCard}>
           <div className={styles.runHeader}>
-            <strong>{latestRun.actionId}</strong>
-            <span>{latestRun.status} · {latestRun.progress}%</span>
+            <strong>{activeRun.actionId}</strong>
+            <span>{activeRun.status} · {activeRun.progress}%</span>
           </div>
           <div className={styles.progressTrack}>
-            <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, latestRun.progress))}%` }} />
+            <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, activeRun.progress))}%` }} />
           </div>
           <div className={styles.runMeta}>
-            <span>已用 {formatDuration(elapsedMs)}</span>
-            <span>预计 {formatDuration(latestRun.estimatedDurationMs ?? null)}</span>
+            <span>已用 {formatDuration(activeElapsedMs)}</span>
+            <span>预计 {formatDuration(activeRun.estimatedDurationMs ?? null)}</span>
           </div>
-          {latestRun.error ? <div className={styles.runError}>{latestRun.error}</div> : null}
+          {activeRun.error ? <div className={styles.runError}>{activeRun.error}</div> : null}
         </div>
       ) : null}
       {error ? <div className={styles.error}>{error}</div> : null}
@@ -392,20 +396,20 @@ function EmbeddedAgentsPanel({
                   ) : null}
                 </div>
               ))}
-              {isPresetDialog && latestRun ? (
+              {isPresetDialog && activeRun ? (
                 <div className={`${styles.message} ${styles.inlineStatusMessage}`}>
                   <div className={styles.messageMeta}>
-                    <strong>{latestRun.actionId}</strong>
-                    <span>{latestRun.status} · {latestRun.progress}%</span>
+                    <strong>{activeRun.actionId}</strong>
+                    <span>{activeRun.status} · {activeRun.progress}%</span>
                   </div>
                   <div className={styles.progressTrack}>
-                    <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, latestRun.progress))}%` }} />
+                    <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, activeRun.progress))}%` }} />
                   </div>
                   <div className={styles.runMeta}>
-                    <span>已用 {formatDuration(elapsedMs)}</span>
-                    <span>预计 {formatDuration(latestRun.estimatedDurationMs ?? null)}</span>
+                    <span>已用 {formatDuration(activeElapsedMs)}</span>
+                    <span>预计 {formatDuration(activeRun.estimatedDurationMs ?? null)}</span>
                   </div>
-                  {latestRun.error ? <div className={styles.runError}>{latestRun.error}</div> : null}
+                  {activeRun.error ? <div className={styles.runError}>{activeRun.error}</div> : null}
                 </div>
               ) : null}
               {isPresetDialog && manualInputHint ? (
