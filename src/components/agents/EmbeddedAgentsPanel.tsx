@@ -20,6 +20,7 @@ interface EmbeddedAgentsPanelProps {
   defaultSessionTitle?: string;
   introText?: string;
   compact?: boolean;
+  mode?: 'default' | 'preset-dialog';
 }
 
 const formatJson = (value: unknown): string => {
@@ -101,7 +102,8 @@ function EmbeddedAgentsPanel({
   preferredAgentId,
   defaultSessionTitle = 'Agents Chat',
   introText,
-  compact = false
+  compact = false,
+  mode = 'default'
 }: EmbeddedAgentsPanelProps) {
   const token = useAppSelector((state) => state.auth.token);
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
@@ -299,39 +301,42 @@ function EmbeddedAgentsPanel({
 
   const elapsedMs = useMemo(() => resolveElapsedMs(latestRun, nowMs), [latestRun, nowMs]);
   const manualInputHint = useMemo(() => buildManualInputHint(session?.state), [session?.state]);
+  const isPresetDialog = mode === 'preset-dialog';
 
   return (
     <div className={`${styles.panel} ${compact ? styles.compact : ''}`}>
-      <div className={styles.header}>
-        <div>
-          <h3 className={styles.title}>Agents</h3>
-          <p className={styles.subtitle}>
-            {introText ?? '通过自然语言和 `/` 命令与 Agent 交互；写入类操作会先要求确认。'}
-          </p>
+      {!isPresetDialog ? (
+        <div className={styles.header}>
+          <div>
+            <h3 className={styles.title}>Agents</h3>
+            <p className={styles.subtitle}>
+              {introText ?? '通过自然语言和 `/` 命令与 Agent 交互；写入类操作会先要求确认。'}
+            </p>
+          </div>
+          <label className={styles.agentPicker}>
+            <span>Agent</span>
+            <select
+              className={styles.select}
+              value={selectedAgentId}
+              onChange={(event) => setSelectedAgentId(event.target.value)}
+              disabled={loading || busy || Boolean(session)}
+            >
+              {agents.map((agent) => (
+                <option key={agent.agentId} value={agent.agentId}>
+                  {agent.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <label className={styles.agentPicker}>
-          <span>Agent</span>
-          <select
-            className={styles.select}
-            value={selectedAgentId}
-            onChange={(event) => setSelectedAgentId(event.target.value)}
-            disabled={loading || busy || Boolean(session)}
-          >
-            {agents.map((agent) => (
-              <option key={agent.agentId} value={agent.agentId}>
-                {agent.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {selectedAgent ? (
+      ) : null}
+      {!isPresetDialog && selectedAgent ? (
         <div className={styles.agentMeta}>
           <span>{selectedAgent.description}</span>
           <span>{selectedAgent.capabilities.join(' · ')}</span>
         </div>
       ) : null}
-      {latestRun ? (
+      {!isPresetDialog && latestRun ? (
         <div className={styles.runCard}>
           <div className={styles.runHeader}>
             <strong>{latestRun.actionId}</strong>
@@ -348,7 +353,7 @@ function EmbeddedAgentsPanel({
         </div>
       ) : null}
       {error ? <div className={styles.error}>{error}</div> : null}
-      {manualInputHint ? (
+      {!isPresetDialog && manualInputHint ? (
         <div className={styles.helperCard}>
           <div className={styles.helperTitle}>{manualInputHint.title}</div>
           <div className={styles.helperText}>{manualInputHint.description}</div>
@@ -358,34 +363,59 @@ function EmbeddedAgentsPanel({
       <div className={styles.body}>
         <div ref={messageListRef} className={styles.messages}>
           {session?.messages?.length ? (
-            session.messages.map((message) => (
-              <div
-                key={message.messageId}
-                className={`${styles.message} ${message.role === 'user' ? styles.messageUser : styles.messageAssistant}`}
-              >
-                <div className={styles.messageMeta}>
-                  <strong>{message.role}</strong>
-                  <span>{new Date(message.createdAt).toLocaleString()}</span>
-                </div>
-                <div className={styles.messageContent}>{message.content}</div>
-                {message.actions?.length ? (
-                  <div className={styles.actionRow}>
-                    {message.actions.map((action) => (
-                      <button
-                        key={`${message.messageId}-${action.actionId}`}
-                        type="button"
-                        className={action.variant === 'primary' ? styles.primaryAction : styles.secondaryAction}
-                        disabled={busy}
-                        onClick={() => void handleActionClick(action)}
-                        title={action.requiresConfirmation ? '该操作需要你显式确认' : undefined}
-                      >
-                        {action.label}
-                      </button>
-                    ))}
+            <>
+              {session.messages.map((message) => (
+                <div
+                  key={message.messageId}
+                  className={`${styles.message} ${message.role === 'user' ? styles.messageUser : styles.messageAssistant}`}
+                >
+                  <div className={styles.messageMeta}>
+                    <strong>{message.role}</strong>
+                    <span>{new Date(message.createdAt).toLocaleString()}</span>
                   </div>
-                ) : null}
-              </div>
-            ))
+                  <div className={styles.messageContent}>{message.content}</div>
+                  {message.actions?.length ? (
+                    <div className={styles.actionRow}>
+                      {message.actions.map((action) => (
+                        <button
+                          key={`${message.messageId}-${action.actionId}`}
+                          type="button"
+                          className={action.variant === 'primary' ? styles.primaryAction : styles.secondaryAction}
+                          disabled={busy}
+                          onClick={() => void handleActionClick(action)}
+                          title={action.requiresConfirmation ? '该操作需要你显式确认' : undefined}
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+              {isPresetDialog && latestRun ? (
+                <div className={`${styles.message} ${styles.inlineStatusMessage}`}>
+                  <div className={styles.messageMeta}>
+                    <strong>{latestRun.actionId}</strong>
+                    <span>{latestRun.status} · {latestRun.progress}%</span>
+                  </div>
+                  <div className={styles.progressTrack}>
+                    <div className={styles.progressFill} style={{ width: `${Math.max(0, Math.min(100, latestRun.progress))}%` }} />
+                  </div>
+                  <div className={styles.runMeta}>
+                    <span>已用 {formatDuration(elapsedMs)}</span>
+                    <span>预计 {formatDuration(latestRun.estimatedDurationMs ?? null)}</span>
+                  </div>
+                  {latestRun.error ? <div className={styles.runError}>{latestRun.error}</div> : null}
+                </div>
+              ) : null}
+              {isPresetDialog && manualInputHint ? (
+                <div className={`${styles.message} ${styles.inlineHintMessage}`}>
+                  <div className={styles.helperTitle}>{manualInputHint.title}</div>
+                  <div className={styles.helperText}>{manualInputHint.description}</div>
+                  <pre className={styles.helperCode}>{manualInputHint.placeholder}</pre>
+                </div>
+              ) : null}
+            </>
           ) : (
             <div className={styles.empty}>
               还没有会话消息。可以直接描述需求，或输入 `/help`、`/examples`。
@@ -414,14 +444,14 @@ function EmbeddedAgentsPanel({
           className={styles.input}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder={manualInputHint?.placeholder ?? '描述策略需求，或输入 / 开头命令'}
+          placeholder="描述策略需求，或输入 / 开头命令"
         />
         <div className={styles.footerActions}>
           <button type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand('/help')}>
             /help
           </button>
           <button type="button" className={styles.sendButton} disabled={busy || (!input.trim() && !session)} onClick={() => void handleSend()}>
-            {busy ? '处理中...' : manualInputHint?.acceptLabel ?? '发送'}
+            {busy ? '处理中...' : '发送'}
           </button>
         </div>
       </div>
