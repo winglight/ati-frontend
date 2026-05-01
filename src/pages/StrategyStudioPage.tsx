@@ -1090,7 +1090,7 @@ const normaliseWorkspace = (workspace: StrategyStudioWorkspace | null | undefine
   const normalizedSelectedWorkflowId =
     source.selectedWorkflowId && availableWorkflowIds.has(source.selectedWorkflowId)
       ? source.selectedWorkflowId
-      : workflowDefinitions[0]?.workflowId ?? null;
+      : null;
   return {
     ...DEFAULT_WORKSPACE,
     ...source,
@@ -1324,6 +1324,7 @@ function StrategyStudioPage() {
   const [saving, setSaving] = useState(false);
   const flowInstanceRef = useRef<FlowViewportHelper | null>(null);
   const lastRefreshRequestRef = useRef<string | null>(null);
+  const refreshSequenceRef = useRef(0);
   const flowWrapperRef = useRef<HTMLDivElement | null>(null);
   const [codedSignalModalOpen, setCodedSignalModalOpen] = useState(false);
   const [codedSignalEditorMode, setCodedSignalEditorMode] = useState<'code' | 'ai'>('code');
@@ -1499,7 +1500,6 @@ function StrategyStudioPage() {
     const values = new Set<string>();
     const selectedWorkflow =
       (workspace.workflowDefinitions ?? []).find((item) => item.workflowId === workspace.selectedWorkflowId)
-      ?? workspace.workflowDefinitions?.[0]
       ?? null;
     const currentSymbol = getPrimaryBarsSubscriptionTarget(selectedWorkflow)?.symbol ?? selectedWorkflow?.executionProfile.symbol;
     if (typeof currentSymbol === 'string' && currentSymbol.trim()) {
@@ -1559,7 +1559,7 @@ function StrategyStudioPage() {
     if (items.length === 0) {
       return null;
     }
-    return items.find((item) => item.workflowId === workspace.selectedWorkflowId) ?? items[0] ?? null;
+    return items.find((item) => item.workflowId === workspace.selectedWorkflowId) ?? null;
   }, [workspace.workflowDefinitions, workspace.selectedWorkflowId]);
 
   const activeWorkflowSubscriptionTargets = useMemo<StrategyStudioSubscriptionTarget[]>(
@@ -1650,7 +1650,7 @@ function StrategyStudioPage() {
   }, [activeWorkflow]);
 
   useEffect(() => {
-    if (!token || !boundStrategyId) {
+    if (!token || !boundStrategyId || activeTab !== 'publish') {
       setBoundStrategyRuntime(null);
       setBoundStrategyOrderItems([]);
       setBoundStrategyExecutionError(null);
@@ -1692,7 +1692,7 @@ function StrategyStudioPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, boundStrategyId, workspace.binding.online, workspace.binding.lastSyncedAt, activeWorkflow?.workflowId]);
+  }, [activeTab, token, boundStrategyId, workspace.binding.online, workspace.binding.lastSyncedAt, activeWorkflow?.workflowId]);
 
   useEffect(() => {
     if (lastPublishedDraftKey !== null && lastPublishedDraftKey !== currentPublishDraftKey) {
@@ -1701,11 +1701,12 @@ function StrategyStudioPage() {
   }, [currentPublishDraftKey, lastPublishedDraftKey]);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !activeWorkflow || activeTab !== 'workflows') {
       setMountedRiskSpec(null);
       setAssetRiskConfigInput('{}');
       setGlobalRiskSettingsInput('{}');
       setGuardrailsSpecInput('{}');
+      setLoadingRiskSpec(false);
       return;
     }
     const mountedSymbol = activePrimarySubscriptionTarget?.symbol ?? activeWorkflow?.executionProfile.symbol ?? null;
@@ -1745,7 +1746,7 @@ function StrategyStudioPage() {
     return () => {
       cancelled = true;
     };
-  }, [activePrimarySubscriptionTarget?.symbol, activeWorkflow?.executionProfile.symbol, token]);
+  }, [activePrimarySubscriptionTarget?.symbol, activeTab, activeWorkflow, activeWorkflow?.executionProfile.symbol, token]);
 
   const refreshSpecPanels = useCallback(
     async (workspaceId: string | null | undefined, workflowId: string | null | undefined) => {
@@ -1847,13 +1848,58 @@ function StrategyStudioPage() {
     [auditEvents, selectedRunNodeId, selectedWorkflowRunId]
   );
 
+  const clearSelectedWorkflowDetail = useCallback(() => {
+    setWorkspace(
+      normaliseWorkspace({
+        ...DEFAULT_WORKSPACE,
+        workflowDefinitions: [],
+        selectedWorkflowId: null,
+        workflowRuns: {}
+      })
+    );
+    setSelectedWorkspaceId(null);
+    setNodeConfigInputs(buildNodeConfigInputs(DEFAULT_WORKSPACE.workflowNodes));
+    setSelectedNodeId(DEFAULT_WORKSPACE.workflowNodes[0]?.nodeId ?? '');
+    setWorkflowNodeConfigInputs({});
+    setSelectedWorkflowNodeId('');
+    setSelectedWorkflowRunId('');
+    setSelectedRunNodeId('');
+    setSelectedRunNodes([]);
+    setSelectedRunEvents([]);
+    setSelectedRunNodeDetail(null);
+    setWorkflowValidationIssues([]);
+    setBindingResolution(null);
+    setDebugNodeRun(null);
+    setSelectedArtifactId('');
+    setArtifactPageIndex(1);
+    setArtifactPreview(null);
+    setArtifactPage(null);
+    setArtifactChart(null);
+    setBindingStrategyId('');
+    setMountedRiskSpec(null);
+    setStrategySpecDocument(null);
+    setSpecSummary(null);
+    setRuntimeSummary(null);
+    setSpecDeployments([]);
+    setBoundStrategyRuntime(null);
+    setBoundStrategyOrderItems([]);
+    setLoadingBoundStrategyExecution(false);
+    setBoundStrategyExecutionError(null);
+    setLoadingRiskSpec(false);
+    setAssetRiskConfigInput('{}');
+    setGlobalRiskSettingsInput('{}');
+    setGuardrailsSpecInput('{}');
+    setAuditEvents([]);
+    setAuditIssues([]);
+    setLlmLogs([]);
+  }, []);
+
   const hydrateWorkspace = useCallback((nextWorkspace: StrategyStudioWorkspace) => {
     const normalized = normaliseWorkspace(nextWorkspace);
     setWorkspace(normalized);
     setSelectedWorkspaceId(normalized.workspaceId);
-    setSelectedWorkflowCatalogId(normalized.selectedWorkflowId ?? normalized.workflowDefinitions?.[0]?.workflowId ?? null);
     setNodeConfigInputs(buildNodeConfigInputs(normalized.workflowNodes));
-    const workflow = normalized.workflowDefinitions?.find((item) => item.workflowId === normalized.selectedWorkflowId) ?? normalized.workflowDefinitions?.[0] ?? null;
+    const workflow = normalized.workflowDefinitions?.find((item) => item.workflowId === normalized.selectedWorkflowId) ?? null;
     setWorkflowNodeConfigInputs(buildDagNodeConfigInputs(workflow?.nodes ?? []));
     setSelectedNodeId((previous) =>
       normalized.workflowNodes.some((node) => node.nodeId === previous)
@@ -2054,7 +2100,7 @@ function StrategyStudioPage() {
   }, [artifactPageIndex, selectedArtifactId, token]);
 
   useEffect(() => {
-    if (!token || !activeWorkflow) {
+    if (!token || !activeWorkflow || activeTab !== 'editor') {
       setBindingResolution(null);
       return;
     }
@@ -2072,7 +2118,7 @@ function StrategyStudioPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeWorkflow, token]);
+  }, [activeTab, activeWorkflow, token]);
 
   const refreshObservability = useCallback(
     async (workspaceId: string) => {
@@ -2095,6 +2141,7 @@ function StrategyStudioPage() {
         setError('当前尚未登录，无法读取 Strategy Studio。');
         return;
       }
+      const requestId = ++refreshSequenceRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -2105,6 +2152,9 @@ function StrategyStudioPage() {
             fetchLlmTemplates(token),
             fetchStrategyStudioNodeRegistry(token)
           ]);
+        if (refreshSequenceRef.current !== requestId) {
+          return;
+        }
         setWorkflowCatalog(workflowList.items ?? []);
         setWorkflowPresets(presetResponse.items ?? []);
         setTemplates(templateResponse.templates ?? []);
@@ -2115,27 +2165,19 @@ function StrategyStudioPage() {
           preferredWorkflowId && availableWorkflowIds.has(preferredWorkflowId)
             ? preferredWorkflowId
             : null;
-        const resolvedSelectedId =
-          workflowList.selectedWorkflowId && availableWorkflowIds.has(workflowList.selectedWorkflowId)
-            ? workflowList.selectedWorkflowId
-            : null;
-        const resolvedWorkflowId =
-          resolvedPreferredId ??
-          resolvedSelectedId ??
-          workflowList.items[0]?.workflowId ??
-          null;
+        const resolvedWorkflowId = resolvedPreferredId;
         if (!resolvedWorkflowId) {
-          setWorkspace((previous) => ({
-            ...previous,
-            workflowDefinitions: [],
-            selectedWorkflowId: null
-          }));
-          setSelectedWorkflowNodeId('');
-          setSelectedWorkflowRunId('');
+          clearSelectedWorkflowDetail();
           return;
         }
         const workflowDetail = await fetchStrategyStudioWorkflowById(token, resolvedWorkflowId);
+        if (refreshSequenceRef.current !== requestId) {
+          return;
+        }
         const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, workflowDetail.sourceWorkspaceId);
+        if (refreshSequenceRef.current !== requestId) {
+          return;
+        }
         const nextWorkflowDefinitions = (() => {
           const currentDefinitions = Array.isArray(workspaceResponse.workspace.workflowDefinitions)
             ? workspaceResponse.workspace.workflowDefinitions
@@ -2157,15 +2199,18 @@ function StrategyStudioPage() {
           selectedWorkflowId: workflowDetail.workflow.workflowId,
           workflowRuns: workflowDetail.workflowRuns
         });
-        await refreshSpecPanels(workflowDetail.sourceWorkspaceId, workflowDetail.workflow.workflowId);
-        await refreshObservability(workflowDetail.sourceWorkspaceId);
       } catch (refreshError) {
+        if (refreshSequenceRef.current !== requestId) {
+          return;
+        }
         setError(refreshError instanceof Error ? refreshError.message : '加载 Strategy Studio 失败');
       } finally {
-        setLoading(false);
+        if (refreshSequenceRef.current === requestId) {
+          setLoading(false);
+        }
       }
     },
-    [hydrateWorkspace, refreshObservability, refreshSpecPanels, token]
+    [clearSelectedWorkflowDetail, hydrateWorkspace, token]
   );
 
   const resolveExistingOrCreateStrategy = useCallback(
@@ -2192,7 +2237,34 @@ function StrategyStudioPage() {
 
   useEffect(() => {
     lastRefreshRequestRef.current = null;
+    refreshSequenceRef.current += 1;
   }, [token]);
+
+  useEffect(() => {
+    const activeWorkflowId = activeWorkflow?.workflowId ?? null;
+    if (!activeWorkflowId || !selectedWorkspaceId || (activeTab !== 'workflows' && activeTab !== 'publish')) {
+      if (!activeWorkflowId) {
+        setStrategySpecDocument(null);
+        setSpecSummary(null);
+        setRuntimeSummary(null);
+        setSpecDeployments([]);
+      }
+      return;
+    }
+    void refreshSpecPanels(selectedWorkspaceId, activeWorkflowId);
+  }, [activeTab, activeWorkflow?.workflowId, refreshSpecPanels, selectedWorkspaceId]);
+
+  useEffect(() => {
+    if (!selectedWorkspaceId || activeTab !== 'runs') {
+      if (!selectedWorkspaceId) {
+        setAuditEvents([]);
+        setAuditIssues([]);
+        setLlmLogs([]);
+      }
+      return;
+    }
+    void refreshObservability(selectedWorkspaceId);
+  }, [activeTab, refreshObservability, selectedWorkspaceId]);
 
   useEffect(() => {
     if (!token) {
@@ -4211,8 +4283,26 @@ function StrategyStudioPage() {
     );
   };
 
+  const renderWorkflowSelectionEmptyState = () => (
+    <div className={styles.tabContent}>
+      <section className={styles.card}>
+        <div className={styles.emptyState}>
+          {sx('默认不会自动选中 workflow。请先从左侧列表选择一个 workflow，再按需加载当前标签页内容。', 'No workflow is selected by default. Choose one from the left list to load the current tab on demand.')}
+        </div>
+      </section>
+    </div>
+  );
+
   const renderWorkflowsTab = () => (
     <div className={styles.tabContent}>
+      {!activeWorkflow ? (
+        <section className={styles.card}>
+          <div className={styles.emptyState}>
+            {sx('默认不会自动选中 workflow。请先从左侧列表选择一个 workflow，再按需加载当前标签页内容。', 'No workflow is selected by default. Choose one from the left list to load the current tab on demand.')}
+          </div>
+        </section>
+      ) : (
+        <>
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
@@ -4760,7 +4850,8 @@ function StrategyStudioPage() {
           </div>
         </div>
       </section>
-
+        </>
+      )}
     </div>
   );
 
@@ -5363,6 +5454,13 @@ function StrategyStudioPage() {
 
   const renderPublishTab = () => (
     <div className={styles.tabContent}>
+      {!activeWorkflow ? (
+        <section className={styles.card}>
+          <div className={styles.emptyState}>
+            {sx('请先从左侧选择一个 workflow，再查看绑定、发布和运行时配置。', 'Select a workflow from the left list before viewing binding, publishing, and runtime configuration.')}
+          </div>
+        </section>
+      ) : (
       <section className={styles.card}>
         <div className={styles.sectionHeader}>
           <div>
@@ -5744,6 +5842,7 @@ function StrategyStudioPage() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 
@@ -6299,7 +6398,9 @@ function StrategyStudioPage() {
               <h2 className={styles.detailTitle}>
                 {activeTab === 'presets'
                   ? `${selectedPresetDetail?.preset.name ?? workflowPresets.find((item) => item.presetId === selectedPresetId)?.name ?? sx('Preset 详情', 'Preset Detail')} (ID: ${selectedPresetDetail?.preset.presetId ?? selectedPresetId ?? '—'})`
-                  : `${activeWorkflow?.name ?? workspace.strategyName} (ID: ${activeWorkflow?.workflowId ?? workspace.selectedWorkflowId ?? '—'})`}
+                  : activeWorkflow
+                    ? `${activeWorkflow.name} (ID: ${activeWorkflow.workflowId})`
+                    : sx('未选择工作流', 'No Workflow Selected')}
               </h2>
               {activeTab === 'presets' ? null : (
                 <span className={`${styles.badge} ${workspace.binding.online ? styles.badgeReady : styles.badgeNeutral}`}>
@@ -6348,7 +6449,7 @@ function StrategyStudioPage() {
                     type="button"
                     className={styles.primaryButton}
                     onClick={() => void handleWorkspaceSave()}
-                    disabled={saving}
+                    disabled={saving || !activeWorkflow}
                   >
                     {saving ? sx('保存中...', 'Saving...') : sx('保存', 'Save')}
                   </button>
@@ -6357,11 +6458,15 @@ function StrategyStudioPage() {
             </div>
           </div>
 
-          {activeTab === 'workflows' ? renderWorkflowsTab() : null}
-          {activeTab === 'editor' ? renderEditorTab() : null}
-          {activeTab === 'runs' ? renderRunsTab() : null}
-          {activeTab === 'publish' ? renderPublishTab() : null}
-          {activeTab === 'presets' ? renderPresetsTab() : null}
+          {activeTab === 'presets'
+            ? renderPresetsTab()
+            : !activeWorkflow
+              ? renderWorkflowSelectionEmptyState()
+              : null}
+          {activeWorkflow && activeTab === 'workflows' ? renderWorkflowsTab() : null}
+          {activeWorkflow && activeTab === 'editor' ? renderEditorTab() : null}
+          {activeWorkflow && activeTab === 'runs' ? renderRunsTab() : null}
+          {activeWorkflow && activeTab === 'publish' ? renderPublishTab() : null}
         </section>
       </div>
       {renderCodedSignalModal()}
