@@ -1282,6 +1282,7 @@ function StrategyStudioPage() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [selectedPresetDetail, setSelectedPresetDetail] = useState<StrategyStudioPresetDetailResponse | null>(null);
   const [presetAgentModalOpen, setPresetAgentModalOpen] = useState(false);
+  const [presetAgentModalSessionKey, setPresetAgentModalSessionKey] = useState(0);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -6204,6 +6205,11 @@ function StrategyStudioPage() {
     </div>
   );
 
+  const handleOpenPresetAgentModal = () => {
+    setPresetAgentModalSessionKey((current) => current + 1);
+    setPresetAgentModalOpen(true);
+  };
+
   const renderPresetAgentModal = () => (
     <Modal
       open={presetAgentModalOpen}
@@ -6213,6 +6219,7 @@ function StrategyStudioPage() {
       size="xl"
     >
       <EmbeddedAgentsPanel
+        key={`preset-agent-session-${presetAgentModalSessionKey}`}
         preferredAgentId="strategy_studio_agent"
         defaultSessionTitle="Strategy Studio Preset"
         introText={sx(
@@ -6359,7 +6366,7 @@ function StrategyStudioPage() {
                 <h2 className={styles.sidebarTitle}>{sx('Preset 列表', 'Preset List')}</h2>
                 <div className={styles.inlineActions}>
                   <span className={styles.sidebarHint}>{workflowPresets.length} {sx('个', 'items')}</span>
-                  <button type="button" className={styles.secondaryButton} onClick={() => setPresetAgentModalOpen(true)}>
+                  <button type="button" className={styles.secondaryButton} onClick={handleOpenPresetAgentModal}>
                     {sx('新建', 'New')}
                   </button>
                 </div>
