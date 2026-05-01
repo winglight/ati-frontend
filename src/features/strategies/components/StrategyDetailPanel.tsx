@@ -3727,7 +3727,7 @@ function StrategyDetailPanel({
         symbol: resubscribeSymbol,
         enableDom: true,
         enableTicker: true,
-        enableBars: true
+        enableBars: false
       };
       if (clientId) {
         payload.ownerId = `ws:${clientId}`;
@@ -3744,7 +3744,7 @@ function StrategyDetailPanel({
           symbol: secondarySymbol.trim(),
           enableDom: true,
           enableTicker: true,
-          enableBars: true
+          enableBars: false
         };
         if (clientId) {
           secondaryPayload.ownerId = `ws:${clientId}`;
@@ -4961,7 +4961,11 @@ function StrategyDetailPanel({
     if (isScreenerStrategy) return;
     const symbol = candlesSymbol ?? detail?.primarySymbol ?? strategy?.symbol ?? null;
     if (!symbol) return;
-    const payload: MarketSubscriptionStartPayload = { symbol, enableTicker: true, enableBars: true };
+    const payload: MarketSubscriptionStartPayload = {
+      symbol,
+      enableTicker: true,
+      enableBars: false
+    };
     if (clientId) payload.ownerId = `ws:${clientId}`;
     void startMarketSubscription(authToken, payload).catch(() => {});
     const { symbol: secondarySymbol, hasIntervals } = getSecondarySubscription();
@@ -4974,7 +4978,7 @@ function StrategyDetailPanel({
       const secondaryPayload: MarketSubscriptionStartPayload = {
         symbol: secondarySymbol.trim(),
         enableTicker: true,
-        enableBars: true
+        enableBars: false
       };
       if (clientId) secondaryPayload.ownerId = `ws:${clientId}`;
       void startMarketSubscription(authToken, secondaryPayload).catch(() => {});
