@@ -13,6 +13,7 @@ export interface PnLCalendarTrade {
   'Buy/Sell': 'Buy' | 'Sell';
   OpenDateTime: string | null;
   TradeAmount?: number | null;
+  NetRoi?: number | null;
   Instrument?: string | null;
   Strategy?: string | null;
   StrategyName?: string | null;
@@ -31,8 +32,10 @@ export interface PnLCalendarGroup {
   side: 'Long' | 'Short';
   tradeTimes: number;
   netPnl: number;
+  netRoi: number | null;
   winCount: number;
   absPnl: number;
+  roi: number | null;
   openDateTime: string | null;
   trades: PnLCalendarTrade[];
 }
@@ -172,6 +175,7 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
         : record.TradeAmount === null || record.TradeAmount === undefined || record.TradeAmount === ''
           ? null
           : Number(record.TradeAmount),
+    NetRoi: normalizeNullableNumber(record.NetRoi),
     Instrument: typeof record.Instrument === 'string' ? record.Instrument : null,
     Strategy: typeof record.Strategy === 'string' ? record.Strategy : null,
     StrategyName: typeof record.StrategyName === 'string' ? record.StrategyName : null,
@@ -227,8 +231,10 @@ const normalizeGroup = (payload: unknown): PnLCalendarGroup | null => {
     side: record.side === 'Short' ? 'Short' : 'Long',
     tradeTimes: normalizeNumber(record.tradeTimes),
     netPnl: normalizeNumber(record.netPnl),
+    netRoi: normalizeNullableNumber(record.netRoi),
     winCount: normalizeNumber(record.winCount),
     absPnl: normalizeNumber(record.absPnl),
+    roi: normalizeNullableNumber(record.roi),
     openDateTime: typeof record.openDateTime === 'string' ? record.openDateTime : null,
     trades: normalizeTradeList(record.trades)
   };

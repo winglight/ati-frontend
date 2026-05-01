@@ -50,8 +50,10 @@ interface MergedTradeGroup {
   side: 'Long' | 'Short';
   tradeTimes: number;
   netPnl: number;
+  netRoi: number | null;
   winCount: number;
   absPnl: number;
+  roi: number | null;
   openDateTime: string | null;
   trades: PnLCalendarTrade[];
 }
@@ -205,23 +207,6 @@ const resolveTradeDurationMinutes = (openTime?: string | null, closeTime?: strin
   return (close - open) / 60000;
 };
 
-const resolveNetRoi = (netPnl: number, tradeAmount: number | null | undefined): number | null => {
-  if (!tradeAmount) {
-    return null;
-  }
-  return netPnl / tradeAmount;
-};
-
-const resolveTradePositionSide = (trade: PnLCalendarTrade): 'Long' | 'Short' => {
-  if (trade.PositionSide === 'Short') {
-    return 'Short';
-  }
-  if (trade.PositionSide === 'Long') {
-    return 'Long';
-  }
-  return trade['Buy/Sell'] === 'Sell' ? 'Short' : 'Long';
-};
-
 const resolveTradeEntryStrategies = (trade: PnLCalendarTrade): string[] => {
   const attributed = (trade.AttributedStrategyNames ?? [])
     .map((item) => item.trim())
@@ -231,11 +216,6 @@ const resolveTradeEntryStrategies = (trade: PnLCalendarTrade): string[] => {
     return Array.from(new Set(readableAttributed));
   }
   return [];
-};
-
-const resolveGroupTradeAmount = (group: MergedTradeGroup): number | null => {
-  const tradeAmount = group.trades.reduce((total, trade) => total + (trade.TradeAmount ?? 0), 0);
-  return tradeAmount > 0 ? tradeAmount : null;
 };
 
 const parseDateKey = (value: string): Date | null => {
@@ -1710,7 +1690,9 @@ function PnLCalendarPage() {
                           </td>
                           <td>{formatInstrument(trade.Instrument)}</td>
                           <td>
-                            {t(`pnl_calendar.detail.side.${resolveTradePositionSide(trade).toLowerCase()}`)} ({trade['Buy/Sell']})
+                            {trade.PositionSide
+                              ? t(`pnl_calendar.detail.side.${trade.PositionSide.toLowerCase()}`)
+                              : t('pnl_calendar.common.empty')}
                           </td>
                           <td>{trade.Quantity}</td>
                           <td>{formatTradeDuration(resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime))}</td>
@@ -1722,7 +1704,7 @@ function PnLCalendarPage() {
                           >
                             {formatPnlValue(trade.FifoPnlRealized ?? 0)}
                           </td>
-                          <td>{formatPercent(resolveNetRoi(trade.FifoPnlRealized ?? 0, trade.TradeAmount))}</td>
+                          <td>{formatPercent(trade.NetRoi ?? null)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1761,9 +1743,9 @@ function PnLCalendarPage() {
                             >
                               {formatPnlValue(group.netPnl)}
                             </td>
-                            <td>{formatPercent(resolveNetRoi(group.netPnl, resolveGroupTradeAmount(group)))}</td>
+                            <td>{formatPercent(group.netRoi)}</td>
                             <td>{formatPercent(group.tradeTimes ? group.winCount / group.tradeTimes : null)}</td>
-                            <td>{formatPercent(group.absPnl ? group.netPnl / group.absPnl : null)}</td>
+                            <td>{formatPercent(group.roi)}</td>
                             <td>
                               <button
                                 type="button"
