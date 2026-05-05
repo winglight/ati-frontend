@@ -1344,6 +1344,7 @@ function StrategyStudioPage() {
     | 'draft'
     | 'publish'
     | 'generate-coded-signal'
+    | 'save-workflow'
     | 'validate-workflow'
     | 'run-workflow'
     | null
@@ -2663,6 +2664,44 @@ function StrategyStudioPage() {
       return syncExecutionProfilePrimary(workflow, nextTargets);
     });
   };
+
+  const persistSubscriptionTargets = useCallback(async (
+    updater: (targets: StrategyStudioSubscriptionTarget[]) => StrategyStudioSubscriptionTarget[]
+  ) => {
+    if (!token || !activeWorkflow) {
+      setError('当前尚未登录或没有可用工作流。');
+      return;
+    }
+    setBusyAction('save-workflow');
+    setError(null);
+    setStatus(null);
+    try {
+      const nextTargets = dedupeSubscriptionTargets(
+        updater(getExecutionProfileSubscriptionTargets(activeWorkflow)),
+        activeWorkflow.executionProfile.duration ?? null
+      );
+      const nextWorkflow = syncExecutionProfilePrimary(activeWorkflow, nextTargets);
+      const response = await saveStrategyStudioWorkflowById(
+        token,
+        nextWorkflow.workflowId,
+        nextWorkflow,
+        selectedWorkspaceId
+      );
+      setWorkspace((previous) => ({
+        ...previous,
+        workflowDefinitions: (previous.workflowDefinitions ?? []).map((workflow) =>
+          workflow.workflowId === response.workflow.workflowId ? response.workflow : workflow
+        ),
+        workflowRuns: response.workflowRuns
+      }));
+      setStatus('订阅项已保存。');
+      void refreshSpecPanels(selectedWorkspaceId, response.workflow.workflowId);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : '保存订阅项失败');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [activeWorkflow, refreshSpecPanels, selectedWorkspaceId, token]);
 
   const handleApplyStrategyRiskRules = () => {
     try {
@@ -4656,7 +4695,9 @@ function StrategyStudioPage() {
                       <button
                         type="button"
                         className={styles.secondaryButton}
-                        onClick={() => updateSubscriptionTargets((targets) => targets.filter((_, itemIndex) => itemIndex !== index))}
+                        onClick={() =>
+                          void persistSubscriptionTargets((targets) => targets.filter((_, itemIndex) => itemIndex !== index))
+                        }
                       >
                         {sx('删除', 'Delete')}
                       </button>
@@ -4673,7 +4714,7 @@ function StrategyStudioPage() {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() =>
-                    updateSubscriptionTargets((targets) => [
+                    void persistSubscriptionTargets((targets) => [
                       ...targets,
                       {
                         subscriptionId: null,

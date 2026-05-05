@@ -266,6 +266,7 @@ export interface StrategyStudioNodeDefinition {
   category: string;
   description: string;
   inputKeys: string[];
+  optionalInputKeys?: string[];
   configSchema: Record<string, unknown>;
   uiSchema?: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
