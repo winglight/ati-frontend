@@ -180,6 +180,7 @@
 }
 
 .metricGrid,
+.providerSummaryGrid,
 .gridTwo,
 .gridThree,
 .cardGrid,
@@ -190,6 +191,10 @@
 }
 
 .metricGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.providerSummaryGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -338,6 +343,10 @@
   gap: 8px;
 }
 
+.fieldSpanTwo {
+  grid-column: span 2;
+}
+
 .checkboxField {
   flex-direction: row;
   align-items: center;
@@ -451,6 +460,10 @@
   border-collapse: collapse;
 }
 
+.providerTableWrap {
+  overflow-x: auto;
+}
+
 .table th,
 .table td {
   padding: 12px 10px;
@@ -463,6 +476,38 @@
   font-size: 0.8rem;
   color: var(--muted-text-color);
   text-transform: uppercase;
+}
+
+.activeProviderRow {
+  background: rgba(219, 234, 254, 0.32);
+}
+
+.providerCellPrimary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.providerMeta {
+  color: var(--muted-text-color);
+  font-size: 0.8rem;
+}
+
+.providerUrlCell {
+  max-width: 320px;
+  word-break: break-word;
+}
+
+.providerRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .clickableRow {
@@ -507,9 +552,14 @@
 
 @media (max-width: 760px) {
   .metricGrid,
+  .providerSummaryGrid,
   .formGrid,
   .keyValueGrid {
     grid-template-columns: 1fr;
+  }
+
+  .fieldSpanTwo {
+    grid-column: auto;
   }
 
   .sectionHeader,

@@ -19,6 +19,11 @@ export interface LlmProviderRegistryResponse {
   updated_at?: string | null;
 }
 
+export interface LlmProviderResponse {
+  provider: LlmProviderConfig;
+  updated_at?: string | null;
+}
+
 export interface LlmPromptTemplate {
   id: string;
   module: string;
@@ -195,6 +200,35 @@ export const saveLlmProviders = async (
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
+  });
+
+export const createLlmProvider = async (
+  token: string,
+  provider: LlmProviderConfig
+): Promise<LlmProviderResponse> =>
+  requestJson<LlmProviderResponse>('/llm/providers', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(provider)
+  });
+
+export const updateLlmProvider = async (
+  token: string,
+  providerId: string,
+  provider: LlmProviderConfig
+): Promise<LlmProviderResponse> =>
+  requestJson<LlmProviderResponse>(`/llm/providers/${encodeURIComponent(providerId)}`, token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(provider)
+  });
+
+export const deleteLlmProvider = async (
+  token: string,
+  providerId: string
+): Promise<LlmProviderRegistryResponse> =>
+  requestJson<LlmProviderRegistryResponse>(`/llm/providers/${encodeURIComponent(providerId)}`, token, {
+    method: 'DELETE'
   });
 
 export const fetchLlmTemplates = async (token: string): Promise<LlmTemplateResponse> =>
