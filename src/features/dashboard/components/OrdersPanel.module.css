@@ -58,6 +58,19 @@
   gap: 0.4rem;
 }
 
+.scopeTagWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.scopeTagValue {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
 .actionGroup {
   display: flex;
   align-items: center;
