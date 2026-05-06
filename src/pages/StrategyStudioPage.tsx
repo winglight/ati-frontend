@@ -87,6 +87,7 @@ import {
   type ScreenerMetadataOption,
   startStrategyRequest,
   stopStrategyRequest,
+  updateStrategyRequest,
   type StrategyMutationPayload
 } from '@services/strategyApi';
 import type { StrategyItem, StrategyParameterConfig, StrategyRuntimeDetail } from '@features/dashboard/types';
@@ -2226,8 +2227,13 @@ function StrategyStudioPage() {
       const latestStrategies = await listStrategiesMapped(token);
       const existingStrategy = findReusableStrategyForDraft(latestStrategies, mutationPayload);
       if (existingStrategy) {
-        setStrategies(latestStrategies);
-        return { strategy: existingStrategy, reused: true };
+        const updatedResponse = await updateStrategyRequest(token, {
+          strategyId: String(existingStrategy.id),
+          payload: mutationPayload
+        });
+        const updatedStrategy = mapStrategyRecord(updatedResponse.strategy);
+        setStrategies(mergeStrategyOption(latestStrategies, updatedStrategy));
+        return { strategy: updatedStrategy, reused: true };
       }
       const createdResponse = await createStrategyRequest(token, mutationPayload);
       const createdStrategy = mapStrategyRecord(createdResponse.strategy);
@@ -3544,11 +3550,19 @@ function StrategyStudioPage() {
       if (!saved) {
         return;
       }
+      const draftResponse = await buildStrategyStudioDraft(token, null);
+      setDraft(draftResponse);
+      const mutationPayload = toStrategyMutationPayload(draftResponse);
+      const updatedResponse = await updateStrategyRequest(token, {
+        strategyId: String(target.id),
+        payload: mutationPayload
+      });
+      const updatedStrategy = mapStrategyRecord(updatedResponse.strategy);
       const response = await updateStrategyStudioWorkflowBinding(token, activeWorkflow.workflowId, {
         ...workspace.binding,
-        strategyId: target.id,
-        strategyName: target.name,
-        templateId: target.templateId ?? STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID,
+        strategyId: String(updatedStrategy.id),
+        strategyName: updatedStrategy.name,
+        templateId: updatedStrategy.templateId ?? STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID,
         online: workspace.binding.online,
         lastSyncedAt: new Date().toISOString()
       });
@@ -3560,11 +3574,50 @@ function StrategyStudioPage() {
         selectedWorkflowId: response.workflow.workflowId,
         workflowRuns: response.workflowRuns
       });
-      setStrategies((previous) => mergeStrategyOption(previous, target));
-      setStatus(`已绑定策略 ${target.name}。`);
+      setStrategies((previous) => mergeStrategyOption(previous, updatedStrategy));
+      setStatus(`已绑定策略 ${updatedStrategy.name}，并已同步最新 Workflow Spec。`);
       await refreshPage(response.workflow.workflowId);
     } catch (bindingError) {
       setError(bindingError instanceof Error ? bindingError.message : '绑定策略失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUnbindStrategy = async () => {
+    if (!token || !activeWorkflow) {
+      setError('当前尚未登录，无法解绑策略。');
+      return;
+    }
+    if (!hasBoundStrategy) {
+      setError('当前 workflow 还没有绑定策略。');
+      return;
+    }
+    setBusyAction('binding');
+    setError(null);
+    setStatus(null);
+    try {
+      const response = await updateStrategyStudioWorkflowBinding(token, activeWorkflow.workflowId, {
+        ...workspace.binding,
+        strategyId: null,
+        strategyName: null,
+        online: false,
+        lastSyncedAt: new Date().toISOString()
+      });
+      const workspaceResponse = await fetchStrategyStudioWorkspaceById(token, response.sourceWorkspaceId);
+      hydrateWorkspace({
+        ...workspaceResponse.workspace,
+        binding: response.binding,
+        workflowDefinitions: [response.workflow],
+        selectedWorkflowId: response.workflow.workflowId,
+        workflowRuns: response.workflowRuns
+      });
+      setBindingStrategyId('');
+      setDraft(null);
+      setStatus('已解绑当前策略，可以重新绑定其他策略。');
+      await refreshPage(response.workflow.workflowId);
+    } catch (unbindError) {
+      setError(unbindError instanceof Error ? unbindError.message : '解绑策略失败');
     } finally {
       setBusyAction(null);
     }
@@ -5618,8 +5671,20 @@ function StrategyStudioPage() {
                 </div>
               </div>
             ) : (
-              <div className={styles.emptyState}>
-                当前 workflow 已绑定到策略 `{currentBoundStrategyLabel}`。为避免重复创建或误换绑，当前页面已锁定“创建新策略并绑定”和“绑定现有策略”操作。
+              <div className={styles.stack}>
+                <div className={styles.emptyState}>
+                  当前 workflow 已绑定到策略 `{currentBoundStrategyLabel}`。如需改绑，请先点击“解绑当前策略”，解绑后再重新绑定目标策略。
+                </div>
+                <div className={styles.publishActionRow}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleUnbindStrategy()}
+                    disabled={busyAction === 'binding'}
+                  >
+                    {sx('解绑当前策略', 'Unbind Current Strategy')}
+                  </button>
+                </div>
               </div>
             )}
 
