@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
+import Modal from '@components/modals/Modal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './AgentsPage.module.css';
 import { useAppSelector } from '@store/hooks';
@@ -24,12 +25,15 @@ import {
   type AgentRunEvent
 } from '@services/agentsApi';
 import {
+  createLlmProvider,
+  deleteLlmProvider,
   fetchLlmProviders,
   fetchLlmLogs,
   fetchLlmTemplates,
   saveLlmProviders,
   saveLlmTemplates,
   testLlmHealth,
+  updateLlmProvider,
   type LlmLogEntry,
   type LlmPromptTemplate,
   type LlmProviderConfig
@@ -85,6 +89,17 @@ const DEFAULT_PROVIDER_FORM: LlmProviderConfig = {
   model: 'gpt-4o-mini',
   timeout_seconds: 90,
   is_new_session: true
+};
+
+type ProviderModalMode = 'create' | 'edit';
+
+const buildProviderIdentity = (providerType: string | undefined): Pick<LlmProviderConfig, 'name' | 'providerId'> => {
+  const matched = PROVIDER_TYPE_OPTIONS.find((item) => item.value === providerType);
+  const baseName = matched?.label ?? 'Provider';
+  return {
+    name: baseName,
+    providerId: baseName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'provider'
+  };
 };
 
 const formatTimestamp = (value?: string | null): string => {
@@ -177,8 +192,11 @@ function AgentsPage() {
   const [savingProviders, setSavingProviders] = useState(false);
   const [testingProviders, setTestingProviders] = useState(false);
   const [savingPrompts, setSavingPrompts] = useState(false);
-  const [selectedProviderId, setSelectedProviderId] = useState<string>('web-ai');
   const [providerForm, setProviderForm] = useState<LlmProviderConfig>(DEFAULT_PROVIDER_FORM);
+  const [providerModalOpen, setProviderModalOpen] = useState(false);
+  const [providerModalMode, setProviderModalMode] = useState<ProviderModalMode>('create');
+  const [providerUnderEditId, setProviderUnderEditId] = useState<string | null>(null);
+  const [providerDeleteTarget, setProviderDeleteTarget] = useState<LlmProviderConfig | null>(null);
   const [selectedLlmLogId, setSelectedLlmLogId] = useState<string>('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const messageFeedRef = useRef<HTMLDivElement | null>(null);
@@ -258,9 +276,8 @@ function AgentsPage() {
   const activeProvider = useMemo(
     () =>
       llmProviders.find((item) => item.providerId === activeProviderId) ??
-      llmProviders.find((item) => item.providerId === selectedProviderId) ??
       null,
-    [activeProviderId, llmProviders, selectedProviderId]
+    [activeProviderId, llmProviders]
   );
 
   const refreshCore = useCallback(async () => {
@@ -291,18 +308,8 @@ function AgentsPage() {
     const providers = providerResponse.providers ?? [];
     const nextActiveProviderId =
       providerResponse.activeProviderId ?? providers[0]?.providerId ?? DEFAULT_PROVIDER_FORM.providerId ?? 'web-ai';
-    const selected =
-      providers.find((item) => item.providerId === nextActiveProviderId) ??
-      providers[0] ??
-      DEFAULT_PROVIDER_FORM;
     setLlmProviders(providers);
     setActiveProviderId(nextActiveProviderId);
-    setSelectedProviderId((previous) => previous || nextActiveProviderId);
-    setProviderForm({
-      ...DEFAULT_PROVIDER_FORM,
-      ...selected,
-      baseUrl: selected.baseUrl ?? selected.url
-    });
     setLlmTemplates(templateResponse.templates ?? []);
     setLlmLogs(logResponse.items ?? []);
     setAuditEvents(auditResponse);
@@ -474,21 +481,6 @@ function AgentsPage() {
     messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
   }, [selectedSession?.messages.length]);
 
-  useEffect(() => {
-    const selected =
-      llmProviders.find((item) => item.providerId === selectedProviderId) ??
-      llmProviders.find((item) => item.providerId === activeProviderId) ??
-      null;
-    if (!selected) {
-      return;
-    }
-    setProviderForm({
-      ...DEFAULT_PROVIDER_FORM,
-      ...selected,
-      baseUrl: selected.baseUrl ?? selected.url
-    });
-  }, [activeProviderId, llmProviders, selectedProviderId]);
-
   const handleCreateSession = useCallback(async () => {
     if (!token || !selectedAgentIdForChat) {
       setError('请先选择一个 Agent。');
@@ -580,47 +572,73 @@ function AgentsPage() {
     }
   }, [refreshCore, selectedActionId, selectedSession, token]);
 
+  const normalizeProviderDraft = useCallback((draft: LlmProviderConfig, lockedProviderId?: string | null): LlmProviderConfig => {
+    const normalizedProviderId =
+      lockedProviderId?.trim() ||
+      draft.providerId?.trim() ||
+      draft.name?.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') ||
+      'provider';
+    const baseUrl = draft.baseUrl?.trim() || draft.url.trim();
+    return {
+      ...draft,
+      providerId: normalizedProviderId,
+      name: draft.name?.trim() || normalizedProviderId,
+      provider: draft.provider?.trim() || 'local_http',
+      enabled: draft.enabled ?? true,
+      url: baseUrl,
+      baseUrl,
+      model: draft.model.trim() || 'gpt-4o-mini',
+      timeout_seconds: Math.max(1, Number(draft.timeout_seconds) || 90),
+      is_new_session: Boolean(draft.is_new_session)
+    };
+  }, []);
+
+  const hydrateProviderForm = useCallback((provider: LlmProviderConfig | null | undefined) => {
+    if (!provider) {
+      return DEFAULT_PROVIDER_FORM;
+    }
+    return {
+      ...DEFAULT_PROVIDER_FORM,
+      ...provider,
+      baseUrl: provider.baseUrl ?? provider.url
+    };
+  }, []);
+
   const handleSaveProviders = useCallback(async () => {
     if (!token) {
       return;
     }
     setSavingProviders(true);
     try {
-      const normalizedProviderId =
-        providerForm.providerId?.trim() ||
-        providerForm.name?.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') ||
-        'provider';
-      const nextProvider: LlmProviderConfig = {
-        ...providerForm,
-        providerId: normalizedProviderId,
-        name: providerForm.name?.trim() || normalizedProviderId,
-        provider: providerForm.provider?.trim() || 'local_http',
-        enabled: providerForm.enabled ?? true,
-        url: providerForm.baseUrl?.trim() || providerForm.url.trim(),
-        baseUrl: providerForm.baseUrl?.trim() || providerForm.url.trim(),
-        model: providerForm.model.trim() || 'gpt-4o-mini',
-        timeout_seconds: Math.max(1, Number(providerForm.timeout_seconds) || 90),
-        is_new_session: Boolean(providerForm.is_new_session)
-      };
-      const existingProviders = llmProviders.filter((item) => item.providerId !== normalizedProviderId);
-      const response = await saveLlmProviders(token, {
-        providers: [...existingProviders, nextProvider],
-        activeProviderId
-      });
-      const providers = response.providers ?? [];
-      setLlmProviders(providers);
-      setSelectedProviderId(normalizedProviderId);
-      setProviderForm({
-        ...DEFAULT_PROVIDER_FORM,
-        ...(providers.find((item) => item.providerId === normalizedProviderId) ?? nextProvider)
-      });
-      setMessage('LLM Provider 配置已保存。');
+      const originalProviderId = providerModalMode === 'edit' ? providerUnderEditId : null;
+      const shouldLockProviderId =
+        providerModalMode === 'edit' && Boolean(originalProviderId) && providerForm.providerId === originalProviderId;
+      const payload = normalizeProviderDraft(providerForm, shouldLockProviderId ? originalProviderId : null);
+      if (providerModalMode === 'edit' && originalProviderId && payload.providerId === originalProviderId) {
+        await updateLlmProvider(token, originalProviderId, payload);
+      } else if (providerModalMode === 'edit' && originalProviderId) {
+        const providers = [...llmProviders.filter((item) => item.providerId !== originalProviderId), payload];
+        const nextActiveProviderId = activeProviderId === originalProviderId ? payload.providerId : activeProviderId;
+        await saveLlmProviders(token, {
+          providers,
+          activeProviderId: nextActiveProviderId
+        });
+      } else {
+        await createLlmProvider(token, payload);
+      }
+      const providerResponse = await fetchLlmProviders(token);
+      setLlmProviders(providerResponse.providers ?? []);
+      setActiveProviderId(providerResponse.activeProviderId ?? payload.providerId ?? activeProviderId);
+      setProviderModalOpen(false);
+      setProviderUnderEditId(null);
+      setProviderForm(DEFAULT_PROVIDER_FORM);
+      setMessage(providerModalMode === 'edit' ? 'LLM Provider 已更新。' : 'LLM Provider 已创建。');
     } catch (providerError) {
-      setError(extractErrorMessage(providerError, '保存 LLM Provider 配置失败'));
+      setError(extractErrorMessage(providerError, providerModalMode === 'edit' ? '更新 LLM Provider 失败' : '创建 LLM Provider 失败'));
     } finally {
       setSavingProviders(false);
     }
-  }, [activeProviderId, llmProviders, providerForm, token]);
+  }, [activeProviderId, llmProviders, normalizeProviderDraft, providerForm, providerModalMode, providerUnderEditId, token]);
 
   const handleTestProviders = useCallback(async () => {
     if (!token) {
@@ -642,36 +660,76 @@ function AgentsPage() {
     }
   }, [providerForm, token]);
 
-  const handleActivateProvider = useCallback(async () => {
-    if (!token || !selectedProviderId) {
+  const handleActivateProvider = useCallback(async (targetProviderId?: string | null) => {
+    if (!token) {
       return;
     }
     setSavingProviders(true);
     try {
+      const nextActiveProviderId = targetProviderId ?? providerUnderEditId ?? providerForm.providerId ?? activeProviderId;
+      if (!nextActiveProviderId) {
+        return;
+      }
       const response = await saveLlmProviders(token, {
         providers: llmProviders,
-        activeProviderId: selectedProviderId
+        activeProviderId: nextActiveProviderId
       });
       setLlmProviders(response.providers ?? []);
-      setActiveProviderId(response.activeProviderId ?? selectedProviderId);
+      setActiveProviderId(response.activeProviderId ?? nextActiveProviderId);
       setMessage('当前 Provider 已切换。');
     } catch (providerError) {
       setError(extractErrorMessage(providerError, '切换当前 Provider 失败'));
     } finally {
       setSavingProviders(false);
     }
-  }, [llmProviders, selectedProviderId, token]);
+  }, [activeProviderId, llmProviders, providerForm.providerId, providerUnderEditId, token]);
 
   const handleCreateProviderDraft = useCallback(() => {
     const draftIndex = llmProviders.length + 1;
     const providerId = `provider-${draftIndex}`;
-    setSelectedProviderId(providerId);
     setProviderForm({
       ...DEFAULT_PROVIDER_FORM,
       providerId,
       name: `Provider ${draftIndex}`
     });
+    setProviderUnderEditId(null);
+    setProviderModalMode('create');
+    setProviderModalOpen(true);
   }, [llmProviders.length]);
+
+  const handleEditProvider = useCallback(
+    (provider: LlmProviderConfig) => {
+      setProviderForm(hydrateProviderForm(provider));
+      setProviderUnderEditId(provider.providerId ?? null);
+      setProviderModalMode('edit');
+      setProviderModalOpen(true);
+    },
+    [hydrateProviderForm]
+  );
+
+  const handleDeleteProvider = useCallback(async () => {
+    if (!token || !providerDeleteTarget?.providerId) {
+      return;
+    }
+    setSavingProviders(true);
+    try {
+      const response = await deleteLlmProvider(token, providerDeleteTarget.providerId);
+      setLlmProviders(response.providers ?? []);
+      setActiveProviderId(response.activeProviderId ?? response.providers?.[0]?.providerId ?? DEFAULT_PROVIDER_FORM.providerId ?? 'web-ai');
+      setProviderDeleteTarget(null);
+      setMessage(`Provider ${providerDeleteTarget.name ?? providerDeleteTarget.providerId} 已删除。`);
+    } catch (providerError) {
+      setError(extractErrorMessage(providerError, '删除 LLM Provider 失败'));
+    } finally {
+      setSavingProviders(false);
+    }
+  }, [providerDeleteTarget, token]);
+
+  const handleCloseProviderModal = useCallback(() => {
+    setProviderModalOpen(false);
+    setProviderUnderEditId(null);
+    setProviderForm(DEFAULT_PROVIDER_FORM);
+  }, []);
 
   const handleSaveTemplates = useCallback(async () => {
     if (!token) {
@@ -1066,26 +1124,129 @@ function AgentsPage() {
   const renderProviders = () => (
     <div className={styles.pageStack}>
       <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>LLM Providers</h2>
-        <p className={styles.muted}>支持保存多个 Provider，并设置当前生效的 Provider。默认保留旧配置为 `Web AI`。</p>
-        <div className={styles.formGrid}>
-          <label className={styles.field}>
-            <span>Current Provider</span>
-            <select
-              className={styles.select}
-              value={selectedProviderId}
-              onChange={(event) => setSelectedProviderId(event.target.value)}
-            >
-              {llmProviders.map((item) => (
-                <option key={item.providerId} value={item.providerId}>
-                  {item.name} {item.providerId === activeProviderId ? '(Active)' : ''}
-                </option>
+        <div className={styles.sectionHeader}>
+          <div>
+            <h2 className={styles.panelTitle}>LLM Providers</h2>
+            <p className={styles.muted}>改为标准管理页：列表查看、弹窗新增/编辑、二次确认删除，当前生效的 Provider 单独高亮。</p>
+          </div>
+          <button type="button" className={styles.primaryButton} onClick={handleCreateProviderDraft}>
+            新增 Provider
+          </button>
+        </div>
+        <div className={styles.providerSummaryGrid}>
+          <div className={styles.metricCard}>
+            <span className={styles.metricLabel}>Active Provider</span>
+            <span className={styles.metricValueSm}>{activeProvider?.name ?? '—'}</span>
+          </div>
+          <div className={styles.metricCard}>
+            <span className={styles.metricLabel}>Configured</span>
+            <span className={styles.metricValue}>{llmProviders.length}</span>
+          </div>
+          <div className={styles.metricCard}>
+            <span className={styles.metricLabel}>Enabled</span>
+            <span className={styles.metricValue}>{llmProviders.filter((item) => item.enabled !== false).length}</span>
+          </div>
+        </div>
+      </section>
+      <section className={styles.listPanel}>
+        <h3 className={styles.panelTitle}>Configured Providers</h3>
+        {llmProviders.length === 0 ? (
+          <div className={styles.empty}>当前还没有 Provider。</div>
+        ) : (
+          <div className={styles.providerTableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Model</th>
+                  <th>Base URL</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {llmProviders.map((item) => {
+                  const isActive = item.providerId === activeProviderId;
+                  return (
+                    <tr key={item.providerId} className={isActive ? styles.activeProviderRow : undefined}>
+                      <td>
+                        <div className={styles.providerCellPrimary}>
+                          <strong>{item.name}</strong>
+                          <span className={styles.providerMeta}>{item.providerId}</span>
+                        </div>
+                      </td>
+                      <td>{item.provider}</td>
+                      <td>{item.model}</td>
+                      <td className={styles.providerUrlCell}>{item.baseUrl ?? item.url ?? '—'}</td>
+                      <td>
+                        <span className={`${styles.badge} ${item.enabled === false ? styles.badgeDisabled : styles.badgeEnabled}`}>
+                          {isActive ? 'Active' : item.enabled === false ? 'Disabled' : 'Configured'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className={styles.providerRowActions}>
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            disabled={savingProviders || isActive}
+                            onClick={() => void handleActivateProvider(item.providerId ?? null)}
+                          >
+                            设为当前
+                          </button>
+                          <button type="button" className={styles.secondaryButton} onClick={() => handleEditProvider(item)}>
+                            编辑
+                          </button>
+                          <button type="button" className={styles.secondaryButton} onClick={() => setProviderDeleteTarget(item)}>
+                            删除
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className={styles.listPanel}>
+        <h3 className={styles.panelTitle}>Recent LLM Logs</h3>
+        {llmLogs.length === 0 ? (
+          <div className={styles.empty}>当前还没有 LLM logs。</div>
+        ) : (
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Module</th>
+                <th>Template</th>
+                <th>Status</th>
+                <th>Model</th>
+                <th>Duration</th>
+              </tr>
+            </thead>
+            <tbody>
+              {llmLogs.slice(0, 10).map((item) => (
+                <tr key={item.id}>
+                  <td>{item.module}</td>
+                  <td>{item.template_id ?? '—'}</td>
+                  <td>{item.status}</td>
+                  <td>{item.model ?? '—'}</td>
+                  <td>{item.duration_ms ? `${item.duration_ms} ms` : '—'}</td>
+                </tr>
               ))}
-              {!llmProviders.some((item) => item.providerId === selectedProviderId) ? (
-                <option value={selectedProviderId}>{providerForm.name || selectedProviderId}</option>
-              ) : null}
-            </select>
-          </label>
+            </tbody>
+          </table>
+        )}
+      </section>
+      <Modal
+        open={providerModalOpen}
+        onClose={handleCloseProviderModal}
+        title={providerModalMode === 'edit' ? '编辑 LLM Provider' : '新增 LLM Provider'}
+        subtitle={providerModalMode === 'edit' ? '修改现有 Provider 配置，不会自动切换为当前生效 Provider。' : '创建一个新的 LLM Provider，保存后会出现在配置列表中。'}
+        size="md"
+      >
+        <div className={styles.formGrid}>
           <label className={styles.field}>
             <span>Provider Type</span>
             <select
@@ -1093,11 +1254,12 @@ function AgentsPage() {
               value={providerForm.provider ?? 'local_http'}
               onChange={(event) =>
                 setProviderForm((prev) => {
-                  const matched = PROVIDER_TYPE_OPTIONS.find((item) => item.value === event.target.value);
+                  const nextIdentity = buildProviderIdentity(event.target.value);
                   return {
                     ...prev,
                     provider: event.target.value,
-                    name: prev.name?.trim() ? prev.name : matched?.label ?? prev.name
+                    name: nextIdentity.name,
+                    providerId: nextIdentity.providerId
                   };
                 })
               }
@@ -1146,7 +1308,7 @@ function AgentsPage() {
               onChange={(event) => setProviderForm((prev) => ({ ...prev, timeout_seconds: Number(event.target.value) || 90 }))}
             />
           </label>
-          <label className={styles.field}>
+          <label className={`${styles.field} ${styles.fieldSpanTwo}`}>
             <span>Token</span>
             <input className={styles.input} value={providerForm.token} onChange={(event) => setProviderForm((prev) => ({ ...prev, token: event.target.value }))} />
           </label>
@@ -1168,66 +1330,48 @@ function AgentsPage() {
           </label>
         </div>
         <div className={styles.inlineActions}>
-          <button type="button" className={styles.secondaryButton} onClick={handleCreateProviderDraft}>
-            新建 Provider
+          <button type="button" className={styles.secondaryButton} onClick={handleCloseProviderModal}>
+            取消
           </button>
-          <button type="button" className={styles.secondaryButton} disabled={savingProviders || selectedProviderId === activeProviderId} onClick={() => void handleActivateProvider()}>
-            设为当前 Provider
-          </button>
-          <button type="button" className={styles.primaryButton} disabled={savingProviders} onClick={() => void handleSaveProviders()}>
-            {savingProviders ? '保存中...' : '保存 Provider'}
-          </button>
+          {providerModalMode === 'edit' && providerUnderEditId && providerUnderEditId !== activeProviderId ? (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={savingProviders}
+              onClick={() => void handleActivateProvider(providerUnderEditId)}
+            >
+              设为当前 Provider
+            </button>
+          ) : null}
           <button type="button" className={styles.secondaryButton} disabled={testingProviders} onClick={() => void handleTestProviders()}>
             {testingProviders ? '测试中...' : '测试连接'}
           </button>
+          <button type="button" className={styles.primaryButton} disabled={savingProviders} onClick={() => void handleSaveProviders()}>
+            {savingProviders ? '保存中...' : providerModalMode === 'edit' ? '保存修改' : '创建 Provider'}
+          </button>
         </div>
-      </section>
-      <section className={styles.listPanel}>
-        <h3 className={styles.panelTitle}>Configured Providers</h3>
-        {llmProviders.length === 0 ? (
-          <div className={styles.empty}>当前还没有 Provider。</div>
-        ) : (
-          <div className={styles.listStack}>
-            {llmProviders.map((item) => (
-              <button key={item.providerId} type="button" className={styles.listRow} onClick={() => setSelectedProviderId(item.providerId ?? '')}>
-                <strong>{item.name}</strong>
-                <span>{item.provider}</span>
-                <span>{item.model}</span>
-                <span>{item.providerId === activeProviderId ? 'Active' : item.enabled === false ? 'Disabled' : 'Configured'}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-      <section className={styles.listPanel}>
-        <h3 className={styles.panelTitle}>Recent LLM Logs</h3>
-        {llmLogs.length === 0 ? (
-          <div className={styles.empty}>当前还没有 LLM logs。</div>
-        ) : (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Module</th>
-                <th>Template</th>
-                <th>Status</th>
-                <th>Model</th>
-                <th>Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              {llmLogs.slice(0, 10).map((item) => (
-                <tr key={item.id}>
-                  <td>{item.module}</td>
-                  <td>{item.template_id ?? '—'}</td>
-                  <td>{item.status}</td>
-                  <td>{item.model ?? '—'}</td>
-                  <td>{item.duration_ms ? `${item.duration_ms} ms` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      </Modal>
+      <Modal
+        open={providerDeleteTarget !== null}
+        onClose={() => setProviderDeleteTarget(null)}
+        title="删除 LLM Provider"
+        subtitle="删除后会立即从 Provider 列表中移除；如果删除的是当前生效 Provider，系统会自动切到下一个可用 Provider。"
+        size="md"
+      >
+        <div className={styles.confirmBody}>
+          <strong>{providerDeleteTarget?.name ?? providerDeleteTarget?.providerId}</strong>
+          <p className={styles.muted}>Provider ID: {providerDeleteTarget?.providerId ?? '—'}</p>
+          <p className={styles.muted}>此操作不可撤销。</p>
+        </div>
+        <div className={styles.inlineActions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => setProviderDeleteTarget(null)}>
+            取消
+          </button>
+          <button type="button" className={styles.primaryButton} disabled={savingProviders} onClick={() => void handleDeleteProvider()}>
+            {savingProviders ? '删除中...' : '确认删除'}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 
