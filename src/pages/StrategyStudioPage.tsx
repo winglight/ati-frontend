@@ -5990,7 +5990,7 @@ function StrategyStudioPage() {
                     </div>
                     <div className={styles.resultCard}>
                       <h4 className={styles.resultTitle}>{sx('输出预览', 'Output Preview')}</h4>
-                      {renderWorkflowNodeOutputSummary(selectedRunNodeDetail.output)}
+                      {renderWorkflowNodeOutputSummary(selectedRunNodeDetail.output ?? artifactPreview?.preview ?? null)}
                       {isSignalArtifactPreview ? (
                         <div className={styles.stack}>
                           <div className={styles.metricLine}>{sx('完整交易信号列表', 'Full trade signal list')}</div>
