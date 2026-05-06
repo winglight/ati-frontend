@@ -106,6 +106,17 @@ function OrdersPanel({
     return scoped.slice().sort((a, b) => parseOrderTime(b) - parseOrderTime(a));
   }, [orders, selectedSymbol, selectedStrategy, scope]);
 
+  const pnlScopeTotalText = useMemo(() => {
+    const total = visibleOrders.reduce((sum, order) => {
+      if (order.pnl === null || order.pnl === undefined || !Number.isFinite(order.pnl)) {
+        return sum;
+      }
+      return sum + order.pnl;
+    }, 0);
+    const sign = total > 0 ? '+' : '';
+    return `${sign}${total.toFixed(2)}`;
+  }, [visibleOrders]);
+
   const handleSelectTag = (symbol: string | '__ALL__') => {
     setSelectedSymbol(symbol);
     if (symbol !== '__ALL__') {
@@ -127,14 +138,18 @@ function OrdersPanel({
           <div className={styles.filterGroup}>
             <div className={styles.tagGroup}>
               {scopeOptions.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`${styles.tag} ${scope === item.key ? styles.tagSelected : ''}`}
-                  onClick={() => setScope(item.key)}
-                >
-                  {item.label}
-                </button>
+                <div key={item.key} className={styles.scopeTagWrap}>
+                  <button
+                    type="button"
+                    className={`${styles.tag} ${scope === item.key ? styles.tagSelected : ''}`}
+                    onClick={() => setScope(item.key)}
+                  >
+                    {item.label}
+                  </button>
+                  {item.key === 'pnl' && scope === 'pnl' ? (
+                    <span className={styles.scopeTagValue}>{pnlScopeTotalText}</span>
+                  ) : null}
+                </div>
               ))}
             </div>
             <div className={styles.tagGroup}>
