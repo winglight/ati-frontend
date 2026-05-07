@@ -129,7 +129,7 @@ try {
   await fetchStrategyStudioSpec('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
   await fetchStrategyStudioSpecSummary('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
   await fetchStrategyStudioRuntimeSummary('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
-  await fetchStrategyStudioSpecDeployments('token', { workspaceId: 'ws-1' });
+  await fetchStrategyStudioSpecDeployments('token', { workspaceId: 'ws-1', workflowId: 'wf-1' });
   const presetListResponse = await fetchStrategyStudioPresets('token');
   const presetDetailResponse = await fetchStrategyStudioPreset('token', 'guardrailed_signal');
   const installResponse = await installStrategyStudioPreset('token', {
@@ -209,8 +209,8 @@ try {
 
   const deploymentsRequest = String(issuedRequests[3]?.input ?? '');
   assert(
-    deploymentsRequest.includes('/strategy-studio/spec/deployments?workspace_id=ws-1'),
-    'fetchStrategyStudioSpecDeployments should encode workspace_id'
+    deploymentsRequest.includes('/strategy-studio/spec/deployments?workspace_id=ws-1&workflow_id=wf-1'),
+    'fetchStrategyStudioSpecDeployments should encode workspace_id and workflow_id'
   );
 
   const presetListRequest = String(issuedRequests[4]?.input ?? '');

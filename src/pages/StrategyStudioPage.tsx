@@ -1764,7 +1764,7 @@ function StrategyStudioPage() {
         fetchStrategyStudioSpec(token, { workspaceId, workflowId }),
         fetchStrategyStudioSpecSummary(token, { workspaceId, workflowId }),
         fetchStrategyStudioRuntimeSummary(token, { workspaceId, workflowId }),
-        fetchStrategyStudioSpecDeployments(token, { workspaceId })
+        fetchStrategyStudioSpecDeployments(token, { workspaceId, workflowId })
       ]);
       setStrategySpecDocument(specDocument);
       setSpecSummary(summaryResponse);
