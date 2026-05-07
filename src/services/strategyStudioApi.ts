@@ -651,11 +651,15 @@ export const fetchStrategyStudioSpecDeployments = async (
   token: string,
   params: {
     workspaceId?: string | null;
+    workflowId?: string | null;
   } = {}
 ): Promise<StrategyStudioSpecDeploymentListResponse> => {
   const searchParams = new URLSearchParams();
   if (params.workspaceId) {
     searchParams.set('workspace_id', params.workspaceId);
+  }
+  if (params.workflowId) {
+    searchParams.set('workflow_id', params.workflowId);
   }
   const query = searchParams.toString();
   return requestJson(`/strategy-studio/spec/deployments${query ? `?${query}` : ''}`, token);
