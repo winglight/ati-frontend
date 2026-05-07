@@ -1135,16 +1135,6 @@ const findMetadataLabel = (options: ScreenerMetadataOption[], value: string | nu
   return matched?.label ?? value ?? '—';
 };
 
-const buildPresetDefaultParameters = (preset: StrategyStudioPreset): Record<string, unknown> => {
-  const fields = Array.isArray(preset.parameters?.fields) ? preset.parameters.fields : [];
-  return fields.reduce<Record<string, unknown>>((result, field) => {
-    if (typeof field.name === 'string' && field.name.trim() && field.default !== undefined) {
-      result[field.name] = field.default;
-    }
-    return result;
-  }, {});
-};
-
 const isAutoBindablePreset = (preset: StrategyStudioPreset): boolean =>
   Boolean(
     preset.workflow.metadata &&
@@ -2390,11 +2380,9 @@ function StrategyStudioPage() {
         presetName = created.workflow.name;
       } else {
         const presetDetail = await fetchStrategyStudioPreset(token, presetId);
-        const parameters = buildPresetDefaultParameters(presetDetail.preset);
         const created = await installStrategyStudioPreset(token, {
           presetId,
           name: customName ?? presetDetail.preset.name,
-          parameters,
           workspaceId: selectedWorkspaceId || undefined
         });
         workflowId = created.workflow.workflowId;
