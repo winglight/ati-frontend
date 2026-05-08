@@ -14,6 +14,7 @@ import systemReducer from './slices/systemSlice';
 import logsReducer from './slices/logsSlice';
 import monitorReducer from './slices/monitorSlice';
 import toastReducer from './slices/toastSlice';
+import licenseReducer from './slices/licenseSlice';
  
 
 export const store = configureStore({
@@ -30,6 +31,7 @@ export const store = configureStore({
     realtime: realtimeReducer,
     documentation: documentationReducer,
     system: systemReducer,
+    license: licenseReducer,
     logs: logsReducer,
     monitor: monitorReducer,
     toast: toastReducer

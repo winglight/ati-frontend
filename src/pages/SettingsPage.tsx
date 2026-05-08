@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -8,6 +8,15 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
+import {
+  fetchLicenseAdminOverview,
+  fetchStripeSettings,
+  grantCurrentLicense,
+  notifyWaitingListEntry,
+  revokeCurrentLicense,
+  updateLicensePlan,
+  updateStripeSettings
+} from '@services/licenseApi';
 
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
@@ -67,7 +76,22 @@ function SettingsPage() {
   const dispatch = useAppDispatch();
   const { info, services, infoStatus, servicesStatus, infoError, servicesError, infoUpdatedAt, servicesUpdatedAt } =
     useAppSelector((state) => state.system);
+  const authToken = useAppSelector((state) => state.auth.token);
+  const authUser = useAppSelector((state) => state.auth.user);
   const { t } = useTranslation();
+  const [adminStatus, setAdminStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminOverview, setAdminOverview] = useState<Record<string, unknown> | null>(null);
+  const [stripeForm, setStripeForm] = useState({
+    mode: 'test',
+    test_publishable_key: '',
+    test_secret_configured: false,
+    live_publishable_key: '',
+    live_secret_configured: false,
+    webhook_configured: false
+  });
+  const [planDrafts, setPlanDrafts] = useState<Record<string, { trial_days: string; allowed_services: string }>>({});
+  const isAdmin = Boolean(authUser?.roles?.includes('admin'));
   const getKindLabel = (kind: 'application' | 'gateway' | 'service'): string => {
     if (kind === 'application') return t('settings.kind.application');
     if (kind === 'gateway') return t('settings.kind.gateway');
@@ -86,6 +110,55 @@ function SettingsPage() {
     }
   }, [dispatch, servicesStatus]);
 
+  useEffect(() => {
+    if (!isAdmin || !authToken) {
+      return;
+    }
+    let active = true;
+    setAdminStatus('loading');
+    setAdminError(null);
+    Promise.all([fetchLicenseAdminOverview(authToken), fetchStripeSettings(authToken)])
+      .then(([overview, stripe]) => {
+        if (!active) {
+          return;
+        }
+        setAdminOverview(overview);
+        setStripeForm({
+          mode: String(stripe.mode ?? 'test'),
+          test_publishable_key: String(stripe.test_publishable_key ?? ''),
+          test_secret_configured: Boolean(stripe.test_secret_configured),
+          live_publishable_key: String(stripe.live_publishable_key ?? ''),
+          live_secret_configured: Boolean(stripe.live_secret_configured),
+          webhook_configured: Boolean(stripe.webhook_configured)
+        });
+        const plans = Array.isArray(overview.plans) ? overview.plans : [];
+        setPlanDrafts(
+          Object.fromEntries(
+            plans.map((plan) => [
+              String((plan as Record<string, unknown>).code ?? ''),
+              {
+                trial_days: String((plan as Record<string, unknown>).default_trial_days ?? 7),
+                allowed_services: Array.isArray((plan as Record<string, unknown>).allowed_services)
+                  ? ((plan as Record<string, unknown>).allowed_services as string[]).join(',')
+                  : ''
+              }
+            ])
+          )
+        );
+        setAdminStatus('ready');
+      })
+      .catch((error) => {
+        if (!active) {
+          return;
+        }
+        setAdminStatus('failed');
+        setAdminError(error instanceof Error ? error.message : '加载授权管理信息失败');
+      });
+    return () => {
+      active = false;
+    };
+  }, [authToken, isAdmin]);
+
   const refreshing = infoStatus === 'loading' || servicesStatus === 'loading';
 
   const headerActions = useMemo(() => {
@@ -101,6 +174,33 @@ function SettingsPage() {
       }
     ];
   }, [dispatch, refreshing, t]);
+
+  const refreshAdmin = async () => {
+    if (!isAdmin || !authToken) {
+      return;
+    }
+    setAdminStatus('loading');
+    setAdminError(null);
+    try {
+      const [overview, stripe] = await Promise.all([
+        fetchLicenseAdminOverview(authToken),
+        fetchStripeSettings(authToken)
+      ]);
+      setAdminOverview(overview);
+      setStripeForm({
+        mode: String(stripe.mode ?? 'test'),
+        test_publishable_key: String(stripe.test_publishable_key ?? ''),
+        test_secret_configured: Boolean(stripe.test_secret_configured),
+        live_publishable_key: String(stripe.live_publishable_key ?? ''),
+        live_secret_configured: Boolean(stripe.live_secret_configured),
+        webhook_configured: Boolean(stripe.webhook_configured)
+      });
+      setAdminStatus('ready');
+    } catch (error) {
+      setAdminStatus('failed');
+      setAdminError(error instanceof Error ? error.message : '刷新授权管理信息失败');
+    }
+  };
 
   const initialLoading = !info && !services.length && (infoStatus === 'loading' || servicesStatus === 'loading');
   if (initialLoading) {
@@ -149,6 +249,17 @@ function SettingsPage() {
   ];
 
   const servicesEmpty = services.length === 0;
+  const plans = Array.isArray(adminOverview?.plans) ? (adminOverview.plans as Array<Record<string, unknown>>) : [];
+  const waitingList = Array.isArray(adminOverview?.waiting_list)
+    ? (adminOverview.waiting_list as Array<Record<string, unknown>>)
+    : [];
+  const notificationEvents = Array.isArray(adminOverview?.notification_events)
+    ? (adminOverview.notification_events as Array<Record<string, unknown>>)
+    : [];
+  const eulaVersion = String((adminOverview?.eula as Record<string, unknown> | undefined)?.version ?? '—');
+  const eulaRecords = Array.isArray((adminOverview?.eula as Record<string, unknown> | undefined)?.records)
+    ? (((adminOverview?.eula as Record<string, unknown>).records as Array<Record<string, unknown>>))
+    : [];
 
   return (
     <div className={layoutStyles.page}>
@@ -218,6 +329,213 @@ function SettingsPage() {
             </div>
           )}
         </section>
+        {isAdmin ? (
+          <section className={styles.adminSection}>
+            <div className={styles.servicesHeader}>
+              <h2>License Admin</h2>
+              <div className={styles.timestamp}>管理员账号可直接授权、调试 Stripe、修改计划映射、查看 Waiting List 与 EULA 记录。</div>
+            </div>
+            {adminError ? <div className={styles.errorBanner}>{adminError}</div> : null}
+            <div className={styles.adminActions}>
+              <button className={styles.actionButton} type="button" onClick={() => void refreshAdmin()} disabled={adminStatus === 'loading'}>
+                刷新授权数据
+              </button>
+              <button
+                className={styles.actionButton}
+                type="button"
+                onClick={async () => {
+                  if (!authToken) return;
+                  await grantCurrentLicense(authToken, { plan_code: 'pro', billing_interval: 'monthly', use_trial: false });
+                  await refreshAdmin();
+                }}
+              >
+                直接授权 Pro 月付
+              </button>
+              <button
+                className={styles.actionButtonSecondary}
+                type="button"
+                onClick={async () => {
+                  if (!authToken) return;
+                  await revokeCurrentLicense(authToken);
+                  await refreshAdmin();
+                }}
+              >
+                撤销当前环境授权
+              </button>
+            </div>
+
+            <div className={styles.infoGrid}>
+              <div className={styles.infoCard}>
+                <span className={styles.cardLabel}>Stripe Mode</span>
+                <select
+                  className={styles.input}
+                  value={stripeForm.mode}
+                  onChange={(event) => setStripeForm((current) => ({ ...current, mode: event.target.value }))}
+                >
+                  <option value="test">test</option>
+                  <option value="live">live</option>
+                </select>
+                <input
+                  className={styles.input}
+                  value={stripeForm.test_publishable_key}
+                  placeholder="Stripe Test Publishable Key"
+                  onChange={(event) => setStripeForm((current) => ({ ...current, test_publishable_key: event.target.value }))}
+                />
+                <input
+                  className={styles.input}
+                  value={stripeForm.live_publishable_key}
+                  placeholder="Stripe Live Publishable Key"
+                  onChange={(event) => setStripeForm((current) => ({ ...current, live_publishable_key: event.target.value }))}
+                />
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={stripeForm.test_secret_configured}
+                    onChange={(event) => setStripeForm((current) => ({ ...current, test_secret_configured: event.target.checked }))}
+                  />
+                  Test Secret Configured
+                </label>
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={stripeForm.live_secret_configured}
+                    onChange={(event) => setStripeForm((current) => ({ ...current, live_secret_configured: event.target.checked }))}
+                  />
+                  Live Secret Configured
+                </label>
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={stripeForm.webhook_configured}
+                    onChange={(event) => setStripeForm((current) => ({ ...current, webhook_configured: event.target.checked }))}
+                  />
+                  Webhook Configured
+                </label>
+                <button
+                  className={styles.actionButton}
+                  type="button"
+                  onClick={async () => {
+                    if (!authToken) return;
+                    await updateStripeSettings(authToken, stripeForm);
+                    await refreshAdmin();
+                  }}
+                >
+                  保存 Stripe 设置
+                </button>
+              </div>
+              <div className={styles.infoCard}>
+                <span className={styles.cardLabel}>EULA</span>
+                <span className={styles.cardValue}>当前版本 {eulaVersion}</span>
+                <span className={styles.timestamp}>已记录同意数 {eulaRecords.length}</span>
+                <span className={styles.timestamp}>Waiting List 数量 {waitingList.length}</span>
+                <span className={styles.timestamp}>通知事件数 {notificationEvents.length}</span>
+              </div>
+            </div>
+
+            <div className={styles.adminGrid}>
+              {plans.map((plan) => {
+                const code = String(plan.code ?? '');
+                const draft = planDrafts[code] ?? { trial_days: String(plan.default_trial_days ?? 7), allowed_services: '' };
+                return (
+                  <div key={code} className={styles.infoCard}>
+                    <span className={styles.cardLabel}>{code}</span>
+                    <span className={styles.cardValue}>
+                      月付 ${String(plan.monthly_price ?? '0')} / 年付 ${String(plan.yearly_price ?? '0')}
+                    </span>
+                    <input
+                      className={styles.input}
+                      value={draft.trial_days}
+                      placeholder="试用天数"
+                      onChange={(event) =>
+                        setPlanDrafts((current) => ({
+                          ...current,
+                          [code]: { ...draft, trial_days: event.target.value }
+                        }))
+                      }
+                    />
+                    <textarea
+                      className={styles.textarea}
+                      value={draft.allowed_services}
+                      placeholder="allowed_services，逗号分隔"
+                      onChange={(event) =>
+                        setPlanDrafts((current) => ({
+                          ...current,
+                          [code]: { ...draft, allowed_services: event.target.value }
+                        }))
+                      }
+                    />
+                    <button
+                      className={styles.actionButton}
+                      type="button"
+                      onClick={async () => {
+                        if (!authToken) return;
+                        await updateLicensePlan(authToken, code, {
+                          trial_days: Number(draft.trial_days || 7),
+                          allowed_services: draft.allowed_services
+                            .split(',')
+                            .map((item) => item.trim())
+                            .filter(Boolean)
+                        });
+                        await refreshAdmin();
+                      }}
+                    >
+                      保存计划映射
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className={styles.servicesSection}>
+              <div className={styles.servicesHeader}>
+                <h2>Waiting List</h2>
+                <div className={styles.timestamp}>登记后进入 Cloudflare 邮件通知队列；管理员可标记已发送。</div>
+              </div>
+              {waitingList.length === 0 ? (
+                <div className={styles.emptyState}>当前没有 Waiting List 记录。</div>
+              ) : (
+                <div className={styles.tableWrapper}>
+                  <table className={styles.servicesTable}>
+                    <thead>
+                      <tr>
+                        <th>Email</th>
+                        <th>Plan</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Notified</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {waitingList.map((entry) => (
+                        <tr key={String(entry.id ?? entry.email ?? Math.random())}>
+                          <td>{String(entry.email ?? '—')}</td>
+                          <td>{String(entry.requested_plan_code ?? '—')}</td>
+                          <td>{String(entry.status ?? '—')}</td>
+                          <td>{formatTimestamp(String(entry.created_at ?? ''))}</td>
+                          <td>{formatTimestamp(String(entry.notified_at ?? ''))}</td>
+                          <td>
+                            <button
+                              className={styles.tableButton}
+                              type="button"
+                              onClick={async () => {
+                                if (!authToken || !entry.id) return;
+                                await notifyWaitingListEntry(authToken, String(entry.id));
+                                await refreshAdmin();
+                              }}
+                            >
+                              标记已发送
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
-import { lazy } from 'react';
+import { lazy, type ReactElement } from 'react';
 import { useRoutes, RouteObject, Navigate, Outlet, useLocation } from 'react-router-dom';
 import RouteError from '@components/layout/RouteError';
 import DashboardPage from '@pages/DashboardPage';
 import LoginPage from '@pages/LoginPage';
+import OnboardingPage from '@pages/OnboardingPage';
 import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -42,11 +43,18 @@ function RequireAuthLayout() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const licenseStatus = useAppSelector((state) => state.license.status);
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
+  const activationRequired = Boolean(licenseSnapshot?.activation_required);
 
-  if (authStatus === 'loading') {
+  if (authStatus === 'loading' || licenseStatus === 'loading') {
     return <LoadingIndicator message="正在检查登录状态..." />;
+  }
+
+  if (activationRequired) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   if (!isAuthenticated) {
@@ -54,6 +62,24 @@ function RequireAuthLayout() {
   }
 
   return <Outlet />;
+}
+
+function FeatureGate({
+  service,
+  children
+}: {
+  service: 'audit' | 'agents' | 'strategy_studio';
+  children: ReactElement;
+}) {
+  const snapshot = useAppSelector((state) => state.license.snapshot);
+  const allowed = new Set(snapshot?.allowed_services ?? []);
+  if (snapshot?.activation_required) {
+    return <Navigate to="/onboarding" replace />;
+  }
+  if (!allowed.has(service)) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
 }
 
 const baseRoutes: RouteObject[] = [
@@ -119,47 +145,83 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/strategy-studio',
-    element: <StrategyStudioPage />,
+    element: (
+      <FeatureGate service="strategy_studio">
+        <StrategyStudioPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/chat',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/chat/:sessionId',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/llm/providers',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/prompts',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/runs',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/audit',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
     path: '/agents/:agentId',
-    element: <AgentsPage />,
+    element: (
+      <FeatureGate service="agents">
+        <AgentsPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
@@ -179,7 +241,11 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/audit',
-    element: <AuditPage />,
+    element: (
+      <FeatureGate service="audit">
+        <AuditPage />
+      </FeatureGate>
+    ),
     errorElement: <RouteError />
   },
   {
@@ -194,6 +260,11 @@ const routes: RouteObject[] = [
   {
     path: '/login',
     element: <LoginPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/onboarding',
+    element: <OnboardingPage />,
     errorElement: <RouteError />
   },
   {

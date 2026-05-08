@@ -1,0 +1,238 @@
+import { resolveRequestUrl } from './config.js';
+
+export class LicenseApiError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = 'LicenseApiError';
+  }
+}
+
+const withJson = async <T>(response: Response): Promise<T> => {
+  const text = await response.text();
+  if (!text) {
+    throw new LicenseApiError('Empty response from license service', response.status);
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new LicenseApiError('Failed to parse license response', response.status);
+  }
+};
+
+const authHeaders = (token?: string | null): HeadersInit =>
+  token
+    ? {
+        Authorization: `Bearer ${token}`
+      }
+    : {};
+
+const requestJson = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetch(resolveRequestUrl(path), {
+    credentials: 'include',
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.headers ?? {})
+    }
+  });
+
+  if (!response.ok) {
+    let detail = 'License request failed';
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
+        detail = payload.detail;
+      }
+    } catch {
+      // ignore
+    }
+    throw new LicenseApiError(detail, response.status);
+  }
+  return withJson<T>(response);
+};
+
+export interface AvailablePlan {
+  code: string;
+  name: string;
+  default_trial_days: number;
+  monthly_price: number;
+  yearly_price: number;
+  annual_discount_percent: number;
+  allowed_services: string[];
+}
+
+export interface SubscriptionSnapshot {
+  status: string;
+  plan_code: string | null;
+  billing_interval: 'monthly' | 'yearly';
+  trial_days: number;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  auto_convert_to_billing_interval: 'monthly' | 'yearly';
+}
+
+export interface LicenseSnapshot {
+  license_state: string;
+  environment_id: string | null;
+  install_id: string | null;
+  machine_fingerprint_hash: string | null;
+  activation_required: boolean;
+  activation_session_id: string | null;
+  allowed_services: string[];
+  service_policies: Record<string, { enabled?: boolean; nav_visible?: boolean }>;
+  subscription: SubscriptionSnapshot;
+  available_plans: AvailablePlan[];
+  runtime_lease?: {
+    expires_at?: string | null;
+    offline_hard_deadline_at?: string | null;
+  } | null;
+}
+
+export interface EulaPayload {
+  version: string;
+  document_path: string;
+  content: string;
+}
+
+export interface OnboardingStartResponse {
+  activation_session_id: string;
+  login_or_checkout_url: string;
+  session: Record<string, unknown>;
+}
+
+export const fetchLicenseSnapshot = async (): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/license/environment/current');
+
+export const startOnboarding = async (
+  payload: {
+    selected_plan_code?: string | null;
+    selected_billing_interval?: 'monthly' | 'yearly';
+    return_url?: string;
+  }
+): Promise<OnboardingStartResponse> =>
+  requestJson<OnboardingStartResponse>('/api/license/onboarding/start', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const fetchOnboardingSession = async (
+  sessionId: string
+): Promise<Record<string, unknown>> => requestJson(`/api/license/onboarding/${encodeURIComponent(sessionId)}`);
+
+export const checkoutSubscription = async (
+  token: string,
+  payload: {
+    activation_session_id?: string | null;
+    plan_code?: string | null;
+    billing_interval?: 'monthly' | 'yearly';
+    use_trial: boolean;
+  }
+): Promise<Record<string, unknown>> =>
+  requestJson('/api/app/subscription/checkout', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+export const completeOnboarding = async (
+  token: string,
+  activationSessionId?: string | null
+): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/license/onboarding/complete', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ activation_session_id: activationSessionId ?? null })
+  });
+
+export const changeBillingInterval = async (
+  token: string,
+  billingInterval: 'monthly' | 'yearly'
+): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/app/subscription/change-billing-interval', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ billing_interval: billingInterval })
+  });
+
+export const fetchCurrentEula = async (): Promise<EulaPayload> =>
+  requestJson<EulaPayload>('/api/license/eula/current');
+
+export const acceptCurrentEula = async (token: string): Promise<EulaPayload> =>
+  requestJson<EulaPayload>('/api/license/eula/accept', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ agreed: true })
+  });
+
+export const joinLicenseWaitingList = async (payload: {
+  email: string;
+  requested_plan_code?: string | null;
+  note?: string;
+}): Promise<Record<string, unknown>> =>
+  requestJson('/api/license/waiting-list', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const fetchLicenseAdminOverview = async (token: string): Promise<Record<string, unknown>> =>
+  requestJson('/api/admin/license/overview', {
+    headers: authHeaders(token)
+  });
+
+export const updateLicensePlan = async (
+  token: string,
+  planCode: string,
+  payload: {
+    trial_days?: number;
+    allowed_services?: string[];
+    monthly_price?: number;
+    yearly_price?: number;
+    annual_discount_percent?: number;
+  }
+): Promise<Record<string, unknown>> =>
+  requestJson(`/api/admin/plans/${encodeURIComponent(planCode)}`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+export const fetchStripeSettings = async (token: string): Promise<Record<string, unknown>> =>
+  requestJson('/api/admin/stripe/settings', {
+    headers: authHeaders(token)
+  });
+
+export const updateStripeSettings = async (
+  token: string,
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> =>
+  requestJson('/api/admin/stripe/settings', {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+export const grantCurrentLicense = async (
+  token: string,
+  payload: { plan_code: string; billing_interval: 'monthly' | 'yearly'; use_trial: boolean }
+): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/admin/users/current/grant-license', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+export const revokeCurrentLicense = async (token: string): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/admin/users/current/revoke-license', {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
+
+export const notifyWaitingListEntry = async (
+  token: string,
+  entryId: string
+): Promise<Record<string, unknown>> =>
+  requestJson(`/api/admin/waiting-list/${encodeURIComponent(entryId)}/notify`, {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
