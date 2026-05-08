@@ -23,6 +23,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     (state) => state.strategies.marketDataSubscriptions
   );
   const systemInfo = useAppSelector((state) => state.system.info);
+  const allowedServices = new Set(useAppSelector((state) => state.license.snapshot?.allowed_services ?? []));
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -169,15 +170,21 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
             PnL
           </button>
-          <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
-            Audit
-          </button>
-          <button type="button" className={styles.iconButton} onClick={() => navigate('/strategy-studio')}>
-            Studio
-          </button>
-          <button type="button" className={styles.iconButton} onClick={() => navigate('/agents')}>
-            Agents
-          </button>
+          {allowedServices.has('audit') ? (
+            <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
+              Audit
+            </button>
+          ) : null}
+          {allowedServices.has('strategy_studio') ? (
+            <button type="button" className={styles.iconButton} onClick={() => navigate('/strategy-studio')}>
+              Studio
+            </button>
+          ) : null}
+          {allowedServices.has('agents') ? (
+            <button type="button" className={styles.iconButton} onClick={() => navigate('/agents')}>
+              Agents
+            </button>
+          ) : null}
           <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
             {t('topbar.buttons.config')}
           </button>
@@ -231,36 +238,42 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               >
                 PnL Calendar
               </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  navigate('/audit');
-                  setMobileMenuOpen(false);
-                }}
-              >
-                Audit
-              </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  navigate('/strategy-studio');
-                  setMobileMenuOpen(false);
-                }}
-              >
-                Studio
-              </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  navigate('/agents');
-                  setMobileMenuOpen(false);
-                }}
-              >
-                Agents
-              </button>
+              {allowedServices.has('audit') ? (
+                <button
+                  type="button"
+                  className={styles.mobileMenuItem}
+                  onClick={() => {
+                    navigate('/audit');
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Audit
+                </button>
+              ) : null}
+              {allowedServices.has('strategy_studio') ? (
+                <button
+                  type="button"
+                  className={styles.mobileMenuItem}
+                  onClick={() => {
+                    navigate('/strategy-studio');
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Studio
+                </button>
+              ) : null}
+              {allowedServices.has('agents') ? (
+                <button
+                  type="button"
+                  className={styles.mobileMenuItem}
+                  onClick={() => {
+                    navigate('/agents');
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Agents
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={styles.mobileMenuItem}

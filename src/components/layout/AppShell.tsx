@@ -21,6 +21,7 @@ function AppShell({ children }: AppShellProps) {
   const infoStatus = useAppSelector((state) => state.system.infoStatus);
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const allowedServices = new Set(useAppSelector((state) => state.license.snapshot?.allowed_services ?? []));
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
@@ -72,7 +73,7 @@ function AppShell({ children }: AppShellProps) {
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.floatingAgents}>
-        {agentsOpen ? (
+        {allowedServices.has('agents') && agentsOpen ? (
           <div className={styles.floatingPanel}>
             <EmbeddedAgentsPanel
               preferredAgentId="strategy_studio_agent"
@@ -82,15 +83,17 @@ function AppShell({ children }: AppShellProps) {
             />
           </div>
         ) : null}
-        <button
-          type="button"
-          className={styles.floatingToggle}
-          onClick={() => setAgentsOpen((current) => !current)}
-          aria-expanded={agentsOpen}
-          aria-label={agentsOpen ? '关闭 Agents 聊天框' : '打开 Agents 聊天框'}
-        >
-          {agentsOpen ? '关闭 Agents' : 'Agents'}
-        </button>
+        {allowedServices.has('agents') ? (
+          <button
+            type="button"
+            className={styles.floatingToggle}
+            onClick={() => setAgentsOpen((current) => !current)}
+            aria-expanded={agentsOpen}
+            aria-label={agentsOpen ? '关闭 Agents 聊天框' : '打开 Agents 聊天框'}
+          >
+            {agentsOpen ? '关闭 Agents' : 'Agents'}
+          </button>
+        ) : null}
       </div>
       <div className={styles.modalLayer}>
         <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />

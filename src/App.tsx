@@ -7,6 +7,7 @@ import AnalyticsTracker from '@components/AnalyticsTracker';
 import { initGA } from './utils/analytics';
 import { useAppDispatch } from '@store/hooks';
 import { loadStoredSession } from '@store/thunks/auth';
+import { loadLicenseSnapshot } from '@store/thunks/license';
 import { useLocation } from 'react-router-dom';
 
 function App() {
@@ -58,6 +59,8 @@ function App() {
         return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
       case '/login':
         return 'ATI - Login';
+      case '/onboarding':
+        return 'ATI - Onboarding';
       default:
         if (pathname.startsWith('/agents')) {
           return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
@@ -69,6 +72,10 @@ function App() {
   useEffect(() => {
     initGA();
   }, []);
+
+  useEffect(() => {
+    void dispatch(loadLicenseSnapshot());
+  }, [dispatch]);
 
   useEffect(() => {
     void dispatch(loadStoredSession());
