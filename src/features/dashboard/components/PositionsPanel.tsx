@@ -10,6 +10,8 @@ import {
 import PanelCard, { PanelAction } from './PanelCard';
 import { useTranslation } from '@i18n';
 import styles from './PositionsPanel.module.css';
+import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
+import { normalizeTickerPayload } from '@services/marketNormalization';
 import type {
   MarketTickerSnapshot,
   PositionItem,
@@ -150,7 +152,7 @@ const WATCHLIST_COLUMN_OPTION_MAP = Object.fromEntries(
 
 const WATCHLIST_DEFAULT_COLUMNS: WatchlistColumnKey[] = ['last', 'change', 'changePercent', 'extPercent'];
 const WATCHLIST_COLUMNS_STORAGE_KEY = 'dashboard.watchlist.columns.v1';
-const WATCHLIST_QUOTE_REFRESH_MS = 15000;
+const WATCHLIST_WS_NAME = 'watchlist-ticker';
 
 interface PositionsPanelProps {
   positions: PositionItem[];
@@ -178,7 +180,7 @@ interface PositionsPanelProps {
   onUpdateWatchlistItem?: (itemId: string, symbol: string) => void;
   onDeleteWatchlistItem?: (itemId: string) => void;
   onMoveWatchlistItem?: (itemId: string, targetGroupId: string, targetIndex: number) => void;
-  loadWatchlistQuote?: (symbol: string) => Promise<WatchlistQuoteSnapshot | null>;
+  watchlistTokenProvider?: () => string | null;
 }
 
 const resolveTickSize = (symbol: string, symbols?: SymbolInfo[]) => {
@@ -469,7 +471,7 @@ function PositionsPanel({
   onUpdateWatchlistItem,
   onDeleteWatchlistItem,
   onMoveWatchlistItem,
-  loadWatchlistQuote
+  watchlistTokenProvider
 }: PositionsPanelProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<PositionsTab>('positions');
@@ -487,7 +489,9 @@ function PositionsPanel({
   const [editingItem, setEditingItem] = useState<{ itemId: string; value: string } | null>(null);
 
   const watchlistToolbarRef = useRef<HTMLDivElement | null>(null);
-  const quoteRequestInFlightRef = useRef(false);
+  const watchlistSocketRef = useRef<WebSocketSubscription | null>(null);
+  const watchlistSubscribedTopicsRef = useRef<string[]>([]);
+  const watchlistDesiredSymbolsRef = useRef<string[]>([]);
 
   const actions: PanelAction[] = [
     onOpenExitEngineDetails ? { label: 'EE', onClick: onOpenExitEngineDetails } : null
@@ -599,59 +603,119 @@ function PositionsPanel({
     });
   }, [watchlistSymbols]);
 
-  const refreshWatchlistQuotes = useCallback(async () => {
-    if (!loadWatchlistQuote || watchlistSymbols.length === 0 || quoteRequestInFlightRef.current) {
+  const syncWatchlistSubscriptions = useCallback((symbols: string[]) => {
+    const socket = watchlistSocketRef.current;
+    if (!socket?.isOpen()) {
       return;
     }
-    quoteRequestInFlightRef.current = true;
-    try {
-      const results = await Promise.allSettled(
-        watchlistSymbols.map(async (symbol) => {
-          const quote = await loadWatchlistQuote(symbol);
-          return { symbol, quote };
-        })
-      );
-      setWatchlistQuotes((previous) => {
-        const next: Record<string, WatchlistQuoteSnapshot> = {};
-        for (const symbol of watchlistSymbols) {
-          const cached = previous[symbol];
-          if (cached) {
-            next[symbol] = cached;
-          }
-        }
-        for (const result of results) {
-          if (result.status !== 'fulfilled') {
-            continue;
-          }
-          const normalizedSymbol = result.value.symbol.toUpperCase();
-          const quote = result.value.quote;
-          if (!quote) {
-            continue;
-          }
-          next[normalizedSymbol] = {
-            ...quote,
-            symbol: normalizedSymbol
-          };
-        }
-        return next;
-      });
-    } finally {
-      quoteRequestInFlightRef.current = false;
+    const desiredTopics = symbols.map((symbol) => `market.ticker-${symbol}`);
+    const previousTopics = watchlistSubscribedTopicsRef.current;
+    const previousTopicSet = new Set(previousTopics);
+    const desiredTopicSet = new Set(desiredTopics);
+
+    for (const topic of previousTopics) {
+      if (!desiredTopicSet.has(topic)) {
+        socket.send({
+          action: 'unsubscribe',
+          topics: [topic]
+        });
+      }
     }
-  }, [loadWatchlistQuote, watchlistSymbols]);
+
+    for (const symbol of symbols) {
+      const topic = `market.ticker-${symbol}`;
+      if (previousTopicSet.has(topic)) {
+        continue;
+      }
+      socket.send({
+        action: 'subscribe',
+        topics: [topic],
+        symbol
+      });
+    }
+
+    watchlistSubscribedTopicsRef.current = desiredTopics;
+  }, []);
+
+  const teardownWatchlistSocket = useCallback(() => {
+    const socket = watchlistSocketRef.current;
+    if (socket?.isOpen() && watchlistSubscribedTopicsRef.current.length > 0) {
+      socket.send({
+        action: 'unsubscribe',
+        topics: watchlistSubscribedTopicsRef.current
+      });
+    }
+    watchlistSubscribedTopicsRef.current = [];
+    watchlistSocketRef.current?.dispose();
+    watchlistSocketRef.current = null;
+  }, []);
 
   useEffect(() => {
-    if (activeTab !== 'watchlist' || !loadWatchlistQuote || watchlistSymbols.length === 0) {
+    watchlistDesiredSymbolsRef.current = watchlistSymbols;
+    const shouldStream =
+      activeTab === 'watchlist' &&
+      watchlistSymbols.length > 0 &&
+      typeof watchlistTokenProvider === 'function' &&
+      Boolean(watchlistTokenProvider());
+
+    if (!shouldStream) {
+      teardownWatchlistSocket();
       return;
     }
-    void refreshWatchlistQuotes();
-    const timer = window.setInterval(() => {
-      void refreshWatchlistQuotes();
-    }, WATCHLIST_QUOTE_REFRESH_MS);
+
+    if (!watchlistSocketRef.current) {
+      watchlistSocketRef.current = subscribeWebSocket({
+        name: WATCHLIST_WS_NAME,
+        tokenProvider: watchlistTokenProvider,
+        onOpen: () => {
+          syncWatchlistSubscriptions(watchlistDesiredSymbolsRef.current);
+        },
+        onMessage: (raw) => {
+          let payload: Record<string, unknown>;
+          try {
+            payload = JSON.parse(raw) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          const eventName = typeof payload.event === 'string' ? payload.event : '';
+          if (payload.type !== 'event' || !eventName.startsWith('market.ticker')) {
+            return;
+          }
+          const ticker = normalizeTickerPayload(payload.payload, null);
+          if (!ticker?.symbol) {
+            return;
+          }
+          const normalizedSymbol = ticker.symbol.trim().toUpperCase();
+          if (!normalizedSymbol) {
+            return;
+          }
+          const desiredSymbols = new Set(watchlistDesiredSymbolsRef.current);
+          if (!desiredSymbols.has(normalizedSymbol)) {
+            return;
+          }
+          setWatchlistQuotes((previous) => ({
+            ...previous,
+            [normalizedSymbol]: {
+              ...previous[normalizedSymbol],
+              ...ticker,
+              symbol: normalizedSymbol
+            }
+          }));
+        }
+      });
+    }
+
+    syncWatchlistSubscriptions(watchlistSymbols);
     return () => {
-      window.clearInterval(timer);
+      if (activeTab !== 'watchlist') {
+        teardownWatchlistSocket();
+      }
     };
-  }, [activeTab, loadWatchlistQuote, refreshWatchlistQuotes, watchlistSymbols.length]);
+  }, [activeTab, syncWatchlistSubscriptions, teardownWatchlistSocket, watchlistSymbols, watchlistTokenProvider]);
+
+  useEffect(() => () => {
+    teardownWatchlistSocket();
+  }, [teardownWatchlistSocket]);
 
   const reorderGroupToTarget = (sourceGroupId: string, targetGroupId: string) => {
     if (!onReorderWatchlistGroups || sourceGroupId === targetGroupId) {
@@ -852,7 +916,7 @@ function PositionsPanel({
   };
 
   const renderWatchlistTab = () => {
-    const quotePending = activeTab === 'watchlist' && Boolean(loadWatchlistQuote) && watchlistSymbols.length > 0 && Object.keys(watchlistQuotes).length === 0;
+    const quotePending = activeTab === 'watchlist' && Boolean(watchlistTokenProvider) && watchlistSymbols.length > 0 && Object.keys(watchlistQuotes).length === 0;
 
     return (
       <div className={styles.watchlistSection}>
