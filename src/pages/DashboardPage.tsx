@@ -8,7 +8,6 @@ import type {
   AccountAnalyticsRange,
   AccountAnalyticsSeriesMap,
   AccountSummary,
-  MarketTickerSnapshot,
   PositionItem,
   RiskRuleItem,
   StrategyPerformanceSnapshot,
@@ -31,7 +30,7 @@ import RiskRuleEditorModal, { type RiskRuleEditorContext } from '@components/mod
 import AccountAnalyticsModal from '@components/modals/AccountAnalyticsModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
-import { fetchLatestTicker, resolveDurationSeconds } from '@services/marketApi';
+import { resolveDurationSeconds } from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
@@ -729,19 +728,7 @@ function DashboardPage() {
     [runWatchlistMutation]
   );
 
-  const handleLoadWatchlistQuote = useCallback(
-    async (symbol: string): Promise<MarketTickerSnapshot | null> => {
-      if (!token) {
-        return null;
-      }
-      try {
-        return await fetchLatestTicker(token, symbol);
-      } catch (_error) {
-        return null;
-      }
-    },
-    [token]
-  );
+  const provideWatchlistToken = useCallback(() => store.getState().auth.token, [store]);
 
   useEffect(() => {
     if (!orderEntryOpen || !orderEntrySubmissionRef.current) {
@@ -1354,7 +1341,7 @@ function DashboardPage() {
               onUpdateWatchlistItem={handleUpdateWatchlistItem}
               onDeleteWatchlistItem={handleDeleteWatchlistItem}
               onMoveWatchlistItem={handleMoveWatchlistItem}
-              loadWatchlistQuote={handleLoadWatchlistQuote}
+              watchlistTokenProvider={provideWatchlistToken}
             />
           </div>
           <div className={styles.panelSlot}>

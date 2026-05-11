@@ -215,6 +215,9 @@ export class MarketRealtimeClient {
     this.stopHeartbeat();
     this.clearReconnectTimer();
     this.reconnectAttempt = 0;
+    if (this.lastSubscribedTopics.length > 0) {
+      this.unsubscribeFromTopics(this.lastSubscribedTopics);
+    }
     this.socketHandle?.dispose();
     this.socketHandle = null;
     this.lastSubscribedSymbol = null;
