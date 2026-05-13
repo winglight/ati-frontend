@@ -1,0 +1,261 @@
+import { resolveRequestUrl } from './config';
+
+export interface SpecPackageSummary {
+  id: number;
+  packageKey: string;
+  name: string;
+  description?: string | null;
+  schemaVersion: string;
+  packageType: string;
+  lifecycleStatus: string;
+  sourceType: string;
+  latestVersionId?: number | null;
+  latestVersionLabel?: string | null;
+  latestSpecHash?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SpecVersionSummary {
+  id: number;
+  packageId: number;
+  packageKey: string;
+  packageName: string;
+  versionNo: number;
+  versionLabel: string;
+  state: string;
+  schemaVersion: string;
+  specHash: string;
+  compilerVersion?: string | null;
+  importSource: string;
+  importBundleHash: string;
+  importedAt?: string | null;
+  importedBy?: string | null;
+  remotePackageKey?: string | null;
+  remoteVersionLabel?: string | null;
+  remotePublishedAt?: string | null;
+  updateChannel?: string | null;
+  installedFromReleaseUri?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SpecPackageDetailResponse {
+  package: SpecPackageSummary;
+  versions: SpecVersionSummary[];
+}
+
+export interface SpecUpdateCheckItem {
+  packageId: number;
+  packageKey: string;
+  localVersionLabel?: string | null;
+  remoteVersionLabel?: string | null;
+  remoteSpecHash?: string | null;
+  remotePublishedAt?: string | null;
+  hasUpdate: boolean;
+  downloadUrl?: string | null;
+  releaseNotes?: string | null;
+  error?: string | null;
+}
+
+export interface SpecDeploymentSummary {
+  deploymentId: number;
+  packageId: number;
+  versionId: number;
+  packageKey: string;
+  versionLabel: string;
+  runtimeProfileKey: string;
+  status: string;
+  symbolOverride?: string | null;
+  compatibilitySnapshot: Record<string, unknown>;
+  deploymentValidation: Record<string, unknown>;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  startedAt?: string | null;
+  stoppedAt?: string | null;
+}
+
+export interface SpecRuntimeEventSummary {
+  id: number;
+  packageId?: number | null;
+  versionId?: number | null;
+  deploymentId?: number | null;
+  eventScope: string;
+  eventType: string;
+  eventName: string;
+  severity: string;
+  payload: Record<string, unknown>;
+  occurredAt?: string | null;
+}
+
+export interface SpecRuntimeSummaryResponse {
+  activeDeploymentCount: number;
+  deploymentCount: number;
+  packageCount: number;
+  latestEvents: SpecRuntimeEventSummary[];
+}
+
+export interface SpecPerformanceSummaryResponse {
+  packageCount: number;
+  versionCount: number;
+  deploymentCount: number;
+  activeDeploymentCount: number;
+}
+
+interface SpecPackageListResponse {
+  items: SpecPackageSummary[];
+}
+
+interface SpecUpdateCheckResponse {
+  items: SpecUpdateCheckItem[];
+}
+
+interface SpecDeploymentListResponse {
+  items: SpecDeploymentSummary[];
+}
+
+interface SpecRuntimeEventListResponse {
+  items: SpecRuntimeEventSummary[];
+}
+
+interface InstallUpdateResponse {
+  ok: boolean;
+  package: SpecPackageSummary;
+  version: SpecVersionSummary;
+}
+
+type RequestInitWithJson = RequestInit & {
+  body?: string;
+};
+
+const buildHeaders = (token: string, contentType = true): HeadersInit => {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`
+  };
+  if (contentType) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return headers;
+};
+
+const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}): Promise<T> => {
+  const response = await fetch(resolveRequestUrl(path), {
+    ...init,
+    headers: {
+      ...buildHeaders(token, init.body !== undefined || init.method === 'POST' || init.method === 'PUT'),
+      ...(init.headers ?? {})
+    },
+    credentials: 'include'
+  });
+
+  if (!response.ok) {
+    let message = `SPEC request failed: ${response.status}`;
+    try {
+      const payload = (await response.json()) as { detail?: string };
+      if (payload?.detail) {
+        message = payload.detail;
+      }
+    } catch {
+      // ignore malformed error payloads
+    }
+    throw new Error(message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+};
+
+export const fetchSpecPackages = async (token: string): Promise<SpecPackageSummary[]> => {
+  const payload = await requestJson<SpecPackageListResponse>('/specs/packages', token, { method: 'GET' });
+  return payload.items;
+};
+
+export const fetchSpecPackageDetail = async (token: string, packageId: number): Promise<SpecPackageDetailResponse> =>
+  requestJson<SpecPackageDetailResponse>(`/specs/packages/${packageId}`, token, { method: 'GET' });
+
+export const checkSpecPackageUpdates = async (
+  token: string,
+  packageId: number,
+  cloudBaseUrl: string,
+  channel?: string
+): Promise<SpecUpdateCheckItem[]> => {
+  const params = new URLSearchParams({ cloud_base_url: cloudBaseUrl });
+  if (channel?.trim()) {
+    params.set('channel', channel.trim());
+  }
+  const payload = await requestJson<SpecUpdateCheckResponse>(
+    `/specs/packages/${packageId}/updates?${params.toString()}`,
+    token,
+    { method: 'GET' }
+  );
+  return payload.items;
+};
+
+export const installSpecPackageUpdate = async (
+  token: string,
+  packageId: number,
+  request: {
+    cloudBaseUrl: string;
+    targetVersionLabel?: string;
+    channel?: string;
+    overwriteExisting?: boolean;
+  }
+): Promise<InstallUpdateResponse> =>
+  requestJson<InstallUpdateResponse>(`/specs/packages/${packageId}/install-update`, token, {
+    method: 'POST',
+    body: JSON.stringify(request)
+  });
+
+export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymentSummary[]> => {
+  const payload = await requestJson<SpecDeploymentListResponse>('/specs/deployments', token, { method: 'GET' });
+  return payload.items;
+};
+
+export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, { method: 'GET' });
+
+export const createSpecDeployment = async (
+  token: string,
+  request: {
+    packageId: number;
+    versionId: number;
+    runtimeProfileKey: string;
+    symbolOverride?: string | null;
+    runtimeOverride?: Record<string, unknown>;
+  }
+): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>('/specs/deployments', token, {
+    method: 'POST',
+    body: JSON.stringify(request)
+  });
+
+export const startSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/start`, token, { method: 'POST' });
+
+export const stopSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/stop`, token, { method: 'POST' });
+
+export const fetchSpecRuntimeEvents = async (
+  token: string,
+  options: { deploymentId?: number | null; limit?: number } = {}
+): Promise<SpecRuntimeEventSummary[]> => {
+  const params = new URLSearchParams();
+  if (options.deploymentId != null) {
+    params.set('deployment_id', String(options.deploymentId));
+  }
+  if (options.limit != null) {
+    params.set('limit', String(options.limit));
+  }
+  const path = params.size > 0 ? `/specs/runtime/events?${params.toString()}` : '/specs/runtime/events';
+  const payload = await requestJson<SpecRuntimeEventListResponse>(path, token, { method: 'GET' });
+  return payload.items;
+};
+
+export const fetchSpecRuntimeSummary = async (token: string): Promise<SpecRuntimeSummaryResponse> =>
+  requestJson<SpecRuntimeSummaryResponse>('/specs/runtime/summary', token, { method: 'GET' });
+
+export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPerformanceSummaryResponse> =>
+  requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' });
