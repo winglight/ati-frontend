@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
 import StrategyDetailPanel from '@features/strategies/components/StrategyDetailPanel';
@@ -27,11 +28,14 @@ import PageHeader from './components/PageHeader';
 import headerStyles from './components/PageHeader.module.css';
 import { DOM_KEYWORDS, KLINE_KEYWORDS, SCREENER_KEYWORDS, includesKeyword } from '@features/strategies/components/strategyKeywords';
 import styles from './PageLayout.module.css';
+import specStyles from './StrategiesPage.module.css';
+import { fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
 
 function StrategiesPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+  const navigate = useNavigate();
 
   const strategies = useAppSelector((state) => state.strategies.items);
   const status = useAppSelector((state) => state.strategies.status);
@@ -55,6 +59,8 @@ function StrategiesPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingStrategy, setEditingStrategy] = useState<StrategyItem | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
+  const [specPackages, setSpecPackages] = useState<SpecPackageSummary[]>([]);
+  const [specError, setSpecError] = useState<string | null>(null);
 
   const performanceMap = useMemo<Record<string, StrategyPerformanceSnapshot | null>>(() => {
     const result: Record<string, StrategyPerformanceSnapshot | null> = {};
@@ -74,6 +80,30 @@ function StrategiesPage() {
       void dispatch(loadStrategies());
     }
   }, [dispatch, status, token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    let active = true;
+    void fetchSpecPackages(token)
+      .then((items) => {
+        if (!active) {
+          return;
+        }
+        setSpecPackages(items);
+        setSpecError(null);
+      })
+      .catch((nextError) => {
+        if (!active) {
+          return;
+        }
+        setSpecError(nextError instanceof Error ? nextError.message : '加载 SPEC 列表失败');
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   const sortedStrategies = useMemo(() => {
     const priority: Partial<Record<StrategyItem['status'], number>> = {
@@ -327,6 +357,34 @@ function StrategiesPage() {
           }
         ]}
       />
+      <section className={specStyles.specPanel}>
+        <div className={specStyles.specHeader}>
+          <div>
+            <h2 className={specStyles.specTitle}>SPEC 策略列表</h2>
+            <p className={specStyles.specHint}>显示本地已安装的 SPEC package，可直接跳转到 SPEC Runtime 做新建、编辑、导入和 deployment。</p>
+          </div>
+          <button type="button" className={headerStyles.primary} onClick={() => navigate('/spec-runtime')}>
+            打开 SPEC Runtime
+          </button>
+        </div>
+        {specError ? <div className={specStyles.specEmpty}>{specError}</div> : null}
+        {!specError && specPackages.length === 0 ? <div className={specStyles.specEmpty}>当前还没有已安装的 SPEC 策略。</div> : null}
+        {specPackages.length > 0 ? (
+          <div className={specStyles.specList}>
+            {specPackages.map((item) => (
+              <div key={item.id} className={specStyles.specItem}>
+                <div className={specStyles.specMeta}>
+                  <div className={specStyles.specName}>{item.name}</div>
+                  <div className={specStyles.specDetail}>
+                    {item.packageKey} · {item.latestVersionLabel ?? '未发布版本'} · {item.schemaVersion}
+                  </div>
+                </div>
+                <div className={specStyles.specDetail}>{item.lifecycleStatus}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
       <div className={styles.gridTwoColumn}>
         <StrategyListCard
           strategies={visibleStrategies}

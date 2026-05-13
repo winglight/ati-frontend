@@ -7,6 +7,7 @@ import pageStyles from './PageLayout.module.css';
 import styles from './SpecRuntimePage.module.css';
 import {
   checkSpecPackageUpdates,
+  createSpecPackageFromSpec,
   createSpecDeployment,
   fetchSpecDeployment,
   fetchSpecDeployments,
@@ -15,15 +16,20 @@ import {
   fetchSpecPerformanceSummary,
   fetchSpecRuntimeEvents,
   fetchSpecRuntimeSummary,
+  fetchSpecVersionBundle,
+  importSpecBundle,
   installSpecPackageUpdate,
+  saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
+  type SpecBundle,
   type SpecDeploymentSummary,
   type SpecPackageDetailResponse,
   type SpecPackageSummary,
   type SpecPerformanceSummaryResponse,
   type SpecRuntimeEventSummary,
   type SpecRuntimeSummaryResponse,
+  type SpecStrategyDocument,
   type SpecUpdateCheckItem
 } from '@services/specApi';
 
@@ -42,6 +48,62 @@ const formatDateTime = (value?: string | null): string => {
 
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
 
+const buildDefaultSpecDocument = (seed: {
+  workflowId: string;
+  name: string;
+  tags: string[];
+}): SpecStrategyDocument => ({
+  apiVersion: 'winglight.trade/v0',
+  kind: 'StrategySpec',
+  metadata: {
+    workflowId: seed.workflowId,
+    name: seed.name,
+    schemaVersion: '2020-12',
+    tags: seed.tags
+  },
+  dataSubscriptionSpec: {
+    subscriptions: []
+  },
+  historicalStorageSpec: {
+    rootPath: 'data/market-data',
+    partitioning: 'natural_month',
+    filenamePattern: '{yyyymm}_{symbol}_{timeframe}.parquet',
+    enforceFullMonthForPast: true,
+    allowCurrentMonthIncremental: true
+  },
+  realtimeCacheSpec: {
+    rules: []
+  },
+  codeInjectionSpec: {
+    plugins: []
+  },
+  stageGraphSpec: {
+    nodes: [],
+    edges: [],
+    outputNodeId: null
+  },
+  riskManagementSpec: {
+    strategyRules: [],
+    assetRules: [],
+    globalRules: []
+  },
+  executionWiringSpec: {
+    specDeployTopic: 'studio.spec.deploy',
+    riskScoreTopic: 'risk.score',
+    exitSignalTopic: 'risk.exit',
+    orderIntentRoute: '/orders/intent',
+    exitSignalRoute: '/orders/exit',
+    marketDataTopicPrefix: 'md',
+    marketDataCacheKeyPrefix: 'md',
+    barsTopicTemplate: 'md.bar.{symbol}.{timeframe}',
+    tickerTopicTemplate: 'md.ticker.{symbol}',
+    domTopicTemplate: 'md.dom.{symbol}',
+    barsCacheKeyTemplate: 'md:bars:{symbol}:{timeframe}',
+    tickerCacheKeyTemplate: 'md:ticker:{symbol}',
+    domCacheKeyTemplate: 'md:dom:{symbol}'
+  }
+});
+
 function SpecRuntimePage() {
   const token = useAppSelector((state) => state.auth.token);
   const [loading, setLoading] = useState(true);
@@ -56,10 +118,33 @@ function SpecRuntimePage() {
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
+  const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [cloudBaseUrl, setCloudBaseUrl] = useState('http://127.0.0.1:8112');
   const [updateChannel, setUpdateChannel] = useState('stable');
   const [updateItems, setUpdateItems] = useState<SpecUpdateCheckItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [editorMode, setEditorMode] = useState<'create' | 'edit' | 'import'>('create');
+  const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
+  const [importBundleText, setImportBundleText] = useState('{\n  "manifest": {},\n  "normalizedSpec": {},\n  "compiledSpec": {},\n  "uiLayout": {},\n  "compileDiagnostics": {},\n  "simulationSummary": {},\n  "releaseMetadata": {},\n  "compatibilityReports": []\n}');
+  const [editBundleText, setEditBundleText] = useState('');
+  const [createForm, setCreateForm] = useState(() => {
+    const initialTags = ['spec', 'local'];
+    return {
+      packageKey: 'sample-spec-package',
+      versionLabel: 'v1',
+      name: 'Sample SPEC Strategy',
+      description: 'New local SPEC package',
+      tagsText: initialTags.join(', '),
+      releaseNotes: '',
+      specJson: formatJson(
+        buildDefaultSpecDocument({
+          workflowId: 'sample-spec-workflow',
+          name: 'Sample SPEC Strategy',
+          tags: initialTags
+        })
+      )
+    };
+  });
   const [deploymentForm, setDeploymentForm] = useState({
     versionId: 0,
     runtimeProfileKey: DEFAULT_RUNTIME_PROFILE,
@@ -114,6 +199,9 @@ function SpecRuntimePage() {
           return;
         }
         setPackageDetail(detail);
+        setSelectedVersionId((current) =>
+          current && detail.versions.some((item) => item.id === current) ? current : detail.versions[0]?.id ?? null
+        );
         setDeploymentForm((current) => ({
           ...current,
           versionId: detail.versions.some((item) => item.id === current.versionId)
@@ -164,6 +252,10 @@ function SpecRuntimePage() {
   const selectedPackage = useMemo(
     () => packages.find((item) => item.id === selectedPackageId) ?? null,
     [packages, selectedPackageId]
+  );
+  const selectedVersion = useMemo(
+    () => packageDetail?.versions.find((item) => item.id === selectedVersionId) ?? null,
+    [packageDetail, selectedVersionId]
   );
 
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
@@ -230,6 +322,105 @@ function SpecRuntimePage() {
       setSelectedDeploymentId(created.deploymentId);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '创建 deployment 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCreateSpec = async () => {
+    if (!token) {
+      return;
+    }
+    setBusyAction('create-spec');
+    setError(null);
+    setFeedback(null);
+    try {
+      const tags = createForm.tagsText
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const normalizedSpec = JSON.parse(createForm.specJson) as SpecStrategyDocument;
+      const response = await createSpecPackageFromSpec(token, {
+        packageKey: createForm.packageKey.trim(),
+        versionLabel: createForm.versionLabel.trim(),
+        name: createForm.name.trim(),
+        description: createForm.description.trim() || null,
+        tags,
+        releaseNotes: createForm.releaseNotes.trim() || null,
+        normalizedSpec,
+        overwriteExisting: false
+      });
+      setFeedback(`已创建 SPEC package ${response.package.packageKey} / ${response.version.versionLabel}。`);
+      await refreshOverview(token);
+      setSelectedPackageId(response.package.id);
+      setSelectedVersionId(response.version.id);
+      setEditorMode('edit');
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '创建 SPEC 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleLoadVersionBundle = async () => {
+    if (!token || selectedVersionId == null) {
+      return;
+    }
+    setBusyAction('load-bundle');
+    setError(null);
+    setFeedback(null);
+    try {
+      const response = await fetchSpecVersionBundle(token, selectedVersionId);
+      setEditBundleText(formatJson(response.bundle));
+      setEditorMode('edit');
+      setFeedback(`已加载 version #${selectedVersionId} 的 bundle。`);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '加载 bundle 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveVersionBundle = async () => {
+    if (!token || selectedVersionId == null) {
+      return;
+    }
+    setBusyAction('save-bundle');
+    setError(null);
+    setFeedback(null);
+    try {
+      const bundle = JSON.parse(editBundleText) as SpecBundle;
+      const response = await saveSpecVersionBundle(token, selectedVersionId, bundle);
+      setFeedback(`已保存 ${response.package.packageKey} / ${response.version.versionLabel}。`);
+      await refreshOverview(token);
+      setSelectedPackageId(response.package.id);
+      setSelectedVersionId(response.version.id);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '保存 bundle 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleImportBundle = async () => {
+    if (!token) {
+      return;
+    }
+    setBusyAction('import-bundle');
+    setError(null);
+    setFeedback(null);
+    try {
+      const bundle = JSON.parse(importBundleText) as SpecBundle;
+      const response = await importSpecBundle(token, bundle, 'inline_json', importOverwriteExisting);
+      setFeedback(`已导入 ${response.summary.packageKey} / ${response.summary.versionLabel}。`);
+      await refreshOverview(token);
+      const nextPackage = await fetchSpecPackages(token);
+      const target = nextPackage.find((item) => item.packageKey === response.summary.packageKey) ?? null;
+      if (target) {
+        setSelectedPackageId(target.id);
+      }
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '导入 bundle 失败');
     } finally {
       setBusyAction(null);
     }
@@ -309,6 +500,9 @@ function SpecRuntimePage() {
                   <h2 className={styles.sectionTitle}>SPEC Packages</h2>
                   <p className={styles.sectionHint}>先选 package，再查看版本与更新状态。</p>
                 </div>
+                <button type="button" className={styles.secondaryButton} onClick={() => setEditorMode('create')}>
+                  New SPEC
+                </button>
               </div>
               <div className={styles.list}>
                 {packages.map((item) => (
@@ -362,6 +556,83 @@ function SpecRuntimePage() {
             <section className={styles.panel}>
               <div className={styles.sectionHeader}>
                 <div>
+                  <h2 className={styles.sectionTitle}>SPEC Editor</h2>
+                  <p className={styles.sectionHint}>支持新建 raw spec、加载已安装 bundle 覆盖编辑，以及导入外部 bundle。</p>
+                </div>
+                <div className={styles.toolbar}>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setEditorMode('create')}>Create</button>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setEditorMode('edit')}>Edit</button>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setEditorMode('import')}>Import</button>
+                </div>
+              </div>
+
+              {editorMode === 'create' ? (
+                <div className={styles.stack}>
+                  <div className={styles.fieldRow}>
+                    <input className={styles.input} value={createForm.packageKey} onChange={(event) => setCreateForm((current) => ({ ...current, packageKey: event.target.value }))} placeholder="package key" />
+                    <input className={styles.input} value={createForm.versionLabel} onChange={(event) => setCreateForm((current) => ({ ...current, versionLabel: event.target.value }))} placeholder="version label" />
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <input className={styles.input} value={createForm.name} onChange={(event) => setCreateForm((current) => ({ ...current, name: event.target.value }))} placeholder="name" />
+                    <input className={styles.input} value={createForm.tagsText} onChange={(event) => setCreateForm((current) => ({ ...current, tagsText: event.target.value }))} placeholder="tags" />
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <input className={styles.input} value={createForm.description} onChange={(event) => setCreateForm((current) => ({ ...current, description: event.target.value }))} placeholder="description" />
+                    <input className={styles.input} value={createForm.releaseNotes} onChange={(event) => setCreateForm((current) => ({ ...current, releaseNotes: event.target.value }))} placeholder="release notes" />
+                  </div>
+                  <textarea className={styles.textarea} value={createForm.specJson} onChange={(event) => setCreateForm((current) => ({ ...current, specJson: event.target.value }))} placeholder="normalizedSpec JSON" />
+                  <div className={styles.buttonRow}>
+                    <button type="button" className={styles.primaryButton} onClick={() => void handleCreateSpec()} disabled={busyAction === 'create-spec'}>
+                      Create SPEC Package
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {editorMode === 'edit' ? (
+                <div className={styles.stack}>
+                  <div className={styles.toolbar}>
+                    <select
+                      className={styles.select}
+                      value={selectedVersionId ?? 0}
+                      onChange={(event) => setSelectedVersionId(Number(event.target.value) || null)}
+                    >
+                      <option value={0}>选择 version</option>
+                      {(packageDetail?.versions ?? []).map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.versionLabel}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" className={styles.secondaryButton} onClick={() => void handleLoadVersionBundle()} disabled={!selectedVersion || busyAction === 'load-bundle'}>
+                      Load Bundle
+                    </button>
+                    <button type="button" className={styles.primaryButton} onClick={() => void handleSaveVersionBundle()} disabled={!selectedVersion || !editBundleText.trim() || busyAction === 'save-bundle'}>
+                      Save Version
+                    </button>
+                  </div>
+                  <textarea className={styles.textarea} value={editBundleText} onChange={(event) => setEditBundleText(event.target.value)} placeholder="version bundle JSON" />
+                </div>
+              ) : null}
+
+              {editorMode === 'import' ? (
+                <div className={styles.stack}>
+                  <label className={styles.listMeta}>
+                    <input type="checkbox" checked={importOverwriteExisting} onChange={(event) => setImportOverwriteExisting(event.target.checked)} /> overwrite existing version
+                  </label>
+                  <textarea className={styles.textarea} value={importBundleText} onChange={(event) => setImportBundleText(event.target.value)} placeholder="bundle JSON" />
+                  <div className={styles.buttonRow}>
+                    <button type="button" className={styles.primaryButton} onClick={() => void handleImportBundle()} disabled={busyAction === 'import-bundle'}>
+                      Import Bundle
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.sectionHeader}>
+                <div>
                   <h2 className={styles.sectionTitle}>Package Detail</h2>
                   <p className={styles.sectionHint}>围绕选中 package 完成版本检查、云端更新和本地 deployment 创建。</p>
                 </div>
@@ -385,15 +656,20 @@ function SpecRuntimePage() {
                       </div>
                       <div className={styles.versionList}>
                         {packageDetail.versions.map((item) => (
-                          <div key={item.id} className={styles.versionItem}>
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={styles.listButton}
+                            onClick={() => setSelectedVersionId(item.id)}
+                          >
                             <div className={styles.versionTitle}>
                               <span>{item.versionLabel}</span>
-                              <span className={styles.statusPill}>{item.state}</span>
+                              <span className={styles.statusPill}>{item.id === selectedVersionId ? `selected · ${item.state}` : item.state}</span>
                             </div>
                             <div className={styles.versionMeta}>
                               version #{item.versionNo} · hash {item.specHash} · imported {formatDateTime(item.importedAt)}
                             </div>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </section>
