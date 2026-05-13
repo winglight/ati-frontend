@@ -521,7 +521,13 @@ function resolveStops(
   const usesAtrForStop = stopMode === 'atr';
   const usesAtrForTake = takeMode === 'atr';
 
-  let stopLoss = settings.stop_loss_price ?? null;
+  const stopLossPriceSource =
+    stopMode === 'fixed_price'
+      ? rawStopMode === 'inherit' || !rawStopMode
+        ? templateSettings.stop_loss_price
+        : settings.stop_loss_price
+      : null;
+  let stopLoss: number | null = toNumericValue(stopLossPriceSource);
   if (stopLoss === null && basePrice !== null) {
     if (usesAtrForStop && atrValue !== null) {
       const multiplier = Number.isFinite(stopDistance) ? stopDistance : 1;
@@ -536,7 +542,13 @@ function resolveStops(
     }
   }
 
-  let takeProfit = settings.take_profit_price ?? null;
+  const takeProfitPriceSource =
+    takeMode === 'fixed_price'
+      ? rawTakeMode === 'inherit' || !rawTakeMode
+        ? templateSettings.take_profit_price
+        : settings.take_profit_price
+      : null;
+  let takeProfit: number | null = toNumericValue(takeProfitPriceSource);
   if (takeProfit === null && basePrice !== null) {
     if (usesAtrForTake && atrValue !== null) {
       const multiplier = Number.isFinite(takeDistance) ? takeDistance : 1;
