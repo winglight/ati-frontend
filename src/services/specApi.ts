@@ -40,6 +40,41 @@ export interface SpecVersionSummary {
   updatedAt?: string | null;
 }
 
+export interface SpecStrategyMetadata {
+  workflowId: string;
+  name: string;
+  schemaVersion: string;
+  sourceWorkspaceId?: string | null;
+  owner?: string | null;
+  tags: string[];
+  generatedAt?: string | null;
+}
+
+export interface SpecStrategyDocument {
+  apiVersion: string;
+  kind: 'StrategySpec';
+  metadata: SpecStrategyMetadata;
+  dataSubscriptionSpec?: Record<string, unknown>;
+  historicalStorageSpec?: Record<string, unknown>;
+  realtimeCacheSpec?: Record<string, unknown>;
+  codeInjectionSpec?: Record<string, unknown>;
+  stageGraphSpec?: Record<string, unknown>;
+  riskManagementSpec?: Record<string, unknown>;
+  executionWiringSpec?: Record<string, unknown>;
+  specHash?: string | null;
+}
+
+export interface SpecBundle {
+  manifest: Record<string, unknown>;
+  normalizedSpec: SpecStrategyDocument;
+  compiledSpec: Record<string, unknown>;
+  uiLayout: Record<string, unknown>;
+  compileDiagnostics: Record<string, unknown>;
+  simulationSummary: Record<string, unknown>;
+  releaseMetadata: Record<string, unknown>;
+  compatibilityReports: Array<Record<string, unknown>>;
+}
+
 export interface SpecPackageDetailResponse {
   package: SpecPackageSummary;
   versions: SpecVersionSummary[];
@@ -124,6 +159,18 @@ interface InstallUpdateResponse {
   version: SpecVersionSummary;
 }
 
+interface SpecBundleResponsePayload {
+  packageId: number;
+  versionId: number;
+  bundle: SpecBundle;
+}
+
+export interface SpecBundleSaveResponse {
+  ok: boolean;
+  package: SpecPackageSummary;
+  version: SpecVersionSummary;
+}
+
 type RequestInitWithJson = RequestInit & {
   body?: string;
 };
@@ -175,6 +222,63 @@ export const fetchSpecPackages = async (token: string): Promise<SpecPackageSumma
 
 export const fetchSpecPackageDetail = async (token: string, packageId: number): Promise<SpecPackageDetailResponse> =>
   requestJson<SpecPackageDetailResponse>(`/specs/packages/${packageId}`, token, { method: 'GET' });
+
+export const fetchSpecVersionBundle = async (
+  token: string,
+  versionId: number
+): Promise<SpecBundleResponsePayload> =>
+  requestJson<SpecBundleResponsePayload>(`/specs/versions/${versionId}/bundle`, token, { method: 'GET' });
+
+export const saveSpecVersionBundle = async (
+  token: string,
+  versionId: number,
+  bundle: SpecBundle
+): Promise<SpecBundleSaveResponse> =>
+  requestJson<SpecBundleSaveResponse>(`/specs/versions/${versionId}/bundle`, token, {
+    method: 'PUT',
+    body: JSON.stringify({ bundle })
+  });
+
+export const createSpecPackageFromSpec = async (
+  token: string,
+  request: {
+    packageKey: string;
+    versionLabel: string;
+    name: string;
+    description?: string | null;
+    tags?: string[];
+    releaseNotes?: string | null;
+    normalizedSpec: SpecStrategyDocument;
+    compiledSpec?: Record<string, unknown>;
+    uiLayout?: Record<string, unknown>;
+    compileDiagnostics?: Record<string, unknown>;
+    simulationSummary?: Record<string, unknown>;
+    overwriteExisting?: boolean;
+  }
+): Promise<SpecBundleSaveResponse> =>
+  requestJson<SpecBundleSaveResponse>('/specs/packages/from-spec', token, {
+    method: 'POST',
+    body: JSON.stringify(request)
+  });
+
+export const importSpecBundle = async (
+  token: string,
+  bundle: SpecBundle,
+  source: 'manual_upload' | 'cloud_release' | 'inline_json' = 'inline_json',
+  overwriteExisting = false
+): Promise<{ ok: boolean; accepted: boolean; summary: { packageKey: string; versionLabel: string } }> =>
+  requestJson<{ ok: boolean; accepted: boolean; summary: { packageKey: string; versionLabel: string } }>(
+    '/specs/packages/import',
+    token,
+    {
+    method: 'POST',
+    body: JSON.stringify({
+      bundle,
+      source,
+      overwriteExisting
+    })
+    }
+  );
 
 export const checkSpecPackageUpdates = async (
   token: string,
