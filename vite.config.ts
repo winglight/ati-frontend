@@ -55,6 +55,10 @@ export default defineConfig({
         target: devProxyTarget,
         changeOrigin: true
       },
+      '^/specs(?:/|$)': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
       '/system': {
         target: devProxyTarget,
         changeOrigin: true

@@ -24,6 +24,7 @@ const NewsLlmTradeNewsPage = lazy(() => import('@pages/NewsLlmTrade/NewsListPage
 const NewsLlmTradeLogsPage = lazy(() => import('@pages/NewsLlmTrade/LlmLogsPage'));
 const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSignalsPage'));
 const StrategyStudioPage = lazy(() => import('@pages/StrategyStudioPage'));
+const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const AgentsPage = lazy(() => import('@pages/AgentsPage'));
 
 const enableTestRoutes = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === 'true';
@@ -150,6 +151,11 @@ const baseRoutes: RouteObject[] = [
         <StrategyStudioPage />
       </FeatureGate>
     ),
+    errorElement: <RouteError />
+  },
+  {
+    path: '/spec-runtime',
+    element: <SpecRuntimePage />,
     errorElement: <RouteError />
   },
   {

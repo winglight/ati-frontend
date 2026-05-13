@@ -28,6 +28,7 @@ const LEFT_NAV: NavGroup[] = [
       { label: '新闻情绪工作台', to: '/news-workbench' },
       { label: 'News LLM Trade', to: '/news-llm-trade/config' },
       { label: 'Strategy Studio', to: '/strategy-studio' },
+      { label: 'SPEC Runtime', to: '/spec-runtime' },
       { label: 'Agents', to: '/agents' }
     ]
   },
@@ -123,6 +124,8 @@ function SideNavigation({ variant }: SideNavigationProps) {
                                   ? 'News LLM Trade'
                                   : link.to === '/strategy-studio'
                                     ? 'Strategy Studio'
+                                    : link.to === '/spec-runtime'
+                                      ? 'SPEC Runtime'
                                     : link.to === '/agents'
                                       ? 'Agents'
                                     : link.to === '/risk-rules'
