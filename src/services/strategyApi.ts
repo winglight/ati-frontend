@@ -123,6 +123,9 @@ export interface StrategyRecordPayload {
   exit_config?: Array<Record<string, unknown>> | null;
   screener_profile?: Record<string, unknown> | null;
   screener_schedule?: Record<string, unknown> | null;
+  spec_deployment_id?: number | string | null;
+  spec_package_key?: string | null;
+  spec_version_label?: string | null;
 }
 
 export interface StrategyListResponse {
@@ -249,6 +252,9 @@ export interface StrategyConfigResponsePayload {
   updated_at?: string | null;
   screener_profile?: Record<string, unknown> | null;
   screener_schedule?: Record<string, unknown> | null;
+  spec_deployment_id?: number | string | null;
+  spec_package_key?: string | null;
+  spec_version_label?: string | null;
 }
 
 export interface StrategyRuntimePayload {
@@ -1313,6 +1319,10 @@ const mapStrategyDetailSummary = (
     payload.is_kline_strategy,
     payload.data_feed_mode
   );
+  const parametersRecord =
+    payload.parameters && typeof payload.parameters === 'object' && !Array.isArray(payload.parameters)
+      ? (payload.parameters as Record<string, unknown>)
+      : null;
   const summary: StrategyDetailSummary = {
     id: recordId,
     name:
@@ -1330,6 +1340,12 @@ const mapStrategyDetailSummary = (
     selectionLimit,
     triggerCount,
     lastTriggeredAt: typeof payload.last_triggered_at === 'string' ? payload.last_triggered_at : null,
+    specDeploymentId:
+      toNumber(payload.spec_deployment_id ?? parametersRecord?.spec_deployment_id),
+    specPackageKey:
+      toStringOrNull(payload.spec_package_key ?? parametersRecord?.spec_package_key),
+    specVersionLabel:
+      toStringOrNull(payload.spec_version_label ?? parametersRecord?.spec_version_label),
     schedule: mapScheduleFromConfig(payload),
     createdAt: typeof payload.created_at === 'string' ? payload.created_at : null,
     updatedAt: typeof payload.updated_at === 'string' ? payload.updated_at : null,
@@ -2378,6 +2394,10 @@ export const mapStrategyRecord = (payload: StrategyRecordPayload): StrategyItem 
   const parameters = Array.isArray(payload.parameters)
     ? payload.parameters.map((entry) => mapParameter(entry as Record<string, unknown>))
     : null;
+  const parameterRecord =
+    payload.parameters && typeof payload.parameters === 'object' && !Array.isArray(payload.parameters)
+      ? (payload.parameters as Record<string, unknown>)
+      : null;
   const metricsSnapshot = mapMetricsSnapshot(payload);
   const performancePayload = (payload as unknown as { performance?: { summary?: Record<string, unknown>; period?: string } }).performance;
   const performanceSnapshot = performancePayload && typeof performancePayload === 'object'
@@ -2439,6 +2459,12 @@ export const mapStrategyRecord = (payload: StrategyRecordPayload): StrategyItem 
         : typeof payload.updated_at === 'string'
           ? payload.updated_at
           : null,
+    specDeploymentId:
+      toNumber(payload.spec_deployment_id ?? parameterRecord?.spec_deployment_id) ?? null,
+    specPackageKey:
+      toStringOrNull(payload.spec_package_key ?? parameterRecord?.spec_package_key),
+    specVersionLabel:
+      toStringOrNull(payload.spec_version_label ?? parameterRecord?.spec_version_label),
     exit_config: Array.isArray(payload.exit_config) ? payload.exit_config : null,
     screenerProfile: toRecordOrNull(payload.screener_profile),
     screenerSchedule: toRecordOrNull(payload.screener_schedule)

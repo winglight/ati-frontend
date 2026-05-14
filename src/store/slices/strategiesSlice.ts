@@ -126,6 +126,10 @@ const createStrategyItem = (
     typeof partial.isKlineStrategy === 'boolean' ? partial.isKlineStrategy : undefined,
   triggerCount: typeof partial.triggerCount === 'number' ? partial.triggerCount : null,
   lastTriggeredAt: partial.lastTriggeredAt ?? null,
+  specDeploymentId:
+    typeof partial.specDeploymentId === 'number' ? partial.specDeploymentId : null,
+  specPackageKey: partial.specPackageKey ?? null,
+  specVersionLabel: partial.specVersionLabel ?? null,
   screenerProfile: partial.screenerProfile ?? null,
   screenerSchedule: partial.screenerSchedule ?? null
 });
@@ -170,6 +174,11 @@ const updateStrategyItemFromDetail = (
     schedule: detail.schedule ?? state.items[index].schedule ?? null,
     triggerCount: detail.triggerCount ?? state.items[index].triggerCount ?? null,
     lastTriggeredAt: detail.lastTriggeredAt ?? state.items[index].lastTriggeredAt ?? null,
+    specDeploymentId:
+      detail.specDeploymentId ?? state.items[index].specDeploymentId ?? null,
+    specPackageKey: detail.specPackageKey ?? state.items[index].specPackageKey ?? null,
+    specVersionLabel:
+      detail.specVersionLabel ?? state.items[index].specVersionLabel ?? null,
     screenerProfile: detail.screenerProfile ?? state.items[index].screenerProfile ?? null,
     screenerSchedule: detail.screenerSchedule ?? state.items[index].screenerSchedule ?? null
   });

@@ -314,6 +314,15 @@
   color: var(--color-text-primary, #14213d);
 }
 
+.dangerButton {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
 .iconActionButton {
   width: 40px;
   height: 40px;

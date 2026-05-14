@@ -10,6 +10,8 @@ import {
   checkSpecPackageUpdates,
   createSpecDeployment,
   createSpecPackageFromSpec,
+  deleteSpecDeployment,
+  deleteSpecPackage,
   fetchSpecCloudWorkflows,
   fetchSpecDeployment,
   fetchSpecDeployments,
@@ -37,11 +39,15 @@ import {
   type SpecUpdateCheckItem
 } from '@services/specApi';
 
-const DEFAULT_RUNTIME_PROFILE = 'algo-trader-local-default';
+const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
+const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
+const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
+const DEFAULT_UPDATE_CHANNEL = 'stable';
 
 type SidebarMode = 'local' | 'cloud';
 type CloudTab = 'private' | 'market';
 type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | null;
+type FeedbackKind = 'success' | 'error';
 
 const formatDateTime = (value?: string | null): string => {
   if (!value) {
@@ -55,6 +61,101 @@ const formatDateTime = (value?: string | null): string => {
 };
 
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const pickFirstString = (...values: unknown[]): string | null => {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return null;
+};
+
+const normalizeRuntimeProfileKey = (value?: string | null): string => {
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  if (!normalized || normalized === LEGACY_RUNTIME_PROFILE) {
+    return DEFAULT_RUNTIME_PROFILE;
+  }
+  return normalized;
+};
+
+const formatRuntimeProfileLabel = (value?: string | null): string => {
+  const profileKey = normalizeRuntimeProfileKey(value);
+  if (profileKey === DEFAULT_RUNTIME_PROFILE) {
+    return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
+  }
+  return profileKey;
+};
+
+const resolveDeploymentDefaults = (
+  versionId: number,
+  bundle?: SpecBundle | null
+): {
+  versionId: number;
+  runtimeProfileKey: string;
+  symbolOverride: string;
+  runtimeOverride: string;
+} => {
+  if (!bundle) {
+    return {
+      versionId,
+      runtimeProfileKey: DEFAULT_RUNTIME_PROFILE,
+      symbolOverride: '',
+      runtimeOverride: '{}'
+    };
+  }
+
+  const dataSubscriptionSpec = isPlainObject(bundle.normalizedSpec?.dataSubscriptionSpec)
+    ? bundle.normalizedSpec.dataSubscriptionSpec
+    : null;
+  const riskManagementSpec = isPlainObject(bundle.normalizedSpec?.riskManagementSpec)
+    ? bundle.normalizedSpec.riskManagementSpec
+    : null;
+  const subscriptions = Array.isArray(dataSubscriptionSpec?.subscriptions) ? dataSubscriptionSpec.subscriptions : [];
+  const assetRules = Array.isArray(riskManagementSpec?.assetRules) ? riskManagementSpec.assetRules : [];
+  const subscription = isPlainObject(subscriptions[0]) ? subscriptions[0] : null;
+  const assetRule =
+    assetRules.find((item): item is Record<string, unknown> => isPlainObject(item) && typeof item.symbol === 'string') ?? null;
+  const deploymentDefaults = [
+    bundle.releaseMetadata,
+    bundle.manifest,
+    bundle.compiledSpec,
+    bundle.uiLayout
+  ].flatMap((item) => (isPlainObject(item) ? [item, item.deploymentDefaults] : []));
+  const runtimeProfileKey =
+    normalizeRuntimeProfileKey(
+      pickFirstString(...deploymentDefaults.map((item) => (isPlainObject(item) ? item.runtimeProfileKey : null))) ??
+        DEFAULT_RUNTIME_PROFILE
+    );
+  const symbolOverride =
+    pickFirstString(subscription?.symbol, assetRule?.symbol, ...deploymentDefaults.map((item) => (isPlainObject(item) ? item.symbolOverride : null))) ??
+    '';
+  const runtimeOverrideCandidate =
+    deploymentDefaults
+      .map((item) => {
+        if (!isPlainObject(item)) {
+          return null;
+        }
+        if (isPlainObject(item.runtimeOverride)) {
+          return item.runtimeOverride;
+        }
+        if (isPlainObject(item.presetValues)) {
+          return item.presetValues;
+        }
+        return null;
+      })
+      .find((item) => item !== null) ?? {};
+
+  return {
+    versionId,
+    runtimeProfileKey,
+    symbolOverride,
+    runtimeOverride: formatJson(runtimeOverrideCandidate)
+  };
+};
 
 const buildDefaultSpecDocument = (seed: {
   workflowId: string;
@@ -127,9 +228,10 @@ function SpecRuntimePage() {
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
-  const [updateChannel, setUpdateChannel] = useState('stable');
   const [updateItems, setUpdateItems] = useState<SpecUpdateCheckItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [updateFeedbackKind, setUpdateFeedbackKind] = useState<FeedbackKind>('success');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('local');
   const [cloudTab, setCloudTab] = useState<CloudTab>('private');
   const [cloudWorkflows, setCloudWorkflows] = useState<SpecCloudWorkflowSummary[]>([]);
@@ -286,6 +388,30 @@ function SpecRuntimePage() {
   }, [selectedDeploymentId, token]);
 
   useEffect(() => {
+    if (!token || activeModal !== 'deployment' || selectedVersionId == null) {
+      return;
+    }
+    let active = true;
+    void fetchSpecVersionBundle(token, selectedVersionId)
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+        setDeploymentForm(resolveDeploymentDefaults(selectedVersionId, response.bundle));
+      })
+      .catch((nextError) => {
+        if (!active) {
+          return;
+        }
+        setError(nextError instanceof Error ? nextError.message : '加载 deployment 默认值失败');
+        setDeploymentForm(resolveDeploymentDefaults(selectedVersionId));
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeModal, selectedVersionId, token]);
+
+  useEffect(() => {
     if (!token || activeModal !== 'edit' || selectedVersionId == null) {
       return;
     }
@@ -323,6 +449,10 @@ function SpecRuntimePage() {
     () => packageDetail?.versions.find((item) => item.id === selectedVersionId) ?? null,
     [packageDetail, selectedVersionId]
   );
+  const pendingUpdateItem = useMemo(
+    () => updateItems.find((item) => item.hasUpdate) ?? null,
+    [updateItems]
+  );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
   const versionCount = packageDetail?.versions.length ?? performanceSummary?.versionCount ?? 0;
 
@@ -335,13 +465,16 @@ function SpecRuntimePage() {
       return;
     }
     setBusyAction('check-updates');
-    setFeedback(null);
+    setUpdateFeedback(null);
     try {
-      const items = await checkSpecPackageUpdates(token, selectedPackageId, updateChannel.trim() || undefined);
+      const items = await checkSpecPackageUpdates(token, selectedPackageId, DEFAULT_UPDATE_CHANNEL);
       setUpdateItems(items);
-      setFeedback(items[0]?.hasUpdate ? '已获取云端版本对比。' : '当前没有可安装更新。');
+      setUpdateFeedbackKind('success');
+      setUpdateFeedback(items.some((item) => item.hasUpdate) ? '发现可更新版本。' : '当前没有可更新版本。');
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '检查更新失败');
+      setUpdateItems([]);
+      setUpdateFeedbackKind('error');
+      setUpdateFeedback(nextError instanceof Error ? nextError.message : '检查更新失败');
     } finally {
       setBusyAction(null);
     }
@@ -352,19 +485,76 @@ function SpecRuntimePage() {
       return;
     }
     setBusyAction('install-update');
-    setFeedback(null);
+    setUpdateFeedback(null);
     try {
       await installSpecPackageUpdate(token, selectedPackageId, {
-        channel: updateChannel.trim() || undefined,
+        channel: DEFAULT_UPDATE_CHANNEL,
         targetVersionLabel: targetVersionLabel ?? undefined,
         overwriteExisting: true
       });
-      setFeedback('更新包已导入本地版本库。');
+      setUpdateItems([]);
+      setUpdateFeedbackKind('success');
+      setUpdateFeedback('更新成功，已导入本地版本库。');
       await refreshOverview(token);
       const detail = await fetchSpecPackageDetail(token, selectedPackageId);
       setPackageDetail(detail);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '安装更新失败');
+      setUpdateFeedbackKind('error');
+      setUpdateFeedback(nextError instanceof Error ? nextError.message : '更新失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteSelectedPackage = async () => {
+    if (!token || selectedPackageId == null || !selectedPackage) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认删除 SPEC “${selectedPackage.name}” 吗？这会同时删除它的所有版本、关联 deployment 和 runtime events。`
+    );
+    if (!confirmed) {
+      return;
+    }
+    setBusyAction('delete-spec');
+    setError(null);
+    setFeedback(null);
+    setUpdateItems([]);
+    setUpdateFeedback(null);
+    try {
+      await deleteSpecPackage(token, selectedPackageId);
+      setFeedback(`已删除 SPEC ${selectedPackage.name}。`);
+      setPackageDetail(null);
+      setSelectedVersionId(null);
+      await refreshOverview(token);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '删除 SPEC 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteSelectedDeployment = async () => {
+    if (!token || selectedDeploymentId == null || !deploymentDetail) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认删除 deployment #${deploymentDetail.deploymentId} 吗？这会删除该 deployment 及其关联 runtime events。`
+    );
+    if (!confirmed) {
+      return;
+    }
+    setBusyAction('delete-deployment');
+    setError(null);
+    setFeedback(null);
+    try {
+      await deleteSpecDeployment(token, selectedDeploymentId);
+      setFeedback(`已删除 deployment #${deploymentDetail.deploymentId}。`);
+      setDeploymentDetail(null);
+      setRuntimeEvents([]);
+      await refreshOverview(token);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '删除 deployment 失败');
     } finally {
       setBusyAction(null);
     }
@@ -382,7 +572,7 @@ function SpecRuntimePage() {
       const created = await createSpecDeployment(token, {
         packageId: selectedPackageId,
         versionId: deploymentForm.versionId,
-        runtimeProfileKey: deploymentForm.runtimeProfileKey.trim() || DEFAULT_RUNTIME_PROFILE,
+        runtimeProfileKey: normalizeRuntimeProfileKey(deploymentForm.runtimeProfileKey),
         symbolOverride: deploymentForm.symbolOverride.trim() || null,
         runtimeOverride
       });
@@ -550,7 +740,13 @@ function SpecRuntimePage() {
           { label: 'Import', variant: 'outline', onClick: () => setActiveModal('import') },
           { label: 'Refresh', variant: 'outline', onClick: () => void refreshAll(), disabled: loading }
         ]}
-        headerMeta={error ? <span className={styles.feedbackError}>{error}</span> : null}
+        headerMeta={
+          error ? (
+            <span className={styles.feedbackError}>{error}</span>
+          ) : feedback ? (
+            <span className={styles.feedbackSuccess}>{feedback}</span>
+          ) : null
+        }
       />
 
       <div className={styles.page}>
@@ -616,6 +812,7 @@ function SpecRuntimePage() {
                           setSelectedPackageId(item.id);
                           setUpdateItems([]);
                           setFeedback(null);
+                          setUpdateFeedback(null);
                         }}
                       >
                         <span className={styles.listTitle}>{item.name}</span>
@@ -713,7 +910,7 @@ function SpecRuntimePage() {
                     onClick={() => setSelectedDeploymentId(item.deploymentId)}
                   >
                     <span className={styles.listTitle}>#{item.deploymentId} · {item.packageKey}</span>
-                    <span className={styles.listMeta}>{item.versionLabel} · {item.runtimeProfileKey}</span>
+                    <span className={styles.listMeta}>{item.versionLabel} · {formatRuntimeProfileLabel(item.runtimeProfileKey)}</span>
                     <span className={styles.listMeta}>{item.status}</span>
                   </button>
                 ))}
@@ -731,11 +928,16 @@ function SpecRuntimePage() {
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
+                    <button
+                      type="button"
+                      className={`${styles.secondaryButton} ${styles.dangerButton}`}
+                      onClick={() => void handleDeleteSelectedPackage()}
+                      disabled={busyAction === 'delete-spec'}
+                    >
+                      Delete
+                    </button>
                     <button type="button" className={styles.secondaryButton} onClick={() => setActiveModal('edit')} disabled={!selectedVersion}>
                       Edit
-                    </button>
-                    <button type="button" className={styles.primaryButton} onClick={() => setActiveModal('deployment')} disabled={!packageDetail?.versions.length}>
-                      Create Deployment
                     </button>
                   </div>
                 ) : null}
@@ -754,102 +956,42 @@ function SpecRuntimePage() {
                     </div>
                   </div>
 
-                  <div className={styles.metaGrid}>
-                    <div className={styles.metaCard}>
-                      <span className={styles.metaLabel}>Package Key</span>
-                      <strong>{selectedPackage.packageKey}</strong>
-                    </div>
-                    <div className={styles.metaCard}>
-                      <span className={styles.metaLabel}>Schema</span>
-                      <strong>{selectedPackage.schemaVersion}</strong>
-                    </div>
-                    <div className={styles.metaCard}>
-                      <span className={styles.metaLabel}>Source</span>
-                      <strong>{selectedPackage.sourceType}</strong>
-                    </div>
-                    <div className={styles.metaCard}>
-                      <span className={styles.metaLabel}>Updated</span>
-                      <strong>{formatDateTime(selectedPackage.updatedAt)}</strong>
+                  <div className={styles.metaList}>
+                    <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{selectedPackage.packageKey}</span></div>
+                    <div className={styles.metaRow}><span className={styles.metaKey}>Schema</span><span>{selectedPackage.schemaVersion}</span></div>
+                    <div className={styles.metaRow}><span className={styles.metaKey}>Source</span><span>{selectedPackage.sourceType}</span></div>
+                    <div className={styles.metaRow}><span className={styles.metaKey}>Updated</span><span>{formatDateTime(selectedPackage.updatedAt)}</span></div>
+                    <div className={styles.metaRow}>
+                      <span className={styles.metaKey}>Versions</span>
+                      <span>{packageDetail.versions.map((item) => item.versionLabel).join(', ') || '未发布版本'}</span>
                     </div>
                   </div>
 
-                  <section className={styles.subPanel}>
-                    <div className={styles.sectionHeader}>
-                      <div>
-                        <h3 className={styles.sectionTitle}>Versions</h3>
-                        <p className={styles.sectionHint}>选择版本后，Edit 弹窗会直接加载对应 bundle。</p>
-                      </div>
-                    </div>
-                    <div className={styles.versionList}>
-                      {packageDetail.versions.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`${styles.versionCard} ${item.id === selectedVersionId ? styles.versionCardActive : ''}`}
-                          onClick={() => setSelectedVersionId(item.id)}
-                        >
-                          <div className={styles.versionTitle}>
-                            <span>{item.versionLabel}</span>
-                            <span className={styles.statusPill}>{item.state}</span>
-                          </div>
-                          <div className={styles.versionMeta}>
-                            version #{item.versionNo} · imported {formatDateTime(item.importedAt)} · {item.importSource}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className={styles.subPanel}>
-                    <div className={styles.sectionHeader}>
-                      <div>
-                        <h3 className={styles.sectionTitle}>Cloud Update</h3>
-                        <p className={styles.sectionHint}>云端地址由环境变量提供，这里只保留检查和安装操作。</p>
-                      </div>
-                    </div>
-                    <div className={styles.toolbar}>
-                      <input
-                        className={styles.input}
-                        value={updateChannel}
-                        onChange={(event) => setUpdateChannel(event.target.value)}
-                        placeholder="channel"
-                      />
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        onClick={() => void handleCheckUpdates()}
-                        disabled={busyAction === 'check-updates'}
-                      >
-                        Check Updates
-                      </button>
+                  <div className={styles.toolbar}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => void handleCheckUpdates()}
+                      disabled={busyAction === 'check-updates'}
+                    >
+                      Check Updates
+                    </button>
+                    {updateItems.some((item) => item.hasUpdate) ? (
                       <button
                         type="button"
                         className={styles.primaryButton}
-                        onClick={() => void handleInstallUpdate(updateItems[0]?.remoteVersionLabel)}
-                        disabled={busyAction === 'install-update' || !updateItems.some((item) => item.hasUpdate)}
+                        onClick={() => void handleInstallUpdate(pendingUpdateItem?.remoteVersionLabel)}
+                        disabled={busyAction === 'install-update'}
                       >
-                        Install Update
+                        Update
                       </button>
-                    </div>
-                    {feedback ? <div className={styles.feedbackSuccess}>{feedback}</div> : null}
-                    {updateItems.length > 0 ? (
-                      <div className={styles.versionList}>
-                        {updateItems.map((item) => (
-                          <div key={`${item.packageId}-${item.remoteVersionLabel ?? 'none'}`} className={styles.versionItem}>
-                            <div className={styles.versionTitle}>
-                              <span>{item.remoteVersionLabel ?? '未找到云端版本'}</span>
-                              <span className={styles.statusPill}>{item.hasUpdate ? 'update' : 'same'}</span>
-                            </div>
-                            <div className={styles.versionMeta}>
-                              local {item.localVersionLabel ?? 'none'} · published {formatDateTime(item.remotePublishedAt)}
-                              {item.releaseNotes ? ` · ${item.releaseNotes}` : ''}
-                              {item.error ? ` · ${item.error}` : ''}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
                     ) : null}
-                  </section>
+                  </div>
+                  {updateFeedback ? (
+                    <div className={updateFeedbackKind === 'error' ? styles.feedbackError : styles.feedbackSuccess}>
+                      {updateFeedback}
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看详情。</div>
@@ -863,22 +1005,42 @@ function SpecRuntimePage() {
                   <p className={styles.sectionHint}>在本地 deployment 上执行 start / stop，并查看兼容性快照与验证结果。</p>
                 </div>
                 <div className={styles.toolbar}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => void handleTransitionDeployment('start')}
-                    disabled={!deploymentDetail || busyAction === 'start'}
-                  >
-                    Start
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => void handleTransitionDeployment('stop')}
-                    disabled={!deploymentDetail || busyAction === 'stop'}
-                  >
-                    Stop
-                  </button>
+                  {selectedPackage && packageDetail?.versions.length ? (
+                    <button type="button" className={styles.primaryButton} onClick={() => setActiveModal('deployment')}>
+                      Create Deployment
+                    </button>
+                  ) : null}
+                  {deploymentDetail ? (
+                    <button
+                      type="button"
+                      className={`${styles.secondaryButton} ${styles.dangerButton}`}
+                      onClick={() => void handleDeleteSelectedDeployment()}
+                      disabled={busyAction === 'delete-deployment'}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
+                  {deploymentDetail ? (
+                    deploymentDetail.status === 'running' ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() => void handleTransitionDeployment('stop')}
+                        disabled={busyAction === 'stop'}
+                      >
+                        Stop
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() => void handleTransitionDeployment('start')}
+                        disabled={busyAction === 'start'}
+                      >
+                        Start
+                      </button>
+                    )
+                  ) : null}
                 </div>
               </div>
 
@@ -889,7 +1051,7 @@ function SpecRuntimePage() {
                       <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>#{deploymentDetail.deploymentId}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Package</span><span>{deploymentDetail.packageKey}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Version</span><span>{deploymentDetail.versionLabel}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{deploymentDetail.runtimeProfileKey}</span></div>
+                      <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
@@ -1047,12 +1209,7 @@ function SpecRuntimePage() {
                 </option>
               ))}
             </select>
-            <input
-              className={styles.input}
-              value={deploymentForm.runtimeProfileKey}
-              onChange={(event) => setDeploymentForm((current) => ({ ...current, runtimeProfileKey: event.target.value }))}
-              placeholder="runtime profile"
-            />
+            <div className={styles.fieldHint}>{formatRuntimeProfileLabel(deploymentForm.runtimeProfileKey)}</div>
           </div>
           <div className={styles.fieldRow}>
             <input
@@ -1061,7 +1218,7 @@ function SpecRuntimePage() {
               onChange={(event) => setDeploymentForm((current) => ({ ...current, symbolOverride: event.target.value }))}
               placeholder="symbol override"
             />
-            <div className={styles.fieldHint}>默认 runtime profile 已预填，可直接创建。</div>
+            <div className={styles.fieldHint}>Runtime 固定为 strategy spec runtime，不支持修改。</div>
           </div>
           <textarea
             className={styles.textarea}

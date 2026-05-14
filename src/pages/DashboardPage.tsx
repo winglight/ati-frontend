@@ -18,6 +18,7 @@ import ExitEngineCompactPanel from '@features/dashboard/components/ExitEngineCom
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
 import RiskRulesPanel from '@features/dashboard/components/RiskRulesPanel';
 import StrategiesPanel from '@features/dashboard/components/StrategiesPanel';
+import SpecStrategiesPanel from '@features/dashboard/components/SpecStrategiesPanel';
 import MarketMonitorPanel from '@features/dashboard/components/MarketMonitorPanel';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -1418,6 +1419,9 @@ function DashboardPage() {
               exitTargets={exitOverlayTargets}
               onSelectSymbol={handleSelectSymbol}
             />
+          </div>
+          <div className={styles.panelSlot}>
+            <SpecStrategiesPanel />
           </div>
         </section>
       </div>
