@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { useTranslation } from '@i18n';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { MarketBar, TradeMarker } from '../types';
 import { formatWithTimezone } from '../../../utils/timezone.js';
 import styles from './ChartArea.module.css';
@@ -105,6 +105,8 @@ const X_AXIS_HEIGHT = 30; // X轴区域高度
 const APPROX_LABEL_WIDTH = 60;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
+const MIN_OVERLAY_LABEL_GAP = 18;
+const LONG_OVERLAY_LABEL_THRESHOLD = 12;
 
 interface HoverState {
   index: number;
@@ -512,6 +514,56 @@ function CandlestickChart({
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
+  const overlayEntries = overlays
+    .filter((overlay) => Number.isFinite(overlay.price))
+    .map((overlay) => ({
+      overlay,
+      y: yForPrice(overlay.price),
+      labelLength: overlay.label?.length ?? 0
+    }));
+
+  const sortedOverlayEntries = overlayEntries.slice().sort((a, b) => a.y - b.y);
+  let lastOverlayY: number | null = null;
+  let lastOverlayPlacement: 'above' | 'below' = 'below';
+  const overlayPlacementMap = new Map<string, { y: number; placement: 'above' | 'below' }>();
+
+  for (const entry of sortedOverlayEntries) {
+    const isCluster = lastOverlayY !== null && Math.abs(entry.y - lastOverlayY) < MIN_OVERLAY_LABEL_GAP;
+    const shouldAlternate = isCluster || entry.labelLength >= LONG_OVERLAY_LABEL_THRESHOLD;
+    const placement: 'above' | 'below' = shouldAlternate
+      ? lastOverlayPlacement === 'above'
+        ? 'below'
+        : 'above'
+      : 'above';
+
+    overlayPlacementMap.set(entry.overlay.id, { y: entry.y, placement });
+    lastOverlayY = entry.y;
+    lastOverlayPlacement = placement;
+  }
+
+  const overlayLabelLayouts = overlayEntries
+    .map(({ overlay }) => {
+      const layout = overlayPlacementMap.get(overlay.id);
+      if (!layout) {
+        return null;
+      }
+      return {
+        overlay,
+        y: layout.y,
+        placement: layout.placement,
+        textY: layout.placement === 'above' ? layout.y - 6 : layout.y + 14
+      };
+    })
+    .filter(
+      (
+        entry
+      ): entry is {
+        overlay: PriceOverlay;
+        y: number;
+        placement: 'above' | 'below';
+        textY: number;
+      } => Boolean(entry)
+    );
 
   return (
     <div
@@ -785,87 +837,54 @@ function CandlestickChart({
         />
 
         {/* 覆盖层（水平线等） */}
-        {(() => {
-          const overlayEntries = overlays
-            .filter((overlay) => Number.isFinite(overlay.price))
-            .map((overlay) => {
-              const y = yForPrice(overlay.price);
-              return {
-                overlay,
-                y,
-                labelLength: overlay.label?.length ?? 0
-              };
-            });
-
-          const sortedByY = overlayEntries.slice().sort((a, b) => a.y - b.y);
-          const MIN_VERTICAL_GAP = 18;
-          const LONG_LABEL_THRESHOLD = 12;
-          let lastY: number | null = null;
-          let lastPlacement: 'above' | 'below' = 'below';
-          const placementMap = new Map<string, { y: number; placement: 'above' | 'below' }>();
-
-          for (const entry of sortedByY) {
-            const isCluster = lastY !== null && Math.abs(entry.y - lastY) < MIN_VERTICAL_GAP;
-            const shouldAlternate = isCluster || entry.labelLength >= LONG_LABEL_THRESHOLD;
-            const placement: 'above' | 'below' = shouldAlternate
-              ? lastPlacement === 'above'
-                ? 'below'
-                : 'above'
-              : 'above';
-
-            placementMap.set(entry.overlay.id, { y: entry.y, placement });
-            lastY = entry.y;
-            lastPlacement = placement;
-          }
-
-          return overlayEntries.map(({ overlay }) => {
-            const layout = placementMap.get(overlay.id);
-            if (!layout) {
-              return null;
-            }
-            const textY = layout.placement === 'above' ? layout.y - 6 : layout.y + 14;
-            const textX = 8;
-            return (
-              <g key={overlay.id}>
-                <line
-                  x1={0}
-                  x2={chartWidth}
-                  y1={layout.y}
-                  y2={layout.y}
-                  stroke={overlay.color}
-                  strokeWidth={1.6}
-                  strokeDasharray={overlay.dashed ? '6 6' : undefined}
-                  opacity={overlay.dashed ? 0.85 : 1}
-                  cursor={overlay.draggable ? 'ns-resize' : 'default'}
-                  onPointerDown={handleOverlayPointerDown(overlay)}
-                />
-                <text
-                  x={textX}
-                  y={textY}
-                  textAnchor="start"
-                  fontSize={11}
-                  fill={overlay.color}
-                  fontWeight={600}
-                  dominantBaseline={layout.placement === 'above' ? 'alphabetic' : 'hanging'}
-                >
-                  {overlay.label}
-                </text>
-                {overlay.draggable ? (
-                  <circle
-                    cx={chartWidth - 12}
-                    cy={layout.y}
-                    r={5.5}
-                    fill={overlay.color}
-                    opacity={0.85}
-                    onPointerDown={handleOverlayPointerDown(overlay)}
-                  />
-                ) : null}
-              </g>
-            );
-          });
-        })()}
+        {overlayLabelLayouts.map(({ overlay, y }) => (
+          <g key={overlay.id}>
+            <line
+              x1={0}
+              x2={chartWidth}
+              y1={y}
+              y2={y}
+              stroke={overlay.color}
+              strokeWidth={1.6}
+              strokeDasharray={overlay.dashed ? '6 6' : undefined}
+              opacity={overlay.dashed ? 0.85 : 1}
+              cursor={overlay.draggable ? 'ns-resize' : 'default'}
+              onPointerDown={handleOverlayPointerDown(overlay)}
+            />
+            {overlay.draggable ? (
+              <circle
+                cx={chartWidth - 12}
+                cy={y}
+                r={5.5}
+                fill={overlay.color}
+                opacity={0.85}
+                onPointerDown={handleOverlayPointerDown(overlay)}
+              />
+            ) : null}
+          </g>
+        ))}
       </svg>
       </div>
+      {overlayLabelLayouts.length ? (
+        <div className={styles.overlayLabels} aria-hidden="true">
+          {overlayLabelLayouts.map(({ overlay, textY, placement }) => (
+            <div
+              key={`overlay-label-${overlay.id}`}
+              className={styles.overlayLabel}
+              style={
+                {
+                  top: `${textY}px`,
+                  color: overlay.color,
+                  borderColor: overlay.color,
+                  transform: placement === 'above' ? 'translateY(-100%)' : 'translateY(0)'
+                } as CSSProperties
+              }
+            >
+              {overlay.label}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {hoveredBar && hoverState ? (
         <div
           className={styles.chartTooltip}

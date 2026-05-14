@@ -116,13 +116,18 @@ export interface SpecDeploymentSummary {
   versionLabel: string;
   runtimeProfileKey: string;
   status: string;
+  runId?: string | null;
   symbolOverride?: string | null;
+  runtimeOverride?: Record<string, unknown>;
+  runtimeState: Record<string, unknown>;
+  subscriptionBindings: Array<Record<string, unknown>>;
   compatibilitySnapshot: Record<string, unknown>;
   deploymentValidation: Record<string, unknown>;
   createdAt?: string | null;
   updatedAt?: string | null;
   startedAt?: string | null;
   stoppedAt?: string | null;
+  lastHeartbeatAt?: string | null;
 }
 
 export interface SpecRuntimeEventSummary {
@@ -130,9 +135,16 @@ export interface SpecRuntimeEventSummary {
   packageId?: number | null;
   versionId?: number | null;
   deploymentId?: number | null;
+  runId?: string | null;
   eventScope: string;
   eventType: string;
   eventName: string;
+  traceType?: string | null;
+  traceId?: string | null;
+  nodeId?: string | null;
+  orderId?: number | null;
+  positionGroupId?: number | null;
+  correlationId?: string | null;
   severity: string;
   payload: Record<string, unknown>;
   occurredAt?: string | null;
@@ -150,6 +162,98 @@ export interface SpecPerformanceSummaryResponse {
   versionCount: number;
   deploymentCount: number;
   activeDeploymentCount: number;
+  totalRealizedPnl: number;
+  totalUnrealizedPnl: number;
+  totalTradeCount: number;
+}
+
+export interface SpecDeploymentPerformanceSummary {
+  deploymentId: number;
+  packageId: number;
+  versionId: number;
+  packageKey: string;
+  packageName: string;
+  versionLabel: string;
+  status: string;
+  symbol?: string | null;
+  runId?: string | null;
+  netPnl: number;
+  realizedPnl: number;
+  unrealizedPnl: number;
+  tradeCount: number;
+  filledOrderCount: number;
+  openPositionGroupCount: number;
+  closedPositionGroupCount: number;
+  lastHeartbeatAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SpecPerformanceDayPoint {
+  date: string;
+  realizedPnl: number;
+  unrealizedPnl: number;
+  netPnl: number;
+  tradeCount: number;
+}
+
+export interface SpecPerformanceOrderSummary {
+  orderId: number;
+  positionGroupId?: number | null;
+  symbol: string;
+  side?: string | null;
+  status?: string | null;
+  quantity?: number | null;
+  filledQuantity?: number | null;
+  avgFillPrice?: number | null;
+  realizedPnl?: number | null;
+  unrealizedPnl?: number | null;
+  commission?: number | null;
+  intentType?: string | null;
+  intentId?: string | null;
+  signalNodeId?: string | null;
+  correlationId?: string | null;
+  executedAt?: string | null;
+  updatedAt?: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface SpecPositionGroupSummary {
+  positionGroupId: number;
+  groupKey?: string | null;
+  symbol: string;
+  status: string;
+  netQuantity?: number | null;
+  realizedPnl?: number | null;
+  unrealizedPnl?: number | null;
+  openedAt?: string | null;
+  closedAt?: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface SpecPerformanceDetailResponse {
+  scope: string;
+  packageId?: number | null;
+  versionId?: number | null;
+  deploymentId?: number | null;
+  packageKey?: string | null;
+  packageName?: string | null;
+  versionLabel?: string | null;
+  deploymentStatus?: string | null;
+  realizedPnl: number;
+  unrealizedPnl: number;
+  commission: number;
+  netPnl: number;
+  tradeCount: number;
+  filledOrderCount: number;
+  winRate?: number | null;
+  profitFactor?: number | null;
+  maxDrawdown?: number | null;
+  openPositionGroupCount: number;
+  closedPositionGroupCount: number;
+  byDay: SpecPerformanceDayPoint[];
+  recentOrders: SpecPerformanceOrderSummary[];
+  positionGroups: SpecPositionGroupSummary[];
+  updatedAt?: string | null;
 }
 
 interface SpecPackageListResponse {
@@ -170,6 +274,10 @@ interface SpecDeploymentListResponse {
 
 interface SpecRuntimeEventListResponse {
   items: SpecRuntimeEventSummary[];
+}
+
+interface SpecDeploymentPerformanceListResponse {
+  items: SpecDeploymentPerformanceSummary[];
 }
 
 interface InstallUpdateResponse {
@@ -259,6 +367,9 @@ export const importSpecCloudWorkflow = async (
 
 export const fetchSpecPackageDetail = async (token: string, packageId: number): Promise<SpecPackageDetailResponse> =>
   requestJson<SpecPackageDetailResponse>(`/specs/packages/${packageId}`, token, { method: 'GET' });
+
+export const deleteSpecPackage = async (token: string, packageId: number): Promise<void> =>
+  requestJson<void>(`/specs/packages/${packageId}`, token, { method: 'DELETE' });
 
 export const fetchSpecVersionBundle = async (
   token: string,
@@ -356,6 +467,23 @@ export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymen
 export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, { method: 'GET' });
 
+export const deleteSpecDeployment = async (token: string, deploymentId: number): Promise<void> =>
+  requestJson<void>(`/specs/deployments/${deploymentId}`, token, { method: 'DELETE' });
+
+export const updateSpecDeployment = async (
+  token: string,
+  deploymentId: number,
+  request: {
+    runtimeProfileKey?: string | null;
+    symbolOverride?: string | null;
+    runtimeOverride?: Record<string, unknown> | null;
+  }
+): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, {
+    method: 'PUT',
+    body: JSON.stringify(request)
+  });
+
 export const createSpecDeployment = async (
   token: string,
   request: {
@@ -398,3 +526,22 @@ export const fetchSpecRuntimeSummary = async (token: string): Promise<SpecRuntim
 
 export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPerformanceSummaryResponse> =>
   requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' });
+
+export const fetchSpecDeploymentPerformanceList = async (
+  token: string
+): Promise<SpecDeploymentPerformanceSummary[]> => {
+  const payload = await requestJson<SpecDeploymentPerformanceListResponse>(
+    '/specs/performance/deployments',
+    token,
+    { method: 'GET' }
+  );
+  return payload.items;
+};
+
+export const fetchSpecDeploymentPerformance = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecPerformanceDetailResponse> =>
+  requestJson<SpecPerformanceDetailResponse>(`/specs/deployments/${deploymentId}/performance`, token, {
+    method: 'GET'
+  });

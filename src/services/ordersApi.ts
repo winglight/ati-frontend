@@ -67,6 +67,10 @@ export interface OrderListParams {
   decisionTraceId?: string;
   simRunId?: string;
   execPlanId?: string;
+  packageId?: number;
+  packageVersionId?: number;
+  deploymentId?: number;
+  positionGroupId?: number;
   status?: string[];
   strategy?: string;
   source?: string;
@@ -589,6 +593,16 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     decisionTraceId: toNullableString(payload.decision_trace_id),
     simRunId: toNullableString(payload.sim_run_id),
     execPlanId: toNullableString(payload.exec_plan_id),
+    packageId: toNullableNumber(recordMap.package_id),
+    packageVersionId: toNullableNumber(recordMap.package_version_id),
+    deploymentId: toNullableNumber(recordMap.deployment_id),
+    positionGroupId: toNullableNumber(recordMap.position_group_id),
+    orderSpecId: toNullableString(recordMap.order_spec_id),
+    signalNodeId: toNullableString(recordMap.signal_node_id),
+    eeRuleId: toNullableString(recordMap.ee_rule_id),
+    intentType: toNullableString(recordMap.intent_type),
+    correlationId: toNullableString(recordMap.correlation_id),
+    pricingPolicy: toNullableString(recordMap.pricing_policy),
     executionKind: resolveExecutionKind(payload),
     intentId: toNullableString(payload.intent_id),
     exitId: toNullableString(payload.exit_id),
@@ -831,6 +845,18 @@ export const listOrders = async (
   }
   if (params.execPlanId) {
     searchParams.set('exec_plan_id', params.execPlanId);
+  }
+  if (params.packageId != null) {
+    searchParams.set('package_id', String(params.packageId));
+  }
+  if (params.packageVersionId != null) {
+    searchParams.set('package_version_id', String(params.packageVersionId));
+  }
+  if (params.deploymentId != null) {
+    searchParams.set('deployment_id', String(params.deploymentId));
+  }
+  if (params.positionGroupId != null) {
+    searchParams.set('position_group_id', String(params.positionGroupId));
   }
   if (params.status && params.status.length) {
     for (const value of params.status) {
