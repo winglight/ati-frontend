@@ -93,6 +93,21 @@ export interface SpecUpdateCheckItem {
   error?: string | null;
 }
 
+export interface SpecCloudWorkflowSummary {
+  workflowId: string;
+  name: string;
+  description?: string | null;
+  category?: string | null;
+  tags: string[];
+  status?: string | null;
+  publishable: boolean;
+  sourceWorkspaceId: string;
+  boundStrategyId?: string | null;
+  boundStrategyName?: string | null;
+  online: boolean;
+  updatedAt?: string | null;
+}
+
 export interface SpecDeploymentSummary {
   deploymentId: number;
   packageId: number;
@@ -143,6 +158,10 @@ interface SpecPackageListResponse {
 
 interface SpecUpdateCheckResponse {
   items: SpecUpdateCheckItem[];
+}
+
+interface SpecCloudWorkflowListResponse {
+  items: SpecCloudWorkflowSummary[];
 }
 
 interface SpecDeploymentListResponse {
@@ -220,6 +239,24 @@ export const fetchSpecPackages = async (token: string): Promise<SpecPackageSumma
   return payload.items;
 };
 
+export const fetchSpecCloudWorkflows = async (token: string): Promise<SpecCloudWorkflowSummary[]> => {
+  const payload = await requestJson<SpecCloudWorkflowListResponse>('/specs/cloud/workflows', token, { method: 'GET' });
+  return payload.items;
+};
+
+export const importSpecCloudWorkflow = async (
+  token: string,
+  request: {
+    workflowId: string;
+    sourceWorkspaceId?: string | null;
+    overwriteExisting?: boolean;
+  }
+): Promise<SpecBundleSaveResponse> =>
+  requestJson<SpecBundleSaveResponse>('/specs/cloud/workflows/import', token, {
+    method: 'POST',
+    body: JSON.stringify(request)
+  });
+
 export const fetchSpecPackageDetail = async (token: string, packageId: number): Promise<SpecPackageDetailResponse> =>
   requestJson<SpecPackageDetailResponse>(`/specs/packages/${packageId}`, token, { method: 'GET' });
 
@@ -283,10 +320,9 @@ export const importSpecBundle = async (
 export const checkSpecPackageUpdates = async (
   token: string,
   packageId: number,
-  cloudBaseUrl: string,
   channel?: string
 ): Promise<SpecUpdateCheckItem[]> => {
-  const params = new URLSearchParams({ cloud_base_url: cloudBaseUrl });
+  const params = new URLSearchParams();
   if (channel?.trim()) {
     params.set('channel', channel.trim());
   }
@@ -302,7 +338,6 @@ export const installSpecPackageUpdate = async (
   token: string,
   packageId: number,
   request: {
-    cloudBaseUrl: string;
     targetVersionLabel?: string;
     channel?: string;
     overwriteExisting?: boolean;
