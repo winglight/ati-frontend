@@ -1,5 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
 import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
@@ -12,21 +13,8 @@ import {
   type SpecPackageSummary
 } from '@services/specApi';
 import SpecStrategyDetailModal from '@components/modals/SpecStrategyDetailModal';
+import SpecPerformanceModal from './SpecPerformanceModal';
 import styles from './SpecStrategiesPanel.module.css';
-
-const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
-const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
-const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
-
-const formatRuntimeProfileLabel = (value?: string | null): string => {
-  const normalized = typeof value === 'string' ? value.trim() : '';
-  const profileKey =
-    !normalized || normalized === LEGACY_RUNTIME_PROFILE ? DEFAULT_RUNTIME_PROFILE : normalized;
-  if (profileKey === DEFAULT_RUNTIME_PROFILE) {
-    return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
-  }
-  return profileKey;
-};
 
 type SpecStrategyCardView = {
   deployment: SpecDeploymentSummary;
@@ -90,6 +78,17 @@ const formatTimestamp = (value?: string | null): string => {
   return date.toLocaleString('zh-CN', { hour12: false });
 };
 
+const hasFreshHeartbeat = (value?: string | null, maxAgeMs = 90_000): boolean => {
+  if (!value) {
+    return false;
+  }
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) {
+    return false;
+  }
+  return Date.now() - timestamp <= maxAgeMs;
+};
+
 const normalizeOrderKey = (value: string | null | undefined): string | null => {
   if (typeof value !== 'string') {
     return null;
@@ -127,6 +126,7 @@ const formatPrice = (value: number | null): string => {
 };
 
 function SpecStrategiesPanel() {
+  const navigate = useNavigate();
   const token = useAppSelector((state) => state.auth.token);
   const orders = useAppSelector((state) => state.orders.items);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
@@ -135,6 +135,7 @@ function SpecStrategiesPanel() {
   const [busyDeploymentId, setBusyDeploymentId] = useState<number | null>(null);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -282,9 +283,17 @@ function SpecStrategiesPanel() {
         headerMeta={
           <div className={styles.headerControls}>
             <span className={styles.headerHint}>仅显示已部署的 SPEC v2 策略</span>
-            <button type="button" className={styles.actionButton} onClick={() => void refresh()}>
-              刷新
-            </button>
+            <div className={styles.actionGroup}>
+              <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
+                Specs
+              </button>
+              <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
+                绩效
+              </button>
+              <button type="button" className={styles.actionButton} onClick={() => void refresh()}>
+                刷新
+              </button>
+            </div>
           </div>
         }
       >
@@ -316,6 +325,28 @@ function SpecStrategiesPanel() {
                 item.status === 'running' ? '运行中' : item.status === 'error' ? '异常' : '已停止';
               const runtimeOverride = deployment.runtimeOverride ?? null;
               const validation = deployment.deploymentValidation ?? null;
+              const subscriptionBindings = Array.isArray(deployment.subscriptionBindings)
+                ? deployment.subscriptionBindings
+                : [];
+              const streamLabel = subscriptionBindings.some((binding) => binding?.stream === 'bars')
+                ? 'Bar'
+                : subscriptionBindings.some((binding) => binding?.stream === 'dom')
+                  ? 'Dom'
+                  : subscriptionBindings.length
+                    ? String(subscriptionBindings[0]?.stream ?? 'Data')
+                    : 'Data';
+              const receivingStatus =
+                deployment.status !== 'running'
+                  ? 'Off'
+                  : hasFreshHeartbeat(deployment.lastHeartbeatAt)
+                    ? 'On'
+                    : 'Linking';
+              const receivingStatusClass =
+                receivingStatus === 'On'
+                  ? styles.runtimeStatusOn
+                  : receivingStatus === 'Off'
+                    ? styles.runtimeStatusOff
+                    : styles.runtimeStatusLinking;
               const takeProfit = resolveNumericValue(runtimeOverride, ['takeProfit', 'take_profit', 'tp', 'tp1']) ??
                 resolveNumericValue(validation, ['takeProfit', 'take_profit', 'tp', 'tp1']);
               const stopLoss = resolveNumericValue(runtimeOverride, ['stopLoss', 'stop_loss', 'sl']) ??
@@ -370,8 +401,10 @@ function SpecStrategiesPanel() {
                     </div>
                   </div>
                   <div className={styles.runtimeRow}>
-                    <span className={styles.runtimeLabel}>Runtime: {formatRuntimeProfileLabel(deployment.runtimeProfileKey)}</span>
-                    <span className={styles.runtimeTime}>启动 {formatTimestamp(deployment.startedAt)}</span>
+                    <span className={`${styles.runtimeLabel} ${receivingStatusClass}`}>
+                      {streamLabel}: {receivingStatus}
+                    </span>
+                    <span className={styles.runtimeTime}>@ {formatTimestamp(deployment.lastHeartbeatAt)}</span>
                   </div>
                   <div className={styles.actionsRow}>
                     <div className={styles.exitColumn}>
@@ -418,6 +451,7 @@ function SpecStrategiesPanel() {
           );
         }}
       />
+      <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} />
     </>
   );
 }

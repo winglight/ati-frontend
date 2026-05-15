@@ -10,6 +10,7 @@ export interface SpecPackageSummary {
   lifecycleStatus: string;
   sourceType: string;
   latestVersionId?: number | null;
+  latestVersionNo?: number | null;
   latestVersionLabel?: string | null;
   latestSpecHash?: string | null;
   createdAt?: string | null;
@@ -113,6 +114,9 @@ export interface SpecDeploymentSummary {
   packageId: number;
   versionId: number;
   packageKey: string;
+  packageName: string;
+  deploymentVersion: number;
+  versionNo: number;
   versionLabel: string;
   runtimeProfileKey: string;
   status: string;

@@ -60,6 +60,13 @@ const formatDateTime = (value?: string | null): string => {
   return date.toLocaleString('zh-CN', { hour12: false });
 };
 
+const formatObjectVersion = (value?: number | null): string => {
+  if (value == null || !Number.isFinite(value) || value <= 0) {
+    return '未发布版本';
+  }
+  return `v${value}`;
+};
+
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -817,7 +824,7 @@ function SpecRuntimePage() {
                       >
                         <span className={styles.listTitle}>{item.name}</span>
                         <span className={styles.listDescription}>{item.description || '未提供描述'}</span>
-                        <span className={styles.listMeta}>版本 {item.latestVersionLabel ?? '未发布版本'}</span>
+                        <span className={styles.listMeta}>版本 {formatObjectVersion(item.latestVersionNo)}</span>
                       </button>
                     ))}
                     {packages.length === 0 ? <div className={styles.empty}>本地还没有导入任何 SPEC。</div> : null}
@@ -909,8 +916,8 @@ function SpecRuntimePage() {
                     className={`${styles.listButton} ${item.deploymentId === selectedDeploymentId ? styles.listButtonActive : ''}`}
                     onClick={() => setSelectedDeploymentId(item.deploymentId)}
                   >
-                    <span className={styles.listTitle}>#{item.deploymentId} · {item.packageKey}</span>
-                    <span className={styles.listMeta}>{item.versionLabel} · {formatRuntimeProfileLabel(item.runtimeProfileKey)}</span>
+                    <span className={styles.listTitle}>{item.packageName}</span>
+                    <span className={styles.listMeta}>版本 {formatObjectVersion(item.deploymentVersion)}</span>
                     <span className={styles.listMeta}>{item.status}</span>
                   </button>
                 ))}
@@ -952,7 +959,7 @@ function SpecRuntimePage() {
                     </div>
                     <div className={styles.heroMeta}>
                       <span className={styles.statusPill}>{selectedPackage.lifecycleStatus}</span>
-                      <span className={styles.inlineMeta}>当前版本 {selectedPackage.latestVersionLabel ?? '未发布版本'}</span>
+                      <span className={styles.inlineMeta}>当前版本 {formatObjectVersion(selectedPackage.latestVersionNo)}</span>
                     </div>
                   </div>
 
@@ -963,7 +970,7 @@ function SpecRuntimePage() {
                     <div className={styles.metaRow}><span className={styles.metaKey}>Updated</span><span>{formatDateTime(selectedPackage.updatedAt)}</span></div>
                     <div className={styles.metaRow}>
                       <span className={styles.metaKey}>Versions</span>
-                      <span>{packageDetail.versions.map((item) => item.versionLabel).join(', ') || '未发布版本'}</span>
+                      <span>{packageDetail.versions.map((item) => `v${item.versionNo} (${item.versionLabel})`).join(', ') || '未发布版本'}</span>
                     </div>
                   </div>
 
@@ -1049,8 +1056,10 @@ function SpecRuntimePage() {
                   <div className={styles.detailColumn}>
                     <div className={styles.metaList}>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>#{deploymentDetail.deploymentId}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Package</span><span>{deploymentDetail.packageKey}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Version</span><span>{deploymentDetail.versionLabel}</span></div>
+                      <div className={styles.metaRow}><span className={styles.metaKey}>Strategy</span><span>{deploymentDetail.packageName}</span></div>
+                      <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{deploymentDetail.packageKey}</span></div>
+                      <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
+                      <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{`v${deploymentDetail.versionNo} (${deploymentDetail.versionLabel})`}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
                       <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
