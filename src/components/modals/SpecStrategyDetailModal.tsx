@@ -13,6 +13,7 @@ import {
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { formatTimestamp } from '@features/strategies/components/formatTimestamp';
 import styles from './SpecStrategyDetailModal.module.css';
 
 type SpecStrategySelection = {
@@ -32,7 +33,7 @@ interface SpecStrategyDetailModalProps {
   onDeploymentUpdated: (deployment: SpecDeploymentSummary) => void;
 }
 
-type EditableField = 'symbol' | 'runtimeProfile' | 'runtimeOverride';
+type EditableField = 'symbol' | 'runtimeProfile' | 'runtimeOverride' | 'amount';
 type LogGroupKey = 'subscription' | 'processing' | 'signal' | 'risk' | 'order';
 
 type LogGroup = {
@@ -67,17 +68,6 @@ const formatRuntimeProfileLabel = (value?: string | null): string => {
     return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
   }
   return profileKey;
-};
-
-const formatDateTime = (value?: string | null): string => {
-  if (!value) {
-    return '—';
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString('zh-CN', { hour12: false });
 };
 
 const formatNumber = (value?: number | null, digits = 2): string => {
@@ -227,6 +217,7 @@ function SpecStrategyDetailModal({
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [symbolDraft, setSymbolDraft] = useState('');
   const [runtimeProfileDraft, setRuntimeProfileDraft] = useState('');
+  const [amountDraft, setAmountDraft] = useState('');
   const [runtimeOverrideDraft, setRuntimeOverrideDraft] = useState('{}');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -238,7 +229,7 @@ function SpecStrategyDetailModal({
     let active = true;
     void Promise.all([
       fetchSpecDeployment(token, strategy.deployment.deploymentId),
-      fetchSpecRuntimeEvents(token, { deploymentId: strategy.deployment.deploymentId, limit: 80 }),
+      fetchSpecRuntimeEvents(token, { deploymentId: strategy.deployment.deploymentId, limit: 500 }),
       fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId)
     ])
       .then(([detail, events, perf]) => {
@@ -250,6 +241,13 @@ function SpecStrategyDetailModal({
         setPerformance(perf);
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
+        setAmountDraft(
+          (() => {
+            const runtimeOverride = detail.runtimeOverride ?? {};
+            const raw = runtimeOverride.amount ?? runtimeOverride.quantity ?? runtimeOverride.orderQuantity;
+            return raw == null ? '' : String(raw);
+          })()
+        );
         setRuntimeOverrideDraft(JSON.stringify(detail.runtimeOverride ?? {}, null, 2));
         setError(null);
       })
@@ -282,9 +280,31 @@ function SpecStrategyDetailModal({
     setError(null);
     try {
       const runtimeOverride =
-        field === 'runtimeOverride'
-          ? (JSON.parse(runtimeOverrideDraft || '{}') as Record<string, unknown>)
-          : ((deployment.runtimeOverride ?? {}) as Record<string, unknown>);
+        (() => {
+          if (field === 'runtimeOverride') {
+            return JSON.parse(runtimeOverrideDraft || '{}') as Record<string, unknown>;
+          }
+          const nextRuntimeOverride = {
+            ...((deployment.runtimeOverride ?? {}) as Record<string, unknown>)
+          };
+          if (field === 'amount') {
+            const trimmed = amountDraft.trim();
+            if (!trimmed) {
+              delete nextRuntimeOverride.amount;
+              delete nextRuntimeOverride.quantity;
+              delete nextRuntimeOverride.orderQuantity;
+            } else {
+              const parsed = Number(trimmed);
+              if (!Number.isFinite(parsed) || parsed <= 0) {
+                throw new Error('交易数量必须是大于 0 的数字');
+              }
+              nextRuntimeOverride.amount = parsed;
+              nextRuntimeOverride.quantity = parsed;
+              nextRuntimeOverride.orderQuantity = parsed;
+            }
+          }
+          return nextRuntimeOverride;
+        })();
       const updated = await updateSpecDeployment(token, deployment.deploymentId, {
         symbolOverride: field === 'symbol' ? symbolDraft.trim() || null : deployment.symbolOverride ?? null,
         runtimeProfileKey:
@@ -294,11 +314,20 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       setSymbolDraft(updated.symbolOverride ?? '');
       setRuntimeProfileDraft(updated.runtimeProfileKey);
+      setAmountDraft(
+        (() => {
+          const raw =
+            updated.runtimeOverride?.amount ??
+            updated.runtimeOverride?.quantity ??
+            updated.runtimeOverride?.orderQuantity;
+          return raw == null ? '' : String(raw);
+        })()
+      );
       setRuntimeOverrideDraft(JSON.stringify(updated.runtimeOverride ?? runtimeOverride, null, 2));
       setEditingField(null);
       onDeploymentUpdated(updated);
       const [events, perf] = await Promise.all([
-        fetchSpecRuntimeEvents(token, { deploymentId: updated.deploymentId, limit: 80 }),
+        fetchSpecRuntimeEvents(token, { deploymentId: updated.deploymentId, limit: 500 }),
         fetchSpecDeploymentPerformance(token, updated.deploymentId)
       ]);
       setRuntimeEvents(events);
@@ -338,7 +367,7 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       onDeploymentUpdated(updated);
       const [events, perf] = await Promise.all([
-        fetchSpecRuntimeEvents(token, { deploymentId: deployment.deploymentId, limit: 80 }),
+        fetchSpecRuntimeEvents(token, { deploymentId: deployment.deploymentId, limit: 500 }),
         fetchSpecDeploymentPerformance(token, deployment.deploymentId)
       ]);
       setRuntimeEvents(events);
@@ -381,15 +410,20 @@ function SpecStrategyDetailModal({
               field: 'runtimeProfile',
               value: formatRuntimeProfileLabel(deployment.runtimeProfileKey)
             },
+            {
+              label: '交易数量',
+              field: 'amount',
+              value: amountDraft.trim() || '—'
+            },
             { label: '状态', value: deployment.status || '—' },
             { label: '版本', value: deployment.versionLabel },
             { label: 'Deployment', value: `#${deployment.deploymentId}` },
             { label: 'Run ID', value: deployment.runId || '—' },
-            { label: '启动时间', value: formatDateTime(deployment.startedAt) },
-            { label: '最近心跳', value: formatDateTime(deployment.lastHeartbeatAt) }
+            { label: '启动时间', value: formatTimestamp(deployment.startedAt) },
+            { label: '最近心跳', value: formatTimestamp(deployment.lastHeartbeatAt) }
           ]
         : [],
-    [deployment, strategy?.symbol]
+    [amountDraft, deployment, strategy?.symbol]
   );
 
   const performanceStats = useMemo(
@@ -528,6 +562,18 @@ function SpecStrategyDetailModal({
                                   </option>
                                 ))}
                               </select>
+                            ) : row.field === 'amount' ? (
+                              <input
+                                className={styles.inlineInput}
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={amountDraft}
+                                autoFocus
+                                onChange={(event) => setAmountDraft(event.target.value)}
+                                onBlur={() => void handleSaveField('amount')}
+                                onKeyDown={(event) => handleFieldKeyDown(event, 'amount')}
+                              />
                             ) : (
                               <input
                                 className={styles.inlineInput}
@@ -636,7 +682,7 @@ function SpecStrategyDetailModal({
                           </div>
                           <div className={styles.logSummary}>{buildEventSummary(item)}</div>
                           <div className={styles.logMeta}>{buildEventMeta(item)}</div>
-                          <div className={styles.logMeta}>{formatDateTime(item.occurredAt)}</div>
+                          <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                           {buildEventExtra(item) ? (
                             <div className={styles.logExtra}>{buildEventExtra(item)}</div>
                           ) : null}
@@ -670,7 +716,7 @@ function SpecStrategyDetailModal({
                       </div>
                       <div className={styles.logSummary}>{buildEventSummary(item)}</div>
                       <div className={styles.logMeta}>{buildEventMeta(item)}</div>
-                      <div className={styles.logMeta}>{formatDateTime(item.occurredAt)}</div>
+                      <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                       {buildEventExtra(item) ? (
                         <div className={styles.logExtra}>{buildEventExtra(item)}</div>
                       ) : null}
@@ -712,7 +758,7 @@ function SpecStrategyDetailModal({
                         <td>{formatInteger(order.filledQuantity ?? order.quantity ?? null)}</td>
                         <td>{formatNumber(order.avgFillPrice ?? null)}</td>
                         <td>{formatNumber(order.realizedPnl ?? order.unrealizedPnl ?? null)}</td>
-                        <td>{formatDateTime(order.executedAt ?? order.updatedAt)}</td>
+                        <td>{formatTimestamp(order.executedAt ?? order.updatedAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -740,7 +786,7 @@ function SpecStrategyDetailModal({
                       </div>
                       <div className={styles.logSummary}>{buildEventSummary(item)}</div>
                       <div className={styles.logMeta}>{buildEventMeta(item)}</div>
-                      <div className={styles.logMeta}>{formatDateTime(item.occurredAt)}</div>
+                      <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                       {buildEventExtra(item) ? (
                         <div className={styles.logExtra}>{buildEventExtra(item)}</div>
                       ) : null}
