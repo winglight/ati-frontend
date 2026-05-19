@@ -478,6 +478,7 @@ export const updateSpecDeployment = async (
   token: string,
   deploymentId: number,
   request: {
+    versionId?: number | null;
     runtimeProfileKey?: string | null;
     symbolOverride?: string | null;
     runtimeOverride?: Record<string, unknown> | null;

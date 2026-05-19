@@ -38,7 +38,7 @@ interface SpecStrategyDetailModalProps {
   onDeploymentUpdated: (deployment: SpecDeploymentSummary) => void;
 }
 
-type EditableField = 'symbol' | 'runtimeProfile' | 'runtimeOverride' | 'amount';
+type EditableField = 'symbol' | 'runtimeProfile' | 'runtimeOverride' | 'quantity';
 type LogGroupKey = 'subscription' | 'processing' | 'signal' | 'risk' | 'order';
 
 type LogGroup = {
@@ -319,7 +319,7 @@ function SpecStrategyDetailModal({
         setAmountDraft(
           (() => {
             const runtimeOverride = mergedRuntimeOverride;
-            const raw = runtimeOverride.amount ?? runtimeOverride.quantity ?? runtimeOverride.orderQuantity;
+            const raw = runtimeOverride.quantity;
             return raw == null ? '' : String(raw);
           })()
         );
@@ -363,20 +363,16 @@ function SpecStrategyDetailModal({
           const nextRuntimeOverride = {
             ...((deployment.runtimeOverride ?? {}) as Record<string, unknown>)
           };
-          if (field === 'amount') {
+          if (field === 'quantity') {
             const trimmed = amountDraft.trim();
             if (!trimmed) {
-              delete nextRuntimeOverride.amount;
               delete nextRuntimeOverride.quantity;
-              delete nextRuntimeOverride.orderQuantity;
             } else {
               const parsed = Number(trimmed);
               if (!Number.isFinite(parsed) || parsed <= 0) {
                 throw new Error('交易数量必须是大于 0 的数字');
               }
-              nextRuntimeOverride.amount = parsed;
               nextRuntimeOverride.quantity = parsed;
-              nextRuntimeOverride.orderQuantity = parsed;
             }
           }
           return nextRuntimeOverride;
@@ -390,15 +386,12 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       setSymbolDraft(updated.symbolOverride ?? '');
       setRuntimeProfileDraft(updated.runtimeProfileKey);
-      setAmountDraft(
-        (() => {
-          const raw =
-            updated.runtimeOverride?.amount ??
-            updated.runtimeOverride?.quantity ??
-            updated.runtimeOverride?.orderQuantity;
-          return raw == null ? '' : String(raw);
-        })()
-      );
+        setAmountDraft(
+          (() => {
+            const raw = updated.runtimeOverride?.quantity;
+            return raw == null ? '' : String(raw);
+          })()
+        );
       setRuntimeOverrideDraft(
         JSON.stringify(
           {
@@ -542,7 +535,7 @@ function SpecStrategyDetailModal({
             },
             {
               label: '交易数量',
-              field: 'amount',
+              field: 'quantity',
               value: amountDraft.trim() || '—'
             },
             { label: '状态', value: deployment.status || '—' },
@@ -690,7 +683,7 @@ function SpecStrategyDetailModal({
                                   </option>
                                 ))}
                               </select>
-                            ) : row.field === 'amount' ? (
+                            ) : row.field === 'quantity' ? (
                               <input
                                 className={styles.inlineInput}
                                 type="number"
@@ -699,8 +692,8 @@ function SpecStrategyDetailModal({
                                 value={amountDraft}
                                 autoFocus
                                 onChange={(event) => setAmountDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('amount')}
-                                onKeyDown={(event) => handleFieldKeyDown(event, 'amount')}
+                                onBlur={() => void handleSaveField('quantity')}
+                                onKeyDown={(event) => handleFieldKeyDown(event, 'quantity')}
                               />
                             ) : (
                               <input

@@ -18,7 +18,6 @@ import {
   fetchSpecPackageDetail,
   fetchSpecPackages,
   fetchSpecPerformanceSummary,
-  fetchSpecRuntimeEvents,
   fetchSpecRuntimeSummary,
   fetchSpecVersionBundle,
   importSpecBundle,
@@ -27,13 +26,13 @@ import {
   saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
+  updateSpecDeployment,
   type SpecBundle,
   type SpecCloudWorkflowSummary,
   type SpecDeploymentSummary,
   type SpecPackageDetailResponse,
   type SpecPackageSummary,
   type SpecPerformanceSummaryResponse,
-  type SpecRuntimeEventSummary,
   type SpecRuntimeSummaryResponse,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
@@ -84,6 +83,13 @@ const formatRuntimeProfileLabel = (value?: string | null): string => {
     return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
   }
   return profileKey;
+};
+
+const formatDeploymentLabel = (deployment?: Pick<SpecDeploymentSummary, 'packageName' | 'deploymentId'> | null): string => {
+  if (!deployment) {
+    return '未选择 deployment';
+  }
+  return `${deployment.packageName} - #${deployment.deploymentId}`;
 };
 
 const buildDefaultSpecDocument = (seed: {
@@ -151,7 +157,6 @@ function SpecRuntimePage() {
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [runtimeSummary, setRuntimeSummary] = useState<SpecRuntimeSummaryResponse | null>(null);
   const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
-  const [runtimeEvents, setRuntimeEvents] = useState<SpecRuntimeEventSummary[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
@@ -215,7 +220,7 @@ function SpecRuntimePage() {
       if (current && nextDeployments.some((item) => item.deploymentId === current)) {
         return current;
       }
-      return nextDeployments[0]?.deploymentId ?? null;
+      return null;
     });
   }, []);
 
@@ -290,20 +295,15 @@ function SpecRuntimePage() {
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
       setDeploymentDetail(null);
-      setRuntimeEvents([]);
       return;
     }
     let active = true;
-    void Promise.all([
-      fetchSpecDeployment(token, selectedDeploymentId),
-      fetchSpecRuntimeEvents(token, { deploymentId: selectedDeploymentId, limit: 20 })
-    ])
-      .then(([detail, events]) => {
+    void fetchSpecDeployment(token, selectedDeploymentId)
+      .then((detail) => {
         if (!active) {
           return;
         }
         setDeploymentDetail(detail);
-        setRuntimeEvents(events);
       })
       .catch((nextError) => {
         if (!active) {
@@ -315,6 +315,20 @@ function SpecRuntimePage() {
       active = false;
     };
   }, [selectedDeploymentId, token]);
+
+  const packageDeployments = useMemo(
+    () => deployments.filter((item) => item.packageId === selectedPackageId),
+    [deployments, selectedPackageId]
+  );
+
+  useEffect(() => {
+    setSelectedDeploymentId((current) => {
+      if (current && packageDeployments.some((item) => item.deploymentId === current)) {
+        return current;
+      }
+      return packageDeployments[0]?.deploymentId ?? null;
+    });
+  }, [packageDeployments]);
 
   useEffect(() => {
     if (!token || activeModal !== 'deployment' || selectedVersionId == null) {
@@ -478,9 +492,8 @@ function SpecRuntimePage() {
     setFeedback(null);
     try {
       await deleteSpecDeployment(token, selectedDeploymentId);
-      setFeedback(`已删除 deployment #${deploymentDetail.deploymentId}。`);
+      setFeedback(`已删除 ${formatDeploymentLabel(deploymentDetail)}。`);
       setDeploymentDetail(null);
-      setRuntimeEvents([]);
       await refreshOverview(token);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '删除 deployment 失败');
@@ -505,7 +518,7 @@ function SpecRuntimePage() {
         symbolOverride: deploymentForm.symbolOverride.trim() || null,
         runtimeOverride
       });
-      setFeedback(`已创建 deployment #${created.deploymentId}。`);
+      setFeedback(`已创建 ${formatDeploymentLabel(created)}。`);
       await refreshOverview(token);
       setSelectedDeploymentId(created.deploymentId);
       closeModal();
@@ -639,10 +652,37 @@ function SpecRuntimePage() {
       setDeploymentDetail(nextDetail);
       setFeedback(action === 'start' ? 'Deployment 已启动。' : 'Deployment 已停止。');
       await refreshOverview(token);
-      const events = await fetchSpecRuntimeEvents(token, { deploymentId: selectedDeploymentId, limit: 20 });
-      setRuntimeEvents(events);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : `执行 ${action} 失败`);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateSelectedDeployment = async () => {
+    if (!token || !deploymentDetail || selectedPackageId == null) {
+      return;
+    }
+    const targetVersionId = selectedPackage?.latestVersionId ?? packageDetail?.versions[0]?.id ?? null;
+    if (targetVersionId == null) {
+      return;
+    }
+    setBusyAction('update-deployment');
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await updateSpecDeployment(token, deploymentDetail.deploymentId, {
+        versionId: targetVersionId,
+        runtimeProfileKey: deploymentDetail.runtimeProfileKey,
+        symbolOverride: deploymentDetail.symbolOverride ?? null,
+        runtimeOverride: deploymentDetail.runtimeOverride ?? {}
+      });
+      setDeploymentDetail(updated);
+      setSelectedDeploymentId(updated.deploymentId);
+      setFeedback(`已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}。`);
+      await refreshOverview(token);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '更新 deployment 失败');
     } finally {
       setBusyAction(null);
     }
@@ -823,29 +863,6 @@ function SpecRuntimePage() {
               )}
             </section>
 
-            <section className={`${styles.panel} ${styles.panelTight}`}>
-              <div className={styles.sectionHeader}>
-                <div>
-                  <h2 className={styles.sectionTitle}>Deployments</h2>
-                  <p className={styles.sectionHint}>查看本地运行实例，并切换 deployment 详情。</p>
-                </div>
-              </div>
-              <div className={styles.list}>
-                {deployments.map((item) => (
-                  <button
-                    key={item.deploymentId}
-                    type="button"
-                    className={`${styles.listButton} ${item.deploymentId === selectedDeploymentId ? styles.listButtonActive : ''}`}
-                    onClick={() => setSelectedDeploymentId(item.deploymentId)}
-                  >
-                    <span className={styles.listTitle}>{item.packageName}</span>
-                    <span className={styles.listMeta}>版本 {formatObjectVersion(item.deploymentVersion)}</span>
-                    <span className={styles.listMeta}>{item.status}</span>
-                  </button>
-                ))}
-                {deployments.length === 0 ? <div className={styles.empty}>还没有创建 deployment。</div> : null}
-              </div>
-            </section>
           </aside>
 
           <main className={styles.main}>
@@ -857,6 +874,11 @@ function SpecRuntimePage() {
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
+                    {packageDetail?.versions.length ? (
+                      <button type="button" className={styles.primaryButton} onClick={() => setActiveModal('deployment')}>
+                        Create Deployment
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.dangerButton}`}
@@ -931,12 +953,17 @@ function SpecRuntimePage() {
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>Deployment Detail</h2>
-                  <p className={styles.sectionHint}>在本地 deployment 上执行 start / stop，并查看兼容性快照与验证结果。</p>
+                  <p className={styles.sectionHint}>只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。</p>
                 </div>
                 <div className={styles.toolbar}>
-                  {selectedPackage && packageDetail?.versions.length ? (
-                    <button type="button" className={styles.primaryButton} onClick={() => setActiveModal('deployment')}>
-                      Create Deployment
+                  {deploymentDetail ? (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => void handleUpdateSelectedDeployment()}
+                      disabled={busyAction === 'update-deployment'}
+                    >
+                      Update Deployment
                     </button>
                   ) : null}
                   {deploymentDetail ? (
@@ -973,62 +1000,54 @@ function SpecRuntimePage() {
                 </div>
               </div>
 
-              {deploymentDetail ? (
-                <div className={styles.detailGrid}>
-                  <div className={styles.detailColumn}>
-                    <div className={styles.metaList}>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>#{deploymentDetail.deploymentId}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Strategy</span><span>{deploymentDetail.packageName}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{deploymentDetail.packageKey}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{`v${deploymentDetail.versionNo} (${deploymentDetail.versionLabel})`}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
-                      <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>
-                    </div>
+              {packageDeployments.length > 0 ? (
+                <div className={styles.stack}>
+                  <div className={styles.tabBar}>
+                    {packageDeployments.map((item) => (
+                      <button
+                        key={item.deploymentId}
+                        type="button"
+                        className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
+                        onClick={() => setSelectedDeploymentId(item.deploymentId)}
+                      >
+                        #{item.deploymentId}
+                      </button>
+                    ))}
                   </div>
-                  <div className={styles.detailColumn}>
-                    <section className={styles.subPanel}>
-                      <h3 className={styles.sectionTitle}>Compatibility Snapshot</h3>
-                      <pre className={styles.pre}>{formatJson(deploymentDetail.compatibilitySnapshot)}</pre>
-                    </section>
-                    <section className={styles.subPanel}>
-                      <h3 className={styles.sectionTitle}>Deployment Validation</h3>
-                      <pre className={styles.pre}>{formatJson(deploymentDetail.deploymentValidation)}</pre>
-                    </section>
-                  </div>
-                </div>
-              ) : (
-                <div className={styles.empty}>选择一个 deployment 查看运行详情。</div>
-              )}
-            </section>
-
-            <section className={styles.panel}>
-              <div className={styles.sectionHeader}>
-                <div>
-                  <h2 className={styles.sectionTitle}>Runtime Events</h2>
-                  <p className={styles.sectionHint}>当前先接最近事件流，后续可继续替换成 heartbeat / runtime inspector。</p>
-                </div>
-              </div>
-              {runtimeEvents.length > 0 ? (
-                <div className={styles.eventList}>
-                  {runtimeEvents.map((item) => (
-                    <div key={item.id} className={styles.eventItem}>
-                      <div className={styles.eventTitle}>
-                        <span>{item.eventName}</span>
-                        <span className={styles.statusPill}>{item.severity}</span>
+                  {deploymentDetail ? (
+                    <div className={styles.detailGrid}>
+                      <div className={styles.detailColumn}>
+                        <div className={styles.metaList}>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>{formatDeploymentLabel(deploymentDetail)}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{deploymentDetail.packageKey}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{`v${deploymentDetail.versionNo} (${deploymentDetail.versionLabel})`}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
+                          <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>
+                        </div>
                       </div>
-                      <div className={styles.eventMeta}>
-                        {item.eventScope} / {item.eventType} · deployment #{item.deploymentId ?? '-'} · {formatDateTime(item.occurredAt)}
+                      <div className={styles.detailColumn}>
+                        <section className={styles.subPanel}>
+                          <h3 className={styles.sectionTitle}>Compatibility Snapshot</h3>
+                          <pre className={styles.pre}>{formatJson(deploymentDetail.compatibilitySnapshot)}</pre>
+                        </section>
+                        <section className={styles.subPanel}>
+                          <h3 className={styles.sectionTitle}>Deployment Validation</h3>
+                          <pre className={styles.pre}>{formatJson(deploymentDetail.deploymentValidation)}</pre>
+                        </section>
                       </div>
-                      <pre className={styles.pre}>{formatJson(item.payload)}</pre>
                     </div>
-                  ))}
+                  ) : (
+                    <div className={styles.empty}>选择一个 deployment 查看运行详情。</div>
+                  )}
                 </div>
+              ) : selectedPackage ? (
+                <div className={styles.empty}>当前 SPEC 还没有 deployment，请先在上方创建。</div>
               ) : (
-                <div className={styles.empty}>当前 deployment 还没有 runtime 事件。</div>
+                <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看 deployment。</div>
               )}
             </section>
           </main>
@@ -1123,7 +1142,7 @@ function SpecRuntimePage() {
         open={activeModal === 'deployment'}
         onClose={closeModal}
         title="Create Deployment"
-        subtitle="从当前 SPEC 版本创建本地 deployment。"
+        subtitle={selectedPackage ? `将为 ${selectedPackage.name} 自动创建新的 #ID deployment。` : '从当前 SPEC 版本创建本地 deployment。'}
         size="md"
       >
         <div className={styles.stack}>
@@ -1149,7 +1168,7 @@ function SpecRuntimePage() {
               onChange={(event) => setDeploymentForm((current) => ({ ...current, symbolOverride: event.target.value }))}
               placeholder="symbol override"
             />
-            <div className={styles.fieldHint}>Runtime 固定为 strategy spec runtime，不支持修改。</div>
+            <div className={styles.fieldHint}>Runtime 固定；创建后会显示为 {selectedPackage ? `${selectedPackage.name} - #ID` : 'package 名 - #ID'}。</div>
           </div>
           <textarea
             className={styles.textarea}
