@@ -1224,29 +1224,28 @@ const mergeStrategyOption = (
 const normalizeStrategyMatchValue = (value: string | null | undefined): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
-const findReusableStrategyForDraft = (
+const buildUniqueStrategyName = (
   items: StrategyItem[],
-  payload: StrategyMutationPayload
-): StrategyItem | null => {
-  const expectedName = normalizeStrategyMatchValue(payload.name);
-  const expectedTemplateId = normalizeStrategyMatchValue(payload.templateId);
-  if (!expectedName) {
-    return null;
-  }
-  return (
-    items.find((item) => {
-      const matchesIdentity = [item.id, item.name].some(
-        (candidate) => normalizeStrategyMatchValue(candidate) === expectedName
-      );
-      if (!matchesIdentity) {
-        return false;
-      }
-      if (!expectedTemplateId) {
-        return true;
-      }
-      return normalizeStrategyMatchValue(item.templateId) === expectedTemplateId;
-    }) ?? null
+  requestedName: string | null | undefined
+): string => {
+  const baseName = typeof requestedName === 'string' && requestedName.trim()
+    ? requestedName.trim()
+    : 'Strategy Studio Strategy';
+  const existingNames = new Set(
+    items
+      .map((item) => normalizeStrategyMatchValue(item.name))
+      .filter((item) => item.length > 0)
   );
+  if (!existingNames.has(normalizeStrategyMatchValue(baseName))) {
+    return baseName;
+  }
+  for (let index = 1; index < 1000; index += 1) {
+    const candidate = `${baseName}-${index}`;
+    if (!existingNames.has(normalizeStrategyMatchValue(candidate))) {
+      return candidate;
+    }
+  }
+  return `${baseName}-${Date.now()}`;
 };
 
 function StrategyStudioPage() {
@@ -2206,29 +2205,20 @@ function StrategyStudioPage() {
     [clearSelectedWorkflowDetail, hydrateWorkspace, token]
   );
 
-  const resolveExistingOrCreateStrategy = useCallback(
+  const createNewStrategyForDraft = useCallback(
     async (
       draftResponse: StrategyStudioDraftResponse
-    ): Promise<{ strategy: StrategyItem; reused: boolean }> => {
+    ): Promise<StrategyItem> => {
       if (!token) {
-        throw new Error('当前尚未登录，无法创建或复用策略。');
+        throw new Error('当前尚未登录，无法创建策略。');
       }
-      const mutationPayload = toStrategyMutationPayload(draftResponse);
       const latestStrategies = await listStrategiesMapped(token);
-      const existingStrategy = findReusableStrategyForDraft(latestStrategies, mutationPayload);
-      if (existingStrategy) {
-        const updatedResponse = await updateStrategyRequest(token, {
-          strategyId: String(existingStrategy.id),
-          payload: mutationPayload
-        });
-        const updatedStrategy = mapStrategyRecord(updatedResponse.strategy);
-        setStrategies(mergeStrategyOption(latestStrategies, updatedStrategy));
-        return { strategy: updatedStrategy, reused: true };
-      }
+      const mutationPayload = toStrategyMutationPayload(draftResponse);
+      mutationPayload.name = buildUniqueStrategyName(latestStrategies, mutationPayload.name);
       const createdResponse = await createStrategyRequest(token, mutationPayload);
       const createdStrategy = mapStrategyRecord(createdResponse.strategy);
       setStrategies(mergeStrategyOption(latestStrategies, createdStrategy));
-      return { strategy: createdStrategy, reused: false };
+      return createdStrategy;
     },
     [token]
   );
@@ -2370,7 +2360,6 @@ function StrategyStudioPage() {
     try {
       let workflowId = '';
       let targetTab: TabId = 'editor';
-      let reusedExistingStrategy = false;
       let presetName = customName ?? 'Workflow';
       if (!presetId) {
         const created = await createStrategyStudioWorkflow(token, {
@@ -2390,9 +2379,7 @@ function StrategyStudioPage() {
         if (isAutoBindablePreset(presetDetail.preset)) {
           const draftResponse = await buildStrategyStudioDraft(token, null);
           setDraft(draftResponse);
-          const resolved = await resolveExistingOrCreateStrategy(draftResponse);
-          const resolvedStrategy = resolved.strategy;
-          reusedExistingStrategy = resolved.reused;
+          const resolvedStrategy = await createNewStrategyForDraft(draftResponse);
           const nextBinding: StrategyStudioBinding = {
             strategyId: String(resolvedStrategy.id),
             strategyName: resolvedStrategy.name,
@@ -2410,9 +2397,7 @@ function StrategyStudioPage() {
         !presetId
           ? '已创建空白工作流。'
           : targetTab === 'publish'
-            ? reusedExistingStrategy
-              ? `已基于 preset「${presetName}」创建工作流，并复用已有 strategy_service 策略完成绑定。`
-              : `已基于 preset「${presetName}」创建工作流，并自动创建 strategy_service 策略记录完成绑定。`
+            ? `已基于 preset「${presetName}」创建工作流，并自动创建新的 strategy_service 策略记录完成绑定。`
             : `已基于 preset「${presetName}」创建工作流。`
       );
       setSelectedWorkflowCatalogId(workflowId);
@@ -2423,7 +2408,7 @@ function StrategyStudioPage() {
     } finally {
       setBusyAction(null);
     }
-  }, [refreshPage, resolveExistingOrCreateStrategy, selectedWorkspaceId, token]);
+  }, [createNewStrategyForDraft, refreshPage, selectedWorkspaceId, token]);
 
   const handleCloneWorkflow = async () => {
     if (!token || !activeWorkflow) {
@@ -2471,7 +2456,10 @@ function StrategyStudioPage() {
     setError(null);
     setStatus(null);
     try {
-      await deleteStrategyStudioWorkflow(token, workflowId);
+      const response = await deleteStrategyStudioWorkflow(token, workflowId);
+      if (!response.deleted) {
+        throw new Error('工作流未删除，服务端没有返回删除成功。');
+      }
       setStatus('工作流已删除。');
       await refreshPage(null);
     } catch (deleteError) {
@@ -3483,7 +3471,7 @@ function StrategyStudioPage() {
       }
       const draftResponse = await buildStrategyStudioDraft(token, null);
       setDraft(draftResponse);
-      const { strategy: resolvedStrategy, reused } = await resolveExistingOrCreateStrategy(draftResponse);
+      const resolvedStrategy = await createNewStrategyForDraft(draftResponse);
       const nextBinding: StrategyStudioBinding = {
         ...workspace.binding,
         strategyId: String(resolvedStrategy.id),
@@ -3503,11 +3491,7 @@ function StrategyStudioPage() {
         workflowRuns: response.workflowRuns
       });
       setBindingStrategyId(String(resolvedStrategy.id));
-      setStatus(
-        reused
-          ? `已复用并绑定已有策略 ${resolvedStrategy.name}。`
-          : `已创建并绑定策略 ${resolvedStrategy.name}。`
-      );
+      setStatus(`已创建并绑定策略 ${resolvedStrategy.name}。`);
       await refreshPage(response.workflow.workflowId);
     } catch (bindingError) {
       setError(bindingError instanceof Error ? bindingError.message : '创建绑定策略失败');
