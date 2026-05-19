@@ -58,4 +58,56 @@ assert(
   'OrdersPanel should render the "PnL" scope filter button'
 );
 
+const strategyOrderA: OrderItem = {
+  ...sampleOrder,
+  id: 'order-3',
+  strategy: 'mrs',
+  strategyName: 'Mrs'
+};
+
+const strategyOrderB: OrderItem = {
+  ...sampleOrder,
+  id: 'order-4',
+  strategy: 'alpha',
+  strategyName: 'Alpha'
+};
+
+const strategyOrderC: OrderItem = {
+  ...sampleOrder,
+  id: 'order-5',
+  strategy: 'mrs',
+  strategyName: 'mrs-long-name'
+};
+
+const renderStrategyPanelText = (orders: OrderItem[]) =>
+  renderToString(
+    <OrdersPanel
+      orders={orders}
+      onSelectSymbol={() => undefined}
+      onViewDetail={() => undefined}
+      onCreateOrder={() => undefined}
+    />
+  )
+    .replace(/<!--.*?-->/gs, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const renderedStrategyVariantA = renderStrategyPanelText([strategyOrderA, strategyOrderB, strategyOrderC]);
+const renderedStrategyVariantB = renderStrategyPanelText([strategyOrderC, strategyOrderB, strategyOrderA]);
+
+const alphaIndexA = renderedStrategyVariantA.indexOf('Alpha');
+const mrsIndexA = renderedStrategyVariantA.indexOf('Mrs');
+const alphaIndexB = renderedStrategyVariantB.indexOf('Alpha');
+const mrsIndexB = renderedStrategyVariantB.indexOf('Mrs');
+
+assert(alphaIndexA !== -1 && mrsIndexA !== -1, 'Strategy tags should include canonical Alpha/Mrs labels');
+assert(alphaIndexB !== -1 && mrsIndexB !== -1, 'Strategy tags should be stable across order permutations');
+assert(alphaIndexA < mrsIndexA, 'Strategy tags should sort deterministically for the first permutation');
+assert(alphaIndexB < mrsIndexB, 'Strategy tags should sort deterministically for the second permutation');
+assert(
+  !renderedStrategyVariantA.includes('mrs-long-name') && !renderedStrategyVariantB.includes('mrs-long-name'),
+  'Strategy tags should prefer the canonical short label for the same strategy id'
+);
+
 console.log('OrdersPanel component test passed');

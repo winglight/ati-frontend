@@ -235,6 +235,37 @@ assert(afterSnapshot.pageSize === 50, 'Snapshot reducer should update page size'
 assert(afterSnapshot.hasNext === true, 'Snapshot reducer should update pagination flags');
 assert(afterSnapshot.lastUpdated === '2024-01-01T01:05:00.000Z', 'Snapshot reducer should update lastUpdated timestamp');
 
+const strategyRichOrder = {
+  ...baseOrder,
+  id: 'order-4',
+  strategy: 'mrs',
+  strategyName: 'Mrs'
+};
+
+const stateWithStrategyLabel = reducer(createBaseState(), upsertOrder(strategyRichOrder));
+
+const snapshotWithoutStrategyName = {
+  items: [
+    {
+      ...strategyRichOrder,
+      updatedAt: '2024-01-01T01:06:00.000Z',
+      strategyName: null
+    }
+  ],
+  total: 1,
+  page: 1,
+  pageSize: 50,
+  hasNext: false,
+  receivedAt: '2024-01-01T01:06:00.000Z'
+};
+
+const afterStrategySnapshotMerge = reducer(stateWithStrategyLabel, setOrdersSnapshot(snapshotWithoutStrategyName));
+
+assert(
+  afterStrategySnapshotMerge.items[0].strategyName === 'Mrs',
+  'Snapshot replacement should preserve richer strategy labels from realtime updates'
+);
+
 const fullFirstPageState = {
   ...createBaseState(),
   items: Array.from({ length: 2 }, (_, index) => ({
