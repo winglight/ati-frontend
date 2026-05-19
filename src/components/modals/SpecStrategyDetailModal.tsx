@@ -1,13 +1,17 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
+import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import Modal from './Modal';
 import {
   fetchSpecDeployment,
+  fetchSpecVersionBundle,
   fetchSpecDeploymentPerformance,
   fetchSpecRuntimeEvents,
+  saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
+  type SpecStrategyDocument,
   type SpecDeploymentSummary,
   type SpecPerformanceDetailResponse,
   type SpecRuntimeEventSummary
@@ -59,6 +63,21 @@ const DAY_ROW_LIMIT = 6;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isSpecStrategyDocument = (value: unknown): value is SpecStrategyDocument => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const metadata = value.metadata;
+  return (
+    typeof value.apiVersion === 'string' &&
+    value.kind === 'StrategySpec' &&
+    isRecord(metadata) &&
+    typeof metadata.workflowId === 'string' &&
+    typeof metadata.name === 'string' &&
+    typeof metadata.schemaVersion === 'string'
+  );
+};
 
 const formatRuntimeProfileLabel = (value?: string | null): string => {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -219,6 +238,8 @@ function SpecStrategyDetailModal({
   const [runtimeProfileDraft, setRuntimeProfileDraft] = useState('');
   const [amountDraft, setAmountDraft] = useState('');
   const [runtimeOverrideDraft, setRuntimeOverrideDraft] = useState('{}');
+  const [specYamlDraft, setSpecYamlDraft] = useState('');
+  const [specYamlEditorOpen, setSpecYamlEditorOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -267,6 +288,7 @@ function SpecStrategyDetailModal({
       setEditingField(null);
       setError(null);
       setBusy(null);
+      setSpecYamlEditorOpen(false);
     }
   }, [open]);
 
@@ -375,6 +397,51 @@ function SpecStrategyDetailModal({
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '更新运行状态失败');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOpenSpecYamlEditor = async () => {
+    if (!token || !deployment) {
+      return;
+    }
+    setBusy('load-spec-yaml');
+    setError(null);
+    try {
+      const response = await fetchSpecVersionBundle(token, deployment.versionId);
+      setSpecYamlDraft(dumpYaml(response.bundle.normalizedSpec, { noRefs: true, lineWidth: 120 }).trim());
+      setSpecYamlEditorOpen(true);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '加载 SPEC YAML 失败');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveSpecYaml = async () => {
+    if (!token || !deployment) {
+      return;
+    }
+    setBusy('save-spec-yaml');
+    setError(null);
+    try {
+      const parsed = loadYaml(specYamlDraft);
+      if (!isSpecStrategyDocument(parsed)) {
+        throw new Error('SPEC YAML 必须解析为合法的 StrategySpec 对象');
+      }
+      const response = await fetchSpecVersionBundle(token, deployment.versionId);
+      await saveSpecVersionBundle(token, deployment.versionId, {
+        ...response.bundle,
+        normalizedSpec: parsed
+      });
+      setSpecYamlEditorOpen(false);
+      await onRefresh();
+      const refreshed = await fetchSpecDeployment(token, deployment.deploymentId);
+      setDeploymentDetail(refreshed);
+      onDeploymentUpdated(refreshed);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '保存 SPEC YAML 失败');
     } finally {
       setBusy(null);
     }
@@ -518,6 +585,14 @@ function SpecStrategyDetailModal({
         <div className={styles.headerActions}>
           <button type="button" className={styles.headerButton} onClick={() => void onRefresh()}>
             刷新
+          </button>
+          <button
+            type="button"
+            className={styles.headerButton}
+            onClick={() => void handleOpenSpecYamlEditor()}
+            disabled={!deployment || busy === 'load-spec-yaml' || busy === 'save-spec-yaml'}
+          >
+            {busy === 'load-spec-yaml' ? '加载 YAML...' : '编辑 SPEC YAML'}
           </button>
           <button
             type="button"
@@ -853,6 +928,42 @@ function SpecStrategyDetailModal({
                 </pre>
               )}
             </div>
+          </section>
+
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <h3>SPEC YAML</h3>
+              <span>本地直接编辑 normalized spec；保存后会更新当前 version。</span>
+            </div>
+            {specYamlEditorOpen ? (
+              <div className={styles.editorCard}>
+                <textarea
+                  className={styles.textarea}
+                  value={specYamlDraft}
+                  onChange={(event) => setSpecYamlDraft(event.target.value)}
+                />
+                <div className={styles.headerActions}>
+                  <button
+                    type="button"
+                    className={styles.headerButton}
+                    onClick={() => setSpecYamlEditorOpen(false)}
+                    disabled={busy === 'save-spec-yaml'}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.headerButtonPrimary}
+                    onClick={() => void handleSaveSpecYaml()}
+                    disabled={busy === 'save-spec-yaml' || !specYamlDraft.trim()}
+                  >
+                    {busy === 'save-spec-yaml' ? '保存中...' : '保存 YAML'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.empty}>点击顶部“编辑 SPEC YAML”即可在本地修改 symbol、时间范围和节点配置。</div>
+            )}
           </section>
         </section>
       </div>
