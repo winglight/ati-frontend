@@ -47,6 +47,8 @@ type LogGroup = {
   events: SpecRuntimeEventSummary[];
 };
 
+type RuntimeLogGroups = Record<LogGroupKey, SpecRuntimeEventSummary[]>;
+
 type OverviewRow = {
   label: string;
   value: string;
@@ -58,6 +60,7 @@ const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const LOG_GROUP_LIMIT = 4;
+const LOG_QUERY_LIMIT = 100;
 const ORDER_ROW_LIMIT = 12;
 const DAY_ROW_LIMIT = 6;
 
@@ -221,6 +224,51 @@ const isHeartbeatEvent = (event: SpecRuntimeEventSummary): boolean =>
   event.eventName === 'deployment.heartbeat' ||
   (event.eventType === 'deployment' && event.eventName.toLowerCase().includes('heartbeat'));
 
+const createEmptyRuntimeLogGroups = (): RuntimeLogGroups => ({
+  subscription: [],
+  processing: [],
+  signal: [],
+  risk: [],
+  order: []
+});
+
+const compareRuntimeEventsDesc = (
+  left: SpecRuntimeEventSummary,
+  right: SpecRuntimeEventSummary
+): number => {
+  const leftAt = left.occurredAt ? Date.parse(left.occurredAt) : Number.NEGATIVE_INFINITY;
+  const rightAt = right.occurredAt ? Date.parse(right.occurredAt) : Number.NEGATIVE_INFINITY;
+  if (leftAt !== rightAt) {
+    return rightAt - leftAt;
+  }
+  return right.id - left.id;
+};
+
+const fetchRuntimeLogGroups = async (
+  token: string,
+  deploymentId: number
+): Promise<RuntimeLogGroups> => {
+  const [subscription, deployment, runtime, signal, risk, order] = await Promise.all([
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'subscription', limit: LOG_GROUP_LIMIT }),
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'deployment', limit: LOG_QUERY_LIMIT }),
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'runtime', limit: LOG_QUERY_LIMIT }),
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'signal', limit: LOG_GROUP_LIMIT }),
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'risk', limit: LOG_GROUP_LIMIT }),
+    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'order', limit: LOG_GROUP_LIMIT })
+  ]);
+  const processing = [...deployment.filter((item) => !isHeartbeatEvent(item)), ...runtime]
+    .filter((item) => item.eventType === 'deployment' || item.eventName === 'strategy_spec.runtime.failed')
+    .sort(compareRuntimeEventsDesc)
+    .slice(0, LOG_GROUP_LIMIT);
+  return {
+    subscription: subscription.slice(0, LOG_GROUP_LIMIT),
+    processing,
+    signal: signal.slice(0, LOG_GROUP_LIMIT),
+    risk: risk.slice(0, LOG_GROUP_LIMIT),
+    order: order.slice(0, LOG_GROUP_LIMIT)
+  };
+};
+
 function SpecStrategyDetailModal({
   open,
   strategy,
@@ -231,7 +279,7 @@ function SpecStrategyDetailModal({
 }: SpecStrategyDetailModalProps) {
   const token = useAppSelector((state) => state.auth.token);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
-  const [runtimeEvents, setRuntimeEvents] = useState<SpecRuntimeEventSummary[]>([]);
+  const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [symbolDraft, setSymbolDraft] = useState('');
@@ -250,15 +298,15 @@ function SpecStrategyDetailModal({
     let active = true;
     void Promise.all([
       fetchSpecDeployment(token, strategy.deployment.deploymentId),
-      fetchSpecRuntimeEvents(token, { deploymentId: strategy.deployment.deploymentId, limit: 500 }),
+      fetchRuntimeLogGroups(token, strategy.deployment.deploymentId),
       fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId)
     ])
-      .then(([detail, events, perf]) => {
+      .then(([detail, logGroups, perf]) => {
         if (!active) {
           return;
         }
         setDeploymentDetail(detail);
-        setRuntimeEvents(events);
+        setRuntimeLogGroups(logGroups);
         setPerformance(perf);
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
@@ -349,10 +397,10 @@ function SpecStrategyDetailModal({
       setEditingField(null);
       onDeploymentUpdated(updated);
       const [events, perf] = await Promise.all([
-        fetchSpecRuntimeEvents(token, { deploymentId: updated.deploymentId, limit: 500 }),
+        fetchRuntimeLogGroups(token, updated.deploymentId),
         fetchSpecDeploymentPerformance(token, updated.deploymentId)
       ]);
-      setRuntimeEvents(events);
+      setRuntimeLogGroups(events);
       setPerformance(perf);
       await onRefresh();
     } catch (nextError) {
@@ -389,10 +437,10 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       onDeploymentUpdated(updated);
       const [events, perf] = await Promise.all([
-        fetchSpecRuntimeEvents(token, { deploymentId: deployment.deploymentId, limit: 500 }),
+        fetchRuntimeLogGroups(token, deployment.deploymentId),
         fetchSpecDeploymentPerformance(token, deployment.deploymentId)
       ]);
-      setRuntimeEvents(events);
+      setRuntimeLogGroups(events);
       setPerformance(perf);
       await onRefresh();
     } catch (nextError) {
@@ -524,55 +572,45 @@ function SpecStrategyDetailModal({
     [dailyStats.dailyPnl, dailyStats.dailyTrades, performance]
   );
 
-  const meaningfulEvents = useMemo(() => {
-    const filtered = runtimeEvents.filter((item) => !isHeartbeatEvent(item));
-    return filtered.length > 0 ? filtered : runtimeEvents.slice(0, LOG_GROUP_LIMIT);
-  }, [runtimeEvents]);
+  const subscriptionBindings = useMemo(
+    () => (Array.isArray(deployment?.subscriptionBindings) ? deployment.subscriptionBindings : []),
+    [deployment?.subscriptionBindings]
+  );
 
   const logGroups = useMemo<LogGroup[]>(() => {
-    const groupByType = (eventType: string) =>
-      meaningfulEvents.filter((item) => item.eventType === eventType).slice(0, LOG_GROUP_LIMIT);
-    const processing = meaningfulEvents
-      .filter((item) => item.eventType === 'deployment' || item.eventName === 'strategy_spec.runtime.failed')
-      .slice(0, LOG_GROUP_LIMIT);
     return [
       {
         key: 'subscription',
         title: '数据订阅状态',
         empty: '暂无订阅日志',
-        events: groupByType('subscription')
+        events: runtimeLogGroups.subscription
       },
       {
         key: 'processing',
         title: '运行状态 / 数据处理',
         empty: '暂无运行状态日志',
-        events: processing
+        events: runtimeLogGroups.processing
       },
       {
         key: 'signal',
         title: '交易信号',
         empty: '暂无交易信号',
-        events: groupByType('signal')
+        events: runtimeLogGroups.signal
       },
       {
         key: 'risk',
         title: '风控日志',
         empty: '暂无风控日志',
-        events: groupByType('risk')
+        events: runtimeLogGroups.risk
       },
       {
         key: 'order',
         title: '订单日志',
         empty: '暂无订单日志',
-        events: groupByType('order')
+        events: runtimeLogGroups.order
       }
     ];
-  }, [meaningfulEvents]);
-
-  const subscriptionBindings = useMemo(
-    () => (Array.isArray(deployment?.subscriptionBindings) ? deployment.subscriptionBindings : []),
-    [deployment?.subscriptionBindings]
-  );
+  }, [runtimeLogGroups]);
 
   return (
     <Modal

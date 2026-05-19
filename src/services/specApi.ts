@@ -511,11 +511,14 @@ export const stopSpecDeployment = async (token: string, deploymentId: number): P
 
 export const fetchSpecRuntimeEvents = async (
   token: string,
-  options: { deploymentId?: number | null; limit?: number } = {}
+  options: { deploymentId?: number | null; eventType?: string | null; limit?: number } = {}
 ): Promise<SpecRuntimeEventSummary[]> => {
   const params = new URLSearchParams();
   if (options.deploymentId != null) {
     params.set('deployment_id', String(options.deploymentId));
+  }
+  if (options.eventType) {
+    params.set('event_type', options.eventType);
   }
   if (options.limit != null) {
     params.set('limit', String(options.limit));
