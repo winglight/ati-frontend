@@ -2354,7 +2354,27 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>2. 反向信号退出（资产级）</h4>
+                <h4>2. 资产级风控</h4>
+                <div className={styles.grid4}>
+                  <input
+                    placeholder={withAssetFieldHint('maxUnrealizedLoss', '最大浮亏金额')}
+                    value={assetForm.maxUnrealizedLoss}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, maxUnrealizedLoss: event.target.value }))
+                    }
+                  />
+                  <input
+                    placeholder={withAssetFieldHint('maxLossHoldMinutes', '最大浮亏保持时间(分钟)')}
+                    value={assetForm.maxLossHoldMinutes}
+                    onChange={(event) =>
+                      setAssetForm((prev) => ({ ...prev, maxLossHoldMinutes: event.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className={styles.group}>
+                <h4>3. 反向信号退出（资产级）</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2433,7 +2453,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>3. SL/TP 覆盖</h4>
+                <h4>4. SL/TP 覆盖</h4>
                 <div className={styles.grid4}>
                   <select
                     value={assetForm.atrTimeframe}
@@ -2522,7 +2542,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>4. 追踪 / 保本 / 分批</h4>
+                <h4>5. 追踪 / 保本 / 分批</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input

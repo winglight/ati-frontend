@@ -2680,8 +2680,6 @@ function StrategyDetailPanel({
   const [scheduleTimezoneDraft, setScheduleTimezoneDraft] = useState<string>('');
 
   const [riskMaxPosition, setRiskMaxPosition] = useState<string>('');
-  const [riskLossThreshold, setRiskLossThreshold] = useState<string>('');
-  const [riskLossDuration, setRiskLossDuration] = useState<string>('');
   const [riskForbidPyramiding, setRiskForbidPyramiding] = useState<boolean>(false);
   const [riskNotifyOnBreach, setRiskNotifyOnBreach] = useState<boolean>(true);
   const [editingParameter, setEditingParameter] = useState<string | null>(null);
@@ -2777,12 +2775,8 @@ function StrategyDetailPanel({
   const baselineRisk = useMemo(() => {
     const settings = riskSettings ?? null;
     const maxPosition = settings?.maxPosition;
-    const lossThreshold = settings?.lossThreshold;
-    const lossDuration = settings?.lossDurationMinutes;
     return {
       maxPosition: typeof maxPosition === 'number' && Number.isFinite(maxPosition) ? String(maxPosition) : '',
-      lossThreshold: typeof lossThreshold === 'number' && Number.isFinite(lossThreshold) ? String(lossThreshold) : '',
-      lossDuration: typeof lossDuration === 'number' && Number.isFinite(lossDuration) ? String(lossDuration) : '',
       forbidPyramiding: settings?.forbidPyramiding ?? false,
       notifyOnBreach: settings?.notifyOnBreach ?? true
     };
@@ -2791,22 +2785,16 @@ function StrategyDetailPanel({
   useEffect(() => {
     if (!strategy?.id) {
       setRiskMaxPosition('');
-      setRiskLossThreshold('');
-      setRiskLossDuration('');
       setRiskForbidPyramiding(false);
       setRiskNotifyOnBreach(true);
       return;
     }
     setRiskMaxPosition(baselineRisk.maxPosition);
-    setRiskLossThreshold(baselineRisk.lossThreshold);
-    setRiskLossDuration(baselineRisk.lossDuration);
     setRiskForbidPyramiding(baselineRisk.forbidPyramiding);
     setRiskNotifyOnBreach(baselineRisk.notifyOnBreach);
   }, [
     strategy?.id,
     baselineRisk.maxPosition,
-    baselineRisk.lossThreshold,
-    baselineRisk.lossDuration,
     baselineRisk.forbidPyramiding,
     baselineRisk.notifyOnBreach
   ]);
@@ -3048,21 +3036,15 @@ function StrategyDetailPanel({
     }
     return (
       riskMaxPosition.trim() !== baselineRisk.maxPosition.trim() ||
-      riskLossThreshold.trim() !== baselineRisk.lossThreshold.trim() ||
-      riskLossDuration.trim() !== baselineRisk.lossDuration.trim() ||
       riskForbidPyramiding !== baselineRisk.forbidPyramiding ||
       riskNotifyOnBreach !== baselineRisk.notifyOnBreach
     );
   }, [
     strategy?.id,
     riskMaxPosition,
-    riskLossThreshold,
-    riskLossDuration,
     riskForbidPyramiding,
     riskNotifyOnBreach,
     baselineRisk.maxPosition,
-    baselineRisk.lossThreshold,
-    baselineRisk.lossDuration,
     baselineRisk.forbidPyramiding,
     baselineRisk.notifyOnBreach
   ]);
@@ -7614,28 +7596,6 @@ function StrategyDetailPanel({
                 <span className={styles.formHint}>留空表示不限制持仓数量。</span>
               </div>
               <div className={styles.formRow}>
-                <label htmlFor="risk-loss-time">Unrealized loss duration threshold (minutes)</label>
-                <input
-                  id="risk-loss-time"
-                  type="number"
-                  value={riskLossDuration}
-                  onChange={(event) => setRiskLossDuration(event.target.value)}
-                  disabled={riskLoading || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
-                  placeholder="e.g., 15"
-                />
-              </div>
-              <div className={styles.formRow}>
-                <label htmlFor="risk-loss-threshold">Unrealized loss threshold</label>
-                <input
-                  id="risk-loss-threshold"
-                  type="number"
-                  value={riskLossThreshold}
-                  onChange={(event) => setRiskLossThreshold(event.target.value)}
-                  disabled={riskLoading || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
-                  placeholder="<= 0"
-                />
-              </div>
-              <div className={styles.formRow}>
                 <label>Controls</label>
                 <div className={styles.toggleRow}>
                   <input
@@ -7664,8 +7624,6 @@ function StrategyDetailPanel({
                   className={clsx(styles.formButton, styles.formButtonSecondary)}
                   onClick={() => {
                     setRiskMaxPosition(baselineRisk.maxPosition);
-                    setRiskLossThreshold(baselineRisk.lossThreshold);
-                    setRiskLossDuration(baselineRisk.lossDuration);
                     setRiskForbidPyramiding(baselineRisk.forbidPyramiding);
                     setRiskNotifyOnBreach(baselineRisk.notifyOnBreach);
                   }}
@@ -7683,8 +7641,6 @@ function StrategyDetailPanel({
                     const payload = {
                       strategyId: strategy.id,
                       maxPosition: parseNumericInput(riskMaxPosition),
-                      lossThreshold: parseNumericInput(riskLossThreshold),
-                      lossDurationMinutes: parseNumericInput(riskLossDuration),
                       forbidPyramiding: riskForbidPyramiding,
                       notifyOnBreach: riskNotifyOnBreach
                     };
