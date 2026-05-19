@@ -518,9 +518,6 @@ function resolveStops(
   const stopDistance = Number.isFinite(stopOffset) ? Math.abs(stopOffset) : NaN;
   const takeDistance = Number.isFinite(takeOffset) ? Math.abs(takeOffset) : NaN;
   const exitMode = toText(settings.exit_mode || templateSettings.exit_mode || settings.rule_type || 'strategy_exit');
-  const trailingOffsetSource =
-    settings.trailing_offset != null ? settings.trailing_offset : templateSettings.trailing_offset;
-  const trailingOffset = Number(trailingOffsetSource ?? NaN);
   const usesAtrForStop = stopMode === 'atr';
   const usesAtrForTake = takeMode === 'atr';
   const marketPrice = Number(runtime.market_price ?? runtime.avg_cost ?? 0) || null;
@@ -534,13 +531,10 @@ function resolveStops(
   let stopLoss: number | null = toNumericValue(stopLossPriceSource);
   if (stopLoss === null && basePrice !== null) {
     if (exitMode === 'trail_atr' && atrValue !== null && positionQty !== 0) {
-      const multiplier = Number.isFinite(stopDistance)
-        ? stopDistance
-        : Number.isFinite(trailingOffset)
-          ? Math.abs(trailingOffset)
-          : 1;
+      const multiplier = Number.isFinite(stopDistance) ? stopDistance : 1;
       const threshold = atrValue * multiplier;
-      const anchorPrice = marketPrice ?? basePrice;
+      const anchorPrice =
+        marketPrice !== null ? (direction > 0 ? Math.max(marketPrice, basePrice) : Math.min(marketPrice, basePrice)) : basePrice;
       const entryStop = basePrice - direction * threshold;
       const trailingStop = anchorPrice - direction * threshold;
       stopLoss = direction > 0 ? Math.max(entryStop, trailingStop) : Math.min(entryStop, trailingStop);
@@ -565,7 +559,13 @@ function resolveStops(
       : null;
   let takeProfit: number | null = toNumericValue(takeProfitPriceSource);
   if (takeProfit === null && basePrice !== null) {
-    if (usesAtrForTake && atrValue !== null) {
+    if (exitMode === 'trail_atr' && usesAtrForTake && atrValue !== null && positionQty !== 0) {
+      const multiplier = Number.isFinite(takeDistance) ? takeDistance : 1;
+      const threshold = atrValue * multiplier;
+      const anchorPrice =
+        marketPrice !== null ? (direction > 0 ? Math.max(marketPrice, basePrice) : Math.min(marketPrice, basePrice)) : basePrice;
+      takeProfit = anchorPrice + direction * threshold;
+    } else if (usesAtrForTake && atrValue !== null) {
       const multiplier = Number.isFinite(takeDistance) ? takeDistance : 1;
       takeProfit = basePrice + direction * atrValue * multiplier;
     } else if (!usesAtrForTake && takeMode === 'rr' && stopLoss !== null) {
