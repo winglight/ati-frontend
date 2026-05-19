@@ -1,30 +1,22 @@
 import type { SpecBundle } from '@services/specApi';
 
-const COMMON_RUNTIME_OVERRIDE_DEFAULTS: Record<string, unknown> = {
-  amount: 1,
+const DEFAULT_RUNTIME_OVERRIDE: Record<string, unknown> = {
   quantity: 1,
-  orderQuantity: 1,
   cooldownSeconds: 120,
   orderType: 'market'
 };
 
-const COMMON_OVERRIDE_KEYS = [
-  'amount',
+const RUNTIME_OVERRIDE_KEYS = [
   'quantity',
-  'orderQuantity',
-  'defaultQuantity',
-  'quantityMultiplier',
   'cooldownSeconds',
-  'cooldown_seconds',
-  'entryCooldownSeconds',
-  'entry_cooldown_seconds',
+  'orderType',
+  'quantityMultiplier',
   'tradingWindowStart',
   'tradingWindowEnd',
+  'tradingTimezone',
   'sessionStart',
   'sessionEnd',
-  'tradingTimezone',
   'timezone',
-  'marketTimezone',
   'startTime',
   'endTime'
 ] as const;
@@ -49,54 +41,85 @@ const normalizeRuntimeProfileKey = (value?: string | null): string => {
   return normalized;
 };
 
-const walkObjectValues = (
-  value: unknown,
-  visitor: (record: Record<string, unknown>) => void
-): void => {
-  if (Array.isArray(value)) {
-    value.forEach((item) => walkObjectValues(item, visitor));
-    return;
+const collectDeploymentDefaults = (bundle?: SpecBundle | null): Record<string, unknown>[] => {
+  if (!bundle) {
+    return [];
   }
-  if (!isPlainObject(value)) {
-    return;
+  const containers: unknown[] = [
+    bundle.releaseMetadata,
+    bundle.manifest,
+    bundle.compiledSpec,
+    bundle.uiLayout,
+    bundle.normalizedSpec?.metadata
+  ];
+  const items: Record<string, unknown>[] = [];
+  for (const container of containers) {
+    if (!isPlainObject(container)) {
+      continue;
+    }
+    if (isPlainObject(container.deploymentDefaults)) {
+      items.push(container.deploymentDefaults);
+    }
+    if (isPlainObject(container.runtimeOverrideDefaults)) {
+      items.push(container.runtimeOverrideDefaults);
+    }
   }
-  visitor(value);
-  Object.values(value).forEach((item) => walkObjectValues(item, visitor));
+  return items;
+};
+
+const normalizeRuntimeOverride = (value?: Record<string, unknown> | null): Record<string, unknown> => {
+  const raw = isPlainObject(value) ? value : {};
+  const normalized: Record<string, unknown> = {};
+  const quantityCandidate =
+    raw.quantity ?? raw.amount ?? raw.orderQuantity ?? raw.defaultQuantity;
+  if (quantityCandidate != null) {
+    normalized.quantity = quantityCandidate;
+  }
+  const cooldownCandidate =
+    raw.cooldownSeconds ??
+    raw.cooldown_seconds ??
+    raw.entryCooldownSeconds ??
+    raw.entry_cooldown_seconds;
+  if (cooldownCandidate != null) {
+    normalized.cooldownSeconds = cooldownCandidate;
+  }
+  if (raw.orderType != null) {
+    normalized.orderType = raw.orderType;
+  }
+  for (const [key, item] of Object.entries(raw)) {
+    if (
+      key === 'quantity' ||
+      key === 'amount' ||
+      key === 'orderQuantity' ||
+      key === 'defaultQuantity' ||
+      key === 'cooldownSeconds' ||
+      key === 'cooldown_seconds' ||
+      key === 'entryCooldownSeconds' ||
+      key === 'entry_cooldown_seconds' ||
+      key === 'orderType'
+    ) {
+      continue;
+    }
+    normalized[key] = item;
+  }
+  return normalized;
 };
 
 export const resolveRuntimeOverrideDefaults = (
   bundle?: SpecBundle | null,
   currentOverride?: Record<string, unknown> | null
 ): Record<string, unknown> => {
-  const defaults: Record<string, unknown> = { ...COMMON_RUNTIME_OVERRIDE_DEFAULTS };
-  if (bundle) {
-    for (const container of [
-      bundle.releaseMetadata,
-      bundle.manifest,
-      bundle.compiledSpec,
-      bundle.uiLayout,
-      bundle.normalizedSpec
-    ]) {
-      walkObjectValues(container, (record) => {
-        for (const key of COMMON_OVERRIDE_KEYS) {
-          if (defaults[key] !== undefined && defaults[key] !== COMMON_RUNTIME_OVERRIDE_DEFAULTS[key]) {
-            continue;
-          }
-          const candidate = record[key];
-          if (
-            candidate !== undefined &&
-            candidate !== null &&
-            (typeof candidate === 'string' || typeof candidate === 'number' || typeof candidate === 'boolean')
-          ) {
-            defaults[key] = candidate;
-          }
-        }
-      });
+  const resolved = { ...DEFAULT_RUNTIME_OVERRIDE };
+  for (const defaults of collectDeploymentDefaults(bundle)) {
+    for (const key of RUNTIME_OVERRIDE_KEYS) {
+      if (defaults[key] !== undefined) {
+        resolved[key] = defaults[key];
+      }
     }
   }
   return {
-    ...defaults,
-    ...(currentOverride ?? {})
+    ...resolved,
+    ...normalizeRuntimeOverride(currentOverride)
   };
 };
 
@@ -114,7 +137,7 @@ export const resolveDeploymentDefaults = (
       versionId,
       runtimeProfileKey: 'strategy-spec-service-default',
       symbolOverride: '',
-      runtimeOverride: JSON.stringify(COMMON_RUNTIME_OVERRIDE_DEFAULTS, null, 2)
+      runtimeOverride: JSON.stringify(DEFAULT_RUNTIME_OVERRIDE, null, 2)
     };
   }
 
@@ -128,20 +151,13 @@ export const resolveDeploymentDefaults = (
   const assetRules = Array.isArray(riskManagementSpec?.assetRules) ? riskManagementSpec.assetRules : [];
   const subscription = isPlainObject(subscriptions[0]) ? subscriptions[0] : null;
   const assetRule =
-    assetRules.find((item): item is Record<string, unknown> => isPlainObject(item) && typeof item.symbol === "string") ?? null;
-  const deploymentDefaults = [
-    bundle.releaseMetadata,
-    bundle.manifest,
-    bundle.compiledSpec,
-    bundle.uiLayout
-  ].flatMap((item) => (isPlainObject(item) ? [item, item.deploymentDefaults] : []));
+    assetRules.find((item): item is Record<string, unknown> => isPlainObject(item) && typeof item.symbol === 'string') ?? null;
+  const deploymentDefaults = collectDeploymentDefaults(bundle);
   const runtimeProfileKey = normalizeRuntimeProfileKey(
-    pickFirstString(...deploymentDefaults.map((item) => (isPlainObject(item) ? item.runtimeProfileKey : null))) ??
-      'strategy-spec-service-default'
+    pickFirstString(...deploymentDefaults.map((item) => item.runtimeProfileKey)) ?? 'strategy-spec-service-default'
   );
   const symbolOverride =
-    pickFirstString(subscription?.symbol, assetRule?.symbol, ...deploymentDefaults.map((item) => (isPlainObject(item) ? item.symbolOverride : null))) ??
-    '';
+    pickFirstString(subscription?.symbol, assetRule?.symbol, ...deploymentDefaults.map((item) => item.symbolOverride)) ?? '';
 
   return {
     versionId,
