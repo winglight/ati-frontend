@@ -32,8 +32,38 @@ const normaliseOrderTag = (value: string | null | undefined): string | null => {
   return text;
 };
 
+const hasVersionSuffix = (value: string): boolean => /\bv[12]\b/i.test(value) || /spec v[12]/i.test(value);
+
+const inferSpecFlavor = (order: OrderItem): 'v1' | 'v2' | null => {
+  if (order.packageId != null || order.deploymentId != null) {
+    return 'v2';
+  }
+  const strategy = (order.strategy ?? '').trim();
+  if (strategy.startsWith('strategy-studio-')) {
+    return 'v1';
+  }
+  return null;
+};
+
+const decorateStrategyLabel = (order: OrderItem, value: string | null): string | null => {
+  if (!value) {
+    return null;
+  }
+  if (value === 'EE' || value === '手动' || value === '系统' || value === '策略') {
+    return value;
+  }
+  if (hasVersionSuffix(value)) {
+    return value;
+  }
+  const flavor = inferSpecFlavor(order);
+  if (flavor === null) {
+    return value;
+  }
+  return `${value} ${flavor}`;
+};
+
 export const resolveOrderSourceLabel = (order: OrderItem): string => {
-  const explicit = normaliseOrderTag(order.displaySourceLabel);
+  const explicit = decorateStrategyLabel(order, normaliseOrderTag(order.displaySourceLabel));
   if (explicit) {
     return explicit;
   }
@@ -57,12 +87,13 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
   const notes = (order.notes ?? '').toLowerCase();
   const ruleId = (order.ruleId ?? '').toLowerCase();
   const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
+  const decoratedStrategyName = decorateStrategyLabel(order, strategyName);
   const isStrategyIntentExit = source === 'risk' && Boolean(strategyName) && notes.includes('strategy intent');
   const isExitEngineOrder =
     ruleId.includes('exit rule:') || notes.includes('exit rule:') || notes.includes('exit_config:') || notes.includes('strategy_exit');
 
-  if (isStrategyIntentExit && strategyName) {
-    return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${strategyName}`;
+  if (isStrategyIntentExit && decoratedStrategyName) {
+    return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${decoratedStrategyName}`;
   }
 
   if (source === 'risk') {
@@ -82,13 +113,13 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
     }
   }
   if (source === 'strategy') {
-    if (strategyName) {
-      return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${strategyName}`;
+    if (decoratedStrategyName) {
+      return `${i18n.t('dashboard.orders.card.origin.strategy_prefix')}-${decoratedStrategyName}`;
     }
     return i18n.t('dashboard.orders.card.origin.strategy_prefix');
   }
 
-  const candidates = [strategyName, order.ruleId, order.source, order.orderSource];
+  const candidates = [decoratedStrategyName, order.ruleId, order.source, order.orderSource];
   for (const candidate of candidates) {
     const label = normaliseOrderTag(candidate);
     if (label) {
@@ -128,7 +159,7 @@ const resolveAutoStopReasonLabel = (notes: OrderItem['notes']): string | null =>
 };
 
 export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
-  const explicit = normaliseOrderTag(order.displaySourceLabel);
+  const explicit = decorateStrategyLabel(order, normaliseOrderTag(order.displaySourceLabel));
   if (explicit) {
     return explicit;
   }

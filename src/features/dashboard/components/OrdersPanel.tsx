@@ -18,6 +18,24 @@ interface OrdersPanelProps {
 
 type ScopeFilter = 'active' | 'pnl' | 'all';
 
+const normalizeStrategyValue = (value: string | null | undefined): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+};
+
+const compareStrategyCandidate = (left: { priority: number; label: string }, right: { priority: number; label: string }) => {
+  if (left.priority !== right.priority) {
+    return left.priority - right.priority;
+  }
+  if (left.label.length !== right.label.length) {
+    return left.label.length - right.label.length;
+  }
+  return left.label.localeCompare(right.label, undefined, { sensitivity: 'base' });
+};
+
 function OrdersPanel({
   orders,
   onSelectSymbol,
@@ -61,18 +79,31 @@ function OrdersPanel({
   }, [orders]);
 
   const strategyOptions = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, Array<{ priority: number; label: string }>>();
     for (const o of orders) {
-      const id = o.strategy ?? o.strategyName ?? null;
+      const strategy = normalizeStrategyValue(o.strategy);
+      const strategyName = normalizeStrategyValue(o.strategyName);
+      const id = strategy ?? strategyName;
       if (!id) continue;
-      const label = o.strategyName ?? o.strategy ?? id;
-      if (!map.has(id)) {
-        map.set(id, label);
+      const candidates = map.get(id) ?? [];
+      if (strategyName) {
+        candidates.push({ priority: 0, label: strategyName });
       }
+      if (strategy) {
+        candidates.push({ priority: 1, label: strategy });
+      }
+      map.set(id, candidates);
     }
     return Array.from(map.entries())
-      .map(([id, label]) => ({ id, label }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .map(([id, candidates]) => ({
+        id,
+        label: candidates.slice().sort(compareStrategyCandidate)[0]?.label ?? id
+      }))
+      .sort(
+        (a, b) =>
+          a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) ||
+          a.id.localeCompare(b.id, undefined, { sensitivity: 'base' })
+      );
   }, [orders]);
 
   const visibleOrders = useMemo(() => {

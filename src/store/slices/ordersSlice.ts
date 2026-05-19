@@ -198,6 +198,25 @@ const upsertOrderItem = (state: OrdersState, order: OrderItem) => {
   };
 };
 
+const mergeSnapshotItems = (currentItems: OrderItem[], nextItems: OrderItem[]): OrderItem[] => {
+  if (currentItems.length === 0 || nextItems.length === 0) {
+    return nextItems;
+  }
+
+  const currentById = new Map(currentItems.map((item) => [item.id, item] as const));
+  return nextItems.map((item) => {
+    const existing = currentById.get(item.id);
+    if (!existing) {
+      return item;
+    }
+    const { raw, ...rest } = item;
+    return {
+      ...mergeOrderFields(existing, rest),
+      raw: mergeRawPayload(existing.raw, raw)
+    };
+  });
+};
+
 const updateOrderItem = (state: OrdersState, id: string, changes: Partial<OrderItem>) => {
   const index = state.items.findIndex((item) => item.id === id);
   if (index === -1) {
@@ -243,7 +262,7 @@ const ordersSlice = createSlice({
         return;
       }
 
-      state.items = items;
+      state.items = mergeSnapshotItems(state.items, items);
       state.total = total;
       state.page = page;
       state.pageSize = pageSize;
@@ -316,7 +335,7 @@ const ordersSlice = createSlice({
       })
       .addCase(fetchOrders.fulfilled, (state, action) => {
         state.status = 'succeeded';
-        state.items = action.payload.items;
+        state.items = mergeSnapshotItems(state.items, action.payload.items);
         state.total = action.payload.total;
         state.page = action.payload.page;
         state.pageSize = action.payload.pageSize;
