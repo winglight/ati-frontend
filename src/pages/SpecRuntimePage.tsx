@@ -38,6 +38,7 @@ import {
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
 } from '@services/specApi';
+import { resolveDeploymentDefaults } from '@utils/specRuntimeDefaults';
 
 const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
@@ -69,18 +70,6 @@ const formatObjectVersion = (value?: number | null): string => {
 
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const pickFirstString = (...values: unknown[]): string | null => {
-  for (const value of values) {
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return null;
-};
-
 const normalizeRuntimeProfileKey = (value?: string | null): string => {
   const normalized = typeof value === 'string' ? value.trim() : '';
   if (!normalized || normalized === LEGACY_RUNTIME_PROFILE) {
@@ -95,73 +84,6 @@ const formatRuntimeProfileLabel = (value?: string | null): string => {
     return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
   }
   return profileKey;
-};
-
-const resolveDeploymentDefaults = (
-  versionId: number,
-  bundle?: SpecBundle | null
-): {
-  versionId: number;
-  runtimeProfileKey: string;
-  symbolOverride: string;
-  runtimeOverride: string;
-} => {
-  if (!bundle) {
-    return {
-      versionId,
-      runtimeProfileKey: DEFAULT_RUNTIME_PROFILE,
-      symbolOverride: '',
-      runtimeOverride: '{}'
-    };
-  }
-
-  const dataSubscriptionSpec = isPlainObject(bundle.normalizedSpec?.dataSubscriptionSpec)
-    ? bundle.normalizedSpec.dataSubscriptionSpec
-    : null;
-  const riskManagementSpec = isPlainObject(bundle.normalizedSpec?.riskManagementSpec)
-    ? bundle.normalizedSpec.riskManagementSpec
-    : null;
-  const subscriptions = Array.isArray(dataSubscriptionSpec?.subscriptions) ? dataSubscriptionSpec.subscriptions : [];
-  const assetRules = Array.isArray(riskManagementSpec?.assetRules) ? riskManagementSpec.assetRules : [];
-  const subscription = isPlainObject(subscriptions[0]) ? subscriptions[0] : null;
-  const assetRule =
-    assetRules.find((item): item is Record<string, unknown> => isPlainObject(item) && typeof item.symbol === 'string') ?? null;
-  const deploymentDefaults = [
-    bundle.releaseMetadata,
-    bundle.manifest,
-    bundle.compiledSpec,
-    bundle.uiLayout
-  ].flatMap((item) => (isPlainObject(item) ? [item, item.deploymentDefaults] : []));
-  const runtimeProfileKey =
-    normalizeRuntimeProfileKey(
-      pickFirstString(...deploymentDefaults.map((item) => (isPlainObject(item) ? item.runtimeProfileKey : null))) ??
-        DEFAULT_RUNTIME_PROFILE
-    );
-  const symbolOverride =
-    pickFirstString(subscription?.symbol, assetRule?.symbol, ...deploymentDefaults.map((item) => (isPlainObject(item) ? item.symbolOverride : null))) ??
-    '';
-  const runtimeOverrideCandidate =
-    deploymentDefaults
-      .map((item) => {
-        if (!isPlainObject(item)) {
-          return null;
-        }
-        if (isPlainObject(item.runtimeOverride)) {
-          return item.runtimeOverride;
-        }
-        if (isPlainObject(item.presetValues)) {
-          return item.presetValues;
-        }
-        return null;
-      })
-      .find((item) => item !== null) ?? {};
-
-  return {
-    versionId,
-    runtimeProfileKey,
-    symbolOverride,
-    runtimeOverride: formatJson(runtimeOverrideCandidate)
-  };
 };
 
 const buildDefaultSpecDocument = (seed: {

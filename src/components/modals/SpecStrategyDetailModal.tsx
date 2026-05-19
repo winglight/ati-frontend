@@ -18,6 +18,7 @@ import {
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
 import { formatTimestamp } from '@features/strategies/components/formatTimestamp';
+import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
 import styles from './SpecStrategyDetailModal.module.css';
 
 type SpecStrategySelection = {
@@ -299,12 +300,17 @@ function SpecStrategyDetailModal({
     void Promise.all([
       fetchSpecDeployment(token, strategy.deployment.deploymentId),
       fetchRuntimeLogGroups(token, strategy.deployment.deploymentId),
-      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId)
+      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId),
+      fetchSpecVersionBundle(token, strategy.deployment.versionId)
     ])
-      .then(([detail, logGroups, perf]) => {
+      .then(([detail, logGroups, perf, bundleResponse]) => {
         if (!active) {
           return;
         }
+        const mergedRuntimeOverride = resolveRuntimeOverrideDefaults(
+          bundleResponse.bundle,
+          detail.runtimeOverride ?? {}
+        );
         setDeploymentDetail(detail);
         setRuntimeLogGroups(logGroups);
         setPerformance(perf);
@@ -312,12 +318,12 @@ function SpecStrategyDetailModal({
         setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
           (() => {
-            const runtimeOverride = detail.runtimeOverride ?? {};
+            const runtimeOverride = mergedRuntimeOverride;
             const raw = runtimeOverride.amount ?? runtimeOverride.quantity ?? runtimeOverride.orderQuantity;
             return raw == null ? '' : String(raw);
           })()
         );
-        setRuntimeOverrideDraft(JSON.stringify(detail.runtimeOverride ?? {}, null, 2));
+        setRuntimeOverrideDraft(JSON.stringify(mergedRuntimeOverride, null, 2));
         setError(null);
       })
       .catch((nextError) => {
@@ -393,7 +399,16 @@ function SpecStrategyDetailModal({
           return raw == null ? '' : String(raw);
         })()
       );
-      setRuntimeOverrideDraft(JSON.stringify(updated.runtimeOverride ?? runtimeOverride, null, 2));
+      setRuntimeOverrideDraft(
+        JSON.stringify(
+          {
+            ...JSON.parse(runtimeOverrideDraft || '{}'),
+            ...(updated.runtimeOverride ?? runtimeOverride)
+          },
+          null,
+          2
+        )
+      );
       setEditingField(null);
       onDeploymentUpdated(updated);
       const [events, perf] = await Promise.all([
