@@ -280,6 +280,14 @@ interface SpecRuntimeEventListResponse {
   items: SpecRuntimeEventSummary[];
 }
 
+interface SpecRuntimeLogGroupsResponse {
+  subscription: SpecRuntimeEventSummary[];
+  processing: SpecRuntimeEventSummary[];
+  signal: SpecRuntimeEventSummary[];
+  risk: SpecRuntimeEventSummary[];
+  order: SpecRuntimeEventSummary[];
+}
+
 interface SpecDeploymentPerformanceListResponse {
   items: SpecDeploymentPerformanceSummary[];
 }
@@ -528,6 +536,17 @@ export const fetchSpecRuntimeEvents = async (
   const payload = await requestJson<SpecRuntimeEventListResponse>(path, token, { method: 'GET' });
   return payload.items;
 };
+
+export const fetchSpecRuntimeLogGroups = async (
+  token: string,
+  deploymentId: number,
+  limit = 4
+): Promise<SpecRuntimeLogGroupsResponse> =>
+  requestJson<SpecRuntimeLogGroupsResponse>(
+    `/specs/deployments/${deploymentId}/runtime-log-groups?limit=${encodeURIComponent(String(limit))}`,
+    token,
+    { method: 'GET' }
+  );
 
 export const fetchSpecRuntimeSummary = async (token: string): Promise<SpecRuntimeSummaryResponse> =>
   requestJson<SpecRuntimeSummaryResponse>('/specs/runtime/summary', token, { method: 'GET' });

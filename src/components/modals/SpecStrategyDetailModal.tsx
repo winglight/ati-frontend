@@ -6,7 +6,7 @@ import {
   fetchSpecDeployment,
   fetchSpecVersionBundle,
   fetchSpecDeploymentPerformance,
-  fetchSpecRuntimeEvents,
+  fetchSpecRuntimeLogGroups,
   saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
@@ -19,6 +19,7 @@ import {
 import { useAppSelector } from '@store/hooks';
 import { formatTimestamp } from '@features/strategies/components/formatTimestamp';
 import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
+import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';
 
 type SpecStrategySelection = {
@@ -61,7 +62,6 @@ const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const LOG_GROUP_LIMIT = 4;
-const LOG_QUERY_LIMIT = 100;
 const ORDER_ROW_LIMIT = 12;
 const DAY_ROW_LIMIT = 6;
 
@@ -221,10 +221,6 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
   return candidates.length ? candidates.join(' · ') : null;
 };
 
-const isHeartbeatEvent = (event: SpecRuntimeEventSummary): boolean =>
-  event.eventName === 'deployment.heartbeat' ||
-  (event.eventType === 'deployment' && event.eventName.toLowerCase().includes('heartbeat'));
-
 const createEmptyRuntimeLogGroups = (): RuntimeLogGroups => ({
   subscription: [],
   processing: [],
@@ -233,42 +229,10 @@ const createEmptyRuntimeLogGroups = (): RuntimeLogGroups => ({
   order: []
 });
 
-const compareRuntimeEventsDesc = (
-  left: SpecRuntimeEventSummary,
-  right: SpecRuntimeEventSummary
-): number => {
-  const leftAt = left.occurredAt ? Date.parse(left.occurredAt) : Number.NEGATIVE_INFINITY;
-  const rightAt = right.occurredAt ? Date.parse(right.occurredAt) : Number.NEGATIVE_INFINITY;
-  if (leftAt !== rightAt) {
-    return rightAt - leftAt;
-  }
-  return right.id - left.id;
-};
-
 const fetchRuntimeLogGroups = async (
   token: string,
   deploymentId: number
-): Promise<RuntimeLogGroups> => {
-  const [subscription, deployment, runtime, signal, risk, order] = await Promise.all([
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'subscription', limit: LOG_GROUP_LIMIT }),
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'deployment', limit: LOG_QUERY_LIMIT }),
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'runtime', limit: LOG_QUERY_LIMIT }),
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'signal', limit: LOG_GROUP_LIMIT }),
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'risk', limit: LOG_GROUP_LIMIT }),
-    fetchSpecRuntimeEvents(token, { deploymentId, eventType: 'order', limit: LOG_GROUP_LIMIT })
-  ]);
-  const processing = [...deployment.filter((item) => !isHeartbeatEvent(item)), ...runtime]
-    .filter((item) => item.eventType === 'deployment' || item.eventName === 'strategy_spec.runtime.failed')
-    .sort(compareRuntimeEventsDesc)
-    .slice(0, LOG_GROUP_LIMIT);
-  return {
-    subscription: subscription.slice(0, LOG_GROUP_LIMIT),
-    processing,
-    signal: signal.slice(0, LOG_GROUP_LIMIT),
-    risk: risk.slice(0, LOG_GROUP_LIMIT),
-    order: order.slice(0, LOG_GROUP_LIMIT)
-  };
-};
+): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, LOG_GROUP_LIMIT);
 
 function SpecStrategyDetailModal({
   open,
@@ -291,6 +255,8 @@ function SpecStrategyDetailModal({
   const [specYamlEditorOpen, setSpecYamlEditorOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const deployment = deploymentDetail ?? strategy?.deployment ?? null;
+  const deploymentId = deployment?.deploymentId ?? null;
 
   useEffect(() => {
     if (!open || !token || !strategy) {
@@ -338,6 +304,75 @@ function SpecStrategyDetailModal({
   }, [open, strategy, token]);
 
   useEffect(() => {
+    if (!open || !token || deploymentId == null) {
+      return;
+    }
+    let active = true;
+    const topic = 'strategy_spec.runtime';
+    let subscribed = false;
+    const subscription = subscribeWebSocket({
+      name: `spec-runtime-${deploymentId}`,
+      path: '/ws/events',
+      tokenProvider: () => token,
+      onOpen: () => {
+        subscribed = false;
+        if (subscription.send({ action: 'subscribe', topics: [topic] })) {
+          subscribed = true;
+        }
+      },
+      onMessage: (raw) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return;
+        }
+        const envelope = parsed as Record<string, unknown>;
+        if (envelope.type !== 'event' || envelope.event !== topic) {
+          return;
+        }
+        const payload =
+          envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
+            ? (envelope.payload as Record<string, unknown>)
+            : null;
+        if (!payload || Number(payload.deploymentId) !== deploymentId) {
+          return;
+        }
+        void Promise.all([
+          fetchSpecDeployment(token, deploymentId),
+          fetchRuntimeLogGroups(token, deploymentId),
+          fetchSpecDeploymentPerformance(token, deploymentId)
+        ])
+          .then(([detail, logGroups, perf]) => {
+            if (!active) {
+              return;
+            }
+            setDeploymentDetail(detail);
+            setRuntimeLogGroups(logGroups);
+            setPerformance(perf);
+            setError(null);
+          })
+          .catch((nextError) => {
+            if (!active) {
+              return;
+            }
+            setError(nextError instanceof Error ? nextError.message : '刷新 SPEC 详情失败');
+          });
+      }
+    });
+    return () => {
+      active = false;
+      if (subscribed) {
+        subscription.send({ action: 'unsubscribe', topics: [topic] });
+      }
+      subscription.dispose();
+    };
+  }, [deploymentId, open, token]);
+
+  useEffect(() => {
     if (!open) {
       setEditingField(null);
       setError(null);
@@ -345,8 +380,6 @@ function SpecStrategyDetailModal({
       setSpecYamlEditorOpen(false);
     }
   }, [open]);
-
-  const deployment = deploymentDetail ?? strategy?.deployment ?? null;
 
   const handleSaveField = async (field: EditableField) => {
     if (!token || !deployment) {
