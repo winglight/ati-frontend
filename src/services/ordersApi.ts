@@ -528,7 +528,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
       ? toNumber(payload.remaining_quantity)
       : Math.max(quantity - filled, 0);
   const fillPriceCandidate =
-    recordMap.fill_price ?? recordMap.avg_fill_price ?? recordMap.last_fill_price;
+    recordMap.avg_fill_price ?? recordMap.fill_price ?? recordMap.last_fill_price;
   const commissionCandidate = recordMap.commission;
   const pnlCandidate = recordMap.pnl ?? recordMap.realized_pnl;
   const realizedCandidate = recordMap.realized_pnl;
@@ -735,7 +735,7 @@ export const mapOrderEventToChanges = (
     payload.last_fill_price !== undefined
   ) {
     const fillPriceCandidate =
-      recordMap.fill_price ?? recordMap.avg_fill_price ?? payload.last_fill_price;
+      recordMap.avg_fill_price ?? recordMap.fill_price ?? payload.last_fill_price;
     changes.fillPrice = toNullableNumber(fillPriceCandidate);
   }
   if (

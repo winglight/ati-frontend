@@ -58,6 +58,19 @@ assert(normalized.updatedAt === '2024-04-01T12:00:00Z', 'mapOrderRecord should r
 assert(normalized.remaining === 5, 'mapOrderRecord should compute remaining quantity');
 assert(normalized.raw && normalized.raw.symbol === 'ESM4', 'mapOrderRecord should retain raw payload');
 
+const avgPreferredRecord = mapOrderRecord({
+  ...record,
+  id: 43,
+  avg_fill_price: 29107.5,
+  fill_price: 29093,
+  last_fill_price: 29093
+});
+
+assert(
+  avgPreferredRecord.fillPrice === 29107.5,
+  'mapOrderRecord should prefer avg_fill_price over fill_price for order-level execution display'
+);
+
 const event = {
   order_id: 'A1',
   side: 'S',
@@ -79,6 +92,19 @@ assert(eventResult?.changes.status === 'filled', 'mapOrderEventToChanges should 
 assert(eventResult?.changes.rawStatus === 'executed', 'mapOrderEventToChanges should preserve raw status');
 assert(eventResult?.changes.source === 'desk', 'mapOrderEventToChanges should propagate source metadata');
 assert(eventResult?.changes.updatedAt === '2024-04-02T08:00:00Z', 'mapOrderEventToChanges should propagate timestamps');
+
+const fillPriceEvent = mapOrderEventToChanges({
+  order_id: 'A2',
+  avg_fill_price: 29107.5,
+  fill_price: 29093,
+  last_fill_price: 29093
+});
+
+assert(fillPriceEvent, 'mapOrderEventToChanges should return changes for fill price updates');
+assert(
+  fillPriceEvent?.changes.fillPrice === 29107.5,
+  'mapOrderEventToChanges should prefer avg_fill_price over fill_price for order-level execution display'
+);
 
 const missingIdentifier = mapOrderEventToChanges({ status: 'pending' });
 assert(missingIdentifier === null, 'mapOrderEventToChanges should return null when identifier missing');
