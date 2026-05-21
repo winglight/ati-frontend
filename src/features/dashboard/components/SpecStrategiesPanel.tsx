@@ -5,6 +5,7 @@ import PanelCard from './PanelCard';
 import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
+  fetchSpecDeployment,
   fetchSpecDeployments,
   fetchSpecPackages,
   startSpecDeployment,
@@ -12,6 +13,7 @@ import {
   type SpecDeploymentSummary,
   type SpecPackageSummary
 } from '@services/specApi';
+import { subscribeWebSocket } from '@services/websocketHub';
 import SpecStrategyDetailModal from '@components/modals/SpecStrategyDetailModal';
 import SpecPerformanceModal from './SpecPerformanceModal';
 import styles from './SpecStrategiesPanel.module.css';
@@ -157,6 +159,71 @@ function SpecStrategiesPanel() {
     void refresh().catch((nextError) => {
       setError(nextError instanceof Error ? nextError.message : '加载 SPEC 策略列表失败');
     });
+  }, [refresh, token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const topic = 'strategy_spec.runtime';
+    let active = true;
+    let subscribed = false;
+    const subscription = subscribeWebSocket({
+      name: 'spec-strategies-panel',
+      path: '/ws/events',
+      tokenProvider: () => token,
+      onOpen: () => {
+        subscribed = subscription.send({ action: 'subscribe', topics: [topic] });
+      },
+      onMessage: (raw) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return;
+        }
+        const envelope = parsed as Record<string, unknown>;
+        if (envelope.type !== 'event' || envelope.event !== topic) {
+          return;
+        }
+        const payload =
+          envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
+            ? (envelope.payload as Record<string, unknown>)
+            : null;
+        const deploymentId = Number(payload?.deploymentId);
+        if (!active || !Number.isFinite(deploymentId) || deploymentId <= 0) {
+          return;
+        }
+        void fetchSpecDeployment(token, deploymentId)
+          .then((updated) => {
+            if (!active) {
+              return;
+            }
+            setDeployments((current) => {
+              const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
+              if (index < 0) {
+                return current;
+              }
+              const next = [...current];
+              next[index] = updated;
+              return next;
+            });
+          })
+          .catch(() => {
+            void refresh().catch(() => undefined);
+          });
+      }
+    });
+    return () => {
+      active = false;
+      if (subscribed) {
+        subscription.send({ action: 'unsubscribe', topics: [topic] });
+      }
+      subscription.dispose();
+    };
   }, [refresh, token]);
 
   const packagesById = useMemo(() => {
@@ -364,11 +431,6 @@ function SpecStrategiesPanel() {
                 void handleToggle(deployment);
               };
 
-              const handleEditClick = (event: MouseEvent<HTMLButtonElement>) => {
-                event.stopPropagation();
-                handleOpenDetail(deployment.deploymentId);
-              };
-
               return (
                 <div
                   key={deployment.deploymentId}
@@ -411,23 +473,14 @@ function SpecStrategiesPanel() {
                       <span>TP：<span className={`${styles.metricValue} ${styles.valuePositive}`}>{formatPrice(takeProfit)}</span></span>
                       <span>SL：<span className={`${styles.metricValue} ${styles.valueNegative}`}>{formatPrice(stopLoss)}</span></span>
                     </div>
-                    <div className={styles.actionButtonsColumn}>
-                      <button
-                        type="button"
-                        className={`${styles.actionButton} ${styles.subtleButton}`}
-                        onClick={handleEditClick}
-                      >
-                        详情
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.actionButton} ${styles.primaryButton}`}
-                        onClick={handleToggleClick}
-                        disabled={isBusy}
-                      >
-                        {isBusy ? '处理中...' : deployment.status === 'running' ? '停止' : '启动'}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className={`${styles.actionButton} ${styles.primaryButton}`}
+                      onClick={handleToggleClick}
+                      disabled={isBusy}
+                    >
+                      {isBusy ? '处理中...' : deployment.status === 'running' ? '停止' : '启动'}
+                    </button>
                   </div>
                 </div>
               );
@@ -438,11 +491,6 @@ function SpecStrategiesPanel() {
       <SpecStrategyDetailModal
         open={modalOpen}
         strategy={selectedStrategy}
-        dailyStats={
-          selectedStrategy
-            ? strategyStats.get(selectedStrategy.deployment.deploymentId) ?? { dailyPnl: null, dailyTrades: null }
-            : { dailyPnl: null, dailyTrades: null }
-        }
         onClose={() => setModalOpen(false)}
         onRefresh={refresh}
         onDeploymentUpdated={(updated) => {

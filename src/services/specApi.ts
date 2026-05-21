@@ -185,8 +185,13 @@ export interface SpecDeploymentPerformanceSummary {
   netPnl: number;
   realizedPnl: number;
   unrealizedPnl: number;
+  commission: number;
   tradeCount: number;
   filledOrderCount: number;
+  winRate?: number | null;
+  profitFactor?: number | null;
+  maxDrawdown?: number | null;
+  sharpe?: number | null;
   openPositionGroupCount: number;
   closedPositionGroupCount: number;
   lastHeartbeatAt?: string | null;
@@ -253,11 +258,17 @@ export interface SpecPerformanceDetailResponse {
   winRate?: number | null;
   profitFactor?: number | null;
   maxDrawdown?: number | null;
+  sharpe?: number | null;
   openPositionGroupCount: number;
   closedPositionGroupCount: number;
   byDay: SpecPerformanceDayPoint[];
   recentOrders: SpecPerformanceOrderSummary[];
   positionGroups: SpecPositionGroupSummary[];
+  rangeStart?: string | null;
+  rangeEnd?: string | null;
+  ordersPage: number;
+  ordersPageSize: number;
+  ordersTotal: number;
   updatedAt?: string | null;
 }
 
@@ -594,10 +605,18 @@ export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPe
   requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' });
 
 export const fetchSpecDeploymentPerformanceList = async (
-  token: string
+  token: string,
+  options: { startTime?: string | null; endTime?: string | null } = {}
 ): Promise<SpecDeploymentPerformanceSummary[]> => {
+  const params = new URLSearchParams();
+  if (options.startTime) {
+    params.set('start_time', options.startTime);
+  }
+  if (options.endTime) {
+    params.set('end_time', options.endTime);
+  }
   const payload = await requestJson<SpecDeploymentPerformanceListResponse>(
-    '/specs/performance/deployments',
+    params.size > 0 ? `/specs/performance/deployments?${params.toString()}` : '/specs/performance/deployments',
     token,
     { method: 'GET' }
   );
@@ -606,8 +625,33 @@ export const fetchSpecDeploymentPerformanceList = async (
 
 export const fetchSpecDeploymentPerformance = async (
   token: string,
-  deploymentId: number
+  deploymentId: number,
+  options: {
+    startTime?: string | null;
+    endTime?: string | null;
+    ordersPage?: number;
+    ordersPageSize?: number;
+  } = {}
 ): Promise<SpecPerformanceDetailResponse> =>
-  requestJson<SpecPerformanceDetailResponse>(`/specs/deployments/${deploymentId}/performance`, token, {
-    method: 'GET'
-  });
+  {
+    const params = new URLSearchParams();
+    if (options.startTime) {
+      params.set('start_time', options.startTime);
+    }
+    if (options.endTime) {
+      params.set('end_time', options.endTime);
+    }
+    if (options.ordersPage != null) {
+      params.set('orders_page', String(options.ordersPage));
+    }
+    if (options.ordersPageSize != null) {
+      params.set('orders_page_size', String(options.ordersPageSize));
+    }
+    const path =
+      params.size > 0
+        ? `/specs/deployments/${deploymentId}/performance?${params.toString()}`
+        : `/specs/deployments/${deploymentId}/performance`;
+    return requestJson<SpecPerformanceDetailResponse>(path, token, {
+      method: 'GET'
+    });
+  };
