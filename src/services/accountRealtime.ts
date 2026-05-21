@@ -344,6 +344,7 @@ export class AccountRealtimeClient {
         ? payload.prices.map((entry) => ({
             symbol: entry.symbol,
             price: entry.mark_price ?? entry.market_price ?? null,
+            updatedAt: payload.updated_at,
             pnl:
               typeof entry.unrealized_pnl === 'number' && Number.isFinite(entry.unrealized_pnl)
                 ? entry.unrealized_pnl

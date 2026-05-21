@@ -15,8 +15,49 @@ const positionsEqual = (left: PositionItem, right: PositionItem) =>
   left.quantity === right.quantity &&
   left.avgPrice === right.avgPrice &&
   left.markPrice === right.markPrice &&
+  (left.marketPriceUpdatedAt ?? null) === (right.marketPriceUpdatedAt ?? null) &&
   left.pnl === right.pnl &&
   left.multiplier === right.multiplier;
+
+const parseTimestamp = (value: string | null | undefined): number | null => {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const preferExistingPricing = (previous: PositionItem, latest: PositionItem): boolean => {
+  if (!isFiniteNumber(previous.markPrice)) {
+    return false;
+  }
+  if (previous.markPrice === latest.markPrice && previous.pnl === latest.pnl) {
+    return false;
+  }
+
+  const previousAt = parseTimestamp(previous.marketPriceUpdatedAt);
+  const latestAt = parseTimestamp(latest.marketPriceUpdatedAt);
+
+  if (previousAt != null && latestAt != null) {
+    return previousAt > latestAt;
+  }
+  if (previousAt != null && latestAt == null) {
+    return true;
+  }
+  return false;
+};
+
+const mergePositionSnapshot = (previous: PositionItem, latest: PositionItem): PositionItem => {
+  if (!preferExistingPricing(previous, latest)) {
+    return latest;
+  }
+  return {
+    ...latest,
+    markPrice: previous.markPrice,
+    marketPriceUpdatedAt: previous.marketPriceUpdatedAt ?? null,
+    pnl: previous.pnl
+  };
+};
 
 const reconcilePositions = (current: PositionItem[], incoming: PositionItem[]) => {
   if (current.length === 0) {
@@ -58,11 +99,12 @@ const reconcilePositions = (current: PositionItem[], incoming: PositionItem[]) =
     if (current[index]?.id !== id) {
       changed = true;
     }
-    if (positionsEqual(previous, latest)) {
+    const merged = mergePositionSnapshot(previous, latest);
+    if (positionsEqual(previous, merged)) {
       return previous;
     }
     changed = true;
-    return latest;
+    return merged;
   });
 
   return changed ? nextPositions : current;
@@ -131,8 +173,11 @@ const accountSlice = createSlice({
       }
       state.positions[index] = action.payload;
     },
-    updatePositionPricing(state, action: PayloadAction<{ symbol: string; price?: number | null }>) {
-      const { symbol, price } = action.payload;
+    updatePositionPricing(
+      state,
+      action: PayloadAction<{ symbol: string; price?: number | null; updatedAt?: string | null }>
+    ) {
+      const { symbol, price, updatedAt } = action.payload;
       if (!symbol) {
         return;
       }
@@ -145,6 +190,7 @@ const accountSlice = createSlice({
         const positionSymbol = normalizeSymbol(position.symbol);
         if (positionSymbol === normalized) {
           position.markPrice = price;
+          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
           position.pnl = computeFloatingPnl(position, price);
           continue;
         }
@@ -154,16 +200,19 @@ const accountSlice = createSlice({
         const positionRoot = extractRootSymbol(positionSymbol);
         if (positionRoot && positionRoot === normalizedRoot) {
           position.markPrice = price;
+          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
           position.pnl = computeFloatingPnl(position, price);
         }
       }
     },
     updatePositionPricingBatch(
       state,
-      action: PayloadAction<Array<{ symbol: string; price?: number | null; pnl?: number | null }>>
+      action: PayloadAction<
+        Array<{ symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }>
+      >
     ) {
       for (const entry of action.payload) {
-        const { symbol, price, pnl } = entry;
+        const { symbol, price, pnl, updatedAt } = entry;
         if (!symbol || !isFiniteNumber(price)) {
           continue;
         }
@@ -178,6 +227,7 @@ const accountSlice = createSlice({
             continue;
           }
           position.markPrice = price;
+          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
           position.pnl = isFiniteNumber(pnl) ? pnl : computeFloatingPnl(position, price);
         }
       }

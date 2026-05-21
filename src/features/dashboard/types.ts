@@ -31,6 +31,7 @@ export interface PositionItem {
   quantity: number;
   avgPrice: number;
   markPrice: number | null;
+  marketPriceUpdatedAt?: string | null;
   pnl: number;
   multiplier?: number;
 }

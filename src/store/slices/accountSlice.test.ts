@@ -4,7 +4,7 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-import reducer, { setPositions, updatePositionPricing } from './accountSlice.js';
+import reducer, { setPositions, updatePositionPricing, updatePositionPricingBatch } from './accountSlice.js';
 
 const createBaseState = () => reducer(undefined, { type: '@@INIT' });
 
@@ -161,6 +161,51 @@ assert(
 assert(
   subsetStableState.positions[1]?.id === 'stable-b' && subsetStableState.positions[1]?.quantity === 0,
   'Zero-quantity rows should remain visible when a later snapshot omits them'
+);
+
+const pricedPosition = {
+  id: 'priced-mnq',
+  symbol: 'MNQ',
+  direction: 'long' as const,
+  quantity: 3,
+  avgPrice: 29376.75,
+  markPrice: 29404.75,
+  marketPriceUpdatedAt: '2026-05-21T09:00:05Z',
+  pnl: 168,
+  multiplier: 2
+};
+
+const staleSnapshotState = reducer(createBaseState(), setPositions([pricedPosition]));
+const realtimePricedState = reducer(
+  staleSnapshotState,
+  updatePositionPricingBatch([
+    {
+      symbol: 'MNQ',
+      price: 29420.25,
+      pnl: 261,
+      updatedAt: '2026-05-21T09:00:10Z'
+    }
+  ])
+);
+const reconciledStaleState = reducer(
+  realtimePricedState,
+  setPositions([
+    {
+      ...pricedPosition,
+      markPrice: 29404.75,
+      marketPriceUpdatedAt: '2026-05-21T09:00:05Z',
+      pnl: 168
+    }
+  ])
+);
+
+assert(
+  reconciledStaleState.positions[0]?.markPrice === 29420.25,
+  'Older snapshot pricing should not overwrite fresher realtime position pricing'
+);
+assert(
+  reconciledStaleState.positions[0]?.marketPriceUpdatedAt === '2026-05-21T09:00:10Z',
+  'Realtime pricing timestamp should be preserved when a stale snapshot arrives later'
 );
 
 console.log('accountSlice floating PnL tests passed');
