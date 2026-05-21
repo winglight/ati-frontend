@@ -50,6 +50,10 @@ export interface AccountSubscriptionStatus {
   subscriptions: number;
 }
 
+interface AccountSubscriptionRequest {
+  client_id: string;
+}
+
 export interface AccountPositionPricesPayload {
   account: string;
   updated_at: string;
@@ -430,13 +434,21 @@ export const fetchAccountPositions = async (
 };
 
 export const subscribeAccount = async (
-  token: string
+  token: string,
+  clientId: string
 ): Promise<FetchJsonResult<AccountSubscriptionStatus>> => {
-  return fetchJson<AccountSubscriptionStatus>('/account/subscribe', token, { method: 'POST' });
+  return fetchJson<AccountSubscriptionStatus>('/account/subscribe', token, {
+    method: 'POST',
+    body: JSON.stringify({ client_id: clientId } satisfies AccountSubscriptionRequest)
+  });
 };
 
 export const unsubscribeAccount = async (
-  token: string
+  token: string,
+  clientId: string
 ): Promise<FetchJsonResult<AccountSubscriptionStatus>> => {
-  return fetchJson<AccountSubscriptionStatus>('/account/unsubscribe', token, { method: 'POST' });
+  return fetchJson<AccountSubscriptionStatus>('/account/unsubscribe', token, {
+    method: 'POST',
+    body: JSON.stringify({ client_id: clientId } satisfies AccountSubscriptionRequest)
+  });
 };

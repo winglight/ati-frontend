@@ -272,6 +272,7 @@ function StrategiesPanel({
 }: StrategiesPanelProps) {
   const { t } = useTranslation();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
+  const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
@@ -297,11 +298,15 @@ function StrategiesPanel({
   );
 
   const visibleStrategies = useMemo(() => {
+    const scopedStrategies =
+      statusScope === 'running'
+        ? strategies.filter((strategy) => strategy.status === 'running' || strategy.status === 'starting')
+        : strategies;
     if (selectedFilter === '__ALL__') {
-      return strategies;
+      return scopedStrategies;
     }
-    return strategies.filter((strategy) => resolveStrategyKind(strategy) === selectedFilter);
-  }, [strategies, selectedFilter]);
+    return scopedStrategies.filter((strategy) => resolveStrategyKind(strategy) === selectedFilter);
+  }, [strategies, selectedFilter, statusScope]);
 
   const DISPLAY_LOCALE = 'zh-CN';
   const formatTimestamp = (value: string | null | undefined): string => {
@@ -334,6 +339,21 @@ function StrategiesPanel({
         headerMeta={
           <div className={styles.headerControls}>
             <div className={styles.filterGroup}>
+              <div className={styles.tagGroup}>
+                {[
+                  { key: 'running', label: t('dashboard_strategies.scope.running') },
+                  { key: 'all', label: t('dashboard_strategies.scope.all') }
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`${styles.tag} ${statusScope === item.key ? styles.tagSelected : ''}`}
+                    onClick={() => setStatusScope(item.key as 'running' | 'all')}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
               <div className={styles.tagGroup}>
                 {[{ key: '__ALL__', label: t('strategies.filters.all') }, ...['DOM', 'Bar', 'AI', 'Screener'].map((label) => ({ key: label, label }))].map(
                   (item) => (

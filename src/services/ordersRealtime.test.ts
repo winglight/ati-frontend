@@ -127,7 +127,7 @@ const setupFakeTimers = () => {
   };
 };
 
-// Test: snapshot payload replaces list and disables refresh polling
+// Test: incremental status and fill events update orders without scheduling a snapshot refresh
 {
   const { actions, dispatch } = createDispatch();
   const timers = setupFakeTimers();
@@ -154,66 +154,40 @@ const setupFakeTimers = () => {
       timestamp: '2024-01-01T00:00:00.000Z'
     });
 
-    assert(timers.timers.size === 1, 'Status updates should schedule a refresh before snapshots are detected');
-    assert((client as unknown as { refreshTimer: number | null }).refreshTimer !== null, 'Refresh timer should be armed before snapshot');
-
-    (client as unknown as { pollTimer: number | null }).pollTimer = 42;
+    const upsertFromStatus = actions.find((action) => action.type === 'orders/upsertOrder');
+    assert(upsertFromStatus, 'Status event should upsert the order directly');
+    assert(timers.timers.size === 0, 'Incremental status updates should not schedule full refresh timers');
 
     (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
-      event: 'orders.snapshot',
+      event: 'orders.fill',
       payload: {
-        items: [
-          {
-            id: 'order-99',
-            symbol: 'NQ',
-            status: 'filled',
-            quantity: 2,
-            filled_quantity: 2,
-            order_type: 'limit',
-            updated_at: '2024-01-01T01:00:00.000Z'
-          }
-        ],
-        total: 1,
-        page: 2,
-        page_size: 50,
-        has_next: true,
-        received_at: '2024-01-01T01:05:00.000Z'
+        id: 'order-1',
+        symbol: 'ES',
+        status: 'filled',
+        quantity: 1,
+        filled_quantity: 1,
+        last_fill_quantity: 1,
+        last_fill_price: 5310.5,
+        order_type: 'market',
+        updated_at: '2024-01-01T01:00:00.000Z'
       },
       timestamp: '2024-01-01T01:05:00.000Z'
     });
 
-    const snapshotAction = actions.find((action) => action.type === 'orders/setOrdersSnapshot');
-    assert(snapshotAction, 'Snapshot event should dispatch setOrdersSnapshot');
+    const fillUpsertAction = actions.filter((action) => action.type === 'orders/upsertOrder')[1];
+    assert(fillUpsertAction, 'Fill event should also upsert the updated order');
+    const fillUpdateAction = actions.find((action) => action.type === 'orders/updateOrder');
+    assert(fillUpdateAction, 'Fill event should dispatch incremental field updates');
     assert(
-      snapshotAction && snapshotAction.payload.items.length === 1 && snapshotAction.payload.items[0].id === 'order-99',
-      'Snapshot payload should replace order collection'
+      fillUpdateAction?.payload?.changes?.filled === 1,
+      'Fill event should update filled quantity incrementally'
     );
-    assert(timers.timers.size === 0, 'Snapshot should clear pending refresh timers');
-    assert((client as unknown as { refreshTimer: number | null }).refreshTimer === null, 'Snapshot should clear refresh timer reference');
-    assert((client as unknown as { pollTimer: number | null }).pollTimer === null, 'Snapshot should stop background polling');
+    assert(timers.timers.size === 1, 'Fill event should only schedule account refresh fallback when needed');
 
     const heartbeatAction = actions.find(
       (action) => action.type === 'realtime/setHeartbeat' && action.payload?.channel === 'orders'
     );
-    assert(heartbeatAction, 'Snapshot event should update heartbeat metadata');
-
-    (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
-      event: 'orders.status',
-      payload: {
-        id: 'order-99',
-        symbol: 'NQ',
-        status: 'working',
-        quantity: 2,
-        filled_quantity: 0,
-        order_type: 'limit'
-      },
-      timestamp: '2024-01-01T01:06:00.000Z'
-    });
-
-    assert(
-      timers.timers.size === 0,
-      'Status updates should not schedule refresh timers once snapshots are flowing'
-    );
+    assert(heartbeatAction, 'Incremental events should update heartbeat metadata');
   } finally {
     timers.restore();
   }
