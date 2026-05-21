@@ -133,6 +133,7 @@ function SpecStrategiesPanel() {
   const orders = useAppSelector((state) => state.orders.items);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
+  const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [error, setError] = useState<string | null>(null);
   const [busyDeploymentId, setBusyDeploymentId] = useState<number | null>(null);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
@@ -341,7 +342,14 @@ function SpecStrategiesPanel() {
     [token]
   );
 
-  const visibleStrategies = specStrategies;
+  const visibleStrategies = useMemo(() => {
+    if (statusScope === 'all') {
+      return specStrategies;
+    }
+    return specStrategies.filter(
+      (item) => item.deployment.status === 'running' || item.deployment.status === 'starting'
+    );
+  }, [specStrategies, statusScope]);
 
   return (
     <>
@@ -349,7 +357,23 @@ function SpecStrategiesPanel() {
         title="SPEC 策略列表"
         headerMeta={
           <div className={styles.headerControls}>
-            <span className={styles.headerHint}>仅显示已部署的 SPEC v2 策略</span>
+            <div className={styles.filterGroup}>
+              <div className={styles.tagGroup}>
+                {[
+                  { key: 'running', label: '已启动' },
+                  { key: 'all', label: '全部' }
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`${styles.tag} ${statusScope === item.key ? styles.tagSelected : ''}`}
+                    onClick={() => setStatusScope(item.key as 'running' | 'all')}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className={styles.actionGroup}>
               <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
                 Specs
@@ -366,7 +390,9 @@ function SpecStrategiesPanel() {
       >
         {error ? <div className={styles.errorBanner}>{error}</div> : null}
         {visibleStrategies.length === 0 ? (
-          <div className={styles.empty}>当前还没有已部署的 SPEC v2 策略。</div>
+          <div className={styles.empty}>
+            {statusScope === 'running' ? '当前没有已启动的 SPEC v2 策略。' : '当前还没有已部署的 SPEC v2 策略。'}
+          </div>
         ) : (
           <div className={styles.grid}>
             {visibleStrategies.map((item) => {
