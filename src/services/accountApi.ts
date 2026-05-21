@@ -30,6 +30,8 @@ export interface AccountPositionsPayload {
     lastPrice?: number | null;
     mark_price?: number | null;
     markPrice?: number | null;
+    market_price_updated_at?: string | null;
+    marketPriceUpdatedAt?: string | null;
     unrealized_pnl?: number | null;
     unrealizedPnL?: number | null;
     multiplier?: number | null;
@@ -399,6 +401,14 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
       quantity,
       avgPrice: effectiveAvg,
       markPrice,
+      marketPriceUpdatedAt:
+        (typeof position.market_price_updated_at === 'string' &&
+        position.market_price_updated_at.trim())
+          ? position.market_price_updated_at
+          : (typeof position.marketPriceUpdatedAt === 'string' &&
+            position.marketPriceUpdatedAt.trim())
+            ? position.marketPriceUpdatedAt
+            : null,
       pnl,
       multiplier
     });
