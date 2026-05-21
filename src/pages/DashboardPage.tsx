@@ -1406,6 +1406,9 @@ function DashboardPage() {
             />
           </div>
           <div className={styles.panelSlot}>
+            <SpecStrategiesPanel />
+          </div>
+          <div className={styles.panelSlot}>
             <StrategiesPanel
               strategies={strategies}
               onInspect={handleInspectStrategy}
@@ -1419,9 +1422,6 @@ function DashboardPage() {
               exitTargets={exitOverlayTargets}
               onSelectSymbol={handleSelectSymbol}
             />
-          </div>
-          <div className={styles.panelSlot}>
-            <SpecStrategiesPanel />
           </div>
         </section>
       </div>
