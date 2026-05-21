@@ -1,14 +1,12 @@
 import type { AppDispatch, RootState } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { logout } from '@store/slices/authSlice';
-import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
+import { upsertOrder, updateOrder } from '@store/slices/ordersSlice';
 import { fetchOrders } from '@store/thunks/orders';
-import type { FetchOrdersResult } from '@store/thunks/orders';
 import {
   mapOrderEventToChanges,
   mapOrderRecord,
-  type OrderEventPayload,
-  type OrderRecordPayload
+  type OrderEventPayload
 } from './ordersApi';
 import { refreshAccountPositions, refreshAccountSummary } from '@store/thunks/account';
 import { loadStrategies } from '@store/thunks/strategies';
@@ -43,77 +41,6 @@ const FAILURE_NOTIFICATION_DELAY_MS = 2500;
 
 const ORDER_STATUS_EVENTS = new Set(['filled', 'cancelled', 'canceled', 'apicancelled', 'rejected', 'inactive']);
 
-const parseOrdersSnapshot = (
-  payload: unknown,
-  fallbackTimestamp?: string
-): FetchOrdersResult | null => {
-  if (!payload || typeof payload !== 'object') {
-    return null;
-  }
-  const record = payload as Record<string, unknown>;
-  const rawItems = Array.isArray(record.items)
-    ? record.items
-    : Array.isArray(record.orders)
-      ? record.orders
-      : [];
-  const items = rawItems
-    .filter((item): item is OrderRecordPayload => !!item && typeof item === 'object')
-    .map((item) => mapOrderRecord(item));
-  const metadata =
-    record.metadata && typeof record.metadata === 'object'
-      ? (record.metadata as Record<string, unknown>)
-      : undefined;
-  const totalMetadata =
-    metadata && typeof metadata.total === 'number' ? metadata.total : undefined;
-  const total =
-    typeof record.total === 'number'
-      ? record.total
-      : totalMetadata !== undefined
-        ? totalMetadata
-        : items.length;
-  const page = typeof record.page === 'number' ? record.page : 1;
-  const pageSizeCandidate =
-    typeof record.page_size === 'number'
-      ? record.page_size
-      : typeof record.pageSize === 'number'
-        ? record.pageSize
-        : items.length;
-  const pageSize = pageSizeCandidate > 0 ? pageSizeCandidate : items.length;
-  const hasNextMetadata =
-    metadata && typeof metadata.has_next === 'boolean'
-      ? metadata.has_next
-      : metadata && typeof metadata.hasNext === 'boolean'
-        ? metadata.hasNext
-        : undefined;
-  const hasNext =
-    typeof record.has_next === 'boolean'
-      ? record.has_next
-      : typeof record.hasNext === 'boolean'
-        ? record.hasNext
-        : hasNextMetadata !== undefined
-          ? hasNextMetadata
-          : false;
-  const metadataTimestamp =
-    metadata && typeof metadata.timestamp === 'string'
-      ? metadata.timestamp
-      : undefined;
-  const receivedAtCandidate =
-    typeof record.received_at === 'string'
-      ? record.received_at
-      : typeof record.receivedAt === 'string'
-        ? record.receivedAt
-        : metadataTimestamp;
-  const receivedAt = receivedAtCandidate ?? fallbackTimestamp ?? new Date().toISOString();
-  return {
-    items,
-    total,
-    page,
-    pageSize: pageSize > 0 ? pageSize : items.length,
-    hasNext,
-    receivedAt
-  };
-};
-
 const resolveOrderIdentifier = (payload: OrderEventPayload): string | null => {
   const candidates = [payload.id, payload.order_id, payload.client_order_id, payload.ib_order_id];
   for (const candidate of candidates) {
@@ -134,11 +61,9 @@ export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
   private pollTimer: number | null = null;
   private pollingPromise: Promise<void> | null = null;
-  private refreshTimer: number | null = null;
   private accountRefreshTimer: number | null = null;
   private strategyRefreshTimer: number | null = null;
   private started = false;
-  private snapshotAvailable = false;
   private didInitialStrategyRefresh = false;
   private refreshAllStrategiesPending = false;
   private pendingStrategyRefreshes = new Set<string>();
@@ -165,14 +90,11 @@ export class OrdersRealtimeClient {
       return;
     }
     this.started = true;
-    this.snapshotAvailable = false;
     this.openSocket();
   }
 
   async disconnect() {
     this.started = false;
-    this.snapshotAvailable = false;
-    this.cancelPendingRefresh();
     if (this.accountRefreshTimer) {
       window.clearTimeout(this.accountRefreshTimer);
       this.accountRefreshTimer = null;
@@ -187,8 +109,6 @@ export class OrdersRealtimeClient {
     const token = this.tokenProvider();
     if (!token) {
       this.dispatch(setConnectionStatus({ channel: 'orders', status: 'disconnected' }));
-      this.snapshotAvailable = false;
-      this.cancelPendingRefresh();
       this.startPolling();
       return;
     }
@@ -200,14 +120,13 @@ export class OrdersRealtimeClient {
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connected' }));
         this.stopPolling();
-        this.snapshotAvailable = false;
         if (!this.didInitialStrategyRefresh) {
           this.queueAllStrategiesRefresh();
           this.didInitialStrategyRefresh = true;
         }
         this.send({
           action: 'subscribe',
-          topics: ['orders.status', 'orders.fill', 'orders.snapshot', 'orders.sync']
+          topics: ['orders.status', 'orders.fill', 'orders.sync']
         });
       },
       onMessage: (data) => {
@@ -222,8 +141,6 @@ export class OrdersRealtimeClient {
           return;
         }
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'disconnected' }));
-        this.snapshotAvailable = false;
-        this.cancelPendingRefresh();
         if (this.started) {
           this.startPolling();
         }
@@ -267,23 +184,6 @@ export class OrdersRealtimeClient {
       );
     } catch (error) {
       console.warn('轮询订单数据失败：', error);
-    }
-  }
-
-  private scheduleRefresh() {
-    if (this.snapshotAvailable || this.refreshTimer) {
-      return;
-    }
-    this.refreshTimer = window.setTimeout(() => {
-      this.refreshTimer = null;
-      void this.pollOnce();
-    }, this.refreshDebounceMs);
-  }
-
-  private cancelPendingRefresh() {
-    if (this.refreshTimer) {
-      window.clearTimeout(this.refreshTimer);
-      this.refreshTimer = null;
     }
   }
 
@@ -440,10 +340,6 @@ export class OrdersRealtimeClient {
       typeof payload.timestamp === 'string' && payload.timestamp.trim()
         ? payload.timestamp
         : undefined;
-    if (!this.shouldEmitOrderNotification(dedupeKey, timestamp ?? payloadTimestamp)) {
-      return;
-    }
-
     const notification: NotificationItem = {
       id: `order-${identifier ?? symbol ?? 'unknown'}-${Date.now()}`,
       severity: descriptor.severity,
@@ -457,6 +353,10 @@ export class OrdersRealtimeClient {
 
     if (FAILURE_NOTIFICATION_STATUSES.has(statusKey)) {
       this.scheduleFailureNotification(failureNotificationKey, dedupeKey, notification);
+      return;
+    }
+
+    if (!this.shouldEmitOrderNotification(dedupeKey, timestamp ?? payloadTimestamp)) {
       return;
     }
 
@@ -621,7 +521,7 @@ export class OrdersRealtimeClient {
         status: 'succeeded',
         event: 'orders_sync_completed'
       };
-      this.scheduleRefresh();
+      void this.pollOnce();
     } else if (statusRaw === 'failed') {
       notification = {
         id: `orders-sync-${jobId ?? 'failed'}-${Date.now()}`,
@@ -684,13 +584,12 @@ export class OrdersRealtimeClient {
 
     const payload = envelope.payload as OrderEventPayload | undefined;
     const timestamp = envelope.timestamp;
-    let heartbeatTimestamp = timestamp;
+    const heartbeatTimestamp = timestamp;
 
     switch (envelope.event) {
       case 'orders.status':
         if (payload) {
           this.dispatch(upsertOrder(mapOrderRecord(payload)));
-          this.scheduleRefresh();
           const statusText =
             typeof payload.status === 'string' ? payload.status.trim().toLowerCase() : '';
           const normalizedStatus = statusText.replace(/\s+/g, ' ');
@@ -722,24 +621,12 @@ export class OrdersRealtimeClient {
         break;
       case 'orders.fill':
         if (payload) {
+          this.dispatch(upsertOrder(mapOrderRecord(payload)));
           const update = mapOrderEventToChanges(payload);
           if (update) {
             this.dispatch(updateOrder(update));
           }
-          this.scheduleRefresh();
           this.triggerAccountRefresh();
-        }
-        break;
-      case 'orders.snapshot':
-        {
-          const snapshot = parseOrdersSnapshot(payload, timestamp);
-          if (snapshot) {
-            this.snapshotAvailable = true;
-            this.cancelPendingRefresh();
-            this.stopPolling();
-            this.dispatch(setOrdersSnapshot(snapshot));
-            heartbeatTimestamp = snapshot.receivedAt;
-          }
         }
         break;
       case 'orders.sync':

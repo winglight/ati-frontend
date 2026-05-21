@@ -236,6 +236,10 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
       data: { status: 'subscribed', subscriptions: 1 },
       serviceStatus: null
     });
+    accountRealtimeDependencies.unsubscribeAccount = async () => ({
+      data: { status: 'unsubscribed', subscriptions: 0 },
+      serviceStatus: null
+    });
     accountRealtimeDependencies.subscribeWebSocket = (options) => {
       socketSubscribed = true;
       options.onOpen?.(new Event('open'));

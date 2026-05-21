@@ -55,6 +55,7 @@ export const accountRealtimeDependencies: AccountRealtimeDependencies = {
 export class AccountRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
+  private readonly subscriptionClientId = `account-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
   private subscribed = false;
@@ -92,7 +93,7 @@ export class AccountRealtimeClient {
       return false;
     }
     try {
-      const result = await accountRealtimeDependencies.subscribeAccount(token);
+      const result = await accountRealtimeDependencies.subscribeAccount(token, this.subscriptionClientId);
       if (this.isOfflineResponse(result)) {
         this.handleOffline(result?.serviceStatus);
         return false;
@@ -118,7 +119,7 @@ export class AccountRealtimeClient {
       return;
     }
     try {
-      await accountRealtimeDependencies.unsubscribeAccount(token);
+      await accountRealtimeDependencies.unsubscribeAccount(token, this.subscriptionClientId);
     } catch (error) {
       console.warn('Failed to unsubscribe account updates:', error);
     } finally {
