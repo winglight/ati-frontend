@@ -33,13 +33,12 @@ type SpecStrategySelection = {
 interface SpecStrategyDetailModalProps {
   open: boolean;
   strategy: SpecStrategySelection | null;
-  dailyStats: { dailyPnl: number | null; dailyTrades: number | null };
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onDeploymentUpdated: (deployment: SpecDeploymentSummary) => void;
 }
 
-type EditableField = 'symbol' | 'runtimeProfile' | 'runtimeOverride' | 'quantity';
+type EditableField = 'symbol' | 'runtimeProfile' | 'quantity' | 'takeProfit' | 'stopLoss';
 type LogGroupKey = 'subscription' | 'processing' | 'signal' | 'risk' | 'order';
 
 type LogGroup = {
@@ -62,8 +61,16 @@ const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const LOG_GROUP_LIMIT = 4;
-const ORDER_ROW_LIMIT = 12;
+const ORDER_ROW_LIMIT = 10;
 const DAY_ROW_LIMIT = 6;
+const RANGE_OPTIONS = [
+  { value: 'day', label: '今日' },
+  { value: 'week', label: '近 7 天' },
+  { value: 'month', label: '近 30 天' },
+  { value: 'all', label: '全部' }
+] as const;
+
+type PerformanceRange = (typeof RANGE_OPTIONS)[number]['value'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -120,6 +127,34 @@ const formatRatio = (value?: number | null): string => {
   return `${(value * 100).toFixed(1)}%`;
 };
 
+const formatSignedNumber = (value?: number | null, digits = 2): string => {
+  if (value == null || Number.isNaN(value)) {
+    return '—';
+  }
+  return `${value > 0 ? '+' : ''}${formatNumber(value, digits)}`;
+};
+
+const resolveRangeBounds = (
+  range: PerformanceRange
+): { startTime?: string; endTime?: string } => {
+  if (range === 'all') {
+    return {};
+  }
+  const now = new Date();
+  const endTime = now.toISOString();
+  const start = new Date(now);
+  if (range === 'day') {
+    start.setHours(0, 0, 0, 0);
+  } else if (range === 'week') {
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+  } else {
+    start.setDate(start.getDate() - 29);
+    start.setHours(0, 0, 0, 0);
+  }
+  return { startTime: start.toISOString(), endTime };
+};
+
 const compactJson = (value: unknown): string => {
   try {
     return JSON.stringify(value);
@@ -147,17 +182,20 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     const symbol = describePayloadValue(payload.symbol) || '—';
     const stream = describePayloadValue(payload.stream) || 'unknown';
     const timeframe = describePayloadValue(payload.timeframe);
-    return [symbol, stream, timeframe].filter(Boolean).join(' · ');
+    const status = describePayloadValue(payload.status);
+    return [symbol, stream, timeframe, status].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'signal') {
     const symbol = describePayloadValue(payload.symbol) || '—';
-    const action = describePayloadValue(payload.action ?? payload.side);
+    const action = describePayloadValue(payload.action ?? payload.side ?? payload.latestSignalAction);
     const timeframe = describePayloadValue(payload.timeframe);
-    return [symbol, action, timeframe].filter(Boolean).join(' · ');
+    const reason = describePayloadValue(payload.reason);
+    return [action || event.eventName, symbol, timeframe, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'risk') {
-    const decision =
+    const rawDecision =
       describePayloadValue(payload.riskDecision) || describePayloadValue(payload.status) || '—';
+    const decision = rawDecision.toLowerCase() === 'allow' ? 'Passed' : rawDecision.toLowerCase() === 'block' ? 'Blocked' : rawDecision;
     const symbol = describePayloadValue(payload.symbol);
     const side = describePayloadValue(payload.side);
     return [decision, symbol, side].filter(Boolean).join(' · ');
@@ -175,18 +213,15 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
 };
 
 const buildEventMeta = (event: SpecRuntimeEventSummary): string => {
-  const parts = [`${event.eventScope} / ${event.eventType}`];
+  const parts = [];
   if (event.nodeId) {
     parts.push(`node ${event.nodeId}`);
   }
   if (event.orderId) {
-    parts.push(`order #${event.orderId}`);
+    parts.push(`order ${event.orderId}`);
   }
   if (event.positionGroupId) {
-    parts.push(`pg #${event.positionGroupId}`);
-  }
-  if (event.traceId) {
-    parts.push(event.traceId);
+    parts.push(`group ${event.positionGroupId}`);
   }
   return parts.join(' · ');
 };
@@ -194,31 +229,88 @@ const buildEventMeta = (event: SpecRuntimeEventSummary): string => {
 const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
   const payload = isRecord(event.payload) ? event.payload : {};
   const candidates: string[] = [];
+  if (event.eventType === 'signal') {
+    const summary = isRecord(payload.summary) ? payload.summary : null;
+    const rawSignal = isRecord(payload.rawSignal) ? payload.rawSignal : null;
+    const result = describePayloadValue(rawSignal?.action ?? payload.action ?? payload.side);
+    if (result) {
+      candidates.push(`result ${result.toUpperCase()}`);
+    }
+    if (summary) {
+      Object.entries(summary)
+        .filter(([, value]) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+        .slice(0, 4)
+        .forEach(([key, value]) => {
+          candidates.push(`${key}: ${String(value)}`);
+        });
+    }
+  }
+  if (event.eventType === 'risk') {
+    const checks = Array.isArray(payload.events) ? payload.events : [];
+    checks.slice(0, 4).forEach((item) => {
+      if (!isRecord(item)) {
+        return;
+      }
+      const name = describePayloadValue(item.ruleName ?? item.name ?? item.type);
+      const status = describePayloadValue(item.status ?? item.result);
+      const reason = describePayloadValue(item.reason ?? item.message);
+      candidates.push([name || 'check', status || 'Passed', reason].filter(Boolean).join(': '));
+    });
+  }
+  if (event.eventType === 'order') {
+    const status = describePayloadValue(payload.status);
+    const reason = describePayloadValue(payload.reason);
+    const pnl = describePayloadValue(payload.realizedPnl ?? payload.pnl);
+    if (status) {
+      candidates.push(`status: ${status}`);
+    }
+    if (reason) {
+      candidates.push(`reason: ${reason}`);
+    }
+    if (pnl) {
+      candidates.push(`PnL: ${pnl}`);
+    }
+  }
   const reason = describePayloadValue(payload.reason);
-  const topic = describePayloadValue(payload.topic);
-  const quantity = describePayloadValue(payload.quantity);
-  const ruleId = describePayloadValue(payload.ruleId);
-  const subscriptionId = describePayloadValue(payload.subscriptionId);
-  const correlationId = event.correlationId?.trim() ?? '';
-  if (subscriptionId) {
-    candidates.push(`sub ${subscriptionId}`);
-  }
-  if (quantity) {
-    candidates.push(`qty ${quantity}`);
-  }
-  if (ruleId) {
-    candidates.push(`rule ${ruleId}`);
-  }
-  if (topic) {
-    candidates.push(topic);
-  }
-  if (reason) {
+  if (reason && candidates.length === 0) {
     candidates.push(reason);
   }
-  if (correlationId) {
-    candidates.push(`corr ${correlationId}`);
-  }
   return candidates.length ? candidates.join(' · ') : null;
+};
+
+const buildEventBadge = (
+  event: SpecRuntimeEventSummary
+): { label: string; className: string } => {
+  const payload = isRecord(event.payload) ? event.payload : {};
+  if (event.eventType === 'risk') {
+    const decision = String(payload.riskDecision ?? payload.status ?? '').trim().toLowerCase();
+    if (decision === 'allow' || decision === 'passed' || decision === 'pass') {
+      return { label: 'Passed', className: styles.logBadgeSuccess };
+    }
+    if (decision === 'block' || decision === 'blocked' || decision === 'fail') {
+      return { label: 'Blocked', className: styles.logBadgeDanger };
+    }
+  }
+  if (event.eventType === 'order') {
+    const status = String(payload.status ?? '').trim().toLowerCase();
+    if (event.eventName.includes('failed') || event.eventName.includes('blocked') || status.includes('reject')) {
+      return { label: 'Failed', className: styles.logBadgeDanger };
+    }
+    return { label: 'Success', className: styles.logBadgeSuccess };
+  }
+  if (event.eventType === 'signal') {
+    const action = String(payload.action ?? payload.side ?? '').trim().toUpperCase();
+    if (action) {
+      return {
+        label: action,
+        className: action === 'SELL' ? styles.logBadgeDanger : styles.logBadgeSuccess
+      };
+    }
+  }
+  if (event.severity === 'error' || event.severity === 'warning') {
+    return { label: event.severity, className: styles.logBadgeDanger };
+  }
+  return { label: event.severity || 'info', className: styles.logBadgeNeutral };
 };
 
 const createEmptyRuntimeLogGroups = (): RuntimeLogGroups => ({
@@ -237,7 +329,6 @@ const fetchRuntimeLogGroups = async (
 function SpecStrategyDetailModal({
   open,
   strategy,
-  dailyStats,
   onClose,
   onRefresh,
   onDeploymentUpdated
@@ -246,17 +337,25 @@ function SpecStrategyDetailModal({
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
+  const [byDayPerformance, setByDayPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [symbolDraft, setSymbolDraft] = useState('');
   const [runtimeProfileDraft, setRuntimeProfileDraft] = useState('');
   const [amountDraft, setAmountDraft] = useState('');
-  const [runtimeOverrideDraft, setRuntimeOverrideDraft] = useState('{}');
+  const [takeProfitDraft, setTakeProfitDraft] = useState('');
+  const [stopLossDraft, setStopLossDraft] = useState('');
   const [specYamlDraft, setSpecYamlDraft] = useState('');
   const [specYamlEditorOpen, setSpecYamlEditorOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedRange, setSelectedRange] = useState<PerformanceRange>('day');
+  const [ordersPage, setOrdersPage] = useState(1);
   const deployment = deploymentDetail ?? strategy?.deployment ?? null;
   const deploymentId = deployment?.deploymentId ?? null;
+  const performanceQuery = useMemo(
+    () => resolveRangeBounds(selectedRange),
+    [selectedRange]
+  );
 
   useEffect(() => {
     if (!open || !token || !strategy) {
@@ -266,10 +365,18 @@ function SpecStrategyDetailModal({
     void Promise.all([
       fetchSpecDeployment(token, strategy.deployment.deploymentId),
       fetchRuntimeLogGroups(token, strategy.deployment.deploymentId),
-      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId),
+      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId, {
+        ...performanceQuery,
+        ordersPage,
+        ordersPageSize: ORDER_ROW_LIMIT
+      }),
+      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId, {
+        ordersPage: 1,
+        ordersPageSize: 1
+      }),
       fetchSpecVersionBundle(token, strategy.deployment.versionId)
     ])
-      .then(([detail, logGroups, perf, bundleResponse]) => {
+      .then(([detail, logGroups, perf, rawByDayPerformance, bundleResponse]) => {
         if (!active) {
           return;
         }
@@ -280,6 +387,7 @@ function SpecStrategyDetailModal({
         setDeploymentDetail(detail);
         setRuntimeLogGroups(logGroups);
         setPerformance(perf);
+        setByDayPerformance(rawByDayPerformance);
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
@@ -289,7 +397,18 @@ function SpecStrategyDetailModal({
             return raw == null ? '' : String(raw);
           })()
         );
-        setRuntimeOverrideDraft(JSON.stringify(mergedRuntimeOverride, null, 2));
+        setTakeProfitDraft(
+          (() => {
+            const raw = mergedRuntimeOverride.takeProfit ?? mergedRuntimeOverride.take_profit ?? mergedRuntimeOverride.tp;
+            return raw == null ? '' : String(raw);
+          })()
+        );
+        setStopLossDraft(
+          (() => {
+            const raw = mergedRuntimeOverride.stopLoss ?? mergedRuntimeOverride.stop_loss ?? mergedRuntimeOverride.sl;
+            return raw == null ? '' : String(raw);
+          })()
+        );
         setError(null);
       })
       .catch((nextError) => {
@@ -301,7 +420,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [open, strategy, token]);
+  }, [open, ordersPage, performanceQuery, strategy, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
@@ -344,15 +463,24 @@ function SpecStrategyDetailModal({
         void Promise.all([
           fetchSpecDeployment(token, deploymentId),
           fetchRuntimeLogGroups(token, deploymentId),
-          fetchSpecDeploymentPerformance(token, deploymentId)
+          fetchSpecDeploymentPerformance(token, deploymentId, {
+            ...performanceQuery,
+            ordersPage,
+            ordersPageSize: ORDER_ROW_LIMIT
+          }),
+          fetchSpecDeploymentPerformance(token, deploymentId, {
+            ordersPage: 1,
+            ordersPageSize: 1
+          })
         ])
-          .then(([detail, logGroups, perf]) => {
+          .then(([detail, logGroups, perf, rawByDayPerformance]) => {
             if (!active) {
               return;
             }
             setDeploymentDetail(detail);
             setRuntimeLogGroups(logGroups);
             setPerformance(perf);
+            setByDayPerformance(rawByDayPerformance);
             setError(null);
           })
           .catch((nextError) => {
@@ -370,7 +498,11 @@ function SpecStrategyDetailModal({
       }
       subscription.dispose();
     };
-  }, [deploymentId, open, token]);
+  }, [deploymentId, open, ordersPage, performanceQuery, token]);
+
+  useEffect(() => {
+    setOrdersPage(1);
+  }, [selectedRange, strategy?.deployment.deploymentId]);
 
   useEffect(() => {
     if (!open) {
@@ -388,28 +520,46 @@ function SpecStrategyDetailModal({
     setBusy(`save-${field}`);
     setError(null);
     try {
-      const runtimeOverride =
-        (() => {
-          if (field === 'runtimeOverride') {
-            return JSON.parse(runtimeOverrideDraft || '{}') as Record<string, unknown>;
+      const runtimeOverride = (() => {
+        const nextRuntimeOverride = {
+          ...((deployment.runtimeOverride ?? {}) as Record<string, unknown>)
+        };
+        const saveOptionalNumber = (
+          draft: string,
+          keys: { primary: string; aliases?: string[] },
+          validator?: (value: number) => boolean,
+          errorMessage?: string
+        ) => {
+          for (const alias of keys.aliases ?? []) {
+            delete nextRuntimeOverride[alias];
           }
-          const nextRuntimeOverride = {
-            ...((deployment.runtimeOverride ?? {}) as Record<string, unknown>)
-          };
-          if (field === 'quantity') {
-            const trimmed = amountDraft.trim();
-            if (!trimmed) {
-              delete nextRuntimeOverride.quantity;
-            } else {
-              const parsed = Number(trimmed);
-              if (!Number.isFinite(parsed) || parsed <= 0) {
-                throw new Error('交易数量必须是大于 0 的数字');
-              }
-              nextRuntimeOverride.quantity = parsed;
-            }
+          const trimmed = draft.trim();
+          if (!trimmed) {
+            delete nextRuntimeOverride[keys.primary];
+            return;
           }
-          return nextRuntimeOverride;
-        })();
+          const parsed = Number(trimmed);
+          if (!Number.isFinite(parsed) || (validator && !validator(parsed))) {
+            throw new Error(errorMessage ?? '请输入合法数字');
+          }
+          nextRuntimeOverride[keys.primary] = parsed;
+        };
+        if (field === 'quantity') {
+          saveOptionalNumber(
+            amountDraft,
+            { primary: 'quantity' },
+            (value) => value > 0,
+            '交易数量必须是大于 0 的数字'
+          );
+        }
+        if (field === 'takeProfit') {
+          saveOptionalNumber(takeProfitDraft, { primary: 'takeProfit', aliases: ['take_profit', 'tp', 'tp1'] });
+        }
+        if (field === 'stopLoss') {
+          saveOptionalNumber(stopLossDraft, { primary: 'stopLoss', aliases: ['stop_loss', 'sl'] });
+        }
+        return nextRuntimeOverride;
+      })();
       const updated = await updateSpecDeployment(token, deployment.deploymentId, {
         symbolOverride: field === 'symbol' ? symbolDraft.trim() || null : deployment.symbolOverride ?? null,
         runtimeProfileKey:
@@ -419,30 +569,47 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       setSymbolDraft(updated.symbolOverride ?? '');
       setRuntimeProfileDraft(updated.runtimeProfileKey);
-        setAmountDraft(
+      setAmountDraft(
           (() => {
             const raw = updated.runtimeOverride?.quantity;
             return raw == null ? '' : String(raw);
           })()
         );
-      setRuntimeOverrideDraft(
-        JSON.stringify(
-          {
-            ...JSON.parse(runtimeOverrideDraft || '{}'),
-            ...(updated.runtimeOverride ?? runtimeOverride)
-          },
-          null,
-          2
-        )
+      setTakeProfitDraft(
+        (() => {
+          const raw =
+            updated.runtimeOverride?.takeProfit ??
+            updated.runtimeOverride?.take_profit ??
+            updated.runtimeOverride?.tp;
+          return raw == null ? '' : String(raw);
+        })()
+      );
+      setStopLossDraft(
+        (() => {
+          const raw =
+            updated.runtimeOverride?.stopLoss ??
+            updated.runtimeOverride?.stop_loss ??
+            updated.runtimeOverride?.sl;
+          return raw == null ? '' : String(raw);
+        })()
       );
       setEditingField(null);
       onDeploymentUpdated(updated);
-      const [events, perf] = await Promise.all([
+      const [events, perf, rawByDayPerformance] = await Promise.all([
         fetchRuntimeLogGroups(token, updated.deploymentId),
-        fetchSpecDeploymentPerformance(token, updated.deploymentId)
+        fetchSpecDeploymentPerformance(token, updated.deploymentId, {
+          ...performanceQuery,
+          ordersPage,
+          ordersPageSize: ORDER_ROW_LIMIT
+        }),
+        fetchSpecDeploymentPerformance(token, updated.deploymentId, {
+          ordersPage: 1,
+          ordersPageSize: 1
+        })
       ]);
       setRuntimeLogGroups(events);
       setPerformance(perf);
+      setByDayPerformance(rawByDayPerformance);
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '保存 SPEC 设置失败');
@@ -477,12 +644,21 @@ function SpecStrategyDetailModal({
           : await startSpecDeployment(token, deployment.deploymentId);
       setDeploymentDetail(updated);
       onDeploymentUpdated(updated);
-      const [events, perf] = await Promise.all([
+      const [events, perf, rawByDayPerformance] = await Promise.all([
         fetchRuntimeLogGroups(token, deployment.deploymentId),
-        fetchSpecDeploymentPerformance(token, deployment.deploymentId)
+        fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
+          ...performanceQuery,
+          ordersPage,
+          ordersPageSize: ORDER_ROW_LIMIT
+        }),
+        fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
+          ordersPage: 1,
+          ordersPageSize: 1
+        })
       ]);
       setRuntimeLogGroups(events);
       setPerformance(perf);
+      setByDayPerformance(rawByDayPerformance);
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '更新运行状态失败');
@@ -571,6 +747,16 @@ function SpecStrategyDetailModal({
               field: 'quantity',
               value: amountDraft.trim() || '—'
             },
+            {
+              label: 'Take Profit',
+              field: 'takeProfit',
+              value: takeProfitDraft.trim() || '—'
+            },
+            {
+              label: 'Stop Loss',
+              field: 'stopLoss',
+              value: stopLossDraft.trim() || '—'
+            },
             { label: '状态', value: deployment.status || '—' },
             { label: '版本', value: deployment.versionLabel },
             { label: 'Deployment', value: `#${deployment.deploymentId}` },
@@ -579,13 +765,13 @@ function SpecStrategyDetailModal({
             { label: '最近心跳', value: formatTimestamp(deployment.lastHeartbeatAt) }
           ]
         : [],
-    [amountDraft, deployment, strategy?.symbol]
+    [amountDraft, deployment, stopLossDraft, strategy?.symbol, takeProfitDraft]
   );
 
   const performanceStats = useMemo(
     () => [
-      { label: '日内 PnL', value: formatNumber(dailyStats.dailyPnl) },
-      { label: '日内交易', value: formatInteger(dailyStats.dailyTrades) },
+      { label: '区间 PnL', value: formatNumber(performance?.netPnl ?? null) },
+      { label: '区间交易', value: formatInteger(performance?.tradeCount ?? null) },
       { label: '累计净值', value: formatNumber(performance?.netPnl ?? null) },
       { label: 'Realized', value: formatNumber(performance?.realizedPnl ?? null) },
       { label: 'Unrealized', value: formatNumber(performance?.unrealizedPnl ?? null) },
@@ -593,6 +779,7 @@ function SpecStrategyDetailModal({
       { label: 'Trades', value: formatInteger(performance?.tradeCount ?? null) },
       { label: 'Filled', value: formatInteger(performance?.filledOrderCount ?? null) },
       { label: 'Win Rate', value: formatRatio(performance?.winRate) },
+      { label: 'Sharpe', value: formatNumber(performance?.sharpe ?? null, 2) },
       {
         label: 'Profit Factor',
         value:
@@ -610,7 +797,7 @@ function SpecStrategyDetailModal({
           : '—'
       }
     ],
-    [dailyStats.dailyPnl, dailyStats.dailyTrades, performance]
+    [performance]
   );
 
   const subscriptionBindings = useMemo(
@@ -662,9 +849,20 @@ function SpecStrategyDetailModal({
       size="xl"
       headerActions={
         <div className={styles.headerActions}>
-          <button type="button" className={styles.headerButton} onClick={() => void onRefresh()}>
-            刷新
-          </button>
+          <label className={styles.headerSelectLabel}>
+            日期范围
+            <select
+              className={styles.headerSelect}
+              value={selectedRange}
+              onChange={(event) => setSelectedRange(event.target.value as PerformanceRange)}
+            >
+              {RANGE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className={styles.headerButton}
@@ -727,6 +925,28 @@ function SpecStrategyDetailModal({
                                 onChange={(event) => setAmountDraft(event.target.value)}
                                 onBlur={() => void handleSaveField('quantity')}
                                 onKeyDown={(event) => handleFieldKeyDown(event, 'quantity')}
+                              />
+                            ) : row.field === 'takeProfit' ? (
+                              <input
+                                className={styles.inlineInput}
+                                type="number"
+                                step="0.01"
+                                value={takeProfitDraft}
+                                autoFocus
+                                onChange={(event) => setTakeProfitDraft(event.target.value)}
+                                onBlur={() => void handleSaveField('takeProfit')}
+                                onKeyDown={(event) => handleFieldKeyDown(event, 'takeProfit')}
+                              />
+                            ) : row.field === 'stopLoss' ? (
+                              <input
+                                className={styles.inlineInput}
+                                type="number"
+                                step="0.01"
+                                value={stopLossDraft}
+                                autoFocus
+                                onChange={(event) => setStopLossDraft(event.target.value)}
+                                onBlur={() => void handleSaveField('stopLoss')}
+                                onKeyDown={(event) => handleFieldKeyDown(event, 'stopLoss')}
                               />
                             ) : (
                               <input
@@ -832,10 +1052,12 @@ function SpecStrategyDetailModal({
                         <li key={item.id} className={styles.logItem}>
                           <div className={styles.logTopRow}>
                             <span className={styles.logName}>{item.eventName}</span>
-                            <span className={styles.logSeverity}>{item.severity}</span>
+                            <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
+                              {buildEventBadge(item).label}
+                            </span>
                           </div>
                           <div className={styles.logSummary}>{buildEventSummary(item)}</div>
-                          <div className={styles.logMeta}>{buildEventMeta(item)}</div>
+                          {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
                           <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                           {buildEventExtra(item) ? (
                             <div className={styles.logExtra}>{buildEventExtra(item)}</div>
@@ -855,8 +1077,44 @@ function SpecStrategyDetailModal({
         <section className={styles.sideColumn}>
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
+              <h3>按日绩效</h3>
+              <span>固定展示最近 7 天统计</span>
+            </div>
+            {byDayPerformance?.byDay.length ? (
+              <div className={styles.tableWrapper}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Trades</th>
+                      <th>Net PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byDayPerformance.byDay
+                      .slice(-7)
+                      .reverse()
+                      .map((day) => (
+                        <tr key={day.date}>
+                          <td>{day.date}</td>
+                          <td>{day.tradeCount}</td>
+                          <td className={day.netPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
+                            {formatSignedNumber(day.netPnl)}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className={styles.empty}>暂无按日绩效。</div>
+            )}
+          </section>
+
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
               <h3>风控日志</h3>
-              <span>与普通策略一致单独成组，过滤掉无意义心跳。</span>
+              <span>绿色 Passed，红色 Blocked，仅保留关键判断。</span>
             </div>
             {logGroups.find((item) => item.key === 'risk')?.events.length ? (
               <ul className={styles.logList}>
@@ -866,10 +1124,12 @@ function SpecStrategyDetailModal({
                     <li key={item.id} className={styles.logItem}>
                       <div className={styles.logTopRow}>
                         <span className={styles.logName}>{item.eventName}</span>
-                        <span className={styles.logSeverity}>{item.severity}</span>
+                        <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
+                          {buildEventBadge(item).label}
+                        </span>
                       </div>
                       <div className={styles.logSummary}>{buildEventSummary(item)}</div>
-                      <div className={styles.logMeta}>{buildEventMeta(item)}</div>
+                      {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
                       <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                       {buildEventExtra(item) ? (
                         <div className={styles.logExtra}>{buildEventExtra(item)}</div>
@@ -885,128 +1145,89 @@ function SpecStrategyDetailModal({
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3>订单列表</h3>
-              <span>保留真实关联订单，样式改为紧凑表格。</span>
+              <span>
+                第 {performance?.ordersPage ?? ordersPage} 页 / 共{' '}
+                {Math.max(
+                  1,
+                  Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
+                )} 页
+              </span>
             </div>
             {performance && performance.recentOrders.length > 0 ? (
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Symbol</th>
-                      <th>Side</th>
-                      <th>Status</th>
-                      <th>Qty</th>
-                      <th>Avg Px</th>
-                      <th>PnL</th>
-                      <th>Executed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {performance.recentOrders.slice(0, ORDER_ROW_LIMIT).map((order) => (
-                      <tr key={order.orderId}>
-                        <td>{order.orderId}</td>
-                        <td>{order.symbol}</td>
-                        <td>{order.side ?? '—'}</td>
-                        <td>{order.status ?? '—'}</td>
-                        <td>{formatInteger(order.filledQuantity ?? order.quantity ?? null)}</td>
-                        <td>{formatNumber(order.avgFillPrice ?? null)}</td>
-                        <td>{formatNumber(order.realizedPnl ?? order.unrealizedPnl ?? null)}</td>
-                        <td>{formatTimestamp(order.executedAt ?? order.updatedAt)}</td>
+              <>
+                <div className={styles.tableWrapper}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Symbol</th>
+                        <th>Side</th>
+                        <th>Status</th>
+                        <th>Qty</th>
+                        <th>Avg Px</th>
+                        <th>PnL</th>
+                        <th>Commission</th>
+                        <th>Executed</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {performance.recentOrders.map((order) => {
+                        const orderPnl = order.realizedPnl ?? order.unrealizedPnl ?? null;
+                        return (
+                          <tr key={order.orderId}>
+                            <td>{order.orderId}</td>
+                            <td>{order.symbol}</td>
+                            <td>{order.side ?? '—'}</td>
+                            <td>{order.status ?? '—'}</td>
+                            <td>{formatInteger(order.filledQuantity ?? order.quantity ?? null)}</td>
+                            <td>{formatNumber(order.avgFillPrice ?? null)}</td>
+                            <td className={orderPnl != null && orderPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
+                              {formatSignedNumber(orderPnl)}
+                            </td>
+                            <td>{formatNumber(order.commission ?? null)}</td>
+                            <td>{formatTimestamp(order.executedAt ?? order.updatedAt)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className={styles.paginationRow}>
+                  <button
+                    type="button"
+                    className={styles.headerButton}
+                    onClick={() => setOrdersPage((current) => Math.max(1, current - 1))}
+                    disabled={ordersPage <= 1}
+                  >
+                    上一页
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.headerButton}
+                    onClick={() =>
+                      setOrdersPage((current) => {
+                        const totalPages = Math.max(
+                          1,
+                          Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
+                        );
+                        return Math.min(totalPages, current + 1);
+                      })
+                    }
+                    disabled={
+                      ordersPage >=
+                      Math.max(
+                        1,
+                        Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
+                      )
+                    }
+                  >
+                    下一页
+                  </button>
+                </div>
+              </>
             ) : (
               <div className={styles.empty}>当前 deployment 还没有关联订单。</div>
             )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>订单日志</h3>
-              <span>展示最新订单事件，不与 runtime 心跳混在一起。</span>
-            </div>
-            {logGroups.find((item) => item.key === 'order')?.events.length ? (
-              <ul className={styles.logList}>
-                {logGroups
-                  .find((item) => item.key === 'order')
-                  ?.events.map((item) => (
-                    <li key={item.id} className={styles.logItem}>
-                      <div className={styles.logTopRow}>
-                        <span className={styles.logName}>{item.eventName}</span>
-                        <span className={styles.logSeverity}>{item.severity}</span>
-                      </div>
-                      <div className={styles.logSummary}>{buildEventSummary(item)}</div>
-                      <div className={styles.logMeta}>{buildEventMeta(item)}</div>
-                      <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
-                      {buildEventExtra(item) ? (
-                        <div className={styles.logExtra}>{buildEventExtra(item)}</div>
-                      ) : null}
-                    </li>
-                  ))}
-              </ul>
-            ) : (
-              <div className={styles.empty}>暂无订单日志。</div>
-            )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>按日绩效</h3>
-              <span>补回普通策略详情里应有的绩效视角。</span>
-            </div>
-            {performance?.byDay.length ? (
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Trades</th>
-                      <th>Net PnL</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {performance.byDay
-                      .slice(-DAY_ROW_LIMIT)
-                      .reverse()
-                      .map((day) => (
-                        <tr key={day.date}>
-                          <td>{day.date}</td>
-                          <td>{day.tradeCount}</td>
-                          <td>{formatNumber(day.netPnl)}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={styles.empty}>暂无按日绩效。</div>
-            )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>Runtime Override</h3>
-              <span>双击编辑 runtime 参数。</span>
-            </div>
-            <div className={styles.editorCard}>
-              {editingField === 'runtimeOverride' ? (
-                <textarea
-                  className={styles.textarea}
-                  value={runtimeOverrideDraft}
-                  autoFocus
-                  onChange={(event) => setRuntimeOverrideDraft(event.target.value)}
-                  onBlur={() => void handleSaveField('runtimeOverride')}
-                  onKeyDown={(event) => handleFieldKeyDown(event, 'runtimeOverride')}
-                />
-              ) : (
-                <pre className={styles.pre} onDoubleClick={() => setEditingField('runtimeOverride')}>
-                  {runtimeOverrideDraft}
-                </pre>
-              )}
-            </div>
           </section>
 
           <section className={styles.section}>

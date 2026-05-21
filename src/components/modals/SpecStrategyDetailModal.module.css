@@ -2,6 +2,24 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.headerSelectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.headerSelect {
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #fff;
+  padding: 0.38rem 0.65rem;
+  color: var(--color-text-primary);
 }
 
 .headerButton,
@@ -286,6 +304,24 @@
   text-transform: uppercase;
 }
 
+.logBadgeSuccess {
+  background: rgba(34, 197, 94, 0.14);
+  color: #047857;
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.logBadgeDanger {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.26);
+}
+
+.logBadgeNeutral {
+  background: rgba(148, 163, 184, 0.12);
+  color: #475569;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
 .logSummary {
   font-size: 0.8rem;
   color: var(--color-text-primary);
@@ -307,6 +343,13 @@
 
 .editorCard {
   padding: 0.9rem;
+}
+
+.paginationRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
 }
 
 .textarea {

@@ -7,6 +7,34 @@
   color: #b91c1c;
 }
 
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.dateInputs {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dateInputs input,
+.sortButton {
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #fff;
+  padding: 0.4rem 0.7rem;
+  color: var(--color-text-primary);
+}
+
+.sortButton {
+  cursor: pointer;
+}
+
 .summaryGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -59,6 +87,7 @@
   background: rgba(248, 250, 252, 0.98);
   color: var(--color-text-secondary);
   font-weight: 700;
+  cursor: pointer;
 }
 
 .table tbody tr:last-child td {
@@ -69,4 +98,9 @@
   padding: 1.4rem 1rem;
   text-align: center;
   color: var(--color-text-secondary);
+}
+
+.maxCell {
+  color: #047857;
+  font-weight: 700;
 }
