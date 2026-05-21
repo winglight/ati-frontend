@@ -37,6 +37,7 @@ export interface SpecVersionSummary {
   remotePublishedAt?: string | null;
   updateChannel?: string | null;
   installedFromReleaseUri?: string | null;
+  importDiagnostics: Record<string, unknown>;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -296,6 +297,7 @@ interface InstallUpdateResponse {
   ok: boolean;
   package: SpecPackageSummary;
   version: SpecVersionSummary;
+  importResult: SpecImportResponse;
 }
 
 interface SpecBundleResponsePayload {
@@ -308,10 +310,29 @@ export interface SpecBundleSaveResponse {
   ok: boolean;
   package: SpecPackageSummary;
   version: SpecVersionSummary;
+  importResult: SpecImportResponse;
+}
+
+export interface SpecImportResponse {
+  ok: boolean;
+  accepted: boolean;
+  summary: {
+    packageKey: string;
+    versionLabel: string;
+    schemaVersion?: string;
+    specHash?: string;
+    workflowName?: string | null;
+    compatibilityReportCount?: number;
+  };
+  issues: Array<{
+    severity: 'error' | 'warning';
+    path: string;
+    message: string;
+  }>;
 }
 
 type RequestInitWithJson = RequestInit & {
-  body?: string;
+  body?: BodyInit | null;
 };
 
 const buildHeaders = (token: string, contentType = true): HeadersInit => {
@@ -325,10 +346,11 @@ const buildHeaders = (token: string, contentType = true): HeadersInit => {
 };
 
 const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}): Promise<T> => {
+  const shouldSetContentType = !(init.body instanceof FormData) && (init.body !== undefined || init.method === 'POST' || init.method === 'PUT');
   const response = await fetch(resolveRequestUrl(path), {
     ...init,
     headers: {
-      ...buildHeaders(token, init.body !== undefined || init.method === 'POST' || init.method === 'PUT'),
+      ...buildHeaders(token, shouldSetContentType),
       ...(init.headers ?? {})
     },
     credentials: 'include'
@@ -426,8 +448,8 @@ export const importSpecBundle = async (
   bundle: SpecBundle,
   source: 'manual_upload' | 'cloud_release' | 'inline_json' = 'inline_json',
   overwriteExisting = false
-): Promise<{ ok: boolean; accepted: boolean; summary: { packageKey: string; versionLabel: string } }> =>
-  requestJson<{ ok: boolean; accepted: boolean; summary: { packageKey: string; versionLabel: string } }>(
+): Promise<SpecImportResponse> =>
+  requestJson<SpecImportResponse>(
     '/specs/packages/import',
     token,
     {
@@ -439,6 +461,23 @@ export const importSpecBundle = async (
     })
     }
   );
+
+export const importSpecBundleFile = async (
+  token: string,
+  file: File,
+  overwriteExisting = false,
+  source: 'manual_upload' | 'cloud_release' | 'inline_json' = 'manual_upload'
+): Promise<SpecImportResponse> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('source', source);
+  formData.append('overwriteExisting', overwriteExisting ? 'true' : 'false');
+  return requestJson<SpecImportResponse>('/specs/packages/import', token, {
+    method: 'POST',
+    body: formData,
+    headers: {}
+  });
+};
 
 export const checkSpecPackageUpdates = async (
   token: string,
