@@ -21,6 +21,7 @@ import {
   fetchSpecRuntimeSummary,
   fetchSpecVersionBundle,
   importSpecBundle,
+  importSpecBundleFile,
   importSpecCloudWorkflow,
   installSpecPackageUpdate,
   saveSpecVersionBundle,
@@ -33,6 +34,7 @@ import {
   type SpecPackageDetailResponse,
   type SpecPackageSummary,
   type SpecPerformanceSummaryResponse,
+  type SpecImportResponse,
   type SpecRuntimeSummaryResponse,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
@@ -164,6 +166,7 @@ function SpecRuntimePage() {
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [updateItems, setUpdateItems] = useState<SpecUpdateCheckItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<SpecImportResponse | null>(null);
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [updateFeedbackKind, setUpdateFeedbackKind] = useState<FeedbackKind>('success');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('local');
@@ -172,6 +175,7 @@ function SpecRuntimePage() {
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
+  const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
   const [importBundleText, setImportBundleText] = useState('{\n  "manifest": {},\n  "normalizedSpec": {},\n  "compiledSpec": {},\n  "uiLayout": {},\n  "compileDiagnostics": {},\n  "simulationSummary": {},\n  "releaseMetadata": {},\n  "compatibilityReports": []\n}');
   const [editBundleText, setEditBundleText] = useState('');
   const [createForm, setCreateForm] = useState(() => {
@@ -403,6 +407,16 @@ function SpecRuntimePage() {
     setActiveModal(null);
   };
 
+  const formatImportIssues = (result: SpecImportResponse | null): string => {
+    if (!result) {
+      return '';
+    }
+    if (!result.issues.length) {
+      return '无 diagnostics。';
+    }
+    return result.issues.map((item) => `[${item.severity}] ${item.path}: ${item.message}`).join('\n');
+  };
+
   const handleCheckUpdates = async () => {
     if (!token || selectedPackageId == null) {
       return;
@@ -430,14 +444,15 @@ function SpecRuntimePage() {
     setBusyAction('install-update');
     setUpdateFeedback(null);
     try {
-      await installSpecPackageUpdate(token, selectedPackageId, {
+      const response = await installSpecPackageUpdate(token, selectedPackageId, {
         channel: DEFAULT_UPDATE_CHANNEL,
         targetVersionLabel: targetVersionLabel ?? undefined,
         overwriteExisting: true
       });
       setUpdateItems([]);
       setUpdateFeedbackKind('success');
-      setUpdateFeedback('更新成功，已导入本地版本库。');
+      setUpdateFeedback(`更新成功，已导入 ${response.version.versionLabel}。`);
+      setImportResult(response.importResult);
       await refreshOverview(token);
       const detail = await fetchSpecPackageDetail(token, selectedPackageId);
       setPackageDetail(detail);
@@ -552,6 +567,7 @@ function SpecRuntimePage() {
         normalizedSpec,
         overwriteExisting: false
       });
+      setImportResult(response.importResult);
       setFeedback(`已创建 SPEC package ${response.package.name} / ${response.version.versionLabel}。`);
       await refreshOverview(token);
       setSelectedPackageId(response.package.id);
@@ -575,6 +591,7 @@ function SpecRuntimePage() {
     try {
       const bundle = JSON.parse(editBundleText) as SpecBundle;
       const response = await saveSpecVersionBundle(token, selectedVersionId, bundle);
+      setImportResult(response.importResult);
       setFeedback(`已保存 ${response.package.name} / ${response.version.versionLabel}。`);
       await refreshOverview(token);
       setSelectedPackageId(response.package.id);
@@ -595,8 +612,10 @@ function SpecRuntimePage() {
     setError(null);
     setFeedback(null);
     try {
-      const bundle = JSON.parse(importBundleText) as SpecBundle;
-      const response = await importSpecBundle(token, bundle, 'inline_json', importOverwriteExisting);
+      const response = importBundleFile
+        ? await importSpecBundleFile(token, importBundleFile, importOverwriteExisting)
+        : await importSpecBundle(token, JSON.parse(importBundleText) as SpecBundle, 'inline_json', importOverwriteExisting);
+      setImportResult(response);
       setFeedback(`已导入 ${response.summary.packageKey} / ${response.summary.versionLabel}。`);
       await refreshOverview(token);
       const nextPackages = await fetchSpecPackages(token);
@@ -605,6 +624,7 @@ function SpecRuntimePage() {
         setSelectedPackageId(target.id);
       }
       setSidebarMode('local');
+      setImportBundleFile(null);
       closeModal();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '导入 bundle 失败');
@@ -626,6 +646,7 @@ function SpecRuntimePage() {
         sourceWorkspaceId: workflow.sourceWorkspaceId,
         overwriteExisting: true
       });
+      setImportResult(response.importResult);
       setFeedback(`已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`);
       await refreshOverview(token);
       setSelectedPackageId(response.package.id);
@@ -943,6 +964,43 @@ function SpecRuntimePage() {
                       {updateFeedback}
                     </div>
                   ) : null}
+                  {updateItems.length ? (
+                    <section className={styles.subPanel}>
+                      <h3 className={styles.sectionTitle}>Update Diagnostics</h3>
+                      <div className={styles.metaList}>
+                        {updateItems.map((item) => (
+                          <div key={`${item.packageId}-${item.remoteVersionLabel ?? 'none'}`} className={styles.metaRow}>
+                            <span className={styles.metaKey}>{item.remoteVersionLabel ?? 'no remote version'}</span>
+                            <span>
+                              {item.error
+                                ? item.error
+                                : `${item.hasUpdate ? '可更新' : '已最新'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+                  <div className={styles.detailGrid}>
+                    <div className={styles.detailColumn}>
+                      <section className={styles.subPanel}>
+                        <h3 className={styles.sectionTitle}>Version Registry</h3>
+                        <pre className={styles.pre}>{formatJson(selectedVersion ?? packageDetail.versions[0] ?? {})}</pre>
+                      </section>
+                    </div>
+                    <div className={styles.detailColumn}>
+                      <section className={styles.subPanel}>
+                        <h3 className={styles.sectionTitle}>Import Diagnostics</h3>
+                        <pre className={styles.pre}>
+                          {selectedVersion
+                            ? formatJson(selectedVersion.importDiagnostics)
+                            : importResult
+                              ? formatJson(importResult)
+                              : '{}'}
+                        </pre>
+                      </section>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看详情。</div>
@@ -1129,10 +1187,25 @@ function SpecRuntimePage() {
             <input type="checkbox" checked={importOverwriteExisting} onChange={(event) => setImportOverwriteExisting(event.target.checked)} />
             overwrite existing version
           </label>
+          <input
+            className={styles.input}
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) => setImportBundleFile(event.target.files?.[0] ?? null)}
+          />
+          <div className={styles.fieldHint}>
+            {importBundleFile ? `将上传文件：${importBundleFile.name}` : '未选择文件时，使用下方 JSON 文本导入。'}
+          </div>
           <textarea className={styles.modalTextarea} value={importBundleText} onChange={(event) => setImportBundleText(event.target.value)} placeholder="bundle JSON" />
+          {importResult ? (
+            <section className={styles.subPanel}>
+              <h3 className={styles.sectionTitle}>Last Import Diagnostics</h3>
+              <pre className={styles.pre}>{formatImportIssues(importResult)}</pre>
+            </section>
+          ) : null}
           <div className={styles.buttonRow}>
             <button type="button" className={styles.primaryButton} onClick={() => void handleImportBundle()} disabled={busyAction === 'import-bundle'}>
-              Import Bundle
+              {importBundleFile ? 'Upload Bundle File' : 'Import Bundle'}
             </button>
           </div>
         </div>
