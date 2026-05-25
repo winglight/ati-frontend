@@ -16,6 +16,7 @@ import '@xyflow/react/dist/style.css';
 import EmbeddedAgentsPanel from '@components/agents/EmbeddedAgentsPanel';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import Modal from '@components/modals/Modal';
+import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
 import {
@@ -331,6 +332,14 @@ const formatJson = (value: unknown): string => {
     return JSON.stringify(value ?? {}, null, 2);
   } catch {
     return '{}';
+  }
+};
+
+const formatYaml = (value: unknown): string => {
+  try {
+    return dumpYaml(value ?? {}, { noRefs: true, lineWidth: 120 });
+  } catch {
+    return '';
   }
 };
 
@@ -947,6 +956,49 @@ const parseJsonObject = (value: string, label: string): Record<string, unknown> 
   }
 };
 
+const parseWorkflowSourceObject = (value: string, format: 'json' | 'yaml'): Record<string, unknown> => {
+  if (!value.trim()) {
+    throw new Error('请输入 workflow 原始文本。');
+  }
+  try {
+    const parsed = format === 'json' ? JSON.parse(value) as unknown : loadYaml(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('workflow 原始文本必须是 object。');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(`${format.toUpperCase()} 解析失败：${error.message}`);
+    }
+    throw new Error(`${format.toUpperCase()} 解析失败`);
+  }
+};
+
+const normalizeWorkflowSourceDraft = (
+  value: Record<string, unknown>,
+  expectedWorkflowId: string
+): StrategyStudioWorkflowDefinition => {
+  if (typeof value.workflowId !== 'string' || !value.workflowId.trim()) {
+    throw new Error('workflow.workflowId 必填。');
+  }
+  if (value.workflowId.trim() !== expectedWorkflowId) {
+    throw new Error(`workflowId 必须保持为当前工作流 ID：${expectedWorkflowId}`);
+  }
+  if (typeof value.name !== 'string' || !value.name.trim()) {
+    throw new Error('workflow.name 必填。');
+  }
+  if (!value.executionProfile || typeof value.executionProfile !== 'object' || Array.isArray(value.executionProfile)) {
+    throw new Error('workflow.executionProfile 必须是 object。');
+  }
+  if (!Array.isArray(value.nodes)) {
+    throw new Error('workflow.nodes 必须是 array。');
+  }
+  if (!Array.isArray(value.edges)) {
+    throw new Error('workflow.edges 必须是 array。');
+  }
+  return value as unknown as StrategyStudioWorkflowDefinition;
+};
+
 const buildNodeConfigInputs = (nodes: StrategyStudioWorkflowNode[]): Record<string, string> =>
   Object.fromEntries(nodes.map((node) => [node.nodeId, formatJson(node.config)]));
 
@@ -1331,6 +1383,11 @@ function StrategyStudioPage() {
   const [codedSignalPromptInput, setCodedSignalPromptInput] = useState('');
   const [codedSignalTemplateId, setCodedSignalTemplateId] = useState(DEFAULT_CODEGEN_TEMPLATE.id);
   const [codedSignalGenerateMessage, setCodedSignalGenerateMessage] = useState<string | null>(null);
+  const [workflowSourceModalOpen, setWorkflowSourceModalOpen] = useState(false);
+  const [workflowSourceFormat, setWorkflowSourceFormat] = useState<'json' | 'yaml'>('json');
+  const [workflowSourceInput, setWorkflowSourceInput] = useState('');
+  const [workflowSourceError, setWorkflowSourceError] = useState<string | null>(null);
+  const [workflowSourceValidationIssues, setWorkflowSourceValidationIssues] = useState<StrategyStudioWorkflowValidationIssue[]>([]);
   const [busyAction, setBusyAction] = useState<
     | 'create-workflow'
     | 'clone-workflow'
@@ -1343,6 +1400,7 @@ function StrategyStudioPage() {
     | 'publish'
     | 'generate-coded-signal'
     | 'save-workflow'
+    | 'save-workflow-source'
     | 'validate-workflow'
     | 'run-workflow'
     | null
@@ -2353,6 +2411,104 @@ function StrategyStudioPage() {
       setSaving(false);
     }
   };
+
+  const syncWorkflowSourceInput = useCallback((
+    workflow: StrategyStudioWorkflowDefinition,
+    format: 'json' | 'yaml'
+  ) => {
+    setWorkflowSourceInput(format === 'yaml' ? formatYaml(workflow) : formatJson(workflow));
+  }, []);
+
+  const handleOpenWorkflowSourceModal = useCallback(() => {
+    if (!activeWorkflow) {
+      setError('当前没有可编辑的 workflow。');
+      return;
+    }
+    setWorkflowSourceError(null);
+    setWorkflowSourceValidationIssues([]);
+    syncWorkflowSourceInput(activeWorkflow, workflowSourceFormat);
+    setWorkflowSourceModalOpen(true);
+  }, [activeWorkflow, syncWorkflowSourceInput, workflowSourceFormat]);
+
+  const handleWorkflowSourceFormatChange = useCallback((nextFormat: 'json' | 'yaml') => {
+    if (nextFormat === workflowSourceFormat) {
+      return;
+    }
+    try {
+      const parsed = parseWorkflowSourceObject(workflowSourceInput, workflowSourceFormat);
+      const normalized = activeWorkflow
+        ? normalizeWorkflowSourceDraft(parsed, activeWorkflow.workflowId)
+        : (parsed as unknown as StrategyStudioWorkflowDefinition);
+      setWorkflowSourceInput(nextFormat === 'yaml' ? formatYaml(normalized) : formatJson(normalized));
+      setWorkflowSourceFormat(nextFormat);
+      setWorkflowSourceError(null);
+    } catch (formatError) {
+      setWorkflowSourceError(formatError instanceof Error ? formatError.message : '格式转换失败');
+    }
+  }, [activeWorkflow, workflowSourceFormat, workflowSourceInput]);
+
+  const handleSaveWorkflowSource = useCallback(async () => {
+    if (!token || !activeWorkflow || !selectedWorkspaceId) {
+      setWorkflowSourceError('当前尚未登录或没有可用工作流。');
+      return;
+    }
+    setBusyAction('save-workflow-source');
+    setError(null);
+    setStatus(null);
+    setWorkflowSourceError(null);
+    setWorkflowSourceValidationIssues([]);
+    try {
+      const parsed = parseWorkflowSourceObject(workflowSourceInput, workflowSourceFormat);
+      const workflow = normalizeWorkflowSourceDraft(parsed, activeWorkflow.workflowId);
+      const payload = buildWorkspaceDraft();
+      const nextWorkspace: StrategyStudioWorkspace = {
+        ...payload,
+        workflowDefinitions: (payload.workflowDefinitions ?? []).map((item) =>
+          item.workflowId === workflow.workflowId ? workflow : item
+        ),
+        selectedWorkflowId: workflow.workflowId
+      };
+      const validation = await validateStrategyStudioWorkflowById(token, workflow.workflowId, {
+        workflow,
+        workspace: nextWorkspace
+      });
+      const issues = validation.issues ?? [];
+      setWorkflowValidationIssues(issues);
+      setWorkflowSourceValidationIssues(issues);
+      if (!validation.ok || issues.some((item) => item.severity === 'error')) {
+        setWorkflowSourceError('校验未通过，请先修正错误后再保存。');
+        return;
+      }
+      const response = await saveStrategyStudioWorkflowById(token, workflow.workflowId, workflow, selectedWorkspaceId);
+      const nextWorkflowDefinitions = (nextWorkspace.workflowDefinitions ?? []).map((item) =>
+        item.workflowId === response.workflow.workflowId ? response.workflow : item
+      );
+      const workspaceResponse = await saveStrategyStudioWorkspaceById(token, selectedWorkspaceId, {
+        ...nextWorkspace,
+        binding: response.binding,
+        workflowDefinitions: nextWorkflowDefinitions,
+        selectedWorkflowId: response.workflow.workflowId,
+        workflowRuns: response.workflowRuns
+      });
+      hydrateWorkspace(workspaceResponse.workspace);
+      setWorkflowSourceModalOpen(false);
+      setStatus('workflow 原始文本已校验并保存。');
+      await refreshPage(response.workflow.workflowId);
+    } catch (saveError) {
+      setWorkflowSourceError(saveError instanceof Error ? saveError.message : '保存 workflow 原始文本失败');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [
+    activeWorkflow,
+    buildWorkspaceDraft,
+    hydrateWorkspace,
+    refreshPage,
+    selectedWorkspaceId,
+    token,
+    workflowSourceFormat,
+    workflowSourceInput
+  ]);
 
   const createWorkflowFromPreset = useCallback(async (
     presetId: string | null,
@@ -5088,6 +5244,16 @@ function StrategyStudioPage() {
             onDragOver={(event) => event.preventDefault()}
             onDrop={handleFlowDrop}
           >
+            <div className={styles.editorCanvasActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={handleOpenWorkflowSourceModal}
+                disabled={!activeWorkflow || busyAction === 'save-workflow-source'}
+              >
+                {busyAction === 'save-workflow-source' ? sx('校验并保存中...', 'Validating & Saving...') : sx('编辑', 'Edit')}
+              </button>
+            </div>
             <button
               type="button"
               className={styles.editorCanvasToggle}
@@ -6430,6 +6596,95 @@ function StrategyStudioPage() {
     );
   };
 
+  const renderWorkflowSourceModal = () => {
+    if (!workflowSourceModalOpen || !activeWorkflow) {
+      return null;
+    }
+    return (
+      <Modal
+        open={workflowSourceModalOpen}
+        onClose={() => {
+          if (busyAction === 'save-workflow-source') {
+            return;
+          }
+          setWorkflowSourceModalOpen(false);
+          setWorkflowSourceError(null);
+          setWorkflowSourceValidationIssues([]);
+        }}
+        title={sx('编辑 Workflow 原始文本', 'Edit Workflow Source')}
+        subtitle={sx('支持直接编辑 JSON 或 YAML。保存前会先做解析和 workflow 约定校验。', 'Edit the raw workflow as JSON or YAML. The content is parsed and validated before saving.')}
+        size="xl"
+      >
+        <div className={styles.stack}>
+          <div className={styles.inlineActions}>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${workflowSourceFormat === 'json' ? styles.tabButtonActive : ''}`}
+              onClick={() => handleWorkflowSourceFormatChange('json')}
+              disabled={busyAction === 'save-workflow-source'}
+            >
+              JSON
+            </button>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${workflowSourceFormat === 'yaml' ? styles.tabButtonActive : ''}`}
+              onClick={() => handleWorkflowSourceFormatChange('yaml')}
+              disabled={busyAction === 'save-workflow-source'}
+            >
+              YAML
+            </button>
+          </div>
+          <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+            <span className={styles.label}>{sx('原始文本', 'Source')}</span>
+            <textarea
+              className={styles.codeArea}
+              value={workflowSourceInput}
+              onChange={(event) => setWorkflowSourceInput(event.target.value)}
+              placeholder={workflowSourceFormat === 'yaml' ? 'workflowId: wf-1\nname: Example Workflow\n...' : '{\n  "workflowId": "wf-1"\n}'}
+            />
+          </label>
+          {workflowSourceError ? <div className={styles.inlineError}>{workflowSourceError}</div> : null}
+          {workflowSourceValidationIssues.length > 0 ? (
+            <div className={styles.stack}>
+              {workflowSourceValidationIssues.map((issue, index) => (
+                <div
+                  key={`${issue.path}-${issue.message}-${index}`}
+                  className={issue.severity === 'error' ? styles.inlineError : styles.runStatusCard}
+                >
+                  <strong>{issue.severity.toUpperCase()}</strong>
+                  <div className={styles.metricLine}>{issue.path}</div>
+                  <div className={styles.metricLine}>{issue.message}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className={styles.inlineActions}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => {
+                setWorkflowSourceModalOpen(false);
+                setWorkflowSourceError(null);
+                setWorkflowSourceValidationIssues([]);
+              }}
+              disabled={busyAction === 'save-workflow-source'}
+            >
+              {sx('取消', 'Cancel')}
+            </button>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void handleSaveWorkflowSource()}
+              disabled={busyAction === 'save-workflow-source'}
+            >
+              {busyAction === 'save-workflow-source' ? sx('校验并保存中...', 'Validating & Saving...') : sx('保存', 'Save')}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  };
+
   return (
     <div className={layoutStyles.page}>
       {status ? <div className={`${styles.message} ${styles.messageSuccess}`}>{status}</div> : null}
@@ -6576,6 +6831,7 @@ function StrategyStudioPage() {
           {activeWorkflow && activeTab === 'publish' ? renderPublishTab() : null}
         </section>
       </div>
+      {renderWorkflowSourceModal()}
       {renderCodedSignalModal()}
       {renderPresetAgentModal()}
     </div>
