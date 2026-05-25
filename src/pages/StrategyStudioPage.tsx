@@ -484,6 +484,14 @@ const filterComboboxOptions = (options: ComboboxOption[], query: string): Combob
     .slice(0, 50);
 };
 
+const resolveNodePrimaryFromPath = (definition?: StrategyStudioNodeDefinition | null): string => {
+  const outputContract = definition?.outputContract;
+  const primary = outputContract && typeof outputContract.primaryFromPath === 'string'
+    ? outputContract.primaryFromPath.trim()
+    : '';
+  return primary || '$';
+};
+
 function InputCombobox({
   value,
   options,
@@ -2859,9 +2867,11 @@ function StrategyStudioPage() {
       return;
     }
     const targetNode = activeWorkflow.nodes.find((node) => node.nodeId === toNodeId);
+    const sourceNode = activeWorkflow.nodes.find((node) => node.nodeId === fromNodeId);
     if (!targetNode) {
       return;
     }
+    const sourceDefinition = sourceNode ? nodeRegistry.find((item) => item.nodeType === sourceNode.type) : undefined;
     const definition = nodeRegistry.find((item) => item.nodeType === targetNode.type);
     const occupied = new Set(
       activeWorkflow.edges
@@ -2883,7 +2893,7 @@ function StrategyStudioPage() {
           fromNodeId,
           toNodeId,
           toInputKey: inputKey,
-          fromPath: '$'
+          fromPath: resolveNodePrimaryFromPath(sourceDefinition)
         }
       ]
     }));
@@ -2997,7 +3007,7 @@ function StrategyStudioPage() {
       config: {
         workflowId: subflowWorkflowId,
         inputMapping: {
-          bars: '$.bars'
+          bars: '$.data.bars'
         },
         outputPath: '$'
       }
@@ -5215,19 +5225,35 @@ function StrategyStudioPage() {
                     </div>
                     <div className={styles.keyValueCard}>
                       <span>inputKeys</span>
-                      <strong>{nodeRegistry.find((item) => item.nodeType === selectedWorkflowNode.type)?.inputKeys.join(', ') ?? '—'}</strong>
+                      <strong>{selectedWorkflowNodeDefinition?.inputKeys.join(', ') ?? '—'}</strong>
+                    </div>
+                    <div className={styles.keyValueCard}>
+                      <span>preferred fromPath</span>
+                      <strong>{resolveNodePrimaryFromPath(selectedWorkflowNodeDefinition)}</strong>
                     </div>
                   </div>
                   <div className={styles.resultCard}>
                     <h4 className={styles.resultTitle}>Config Schema</h4>
                     <pre className={styles.preInline}>
-                      {formatJson(nodeRegistry.find((item) => item.nodeType === selectedWorkflowNode.type)?.configSchema ?? {})}
+                      {formatJson(selectedWorkflowNodeDefinition?.configSchema ?? {})}
                     </pre>
                   </div>
                   <div className={styles.resultCard}>
                     <h4 className={styles.resultTitle}>Output Schema</h4>
                     <pre className={styles.preInline}>
-                      {formatJson(nodeRegistry.find((item) => item.nodeType === selectedWorkflowNode.type)?.outputSchema ?? {})}
+                      {formatJson(selectedWorkflowNodeDefinition?.outputSchema ?? {})}
+                    </pre>
+                  </div>
+                  <div className={styles.resultCard}>
+                    <h4 className={styles.resultTitle}>Output Contract</h4>
+                    <pre className={styles.preInline}>
+                      {formatJson(selectedWorkflowNodeDefinition?.outputContract ?? {})}
+                    </pre>
+                  </div>
+                  <div className={styles.resultCard}>
+                    <h4 className={styles.resultTitle}>Input Contracts</h4>
+                    <pre className={styles.preInline}>
+                      {formatJson(selectedWorkflowNodeDefinition?.inputContracts ?? {})}
                     </pre>
                   </div>
                 </div>

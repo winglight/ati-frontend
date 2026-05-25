@@ -270,6 +270,8 @@ export interface StrategyStudioNodeDefinition {
   configSchema: Record<string, unknown>;
   uiSchema?: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
+  inputContracts?: Record<string, Record<string, unknown>>;
+  outputContract?: Record<string, unknown>;
 }
 
 export interface StrategyStudioExecutionLogEntry {
