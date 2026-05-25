@@ -193,6 +193,48 @@ const setupFakeTimers = () => {
   }
 }
 
+// Test: snapshot events reconcile the full list into the orders store
+{
+  const { actions, dispatch } = createDispatch();
+  const client = new OrdersRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    pollIntervalMs: 25,
+    refreshDebounceMs: 10
+  });
+
+  (client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void }).handleEvent({
+    event: 'orders.snapshot',
+    payload: {
+      orders: [
+        {
+          id: 'snap-1',
+          symbol: 'MNQ',
+          status: 'Submitted',
+          quantity: 2,
+          filled_quantity: 1,
+          order_type: 'LMT',
+          updated_at: '2024-01-01T00:00:00.000Z'
+        }
+      ],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      has_next: false,
+      metadata: {
+        timestamp: '2024-01-01T00:00:01.000Z'
+      }
+    },
+    timestamp: '2024-01-01T00:00:02.000Z'
+  });
+
+  const snapshotAction = actions.find((action) => action.type === 'orders/setOrdersSnapshot');
+  assert(snapshotAction, 'Snapshot event should dispatch a full orders snapshot update');
+  assert(snapshotAction?.payload?.items?.length === 1, 'Snapshot should include mapped order items');
+  assert(snapshotAction?.payload?.items?.[0]?.id === 'snap-1', 'Snapshot should preserve order identifiers');
+  assert(snapshotAction?.payload?.pageSize === 50, 'Snapshot should preserve backend page size metadata');
+}
+
 // Test: account refresh falls back only when account realtime is unavailable
 {
   const { actions, dispatch } = createDispatch({

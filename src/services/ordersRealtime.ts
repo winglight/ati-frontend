@@ -1,7 +1,7 @@
 import type { AppDispatch, RootState } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { logout } from '@store/slices/authSlice';
-import { upsertOrder, updateOrder } from '@store/slices/ordersSlice';
+import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
 import { fetchOrders } from '@store/thunks/orders';
 import {
   mapOrderEventToChanges,
@@ -33,6 +33,19 @@ interface WebSocketEnvelope {
   timestamp?: string;
   action?: string;
   topics?: string[];
+}
+
+interface OrdersSnapshotPayload {
+  orders?: unknown;
+  total?: unknown;
+  page?: unknown;
+  page_size?: unknown;
+  pageSize?: unknown;
+  has_next?: unknown;
+  hasNext?: unknown;
+  metadata?: {
+    timestamp?: unknown;
+  } | null;
 }
 
 const DEFAULT_POLL_INTERVAL = 15000;
@@ -126,7 +139,7 @@ export class OrdersRealtimeClient {
         }
         this.send({
           action: 'subscribe',
-          topics: ['orders.status', 'orders.fill', 'orders.sync']
+          topics: ['orders.status', 'orders.fill', 'orders.sync', 'orders.snapshot']
         });
       },
       onMessage: (data) => {
@@ -587,6 +600,9 @@ export class OrdersRealtimeClient {
     const heartbeatTimestamp = timestamp;
 
     switch (envelope.event) {
+      case 'orders.snapshot':
+        this.applyOrdersSnapshot(envelope.payload, envelope.timestamp);
+        break;
       case 'orders.status':
         if (payload) {
           this.dispatch(upsertOrder(mapOrderRecord(payload)));
@@ -637,6 +653,49 @@ export class OrdersRealtimeClient {
     }
 
     this.markHeartbeat(heartbeatTimestamp);
+  }
+
+  private applyOrdersSnapshot(payload: unknown, timestamp?: string) {
+    if (!payload || typeof payload !== 'object') {
+      return;
+    }
+    const snapshot = payload as OrdersSnapshotPayload;
+    const orderRecords = Array.isArray(snapshot.orders) ? snapshot.orders : [];
+    const items = orderRecords
+      .filter((item): item is OrderEventPayload => Boolean(item && typeof item === 'object'))
+      .map((item) => mapOrderRecord(item));
+    const total =
+      typeof snapshot.total === 'number' && Number.isFinite(snapshot.total)
+        ? snapshot.total
+        : items.length;
+    const page =
+      typeof snapshot.page === 'number' && Number.isFinite(snapshot.page) && snapshot.page > 0
+        ? snapshot.page
+        : 1;
+    const pageSizeCandidate =
+      typeof snapshot.page_size === 'number' && Number.isFinite(snapshot.page_size)
+        ? snapshot.page_size
+        : typeof snapshot.pageSize === 'number' && Number.isFinite(snapshot.pageSize)
+          ? snapshot.pageSize
+          : items.length;
+    const pageSize = pageSizeCandidate > 0 ? pageSizeCandidate : items.length;
+    const hasNextRaw = snapshot.has_next ?? snapshot.hasNext;
+    const hasNext = typeof hasNextRaw === 'boolean' ? hasNextRaw : total > page * pageSize;
+    const metadataTimestamp =
+      snapshot.metadata && typeof snapshot.metadata.timestamp === 'string'
+        ? snapshot.metadata.timestamp
+        : undefined;
+
+    this.dispatch(
+      setOrdersSnapshot({
+        items,
+        total,
+        page,
+        pageSize,
+        hasNext,
+        receivedAt: timestamp ?? metadataTimestamp ?? new Date().toISOString()
+      })
+    );
   }
 
   private resolveStrategyId(payload: OrderEventPayload): string | null {
