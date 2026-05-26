@@ -951,6 +951,33 @@ button.templateCard {
   gap: 12px;
 }
 
+.presetInfoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.presetInfoItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-subtle);
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.presetInfoItemFull {
+  grid-column: 1 / -1;
+}
+
+.presetInfoText {
+  color: var(--color-text-primary);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .detailsBlock {
   border-top: 1px dashed var(--color-border-subtle);
   padding-top: 10px;

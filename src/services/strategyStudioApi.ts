@@ -541,6 +541,19 @@ export interface StrategyStudioPresetDetailResponse {
   updatedAt?: string | null;
 }
 
+export interface StrategyStudioPresetValidateResponse {
+  ok: boolean;
+  presetId?: string | null;
+  issues: StrategyStudioWorkflowValidationIssue[];
+  normalizedPreset?: StrategyStudioPreset | null;
+}
+
+export interface StrategyStudioPresetImportResponse {
+  preset: StrategyStudioPreset;
+  created: boolean;
+  updatedAt?: string | null;
+}
+
 export interface StrategyStudioWorkflowFromPresetResponse {
   presetId: string;
   workflow: StrategyStudioWorkflowDefinition;
@@ -1060,6 +1073,42 @@ export const fetchStrategyStudioPreset = async (
   presetId: string
 ): Promise<StrategyStudioPresetDetailResponse> =>
   requestJson(`/strategy-studio/presets/${encodeURIComponent(presetId)}`, token);
+
+export const validateStrategyStudioPreset = async (
+  token: string,
+  payload: {
+    contentType: 'yaml' | 'json';
+    content: string | Record<string, unknown>;
+  }
+): Promise<StrategyStudioPresetValidateResponse> =>
+  requestJson('/strategy-studio/presets/validate', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const updateStrategyStudioPreset = async (
+  token: string,
+  presetId: string,
+  payload: {
+    contentType: 'yaml' | 'json';
+    content: string | Record<string, unknown>;
+    conflictPolicy?: 'reject' | 'overwrite' | 'version';
+  }
+): Promise<StrategyStudioPresetImportResponse> =>
+  requestJson(`/strategy-studio/presets/${encodeURIComponent(presetId)}`, token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+export const deleteStrategyStudioPreset = async (
+  token: string,
+  presetId: string
+): Promise<{ deleted: boolean }> =>
+  requestJson(`/strategy-studio/presets/${encodeURIComponent(presetId)}`, token, {
+    method: 'DELETE'
+  });
 
 export const installStrategyStudioPreset = async (
   token: string,

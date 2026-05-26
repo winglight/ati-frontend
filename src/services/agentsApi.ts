@@ -62,6 +62,7 @@ export interface AgentChatSessionCreateRequest {
   agentId: string;
   title?: string | null;
   initialMessage?: string | null;
+  context?: Record<string, unknown>;
 }
 
 export interface AgentActionRunStep {

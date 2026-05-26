@@ -723,6 +723,7 @@ export const loadMarketSnapshot = async (
     }
 
     let subscriptionPayload: MarketSubscriptionResponsePayload | null = null;
+    let realtimeTicker: MarketTickerSnapshot | null = null;
 
     if (params.requireRealtime) {
       try {
@@ -755,6 +756,39 @@ export const loadMarketSnapshot = async (
       );
     }
 
+    if (params.requireRealtime) {
+      try {
+        realtimeTicker = await fetchLatestTicker(token, params.symbol);
+      } catch (error) {
+        if (!(error instanceof MarketApiError) || (error.status !== 404 && error.status !== 503)) {
+          throw error;
+        }
+      }
+    }
+
+    if (!kline && params.requireRealtime) {
+      try {
+        const latestBar = await fetchLatestBar(token, {
+          symbol: params.symbol,
+          timeframe
+        });
+        if (latestBar) {
+          kline = {
+            symbol: params.symbol,
+            timeframe: timeframe ?? '',
+            intervalSeconds,
+            durationSeconds,
+            bars: [latestBar],
+            end: latestBar.timestamp
+          };
+        }
+      } catch (error) {
+        if (!(error instanceof MarketApiError) || (error.status !== 404 && error.status !== 503)) {
+          throw error;
+        }
+      }
+    }
+
     if (datasetMissing && !availability) {
       availability = {
         symbol: params.symbol,
@@ -771,7 +805,7 @@ export const loadMarketSnapshot = async (
         backfillJobId: null
       };
     }
-    const ticker = kline ? deriveTickerFromKline(kline) : null;
+    const ticker = realtimeTicker ?? (kline ? deriveTickerFromKline(kline) : null);
     return { kline, availability, ticker };
   })();
 
@@ -1631,4 +1665,42 @@ export const fetchLatestTicker = async (
     updatedAt:
       typeof raw.timestamp === 'string' ? normalizeTrimmedString(raw.timestamp) ?? undefined : undefined
   };
+};
+
+export const fetchLatestBar = async (
+  token: string,
+  params: { symbol: string; timeframe?: string | null }
+): Promise<MarketBar | null> => {
+  const normalizedSymbol = normalizeTrimmedString(params.symbol);
+  if (!normalizedSymbol) {
+    return null;
+  }
+  const searchParams = new URLSearchParams({ symbol: normalizedSymbol });
+  if (params.timeframe) {
+    searchParams.set(
+      'timeframe',
+      normalizeSnapshotTimeframe(params.timeframe) ?? params.timeframe
+    );
+  }
+  const raw = await fetchJson<Record<string, unknown>>(
+    `/market/bar/latest?${searchParams.toString()}`,
+    token,
+    { method: 'GET' }
+  );
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  return mapMarketBar({
+    timestamp: String(raw.timestamp ?? raw.end ?? raw.time ?? ''),
+    open: Number(raw.open ?? raw.close ?? 0),
+    high: Number(raw.high ?? raw.open ?? raw.close ?? 0),
+    low: Number(raw.low ?? raw.open ?? raw.close ?? 0),
+    close: Number(raw.close ?? raw.open ?? 0),
+    volume:
+      typeof raw.volume === 'number'
+        ? raw.volume
+        : typeof raw.volume === 'string' && raw.volume.trim()
+          ? Number(raw.volume)
+          : null
+  });
 };

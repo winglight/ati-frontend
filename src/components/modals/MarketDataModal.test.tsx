@@ -426,6 +426,10 @@ await (async () => {
           enabled: true,
           ownerCount: 2,
           totalReferences: 2,
+          diagnostics: {
+            active: true,
+            lastPushedAt: '2023-01-02T10:19:50Z'
+          },
           subscribers: [
             {
               ownerId: 'ws:client-2',
@@ -535,8 +539,8 @@ await (async () => {
     if (!strategyBetaRow.textContent?.includes('10 小时前')) {
       throw new Error('Ticker subscriber subscribedAt timestamp should render as relative hours');
     }
-    if (!strategyBetaRow.textContent?.includes('40 分钟前')) {
-      throw new Error('Ticker subscriber pushedAt timestamp should render as relative minutes');
+    if (!strategyBetaRow.textContent?.includes('10 秒前')) {
+      throw new Error('Ticker subscriber push time should prefer stream diagnostics when newer');
     }
 
     const latestPriceRow = Array.from(rows).find(row => row.textContent?.includes('Risk Guard'));
