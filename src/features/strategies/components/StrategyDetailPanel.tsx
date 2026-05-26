@@ -1390,12 +1390,12 @@ const parseWorkflowRunTimestamp = (value: string | null | undefined): number => 
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const selectLatestStrategyStudioWorkflowRun = (
+const sortStrategyStudioWorkflowRuns = (
   workflowRuns: Record<string, StrategyStudioWorkflowRunState> | null | undefined
-): StrategyStudioWorkflowRunState | null => {
+): StrategyStudioWorkflowRunState[] => {
   const runs = Object.values(workflowRuns ?? {});
   if (!runs.length) {
-    return null;
+    return [];
   }
   return [...runs].sort((left, right) => {
     const rightTimestamp = Math.max(
@@ -1407,7 +1407,7 @@ const selectLatestStrategyStudioWorkflowRun = (
       parseWorkflowRunTimestamp(left.startedAt)
     );
     return rightTimestamp - leftTimestamp;
-  })[0] ?? null;
+  });
 };
 
 const sortStrategyStudioWorkflowEvents = (
@@ -2481,7 +2481,8 @@ function StrategyDetailPanel({
     strategy?.id ? state.strategies.riskSaveError[strategy.id] : undefined
   );
   const [exitEngineMigrationCompleted, setExitEngineMigrationCompleted] = useState<boolean>(false);
-  const [studioWorkflowRun, setStudioWorkflowRun] = useState<StrategyStudioWorkflowRunState | null>(null);
+  const [studioWorkflowRuns, setStudioWorkflowRuns] = useState<StrategyStudioWorkflowRunState[]>([]);
+  const [selectedStudioWorkflowRunId, setSelectedStudioWorkflowRunId] = useState<string | null>(null);
   const [studioWorkflowRunEvents, setStudioWorkflowRunEvents] = useState<StrategyStudioWorkflowRunEvent[]>([]);
   const [studioWorkflowRunStatus, setStudioWorkflowRunStatus] = useState<RequestStatus>('idle');
   const [studioWorkflowRunError, setStudioWorkflowRunError] = useState<string | null>(null);
@@ -3435,9 +3436,23 @@ function StrategyDetailPanel({
     () => buildStudioWorkflowMessageLogs(runtimeDetail, studioWorkflowId),
     [runtimeDetail, studioWorkflowId]
   );
+  const studioWorkflowRun = useMemo<StrategyStudioWorkflowRunState | null>(() => {
+    if (!studioWorkflowRuns.length) {
+      return null;
+    }
+    if (selectedStudioWorkflowRunId) {
+      const matchedRun = studioWorkflowRuns.find((item) => item.runId === selectedStudioWorkflowRunId);
+      if (matchedRun) {
+        return matchedRun;
+      }
+    }
+    return studioWorkflowRuns[0] ?? null;
+  }, [selectedStudioWorkflowRunId, studioWorkflowRuns]);
+  const latestStudioWorkflowRun = studioWorkflowRuns[0] ?? null;
   useEffect(() => {
     if (!active || !authToken || runtimeMode !== 'studio_workflow' || !studioWorkflowId) {
-      setStudioWorkflowRun(null);
+      setStudioWorkflowRuns([]);
+      setSelectedStudioWorkflowRunId(null);
       setStudioWorkflowRunEvents([]);
       setStudioWorkflowRunStatus('idle');
       setStudioWorkflowRunError(null);
@@ -3452,24 +3467,19 @@ function StrategyDetailPanel({
         if (cancelled) {
           return;
         }
-        const latestRun = selectLatestStrategyStudioWorkflowRun(workflowDetail.workflowRuns);
-        setStudioWorkflowRun(latestRun);
-        if (!latestRun?.runId) {
-          setStudioWorkflowRunEvents([]);
-          setStudioWorkflowRunStatus('succeeded');
-          return;
-        }
-        const eventResponse = await fetchStrategyStudioWorkflowRunEvents(authToken, latestRun.runId);
-        if (cancelled) {
-          return;
-        }
-        setStudioWorkflowRunEvents(sortStrategyStudioWorkflowEvents(eventResponse.items ?? []));
+        const runs = sortStrategyStudioWorkflowRuns(workflowDetail.workflowRuns);
+        setStudioWorkflowRuns(runs);
+        setSelectedStudioWorkflowRunId((previous) =>
+          previous && runs.some((item) => item.runId === previous) ? previous : runs[0]?.runId ?? null
+        );
+        setStudioWorkflowRunEvents([]);
         setStudioWorkflowRunStatus('succeeded');
       } catch (error) {
         if (cancelled) {
           return;
         }
-        setStudioWorkflowRun(null);
+        setStudioWorkflowRuns([]);
+        setSelectedStudioWorkflowRunId(null);
         setStudioWorkflowRunEvents([]);
         setStudioWorkflowRunStatus('failed');
         setStudioWorkflowRunError(
@@ -3481,6 +3491,40 @@ function StrategyDetailPanel({
       cancelled = true;
     };
   }, [active, authToken, runtimeMode, studioWorkflowId]);
+  useEffect(() => {
+    if (!active || !authToken || runtimeMode !== 'studio_workflow') {
+      return;
+    }
+    if (!studioWorkflowRun?.runId) {
+      setStudioWorkflowRunEvents([]);
+      return;
+    }
+    let cancelled = false;
+    setStudioWorkflowRunStatus('loading');
+    setStudioWorkflowRunError(null);
+    void (async () => {
+      try {
+        const eventResponse = await fetchStrategyStudioWorkflowRunEvents(authToken, studioWorkflowRun.runId);
+        if (cancelled) {
+          return;
+        }
+        setStudioWorkflowRunEvents(sortStrategyStudioWorkflowEvents(eventResponse.items ?? []));
+        setStudioWorkflowRunStatus('succeeded');
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setStudioWorkflowRunEvents([]);
+        setStudioWorkflowRunStatus('failed');
+        setStudioWorkflowRunError(
+          error instanceof Error ? error.message : '加载 workflow 运行事件失败'
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active, authToken, runtimeMode, studioWorkflowRun?.runId]);
   const studioWorkflowOrders = useMemo(() => {
     const list = performanceFromStore?.orders ?? performance?.orders ?? [];
     return list.filter((order) => {
@@ -6415,13 +6459,13 @@ function StrategyDetailPanel({
                     <div className={styles.runtimeMetric}>
                       <div className={styles.runtimeMetricLabel}>Latest Run</div>
                       <div className={styles.runtimeMetricValue}>
-                        {studioWorkflowRun?.runId ?? '—'}
+                        {latestStudioWorkflowRun?.runId ?? '—'}
                       </div>
                     </div>
                     <div className={styles.runtimeMetric}>
                       <div className={styles.runtimeMetricLabel}>Run Status</div>
                       <div className={styles.runtimeMetricValue}>
-                        {studioWorkflowRun?.status ?? 'idle'}
+                        {latestStudioWorkflowRun?.status ?? 'idle'}
                       </div>
                     </div>
                     <div className={styles.runtimeMetric}>
@@ -6459,7 +6503,7 @@ function StrategyDetailPanel({
                     <div className={styles.runtimeLogHeaderRow}>
                       <div className={styles.runtimeLogTitle}>Workflow Node Execution</div>
                       <div className={styles.runtimeLogHint}>
-                        展示 Strategy Studio 最新一次运行的节点输入、输出、指标与时间线
+                        展示当前 workflow 的运行列表，以及选中 run 的节点输入、输出、指标与时间线
                       </div>
                     </div>
                     {studioWorkflowRunStatus === 'loading' ? (
@@ -6470,6 +6514,42 @@ function StrategyDetailPanel({
                       </div>
                     ) : studioWorkflowRun ? (
                       <>
+                        <div className={styles.asyncRunSection}>
+                          <div className={styles.runtimePhaseLogsTitle}>Async Run</div>
+                          <div className={styles.asyncRunList}>
+                            {studioWorkflowRuns.map((run) => (
+                              <button
+                                key={run.runId}
+                                type="button"
+                                className={clsx(
+                                  styles.asyncRunItem,
+                                  run.runId === studioWorkflowRun?.runId && styles.asyncRunItemActive
+                                )}
+                                onClick={() => setSelectedStudioWorkflowRunId(run.runId)}
+                              >
+                                <div className={styles.asyncRunItemHeader}>
+                                  <span className={styles.asyncRunItemTitle}>{run.runId}</span>
+                                  <span
+                                    className={clsx(
+                                      styles.runtimeLogLevel,
+                                      RUNTIME_LOG_LEVEL_CLASS[
+                                        normalizeRuntimeTone(run.status, run.status)
+                                      ] ?? styles.runtimeLogLevelInfo
+                                    )}
+                                  >
+                                    {run.status}
+                                  </span>
+                                </div>
+                                <div className={styles.asyncRunItemMeta}>
+                                  Started {formatTimestamp(run.startedAt)}
+                                </div>
+                                <div className={styles.asyncRunItemMeta}>
+                                  Finished {formatTimestamp(run.finishedAt ?? null)}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <div className={styles.runtimeMetricsGrid}>
                           <div className={styles.runtimeMetric}>
                             <div className={styles.runtimeMetricLabel}>Started</div>

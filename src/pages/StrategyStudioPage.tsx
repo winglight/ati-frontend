@@ -25,6 +25,7 @@ import {
   fetchStrategyStudioArtifactPreview,
   buildStrategyStudioDraft,
   createStrategyStudioWorkflow,
+  deleteStrategyStudioPreset,
   deployStrategyStudioSpec,
   debugRunStrategyStudioNode,
   deleteStrategyStudioWorkflow,
@@ -51,7 +52,9 @@ import {
   startStrategyStudioStageJob,
   subscribeStrategyStudioStageJobs,
   subscribeStrategyStudioWorkflowRunEvents,
+  updateStrategyStudioPreset,
   updateStrategyStudioWorkflowBinding,
+  validateStrategyStudioPreset,
   validateStrategyStudioWorkflowById,
   type StrategyStudioDagWorkflowNode,
   type StrategyStudioBinding,
@@ -974,6 +977,24 @@ const parseWorkflowSourceObject = (value: string, format: 'json' | 'yaml'): Reco
   }
 };
 
+const parsePresetSourceObject = (value: string, format: 'json' | 'yaml'): Record<string, unknown> => {
+  if (!value.trim()) {
+    throw new Error('请输入 preset 原始文本。');
+  }
+  try {
+    const parsed = format === 'json' ? JSON.parse(value) as unknown : loadYaml(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('preset 原始文本必须是 object。');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(`${format.toUpperCase()} 解析失败：${error.message}`);
+    }
+    throw new Error(`${format.toUpperCase()} 解析失败`);
+  }
+};
+
 const normalizeWorkflowSourceDraft = (
   value: Record<string, unknown>,
   expectedWorkflowId: string
@@ -1332,7 +1353,17 @@ function StrategyStudioPage() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [selectedPresetDetail, setSelectedPresetDetail] = useState<StrategyStudioPresetDetailResponse | null>(null);
   const [presetAgentModalOpen, setPresetAgentModalOpen] = useState(false);
+  const [presetAgentMode, setPresetAgentMode] = useState<'create' | 'modify'>('create');
   const [presetAgentModalSessionKey, setPresetAgentModalSessionKey] = useState(0);
+  const [presetMetadataModalOpen, setPresetMetadataModalOpen] = useState(false);
+  const [presetMetadataNameInput, setPresetMetadataNameInput] = useState('');
+  const [presetMetadataDescriptionInput, setPresetMetadataDescriptionInput] = useState('');
+  const [presetMetadataError, setPresetMetadataError] = useState<string | null>(null);
+  const [presetYamlModalOpen, setPresetYamlModalOpen] = useState(false);
+  const [presetYamlFormat, setPresetYamlFormat] = useState<'yaml' | 'json'>('yaml');
+  const [presetYamlInput, setPresetYamlInput] = useState('');
+  const [presetYamlError, setPresetYamlError] = useState<string | null>(null);
+  const [presetYamlValidationIssues, setPresetYamlValidationIssues] = useState<StrategyStudioWorkflowValidationIssue[]>([]);
   const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
   const [templates, setTemplates] = useState<LlmPromptTemplate[]>([]);
   const [llmLogs, setLlmLogs] = useState<LlmLogEntry[]>([]);
@@ -1399,6 +1430,9 @@ function StrategyStudioPage() {
     | 'draft'
     | 'publish'
     | 'generate-coded-signal'
+    | 'delete-preset'
+    | 'save-preset-metadata'
+    | 'save-preset-yaml'
     | 'save-workflow'
     | 'save-workflow-source'
     | 'validate-workflow'
@@ -1539,6 +1573,34 @@ function StrategyStudioPage() {
       cancelled = true;
     };
   }, [selectedPresetId, token]);
+
+  const selectedPresetSummary = useMemo(
+    () => workflowPresets.find((item) => item.presetId === selectedPresetId) ?? null,
+    [selectedPresetId, workflowPresets]
+  );
+
+  const presetAgentSessionContext = useMemo<Record<string, unknown>>(() => {
+    if (presetAgentMode !== 'modify' || !selectedPresetDetail) {
+      return {};
+    }
+    return {
+      preset: {
+        presetId: selectedPresetDetail.preset.presetId
+      }
+    };
+  }, [presetAgentMode, selectedPresetDetail]);
+
+  const refreshPresetDetail = useCallback(
+    async (presetId: string) => {
+      if (!token) {
+        return null;
+      }
+      const detail = await fetchStrategyStudioPreset(token, presetId);
+      setSelectedPresetDetail(detail);
+      return detail;
+    },
+    [token]
+  );
 
   const workflowTimezoneOptions = useMemo(() => {
     const dynamic = (workspace.workflowDefinitions ?? [])
@@ -2352,7 +2414,7 @@ function StrategyStudioPage() {
     };
   }, [activeTab, strategies.length, token]);
 
-  const buildWorkspaceDraft = (): StrategyStudioWorkspace => {
+  const buildWorkspaceDraft = useCallback((): StrategyStudioWorkspace => {
     const nextNodes = workspace.workflowNodes.map((node) => ({
       ...node,
       config: parseJsonObject(nodeConfigInputs[node.nodeId] ?? '{}', `${node.title} 节点配置`)
@@ -2370,7 +2432,7 @@ function StrategyStudioPage() {
       workflowNodes: nextNodes,
       workflowDefinitions: nextWorkflowDefinitions
     };
-  };
+  }, [nodeConfigInputs, workflowNodeConfigInputs, workspace]);
 
   const handleWorkspaceSave = async () => {
     if (!token || !selectedWorkspaceId || !activeWorkflow) {
@@ -6429,45 +6491,87 @@ function StrategyStudioPage() {
           <div className={styles.emptyState}>{sx('选择一个 preset 查看详情。', 'Select a preset to inspect details.')}</div>
         ) : (
           <div className={styles.stack}>
-            <div className={styles.cardsGrid}>
-              <div className={styles.keyValueCard}>
-                <span>{sx('Preset ID', 'Preset ID')}</span>
-                <strong>{selectedPresetDetail.preset.presetId}</strong>
+            <div className={styles.smallCard}>
+              <div className={styles.smallCardHeader}>
+                <strong>{sx('基础信息', 'Basic Information')}</strong>
+                <div className={styles.inlineActions}>
+                  <button type="button" className={styles.secondaryButton} onClick={handleOpenPresetMetadataModal}>
+                    {sx('Edit', 'Edit')}
+                  </button>
+                  <button type="button" className={styles.secondaryButton} onClick={handleOpenModifyPresetAgentModal}>
+                    {sx('Modify in Agent', 'Modify in Agent')}
+                  </button>
+                  <button type="button" className={styles.secondaryButton} onClick={handleOpenPresetYamlModal}>
+                    {sx('Edit YAML', 'Edit YAML')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => void handleDeletePreset()}
+                    disabled={busyAction === 'delete-preset'}
+                  >
+                    {busyAction === 'delete-preset' ? sx('删除中...', 'Deleting...') : sx('Delete', 'Delete')}
+                  </button>
+                </div>
               </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('版本', 'Version')}</span>
-                <strong>{selectedPresetDetail.preset.version}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('来源', 'Source')}</span>
-                <strong>{selectedPresetDetail.preset.source ?? 'system'}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('最近更新时间', 'Updated')}</span>
-                <strong>{formatTimestamp(selectedPresetDetail.preset.updatedAt ?? selectedPresetDetail.updatedAt ?? null)}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('安装次数', 'Installs')}</span>
-                <strong>{selectedPresetDetail.preset.installCount}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('状态', 'Status')}</span>
-                <strong>{String(selectedPresetDetail.preset.lifecycle?.['status'] ?? 'draft')}</strong>
+              <div className={styles.presetInfoGrid}>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('名称', 'Name')}</span>
+                  <strong>{selectedPresetDetail.preset.name}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('Preset ID', 'Preset ID')}</span>
+                  <strong>{selectedPresetDetail.preset.presetId}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('版本', 'Version')}</span>
+                  <strong>{selectedPresetDetail.preset.version}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('分类', 'Category')}</span>
+                  <strong>{selectedPresetDetail.preset.category ?? 'general'}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('状态', 'Status')}</span>
+                  <strong>{String(selectedPresetDetail.preset.lifecycle?.['status'] ?? selectedPresetSummary?.status ?? 'draft')}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('来源', 'Source')}</span>
+                  <strong>{selectedPresetDetail.preset.source ?? selectedPresetSummary?.source ?? 'system'}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('安装次数', 'Installs')}</span>
+                  <strong>{selectedPresetDetail.preset.installCount}</strong>
+                </div>
+                <div className={styles.presetInfoItem}>
+                  <span className={styles.label}>{sx('最近更新时间', 'Updated')}</span>
+                  <strong>{formatTimestamp(selectedPresetDetail.preset.updatedAt ?? selectedPresetDetail.updatedAt ?? null)}</strong>
+                </div>
+                <div className={`${styles.presetInfoItem} ${styles.presetInfoItemFull}`}>
+                  <span className={styles.label}>{sx('描述', 'Description')}</span>
+                  <div className={styles.presetInfoText}>
+                    {selectedPresetDetail.preset.description?.trim() || sx('未提供 preset 描述。', 'No preset description provided.')}
+                  </div>
+                </div>
+                <div className={`${styles.presetInfoItem} ${styles.presetInfoItemFull}`}>
+                  <span className={styles.label}>{sx('标签', 'Tags')}</span>
+                  <div className={styles.inlineMeta}>
+                    {(selectedPresetDetail.preset.tags ?? []).length > 0
+                      ? selectedPresetDetail.preset.tags.map((tag) => (
+                          <span key={tag} className={styles.inlineTag}>
+                            {tag}
+                          </span>
+                        ))
+                      : <span className={styles.metricLine}>{sx('暂无标签', 'No tags')}</span>}
+                  </div>
+                </div>
               </div>
             </div>
-            <div className={styles.splitGrid}>
-              <div className={styles.smallCard}>
-                <div className={styles.smallCardHeader}>
-                  <strong>{sx('参数 Schema', 'Parameter Schema')}</strong>
-                </div>
-                <pre className={styles.preInline}>{formatJson(selectedPresetDetail.preset.parameters ?? {})}</pre>
+            <div className={styles.smallCard}>
+              <div className={styles.smallCardHeader}>
+                <strong>{sx('参数 Schema', 'Parameter Schema')}</strong>
               </div>
-              <div className={styles.smallCard}>
-                <div className={styles.smallCardHeader}>
-                  <strong>YAML</strong>
-                </div>
-                <pre className={styles.preInline}>{selectedPresetDetail.presetYaml ?? formatJson(selectedPresetDetail.preset)}</pre>
-              </div>
+              <pre className={styles.preInline}>{formatJson(selectedPresetDetail.preset.parameters ?? {})}</pre>
             </div>
           </div>
         )}
@@ -6475,24 +6579,341 @@ function StrategyStudioPage() {
     </div>
   );
 
-  const handleOpenPresetAgentModal = () => {
+  const handleOpenCreatePresetAgentModal = useCallback(() => {
+    setPresetAgentMode('create');
     setPresetAgentModalSessionKey((current) => current + 1);
     setPresetAgentModalOpen(true);
-  };
+  }, []);
+
+  const handleOpenModifyPresetAgentModal = useCallback(() => {
+    if (!selectedPresetDetail) {
+      return;
+    }
+    setPresetAgentMode('modify');
+    setPresetAgentModalSessionKey((current) => current + 1);
+    setPresetAgentModalOpen(true);
+  }, [selectedPresetDetail]);
+
+  const handleOpenPresetMetadataModal = useCallback(() => {
+    if (!selectedPresetDetail) {
+      return;
+    }
+    setPresetMetadataNameInput(selectedPresetDetail.preset.name ?? '');
+    setPresetMetadataDescriptionInput(selectedPresetDetail.preset.description ?? '');
+    setPresetMetadataError(null);
+    setPresetMetadataModalOpen(true);
+  }, [selectedPresetDetail]);
+
+  const handleSavePresetMetadata = useCallback(async () => {
+    if (!token || !selectedPresetDetail) {
+      setPresetMetadataError('当前没有可编辑的 preset。');
+      return;
+    }
+    const name = presetMetadataNameInput.trim();
+    if (!name) {
+      setPresetMetadataError('名称不能为空。');
+      return;
+    }
+    setBusyAction('save-preset-metadata');
+    setPresetMetadataError(null);
+    setError(null);
+    setStatus(null);
+    try {
+      const nextPreset = {
+        ...selectedPresetDetail.preset,
+        name,
+        description: presetMetadataDescriptionInput.trim() || null
+      };
+      await updateStrategyStudioPreset(token, selectedPresetDetail.preset.presetId, {
+        contentType: 'json',
+        content: nextPreset,
+        conflictPolicy: 'overwrite'
+      });
+      await refreshPage(selectedWorkflowCatalogId);
+      await refreshPresetDetail(selectedPresetDetail.preset.presetId);
+      setPresetMetadataModalOpen(false);
+      setStatus('Preset 基础信息已更新。');
+    } catch (saveError) {
+      setPresetMetadataError(saveError instanceof Error ? saveError.message : '保存 preset 基础信息失败');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [
+    presetMetadataDescriptionInput,
+    presetMetadataNameInput,
+    refreshPage,
+    refreshPresetDetail,
+    selectedWorkflowCatalogId,
+    selectedPresetDetail,
+    token
+  ]);
+
+  const handleOpenPresetYamlModal = useCallback(() => {
+    if (!selectedPresetDetail) {
+      return;
+    }
+    setPresetYamlFormat('yaml');
+    setPresetYamlInput(selectedPresetDetail.presetYaml?.trim() ? selectedPresetDetail.presetYaml : formatYaml({ preset: selectedPresetDetail.preset }));
+    setPresetYamlError(null);
+    setPresetYamlValidationIssues([]);
+    setPresetYamlModalOpen(true);
+  }, [selectedPresetDetail]);
+
+  const handlePresetYamlFormatChange = useCallback((nextFormat: 'yaml' | 'json') => {
+    if (nextFormat === presetYamlFormat) {
+      return;
+    }
+    try {
+      const parsed = parsePresetSourceObject(presetYamlInput, presetYamlFormat);
+      setPresetYamlInput(nextFormat === 'yaml' ? formatYaml(parsed) : formatJson(parsed));
+      setPresetYamlFormat(nextFormat);
+      setPresetYamlError(null);
+    } catch (formatError) {
+      setPresetYamlError(formatError instanceof Error ? formatError.message : '格式转换失败');
+    }
+  }, [presetYamlFormat, presetYamlInput]);
+
+  const handleSavePresetYaml = useCallback(async () => {
+    if (!token || !selectedPresetDetail) {
+      setPresetYamlError('当前没有可编辑的 preset。');
+      return;
+    }
+    setBusyAction('save-preset-yaml');
+    setPresetYamlError(null);
+    setPresetYamlValidationIssues([]);
+    setError(null);
+    setStatus(null);
+    try {
+      const normalizedContent =
+        presetYamlFormat === 'json'
+          ? parsePresetSourceObject(presetYamlInput, 'json')
+          : presetYamlInput;
+      const validation = await validateStrategyStudioPreset(token, {
+        contentType: presetYamlFormat,
+        content: normalizedContent
+      });
+      const issues = validation.issues ?? [];
+      setPresetYamlValidationIssues(issues);
+      if (!validation.ok || issues.some((item) => item.severity === 'error')) {
+        setPresetYamlError('Preset 校验未通过，请先修正后再保存。');
+        return;
+      }
+      await updateStrategyStudioPreset(token, selectedPresetDetail.preset.presetId, {
+        contentType: presetYamlFormat,
+        content: normalizedContent,
+        conflictPolicy: 'overwrite'
+      });
+      await refreshPage(selectedWorkflowCatalogId);
+      const latestDetail = await refreshPresetDetail(selectedPresetDetail.preset.presetId);
+      if (latestDetail?.presetYaml) {
+        setPresetYamlInput(latestDetail.presetYaml);
+        setPresetYamlFormat('yaml');
+      }
+      setPresetYamlModalOpen(false);
+      setStatus('Preset YAML 已校验并保存。');
+    } catch (saveError) {
+      setPresetYamlError(saveError instanceof Error ? saveError.message : '保存 preset YAML 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [presetYamlFormat, presetYamlInput, refreshPage, refreshPresetDetail, selectedPresetDetail, selectedWorkflowCatalogId, token]);
+
+  const handleDeletePreset = useCallback(async () => {
+    if (!token || !selectedPresetDetail) {
+      setError('当前没有可删除的 preset。');
+      return;
+    }
+    const confirmed = window.confirm(`确认删除 preset「${selectedPresetDetail.preset.name}」吗？`);
+    if (!confirmed) {
+      return;
+    }
+    setBusyAction('delete-preset');
+    setError(null);
+    setStatus(null);
+    try {
+      const response = await deleteStrategyStudioPreset(token, selectedPresetDetail.preset.presetId);
+      if (!response.deleted) {
+        throw new Error('服务端没有返回删除成功。');
+      }
+      setSelectedPresetDetail(null);
+      await refreshPage(selectedWorkflowCatalogId);
+      setStatus('Preset 已删除。');
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : '删除 preset 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  }, [refreshPage, selectedPresetDetail, selectedWorkflowCatalogId, token]);
 
   const renderPresetAgentModal = () => (
     <Modal
       open={presetAgentModalOpen}
       onClose={() => setPresetAgentModalOpen(false)}
-      title={sx('新建 Preset', 'New Preset')}
+      title={presetAgentMode === 'create' ? sx('新增 Preset', 'New Preset') : sx('通过 Agent 修改 Preset', 'Modify Preset In Agent')}
       size="xl"
     >
       <EmbeddedAgentsPanel
         key={`preset-agent-session-${presetAgentModalSessionKey}`}
         preferredAgentId="strategy_studio_agent"
-        defaultSessionTitle="Strategy Studio Preset"
+        defaultSessionTitle={presetAgentMode === 'create' ? 'Strategy Studio Preset Create' : 'Strategy Studio Preset Modify'}
+        sessionContext={presetAgentSessionContext}
+        inputPlaceholder={
+          presetAgentMode === 'create'
+            ? '直接描述要创建的 preset，或输入 /help、/generate_preset_yaml'
+            : '先描述你要修改的内容，再输入 /modify_preset；也可以先用 /help 查看命令'
+        }
+        emptyStateText={
+          presetAgentMode === 'create'
+            ? '直接描述新 preset 的需求，或输入 `/help` 查看命令。'
+            : '当前会话已绑定所选 preset。先描述修改需求，再输入 `/modify_preset` 生成修订稿。'
+        }
+        autoCreateSession
+        hideArtifacts
+        quickCommands={presetAgentMode === 'create' ? ['/help', '/generate_preset_yaml'] : ['/help', '/modify_preset']}
         mode="preset-dialog"
       />
+    </Modal>
+  );
+
+  const renderPresetMetadataModal = () => (
+    <Modal
+      open={presetMetadataModalOpen}
+      onClose={() => {
+        if (busyAction === 'save-preset-metadata') {
+          return;
+        }
+        setPresetMetadataModalOpen(false);
+        setPresetMetadataError(null);
+      }}
+      title={sx('编辑 Preset 基础信息', 'Edit Preset Basics')}
+      size="md"
+    >
+      <div className={styles.stack}>
+        <label className={styles.field}>
+          <span className={styles.label}>{sx('名称', 'Name')}</span>
+          <input
+            className={styles.input}
+            value={presetMetadataNameInput}
+            onChange={(event) => setPresetMetadataNameInput(event.target.value)}
+            placeholder={sx('输入 preset 名称', 'Enter preset name')}
+          />
+        </label>
+        <label className={styles.field}>
+          <span className={styles.label}>{sx('描述', 'Description')}</span>
+          <textarea
+            className={styles.textarea}
+            value={presetMetadataDescriptionInput}
+            onChange={(event) => setPresetMetadataDescriptionInput(event.target.value)}
+            placeholder={sx('输入 preset 描述', 'Enter preset description')}
+          />
+        </label>
+        {presetMetadataError ? <div className={styles.inlineError}>{presetMetadataError}</div> : null}
+        <div className={styles.inlineActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => {
+              setPresetMetadataModalOpen(false);
+              setPresetMetadataError(null);
+            }}
+            disabled={busyAction === 'save-preset-metadata'}
+          >
+            {sx('取消', 'Cancel')}
+          </button>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            onClick={() => void handleSavePresetMetadata()}
+            disabled={busyAction === 'save-preset-metadata'}
+          >
+            {busyAction === 'save-preset-metadata' ? sx('保存中...', 'Saving...') : sx('保存', 'Save')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+
+  const renderPresetYamlModal = () => (
+    <Modal
+      open={presetYamlModalOpen}
+      onClose={() => {
+        if (busyAction === 'save-preset-yaml') {
+          return;
+        }
+        setPresetYamlModalOpen(false);
+        setPresetYamlError(null);
+        setPresetYamlValidationIssues([]);
+      }}
+      title={sx('编辑 Preset YAML', 'Edit Preset YAML')}
+      subtitle={sx('保存前会先做解析、格式和 preset 约定校验。', 'The content is parsed and validated against preset conventions before saving.')}
+      size="xl"
+    >
+      <div className={styles.stack}>
+        <div className={styles.inlineActions}>
+          <button
+            type="button"
+            className={`${styles.tabButton} ${presetYamlFormat === 'yaml' ? styles.tabButtonActive : ''}`}
+            onClick={() => handlePresetYamlFormatChange('yaml')}
+            disabled={busyAction === 'save-preset-yaml'}
+          >
+            YAML
+          </button>
+          <button
+            type="button"
+            className={`${styles.tabButton} ${presetYamlFormat === 'json' ? styles.tabButtonActive : ''}`}
+            onClick={() => handlePresetYamlFormatChange('json')}
+            disabled={busyAction === 'save-preset-yaml'}
+          >
+            JSON
+          </button>
+        </div>
+        <label className={`${styles.field} ${styles.fieldSpanFull}`}>
+          <span className={styles.label}>{sx('原始文本', 'Source')}</span>
+          <textarea
+            className={styles.codeArea}
+            value={presetYamlInput}
+            onChange={(event) => setPresetYamlInput(event.target.value)}
+            placeholder={presetYamlFormat === 'yaml' ? 'preset:\n  presetId: example\n  name: Example Preset\n  ...' : '{\n  "preset": {\n    "presetId": "example"\n  }\n}'}
+          />
+        </label>
+        {presetYamlError ? <div className={styles.inlineError}>{presetYamlError}</div> : null}
+        {presetYamlValidationIssues.length > 0 ? (
+          <div className={styles.stack}>
+            {presetYamlValidationIssues.map((issue, index) => (
+              <div
+                key={`${issue.path}-${issue.message}-${index}`}
+                className={issue.severity === 'error' ? styles.inlineError : styles.runStatusCard}
+              >
+                <strong>{issue.severity.toUpperCase()}</strong>
+                <div className={styles.metricLine}>{issue.path}</div>
+                <div className={styles.metricLine}>{issue.message}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className={styles.inlineActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => {
+              setPresetYamlModalOpen(false);
+              setPresetYamlError(null);
+              setPresetYamlValidationIssues([]);
+            }}
+            disabled={busyAction === 'save-preset-yaml'}
+          >
+            {sx('取消', 'Cancel')}
+          </button>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            onClick={() => void handleSavePresetYaml()}
+            disabled={busyAction === 'save-preset-yaml'}
+          >
+            {busyAction === 'save-preset-yaml' ? sx('校验并保存中...', 'Validating & Saving...') : sx('保存', 'Save')}
+          </button>
+        </div>
+      </div>
     </Modal>
   );
 
@@ -6721,7 +7142,7 @@ function StrategyStudioPage() {
                 <h2 className={styles.sidebarTitle}>{sx('Preset 列表', 'Preset List')}</h2>
                 <div className={styles.inlineActions}>
                   <span className={styles.sidebarHint}>{workflowPresets.length} {sx('个', 'items')}</span>
-                  <button type="button" className={styles.secondaryButton} onClick={handleOpenPresetAgentModal}>
+                  <button type="button" className={styles.secondaryButton} onClick={handleOpenCreatePresetAgentModal}>
                     {sx('新建', 'New')}
                   </button>
                 </div>
@@ -6834,6 +7255,8 @@ function StrategyStudioPage() {
       {renderWorkflowSourceModal()}
       {renderCodedSignalModal()}
       {renderPresetAgentModal()}
+      {renderPresetMetadataModal()}
+      {renderPresetYamlModal()}
     </div>
   );
 }

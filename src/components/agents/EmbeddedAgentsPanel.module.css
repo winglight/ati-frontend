@@ -170,6 +170,10 @@
   gap: 0.9rem;
 }
 
+.bodySingleColumn {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .messages,
 .sidebar {
   min-height: 0;

@@ -940,8 +940,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   );
 
   const formatSubscriberPushedAt = useCallback(
-    (subscriber: MarketSubscriptionStreamSubscriberPayload | null) =>
-      formatRelativeDuration(subscriber?.pushedAt ?? null),
+    (
+      subscriber: MarketSubscriptionStreamSubscriberPayload | null,
+      stream: MarketSubscriptionStreamPayload
+    ) =>
+      formatRelativeDuration(stream.diagnostics?.lastPushedAt ?? subscriber?.pushedAt ?? null),
     []
   );
 
@@ -1658,7 +1661,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                       <div>{renderSubscriberCell(row.subscriber)}</div>
                       <div>{formatSubscriberSource(row.subscriber, row.stream)}</div>
                       <div>{formatSubscriberSubscribedAt(row.subscriber)}</div>
-                      <div>{formatSubscriberPushedAt(row.subscriber)}</div>
+                      <div>{formatSubscriberPushedAt(row.subscriber, row.stream)}</div>
                       <div>{formatReferenceCountDisplay(row.subscriber, row.stream)}</div>
                       <div>{renderRecoveryCell(row.stream)}</div>
                       <div className={styles.subsActions}>

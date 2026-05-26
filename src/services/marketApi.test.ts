@@ -5,6 +5,7 @@ const assert = (condition: unknown, message: string): void => {
 };
 
 import {
+  fetchLatestBar,
   fetchLatestTicker,
   listActiveSubscriptions,
   loadMarketSnapshot,
@@ -37,36 +38,56 @@ const requestedUrls: string[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
   requestedUrls.push(url);
-  return {
-    ok: true,
-    status: 200,
-    text: async () =>
-      JSON.stringify({
-        symbol: 'MNQ',
-        timeframe: 'bar_5m',
-        count: 2,
-        items: [
-          {
-            timestamp: '2026-03-09T14:55:00Z',
-            open: 24100,
-            high: 24105,
-            low: 24098,
-            close: 24103,
-            volume: 12
-          },
-          {
-            timestamp: '2026-03-09T15:00:00Z',
-            open: 24103,
-            high: 24108,
-            low: 24101,
-            close: 24107,
-            volume: 15
-          }
-        ],
-        end: '2026-03-09T15:00:00Z'
-      }),
-    json: async () => ({})
-  } as Response;
+  if (url.includes('/market/availability?')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'MNQ',
+          data_type: 'bar_5m',
+          file_count: 1,
+          total_size: 1024,
+          start: '2026-03-09T14:55:00Z',
+          end: '2026-03-09T15:00:00Z',
+          status: 'ready'
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  if (url.includes('/market/historical?')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'MNQ',
+          timeframe: 'bar_5m',
+          count: 2,
+          items: [
+            {
+              timestamp: '2026-03-09T14:55:00Z',
+              open: 24100,
+              high: 24105,
+              low: 24098,
+              close: 24103,
+              volume: 12
+            },
+            {
+              timestamp: '2026-03-09T15:00:00Z',
+              open: 24103,
+              high: 24108,
+              low: 24101,
+              close: 24107,
+              volume: 15
+            }
+          ],
+          end: '2026-03-09T15:00:00Z'
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
 }) as typeof fetch;
 
 try {
@@ -76,13 +97,13 @@ try {
     durationSeconds: 86400
   });
 
-  assert(requestedUrls.length === 1, 'loadMarketSnapshot should fetch exactly one market data endpoint');
+  assert(requestedUrls.length === 2, 'loadMarketSnapshot should fetch availability and historical endpoints');
   assert(
-    requestedUrls[0]?.includes('/market/historical?'),
+    requestedUrls.some((url) => url.includes('/market/historical?')),
     'loadMarketSnapshot should query the direct /market/historical endpoint'
   );
   assert(
-    requestedUrls[0]?.includes('timeframe=bar_5m'),
+    requestedUrls.some((url) => url.includes('/market/historical?') && url.includes('timeframe=bar_5m')),
     '5-minute chart snapshots should request bar_5m directly'
   );
   assert(snapshot.kline?.timeframe === '5m', 'mapped kline snapshots should preserve the selected chart timeframe');
@@ -135,6 +156,139 @@ try {
   );
 
 console.log('marketApi latest ticker symbol lookup tests passed');
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
+const barRequestedUrls: string[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  barRequestedUrls.push(url);
+  if (url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'SPY',
+          timestamp: '2026-03-11T01:25:00Z',
+          open: 580.1,
+          high: 580.4,
+          low: 579.9,
+          close: 580.3,
+          volume: 1000
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
+}) as typeof fetch;
+
+try {
+  const latestBar = await fetchLatestBar('test-token', { symbol: 'SPY', timeframe: '5m' });
+
+  assert(latestBar?.timestamp === '2026-03-11T01:25:00.000Z', 'fetchLatestBar should normalize timestamps');
+  assert(latestBar?.close === 580.3, 'fetchLatestBar should preserve close price');
+  assert(
+    barRequestedUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),
+    'fetchLatestBar should request the latest bar by symbol and normalized timeframe'
+  );
+
+  console.log('marketApi latest bar symbol lookup tests passed');
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
+const realtimeFallbackUrls: string[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  realtimeFallbackUrls.push(url);
+  if (url.includes('/market/availability?')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'SPY',
+          data_type: 'bar_5m',
+          file_count: 0,
+          total_size: 0,
+          status: 'missing'
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  if (url.endsWith('/market/subscription/start')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          subscription_id: 'SPY',
+          symbol: 'SPY',
+          enable_ticker: true,
+          enable_bars: true
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  if (url.includes('/market/ticker/latest?symbol=SPY')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'SPY',
+          last: 580.35,
+          close: 579.8,
+          bid: 580.34,
+          ask: 580.36,
+          timestamp: '2026-03-11T01:25:02Z'
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  if (url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          symbol: 'SPY',
+          timestamp: '2026-03-11T01:25:00Z',
+          open: 580.1,
+          high: 580.4,
+          low: 579.9,
+          close: 580.3,
+          volume: 1000
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
+}) as typeof fetch;
+
+try {
+  const snapshot = await loadMarketSnapshot('test-token', {
+    symbol: 'SPY',
+    timeframe: '5m',
+    durationSeconds: 86400,
+    requireRealtime: true
+  });
+
+  assert(snapshot.ticker?.last === 580.35, 'loadMarketSnapshot should use realtime ticker fallback when history is missing');
+  assert(snapshot.kline?.bars.length === 1, 'loadMarketSnapshot should seed chart bars from the latest realtime bar');
+  assert(snapshot.kline?.bars[0]?.close === 580.3, 'seeded realtime bar should preserve latest close');
+  assert(
+    realtimeFallbackUrls.some((url) => url.includes('/market/ticker/latest?symbol=SPY')),
+    'loadMarketSnapshot should request realtime ticker fallback'
+  );
+  assert(
+    realtimeFallbackUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),
+    'loadMarketSnapshot should request latest bar fallback'
+  );
+
+  console.log('marketApi realtime fallback snapshot tests passed');
 } finally {
   globalContext.fetch = originalFetch;
 }

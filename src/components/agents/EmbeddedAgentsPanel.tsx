@@ -21,6 +21,13 @@ interface EmbeddedAgentsPanelProps {
   introText?: string;
   compact?: boolean;
   mode?: 'default' | 'preset-dialog';
+  initialMessage?: string;
+  sessionContext?: Record<string, unknown>;
+  inputPlaceholder?: string;
+  emptyStateText?: string;
+  hideArtifacts?: boolean;
+  autoCreateSession?: boolean;
+  quickCommands?: string[];
 }
 
 const formatJson = (value: unknown): string => {
@@ -103,7 +110,14 @@ function EmbeddedAgentsPanel({
   defaultSessionTitle = 'Agents Chat',
   introText,
   compact = false,
-  mode = 'default'
+  mode = 'default',
+  initialMessage,
+  sessionContext,
+  inputPlaceholder,
+  emptyStateText,
+  hideArtifacts = false,
+  autoCreateSession = false,
+  quickCommands = ['/help']
 }: EmbeddedAgentsPanelProps) {
   const token = useAppSelector((state) => state.auth.token);
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
@@ -261,11 +275,22 @@ function EmbeddedAgentsPanel({
     }
     const created = await createAgentSession(token, {
       agentId: selectedAgentId,
-      title: defaultSessionTitle
+      title: defaultSessionTitle,
+      initialMessage,
+      context: sessionContext
     });
     setSession(created);
     return created;
-  }, [defaultSessionTitle, selectedAgentId, session, token]);
+  }, [defaultSessionTitle, initialMessage, selectedAgentId, session, sessionContext, token]);
+
+  useEffect(() => {
+    if (!autoCreateSession || !token || !selectedAgentId || session || loading || busy) {
+      return;
+    }
+    void ensureSession().catch((createError) => {
+      setError(createError instanceof Error ? createError.message : '创建 Agent 会话失败');
+    });
+  }, [autoCreateSession, busy, ensureSession, loading, selectedAgentId, session, token]);
 
   const sendCommand = useCallback(async (command: string) => {
     if (!token || !command.trim()) {
@@ -364,7 +389,7 @@ function EmbeddedAgentsPanel({
           <pre className={styles.helperCode}>{manualInputHint.placeholder}</pre>
         </div>
       ) : null}
-      <div className={styles.body}>
+      <div className={`${styles.body} ${hideArtifacts ? styles.bodySingleColumn : ''}`}>
         <div ref={messageListRef} className={styles.messages}>
           {session?.messages?.length ? (
             <>
@@ -422,38 +447,42 @@ function EmbeddedAgentsPanel({
             </>
           ) : (
             <div className={styles.empty}>
-              还没有会话消息。可以直接描述需求，或输入 `/help`、`/examples`。
+              {emptyStateText ?? '还没有会话消息。可以直接描述需求，或输入 `/help`、`/examples`。'}
             </div>
           )}
         </div>
-        <div className={styles.sidebar}>
-          <div className={styles.sidebarTitle}>Artifacts</div>
-          {session?.artifacts?.length ? (
-            session.artifacts.map((artifact) => (
-              <div key={artifact.artifactId} className={styles.artifactCard}>
-                <div className={styles.artifactHeader}>
-                  <strong>{artifact.title}</strong>
-                  <span>{artifact.type}</span>
+        {hideArtifacts ? null : (
+          <div className={styles.sidebar}>
+            <div className={styles.sidebarTitle}>Artifacts</div>
+            {session?.artifacts?.length ? (
+              session.artifacts.map((artifact) => (
+                <div key={artifact.artifactId} className={styles.artifactCard}>
+                  <div className={styles.artifactHeader}>
+                    <strong>{artifact.title}</strong>
+                    <span>{artifact.type}</span>
+                  </div>
+                  <pre className={styles.artifactContent}>{formatArtifactContent(artifact)}</pre>
                 </div>
-                <pre className={styles.artifactContent}>{formatArtifactContent(artifact)}</pre>
-              </div>
-            ))
-          ) : (
-            <div className={styles.empty}>生成结果会显示在这里。</div>
-          )}
-        </div>
+              ))
+            ) : (
+              <div className={styles.empty}>生成结果会显示在这里。</div>
+            )}
+          </div>
+        )}
       </div>
       <div className={styles.footer}>
         <textarea
           className={styles.input}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="描述策略需求，或输入 / 开头命令"
+          placeholder={inputPlaceholder ?? '描述策略需求，或输入 / 开头命令'}
         />
         <div className={styles.footerActions}>
-          <button type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand('/help')}>
-            /help
-          </button>
+          {quickCommands.map((command) => (
+            <button key={command} type="button" className={styles.quickButton} disabled={busy} onClick={() => void sendCommand(command)}>
+              {command}
+            </button>
+          ))}
           <button type="button" className={styles.sendButton} disabled={busy || (!input.trim() && !session)} onClick={() => void handleSend()}>
             {busy ? '处理中...' : '发送'}
           </button>
