@@ -174,13 +174,11 @@ await (async () => {
     const renderResult = render(_jsx(Provider, { store: store, children: _jsx(MarketDataModal, { open: true, onClose: () => undefined }) }));
     const user = userEvent.setup({ document: window.document });
     await clickCoverageTab(user);
-    let initialLastRefreshedText = '';
     await waitFor(() => {
         const refreshValue = document.querySelector('.refreshValue');
         if (!refreshValue || !refreshValue.textContent || refreshValue.textContent.trim() === '—') {
             throw new Error('Coverage refresh timestamp should be visible');
         }
-        initialLastRefreshedText = refreshValue.textContent.trim();
     });
     const symbolButton = (await waitFor(() => {
         const button = Array.from(document.querySelectorAll('button')).find((element) => element.textContent?.trim() === 'ES');
@@ -354,7 +352,7 @@ await (async () => {
                         {
                             ownerId: 'ws:client-2',
                             referenceCount: 1,
-                            name: 'Scanner',
+                            name: 'Strategy Beta',
                             subscribedAt: '1672646400000',
                             pushedAt: '2023-01-02T09:40:00Z'
                         },
@@ -364,6 +362,39 @@ await (async () => {
             ],
             ownerCount: 2,
             owners: ['ws:client-2', 'ws:client-3']
+        },
+        {
+            subscriptionId: 'sub-latest',
+            symbol: 'MNQ',
+            secType: 'FUT',
+            streams: [
+                {
+                    subscriptionId: 'sub-latest',
+                    streamType: 'latest_price',
+                    enabled: true,
+                    ownerCount: 1,
+                    totalReferences: 1,
+                    diagnostics: {
+                        active: true,
+                        restartCount: 2,
+                        pendingRestartAttempts: 1,
+                        lastPushedAt: '2023-01-02T10:19:55Z',
+                        lastRestartedAt: '2023-01-02T10:18:00Z'
+                    },
+                    subscribers: [
+                        {
+                            ownerId: 'ws:client-4',
+                            referenceCount: 1,
+                            name: 'Risk Guard',
+                            source: 'risk-service',
+                            subscribedAt: '2023-01-02T10:10:00Z',
+                            pushedAt: '2023-01-02T10:19:55Z'
+                        }
+                    ]
+                }
+            ],
+            ownerCount: 1,
+            owners: ['ws:client-4']
         }
     ];
     store.dispatch(setMarketDataSubscriptions({
@@ -379,7 +410,7 @@ await (async () => {
             throw new Error('Error banner should disappear once the error is cleared');
         }
         const summary = document.querySelector('[data-testid="market-data-subs-summary"]');
-        if (!summary || !summary.textContent?.includes('DOM 1') || !summary.textContent.includes('Bars 1')) {
+        if (!summary || !summary.textContent?.includes('DOM 1') || !summary.textContent.includes('Bars 1') || !summary.textContent.includes('Latest Price 1')) {
             throw new Error('Summary text should reflect subscription counts');
         }
         const source = document.querySelector('[data-testid="market-data-subs-source"]');
@@ -393,7 +424,7 @@ await (async () => {
     });
     await waitFor(() => {
         const rows = document.querySelectorAll('[data-testid="market-data-subs-row"]');
-        if (rows.length !== 4) {
+        if (rows.length !== 5) {
             throw new Error('Expected subscription rows for each stream subscriber');
         }
         // Find the row containing Strategy Alpha (should be the ES/dom row)
@@ -410,15 +441,28 @@ await (async () => {
         if (!strategyAlphaRow.textContent?.includes('秒前')) {
             throw new Error('Latest push timestamp should render as a relative duration');
         }
-        const scannerRow = Array.from(rows).find((row) => row.textContent?.includes('Scanner'));
-        if (!scannerRow) {
-            throw new Error('Ticker subscriber row should be rendered for Scanner');
+        const strategyBetaRow = Array.from(rows).find(row => row.textContent?.includes('Strategy Beta'));
+        if (!strategyBetaRow) {
+            throw new Error('Ticker subscriber row should be rendered for Strategy Beta');
         }
-        if (!scannerRow.textContent?.includes('10 小时前')) {
+        if (!strategyBetaRow.textContent?.includes('10 小时前')) {
             throw new Error('Ticker subscriber subscribedAt timestamp should render as relative hours');
         }
-        if (!scannerRow.textContent?.includes('40 分钟前')) {
+        if (!strategyBetaRow.textContent?.includes('40 分钟前')) {
             throw new Error('Ticker subscriber pushedAt timestamp should render as relative minutes');
+        }
+        const latestPriceRow = Array.from(rows).find(row => row.textContent?.includes('Risk Guard'));
+        if (!latestPriceRow) {
+            throw new Error('Latest price subscriber row should be rendered for Risk Guard');
+        }
+        if (!latestPriceRow.textContent?.includes('Latest Price')) {
+            throw new Error('Latest price row should show the stream label');
+        }
+        if (!latestPriceRow.textContent?.includes('状态: 活跃')) {
+            throw new Error('Latest price row should display the active recovery status');
+        }
+        if (!latestPriceRow.textContent?.includes('重启: 2 次')) {
+            throw new Error('Latest price row should display the restart count');
         }
         const empty = document.querySelector('[data-testid="market-data-subs-empty"]');
         if (empty) {
@@ -714,3 +758,92 @@ await (async () => {
 })();
 console.log('MarketDataModal directory refresh fallback test passed');
 Date.now = originalDateNow;
+// Resubscribe action and Bars display test
+await (async () => {
+    fetchCalls.length = 0;
+    const store = createStore();
+    const renderResult = render(_jsx(Provider, { store: store, children: _jsx(MarketDataModal, { open: true, onClose: () => undefined }) }));
+    const user = userEvent.setup({ document: window.document });
+    const subscriptionsTab = (await waitFor(() => {
+        const button = Array.from(document.querySelectorAll('button')).find((element) => element.textContent?.includes('实时订阅'));
+        if (!button) {
+            throw new Error('Subscriptions tab button should exist');
+        }
+        return button;
+    }));
+    await user.click(subscriptionsTab);
+    const sampleSubscriptions = [
+        {
+            subscriptionId: 'sub-bars-2',
+            symbol: 'ES',
+            secType: 'FUT',
+            streams: [
+                {
+                    subscriptionId: 'sub-bars-2',
+                    streamType: 'bars',
+                    enabled: true,
+                    ownerCount: 1,
+                    totalReferences: 1,
+                    requestId: 'req-bars-2',
+                    subscribers: [
+                        {
+                            ownerId: 'strategy-service',
+                            referenceCount: 1,
+                            source: 'Momentum5',
+                            name: 'Momentum5',
+                            subscribedAt: '2023-01-02T08:00:00Z',
+                            pushedAt: '2023-01-02T10:19:40Z'
+                        }
+                    ]
+                }
+            ],
+            ownerCount: 1,
+            owners: ['strategy-service']
+        }
+    ];
+    store.dispatch(setMarketDataSubscriptions({
+        items: sampleSubscriptions,
+        updatedAt: '2023-01-02T08:00:00Z',
+        telemetry: { source: 'ws-feed' },
+        error: null
+    }));
+    store.dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: null }));
+    await waitFor(() => {
+        const rows = document.querySelectorAll('[data-testid="market-data-subs-row"]');
+        if (rows.length !== 1) {
+            throw new Error('Bars subscriber row should render');
+        }
+        const text = rows[0]?.textContent ?? '';
+        if (!text.includes('Momentum5')) {
+            throw new Error('Bars subscriber should display Momentum5 as name/source');
+        }
+    });
+    globalThis.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : '';
+        fetchCalls.push({ url, init });
+        if (url.includes('/market/subscription/resubscribe')) {
+            return createJsonResponse({ active: 1, restarted: 1, status: 'complete' });
+        }
+        return createJsonResponse({});
+    };
+    const resubscribeButton = (await waitFor(() => {
+        const btn = Array.from(document.querySelectorAll('button')).find((el) => el.textContent === '重新订阅');
+        if (!btn) {
+            throw new Error('Resubscribe button should be available');
+        }
+        return btn;
+    }));
+    await user.click(resubscribeButton);
+    await waitFor(() => {
+        const call = fetchCalls.find((c) => c.url.includes('/market/subscription/resubscribe'));
+        if (!call) {
+            throw new Error('Resubscribe request should be issued');
+        }
+        if ((call.init?.method ?? 'GET').toUpperCase() !== 'POST') {
+            throw new Error('Resubscribe request should use POST method');
+        }
+    });
+    renderResult.unmount();
+    await cleanup();
+})();
+console.log('MarketDataModal resubscribe and Bars display test passed');

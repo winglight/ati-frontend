@@ -849,6 +849,7 @@ export default {
     "dashboard_strategies": {
         "title": "Strategies",
         "actions": { "add": "Add", "refresh": "Refresh", "performance": "Performance", "select_action": "Actions" },
+        "scope": { "running": "Running", "all": "All" },
         "empty": "No strategies yet; click Add to create.",
         "card": {
             "status": { "running": "Running", "stopped": "Stopped", "error": "Error", "starting": "Starting" },

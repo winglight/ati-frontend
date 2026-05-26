@@ -50,10 +50,23 @@ type LogGroup = {
 
 type RuntimeLogGroups = Record<LogGroupKey, SpecRuntimeEventSummary[]>;
 
+type SpecSubscriptionStatusView = {
+  subscribedAt: string | null;
+  refreshedAt: string | null;
+  stalenessSeconds: number | null;
+  missingLabel: string | null;
+  failureReason: string | null;
+};
+
 type OverviewRow = {
   label: string;
   value: string;
   field?: EditableField;
+};
+
+type EventDetailRow = {
+  label: string;
+  value: string;
 };
 
 const SPEC_RUNTIME_PROFILE_OPTIONS = ['strategy-spec-service-default'];
@@ -62,7 +75,6 @@ const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const LOG_GROUP_LIMIT = 4;
 const ORDER_ROW_LIMIT = 10;
-const DAY_ROW_LIMIT = 6;
 const RANGE_OPTIONS = [
   { value: 'day', label: '今日' },
   { value: 'week', label: '近 7 天' },
@@ -176,6 +188,41 @@ const describePayloadValue = (value: unknown): string => {
   return compactJson(value);
 };
 
+const readString = (value: unknown): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+};
+
+const calcStalenessSeconds = (value: string | null): number | null => {
+  if (!value) {
+    return null;
+  }
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  return Math.max(0, Math.round((Date.now() - parsed) / 1000));
+};
+
+const formatStaleness = (value: number | null): string => {
+  if (value == null) {
+    return '—';
+  }
+  if (value < 60) {
+    return `${value}s`;
+  }
+  if (value < 3600) {
+    return `${Math.round(value / 60)}m`;
+  }
+  if (value < 86400) {
+    return `${Math.round(value / 3600)}h`;
+  }
+  return `${Math.round(value / 86400)}d`;
+};
+
 const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   const payload = isRecord(event.payload) ? event.payload : {};
   if (event.eventType === 'subscription') {
@@ -210,6 +257,136 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   const status = describePayloadValue(payload.status);
   const reason = describePayloadValue(payload.reason);
   return [status, reason].filter(Boolean).join(' · ') || event.eventName;
+};
+
+const EVENT_DETAIL_LABELS: Record<string, string> = {
+  action: '动作',
+  confidence: '置信度',
+  entryPrice: '入场价',
+  error: '错误',
+  eventName: '事件',
+  latestSignalAction: '最新动作',
+  nodeId: '节点',
+  nodeType: '节点类型',
+  reason: '原因',
+  signalCount: '信号数',
+  signals: '信号数',
+  status: '状态',
+  symbol: 'symbol',
+  timeframe: 'interval',
+  timestamp: '时间',
+  workflowId: 'workflow',
+};
+
+const EVENT_DETAIL_ORDER = [
+  'status',
+  'action',
+  'reason',
+  'error',
+  'symbol',
+  'timeframe',
+  'confidence',
+  'entryPrice',
+  'signalCount',
+  'signals',
+  'workflowId',
+  'nodeId',
+  'nodeType',
+  'timestamp',
+  'latestSignalAction',
+  'eventName',
+] as const;
+
+const EVENT_DETAIL_IGNORED_KEYS = new Set([
+  'deploymentId',
+  'packageId',
+  'versionId',
+  'runId',
+  'traceId',
+  'traceType',
+  'orderId',
+  'positionGroupId',
+  'correlationId',
+]);
+
+const humanizeEventKey = (value: string): string =>
+  value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[._-]+/g, ' ')
+    .trim();
+
+const buildEventTitle = (event: SpecRuntimeEventSummary): string => {
+  const payload = isRecord(event.payload) ? event.payload : {};
+  if (event.eventName === 'workflow.node_completed') {
+    return readString(payload.nodeId) ?? readString(payload.nodeType) ?? event.eventName;
+  }
+  if (event.eventName === 'signal.not_generated') {
+    return '未生成交易信号';
+  }
+  return event.eventName || humanizeEventKey(event.eventType || 'runtime');
+};
+
+const appendEventDetailRows = (
+  rows: EventDetailRow[],
+  source: Record<string, unknown> | null | undefined,
+  seen: Set<string>
+) => {
+  if (!source) {
+    return;
+  }
+  for (const [key, rawValue] of Object.entries(source)) {
+    if (EVENT_DETAIL_IGNORED_KEYS.has(key)) {
+      continue;
+    }
+    if (isRecord(rawValue) && Object.keys(rawValue).length === 0) {
+      continue;
+    }
+    const value = describePayloadValue(rawValue);
+    if (!value) {
+      continue;
+    }
+    const label = EVENT_DETAIL_LABELS[key] ?? humanizeEventKey(key);
+    const marker = `${label}:${value}`;
+    if (seen.has(marker)) {
+      continue;
+    }
+    seen.add(marker);
+    rows.push({ label, value });
+  }
+};
+
+const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] => {
+  const payload = isRecord(event.payload) ? event.payload : {};
+  const summary = isRecord(payload.summary) ? payload.summary : null;
+  const decision = isRecord(payload.decision) ? payload.decision : null;
+  const base: Record<string, unknown> = {};
+  EVENT_DETAIL_ORDER.forEach((key) => {
+    if (key in payload) {
+      base[key] = payload[key];
+      return;
+    }
+    if (summary && key in summary) {
+      base[key] = summary[key];
+      return;
+    }
+    if (decision && key in decision) {
+      base[key] = decision[key];
+    }
+  });
+
+  const rows: EventDetailRow[] = [];
+  const seen = new Set<string>();
+  appendEventDetailRows(rows, base, seen);
+  appendEventDetailRows(rows, summary, seen);
+  appendEventDetailRows(rows, decision, seen);
+
+  if (!rows.length) {
+    const fallback = buildEventSummary(event);
+    if (fallback) {
+      rows.push({ label: '摘要', value: fallback });
+    }
+  }
+  return rows.slice(0, 10);
 };
 
 const buildEventMeta = (event: SpecRuntimeEventSummary): string => {
@@ -323,8 +500,9 @@ const createEmptyRuntimeLogGroups = (): RuntimeLogGroups => ({
 
 const fetchRuntimeLogGroups = async (
   token: string,
-  deploymentId: number
-): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, LOG_GROUP_LIMIT);
+  deploymentId: number,
+  limit: number
+): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, limit);
 
 function SpecStrategyDetailModal({
   open,
@@ -356,6 +534,18 @@ function SpecStrategyDetailModal({
     () => resolveRangeBounds(selectedRange),
     [selectedRange]
   );
+  const runtimeLogLimit = useMemo(
+    () =>
+      Math.min(
+        20,
+        Math.max(
+          LOG_GROUP_LIMIT,
+          strategy?.deployment.subscriptionBindings?.length ?? 0,
+          deployment?.subscriptionBindings?.length ?? 0
+        )
+      ),
+    [deployment?.subscriptionBindings?.length, strategy?.deployment.subscriptionBindings?.length]
+  );
 
   useEffect(() => {
     if (!open || !token || !strategy) {
@@ -364,7 +554,7 @@ function SpecStrategyDetailModal({
     let active = true;
     void Promise.all([
       fetchSpecDeployment(token, strategy.deployment.deploymentId),
-      fetchRuntimeLogGroups(token, strategy.deployment.deploymentId),
+      fetchRuntimeLogGroups(token, strategy.deployment.deploymentId, runtimeLogLimit),
       fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId, {
         ...performanceQuery,
         ordersPage,
@@ -420,7 +610,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [open, ordersPage, performanceQuery, strategy, token]);
+  }, [open, ordersPage, performanceQuery, runtimeLogLimit, strategy, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
@@ -462,7 +652,7 @@ function SpecStrategyDetailModal({
         }
         void Promise.all([
           fetchSpecDeployment(token, deploymentId),
-          fetchRuntimeLogGroups(token, deploymentId),
+          fetchRuntimeLogGroups(token, deploymentId, runtimeLogLimit),
           fetchSpecDeploymentPerformance(token, deploymentId, {
             ...performanceQuery,
             ordersPage,
@@ -498,7 +688,7 @@ function SpecStrategyDetailModal({
       }
       subscription.dispose();
     };
-  }, [deploymentId, open, ordersPage, performanceQuery, token]);
+  }, [deploymentId, open, ordersPage, performanceQuery, runtimeLogLimit, token]);
 
   useEffect(() => {
     setOrdersPage(1);
@@ -596,7 +786,7 @@ function SpecStrategyDetailModal({
       setEditingField(null);
       onDeploymentUpdated(updated);
       const [events, perf, rawByDayPerformance] = await Promise.all([
-        fetchRuntimeLogGroups(token, updated.deploymentId),
+        fetchRuntimeLogGroups(token, updated.deploymentId, runtimeLogLimit),
         fetchSpecDeploymentPerformance(token, updated.deploymentId, {
           ...performanceQuery,
           ordersPage,
@@ -645,7 +835,7 @@ function SpecStrategyDetailModal({
       setDeploymentDetail(updated);
       onDeploymentUpdated(updated);
       const [events, perf, rawByDayPerformance] = await Promise.all([
-        fetchRuntimeLogGroups(token, deployment.deploymentId),
+        fetchRuntimeLogGroups(token, deployment.deploymentId, runtimeLogLimit),
         fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
           ...performanceQuery,
           ordersPage,
@@ -804,6 +994,51 @@ function SpecStrategyDetailModal({
     () => (Array.isArray(deployment?.subscriptionBindings) ? deployment.subscriptionBindings : []),
     [deployment?.subscriptionBindings]
   );
+
+  const subscriptionStatusMap = useMemo(() => {
+    const statuses = new Map<string, SpecSubscriptionStatusView>();
+    runtimeLogGroups.subscription.forEach((event) => {
+      const payload = isRecord(event.payload) ? event.payload : {};
+      const symbol = readString(payload.symbol)?.toUpperCase() ?? '';
+      const stream = readString(payload.stream)?.toLowerCase() ?? '';
+      const timeframe = readString(payload.timeframe) ?? '';
+      const subscriptionId = readString(payload.subscriptionId);
+      const requestedSubscriptionId = readString(payload.requestedSubscriptionId);
+      const subscribedAt = readString(payload.subscribedAt);
+      const refreshedAt = readString(payload.lastPushedAt);
+      const status = readString(payload.status)?.toLowerCase() ?? '';
+      const reason = readString(payload.reason) ?? readString(payload.message);
+      const keys = [
+        subscriptionId ? `id:${subscriptionId}` : null,
+        requestedSubscriptionId ? `id:${requestedSubscriptionId}` : null,
+        symbol || stream || timeframe ? `target:${symbol}::${stream}::${timeframe}` : null
+      ].filter((item): item is string => Boolean(item));
+      if (!keys.length) {
+        return;
+      }
+      const item: SpecSubscriptionStatusView = {
+        subscribedAt,
+        refreshedAt,
+        stalenessSeconds: calcStalenessSeconds(refreshedAt ?? subscribedAt),
+        missingLabel:
+          status === 'active' || refreshedAt
+            ? null
+            : stream
+              ? stream
+              : null,
+        failureReason:
+          status === 'active' && refreshedAt
+            ? null
+            : reason,
+      };
+      keys.forEach((key) => {
+        if (!statuses.has(key)) {
+          statuses.set(key, item);
+        }
+      });
+    });
+    return statuses;
+  }, [runtimeLogGroups.subscription]);
 
   const logGroups = useMemo<LogGroup[]>(() => {
     return [
@@ -1000,7 +1235,6 @@ function SpecStrategyDetailModal({
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3>数据订阅</h3>
-              <span>直接展示当前 deployment 的订阅绑定状态，避免只看 heartbeat。</span>
             </div>
             {subscriptionBindings.length > 0 ? (
               <div className={styles.tableWrapper}>
@@ -1013,19 +1247,42 @@ function SpecStrategyDetailModal({
                       <th>Timeframe</th>
                       <th>Realtime</th>
                       <th>Topic</th>
+                      <th>Subscribed</th>
+                      <th>Refreshed</th>
+                      <th>Staleness</th>
+                      <th>Missing</th>
+                      <th>Failure</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {subscriptionBindings.map((binding, index) => (
-                      <tr key={`${String(binding.subscriptionId ?? index)}`}>
-                        <td>{String(binding.subscriptionId ?? '—')}</td>
-                        <td>{String(binding.symbol ?? '—')}</td>
-                        <td>{String(binding.stream ?? '—')}</td>
-                        <td>{String(binding.timeframe ?? '—')}</td>
-                        <td>{binding.realtimeRequired === true ? '是' : binding.realtimeRequired === false ? '否' : '—'}</td>
-                        <td className={styles.topicCell}>{String(binding.topic ?? '—')}</td>
-                      </tr>
-                    ))}
+                    {subscriptionBindings.map((binding, index) => {
+                      const subscriptionId = String(binding.subscriptionId ?? '').trim();
+                      const symbol = String(binding.symbol ?? '').trim().toUpperCase();
+                      const stream = String(binding.stream ?? '').trim().toLowerCase();
+                      const timeframe = String(binding.timeframe ?? '').trim();
+                      const status =
+                        subscriptionStatusMap.get(`id:${subscriptionId}`) ??
+                        subscriptionStatusMap.get(`target:${symbol}::${stream}::${timeframe}`);
+                      const stale =
+                        typeof status?.stalenessSeconds === 'number' && status.stalenessSeconds > 120;
+                      return (
+                        <tr key={`${String(binding.subscriptionId ?? index)}`}>
+                          <td>{String(binding.subscriptionId ?? '—')}</td>
+                          <td>{String(binding.symbol ?? '—')}</td>
+                          <td>{String(binding.stream ?? '—')}</td>
+                          <td>{String(binding.timeframe ?? '—')}</td>
+                          <td>{binding.realtimeRequired === true ? '是' : binding.realtimeRequired === false ? '否' : '—'}</td>
+                          <td className={styles.topicCell}>{String(binding.topic ?? '—')}</td>
+                          <td>{formatTimestamp(status?.subscribedAt ?? null)}</td>
+                          <td>{formatTimestamp(status?.refreshedAt ?? null)}</td>
+                          <td className={stale ? styles.statusDanger : styles.statusHealthy}>
+                            {formatStaleness(status?.stalenessSeconds ?? null)}
+                          </td>
+                          <td>{status?.missingLabel ?? '—'}</td>
+                          <td>{status?.failureReason ?? '—'}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1037,7 +1294,6 @@ function SpecStrategyDetailModal({
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3>Runtime 日志</h3>
-              <span>按普通策略的思路分组展示，只保留最新且有意义的日志。</span>
             </div>
             <div className={styles.logGroupGrid}>
               {logGroups.slice(0, 3).map((group) => (
@@ -1051,17 +1307,22 @@ function SpecStrategyDetailModal({
                       {group.events.map((item) => (
                         <li key={item.id} className={styles.logItem}>
                           <div className={styles.logTopRow}>
-                            <span className={styles.logName}>{item.eventName}</span>
                             <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
                               {buildEventBadge(item).label}
                             </span>
+                            <span className={styles.logTimestamp}>{formatTimestamp(item.occurredAt)}</span>
                           </div>
-                          <div className={styles.logSummary}>{buildEventSummary(item)}</div>
+                          <div className={styles.logTitle}>{buildEventTitle(item)}</div>
+                          <div className={styles.logFieldList}>
+                            {buildEventDetailRows(item).map((row) => (
+                              <div key={`${item.id}-${row.label}`} className={styles.logFieldRow}>
+                                <span className={styles.logFieldLabel}>{row.label}</span>
+                                <span className={styles.logFieldValue}>{row.value}</span>
+                              </div>
+                            ))}
+                          </div>
                           {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
-                          <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
-                          {buildEventExtra(item) ? (
-                            <div className={styles.logExtra}>{buildEventExtra(item)}</div>
-                          ) : null}
+                          {buildEventExtra(item) ? <div className={styles.logExtra}>{buildEventExtra(item)}</div> : null}
                         </li>
                       ))}
                     </ul>
@@ -1123,14 +1384,14 @@ function SpecStrategyDetailModal({
                   ?.events.map((item) => (
                     <li key={item.id} className={styles.logItem}>
                       <div className={styles.logTopRow}>
-                        <span className={styles.logName}>{item.eventName}</span>
                         <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
                           {buildEventBadge(item).label}
                         </span>
+                        <span className={styles.logTimestamp}>{formatTimestamp(item.occurredAt)}</span>
                       </div>
+                      <div className={styles.logTitle}>{buildEventTitle(item)}</div>
                       <div className={styles.logSummary}>{buildEventSummary(item)}</div>
                       {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
-                      <div className={styles.logMeta}>{formatTimestamp(item.occurredAt)}</div>
                       {buildEventExtra(item) ? (
                         <div className={styles.logExtra}>{buildEventExtra(item)}</div>
                       ) : null}

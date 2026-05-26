@@ -53,13 +53,14 @@ export interface MarketSubscriptionStartPayload {
   symbol: string;
   enableDom?: boolean;
   enableTicker?: boolean;
+  enableLatestPrice?: boolean;
   enableBars?: boolean;
   timeframe?: string | null;
   ownerId?: string | null;
   source?: string | null;
 }
 
-export type MarketSubscriptionStreamType = 'dom' | 'ticker' | 'bars';
+export type MarketSubscriptionStreamType = 'dom' | 'ticker' | 'latest_price' | 'bars';
 
 export interface MarketSubscriptionStopPayload {
   subscriptionId?: string | null;
@@ -112,12 +113,14 @@ export interface MarketSubscriptionResponsePayload {
   symbol_state?: MarketSubscriptionSymbolStatePayload | null;
   enable_dom?: boolean | null;
   enable_ticker?: boolean | null;
+  enable_latest_price?: boolean | null;
   enable_bars?: boolean | null;
   stop_allowed?: boolean;
   snapshots?: MarketSubscriptionSnapshotsPayload | null;
   subscribers?: Record<string, unknown>[] | null;
   dom_subscribers?: Record<string, unknown>[] | null;
   ticker_subscribers?: Record<string, unknown>[] | null;
+  latest_price_subscribers?: Record<string, unknown>[] | null;
   bar_subscribers?: Record<string, unknown>[] | null;
   features?: Record<string, unknown> | null;
   metadata?: Record<string, unknown> | null;
@@ -333,6 +336,7 @@ export const startMarketSubscription = async (
     symbol,
     enable_dom: normalizeToggle(payload.enableDom),
     enable_ticker: normalizeToggle(payload.enableTicker),
+    enable_latest_price: normalizeToggle(payload.enableLatestPrice),
     enable_bars: normalizeToggle(payload.enableBars),
     source
   };
@@ -794,9 +798,18 @@ export interface MarketSubscriptionStreamSubscriberPayload {
   stream?: string | null;
 }
 
+export interface MarketSubscriptionStreamDiagnosticsPayload {
+  active?: boolean | null;
+  runningForSeconds?: number | null;
+  lastPushedAt?: string | null;
+  lastRestartedAt?: string | null;
+  restartCount?: number | null;
+  pendingRestartAttempts?: number | null;
+}
+
 export interface MarketSubscriptionStreamPayload {
   subscriptionId: string;
-  streamType: 'dom' | 'ticker' | 'bars';
+  streamType: 'dom' | 'ticker' | 'latest_price' | 'bars';
   enabled?: boolean | null;
   ownerCount: number;
   totalReferences?: number | null;
@@ -805,6 +818,7 @@ export interface MarketSubscriptionStreamPayload {
   timeframe?: string | null;
   requestId?: string | null;
   features?: Record<string, unknown> | null;
+  diagnostics?: MarketSubscriptionStreamDiagnosticsPayload | null;
 }
 
 export interface ActiveSubscriptionSummaryPayload {
@@ -817,6 +831,7 @@ export interface ActiveSubscriptionSummaryPayload {
   timeframe?: string | null;
   enableDom?: boolean | null;
   enableTicker?: boolean | null;
+  enableLatestPrice?: boolean | null;
   enableBars?: boolean | null;
   startedAt?: string | null;
   ownerCount?: number | null;
@@ -861,6 +876,7 @@ interface ActiveSubscriptionResponseStreamItem {
   subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
   request_id?: string | number | null;
   features?: Record<string, unknown> | null;
+  diagnostics?: Record<string, unknown> | null;
 }
 
 const normalizeSubscriberTimestamp = (value: unknown): string | null => {
@@ -883,6 +899,43 @@ const normalizeSubscriberTimestamp = (value: unknown): string | null => {
   return null;
 };
 
+const normalizeOptionalNumber = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+const normalizeOptionalBoolean = (value: unknown): boolean | null => {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value !== 0 : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed) {
+      return null;
+    }
+    if (['true', '1', 'yes'].includes(trimmed)) {
+      return true;
+    }
+    if (['false', '0', 'no'].includes(trimmed)) {
+      return false;
+    }
+  }
+  return null;
+};
+
 interface ActiveSubscriptionResponseItem {
   subscription_id: string;
   symbol: string;
@@ -893,6 +946,7 @@ interface ActiveSubscriptionResponseItem {
   timeframe?: string | null;
   enable_dom?: boolean | null;
   enable_ticker?: boolean | null;
+  enable_latest_price?: boolean | null;
   enable_bars?: boolean | null;
   started_at?: string | null;
   owner_count?: number | null;
@@ -901,6 +955,7 @@ interface ActiveSubscriptionResponseItem {
   subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
   dom_subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
   ticker_subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
+  latest_price_subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
   bar_subscribers?: ActiveSubscriptionResponseSubscriberItem[] | null;
   // Optional sources from backend; normalize below if present
   sources?: unknown[] | null;
@@ -927,13 +982,21 @@ export const listActiveSubscriptions = async (
 
   const tryNormalizeStreamType = (
     value: unknown
-  ): 'dom' | 'ticker' | 'bars' | null => {
+  ): 'dom' | 'ticker' | 'latest_price' | 'bars' | null => {
     if (typeof value !== 'string') {
       return null;
     }
     const token = value.trim().toLowerCase();
     if (token.startsWith('bars_')) {
       return 'bars';
+    }
+    if (
+      token === 'latest_price' ||
+      token === 'latest-price' ||
+      token === 'market.price.latest' ||
+      token === 'market_price_latest'
+    ) {
+      return 'latest_price';
     }
     if (token === 'ticker' || token === 'bars') {
       return token;
@@ -944,8 +1007,12 @@ export const listActiveSubscriptions = async (
     return null;
   };
 
-  const normalizeStreamType = (value: unknown): 'dom' | 'ticker' | 'bars' =>
-    tryNormalizeStreamType(value) ?? 'dom';
+  const normalizeStreamType = (
+    value: unknown
+  ): 'dom' | 'ticker' | 'latest_price' | 'bars' => {
+    const normalized = tryNormalizeStreamType(value);
+    return normalized === 'latest_price' ? normalized : normalized ?? 'dom';
+  };
 
   const parseBarsStreamToken = (value: unknown): string | null => {
     if (typeof value !== 'string') {
@@ -985,7 +1052,7 @@ export const listActiveSubscriptions = async (
 
   const toSubscriber = (
     subscriber: unknown,
-    streamHint?: 'dom' | 'ticker' | 'bars'
+    streamHint?: 'dom' | 'ticker' | 'latest_price' | 'bars'
   ): MarketSubscriptionStreamSubscriberPayload | null => {
     if (!subscriber || typeof subscriber !== 'object') {
       return null;
@@ -1088,7 +1155,7 @@ export const listActiveSubscriptions = async (
 
   const parseSubscriberCollection = (
     collection: unknown,
-    streamType?: 'dom' | 'ticker' | 'bars'
+    streamType?: 'dom' | 'ticker' | 'latest_price' | 'bars'
   ): MarketSubscriptionStreamSubscriberPayload[] => {
     if (!Array.isArray(collection)) {
       return [];
@@ -1100,14 +1167,49 @@ export const listActiveSubscriptions = async (
       );
   };
 
+  const parseStreamDiagnostics = (
+    value: unknown
+  ): MarketSubscriptionStreamDiagnosticsPayload | null => {
+    if (!isRecord(value)) {
+      return null;
+    }
+    const diagnostics: MarketSubscriptionStreamDiagnosticsPayload = {
+      active: normalizeOptionalBoolean(value['active']),
+      runningForSeconds: normalizeOptionalNumber(
+        value['running_for_seconds'] ?? value['runningForSeconds']
+      ),
+      lastPushedAt: normalizeSubscriberTimestamp(
+        value['last_pushed_at'] ?? value['lastPushedAt']
+      ),
+      lastRestartedAt: normalizeSubscriberTimestamp(
+        value['last_restarted_at'] ?? value['lastRestartedAt']
+      ),
+      restartCount: normalizeOptionalNumber(
+        value['restart_count'] ?? value['restartCount']
+      ),
+      pendingRestartAttempts: normalizeOptionalNumber(
+        value['pending_restart_attempts'] ?? value['pendingRestartAttempts']
+      )
+    };
+    return Object.values(diagnostics).some((entry) => entry !== null && entry !== undefined)
+      ? diagnostics
+      : null;
+  };
+
   const resolveSubscribersKey = (
-    streamType: 'dom' | 'ticker' | 'bars'
-  ): 'dom_subscribers' | 'ticker_subscribers' | 'bar_subscribers' => {
+    streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
+  ):
+    | 'dom_subscribers'
+    | 'ticker_subscribers'
+    | 'latest_price_subscribers'
+    | 'bar_subscribers' => {
     switch (streamType) {
       case 'dom':
         return 'dom_subscribers';
       case 'ticker':
         return 'ticker_subscribers';
+      case 'latest_price':
+        return 'latest_price_subscribers';
       case 'bars':
       default:
         return 'bar_subscribers';
@@ -1116,7 +1218,7 @@ export const listActiveSubscriptions = async (
 
   const collectStreamSubscribers = (
     item: ActiveSubscriptionResponseItem,
-    streamType: 'dom' | 'ticker' | 'bars'
+    streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
   ): MarketSubscriptionStreamSubscriberPayload[] => {
     const direct = parseSubscriberCollection(
       item[resolveSubscribersKey(streamType)],
@@ -1190,12 +1292,15 @@ export const listActiveSubscriptions = async (
     const streamEntries = Array.isArray(item.streams) ? item.streams : [];
     const streams: MarketSubscriptionStreamPayload[] = [];
     const buildStreamPayload = (
-      streamType: 'dom' | 'ticker' | 'bars',
+      streamType: 'dom' | 'ticker' | 'latest_price' | 'bars',
       subscribers: MarketSubscriptionStreamSubscriberPayload[],
       enabledFlag: boolean | null | undefined,
       requestId: string | null,
       timeframe: string | null,
-      streamSubscriptionId?: string | null
+      streamSubscriptionId?: string | null,
+      diagnostics?: MarketSubscriptionStreamDiagnosticsPayload | null,
+      metadata?: Record<string, unknown> | null,
+      features?: Record<string, unknown> | null
     ): MarketSubscriptionStreamPayload | null => {
       const ownerIds = new Set(subscribers.map((entry) => entry.ownerId));
       let totalReferences: number | null = null;
@@ -1223,11 +1328,12 @@ export const listActiveSubscriptions = async (
         enabled,
         ownerCount: ownerIds.size,
         totalReferences,
-        metadata: undefined,
+        metadata: metadata ?? undefined,
         subscribers,
         timeframe,
         requestId,
-        features: undefined
+        features: features ?? undefined,
+        diagnostics: diagnostics ?? undefined
       };
     };
 
@@ -1264,7 +1370,10 @@ export const listActiveSubscriptions = async (
           streamRecord.enabled,
           requestId ?? null,
           streamTimeframe,
-          streamSubscriptionId
+          streamSubscriptionId,
+          parseStreamDiagnostics(streamRecord.diagnostics),
+          isRecord(streamRecord.metadata) ? streamRecord.metadata : null,
+          isRecord(streamRecord.features) ? streamRecord.features : null
         );
         if (payload) {
           streams.push(payload);
@@ -1275,10 +1384,11 @@ export const listActiveSubscriptions = async (
     if (streams.length === 0) {
       const domSubscribers = collectStreamSubscribers(item, 'dom');
       const tickerSubscribers = collectStreamSubscribers(item, 'ticker');
+      const latestPriceSubscribers = collectStreamSubscribers(item, 'latest_price');
       const barSubscribers = collectStreamSubscribers(item, 'bars');
       const fallbackRequestId = toBarsRequestId(item.timeframe);
       const fallbackDefinitions: Array<{
-        type: 'dom' | 'ticker' | 'bars';
+        type: 'dom' | 'ticker' | 'latest_price' | 'bars';
         subscribers: MarketSubscriptionStreamSubscriberPayload[];
         flag: boolean | null | undefined;
         requestId: string | null;
@@ -1295,6 +1405,13 @@ export const listActiveSubscriptions = async (
           type: 'ticker',
           subscribers: tickerSubscribers,
           flag: item.enable_ticker,
+          requestId: null,
+          timeframe: null
+        },
+        {
+          type: 'latest_price',
+          subscribers: latestPriceSubscribers,
+          flag: item.enable_latest_price,
           requestId: null,
           timeframe: null
         },
@@ -1375,6 +1492,8 @@ export const listActiveSubscriptions = async (
     const enableDom = streams.find((stream) => stream.streamType === 'dom')?.enabled ?? null;
     const enableTicker =
       streams.find((stream) => stream.streamType === 'ticker')?.enabled ?? null;
+    const enableLatestPrice =
+      streams.find((stream) => stream.streamType === 'latest_price')?.enabled ?? null;
     const enableBars = streams.find((stream) => stream.streamType === 'bars')?.enabled ?? null;
 
     const sourceList =
@@ -1390,6 +1509,7 @@ export const listActiveSubscriptions = async (
       timeframe: resolveString(item.timeframe),
       enableDom,
       enableTicker,
+      enableLatestPrice,
       enableBars,
       startedAt: resolveString(item.started_at),
       ownerCount,
@@ -1420,7 +1540,7 @@ export const stopMarketSubscription = async (
 
   const selectedStreams = Array.isArray(payload.streams) && payload.streams.length > 0
     ? Array.from(new Set(payload.streams))
-    : (['dom', 'ticker', 'bars'] as MarketSubscriptionStreamType[]);
+    : (['dom', 'ticker', 'latest_price', 'bars'] as MarketSubscriptionStreamType[]);
 
   const body: Record<string, unknown> = {
     symbol,
@@ -1441,6 +1561,9 @@ export const stopMarketSubscription = async (
   }
   if (selectedStreams.includes('ticker')) {
     body.enable_ticker = false;
+  }
+  if (selectedStreams.includes('latest_price')) {
+    body.enable_latest_price = false;
   }
   if (selectedStreams.includes('bars')) {
     body.enable_bars = false;

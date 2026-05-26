@@ -4,7 +4,12 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-import { fetchLatestTicker, loadMarketSnapshot, resolveKlineSourceTimeframe } from './marketApi.js';
+import {
+  fetchLatestTicker,
+  listActiveSubscriptions,
+  loadMarketSnapshot,
+  resolveKlineSourceTimeframe
+} from './marketApi.js';
 
 const globalContext = globalThis as typeof globalThis & {
   fetch?: typeof fetch;
@@ -129,7 +134,81 @@ try {
     'fetchLatestTicker should not use deprecated subscription_id query parameters'
   );
 
-  console.log('marketApi latest ticker symbol lookup tests passed');
+console.log('marketApi latest ticker symbol lookup tests passed');
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
+const subscriptionRequestedUrls: string[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  subscriptionRequestedUrls.push(url);
+  if (url.includes('/market/subscription/active')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify([
+          {
+            subscription_id: 'MNQ::latest_price',
+            symbol: 'MNQ',
+            enable_latest_price: true,
+            latest_price_subscribers: [
+              {
+                owner_id: 'risk-service',
+                source: 'risk-service',
+                name: 'Risk Guard',
+                subscribed_at: '2026-03-11T01:20:00Z',
+                pushed_at: '2026-03-11T01:23:40Z'
+              }
+            ],
+            streams: [
+              {
+                subscription_id: 'MNQ',
+                stream_type: 'latest_price',
+                enabled: true,
+                owner_count: 1,
+                total_references: 1,
+                diagnostics: {
+                  active: true,
+                  restart_count: 2,
+                  pending_restart_attempts: 1,
+                  last_pushed_at: '2026-03-11T01:23:40Z',
+                  last_restarted_at: '2026-03-11T01:22:10Z'
+                },
+                subscribers: [
+                  {
+                    owner_id: 'risk-service',
+                    source: 'risk-service',
+                    name: 'Risk Guard'
+                  }
+                ]
+              }
+            ]
+          }
+        ]),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
+}) as typeof fetch;
+
+try {
+  const subscriptions = await listActiveSubscriptions('test-token');
+  const latestPrice = subscriptions[0]?.streams.find((entry) => entry.streamType === 'latest_price');
+
+  assert(
+    subscriptionRequestedUrls.some((url) => url.includes('/market/subscription/active')),
+    'listActiveSubscriptions should request the active subscription endpoint'
+  );
+  assert(subscriptions[0]?.enableLatestPrice === true, 'latest price enable flag should be preserved');
+  assert(latestPrice?.diagnostics?.restartCount === 2, 'stream diagnostics should preserve restart count');
+  assert(
+    latestPrice?.diagnostics?.lastRestartedAt === '2026-03-11T01:22:10.000Z',
+    'stream diagnostics should normalize timestamps'
+  );
+
+  console.log('marketApi active subscription diagnostics tests passed');
 } finally {
   globalContext.fetch = originalFetch;
 }

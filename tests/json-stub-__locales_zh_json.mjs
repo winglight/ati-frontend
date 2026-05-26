@@ -849,6 +849,7 @@ export default {
     "dashboard_strategies": {
         "title": "策略列表",
         "actions": { "add": "新增", "refresh": "刷新", "performance": "绩效", "select_action": "操作" },
+        "scope": { "running": "已启动", "all": "全部" },
         "empty": "暂无策略，点击“新增”快速创建。",
         "card": {
             "status": { "running": "运行中", "stopped": "已停止", "error": "异常", "starting": "启动中" },

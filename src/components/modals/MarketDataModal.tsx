@@ -21,6 +21,7 @@ import {
   listActiveSubscriptions,
   resubscribeMarketSubscriptions,
   type ActiveSubscriptionSummaryPayload,
+  type MarketSubscriptionStreamDiagnosticsPayload,
   type MarketSubscriptionStreamPayload,
   type MarketSubscriptionStreamSubscriberPayload,
   type MarketSubscriptionStreamType
@@ -176,6 +177,9 @@ const formatOwnerId = (value: string | null | undefined): string => {
   }
   return value;
 };
+
+const formatRelativeOrDash = (value: string | null | undefined): string =>
+  formatRelativeDuration(value);
 
 
 type BackfillWindowUnit = 'year' | 'month';
@@ -366,6 +370,8 @@ const areStreamsEqual = (
       (a.totalReferences ?? null) !== (b.totalReferences ?? null) ||
       toRequestToken(a.requestId ?? null) !== toRequestToken(b.requestId ?? null) ||
       serializeRecord(a.metadata) !== serializeRecord(b.metadata) ||
+      serializeRecord(a.diagnostics as Record<string, unknown> | null) !==
+        serializeRecord(b.diagnostics as Record<string, unknown> | null) ||
       serializeRecord(a.features as Record<string, unknown> | null) !==
         serializeRecord(b.features as Record<string, unknown> | null) ||
       !areSubscribersEqual(a.subscribers ?? [], b.subscribers ?? [])
@@ -730,7 +736,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         ];
         const byType = new Map<string, MarketSubscriptionStreamPayload>();
         for (const st of collectStreams) {
-          const typeKey = `${st.streamType}:${st.requestId ?? ''}`;
+          const typeKey = `${st.streamType}:${st.requestId ?? ''}:${st.subscriptionId ?? ''}`;
           const prev = byType.get(typeKey);
           if (!prev) {
             byType.set(typeKey, { ...st, subscribers: [...(st.subscribers ?? [])] });
@@ -748,6 +754,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             }
             byType.set(typeKey, {
               ...prev,
+              diagnostics: st.diagnostics ?? prev.diagnostics,
+              metadata: st.metadata ?? prev.metadata,
+              features: st.features ?? prev.features,
               enabled,
               ownerCount,
               totalReferences,
@@ -772,7 +781,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   );
 
   const streamCounts = useMemo(() => {
-    const counts = { dom: 0, bars: 0, ticker: 0 };
+    const counts = { dom: 0, bars: 0, ticker: 0, latest_price: 0 };
     for (const item of memoizedSubscriptions) {
       const streams = Array.isArray(item.streams) ? item.streams : [];
       for (const stream of streams) {
@@ -780,6 +789,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           counts.dom += 1;
         } else if (stream.streamType === 'bars') {
           counts.bars += 1;
+        } else if (stream.streamType === 'latest_price') {
+          counts.latest_price += 1;
         } else if (stream.streamType === 'ticker') {
           counts.ticker += 1;
         }
@@ -903,6 +914,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     let baseLabel: string;
     if (stream.streamType === 'bars') {
       baseLabel = 'Bars';
+    } else if (stream.streamType === 'latest_price') {
+      baseLabel = 'Latest Price';
     } else if (stream.streamType === 'ticker') {
       baseLabel = 'Ticker';
     } else {
@@ -1001,6 +1014,35 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     []
   );
 
+  const describeStreamStatus = useCallback((stream: MarketSubscriptionStreamPayload) => {
+    const active = stream.diagnostics?.active;
+    const enabled = stream.enabled;
+    if (active === true) {
+      return '活跃';
+    }
+    if (enabled === true) {
+      return '已启用';
+    }
+    if (enabled === false) {
+      return '已停用';
+    }
+    return '未知';
+  }, []);
+
+  const renderRecoveryCell = useCallback((stream: MarketSubscriptionStreamPayload) => {
+    const diagnostics: MarketSubscriptionStreamDiagnosticsPayload | null =
+      stream.diagnostics ?? null;
+    return (
+      <div className={styles.recoveryCell}>
+        <div className={styles.recoveryLine}>{`状态: ${describeStreamStatus(stream)}`}</div>
+        <div className={styles.recoveryLine}>{`重启: ${diagnostics?.restartCount ?? 0} 次`}</div>
+        <div className={styles.recoveryLine}>{`待恢复: ${diagnostics?.pendingRestartAttempts ?? 0} 次`}</div>
+        <div className={styles.recoveryLine}>{`最近 push: ${formatRelativeOrDash(diagnostics?.lastPushedAt ?? null)}`}</div>
+        <div className={styles.recoveryLine}>{`最近恢复: ${formatRelativeOrDash(diagnostics?.lastRestartedAt ?? null)}`}</div>
+      </div>
+    );
+  }, [describeStreamStatus]);
+
   const subscriptionStatusText = subscriptionStatus === 'updating' ? '同步中…' : '已同步';
   const subscriptionUpdatedAtLabel = useMemo(
     () => formatTimestamp(subscriptionUpdatedAt ?? null),
@@ -1012,8 +1054,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   );
   const subscriptionsSummaryText = useMemo(
     () =>
-      `DOM ${streamCounts.dom} · Bars ${streamCounts.bars} · Ticker ${streamCounts.ticker}`,
-    [streamCounts.bars, streamCounts.dom, streamCounts.ticker]
+      `DOM ${streamCounts.dom} · Bars ${streamCounts.bars} · Ticker ${streamCounts.ticker} · Latest Price ${streamCounts.latest_price}`,
+    [streamCounts.bars, streamCounts.dom, streamCounts.latest_price, streamCounts.ticker]
   );
   const isSubscriptionsEmpty = subscriptionRows.length === 0;
   const showSubscriptionsLoadingBanner = subscriptionStatus === 'updating';
@@ -1593,11 +1635,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   <div>流类型</div>
                   <div>订阅者</div>
                   <div>来源</div>
-                  <div>订阅时间</div>
-                  <div>push时间</div>
-                  <div>引用数</div>
-                  <div className={styles.subsActions}>操作</div>
-                </div>
+                <div>订阅时间</div>
+                <div>push时间</div>
+                <div>引用数</div>
+                <div>状态 / 恢复</div>
+                <div className={styles.subsActions}>操作</div>
+              </div>
                 {subscriptionRows.map((row) => {
                   const stopKey = stopKeyFor(
                     row.stream.subscriptionId,
@@ -1617,6 +1660,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                       <div>{formatSubscriberSubscribedAt(row.subscriber)}</div>
                       <div>{formatSubscriberPushedAt(row.subscriber)}</div>
                       <div>{formatReferenceCountDisplay(row.subscriber, row.stream)}</div>
+                      <div>{renderRecoveryCell(row.stream)}</div>
                       <div className={styles.subsActions}>
                         <button
                           type="button"
