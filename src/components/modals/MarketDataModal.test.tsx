@@ -440,6 +440,39 @@ await (async () => {
       ],
       ownerCount: 2,
       owners: ['ws:client-2', 'ws:client-3']
+    },
+    {
+      subscriptionId: 'sub-latest',
+      symbol: 'MNQ',
+      secType: 'FUT',
+      streams: [
+        {
+          subscriptionId: 'sub-latest',
+          streamType: 'latest_price',
+          enabled: true,
+          ownerCount: 1,
+          totalReferences: 1,
+          diagnostics: {
+            active: true,
+            restartCount: 2,
+            pendingRestartAttempts: 1,
+            lastPushedAt: '2023-01-02T10:19:55Z',
+            lastRestartedAt: '2023-01-02T10:18:00Z'
+          },
+          subscribers: [
+            {
+              ownerId: 'ws:client-4',
+              referenceCount: 1,
+              name: 'Risk Guard',
+              source: 'risk-service',
+              subscribedAt: '2023-01-02T10:10:00Z',
+              pushedAt: '2023-01-02T10:19:55Z'
+            }
+          ]
+        }
+      ],
+      ownerCount: 1,
+      owners: ['ws:client-4']
     }
   ];
 
@@ -459,7 +492,7 @@ await (async () => {
       throw new Error('Error banner should disappear once the error is cleared');
     }
     const summary = document.querySelector('[data-testid="market-data-subs-summary"]');
-    if (!summary || !summary.textContent?.includes('DOM 1') || !summary.textContent.includes('Bars 1')) {
+    if (!summary || !summary.textContent?.includes('DOM 1') || !summary.textContent.includes('Bars 1') || !summary.textContent.includes('Latest Price 1')) {
       throw new Error('Summary text should reflect subscription counts');
     }
     const source = document.querySelector('[data-testid="market-data-subs-source"]');
@@ -474,7 +507,7 @@ await (async () => {
 
   await waitFor(() => {
     const rows = document.querySelectorAll('[data-testid="market-data-subs-row"]');
-    if (rows.length !== 4) {
+    if (rows.length !== 5) {
       throw new Error('Expected subscription rows for each stream subscriber');
     }
     
@@ -504,6 +537,20 @@ await (async () => {
     }
     if (!strategyBetaRow.textContent?.includes('40 分钟前')) {
       throw new Error('Ticker subscriber pushedAt timestamp should render as relative minutes');
+    }
+
+    const latestPriceRow = Array.from(rows).find(row => row.textContent?.includes('Risk Guard'));
+    if (!latestPriceRow) {
+      throw new Error('Latest price subscriber row should be rendered for Risk Guard');
+    }
+    if (!latestPriceRow.textContent?.includes('Latest Price')) {
+      throw new Error('Latest price row should show the stream label');
+    }
+    if (!latestPriceRow.textContent?.includes('状态: 活跃')) {
+      throw new Error('Latest price row should display the active recovery status');
+    }
+    if (!latestPriceRow.textContent?.includes('重启: 2 次')) {
+      throw new Error('Latest price row should display the restart count');
     }
 
     const empty = document.querySelector('[data-testid="market-data-subs-empty"]');

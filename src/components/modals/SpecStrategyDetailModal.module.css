@@ -229,6 +229,16 @@
   word-break: break-word;
 }
 
+.statusHealthy {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.statusDanger {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
 .logGroupGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -283,14 +293,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.35rem;
-}
-
-.logName {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  word-break: break-word;
+  margin-bottom: 0.45rem;
 }
 
 .logSeverity {
@@ -302,6 +305,12 @@
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
+}
+
+.logTimestamp {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .logBadgeSuccess {
@@ -329,6 +338,41 @@
   word-break: break-word;
 }
 
+.logTitle {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 0.45rem;
+  word-break: break-word;
+}
+
+.logFieldList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.logFieldRow {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+}
+
+.logFieldLabel {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  word-break: break-word;
+}
+
+.logFieldValue {
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
 .logMeta,
 .logExtra {
   font-size: 0.76rem;
@@ -339,6 +383,10 @@
 
 .logExtra {
   margin-top: 0.2rem;
+}
+
+.logMeta {
+  margin-top: 0.3rem;
 }
 
 .editorCard {
