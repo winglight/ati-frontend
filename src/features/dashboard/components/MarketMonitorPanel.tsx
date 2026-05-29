@@ -353,7 +353,7 @@ type EnrichedDistributionMarker = DistributionMarker & {
   accessibleLabel: string;
   tooltip: string;
   alignment: MarkerAlignment;
-  valueLane: 0 | 1;
+  displayPercent: number;
 };
 
 const clampPercent = (value: number | null, fallback: number): number => {
@@ -368,6 +368,33 @@ const clampPercentWithPadding = (value: number, padding: number): number => {
   const effectivePadding = Math.max(0, Math.min(50, padding));
   const bounded = Math.max(0, Math.min(100, value));
   return Math.max(effectivePadding, Math.min(100 - effectivePadding, bounded));
+};
+
+const distributeMarkerPercents = (markers: Array<{ percent: number }>): number[] => {
+  if (!markers.length) {
+    return [];
+  }
+  if (markers.length === 1) {
+    return [50];
+  }
+
+  const MIN_GAP = 18;
+  const EDGE_PADDING = 6;
+  const slotStep = markers.length > 1 ? (100 - EDGE_PADDING * 2) / (markers.length - 1) : 0;
+  const blended = markers.map((marker, index) => {
+    const slot = EDGE_PADDING + slotStep * index;
+    return clampPercentWithPadding(marker.percent * 0.32 + slot * 0.68, EDGE_PADDING);
+  });
+
+  for (let index = 1; index < blended.length; index++) {
+    blended[index] = Math.max(blended[index]!, blended[index - 1]! + MIN_GAP);
+  }
+
+  for (let index = blended.length - 2; index >= 0; index--) {
+    blended[index] = Math.min(blended[index]!, blended[index + 1]! - MIN_GAP);
+  }
+
+  return blended.map((value) => clampPercentWithPadding(value, EDGE_PADDING));
 };
 
 const isFiniteNumber = (value: number | null | undefined): value is number =>
@@ -836,7 +863,7 @@ const computeDistribution = (
           accessibleLabel: `${markerLabel} ${tooltipValue}`,
           tooltip: `${markerLabel}: ${tooltipValue}`,
           alignment: 'center',
-          valueLane: 0
+          displayPercent: marker.percent
         };
       });
 
@@ -877,23 +904,11 @@ const computeDistribution = (
         });
       });
 
-      const MIN_PERCENT_GAP_FOR_SHARED_LANE = 10;
-      let previousPercent: number | null = null;
-      let previousLane: 0 | 1 = 0;
-
-      return enriched.map((marker) => {
-        let valueLane: 0 | 1 = 0;
-        if (
-          previousPercent !== null &&
-          Math.abs(marker.percent - previousPercent) < MIN_PERCENT_GAP_FOR_SHARED_LANE
-        ) {
-          valueLane = previousLane === 0 ? 1 : 0;
-        }
-        previousPercent = marker.percent;
-        previousLane = valueLane;
+      const displayPercents = distributeMarkerPercents(enriched);
+      return enriched.map((marker, index) => {
         return {
           ...marker,
-          valueLane
+          displayPercent: displayPercents[index] ?? marker.percent
         };
       });
     },
@@ -917,13 +932,15 @@ const computeDistribution = (
     if (!isFiniteNumber(openValue) || !isFiniteNumber(closeValue)) {
       return { background: baseColor };
     }
+    const openDisplayPercent = distributionMarkers.find((marker) => marker.key === 'open')?.displayPercent ?? 0;
+    const closeDisplayPercent = distributionMarkers.find((marker) => marker.key === 'close')?.displayPercent ?? 100;
     const rawStart = Math.min(
-      clampPercent(distributionOpenMarker?.percent ?? null, 0),
-      clampPercent(distributionCloseMarker?.percent ?? null, 0)
+      clampPercent(openDisplayPercent, 0),
+      clampPercent(closeDisplayPercent, 0)
     );
     const rawEnd = Math.max(
-      clampPercent(distributionOpenMarker?.percent ?? null, 100),
-      clampPercent(distributionCloseMarker?.percent ?? null, 100)
+      clampPercent(openDisplayPercent, 100),
+      clampPercent(closeDisplayPercent, 100)
     );
     const highlightColor = closeValue >= openValue ? '#16a34a' : '#dc2626';
     const span = Math.abs(rawEnd - rawStart);
@@ -932,7 +949,7 @@ const computeDistribution = (
     const effectiveEnd = span < 2 ? Math.min(100, midPoint + 1) : rawEnd;
     const gradient = `linear-gradient(90deg, ${baseColor} 0%, ${baseColor} ${effectiveStart}%, ${highlightColor} ${effectiveStart}%, ${highlightColor} ${effectiveEnd}%, ${baseColor} ${effectiveEnd}%, ${baseColor} 100%)`;
     return { background: gradient };
-  }, [distributionCloseMarker?.percent, distributionCloseMarker?.value, distributionOpenMarker?.percent, distributionOpenMarker?.value]);
+  }, [distributionCloseMarker?.value, distributionMarkers, distributionOpenMarker?.value]);
 
   // 删除 DOM 与信号摘要逻辑
 
@@ -1002,7 +1019,7 @@ const computeDistribution = (
                   <div className={styles.rangeTrack}>
                     <div className={styles.rangeRail} style={rangeRailStyle} />
                     {distributionMarkers.map((marker) => {
-                      const markerPercent = clampPercentWithPadding(marker.percent, 6);
+                      const markerPercent = clampPercentWithPadding(marker.displayPercent, 6);
                       const variantKey = `rangeMarker${
                         marker.key.charAt(0).toUpperCase() + marker.key.slice(1)
                       }` as keyof typeof styles;
@@ -1015,12 +1032,7 @@ const computeDistribution = (
                         <div
                           key={marker.key}
                           className={`${styles.rangeMarker} ${styles.toolbarRangeMarker} ${variantClass} ${alignmentClass}`.trim()}
-                          style={
-                            {
-                              left: `${markerPercent}%`,
-                              '--marker-value-lane': marker.valueLane
-                            } as CSSProperties
-                          }
+                          style={{ left: `${markerPercent}%` }}
                           aria-label={marker.accessibleLabel}
                           title={marker.tooltip}
                         >

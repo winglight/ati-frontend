@@ -107,9 +107,6 @@ const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
 const OVERLAY_LABEL_HEIGHT = 32;
 const OVERLAY_LABEL_VERTICAL_GAP = 4;
-const OVERLAY_LABEL_HORIZONTAL_PADDING = 18;
-const APPROX_OVERLAY_LABEL_CHAR_WIDTH = 13;
-const MIN_OVERLAY_LABEL_WIDTH = 88;
 
 interface HoverState {
   index: number;
@@ -552,13 +549,11 @@ function CandlestickChart({
     y: entry.y,
     top: clamp(entry.desiredTop - overflowTop, 0, maxOverlayTop)
   }));
-  const overlayColumnWidth = normalizedOverlayLabelLayouts.length
-    ? normalizedOverlayLabelLayouts.reduce((maxWidth, entry) => {
-        const estimatedWidth =
-          entry.overlay.label.length * APPROX_OVERLAY_LABEL_CHAR_WIDTH + OVERLAY_LABEL_HORIZONTAL_PADDING;
-        return Math.max(maxWidth, estimatedWidth);
-      }, MIN_OVERLAY_LABEL_WIDTH)
-    : MIN_OVERLAY_LABEL_WIDTH;
+  const widestOverlayLabel =
+    normalizedOverlayLabelLayouts.reduce<string>(
+      (widest, entry) => (entry.overlay.label.length > widest.length ? entry.overlay.label : widest),
+      ''
+    ) || null;
 
   return (
     <div
@@ -861,7 +856,10 @@ function CandlestickChart({
       </svg>
       </div>
       {normalizedOverlayLabelLayouts.length ? (
-        <div className={styles.overlayLabels} aria-hidden="true" style={{ width: `${overlayColumnWidth}px` }}>
+        <div className={styles.overlayLabels} aria-hidden="true">
+          {widestOverlayLabel ? (
+            <div className={styles.overlayLabelSizer}>{widestOverlayLabel}</div>
+          ) : null}
           {normalizedOverlayLabelLayouts.map(({ overlay, top }) => (
             <div
               key={`overlay-label-${overlay.id}`}
