@@ -31,6 +31,19 @@ function formatCurrencyTitle(value: number, currency: string | null | undefined)
   });
 }
 
+function formatUpdatedTime(value: string, locale: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
+}
+
 function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics }: AccountSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [showAccountId, setShowAccountId] = useState(false);
@@ -47,6 +60,7 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics
     onRefresh ? { label: t('dashboard.account.actions.refresh'), onClick: onRefresh } : null,
     onViewDetails ? { label: t('dashboard.account.actions.view_details'), onClick: onViewDetails } : null
   ].filter(Boolean) as PanelAction[];
+  const updatedTime = formatUpdatedTime(account.updatedAt, i18n.language);
 
   const metricItems: Array<{
     key: string;
@@ -126,7 +140,7 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics
             )}
           </button>
         </div>
-        {account.currency ? <div className={styles.currency}>{t('dashboard.account.labels.currency')}：{account.currency}</div> : null}
+        {updatedTime ? <div className={styles.updatedTime}>{updatedTime}</div> : null}
       </div>
       <div className={styles.metricsGrid}>
         {metricItems.map((item) => (
@@ -149,7 +163,6 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics
           </div>
         ))}
       </div>
-      <div className={styles.timestamp}>{t('dashboard.account.last_updated_prefix')}{new Date(account.updatedAt).toLocaleString(i18n.language)}</div>
     </PanelCard>
   );
 }

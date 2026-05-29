@@ -1,9 +1,6 @@
 .card {
-  max-height: 32vh;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .metaRow {
@@ -27,15 +24,16 @@
   color: var(--color-text-primary);
 }
 
-.currency {
+.updatedTime {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .metricsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
-  margin: 0.2rem 0 0.6rem;
+  margin: 0.2rem 0 0;
 }
 
 .metricTile {
@@ -95,14 +93,6 @@
   color: var(--color-primary-dark);
 }
 
-.timestamp {
-  margin-top: auto;
-  font-size: 0.72rem;
-  color: var(--color-text-tertiary);
-  text-align: right;
-  padding-top: 0.4rem;
-}
-
 .visibilityToggle {
   border: 1px solid var(--color-border-subtle);
   background: var(--color-surface-subtle);
@@ -126,11 +116,6 @@
 }
 
 @media (max-width: 720px) {
-  .card {
-    max-height: none;
-    overflow: visible;
-  }
-
   .metricsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
