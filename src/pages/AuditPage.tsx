@@ -75,6 +75,22 @@ interface IssueGroup {
   items: AuditIssue[];
 }
 
+const ISSUE_SEVERITY_SORT_ORDER: Record<string, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4
+};
+
+const ISSUE_STATUS_SORT_ORDER: Record<string, number> = {
+  open: 0,
+  investigating: 1,
+  acknowledged: 2,
+  resolved: 3,
+  ignored: 4
+};
+
 const STAGE_LABELS: Record<string, string> = {
   infra: 'infra',
   broker_connectivity: 'broker_connectivity',
@@ -106,6 +122,35 @@ const normalizeRange = (range: DateRange): DateRange => {
     start: range.end,
     end: range.start
   };
+};
+
+const compareIssueValues = (left: AuditIssue, right: AuditIssue, key: IssueSortKey, direction: SortDirection): number => {
+  const factor = direction === 'asc' ? 1 : -1;
+  const compareText = (a: string, b: string): number => a.localeCompare(b, 'zh-CN');
+  const compareNumber = (a: number, b: number): number => (a - b) * factor;
+
+  switch (key) {
+    case 'title':
+      return compareText(left.title, right.title) * factor;
+    case 'stage':
+      return compareText(left.stage, right.stage) * factor;
+    case 'severity': {
+      const leftRank = ISSUE_SEVERITY_SORT_ORDER[left.severity] ?? Number.MAX_SAFE_INTEGER;
+      const rightRank = ISSUE_SEVERITY_SORT_ORDER[right.severity] ?? Number.MAX_SAFE_INTEGER;
+      return compareNumber(leftRank, rightRank) || compareText(left.severity, right.severity) * factor;
+    }
+    case 'status': {
+      const leftRank = ISSUE_STATUS_SORT_ORDER[left.status] ?? Number.MAX_SAFE_INTEGER;
+      const rightRank = ISSUE_STATUS_SORT_ORDER[right.status] ?? Number.MAX_SAFE_INTEGER;
+      return compareNumber(leftRank, rightRank) || compareText(left.status, right.status) * factor;
+    }
+    case 'detectedAt':
+    default: {
+      const leftTs = new Date(left.detectedAt).getTime();
+      const rightTs = new Date(right.detectedAt).getTime();
+      return compareNumber(leftTs, rightTs);
+    }
+  }
 };
 
 const buildRangeQuery = (range: DateRange): { from?: string; to?: string } => {
@@ -538,46 +583,40 @@ function AuditPage() {
     setExpandedStageEvents(defaults);
   }, [funnel]);
 
-  const issuesSorted = useMemo(() => {
-    const sorted = [...issues];
-    sorted.sort((left, right) => {
-      const direction = issueSort.direction === 'asc' ? 1 : -1;
-      const compareText = (a: string, b: string): number => a.localeCompare(b, 'zh-CN');
-      switch (issueSort.key) {
-        case 'title':
-          return compareText(left.title, right.title) * direction;
-        case 'stage':
-          return compareText(left.stage, right.stage) * direction;
-        case 'severity':
-          return compareText(left.severity, right.severity) * direction;
-        case 'status':
-          return compareText(left.status, right.status) * direction;
-        case 'detectedAt':
-        default: {
-          const leftTs = new Date(left.detectedAt).getTime();
-          const rightTs = new Date(right.detectedAt).getTime();
-          return (leftTs - rightTs) * direction;
-        }
-      }
-    });
-    return sorted;
-  }, [issues, issueSort.direction, issueSort.key]);
-
   const issueGroups = useMemo<IssueGroup[]>(() => {
     const grouped = new Map<string, AuditIssue[]>();
-    issuesSorted.forEach((item) => {
+    issues.forEach((item) => {
       const signatureRaw = typeof item.details.signature === 'string' ? item.details.signature : '';
       const signature = signatureRaw || `${item.stage}|${item.severity}|${item.title}`;
       const current = grouped.get(signature) ?? [];
       current.push(item);
       grouped.set(signature, current);
     });
-    return Array.from(grouped.entries()).map(([signature, items]) => ({
-      signature,
-      latest: items[0],
-      items
-    }));
-  }, [issuesSorted]);
+    const groups = Array.from(grouped.entries()).map(([signature, items]) => {
+      const sortedItems = [...items].sort((left, right) => {
+        return (
+          compareIssueValues(left, right, issueSort.key, issueSort.direction) ||
+          compareIssueValues(left, right, 'detectedAt', 'desc') ||
+          left.id.localeCompare(right.id, 'zh-CN')
+        );
+      });
+      return {
+        signature,
+        latest: sortedItems[0],
+        items: sortedItems
+      };
+    });
+    groups.sort((left, right) => {
+      return (
+        compareIssueValues(left.latest, right.latest, issueSort.key, issueSort.direction) ||
+        compareIssueValues(left.latest, right.latest, 'detectedAt', 'desc') ||
+        left.signature.localeCompare(right.signature, 'zh-CN')
+      );
+    });
+    return groups;
+  }, [issueSort.direction, issueSort.key, issues]);
+
+  const issuesSorted = useMemo(() => issueGroups.flatMap((group) => group.items), [issueGroups]);
 
   const issueRows = useMemo(() => {
     const rows: Array<{ type: 'group' | 'item'; group: IssueGroup; issue: AuditIssue; isLatest: boolean }> = [];
@@ -824,6 +863,16 @@ function AuditPage() {
       return { key, direction: key === 'detectedAt' ? 'desc' : 'asc' };
     });
   }, []);
+
+  const renderIssueSortLabel = useCallback(
+    (key: IssueSortKey, label: string) => {
+      if (issueSort.key !== key) {
+        return label;
+      }
+      return `${label} ${issueSort.direction === 'asc' ? '↑' : '↓'}`;
+    },
+    [issueSort.direction, issueSort.key]
+  );
 
   const handleDateRangeChange = useCallback(
     (key: keyof DateRange) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -1406,27 +1455,27 @@ function AuditPage() {
                 <tr>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('title')}>
-                      问题
+                      {renderIssueSortLabel('title', '问题')}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('stage')}>
-                      阶段
+                      {renderIssueSortLabel('stage', '阶段')}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('severity')}>
-                      严重级别
+                      {renderIssueSortLabel('severity', '严重级别')}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('status')}>
-                      状态
+                      {renderIssueSortLabel('status', '状态')}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('detectedAt')}>
-                      发现时间
+                      {renderIssueSortLabel('detectedAt', '发现时间')}
                     </button>
                   </th>
                   <th>操作</th>
