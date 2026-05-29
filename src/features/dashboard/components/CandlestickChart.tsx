@@ -105,8 +105,11 @@ const X_AXIS_HEIGHT = 30; // X轴区域高度
 const APPROX_LABEL_WIDTH = 60;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
-const MIN_OVERLAY_LABEL_GAP = 18;
-const LONG_OVERLAY_LABEL_THRESHOLD = 12;
+const OVERLAY_LABEL_HEIGHT = 32;
+const OVERLAY_LABEL_VERTICAL_GAP = 4;
+const OVERLAY_LABEL_HORIZONTAL_PADDING = 18;
+const APPROX_OVERLAY_LABEL_CHAR_WIDTH = 13;
+const MIN_OVERLAY_LABEL_WIDTH = 88;
 
 interface HoverState {
   index: number;
@@ -518,52 +521,44 @@ function CandlestickChart({
     .filter((overlay) => Number.isFinite(overlay.price))
     .map((overlay) => ({
       overlay,
-      y: yForPrice(overlay.price),
-      labelLength: overlay.label?.length ?? 0
+      y: yForPrice(overlay.price)
     }));
 
-  const sortedOverlayEntries = overlayEntries.slice().sort((a, b) => a.y - b.y);
-  let lastOverlayY: number | null = null;
-  let lastOverlayPlacement: 'above' | 'below' = 'below';
-  const overlayPlacementMap = new Map<string, { y: number; placement: 'above' | 'below' }>();
+  const overlayLabelLayouts = overlayEntries
+    .slice()
+    .sort((left, right) => right.overlay.price - left.overlay.price)
+    .map(({ overlay, y }) => ({
+      overlay,
+      y,
+      desiredTop: clamp(y - OVERLAY_LABEL_HEIGHT / 2, 0, Math.max(0, height - OVERLAY_LABEL_HEIGHT))
+    }));
 
-  for (const entry of sortedOverlayEntries) {
-    const isCluster = lastOverlayY !== null && Math.abs(entry.y - lastOverlayY) < MIN_OVERLAY_LABEL_GAP;
-    const shouldAlternate = isCluster || entry.labelLength >= LONG_OVERLAY_LABEL_THRESHOLD;
-    const placement: 'above' | 'below' = shouldAlternate
-      ? lastOverlayPlacement === 'above'
-        ? 'below'
-        : 'above'
-      : 'above';
-
-    overlayPlacementMap.set(entry.overlay.id, { y: entry.y, placement });
-    lastOverlayY = entry.y;
-    lastOverlayPlacement = placement;
+  for (let index = 0; index < overlayLabelLayouts.length; index++) {
+    const previous = overlayLabelLayouts[index - 1];
+    if (!previous) {
+      continue;
+    }
+    const minTop = previous.desiredTop + OVERLAY_LABEL_HEIGHT + OVERLAY_LABEL_VERTICAL_GAP;
+    overlayLabelLayouts[index]!.desiredTop = Math.max(overlayLabelLayouts[index]!.desiredTop, minTop);
   }
 
-  const overlayLabelLayouts = overlayEntries
-    .map(({ overlay }) => {
-      const layout = overlayPlacementMap.get(overlay.id);
-      if (!layout) {
-        return null;
-      }
-      return {
-        overlay,
-        y: layout.y,
-        placement: layout.placement,
-        textY: layout.placement === 'above' ? layout.y - 6 : layout.y + 14
-      };
-    })
-    .filter(
-      (
-        entry
-      ): entry is {
-        overlay: PriceOverlay;
-        y: number;
-        placement: 'above' | 'below';
-        textY: number;
-      } => Boolean(entry)
-    );
+  const maxOverlayTop = Math.max(0, height - OVERLAY_LABEL_HEIGHT);
+  const overflowTop = overlayLabelLayouts.length
+    ? Math.max(0, overlayLabelLayouts[overlayLabelLayouts.length - 1]!.desiredTop - maxOverlayTop)
+    : 0;
+
+  const normalizedOverlayLabelLayouts = overlayLabelLayouts.map((entry) => ({
+    overlay: entry.overlay,
+    y: entry.y,
+    top: clamp(entry.desiredTop - overflowTop, 0, maxOverlayTop)
+  }));
+  const overlayColumnWidth = normalizedOverlayLabelLayouts.length
+    ? normalizedOverlayLabelLayouts.reduce((maxWidth, entry) => {
+        const estimatedWidth =
+          entry.overlay.label.length * APPROX_OVERLAY_LABEL_CHAR_WIDTH + OVERLAY_LABEL_HORIZONTAL_PADDING;
+        return Math.max(maxWidth, estimatedWidth);
+      }, MIN_OVERLAY_LABEL_WIDTH)
+    : MIN_OVERLAY_LABEL_WIDTH;
 
   return (
     <div
@@ -865,18 +860,17 @@ function CandlestickChart({
         ))}
       </svg>
       </div>
-      {overlayLabelLayouts.length ? (
-        <div className={styles.overlayLabels} aria-hidden="true">
-          {overlayLabelLayouts.map(({ overlay, textY, placement }) => (
+      {normalizedOverlayLabelLayouts.length ? (
+        <div className={styles.overlayLabels} aria-hidden="true" style={{ width: `${overlayColumnWidth}px` }}>
+          {normalizedOverlayLabelLayouts.map(({ overlay, top }) => (
             <div
               key={`overlay-label-${overlay.id}`}
               className={styles.overlayLabel}
               style={
                 {
-                  top: `${textY}px`,
+                  top: `${top}px`,
                   color: overlay.color,
-                  borderColor: overlay.color,
-                  transform: placement === 'above' ? 'translateY(-100%)' : 'translateY(0)'
+                  borderColor: overlay.color
                 } as CSSProperties
               }
             >

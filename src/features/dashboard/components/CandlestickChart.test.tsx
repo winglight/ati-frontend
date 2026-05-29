@@ -101,6 +101,40 @@ const assert = (condition: unknown, message: string): void => {
       throw new Error('plot svg should render');
     }
     assert(plotSvg.style.width === '282px', 'plot width should follow the full bar series width');
+
+    view.rerender(
+      <CandlestickChart
+        bars={bars}
+        height={320}
+        intervalSeconds={300}
+        overlays={[
+          { id: 'tp', price: 118.2, label: 'TP 118.20', color: '#22c55e' },
+          { id: 'last', price: 118.1, label: '最新 118.10', color: '#f59e0b' },
+          { id: 'mid', price: 117.95, label: 'MID 117.95', color: '#a855f7' },
+          { id: 'sl', price: 117.9, label: 'SL 117.90', color: '#ef4444' }
+        ]}
+      />
+    );
+
+    const overlayLabels = Array.from(view.container.querySelectorAll('div')).filter((node) =>
+      ['TP 118.20', '最新 118.10', 'MID 117.95', 'SL 117.90'].includes(node.textContent ?? '')
+    ) as HTMLDivElement[];
+    assert(overlayLabels.length === 4, 'all overlay labels should render');
+    assert(
+      overlayLabels.every((label) => label.style.left === '2px'),
+      'overlay labels should sit 2px away from the chart edge'
+    );
+    const overlayLabelsColumn = overlayLabels[0]?.parentElement as HTMLDivElement | null;
+    assert(
+      Number.parseFloat(overlayLabelsColumn?.style.width ?? '0') >= 120,
+      'overlay label column width should expand to fit label content'
+    );
+
+    const overlayTops = overlayLabels.map((label) => Number.parseFloat(label.style.top));
+    assert(
+      overlayTops.every((top, index) => index === 0 || top > overlayTops[index - 1]!),
+      'overlay labels should stack from top to bottom without overlap'
+    );
   } finally {
     cleanup();
     if (originalClientWidth) {

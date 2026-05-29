@@ -353,6 +353,7 @@ type EnrichedDistributionMarker = DistributionMarker & {
   accessibleLabel: string;
   tooltip: string;
   alignment: MarkerAlignment;
+  valueLane: 0 | 1;
 };
 
 const clampPercent = (value: number | null, fallback: number): number => {
@@ -834,7 +835,8 @@ const computeDistribution = (
           displayValue: value,
           accessibleLabel: `${markerLabel} ${tooltipValue}`,
           tooltip: `${markerLabel}: ${tooltipValue}`,
-          alignment: 'center'
+          alignment: 'center',
+          valueLane: 0
         };
       });
 
@@ -875,7 +877,25 @@ const computeDistribution = (
         });
       });
 
-      return enriched;
+      const MIN_PERCENT_GAP_FOR_SHARED_LANE = 10;
+      let previousPercent: number | null = null;
+      let previousLane: 0 | 1 = 0;
+
+      return enriched.map((marker) => {
+        let valueLane: 0 | 1 = 0;
+        if (
+          previousPercent !== null &&
+          Math.abs(marker.percent - previousPercent) < MIN_PERCENT_GAP_FOR_SHARED_LANE
+        ) {
+          valueLane = previousLane === 0 ? 1 : 0;
+        }
+        previousPercent = marker.percent;
+        previousLane = valueLane;
+        return {
+          ...marker,
+          valueLane
+        };
+      });
     },
     [
       distribution.markers,
@@ -995,7 +1015,12 @@ const computeDistribution = (
                         <div
                           key={marker.key}
                           className={`${styles.rangeMarker} ${styles.toolbarRangeMarker} ${variantClass} ${alignmentClass}`.trim()}
-                          style={{ left: `${markerPercent}%` }}
+                          style={
+                            {
+                              left: `${markerPercent}%`,
+                              '--marker-value-lane': marker.valueLane
+                            } as CSSProperties
+                          }
                           aria-label={marker.accessibleLabel}
                           title={marker.tooltip}
                         >
