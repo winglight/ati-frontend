@@ -62,6 +62,9 @@ export interface SpecStrategyDocument {
   codeInjectionSpec?: Record<string, unknown>;
   stageGraphSpec?: Record<string, unknown>;
   riskManagementSpec?: Record<string, unknown>;
+  exitEngineSpec?: Record<string, unknown> | null;
+  orderSpec?: Record<string, unknown>;
+  simulationSpec?: Record<string, unknown>;
   executionWiringSpec?: Record<string, unknown>;
   specHash?: string | null;
 }
@@ -209,6 +212,44 @@ export interface SpecRuntimeSummaryResponse {
   deploymentCount: number;
   packageCount: number;
   latestEvents: SpecRuntimeEventSummary[];
+}
+
+export interface SpecRuntimeRuleIssue {
+  severity: 'error' | 'warning';
+  path: string;
+  message: string;
+}
+
+export interface SpecRiskEESpecPayload {
+  riskManagementSpec?: Record<string, unknown> | null;
+  exitEngineSpec?: Record<string, unknown> | null;
+  orderSpec?: Record<string, unknown> | null;
+  simulationSpec?: Record<string, unknown> | null;
+}
+
+export interface SpecRiskEEValidationResponse {
+  ok: boolean;
+  issues: SpecRuntimeRuleIssue[];
+  normalized: SpecRiskEESpecPayload;
+}
+
+export interface SpecRiskEESummaryResponse {
+  deploymentId: number;
+  deploymentVersion: number;
+  versionId: number;
+  specHash?: string | null;
+  source: 'base_spec' | 'deployment_overlay';
+  supportsHotReload: boolean;
+  requiresDeploymentUpdate: boolean;
+  base: SpecRiskEESpecPayload;
+  overlay?: SpecRiskEESpecPayload | null;
+  effective: SpecRiskEESpecPayload;
+  validation: SpecRiskEEValidationResponse;
+}
+
+export interface SpecRiskEEApplyResponse {
+  deployment: SpecDeploymentSummary;
+  summary: SpecRiskEESummaryResponse;
 }
 
 export interface SpecPerformanceSummaryResponse {
@@ -628,6 +669,32 @@ export const startSpecDeployment = async (token: string, deploymentId: number): 
 
 export const stopSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/stop`, token, { method: 'POST' });
+
+export const fetchSpecRiskEESummary = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecRiskEESummaryResponse> =>
+  requestJson<SpecRiskEESummaryResponse>(`/specs/deployments/${deploymentId}/risk-ee/summary`, token, { method: 'GET' });
+
+export const validateSpecRiskEEOverlay = async (
+  token: string,
+  deploymentId: number,
+  payload: SpecRiskEESpecPayload & { note?: string | null }
+): Promise<SpecRiskEEValidationResponse> =>
+  requestJson<SpecRiskEEValidationResponse>(`/specs/deployments/${deploymentId}/risk-ee/validate`, token, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const applySpecRiskEEOverlay = async (
+  token: string,
+  deploymentId: number,
+  payload: SpecRiskEESpecPayload & { note?: string | null }
+): Promise<SpecRiskEEApplyResponse> =>
+  requestJson<SpecRiskEEApplyResponse>(`/specs/deployments/${deploymentId}/risk-ee/apply`, token, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
 
 export const fetchSpecRuntimeEvents = async (
   token: string,
