@@ -248,14 +248,14 @@
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  padding: 0.25rem 0 1.2rem;
+  padding: 0.2rem 0 1.35rem;
   min-height: var(--toolbar-widget-height);
   overflow: visible;
 }
 
 .rangeMarker {
   position: absolute;
-  top: 1.2rem;
+  top: 1.28rem;
   display: block;
   transform: translateX(-50%);
   min-width: 0;
@@ -264,7 +264,7 @@
 
 .rangeRail {
   position: absolute;
-  top: 1.2rem;
+  top: 1.28rem;
   left: 0;
   right: 0;
   height: 5px;
@@ -302,12 +302,12 @@
 .rangeMarkerValue {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 0.45rem + (var(--marker-value-lane, 0) * 1.05rem));
+  bottom: calc(100% + 0.55rem);
   transform: translateX(-50%);
-  padding: 0 0.12rem;
+  padding: 0 0.16rem;
   background: #ffffff;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 700;
   color: var(--color-text-primary);
   white-space: nowrap;
   text-align: center;
@@ -315,26 +315,26 @@
 
 .rangeMarkerAlignLeft .rangeMarkerLabel,
 .rangeMarkerAlignLeft .rangeMarkerValue {
-  transform: translateX(-60%);
-  text-align: right;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 .rangeMarkerAlignRight .rangeMarkerLabel,
 .rangeMarkerAlignRight .rangeMarkerValue {
-  transform: translateX(-40%);
-  text-align: left;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 .rangeMarkerAlignFarLeft .rangeMarkerLabel,
 .rangeMarkerAlignFarLeft .rangeMarkerValue {
-  transform: translateX(-85%);
-  text-align: right;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 .rangeMarkerAlignFarRight .rangeMarkerLabel,
 .rangeMarkerAlignFarRight .rangeMarkerValue {
-  transform: translateX(-15%);
-  text-align: left;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 .toolbarRangeMarker {
@@ -364,10 +364,20 @@
   border-color: rgba(148, 163, 184, 0.4);
 }
 
+.rangeMarkerLow .rangeMarkerValue,
+.rangeMarkerLow .rangeMarkerLabel {
+  color: #475569;
+}
+
 .rangeMarkerOpen .rangeMarkerDot {
   background: rgba(96, 165, 250, 0.8);
   border-color: rgba(59, 130, 246, 0.35);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.rangeMarkerOpen .rangeMarkerValue,
+.rangeMarkerOpen .rangeMarkerLabel {
+  color: #2563eb;
 }
 
 .rangeMarkerClose .rangeMarkerDot {
@@ -376,14 +386,20 @@
   box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.22);
 }
 
-.rangeMarkerClose .rangeMarkerValue {
-  color: #fbbf24;
+.rangeMarkerClose .rangeMarkerValue,
+.rangeMarkerClose .rangeMarkerLabel {
+  color: #d97706;
 }
 
 .rangeMarkerHigh .rangeMarkerDot {
   background: rgba(192, 132, 252, 0.8);
   border-color: rgba(168, 85, 247, 0.4);
   box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.18);
+}
+
+.rangeMarkerHigh .rangeMarkerValue,
+.rangeMarkerHigh .rangeMarkerLabel {
+  color: #7c3aed;
 }
 
 .positionOverview {

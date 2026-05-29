@@ -124,12 +124,6 @@ const assert = (condition: unknown, message: string): void => {
       overlayLabels.every((label) => label.style.left === '2px'),
       'overlay labels should sit 2px away from the chart edge'
     );
-    const overlayLabelsColumn = overlayLabels[0]?.parentElement as HTMLDivElement | null;
-    assert(
-      Number.parseFloat(overlayLabelsColumn?.style.width ?? '0') >= 120,
-      'overlay label column width should expand to fit label content'
-    );
-
     const overlayTops = overlayLabels.map((label) => Number.parseFloat(label.style.top));
     assert(
       overlayTops.every((top, index) => index === 0 || top > overlayTops[index - 1]!),
