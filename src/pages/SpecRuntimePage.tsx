@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import Modal from '@components/modals/Modal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -8,6 +10,7 @@ import pageStyles from './PageLayout.module.css';
 import styles from './SpecRuntimePage.module.css';
 import {
   checkSpecPackageUpdates,
+  applySpecRiskEEOverlay,
   createSpecDeployment,
   createSpecPackageFromSpec,
   deleteSpecDeployment,
@@ -19,6 +22,7 @@ import {
   fetchSpecPackages,
   fetchSpecPerformanceSummary,
   fetchSpecRuntimeSummary,
+  fetchSpecRiskEESummary,
   fetchSpecVersionBundle,
   importSpecBundle,
   importSpecBundleFile,
@@ -28,6 +32,7 @@ import {
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
+  validateSpecRiskEEOverlay,
   type SpecBundle,
   type SpecCloudWorkflowSummary,
   type SpecDeploymentSummary,
@@ -35,6 +40,9 @@ import {
   type SpecPackageSummary,
   type SpecPerformanceSummaryResponse,
   type SpecImportResponse,
+  type SpecRiskEESpecPayload,
+  type SpecRiskEESummaryResponse,
+  type SpecRiskEEValidationResponse,
   type SpecRuntimeSummaryResponse,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
@@ -48,8 +56,10 @@ const DEFAULT_UPDATE_CHANNEL = 'stable';
 
 type SidebarMode = 'local' | 'cloud';
 type CloudTab = 'private' | 'market';
-type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | null;
+type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
 type FeedbackKind = 'success' | 'error';
+type RiskEEEditorKind = 'risk' | 'ee';
+type SourceFormat = 'json' | 'yaml';
 
 const formatDateTime = (value?: string | null): string => {
   if (!value) {
@@ -70,6 +80,98 @@ const formatObjectVersion = (value?: number | null): string => {
 };
 
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
+const formatYaml = (value: unknown): string => dumpYaml(value ?? {}, { noRefs: true, lineWidth: 120 });
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+const asArray = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item))) : [];
+
+const parseSourceObject = (value: string, format: SourceFormat): Record<string, unknown> => {
+  const parsed = format === 'yaml' ? loadYaml(value) : JSON.parse(value);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Source must be an object.');
+  }
+  return parsed as Record<string, unknown>;
+};
+
+const findRiskRuleParams = (spec: Record<string, unknown>, group: string, type: string): Record<string, unknown> => {
+  const rule = asArray(asRecord(spec.rules)[group]).find((item) => item.type === type || String(item.ruleId ?? '').startsWith(type));
+  return asRecord(rule?.params);
+};
+
+const updateRiskRuleParams = (
+  spec: Record<string, unknown>,
+  group: string,
+  type: string,
+  params: Record<string, unknown>
+): Record<string, unknown> => {
+  const rules = asRecord(spec.rules);
+  return {
+    ...spec,
+    rules: {
+      ...rules,
+      [group]: asArray(rules[group]).map((rule) =>
+        rule.type === type || String(rule.ruleId ?? '').startsWith(type)
+          ? { ...rule, params: { ...asRecord(rule.params), ...params } }
+          : rule
+      )
+    }
+  };
+};
+
+const findEeRuleParams = (spec: Record<string, unknown>, layer: 'risk' | 'profit' | 'state', ruleId: string): Record<string, unknown> => {
+  const rule = asArray(asRecord(asRecord(asRecord(spec.strategyEESpec).layers)[layer])).find((item) => item.ruleId === ruleId);
+  return asRecord(rule?.params);
+};
+
+const updateEeRuleParams = (
+  spec: Record<string, unknown>,
+  layer: 'risk' | 'profit' | 'state',
+  ruleId: string,
+  params: Record<string, unknown>
+): Record<string, unknown> => {
+  const strategy = asRecord(spec.strategyEESpec);
+  const layers = asRecord(strategy.layers);
+  return {
+    ...spec,
+    strategyEESpec: {
+      ...strategy,
+      layers: {
+        ...layers,
+        [layer]: asArray(layers[layer]).map((rule) =>
+          rule.ruleId === ruleId ? { ...rule, params: { ...asRecord(rule.params), ...params } } : rule
+        )
+      }
+    }
+  };
+};
+
+const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = asRecord(spec);
+  const rules = asRecord(current.rules);
+  return [
+    `schema ${String(current.schemaVersion ?? 'legacy')}`,
+    `mode ${String(current.mode ?? 'unspecified')}`,
+    `${asArray(rules.preEntry).length} pre / ${asArray(rules.order).length} order / ${asArray(rules.position).length} position / ${asArray(rules.account).length} account`,
+    `max risk ${String(findRiskRuleParams(current, 'order', 'max_risk_per_trade').maxRiskPerTrade ?? '-')}`,
+    `daily loss ${String(findRiskRuleParams(current, 'account', 'daily_max_loss').maxDailyLoss ?? '-')}`
+  ];
+};
+
+const summarizeEeSpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = asRecord(spec);
+  const strategy = asRecord(current.strategyEESpec);
+  const layers = asRecord(strategy.layers);
+  return [
+    `schema ${String(current.schemaVersion ?? 'missing')}`,
+    `mode ${String(current.mode ?? 'unspecified')}`,
+    `strategy EE ${strategy.scope ? 'enabled' : 'disabled'}`,
+    `${asArray(layers.risk).length} risk / ${asArray(layers.profit).length} profit / ${asArray(layers.state).length} state`,
+    `template ${String(strategy.templateId ?? '-')}`
+  ];
+};
 
 const normalizeRuntimeProfileKey = (value?: string | null): string => {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -152,6 +254,7 @@ const buildDefaultSpecDocument = (seed: {
 
 function SpecRuntimePage() {
   const token = useAppSelector((state) => state.auth.token);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -163,6 +266,14 @@ function SpecRuntimePage() {
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
+  const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
+  const [riskEEValidation, setRiskEEValidation] = useState<SpecRiskEEValidationResponse | null>(null);
+  const [riskEEEditorKind, setRiskEEEditorKind] = useState<RiskEEEditorKind>('risk');
+  const [riskEEEditorFormat, setRiskEEEditorFormat] = useState<SourceFormat>('json');
+  const [riskEEEditorDraft, setRiskEEEditorDraft] = useState<Record<string, unknown>>({});
+  const [riskEEEditorText, setRiskEEEditorText] = useState('');
+  const [riskEEEditorError, setRiskEEEditorError] = useState<string | null>(null);
+  const [riskEEApplyMode, setRiskEEApplyMode] = useState<'update_deployment' | 'save_package_only' | 'create_deployment'>('update_deployment');
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [updateItems, setUpdateItems] = useState<SpecUpdateCheckItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -254,6 +365,17 @@ function SpecRuntimePage() {
   }, [refreshAll]);
 
   useEffect(() => {
+    const deploymentId = Number(searchParams.get('deploymentId'));
+    if (Number.isFinite(deploymentId) && deploymentId > 0) {
+      setSelectedDeploymentId(deploymentId);
+      const target = deployments.find((item) => item.deploymentId === deploymentId);
+      if (target) {
+        setSelectedPackageId(target.packageId);
+      }
+    }
+  }, [deployments, searchParams]);
+
+  useEffect(() => {
     if (!token || sidebarMode !== 'cloud' || cloudTab !== 'private' || cloudWorkflowsLoaded) {
       return;
     }
@@ -299,15 +421,23 @@ function SpecRuntimePage() {
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
       setDeploymentDetail(null);
+      setRiskEESummary(null);
       return;
     }
     let active = true;
-    void fetchSpecDeployment(token, selectedDeploymentId)
-      .then((detail) => {
+    void Promise.all([
+      fetchSpecDeployment(token, selectedDeploymentId),
+      fetchSpecRiskEESummary(token, selectedDeploymentId)
+    ])
+      .then(([detail, runtimeRules]) => {
         if (!active) {
           return;
         }
         setDeploymentDetail(detail);
+        setRiskEESummary(runtimeRules);
+        if (searchParams.get('panel') === 'risk-ee') {
+          setActiveModal('risk-ee');
+        }
       })
       .catch((nextError) => {
         if (!active) {
@@ -318,7 +448,7 @@ function SpecRuntimePage() {
     return () => {
       active = false;
     };
-  }, [selectedDeploymentId, token]);
+  }, [searchParams, selectedDeploymentId, token]);
 
   const packageDeployments = useMemo(
     () => deployments.filter((item) => item.packageId === selectedPackageId),
@@ -357,6 +487,13 @@ function SpecRuntimePage() {
       active = false;
     };
   }, [activeModal, selectedVersionId, token]);
+
+  useEffect(() => {
+    if (activeModal !== 'risk-ee' || riskEEEditorError) {
+      return;
+    }
+    setRiskEEEditorText(riskEEEditorFormat === 'yaml' ? formatYaml(riskEEEditorDraft) : formatJson(riskEEEditorDraft));
+  }, [activeModal, riskEEEditorDraft, riskEEEditorError, riskEEEditorFormat]);
 
   useEffect(() => {
     if (!token || activeModal !== 'edit' || selectedVersionId == null) {
@@ -709,6 +846,107 @@ function SpecRuntimePage() {
     }
   };
 
+  const openRiskEEEditor = (kind: RiskEEEditorKind) => {
+    if (!riskEESummary) {
+      return;
+    }
+    const draft =
+      kind === 'risk'
+        ? asRecord(riskEESummary.effective.riskManagementSpec)
+        : asRecord(riskEESummary.effective.exitEngineSpec);
+    setRiskEEEditorKind(kind);
+    setRiskEEEditorFormat('json');
+    setRiskEEEditorDraft(JSON.parse(JSON.stringify(draft)) as Record<string, unknown>);
+    setRiskEEEditorText(formatJson(draft));
+    setRiskEEEditorError(null);
+    setRiskEEValidation(riskEESummary.validation);
+    setActiveModal('risk-ee');
+    if (deploymentDetail) {
+      setSearchParams({ deploymentId: String(deploymentDetail.deploymentId), panel: 'risk-ee' });
+    }
+  };
+
+  const handleRiskEEEditorFormatChange = (format: SourceFormat) => {
+    if (format === riskEEEditorFormat) {
+      return;
+    }
+    try {
+      const parsed = parseSourceObject(riskEEEditorText, riskEEEditorFormat);
+      setRiskEEEditorDraft(parsed);
+      setRiskEEEditorText(format === 'yaml' ? formatYaml(parsed) : formatJson(parsed));
+      setRiskEEEditorFormat(format);
+      setRiskEEEditorError(null);
+    } catch (nextError) {
+      setRiskEEEditorError(nextError instanceof Error ? nextError.message : '切换格式失败');
+    }
+  };
+
+  const handleRiskEEEditorTextChange = (value: string) => {
+    setRiskEEEditorText(value);
+    try {
+      setRiskEEEditorDraft(parseSourceObject(value, riskEEEditorFormat));
+      setRiskEEEditorError(null);
+    } catch (nextError) {
+      setRiskEEEditorError(nextError instanceof Error ? nextError.message : '解析失败');
+    }
+  };
+
+  const buildRiskEEOverlayPayload = (): SpecRiskEESpecPayload & { note?: string | null } => ({
+    riskManagementSpec:
+      riskEEEditorKind === 'risk'
+        ? riskEEEditorDraft
+        : riskEESummary?.effective.riskManagementSpec ?? null,
+    exitEngineSpec:
+      riskEEEditorKind === 'ee'
+        ? riskEEEditorDraft
+        : riskEESummary?.effective.exitEngineSpec ?? null,
+    orderSpec: riskEESummary?.effective.orderSpec ?? null,
+    simulationSpec: riskEESummary?.effective.simulationSpec ?? null,
+    note: `Updated ${riskEEEditorKind.toUpperCase()} from /spec-runtime`
+  });
+
+  const handleValidateRiskEEEditor = async () => {
+    if (!token || !deploymentDetail || riskEEEditorError) {
+      return;
+    }
+    setBusyAction('validate-risk-ee');
+    setError(null);
+    try {
+      const validation = await validateSpecRiskEEOverlay(token, deploymentDetail.deploymentId, buildRiskEEOverlayPayload());
+      setRiskEEValidation(validation);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : 'Risk / EE 校验失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleApplyRiskEEEditor = async () => {
+    if (!token || !deploymentDetail || riskEEEditorError) {
+      return;
+    }
+    if (riskEEApplyMode !== 'update_deployment') {
+      setError('Phase 4 当前只允许通过 Update selected deployment 生效，避免直接修改正在运行的 package bundle。');
+      return;
+    }
+    setBusyAction('apply-risk-ee');
+    setError(null);
+    setFeedback(null);
+    try {
+      const response = await applySpecRiskEEOverlay(token, deploymentDetail.deploymentId, buildRiskEEOverlayPayload());
+      setDeploymentDetail(response.deployment);
+      setRiskEESummary(response.summary);
+      setRiskEEValidation(response.summary.validation);
+      setFeedback(`Risk / EE overlay 已写入 deployment v${response.deployment.deploymentVersion}。`);
+      await refreshOverview(token);
+      setActiveModal(null);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '保存 Risk / EE overlay 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   if (!token) {
     return <LoadingIndicator message="正在检查登录状态..." />;
   }
@@ -981,26 +1219,29 @@ function SpecRuntimePage() {
                       </div>
                     </section>
                   ) : null}
-                  <div className={styles.detailGrid}>
-                    <div className={styles.detailColumn}>
-                      <section className={styles.subPanel}>
-                        <h3 className={styles.sectionTitle}>Version Registry</h3>
-                        <pre className={styles.pre}>{formatJson(selectedVersion ?? packageDetail.versions[0] ?? {})}</pre>
-                      </section>
+                  <details className={styles.diagnosticsDetails}>
+                    <summary>Diagnostics</summary>
+                    <div className={styles.detailGrid}>
+                      <div className={styles.detailColumn}>
+                        <section className={styles.subPanel}>
+                          <h3 className={styles.sectionTitle}>Version Registry</h3>
+                          <pre className={styles.pre}>{formatJson(selectedVersion ?? packageDetail.versions[0] ?? {})}</pre>
+                        </section>
+                      </div>
+                      <div className={styles.detailColumn}>
+                        <section className={styles.subPanel}>
+                          <h3 className={styles.sectionTitle}>Import Diagnostics</h3>
+                          <pre className={styles.pre}>
+                            {selectedVersion
+                              ? formatJson(selectedVersion.importDiagnostics)
+                              : importResult
+                                ? formatJson(importResult)
+                                : '{}'}
+                          </pre>
+                        </section>
+                      </div>
                     </div>
-                    <div className={styles.detailColumn}>
-                      <section className={styles.subPanel}>
-                        <h3 className={styles.sectionTitle}>Import Diagnostics</h3>
-                        <pre className={styles.pre}>
-                          {selectedVersion
-                            ? formatJson(selectedVersion.importDiagnostics)
-                            : importResult
-                              ? formatJson(importResult)
-                              : '{}'}
-                        </pre>
-                      </section>
-                    </div>
-                  </div>
+                  </details>
                 </div>
               ) : (
                 <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看详情。</div>
@@ -1073,8 +1314,61 @@ function SpecRuntimePage() {
                     ))}
                   </div>
                   {deploymentDetail ? (
-                    <div className={styles.detailGrid}>
-                      <div className={styles.detailColumn}>
+                    <div className={styles.stack}>
+                      <section className={styles.runtimeRulesGrid} id="risk-ee">
+                        <article className={styles.runtimeRuleCard}>
+                          <div className={styles.runtimeRuleHeader}>
+                            <div>
+                              <h3 className={styles.sectionTitle}>Risk</h3>
+                              <p className={styles.sectionHint}>{riskEESummary?.source === 'deployment_overlay' ? 'deployment overlay' : 'base spec'}</p>
+                            </div>
+                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('risk')} disabled={!riskEESummary}>
+                              Edit Risk
+                            </button>
+                          </div>
+                          <div className={styles.runtimeRuleList}>
+                            {summarizeRiskSpec(riskEESummary?.effective.riskManagementSpec).map((line) => (
+                              <span key={line}>{line}</span>
+                            ))}
+                          </div>
+                        </article>
+                        <article className={styles.runtimeRuleCard}>
+                          <div className={styles.runtimeRuleHeader}>
+                            <div>
+                              <h3 className={styles.sectionTitle}>Exit Engine</h3>
+                              <p className={styles.sectionHint}>
+                                {riskEESummary?.validation.ok ? 'validated' : `${riskEESummary?.validation.issues.length ?? 0} issues`}
+                              </p>
+                            </div>
+                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('ee')} disabled={!riskEESummary}>
+                              Edit EE
+                            </button>
+                          </div>
+                          <div className={styles.runtimeRuleList}>
+                            {summarizeEeSpec(riskEESummary?.effective.exitEngineSpec).map((line) => (
+                              <span key={line}>{line}</span>
+                            ))}
+                          </div>
+                        </article>
+                      </section>
+                      {riskEESummary?.validation.issues.length ? (
+                        <section className={styles.subPanel}>
+                          <h3 className={styles.sectionTitle}>Risk / EE Validation</h3>
+                          <div className={styles.eventList}>
+                            {riskEESummary.validation.issues.map((issue, index) => (
+                              <div key={`${issue.path}-${index}`} className={styles.eventItem}>
+                                <div className={styles.eventTitle}>
+                                  <strong>{issue.severity}</strong>
+                                  <span>{issue.path}</span>
+                                </div>
+                                <div className={styles.eventMeta}>{issue.message}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      ) : null}
+                      <div className={styles.detailGrid}>
+                        <div className={styles.detailColumn}>
                         <div className={styles.metaList}>
                           <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>{formatDeploymentLabel(deploymentDetail)}</span></div>
                           <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{deploymentDetail.packageKey}</span></div>
@@ -1086,16 +1380,20 @@ function SpecRuntimePage() {
                           <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
                           <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>
                         </div>
-                      </div>
-                      <div className={styles.detailColumn}>
-                        <section className={styles.subPanel}>
-                          <h3 className={styles.sectionTitle}>Compatibility Snapshot</h3>
-                          <pre className={styles.pre}>{formatJson(deploymentDetail.compatibilitySnapshot)}</pre>
-                        </section>
-                        <section className={styles.subPanel}>
-                          <h3 className={styles.sectionTitle}>Deployment Validation</h3>
-                          <pre className={styles.pre}>{formatJson(deploymentDetail.deploymentValidation)}</pre>
-                        </section>
+                        </div>
+                        <div className={styles.detailColumn}>
+                          <details className={styles.diagnosticsDetails}>
+                            <summary>Deployment Diagnostics</summary>
+                            <section className={styles.subPanel}>
+                              <h3 className={styles.sectionTitle}>Compatibility Snapshot</h3>
+                              <pre className={styles.pre}>{formatJson(deploymentDetail.compatibilitySnapshot)}</pre>
+                            </section>
+                            <section className={styles.subPanel}>
+                              <h3 className={styles.sectionTitle}>Deployment Validation</h3>
+                              <pre className={styles.pre}>{formatJson(deploymentDetail.deploymentValidation)}</pre>
+                            </section>
+                          </details>
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1243,6 +1541,9 @@ function SpecRuntimePage() {
             />
             <div className={styles.fieldHint}>Runtime 固定；创建后会显示为 {selectedPackage ? `${selectedPackage.name} - #ID` : 'package 名 - #ID'}。</div>
           </div>
+          {deploymentForm.symbolOverride.trim() ? (
+            <div className={styles.fieldHint}>Symbol override 会改变订阅与执行目标；创建 deployment 后请在 Runtime Rules 检查 Risk / EE 参数是否需要 keep / scale / manual edit。</div>
+          ) : null}
           <textarea
             className={styles.textarea}
             value={deploymentForm.runtimeOverride}
@@ -1252,6 +1553,165 @@ function SpecRuntimePage() {
           <div className={styles.buttonRow}>
             <button type="button" className={styles.primaryButton} onClick={() => void handleCreateDeployment()} disabled={busyAction === 'create-deployment'}>
               Create Deployment
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={activeModal === 'risk-ee'}
+        onClose={closeModal}
+        title={riskEEEditorKind === 'risk' ? 'Edit Risk' : 'Edit Exit Engine'}
+        subtitle="结构化表单与 Raw JSON/YAML 双向同步；保存只写入 deployment overlay。"
+        size="lg"
+      >
+        <div className={styles.stack}>
+          <div className={styles.toolbar}>
+            <button
+              type="button"
+              className={riskEEEditorKind === 'risk' ? styles.primaryButton : styles.secondaryButton}
+              onClick={() => openRiskEEEditor('risk')}
+              disabled={!riskEESummary}
+            >
+              Risk
+            </button>
+            <button
+              type="button"
+              className={riskEEEditorKind === 'ee' ? styles.primaryButton : styles.secondaryButton}
+              onClick={() => openRiskEEEditor('ee')}
+              disabled={!riskEESummary}
+            >
+              EE
+            </button>
+            <span className={styles.inlineMeta}>
+              Source: {riskEESummary?.source ?? 'base_spec'} · deployment {deploymentDetail ? `#${deploymentDetail.deploymentId}` : '-'}
+            </span>
+          </div>
+
+          {riskEEEditorKind === 'risk' ? (
+            <div className={styles.fieldRow}>
+              <input
+                className={styles.input}
+                value={String(riskEEEditorDraft.riskSpecId ?? '')}
+                onChange={(event) => setRiskEEEditorDraft((current) => ({ ...current, riskSpecId: event.target.value }))}
+                placeholder="riskSpecId"
+              />
+              <select
+                className={styles.select}
+                value={String(riskEEEditorDraft.mode ?? 'strategy_first')}
+                onChange={(event) => setRiskEEEditorDraft((current) => ({ ...current, mode: event.target.value }))}
+              >
+                <option value="strategy_first">strategy_first</option>
+                <option value="legacy_first">legacy_first</option>
+              </select>
+              <input
+                className={styles.input}
+                type="number"
+                value={String(findRiskRuleParams(riskEEEditorDraft, 'order', 'max_risk_per_trade').maxRiskPerTrade ?? '')}
+                onChange={(event) =>
+                  setRiskEEEditorDraft((current) => updateRiskRuleParams(current, 'order', 'max_risk_per_trade', { maxRiskPerTrade: Number(event.target.value || 0) }))
+                }
+                placeholder="max risk per trade"
+              />
+              <input
+                className={styles.input}
+                type="number"
+                value={String(findRiskRuleParams(riskEEEditorDraft, 'account', 'daily_max_loss').maxDailyLoss ?? '')}
+                onChange={(event) =>
+                  setRiskEEEditorDraft((current) => updateRiskRuleParams(current, 'account', 'daily_max_loss', { maxDailyLoss: Number(event.target.value || 0) }))
+                }
+                placeholder="daily max loss"
+              />
+            </div>
+          ) : (
+            <div className={styles.fieldRow}>
+              <input
+                className={styles.input}
+                value={String(riskEEEditorDraft.eeSpecId ?? '')}
+                onChange={(event) => setRiskEEEditorDraft((current) => ({ ...current, eeSpecId: event.target.value }))}
+                placeholder="eeSpecId"
+              />
+              <input
+                className={styles.input}
+                value={String(asRecord(asRecord(riskEEEditorDraft.strategyEESpec).runtime).timeframe ?? '')}
+                onChange={(event) => {
+                  const strategy = asRecord(riskEEEditorDraft.strategyEESpec);
+                  setRiskEEEditorDraft((current) => ({
+                    ...current,
+                    strategyEESpec: {
+                      ...strategy,
+                      runtime: { ...asRecord(strategy.runtime), timeframe: event.target.value }
+                    }
+                  }));
+                }}
+                placeholder="timeframe"
+              />
+              <input
+                className={styles.input}
+                type="number"
+                value={String(findEeRuleParams(riskEEEditorDraft, 'risk', 'hard_stop.fixed_points').value ?? findEeRuleParams(riskEEEditorDraft, 'risk', 'hard_stop.atr_multiple').value ?? '')}
+                onChange={(event) => {
+                  const ruleId = Object.keys(findEeRuleParams(riskEEEditorDraft, 'risk', 'hard_stop.fixed_points')).length ? 'hard_stop.fixed_points' : 'hard_stop.atr_multiple';
+                  setRiskEEEditorDraft((current) => updateEeRuleParams(current, 'risk', ruleId, { value: Number(event.target.value || 0) }));
+                }}
+                placeholder="hard stop value"
+              />
+              <input
+                className={styles.input}
+                type="number"
+                value={String(findEeRuleParams(riskEEEditorDraft, 'profit', 'take_profit.rr').rr ?? '')}
+                onChange={(event) =>
+                  setRiskEEEditorDraft((current) => updateEeRuleParams(current, 'profit', 'take_profit.rr', { rr: Number(event.target.value || 0) }))
+                }
+                placeholder="take profit RR"
+              />
+            </div>
+          )}
+
+          <div className={styles.toolbar}>
+            <button type="button" className={riskEEEditorFormat === 'json' ? styles.primaryButton : styles.secondaryButton} onClick={() => handleRiskEEEditorFormatChange('json')}>
+              JSON
+            </button>
+            <button type="button" className={riskEEEditorFormat === 'yaml' ? styles.primaryButton : styles.secondaryButton} onClick={() => handleRiskEEEditorFormatChange('yaml')}>
+              YAML
+            </button>
+            <select className={styles.select} value={riskEEApplyMode} onChange={(event) => setRiskEEApplyMode(event.target.value as typeof riskEEApplyMode)}>
+              <option value="update_deployment">Update selected deployment</option>
+              <option value="create_deployment">Create new deployment</option>
+              <option value="save_package_only">Save package version only</option>
+            </select>
+          </div>
+          <textarea className={styles.modalTextarea} value={riskEEEditorText} onChange={(event) => handleRiskEEEditorTextChange(event.target.value)} />
+          {riskEEEditorError ? <div className={styles.feedbackError}>{riskEEEditorError}</div> : null}
+          {riskEEApplyMode !== 'update_deployment' ? (
+            <div className={styles.fieldHint}>Phase 4 当前将 Risk / EE 修改保存为 deployment overlay；其他生效路径先展示但不会执行。</div>
+          ) : null}
+          {riskEEValidation ? (
+            <section className={styles.subPanel}>
+              <h3 className={styles.sectionTitle}>Validation</h3>
+              {riskEEValidation.issues.length ? (
+                <div className={styles.eventList}>
+                  {riskEEValidation.issues.map((issue, index) => (
+                    <div key={`${issue.path}-${index}`} className={styles.eventItem}>
+                      <div className={styles.eventTitle}>
+                        <strong>{issue.severity}</strong>
+                        <span>{issue.path}</span>
+                      </div>
+                      <div className={styles.eventMeta}>{issue.message}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.feedbackSuccess}>Risk / EE validation passed.</div>
+              )}
+            </section>
+          ) : null}
+          <div className={styles.buttonRow}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void handleValidateRiskEEEditor()} disabled={busyAction === 'validate-risk-ee' || !!riskEEEditorError}>
+              Validate
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleApplyRiskEEEditor()} disabled={busyAction === 'apply-risk-ee' || !!riskEEEditorError}>
+              Apply Overlay
             </button>
           </div>
         </div>

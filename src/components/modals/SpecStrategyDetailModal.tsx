@@ -7,6 +7,7 @@ import {
   fetchSpecVersionBundle,
   fetchSpecDeploymentPerformance,
   fetchSpecRuntimeLogGroups,
+  fetchSpecRiskEESummary,
   mapSpecDeploymentSummary,
   saveSpecVersionBundle,
   startSpecDeployment,
@@ -15,6 +16,7 @@ import {
   type SpecStrategyDocument,
   type SpecDeploymentSummary,
   type SpecPerformanceDetailResponse,
+  type SpecRiskEESummaryResponse,
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
@@ -87,6 +89,41 @@ type PerformanceRange = (typeof RANGE_OPTIONS)[number]['value'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const asArray = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => isRecord(item)) : [];
+
+const findRuleParams = (spec: Record<string, unknown>, group: string, type: string): Record<string, unknown> => {
+  const rule = asArray(isRecord(spec.rules) ? spec.rules[group] : null).find(
+    (item) => item.type === type || String(item.ruleId ?? '').startsWith(type)
+  );
+  return isRecord(rule?.params) ? rule.params : {};
+};
+
+const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = isRecord(spec) ? spec : {};
+  const rules = isRecord(current.rules) ? current.rules : {};
+  return [
+    `schema ${String(current.schemaVersion ?? 'legacy')}`,
+    `mode ${String(current.mode ?? 'unspecified')}`,
+    `${asArray(rules.preEntry).length} pre / ${asArray(rules.order).length} order / ${asArray(rules.position).length} position / ${asArray(rules.account).length} account`,
+    `max risk ${String(findRuleParams(current, 'order', 'max_risk_per_trade').maxRiskPerTrade ?? '-')}`,
+    `daily loss ${String(findRuleParams(current, 'account', 'daily_max_loss').maxDailyLoss ?? '-')}`
+  ];
+};
+
+const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = isRecord(spec) ? spec : {};
+  const strategy = isRecord(current.strategyEESpec) ? current.strategyEESpec : {};
+  const layers = isRecord(strategy.layers) ? strategy.layers : {};
+  return [
+    `schema ${String(current.schemaVersion ?? 'missing')}`,
+    `mode ${String(current.mode ?? 'unspecified')}`,
+    `strategy EE ${strategy.scope ? 'enabled' : 'disabled'}`,
+    `${asArray(layers.risk).length} risk / ${asArray(layers.profit).length} profit / ${asArray(layers.state).length} state`,
+    `template ${String(strategy.templateId ?? '-')}`
+  ];
+};
 
 const isSpecStrategyDocument = (value: unknown): value is SpecStrategyDocument => {
   if (!isRecord(value)) {
@@ -434,6 +471,34 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
       const reason = describePayloadValue(item.reason ?? item.message);
       candidates.push([name || 'check', status || 'Passed', reason].filter(Boolean).join(': '));
     });
+    const matchedRules = Array.isArray(payload.matchedRules) ? payload.matchedRules : [];
+    if (matchedRules.length) {
+      candidates.push(
+        `matched ${matchedRules
+          .slice(0, 4)
+          .map((item) => (isRecord(item) ? describePayloadValue(item.ruleId ?? item.type ?? item.result) : describePayloadValue(item)))
+          .filter(Boolean)
+          .join(', ')}`
+      );
+    }
+    const fallbackUsed = payload.fallbackUsed ?? (isRecord(payload.audit) ? payload.audit.fallbackUsed : undefined);
+    if (fallbackUsed === true) {
+      candidates.push('fallback used');
+    }
+    const shadowedAssetRules = Array.isArray(payload.shadowedAssetRules)
+      ? payload.shadowedAssetRules
+      : isRecord(payload.audit) && Array.isArray(payload.audit.shadowedAssetRules)
+        ? payload.audit.shadowedAssetRules
+        : [];
+    if (shadowedAssetRules.length) {
+      candidates.push(`shadowed ${shadowedAssetRules.slice(0, 3).map(String).join(', ')}`);
+    }
+    const eeParts = [payload.eeLayer, payload.eeRuleId, payload.eePhase, payload.exitDecision]
+      .map(describePayloadValue)
+      .filter(Boolean);
+    if (eeParts.length) {
+      candidates.push(`EE ${eeParts.join(' / ')}`);
+    }
   }
   if (event.eventType === 'order') {
     const status = describePayloadValue(payload.status);
@@ -515,6 +580,7 @@ function SpecStrategyDetailModal({
   const token = useAppSelector((state) => state.auth.token);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
+  const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [byDayPerformance, setByDayPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
@@ -565,9 +631,10 @@ function SpecStrategyDetailModal({
         ordersPage: 1,
         ordersPageSize: 1
       }),
+      fetchSpecRiskEESummary(token, strategy.deployment.deploymentId),
       fetchSpecVersionBundle(token, strategy.deployment.versionId)
     ])
-      .then(([detail, logGroups, perf, rawByDayPerformance, bundleResponse]) => {
+      .then(([detail, logGroups, perf, rawByDayPerformance, runtimeRules, bundleResponse]) => {
         if (!active) {
           return;
         }
@@ -577,6 +644,7 @@ function SpecStrategyDetailModal({
         );
         setDeploymentDetail(detail);
         setRuntimeLogGroups(logGroups);
+        setRiskEESummary(runtimeRules);
         setPerformance(perf);
         setByDayPerformance(rawByDayPerformance);
         setSymbolDraft(detail.symbolOverride ?? '');
@@ -662,14 +730,16 @@ function SpecStrategyDetailModal({
           fetchSpecDeploymentPerformance(token, deploymentId, {
             ordersPage: 1,
             ordersPageSize: 1
-          })
+          }),
+          fetchSpecRiskEESummary(token, deploymentId)
         ])
-          .then(([logGroups, perf, rawByDayPerformance]) => {
+          .then(([logGroups, perf, rawByDayPerformance, runtimeRules]) => {
             if (!active) {
               return;
             }
             setDeploymentDetail(updatedDeployment);
             setRuntimeLogGroups(logGroups);
+            setRiskEESummary(runtimeRules);
             setPerformance(perf);
             setByDayPerformance(rawByDayPerformance);
             setError(null);
@@ -701,6 +771,7 @@ function SpecStrategyDetailModal({
       setError(null);
       setBusy(null);
       setSpecYamlEditorOpen(false);
+      setRiskEESummary(null);
     }
   }, [open]);
 
@@ -786,7 +857,7 @@ function SpecStrategyDetailModal({
       );
       setEditingField(null);
       onDeploymentUpdated(updated);
-      const [events, perf, rawByDayPerformance] = await Promise.all([
+      const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
         fetchRuntimeLogGroups(token, updated.deploymentId, runtimeLogLimit),
         fetchSpecDeploymentPerformance(token, updated.deploymentId, {
           ...performanceQuery,
@@ -796,11 +867,13 @@ function SpecStrategyDetailModal({
         fetchSpecDeploymentPerformance(token, updated.deploymentId, {
           ordersPage: 1,
           ordersPageSize: 1
-        })
+        }),
+        fetchSpecRiskEESummary(token, updated.deploymentId)
       ]);
       setRuntimeLogGroups(events);
       setPerformance(perf);
       setByDayPerformance(rawByDayPerformance);
+      setRiskEESummary(runtimeRules);
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '保存 SPEC 设置失败');
@@ -835,7 +908,7 @@ function SpecStrategyDetailModal({
           : await startSpecDeployment(token, deployment.deploymentId);
       setDeploymentDetail(updated);
       onDeploymentUpdated(updated);
-      const [events, perf, rawByDayPerformance] = await Promise.all([
+      const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
         fetchRuntimeLogGroups(token, deployment.deploymentId, runtimeLogLimit),
         fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
           ...performanceQuery,
@@ -845,11 +918,13 @@ function SpecStrategyDetailModal({
         fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
           ordersPage: 1,
           ordersPageSize: 1
-        })
+        }),
+        fetchSpecRiskEESummary(token, deployment.deploymentId)
       ]);
       setRuntimeLogGroups(events);
       setPerformance(perf);
       setByDayPerformance(rawByDayPerformance);
+      setRiskEESummary(runtimeRules);
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '更新运行状态失败');
@@ -1126,6 +1201,13 @@ function SpecStrategyDetailModal({
               <h3>运行概览</h3>
               <span>对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。</span>
             </div>
+            <div className={styles.compactChipRow}>
+              <span>{deployment?.packageName ?? strategy?.displayName ?? 'SPEC'}</span>
+              <span>{deployment?.symbolOverride || strategy?.symbol || '—'}</span>
+              <span>{deployment ? `deployment #${deployment.deploymentId}` : 'deployment —'}</span>
+              <span>{deployment?.status ?? '—'}</span>
+              <span>{deployment?.versionLabel ?? '—'}</span>
+            </div>
             <div className={styles.infoGrid}>
               <div className={styles.infoBlock}>
                 <div className={styles.blockTitle}>基础信息</div>
@@ -1214,11 +1296,11 @@ function SpecStrategyDetailModal({
 
               <div className={styles.infoBlock}>
                 <div className={styles.blockTitle}>绩效统计</div>
-                <div className={styles.infoTable}>
+                <div className={styles.metricStrip}>
                   {performanceStats.map((item) => (
-                    <div key={item.label} className={styles.infoRow}>
-                      <div className={styles.infoLabel}>{item.label}</div>
-                      <div className={styles.infoValue}>{item.value}</div>
+                    <div key={item.label} className={styles.metricPill}>
+                      <span>{item.label}</span>
+                      <strong>{item.value}</strong>
                     </div>
                   ))}
                 </div>
@@ -1230,6 +1312,30 @@ function SpecStrategyDetailModal({
               <span>阶段节点：{runtimeMeta.stageNodeCount ?? '—'}</span>
               <span>信号节点：{runtimeMeta.signalNodeCount}</span>
               <span>风控规则：{runtimeMeta.riskRuleCount ?? '—'}</span>
+            </div>
+            <div className={styles.riskEeGrid}>
+              <article className={styles.riskEeCard}>
+                <div className={styles.riskEeHeader}>
+                  <strong>Risk</strong>
+                  <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>Open in /spec-runtime</a>
+                </div>
+                <div className={styles.riskEeList}>
+                  {summarizeRiskSpec(riskEESummary?.effective.riskManagementSpec).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              </article>
+              <article className={styles.riskEeCard}>
+                <div className={styles.riskEeHeader}>
+                  <strong>Exit Engine</strong>
+                  <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>
+                </div>
+                <div className={styles.riskEeList}>
+                  {summarizeEESpec(riskEESummary?.effective.exitEngineSpec).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              </article>
             </div>
           </section>
 
