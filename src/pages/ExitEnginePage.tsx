@@ -2282,11 +2282,13 @@ function ExitEnginePage() {
               <div className={styles.group}>
                 <h4>1. 资产与模板</h4>
                 <div className={styles.grid3}>
-                  <select
+                  <input
+                    list="exit-engine-asset-symbols"
+                    placeholder="输入资产代码，例如 MNQ"
                     value={assetForm.symbol}
                     onChange={(event) =>
                       setAssetForm((prev) => {
-                        const nextSymbol = event.target.value;
+                        const nextSymbol = event.target.value.trim().toUpperCase();
                         const shouldKeepRuleId = prev.ruleId && prev.symbol === nextSymbol;
                         return {
                           ...prev,
@@ -2296,14 +2298,12 @@ function ExitEnginePage() {
                       })
                     }
                     disabled={Boolean(currentAssetRuleId)}
-                  >
-                    <option value="">选择资产</option>
+                  />
+                  <datalist id="exit-engine-asset-symbols">
                     {summary.items.map((item) => (
-                      <option key={item.symbol} value={item.symbol}>
-                        {item.symbol}
-                      </option>
+                      <option key={item.symbol} value={item.symbol} />
                     ))}
-                  </select>
+                  </datalist>
                   <select
                     value={assetForm.templateId}
                     onChange={(event) =>
@@ -2327,6 +2327,9 @@ function ExitEnginePage() {
                     />
                     启用资产退出
                   </label>
+                </div>
+                <div className={styles.hint}>
+                  “启用资产退出”控制当前资产的运行层 `strategy_exit` 规则是否生效；模板只定义退出参数，不包含这个激活状态。
                 </div>
                 <div className={styles.grid3}>
                   <input
