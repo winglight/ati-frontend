@@ -248,18 +248,15 @@
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  padding: 0.6rem 0 0.35rem; /* balance visual spacing */
+  padding: 0.25rem 0 1.2rem;
   min-height: var(--toolbar-widget-height);
   overflow: visible;
 }
 
 .rangeMarker {
   position: absolute;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
+  top: 1.2rem;
+  display: block;
   transform: translateX(-50%);
   min-width: 0;
   z-index: 1;
@@ -267,7 +264,7 @@
 
 .rangeRail {
   position: absolute;
-  top: 0.9rem;
+  top: 1.2rem;
   left: 0;
   right: 0;
   height: 5px;
@@ -277,6 +274,10 @@
 }
 
 .rangeMarkerDot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -286,14 +287,25 @@
 }
 
 .rangeMarkerLabel {
-  font-size: 0.68rem;
-  font-weight: 600;
+  position: absolute;
+  left: 50%;
+  top: 0.48rem;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  font-weight: 500;
   color: var(--color-text-tertiary);
   letter-spacing: 0.08em;
   text-align: center;
+  white-space: nowrap;
 }
 
 .rangeMarkerValue {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.45rem + (var(--marker-value-lane, 0) * 1.05rem));
+  transform: translateX(-50%);
+  padding: 0 0.12rem;
+  background: #ffffff;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--color-text-primary);
@@ -303,25 +315,25 @@
 
 .rangeMarkerAlignLeft .rangeMarkerLabel,
 .rangeMarkerAlignLeft .rangeMarkerValue {
-  transform: translateX(-55%);
+  transform: translateX(-60%);
   text-align: right;
 }
 
 .rangeMarkerAlignRight .rangeMarkerLabel,
 .rangeMarkerAlignRight .rangeMarkerValue {
-  transform: translateX(55%);
+  transform: translateX(-40%);
   text-align: left;
 }
 
 .rangeMarkerAlignFarLeft .rangeMarkerLabel,
 .rangeMarkerAlignFarLeft .rangeMarkerValue {
-  transform: translateX(-90%);
+  transform: translateX(-85%);
   text-align: right;
 }
 
 .rangeMarkerAlignFarRight .rangeMarkerLabel,
 .rangeMarkerAlignFarRight .rangeMarkerValue {
-  transform: translateX(90%);
+  transform: translateX(-15%);
   text-align: left;
 }
 
