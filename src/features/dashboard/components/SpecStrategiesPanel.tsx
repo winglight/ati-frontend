@@ -8,6 +8,7 @@ import {
   fetchSpecDeployment,
   fetchSpecDeployments,
   fetchSpecPackages,
+  mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
   type SpecDeploymentSummary,
@@ -194,28 +195,19 @@ function SpecStrategiesPanel() {
           envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
             ? (envelope.payload as Record<string, unknown>)
             : null;
-        const deploymentId = Number(payload?.deploymentId);
-        if (!active || !Number.isFinite(deploymentId) || deploymentId <= 0) {
+        const updated = mapSpecDeploymentSummary(payload?.deployment);
+        if (!active || !updated) {
           return;
         }
-        void fetchSpecDeployment(token, deploymentId)
-          .then((updated) => {
-            if (!active) {
-              return;
-            }
-            setDeployments((current) => {
-              const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
-              if (index < 0) {
-                return current;
-              }
-              const next = [...current];
-              next[index] = updated;
-              return next;
-            });
-          })
-          .catch(() => {
-            void refresh().catch(() => undefined);
-          });
+        setDeployments((current) => {
+          const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
+          if (index < 0) {
+            return current;
+          }
+          const next = [...current];
+          next[index] = updated;
+          return next;
+        });
       }
     });
     return () => {
