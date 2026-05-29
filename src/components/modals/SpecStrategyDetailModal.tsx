@@ -7,6 +7,7 @@ import {
   fetchSpecVersionBundle,
   fetchSpecDeploymentPerformance,
   fetchSpecRuntimeLogGroups,
+  mapSpecDeploymentSummary,
   saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
@@ -647,11 +648,11 @@ function SpecStrategyDetailModal({
           envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
             ? (envelope.payload as Record<string, unknown>)
             : null;
-        if (!payload || Number(payload.deploymentId) !== deploymentId) {
+        const updatedDeployment = mapSpecDeploymentSummary(payload?.deployment);
+        if (!updatedDeployment || updatedDeployment.deploymentId !== deploymentId) {
           return;
         }
         void Promise.all([
-          fetchSpecDeployment(token, deploymentId),
           fetchRuntimeLogGroups(token, deploymentId, runtimeLogLimit),
           fetchSpecDeploymentPerformance(token, deploymentId, {
             ...performanceQuery,
@@ -663,11 +664,11 @@ function SpecStrategyDetailModal({
             ordersPageSize: 1
           })
         ])
-          .then(([detail, logGroups, perf, rawByDayPerformance]) => {
+          .then(([logGroups, perf, rawByDayPerformance]) => {
             if (!active) {
               return;
             }
-            setDeploymentDetail(detail);
+            setDeploymentDetail(updatedDeployment);
             setRuntimeLogGroups(logGroups);
             setPerformance(perf);
             setByDayPerformance(rawByDayPerformance);

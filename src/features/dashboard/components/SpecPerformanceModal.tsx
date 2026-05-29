@@ -2,9 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
   fetchSpecDeploymentPerformanceList,
+  type SpecDeploymentPerformanceRangeSummary,
   type SpecDeploymentPerformanceSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { formatDateKey } from '@features/strategies/utils/dateAggregation';
+import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
+import { getBrowserResolvedTimeZone } from '@utils/timezone';
 import styles from './SpecPerformanceModal.module.css';
 
 interface SpecPerformanceModalProps {
@@ -44,16 +48,20 @@ const formatInteger = (value?: number | null): string => {
 
 export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceModalProps) {
   const token = useAppSelector((state) => state.auth.token);
+  const browserTimezone = useMemo(() => getBrowserResolvedTimeZone() ?? 'UTC', []);
   const [items, setItems] = useState<SpecDeploymentPerformanceSummary[]>([]);
+  const [summary, setSummary] = useState<SpecDeploymentPerformanceRangeSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState<string>(() => formatDateKey(new Date(), browserTimezone));
+  const [endDate, setEndDate] = useState<string>(() => formatDateKey(new Date(), browserTimezone));
   const [sortKey, setSortKey] = useState<SortKey>('netPnl');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const startTime = useMemo(() => `${startDate}T00:00:00.000Z`, [startDate]);
-  const endTime = useMemo(() => `${endDate}T23:59:59.999Z`, [endDate]);
+  const { startTime, endTime } = useMemo(
+    () => buildSpecPerformanceRange(startDate, endDate, browserTimezone),
+    [browserTimezone, endDate, startDate]
+  );
 
   useEffect(() => {
     if (!open || !token) {
@@ -62,11 +70,12 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     let cancelled = false;
     setLoading(true);
     void fetchSpecDeploymentPerformanceList(token, { startTime, endTime })
-      .then((nextItems) => {
+      .then((response) => {
         if (cancelled) {
           return;
         }
-        setItems(nextItems);
+        setItems(response.items);
+        setSummary(response.summary);
         setError(null);
       })
       .catch((nextError) => {
@@ -96,15 +105,6 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
       }),
     [items, sortDir, sortKey]
   );
-
-  const filteredSummary = useMemo(() => {
-    return {
-      totalRealizedPnl: items.reduce((sum, item) => sum + item.realizedPnl, 0),
-      totalCommission: items.reduce((sum, item) => sum + item.commission, 0),
-      totalTradeCount: items.reduce((sum, item) => sum + item.tradeCount, 0),
-      activeDeploymentCount: items.filter((item) => item.status === 'running').length
-    };
-  }, [items]);
 
   const columnMax = useMemo(() => {
     const pick = (key: SortKey) =>
@@ -139,6 +139,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
           <span>—</span>
           <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
         </div>
+        <span className={styles.summaryLabel}>时区：{browserTimezone}</span>
         <button className={styles.sortButton} type="button" onClick={() => setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'))}>
           {sortDir === 'asc' ? '升序' : '降序'}
         </button>
@@ -146,19 +147,19 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
       <div className={styles.summaryGrid}>
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>累计 Realized</span>
-          <strong>{formatNumber(filteredSummary.totalRealizedPnl)}</strong>
+          <strong>{formatNumber(summary?.totalRealizedPnl ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>累计 Commission</span>
-          <strong>{formatNumber(filteredSummary.totalCommission)}</strong>
+          <strong>{formatNumber(summary?.totalCommission ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>累计成交</span>
-          <strong>{formatInteger(filteredSummary.totalTradeCount)}</strong>
+          <strong>{formatInteger(summary?.totalTradeCount ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>运行中部署</span>
-          <strong>{formatInteger(filteredSummary.activeDeploymentCount)}</strong>
+          <strong>{formatInteger(summary?.activeDeploymentCount ?? null)}</strong>
         </div>
       </div>
       {loading ? (

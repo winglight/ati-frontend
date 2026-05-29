@@ -135,6 +135,55 @@ export interface SpecDeploymentSummary {
   lastHeartbeatAt?: string | null;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const asNumber = (value: unknown, fallback = 0): number => {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const asString = (value: unknown, fallback = ''): string =>
+  typeof value === 'string' ? value : fallback;
+
+export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const deploymentId = asNumber(value.deploymentId, NaN);
+  const packageId = asNumber(value.packageId, NaN);
+  const versionId = asNumber(value.versionId, NaN);
+  if (!Number.isFinite(deploymentId) || !Number.isFinite(packageId) || !Number.isFinite(versionId)) {
+    return null;
+  }
+  return {
+    deploymentId,
+    packageId,
+    versionId,
+    packageKey: asString(value.packageKey),
+    packageName: asString(value.packageName),
+    deploymentVersion: asNumber(value.deploymentVersion),
+    versionNo: asNumber(value.versionNo),
+    versionLabel: asString(value.versionLabel),
+    runtimeProfileKey: asString(value.runtimeProfileKey),
+    status: asString(value.status),
+    runId: typeof value.runId === 'string' ? value.runId : null,
+    symbolOverride: typeof value.symbolOverride === 'string' ? value.symbolOverride : null,
+    runtimeOverride: isRecord(value.runtimeOverride) ? value.runtimeOverride : {},
+    runtimeState: isRecord(value.runtimeState) ? value.runtimeState : {},
+    subscriptionBindings: Array.isArray(value.subscriptionBindings)
+      ? value.subscriptionBindings.filter(isRecord)
+      : [],
+    compatibilitySnapshot: isRecord(value.compatibilitySnapshot) ? value.compatibilitySnapshot : {},
+    deploymentValidation: isRecord(value.deploymentValidation) ? value.deploymentValidation : {},
+    createdAt: typeof value.createdAt === 'string' ? value.createdAt : null,
+    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null,
+    startedAt: typeof value.startedAt === 'string' ? value.startedAt : null,
+    stoppedAt: typeof value.stoppedAt === 'string' ? value.stoppedAt : null,
+    lastHeartbeatAt: typeof value.lastHeartbeatAt === 'string' ? value.lastHeartbeatAt : null,
+  };
+};
+
 export interface SpecRuntimeEventSummary {
   id: number;
   packageId?: number | null;
@@ -196,6 +245,17 @@ export interface SpecDeploymentPerformanceSummary {
   closedPositionGroupCount: number;
   lastHeartbeatAt?: string | null;
   updatedAt?: string | null;
+}
+
+export interface SpecDeploymentPerformanceRangeSummary {
+  deploymentCount: number;
+  activeDeploymentCount: number;
+  totalNetPnl: number;
+  totalRealizedPnl: number;
+  totalUnrealizedPnl: number;
+  totalCommission: number;
+  totalTradeCount: number;
+  totalFilledOrderCount: number;
 }
 
 export interface SpecPerformanceDayPoint {
@@ -302,6 +362,7 @@ interface SpecRuntimeLogGroupsResponse {
 
 interface SpecDeploymentPerformanceListResponse {
   items: SpecDeploymentPerformanceSummary[];
+  summary: SpecDeploymentPerformanceRangeSummary;
 }
 
 interface InstallUpdateResponse {
@@ -607,7 +668,7 @@ export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPe
 export const fetchSpecDeploymentPerformanceList = async (
   token: string,
   options: { startTime?: string | null; endTime?: string | null } = {}
-): Promise<SpecDeploymentPerformanceSummary[]> => {
+): Promise<SpecDeploymentPerformanceListResponse> => {
   const params = new URLSearchParams();
   if (options.startTime) {
     params.set('start_time', options.startTime);
@@ -620,7 +681,7 @@ export const fetchSpecDeploymentPerformanceList = async (
     token,
     { method: 'GET' }
   );
-  return payload.items;
+  return payload;
 };
 
 export const fetchSpecDeploymentPerformance = async (
