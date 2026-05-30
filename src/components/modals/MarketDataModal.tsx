@@ -12,8 +12,20 @@ import {
 } from '@services/marketDirectoryApi';
 import {
   fetchMarketDataRangeEntries,
+  deleteMarketDataCacheSymbols,
+  requestMarketDataCacheCompleteness,
+  requestMarketDataCacheScan,
+  mapCacheCompleteness,
+  mapCacheScanEvent,
+  mapHistoricalBackfillLogEvent,
   requestHistoricalBackfill,
   type HistoricalBackfillScriptResponse,
+  type HistoricalBackfillLogEvent,
+  type MarketDataCacheCompleteness,
+  type MarketDataCacheScanEvent,
+  type MarketDataCacheSummary,
+  type MarketDataCacheSymbol,
+  type MarketDataCacheTimeframe,
   type MarketDataCatalogEntry
 } from '@services/marketDataAdminApi';
 import {
@@ -31,6 +43,7 @@ import {
   setMarketDataSubscriptionsStatus,
   setMarketDataSubscriptionsStreamingEnabled
 } from '@store/slices/strategiesSlice';
+import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 
 interface MarketDataModalProps {
   open: boolean;
@@ -61,10 +74,39 @@ type CoverageSelection = {
   detailLabel: string;
 };
 
+type SubscriptionSortKey = 'type' | 'symbol' | 'timeframe' | 'updatedAt';
+
+type SubscriptionSort = {
+  key: SubscriptionSortKey;
+  direction: 'asc' | 'desc';
+};
+
+type SubscriptionDisplayRow = {
+  key: string;
+  type: string;
+  symbol: string;
+  timeframe: string | null;
+  updatedAt: string | null;
+};
+
 const STOCK_TYPES = new Set(['STK', 'ETF', 'CFD']);
 const FUTURES_TYPES = new Set(['FUT', 'FOP', 'FWD', 'CMDTY']);
 const BAR_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M', '1y'];
 const DKT_DATA_COVERAGE_MODAL_LABEL = 'DKT coverage modal data coverage';
+const MARKET_CACHE_COVERAGE_TOPIC = 'market_data.cache_coverage';
+const MARKET_CACHE_SCAN_TOPIC = 'market_data.cache_scan';
+const MARKET_BACKFILL_LOG_TOPIC = 'market_data.backfill_log';
+
+const TIMEFRAME_ORDER = new Map(BAR_TIMEFRAMES.map((timeframe, index) => [timeframe, index]));
+
+const compareTimeframes = (left: string, right: string): number => {
+  const leftOrder = TIMEFRAME_ORDER.get(left) ?? Number.MAX_SAFE_INTEGER;
+  const rightOrder = TIMEFRAME_ORDER.get(right) ?? Number.MAX_SAFE_INTEGER;
+  if (leftOrder !== rightOrder) {
+    return leftOrder - rightOrder;
+  }
+  return left.localeCompare(right);
+};
 
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
@@ -404,7 +446,7 @@ const areSubscriptionsEqual = (
 function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
-  const [activeTab, setActiveTab] = useState<'coverage' | 'subscriptions'>('subscriptions');
+  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions'>('cache');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
   const [coverageSelection, setCoverageSelection] = useState<CoverageSelection | null>(null);
@@ -416,17 +458,35 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [backfillCommand, setBackfillCommand] = useState<string>('');
   const [backfillPid, setBackfillPid] = useState<number | null>(null);
+  const [backfillStatus, setBackfillStatus] = useState<'idle' | 'running' | 'completed' | 'failed'>('idle');
+  const [backfillLogs, setBackfillLogs] = useState<string[]>([]);
   const [ibClientId, setIbClientId] = useState<number>(101);
   const [backfillStartDate, setBackfillStartDate] = useState<string>('');
   const [backfillEndDate, setBackfillEndDate] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [cacheSummary, setCacheSummary] = useState<MarketDataCacheSummary | null>(null);
+  const [cacheLoading, setCacheLoading] = useState(false);
+  const [cacheDeleting, setCacheDeleting] = useState(false);
+  const [cacheSelectedSymbols, setCacheSelectedSymbols] = useState<string[]>([]);
+  const [activeCacheSymbol, setActiveCacheSymbol] = useState<string>('');
+  const [activeCacheTimeframe, setActiveCacheTimeframe] = useState<string>('');
+  const [activeCacheYear, setActiveCacheYear] = useState<number | null>(null);
+  const [cacheSocketReady, setCacheSocketReady] = useState(false);
+  const cacheCompletenessRequestedRef = useRef<Set<string>>(new Set());
+  const cacheScanRequestedRef = useRef<Set<string>>(new Set());
+  const cacheTimeframeUserSelectedRef = useRef(false);
+  const cacheSocketRef = useRef<WebSocketSubscription | null>(null);
+  const backfillPidRef = useRef<number | null>(null);
+  const [subscriptionSort, setSubscriptionSort] = useState<SubscriptionSort>({
+    key: 'type',
+    direction: 'asc'
+  });
   const {
     items: subscriptionItems,
     status: subscriptionStatus,
     error: subscriptionError,
     updatedAt: subscriptionUpdatedAt,
-    telemetry: subscriptionTelemetry,
-    streamingEnabled
+    telemetry: subscriptionTelemetry
   } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [resubscribingKey, setResubscribingKey] = useState<string | null>(null);
@@ -467,12 +527,322 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
   }, [applyDirectoryResult, token]);
 
+  const requestCacheScan = useCallback(
+    async (params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null } = {}) => {
+      if (!token) {
+        setError('当前会话缺少认证信息');
+        return;
+      }
+      const key = `${params.symbol ?? '*'}:${params.timeframe ?? '*'}:${params.refresh ? 'refresh' : 'cache'}`;
+      if (cacheScanRequestedRef.current.has(key)) {
+        return;
+      }
+      cacheScanRequestedRef.current.add(key);
+      setCacheLoading(true);
+      try {
+        await requestMarketDataCacheScan(token, params);
+        setError(null);
+      } catch (cacheError) {
+        cacheScanRequestedRef.current.delete(key);
+        const message = cacheError instanceof Error ? cacheError.message : '启动缓存扫描失败';
+        setError(message);
+        setCacheLoading(false);
+      }
+    },
+    [token]
+  );
+
+  const applyCacheScanEvent = useCallback((event: MarketDataCacheScanEvent) => {
+    if (event.phase === 'started') {
+      setCacheLoading(true);
+      setError(null);
+      setCacheSummary((previous) => previous ?? { symbols: [], lastRefreshed: null });
+      return;
+    }
+    if (event.phase === 'error') {
+      setCacheLoading(false);
+      setError(event.message ?? '缓存扫描失败');
+      return;
+    }
+    if (event.phase === 'complete') {
+      setCacheLoading(false);
+      setCacheSummary((previous) =>
+        previous ? { ...previous, lastRefreshed: event.lastRefreshed ?? previous.lastRefreshed } : previous
+      );
+      return;
+    }
+    if (event.phase === 'symbol' && event.symbol) {
+      const symbol = event.symbol;
+      setCacheSummary((previous) => {
+        const base = previous ?? { symbols: [], lastRefreshed: null };
+        if (base.symbols.some((item) => item.symbol === symbol)) {
+          return base;
+        }
+        return {
+          ...base,
+          symbols: [
+            ...base.symbols,
+            {
+              symbol,
+              timeframes: [],
+              fileCount: event.fileCount,
+              totalSize: event.totalSize
+            }
+          ].sort((a, b) => a.symbol.localeCompare(b.symbol))
+        };
+      });
+      return;
+    }
+    if (event.phase === 'timeframe' && event.symbol && event.timeframe) {
+      const symbol = event.symbol;
+      const timeframe = event.timeframe;
+      setCacheSummary((previous) => {
+        const base = previous ?? { symbols: [], lastRefreshed: null };
+        const symbolsNext = [...base.symbols];
+        let symbolIndex = symbolsNext.findIndex((item) => item.symbol === symbol);
+        if (symbolIndex < 0) {
+          symbolsNext.push({ symbol, timeframes: [], fileCount: 0, totalSize: 0 });
+          symbolsNext.sort((a, b) => a.symbol.localeCompare(b.symbol));
+          symbolIndex = symbolsNext.findIndex((item) => item.symbol === symbol);
+        }
+        const symbolItem = symbolsNext[symbolIndex];
+        const timeframes = [...symbolItem.timeframes];
+        const existingIndex = timeframes.findIndex((item) => item.timeframe === timeframe);
+        const timeframeItem: MarketDataCacheTimeframe = {
+          timeframe,
+          years: existingIndex >= 0 ? timeframes[existingIndex].years : [],
+          fileCount: event.fileCount,
+          totalSize: event.totalSize
+        };
+        if (existingIndex >= 0) {
+          timeframes[existingIndex] = timeframeItem;
+        } else {
+          timeframes.push(timeframeItem);
+        }
+        timeframes.sort((a, b) => compareTimeframes(a.timeframe, b.timeframe));
+        symbolsNext[symbolIndex] = {
+          ...symbolItem,
+          timeframes,
+          fileCount: Math.max(symbolItem.fileCount, event.fileCount),
+          totalSize: Math.max(symbolItem.totalSize, event.totalSize)
+        };
+        return { ...base, symbols: symbolsNext };
+      });
+      return;
+    }
+    if (event.phase === 'days' && event.symbol && event.timeframe && event.year != null) {
+      const symbol = event.symbol;
+      const timeframe = event.timeframe;
+      const year = event.year;
+      setCacheSummary((previous) => {
+        const base = previous ?? { symbols: [], lastRefreshed: null };
+        const symbolsNext = [...base.symbols];
+        let symbolIndex = symbolsNext.findIndex((item) => item.symbol === symbol);
+        if (symbolIndex < 0) {
+          symbolsNext.push({ symbol, timeframes: [], fileCount: 0, totalSize: 0 });
+          symbolsNext.sort((a, b) => a.symbol.localeCompare(b.symbol));
+          symbolIndex = symbolsNext.findIndex((item) => item.symbol === symbol);
+        }
+        const symbolItem = symbolsNext[symbolIndex];
+        const timeframes = [...symbolItem.timeframes];
+        let timeframeIndex = timeframes.findIndex((item) => item.timeframe === timeframe);
+        if (timeframeIndex < 0) {
+          timeframes.push({ timeframe, years: [], fileCount: 0, totalSize: 0 });
+          timeframes.sort((a, b) => compareTimeframes(a.timeframe, b.timeframe));
+          timeframeIndex = timeframes.findIndex((item) => item.timeframe === timeframe);
+        }
+        const timeframeItem = timeframes[timeframeIndex];
+        const years = [...timeframeItem.years];
+        const yearIndex = years.findIndex((item) => item.year === year);
+        const dayMap = new Map(
+          (yearIndex >= 0 ? years[yearIndex].days : []).map((day) => [day.date, day.status])
+        );
+        for (const day of event.days) {
+          dayMap.set(day.date, day.status);
+        }
+        const yearItem = {
+          year,
+          days: [...dayMap.entries()]
+            .map(([date, status]) => ({ date, status }))
+            .sort((a, b) => a.date.localeCompare(b.date))
+        };
+        if (yearIndex >= 0) {
+          years[yearIndex] = yearItem;
+        } else {
+          years.push(yearItem);
+        }
+        years.sort((a, b) => b.year - a.year);
+        timeframes[timeframeIndex] = {
+          ...timeframeItem,
+          years,
+          fileCount: event.fileCount,
+          totalSize: event.totalSize
+        };
+        symbolsNext[symbolIndex] = {
+          ...symbolItem,
+          timeframes,
+          fileCount: Math.max(symbolItem.fileCount, event.fileCount),
+          totalSize: Math.max(symbolItem.totalSize, event.totalSize)
+        };
+        return { ...base, symbols: symbolsNext };
+      });
+    }
+  }, []);
+
+  const applyCacheCompleteness = useCallback((payload: MarketDataCacheCompleteness) => {
+    setCacheSummary((previous) => {
+      if (!previous) {
+        return previous;
+      }
+      return {
+        ...previous,
+        symbols: previous.symbols.map((symbolItem) => {
+          if (symbolItem.symbol !== payload.symbol) {
+            return symbolItem;
+          }
+          return {
+            ...symbolItem,
+            timeframes: symbolItem.timeframes.map((timeframeItem) => {
+              if (timeframeItem.timeframe !== payload.timeframe) {
+                return timeframeItem;
+              }
+              const incomingDays = new Map(payload.days.map((day) => [day.date, day.status]));
+              return {
+                ...timeframeItem,
+                years: timeframeItem.years.map((yearItem) => {
+                  if (yearItem.year !== payload.year) {
+                    return yearItem;
+                  }
+                  return {
+                    ...yearItem,
+                    days: yearItem.days.map((day) => ({
+                      ...day,
+                      status: incomingDays.get(day.date) ?? day.status
+                    }))
+                  };
+                })
+              };
+            })
+          };
+        })
+      };
+    });
+  }, []);
+
+  const applyBackfillLogEvent = useCallback((payload: HistoricalBackfillLogEvent) => {
+    if (payload.pid == null || payload.pid !== backfillPidRef.current) {
+      return;
+    }
+    const timestamp = payload.updatedAt ? formatTimestamp(payload.updatedAt) : formatTimestamp(new Date().toISOString());
+    if (payload.event === 'started') {
+      setBackfillStatus('running');
+      setBackfillLogs((previous) => [
+        ...previous,
+        `[${timestamp}] ${payload.message ?? 'run_backfill started'}`
+      ]);
+      return;
+    }
+    if (payload.event === 'line') {
+      const line = payload.line?.trimEnd();
+      if (!line) {
+        return;
+      }
+      setBackfillLogs((previous) => [...previous.slice(-299), line]);
+      return;
+    }
+    if (payload.event === 'exit') {
+      const ok = payload.returnCode === 0;
+      setBackfilling(false);
+      setBackfillStatus(ok ? 'completed' : 'failed');
+      setBackfillLogs((previous) => [
+        ...previous,
+        `[${timestamp}] ${payload.message ?? (ok ? 'run_backfill completed' : 'run_backfill failed')} (exit=${payload.returnCode ?? 'unknown'})`
+      ]);
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) {
       return;
     }
+    dispatch(setMarketDataSubscriptionsStreamingEnabled(true));
     void refreshDirectory();
-  }, [open, refreshDirectory]);
+  }, [dispatch, open, refreshDirectory]);
+
+  useEffect(() => {
+    if (!open || !token) {
+      cacheSocketRef.current?.dispose();
+      cacheSocketRef.current = null;
+      setCacheSocketReady(false);
+      return;
+    }
+    const subscription = subscribeWebSocket({
+      name: 'market-data-cache',
+      tokenProvider: () => token,
+      onOpen: () => {
+        setCacheSocketReady(true);
+        subscription.send({
+          action: 'subscribe',
+          topics: [MARKET_CACHE_COVERAGE_TOPIC, MARKET_CACHE_SCAN_TOPIC, MARKET_BACKFILL_LOG_TOPIC]
+        });
+      },
+      onMessage: (data) => {
+        try {
+          const envelope = JSON.parse(data) as {
+            type?: string;
+            event?: string;
+            payload?: unknown;
+          };
+          if (envelope.type !== 'event') {
+            return;
+          }
+          const payload =
+            envelope.payload && typeof envelope.payload === 'object' ? envelope.payload : {};
+          if (envelope.event === MARKET_CACHE_COVERAGE_TOPIC) {
+            const completeness = mapCacheCompleteness(
+              payload as Parameters<typeof mapCacheCompleteness>[0]
+            );
+            if (completeness) {
+              applyCacheCompleteness(completeness);
+            }
+            return;
+          }
+          if (envelope.event === MARKET_CACHE_SCAN_TOPIC) {
+            const scanEvent = mapCacheScanEvent(
+              payload as Parameters<typeof mapCacheScanEvent>[0]
+            );
+            if (scanEvent) {
+              applyCacheScanEvent(scanEvent);
+            }
+            return;
+          }
+          if (envelope.event === MARKET_BACKFILL_LOG_TOPIC) {
+            const logEvent = mapHistoricalBackfillLogEvent(payload);
+            if (logEvent) {
+              applyBackfillLogEvent(logEvent);
+            }
+          }
+        } catch (_error) {
+          void _error;
+        }
+      }
+    });
+    cacheSocketRef.current = subscription;
+    return () => {
+      subscription.dispose();
+      if (cacheSocketRef.current === subscription) {
+        cacheSocketRef.current = null;
+        setCacheSocketReady(false);
+      }
+    };
+  }, [applyBackfillLogEvent, applyCacheCompleteness, applyCacheScanEvent, open, token]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'cache' || !cacheSocketReady || !token) {
+      return;
+    }
+    void requestCacheScan();
+  }, [activeTab, cacheSocketReady, open, requestCacheScan, token]);
 
   useEffect(() => {
     if (!open) {
@@ -626,26 +996,31 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const confirmButtonLabel = useMemo(() => {
     if (backfilling) {
-      return '提交中…';
+      return '运行中…';
     }
     if (backfillCommand) {
-      return '已触发';
+      return backfillStatus === 'failed' ? '重新启动' : '已启动';
     }
     return '确认';
-  }, [backfillCommand, backfilling]);
+  }, [backfillCommand, backfillStatus, backfilling]);
+
+  const cacheBackfillSymbol = activeCacheSymbol;
+  const cacheBackfillTimeframe = activeCacheTimeframe;
 
   const backfillCommandPreview = useMemo(() => {
     if (backfillCommand) {
       return backfillCommand;
     }
-    const symbol = coverageSelection?.symbol ?? selectedSymbol;
+    const symbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
     if (!symbol) {
       return '';
     }
     const start = toIsoRangeBoundary(backfillStartDate, 'start') || '...';
     const end = toIsoRangeBoundary(backfillEndDate, 'end') || '...';
+    const timeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
     return [
       'python',
+      '-u',
       'scripts/data/run_backfill.py',
       '--direct-ib',
       '--ib-host',
@@ -655,7 +1030,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       '--symbol',
       symbol,
       '--timeframe',
-      backfillTimeframe,
+      timeframe,
       '--start',
       start,
       '--end',
@@ -686,9 +1061,149 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillFallbacks,
     backfillStartDate,
     backfillTimeframe,
+    activeTab,
+    cacheBackfillSymbol,
+    cacheBackfillTimeframe,
     coverageSelection?.symbol,
     ibClientId,
     selectedSymbol
+  ]);
+
+  const cacheSymbols = useMemo(() => cacheSummary?.symbols ?? [], [cacheSummary?.symbols]);
+
+  const activeCacheSymbolItem = useMemo<MarketDataCacheSymbol | null>(() => {
+    if (!cacheSymbols.length) {
+      return null;
+    }
+    const selected = activeCacheSymbol
+      ? cacheSymbols.find((item) => item.symbol === activeCacheSymbol)
+      : null;
+    return selected ?? cacheSymbols[0] ?? null;
+  }, [activeCacheSymbol, cacheSymbols]);
+
+  useEffect(() => {
+    const nextSymbol = activeCacheSymbolItem?.symbol ?? '';
+    if (nextSymbol !== activeCacheSymbol) {
+      cacheTimeframeUserSelectedRef.current = false;
+      setActiveCacheSymbol(nextSymbol);
+    }
+  }, [activeCacheSymbol, activeCacheSymbolItem?.symbol]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'cache' || !cacheSocketReady || !activeCacheSymbolItem?.symbol) {
+      return;
+    }
+    if (activeCacheSymbolItem.timeframes.length > 0) {
+      return;
+    }
+    void requestCacheScan({ symbol: activeCacheSymbolItem.symbol });
+  }, [
+    activeCacheSymbolItem?.symbol,
+    activeCacheSymbolItem?.timeframes.length,
+    activeTab,
+    cacheSocketReady,
+    open,
+    requestCacheScan
+  ]);
+
+  const activeCacheTimeframes = useMemo(
+    () => activeCacheSymbolItem?.timeframes ?? [],
+    [activeCacheSymbolItem?.timeframes]
+  );
+
+  const activeCacheTimeframeItem = useMemo<MarketDataCacheTimeframe | null>(() => {
+    if (!activeCacheTimeframes.length) {
+      return null;
+    }
+    const preferred = activeCacheTimeframes.find((item) => item.timeframe === '5m');
+    const selected = activeCacheTimeframe
+      ? activeCacheTimeframes.find((item) => item.timeframe === activeCacheTimeframe)
+      : null;
+    if (cacheTimeframeUserSelectedRef.current) {
+      return selected ?? preferred ?? activeCacheTimeframes[0] ?? null;
+    }
+    return preferred ?? selected ?? activeCacheTimeframes[0] ?? null;
+  }, [activeCacheTimeframe, activeCacheTimeframes]);
+
+  useEffect(() => {
+    const nextTimeframe = activeCacheTimeframeItem?.timeframe ?? '';
+    if (nextTimeframe !== activeCacheTimeframe) {
+      setActiveCacheTimeframe(nextTimeframe);
+    }
+  }, [activeCacheTimeframe, activeCacheTimeframeItem?.timeframe]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      activeTab !== 'cache' ||
+      !cacheSocketReady ||
+      !activeCacheSymbolItem?.symbol ||
+      !activeCacheTimeframeItem?.timeframe
+    ) {
+      return;
+    }
+    if (activeCacheTimeframeItem.years.length > 0) {
+      return;
+    }
+    void requestCacheScan({
+      symbol: activeCacheSymbolItem.symbol,
+      timeframe: activeCacheTimeframeItem.timeframe
+    });
+  }, [
+    activeCacheSymbolItem?.symbol,
+    activeCacheTimeframeItem?.timeframe,
+    activeCacheTimeframeItem?.years.length,
+    activeTab,
+    cacheSocketReady,
+    open,
+    requestCacheScan
+  ]);
+
+  const activeCacheYearItem = useMemo(() => {
+    const years = activeCacheTimeframeItem?.years ?? [];
+    if (!years.length) {
+      return null;
+    }
+    const selected = activeCacheYear
+      ? years.find((item) => item.year === activeCacheYear)
+      : null;
+    return selected ?? years[0] ?? null;
+  }, [activeCacheTimeframeItem?.years, activeCacheYear]);
+
+  useEffect(() => {
+    const nextYear = activeCacheYearItem?.year ?? null;
+    if (nextYear !== activeCacheYear) {
+      setActiveCacheYear(nextYear);
+    }
+  }, [activeCacheYear, activeCacheYearItem?.year]);
+
+  const canRunCacheBackfill = Boolean(activeCacheSymbolItem?.symbol && activeCacheTimeframeItem?.timeframe);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'cache' || !token) {
+      return;
+    }
+    const symbol = activeCacheSymbolItem?.symbol;
+    const timeframe = activeCacheTimeframeItem?.timeframe;
+    const year = activeCacheYearItem?.year;
+    if (!symbol || !timeframe || !year) {
+      return;
+    }
+    const key = `${symbol}:${timeframe}:${year}`;
+    if (cacheCompletenessRequestedRef.current.has(key)) {
+      return;
+    }
+    cacheCompletenessRequestedRef.current.add(key);
+    void requestMarketDataCacheCompleteness(token, { symbol, timeframe, year }).catch(() => {
+      cacheCompletenessRequestedRef.current.delete(key);
+    });
+  }, [
+    activeCacheSymbolItem?.symbol,
+    activeCacheTimeframeItem?.timeframe,
+    activeCacheYearItem?.year,
+    activeTab,
+    open,
+    token
   ]);
 
   const previousSubscriptionsRef = useRef<ActiveSubscriptionSummaryPayload[]>(
@@ -948,6 +1463,85 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     []
   );
 
+  const subscriptionDisplayRows = useMemo<SubscriptionDisplayRow[]>(() => {
+    const rows = subscriptionRows.map((row) => {
+      const updatedAt = row.stream.diagnostics?.lastPushedAt ?? row.subscriber?.pushedAt ?? null;
+      return {
+        key: row.key,
+        type: formatStreamLabel(row.stream),
+        symbol: row.symbol,
+        timeframe: row.stream.streamType === 'bars' ? row.stream.timeframe ?? row.stream.requestId ?? null : null,
+        updatedAt
+      };
+    });
+    const compareText = (left: string | null, right: string | null) =>
+      (left ?? '').localeCompare(right ?? '');
+    const compareTime = (left: string | null, right: string | null) => {
+      const leftTime = left ? Date.parse(left) : Number.NEGATIVE_INFINITY;
+      const rightTime = right ? Date.parse(right) : Number.NEGATIVE_INFINITY;
+      return (Number.isNaN(leftTime) ? Number.NEGATIVE_INFINITY : leftTime) -
+        (Number.isNaN(rightTime) ? Number.NEGATIVE_INFINITY : rightTime);
+    };
+    rows.sort((a, b) => {
+      let result = 0;
+      if (subscriptionSort.key === 'type') {
+        result = compareText(a.type, b.type) || compareText(a.symbol, b.symbol) || compareText(a.timeframe, b.timeframe);
+      } else if (subscriptionSort.key === 'symbol') {
+        result = compareText(a.symbol, b.symbol) || compareText(a.type, b.type) || compareText(a.timeframe, b.timeframe);
+      } else if (subscriptionSort.key === 'timeframe') {
+        result = compareText(a.timeframe, b.timeframe) || compareText(a.symbol, b.symbol) || compareText(a.type, b.type);
+      } else {
+        result = compareTime(a.updatedAt, b.updatedAt);
+      }
+      return subscriptionSort.direction === 'asc' ? result : -result;
+    });
+    return rows;
+  }, [formatStreamLabel, subscriptionRows, subscriptionSort.direction, subscriptionSort.key]);
+
+  const groupedSubscriptionRows = useMemo(() => {
+    const groups: Array<{
+      type: string;
+      symbols: Array<{
+        symbol: string;
+        timeframes: Array<{
+          timeframe: string;
+          rows: SubscriptionDisplayRow[];
+        }>;
+      }>;
+    }> = [];
+    const typeMap = new Map<string, Map<string, Map<string, SubscriptionDisplayRow[]>>>();
+    for (const row of subscriptionDisplayRows) {
+      const symbolMap = typeMap.get(row.type) ?? new Map<string, Map<string, SubscriptionDisplayRow[]>>();
+      const timeframeMap = symbolMap.get(row.symbol) ?? new Map<string, SubscriptionDisplayRow[]>();
+      const timeframe = row.timeframe ?? '—';
+      const rows = timeframeMap.get(timeframe) ?? [];
+      rows.push(row);
+      timeframeMap.set(timeframe, rows);
+      symbolMap.set(row.symbol, timeframeMap);
+      typeMap.set(row.type, symbolMap);
+    }
+    for (const [type, symbolMap] of typeMap) {
+      groups.push({
+        type,
+        symbols: Array.from(symbolMap.entries()).map(([symbol, timeframeMap]) => ({
+          symbol,
+          timeframes: Array.from(timeframeMap.entries()).map(([timeframe, rows]) => ({
+            timeframe,
+            rows
+          }))
+        }))
+      });
+    }
+    return groups;
+  }, [subscriptionDisplayRows]);
+
+  const handleSubscriptionSort = useCallback((key: SubscriptionSortKey) => {
+    setSubscriptionSort((previous) => ({
+      key,
+      direction: previous.key === key && previous.direction === 'asc' ? 'desc' : 'asc'
+    }));
+  }, []);
+
   const renderSubscriberCell = useCallback(
     (subscriber: MarketSubscriptionStreamSubscriberPayload | null) => {
       if (!subscriber) {
@@ -1087,10 +1681,6 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: message }));
     }
   }, [dispatch, token, memoizedSubscriptions, mergeSubscriptionLists]);
-
-  const handleToggleStreaming = useCallback(() => {
-    dispatch(setMarketDataSubscriptionsStreamingEnabled(!streamingEnabled));
-  }, [dispatch, streamingEnabled]);
 
   useEffect(() => {
     if (!open) {
@@ -1293,6 +1883,57 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     void refreshDirectory();
   }, [refreshDirectory]);
 
+  const handleCacheRefresh = useCallback(() => {
+    cacheCompletenessRequestedRef.current.clear();
+    cacheScanRequestedRef.current.clear();
+    setCacheSummary({ symbols: [], lastRefreshed: null });
+    setActiveCacheSymbol('');
+    setActiveCacheTimeframe('');
+    setActiveCacheYear(null);
+    void requestCacheScan({ refresh: true });
+  }, [requestCacheScan]);
+
+  const handleCacheSymbolToggle = useCallback((symbol: string) => {
+    setCacheSelectedSymbols((previous) =>
+      previous.includes(symbol)
+        ? previous.filter((item) => item !== symbol)
+        : [...previous, symbol]
+    );
+    cacheTimeframeUserSelectedRef.current = false;
+    setActiveCacheSymbol(symbol);
+  }, []);
+
+  const handleCacheDelete = useCallback(async () => {
+    if (!token || cacheSelectedSymbols.length === 0) {
+      return;
+    }
+    setCacheDeleting(true);
+    try {
+      await deleteMarketDataCacheSymbols(token, cacheSelectedSymbols);
+      cacheCompletenessRequestedRef.current.clear();
+      cacheScanRequestedRef.current.clear();
+      setCacheSummary({ symbols: [], lastRefreshed: null });
+      setCacheSelectedSymbols([]);
+      setActiveCacheSymbol('');
+      setActiveCacheTimeframe('');
+      setActiveCacheYear(null);
+      void requestCacheScan({ refresh: true });
+      dispatch(
+        addToast({
+          message: `已删除 ${cacheSelectedSymbols.length} 个 symbol 的缓存`,
+          variant: 'success'
+        })
+      );
+      setError(null);
+    } catch (deleteError) {
+      const message = deleteError instanceof Error ? deleteError.message : '删除缓存失败';
+      setError(message);
+      dispatch(addToast({ message: `删除缓存失败：${message}`, variant: 'error' }));
+    } finally {
+      setCacheDeleting(false);
+    }
+  }, [cacheSelectedSymbols, dispatch, requestCacheScan, token]);
+
   const handleConfirmModalClose = useCallback(() => {
     if (backfilling) {
       return;
@@ -1301,7 +1942,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, [backfilling]);
 
   const handleBackfillConfirm = useCallback(() => {
-    if (!token || !coverageSelection?.symbol || !canRunBackfill) {
+    const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
+    const targetTimeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
+    const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
+    if (!token || !targetSymbol || !targetTimeframe || !canRun) {
       return;
     }
     const start = toIsoRangeBoundary(backfillStartDate, 'start');
@@ -1311,34 +1955,42 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       return;
     }
     const payload: Parameters<typeof requestHistoricalBackfill>[1] = {
-      symbol: coverageSelection.symbol,
-      timeframe: backfillTimeframe,
+      symbol: targetSymbol,
+      timeframe: targetTimeframe,
       start,
       end,
       ibClientId,
       ibClientIdFallbacks: backfillFallbacks
     };
     setBackfilling(true);
+    setBackfillStatus('running');
     setError(null);
     setBackfillCommand('');
     setBackfillPid(null);
+    backfillPidRef.current = null;
+    setBackfillLogs(['正在启动 scripts/data/run_backfill.py ...']);
     void requestHistoricalBackfill(token, payload)
       .then((response: HistoricalBackfillScriptResponse) => {
         dispatch(
           addToast({
-            message: `已触发 ${coverageSelection.symbol} 的 run_backfill 脚本`,
+            message: `已触发 ${targetSymbol} ${targetTimeframe} 的 run_backfill 脚本`,
             variant: 'success',
             preventDuplicates: true
           })
         );
         setBackfillCommand(response.command ?? '');
         setBackfillPid(response.pid ?? null);
-        setBackfilling(false);
+        backfillPidRef.current = response.pid ?? null;
+        setBackfillLogs((previous) => [
+          ...previous,
+          response.pid != null ? `进程已启动，PID=${response.pid}` : '进程已启动，等待日志输出'
+        ]);
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : '补录请求失败';
         setError(message);
         setBackfilling(false);
+        setBackfillStatus('failed');
         dispatch(
           addToast({
             message: `补录失败：${message}`,
@@ -1351,6 +2003,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillFallbacks,
     backfillStartDate,
     backfillTimeframe,
+    activeTab,
+    cacheBackfillSymbol,
+    cacheBackfillTimeframe,
+    canRunCacheBackfill,
     canRunBackfill,
     coverageSelection,
     dispatch,
@@ -1359,34 +2015,73 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   ]);
 
   const handleBackfillOpen = useCallback(() => {
-    if (!token || !coverageSelection?.symbol || !canRunBackfill) {
+    const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
+    const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
+    if (!token || !targetSymbol || !canRun) {
       return;
     }
     setError(null);
     setBackfillCommand('');
     setBackfillPid(null);
+    backfillPidRef.current = null;
+    setBackfillStatus('idle');
+    setBackfillLogs([]);
     const defaults = buildDefaultBackfillRange();
     setBackfillStartDate((previous) => previous || defaults.start);
     setBackfillEndDate((previous) => previous || defaults.end);
     setConfirmOpen(true);
-  }, [canRunBackfill, coverageSelection, token]);
+  }, [
+    activeTab,
+    cacheBackfillSymbol,
+    canRunCacheBackfill,
+    canRunBackfill,
+    coverageSelection,
+    token
+  ]);
+
+  void DKT_DATA_COVERAGE_MODAL_LABEL;
+  void formatFileSize;
+  void formatDomEntryLabel;
+  void coverageLoading;
+  void directoryLoading;
+  void stoppingKey;
+  void resubscribingKey;
+  void coverageTreeNodes;
+  void coverageEntriesSorted;
+  void coverageSelectionLabel;
+  void isDomCoverage;
+  void lastRefreshedText;
+  void formatSubscriberSubscribedAt;
+  void formatSubscriberPushedAt;
+  void renderSubscriberCell;
+  void formatSubscriberSource;
+  void formatReferenceCountDisplay;
+  void renderRecoveryCell;
+  void subscriptionStatusText;
+  void subscriptionsSummaryText;
+  void handleCoverageRefresh;
+  void renderCoverageItems;
+  void handleStopSubscription;
+  void handleResubscribe;
+  void handleDirectoryRefresh;
+  void handleBackfillOpen;
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="行情数据"
-      subtitle="查看存档覆盖或管理实时订阅"
+      subtitle="管理缓存与查看实时订阅"
       size="lg"
     >
       <div className={styles.container}>
         <div className={styles.tabs}>
           <button
             type="button"
-            className={activeTab === 'coverage' ? styles.tabButtonActive : styles.tabButton}
-            onClick={() => setActiveTab('coverage')}
+            className={activeTab === 'cache' ? styles.tabButtonActive : styles.tabButton}
+            onClick={() => setActiveTab('cache')}
           >
-            覆盖统计
+            缓存管理
           </button>
           <button
             type="button"
@@ -1396,47 +2091,44 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             实时订阅
           </button>
         </div>
-        {activeTab === 'coverage' ? (
+        {activeTab === 'cache' ? (
           <div className={styles.controls}>
             <div className={styles.coverageIntro}>
-              <div className={styles.coverageIntroTitle}>数据层级</div>
+              <div className={styles.coverageIntroTitle}>缓存数据</div>
               <div className={styles.coverageIntroSubtitle}>
-                选择数据类型/周期与标的后触发快速扫描。
+                按 symbol 管理历史 K 线缓存，日历仅显示已有数据的年份。
               </div>
             </div>
             <div className={styles.buttonGroup}>
               <button
                 type="button"
                 className={styles.secondaryButton}
-                onClick={handleDirectoryRefresh}
-                disabled={directoryLoading || !token}
+                onClick={handleCacheRefresh}
+                disabled={cacheLoading || !token}
               >
-                {directoryLoading ? '刷新中…' : '刷新目录'}
+                {cacheLoading ? '刷新中…' : '刷新缓存'}
               </button>
               <button
                 type="button"
                 className={styles.secondaryButton}
-                onClick={handleCoverageRefresh}
-                disabled={coverageLoading || !coverageSelection}
+                onClick={handleBackfillOpen}
+                disabled={!canRunCacheBackfill || backfilling || !token}
               >
-                {coverageLoading ? '扫描中…' : '快速扫描'}
+                Backfill
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void handleCacheDelete()}
+                disabled={cacheDeleting || cacheSelectedSymbols.length === 0 || !token}
+              >
+                {cacheDeleting ? '删除中…' : '删除选中'}
               </button>
             </div>
           </div>
         ) : (
           <div className={clsx(styles.controls, styles.subsControls)}>
             <div className={styles.subsMeta} data-testid="market-data-subs-meta">
-              <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>同步状态</span>
-                <span className={styles.subsMetaValue} data-testid="market-data-subs-status">
-                  <span
-                    className={clsx(styles.subsStatusDot, {
-                      [styles.subsStatusDotActive]: subscriptionStatus === 'updating'
-                    })}
-                  />
-                  {subscriptionStatusText}
-                </span>
-              </div>
               <div className={styles.subsMetaRow}>
                 <span className={styles.subsMetaLabel}>最近更新</span>
                 <span className={styles.subsMetaValue} data-testid="market-data-subs-updated-at">
@@ -1449,34 +2141,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   {subscriptionTelemetryLabel}
                 </span>
               </div>
-              <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>订阅统计</span>
-                <span className={styles.subsMetaValue} data-testid="market-data-subs-summary">
-                  {subscriptionsSummaryText}
-                </span>
-              </div>
             </div>
             <div className={styles.buttonGroup}>
-              <button
-                type="button"
-                className={clsx(
-                  styles.streamingToggle,
-                  streamingEnabled && styles.streamingToggleActive
-                )}
-                onClick={handleToggleStreaming}
-                aria-pressed={streamingEnabled}
-                data-testid="market-data-streaming-toggle"
-              >
-                <span
-                  className={clsx(
-                    styles.streamingToggleIndicator,
-                    streamingEnabled
-                      ? styles.streamingToggleIndicatorOn
-                      : styles.streamingToggleIndicatorOff
-                  )}
-                />
-                {streamingEnabled ? 'Streaming 模式' : '手动模式'}
-              </button>
               <button
                 type="button"
                 className={styles.secondaryButton}
@@ -1486,138 +2152,117 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 {subscriptionStatus === 'updating' ? '同步中…' : '刷新订阅'}
               </button>
             </div>
-            <div className={styles.streamingHint}>
-              {streamingEnabled
-                ? '已开启实时推送，订阅列表会自动更新。'
-                : '已切换到手动模式，仅在点击“刷新订阅”时更新列表。'}
-            </div>
           </div>
         )}
-        {activeTab === 'coverage' ? (
+        {activeTab === 'cache' ? (
           <>
             {error ? <div className={styles.errorBanner}>{error}</div> : null}
             <div className={styles.refreshRow}>
-              <span className={styles.refreshLabel}>目录刷新时间</span>
-              <span className={styles.refreshValue}>{lastRefreshedText}</span>
+              <span className={styles.refreshLabel}>缓存刷新时间</span>
+              <span className={styles.refreshValue}>{formatTimestamp(cacheSummary?.lastRefreshed ?? null)}</span>
             </div>
-            <div
-              className={clsx(styles.coverageLayout, 'data-coverage-layout')}
-              aria-label={DKT_DATA_COVERAGE_MODAL_LABEL}
-              data-testid="dkt-data-coverage-panel"
-            >
-              <div className={clsx(styles.coverageTree, 'tree-pane')}>
-                {coverageTreeNodes.map((node) => (
-                  <div className={styles.coverageTreeGroup} key={node.id}>
-                    <div className={styles.coverageTreeHeader}>{node.label}</div>
-                    <div className={styles.coverageTreeList}>
-                      {node.children?.length ? (
-                        sortedSymbols.length ? (
-                          node.children.map((child) => (
-                            <div className={styles.coverageTreeChildGroup} key={child.id}>
-                              <div
-                                className={styles.coverageTreeChildHeader}
-                                data-testid="coverageTreeInterval"
-                              >
-                                {child.label}
-                              </div>
-                              <div className={styles.coverageTreeChildList}>
-                                {renderCoverageItems(child.items ?? [])}
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className={styles.coverageTreeEmpty}>暂无标的</div>
-                        )
-                      ) : (
-                        renderCoverageItems(node.items ?? [])
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className={clsx(styles.coveragePanel, 'detail-pane')}>
-                <div className={styles.coveragePanelHeader}>
-                  <div className={styles.coveragePanelHeaderText}>
-                    <div className={styles.coveragePanelTitle}>data coverage</div>
-                    <div className={styles.coveragePanelMeta}>{coverageSelectionLabel}</div>
-                    {isDomCoverage ? (
-                      <div className={styles.coveragePanelHint}>
-                        DOM/dom_metrics cache 目录：data/market-data/dom/&lt;symbol&gt;/ 与
-                        data/market-data/dom_metrics/&lt;symbol&gt;/（YYYY/MM/DD）。右侧仅展示 cache
-                        file size。
-                      </div>
-                    ) : null}
-                  </div>
-                  {canRunBackfill ? (
-                    <div className={styles.coveragePanelActions}>
+            {cacheLoading ? (
+              <div className={styles.coverageLoading}>缓存扫描中…</div>
+            ) : null}
+            {!cacheLoading && cacheSymbols.length === 0 ? (
+              <div className={styles.coverageEmpty}>未检测到 K 线缓存。</div>
+            ) : null}
+            {cacheSymbols.length > 0 ? (
+              <div className={styles.cacheLayout}>
+                <div className={styles.cacheSymbolList}>
+                  {cacheSymbols.map((item) => {
+                    const selected = cacheSelectedSymbols.includes(item.symbol);
+                    const active = activeCacheSymbolItem?.symbol === item.symbol;
+                    return (
                       <button
                         type="button"
-                        className={styles.secondaryButton}
-                        onClick={handleBackfillOpen}
-                        disabled={backfilling || !token}
+                        key={item.symbol}
+                        className={clsx(styles.cacheSymbolRow, active && styles.cacheSymbolRowActive)}
+                        onClick={() => handleCacheSymbolToggle(item.symbol)}
+                        aria-pressed={selected}
                       >
-                        Backfill
+                        <span className={styles.cacheSymbolCheck}>{selected ? '✓' : ''}</span>
+                        <span className={styles.cacheSymbolText}>{item.symbol}</span>
                       </button>
-                    </div>
-                  ) : null}
+                    );
+                  })}
                 </div>
-                {coverageLoading ? (
-                  <div className={styles.coverageLoading}>快速扫描中…</div>
-                ) : null}
-                {!coverageLoading && coverageEntriesSorted.length === 0 ? (
-                  <div className={styles.coverageEmpty}>
-                    {coverageSelection
-                      ? '未检测到可用数据范围。'
-                      : '请选择左侧节点查看覆盖范围。'}
-                  </div>
-                ) : null}
-                {!coverageLoading && coverageEntriesSorted.length > 0 ? (
-                  <div className={styles.coverageList}>
-                    {coverageEntriesSorted.map((entry, index) => (
-                      <div
-                        className={styles.coverageRow}
-                        key={`${entry.dataType}:${entry.start ?? ''}:${entry.end ?? ''}:${index}`}
+                <div className={styles.cacheCalendarPanel}>
+                  <div className={styles.cacheTimeframeTabs}>
+                    {activeCacheTimeframes.map((item) => (
+                      <button
+                        type="button"
+                        key={item.timeframe}
+                        className={activeCacheTimeframeItem?.timeframe === item.timeframe ? styles.cacheTimeframeTabActive : styles.cacheTimeframeTab}
+                        onClick={() => {
+                          cacheTimeframeUserSelectedRef.current = true;
+                          setActiveCacheTimeframe(item.timeframe);
+                        }}
                       >
-                        {isDomCoverage ? (
-                          <>
-                            <div className={styles.coverageRowColumn}>
-                              <div className={styles.coverageRangeLabel}>日期</div>
-                              <div className={styles.coverageRangeValue}>
-                                {formatDomEntryLabel(entry)}
-                              </div>
-                            </div>
-                            <div className={styles.coverageRowColumn}>
-                              <div className={styles.coverageRangeLabel}>file size</div>
-                              <div className={styles.coverageRangeValue}>
-                                {formatFileSize(entry.sizeBytes)}
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className={styles.coverageRangeLabel}>覆盖区间</div>
-                            <div className={styles.coverageRangeValue}>
-                              {formatTimestamp(entry.start)} ~ {formatTimestamp(entry.end)}
-                            </div>
-                          </>
-                        )}
-                      </div>
+                        {item.timeframe}
+                      </button>
                     ))}
                   </div>
-                ) : null}
+                  {activeCacheYearItem ? (
+                    <div className={styles.cacheCalendarShell}>
+                      <div className={styles.cacheCalendar}>
+                        {Array.from({ length: 12 }, (_, monthIndex) => {
+                          const monthDate = new Date(Date.UTC(activeCacheYearItem.year, monthIndex, 1));
+                          const monthLabel = monthDate.toLocaleString(undefined, { month: 'short', timeZone: 'UTC' });
+                          const daysInMonth = new Date(Date.UTC(activeCacheYearItem.year, monthIndex + 1, 0)).getUTCDate();
+                          const dayMap = new Map(activeCacheYearItem.days.map((day) => [day.date, day.status]));
+                          return (
+                            <div className={styles.cacheMonth} key={monthIndex}>
+                              <div className={styles.cacheMonthLabel}>{monthLabel}</div>
+                              <div className={styles.cacheDayGrid}>
+                                {Array.from({ length: daysInMonth }, (_, dayIndex) => {
+                                  const day = dayIndex + 1;
+                                  const dateKey = `${activeCacheYearItem.year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                  const status = dayMap.get(dateKey) ?? 'empty';
+                                  return (
+                                    <span
+                                      key={dateKey}
+                                      className={clsx(styles.cacheDay, {
+                                        [styles.cacheDayComplete]: status === 'complete',
+                                        [styles.cacheDayPartial]: status === 'partial'
+                                      })}
+                                      title={`${dateKey} ${status}`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className={styles.cacheYears}>
+                        {(activeCacheTimeframeItem?.years ?? []).map((year) => (
+                          <button
+                            type="button"
+                            key={year.year}
+                            className={activeCacheYearItem.year === year.year ? styles.cacheYearActive : styles.cacheYear}
+                            onClick={() => setActiveCacheYear(year.year)}
+                          >
+                            {year.year}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className={styles.cacheLegend}>
+                    <span>完整</span><span className={clsx(styles.cacheDay, styles.cacheDayComplete)} />
+                    <span>不完整</span><span className={clsx(styles.cacheDay, styles.cacheDayPartial)} />
+                    <span>无数据</span><span className={styles.cacheDay} />
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : null}
           </>
         ) : (
           <>
             {subscriptionError ? (
               <div className={styles.errorBanner} data-testid="market-data-subs-error">
                 {subscriptionError}
-              </div>
-            ) : null}
-            {!streamingEnabled ? (
-              <div className={styles.manualModeBanner} data-testid="market-data-subs-manual-banner">
-                WebSocket 推送已暂停，当前表格保留最近一次刷新结果。
               </div>
             ) : null}
             {showSubscriptionsLoadingBanner ? (
@@ -1633,71 +2278,49 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             ) : null}
             {!subscriptionError && !isSubscriptionsEmpty ? (
               <>
-                <div className={styles.subsHeader}>
-                  <div>Symbol</div>
-                  <div>流类型</div>
-                  <div>订阅者</div>
-                  <div>来源</div>
-                <div>订阅时间</div>
-                <div>push时间</div>
-                <div>引用数</div>
-                <div>状态 / 恢复</div>
-                <div className={styles.subsActions}>操作</div>
-              </div>
-                {subscriptionRows.map((row) => {
-                  const stopKey = stopKeyFor(
-                    row.stream.subscriptionId,
-                    row.stream.streamType,
-                    row.subscriber?.ownerId ?? null
-                  );
-                  return (
-                    <div
-                      className={styles.subsRow}
-                      data-testid="market-data-subs-row"
-                      key={row.key}
+                <div className={styles.subsHeaderSimple}>
+                  {[
+                    ['type', '类型'],
+                    ['symbol', 'Symbol'],
+                    ['timeframe', 'Timeframe'],
+                    ['updatedAt', '更新时间']
+                  ].map(([key, label]) => (
+                    <button
+                      type="button"
+                      key={key}
+                      className={styles.subsSortButton}
+                      onClick={() => handleSubscriptionSort(key as SubscriptionSortKey)}
                     >
-                      <div>{row.symbol}</div>
-                      <div>{formatStreamLabel(row.stream)}</div>
-                      <div>{renderSubscriberCell(row.subscriber)}</div>
-                      <div>{formatSubscriberSource(row.subscriber, row.stream)}</div>
-                      <div>{formatSubscriberSubscribedAt(row.subscriber)}</div>
-                      <div>{formatSubscriberPushedAt(row.subscriber, row.stream)}</div>
-                      <div>{formatReferenceCountDisplay(row.subscriber, row.stream)}</div>
-                      <div>{renderRecoveryCell(row.stream)}</div>
-                      <div className={styles.subsActions}>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() =>
-                            handleResubscribe(
-                              row.stream.subscriptionId,
-                              row.symbol
-                            )
-                          }
-                          disabled={!token || resubscribingKey === `${row.stream.subscriptionId}:resubscribe`}
-                        >
-                          {resubscribingKey === `${row.stream.subscriptionId}:resubscribe` ? '处理中…' : '重新订阅'}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() =>
-                            handleStopSubscription(
-                              row.stream.subscriptionId,
-                              row.symbol,
-                              row.stream.streamType,
-                              row.subscriber?.ownerId ?? null,
-                              row.subscriber?.source ?? extractStreamSource(row.stream)
-                            )
-                          }
-                          disabled={!row.subscriber || stoppingKey === stopKey}
-                        >
-                          {stoppingKey === stopKey ? '处理中…' : '取消订阅'}
-                        </button>
-                      </div>
+                      {label}
+                      {subscriptionSort.key === key ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.subsScroll}>
+                  {groupedSubscriptionRows.map((typeGroup) => (
+                    <div className={styles.subsGroup} key={typeGroup.type}>
+                      <div className={styles.subsGroupTitle}>{typeGroup.type}</div>
+                      {typeGroup.symbols.map((symbolGroup) => (
+                        <div className={styles.subsSymbolGroup} key={`${typeGroup.type}:${symbolGroup.symbol}`}>
+                          <div className={styles.subsSymbolTitle}>{symbolGroup.symbol}</div>
+                          {symbolGroup.timeframes.map((timeframeGroup) => (
+                            <div className={styles.subsTimeframeGroup} key={`${typeGroup.type}:${symbolGroup.symbol}:${timeframeGroup.timeframe}`}>
+                              <div className={styles.subsTimeframeTitle}>{timeframeGroup.timeframe}</div>
+                              {timeframeGroup.rows.map((row) => (
+                                <div className={styles.subsRowSimple} data-testid="market-data-subs-row" key={row.key}>
+                                  <div>{row.type}</div>
+                                  <div>{row.symbol}</div>
+                                  <div>{row.timeframe ?? '—'}</div>
+                                  <div>{formatRelativeDuration(row.updatedAt)}</div>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
               </>
             ) : null}
           </>
@@ -1706,24 +2329,24 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       <Modal
         open={confirmOpen}
         onClose={handleConfirmModalClose}
-        title="确认补录请求"
+        title="Backfill 历史 K 线"
         size="md"
       >
         <div className={styles.confirmContent}>
           <div className={styles.confirmMessage}>
-            确认为 <span className={styles.confirmSymbol}>{coverageSelection?.symbol ?? '—'}</span> 发起
+            确认为 <span className={styles.confirmSymbol}>{activeTab === 'cache' ? cacheBackfillSymbol || '—' : coverageSelection?.symbol ?? '—'}</span> 发起
             <span className={styles.confirmHighlight}> run_backfill </span>
             历史补录？
           </div>
           <div className={styles.confirmDetails}>
             <div className={styles.confirmDetailRow}>
               <span className={styles.confirmDetailLabel}>Symbol</span>
-              <span className={styles.confirmDetailValue}>{coverageSelection?.symbol ?? '—'}</span>
+              <span className={styles.confirmDetailValue}>{activeTab === 'cache' ? cacheBackfillSymbol || '—' : coverageSelection?.symbol ?? '—'}</span>
             </div>
             <div className={styles.confirmDetailRow}>
               <span className={styles.confirmDetailLabel}>Timeframe</span>
               <div className={styles.confirmDetailControl}>
-                <span className={styles.confirmDetailValue}>{backfillTimeframe}</span>
+                <span className={styles.confirmDetailValue}>{activeTab === 'cache' ? cacheBackfillTimeframe || '—' : backfillTimeframe}</span>
               </div>
             </div>
             <div className={styles.confirmDetailRow}>
@@ -1782,6 +2405,37 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               {backfillCommandPreview}
             </div>
           ) : null}
+          <div className={styles.backfillOutputPanel}>
+            <div className={styles.backfillOutputHeader}>
+              <span>回填状态</span>
+              <span className={styles.backfillStatusValue}>
+                {backfillStatus === 'running'
+                  ? '运行中'
+                  : backfillStatus === 'completed'
+                    ? '完成'
+                    : backfillStatus === 'failed'
+                      ? '失败'
+                      : '未启动'}
+              </span>
+            </div>
+            <div className={clsx(styles.progressBar, backfillStatus === 'running' && styles.progressBarActive)}>
+              <span
+                className={styles.progressIndicator}
+                style={{ width: backfillStatus === 'completed' ? '100%' : backfillStatus === 'running' ? '65%' : '0%' }}
+              />
+            </div>
+            <div className={styles.backfillLogBox}>
+              {backfillLogs.length ? (
+                backfillLogs.map((line, index) => (
+                  <div key={`${index}:${line}`} className={styles.backfillLogLine}>
+                    {line}
+                  </div>
+                ))
+              ) : (
+                <div className={styles.backfillLogEmpty}>启动后将在这里显示 run_backfill 输出日志。</div>
+              )}
+            </div>
+          </div>
           <div className={styles.confirmActions}>
             <button
               type="button"
@@ -1795,7 +2449,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               type="button"
               className={styles.confirmSubmitButton}
               onClick={handleBackfillConfirm}
-              disabled={backfilling || !backfillStartDate || !backfillEndDate || !canRunBackfill}
+              disabled={
+                backfilling ||
+                !backfillStartDate ||
+                !backfillEndDate ||
+                (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)
+              }
             >
               {confirmButtonLabel}
             </button>

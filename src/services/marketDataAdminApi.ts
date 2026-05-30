@@ -61,6 +61,60 @@ export interface MarketDataRangeScanResult {
   lastRefreshed: string | null;
 }
 
+export type MarketDataCacheDayStatus = 'complete' | 'partial';
+
+export interface MarketDataCacheDay {
+  date: string;
+  status: MarketDataCacheDayStatus;
+}
+
+export interface MarketDataCacheYear {
+  year: number;
+  days: MarketDataCacheDay[];
+}
+
+export interface MarketDataCacheTimeframe {
+  timeframe: string;
+  years: MarketDataCacheYear[];
+  fileCount: number;
+  totalSize: number;
+}
+
+export interface MarketDataCacheSymbol {
+  symbol: string;
+  timeframes: MarketDataCacheTimeframe[];
+  fileCount: number;
+  totalSize: number;
+}
+
+export interface MarketDataCacheSummary {
+  symbols: MarketDataCacheSymbol[];
+  lastRefreshed: string | null;
+}
+
+export interface MarketDataCacheCompleteness {
+  symbol: string;
+  timeframe: string;
+  year: number;
+  days: MarketDataCacheDay[];
+  updatedAt: string | null;
+}
+
+export type MarketDataCacheScanPhase = 'started' | 'symbol' | 'timeframe' | 'days' | 'complete' | 'error';
+
+export interface MarketDataCacheScanEvent {
+  phase: MarketDataCacheScanPhase;
+  symbol: string | null;
+  timeframe: string | null;
+  year: number | null;
+  days: MarketDataCacheDay[];
+  fileCount: number;
+  totalSize: number;
+  lastRefreshed: string | null;
+  updatedAt: string | null;
+  message: string | null;
+}
+
 export type HistoricalBackfillProgressMetadata = {
   percent?: number | null;
   status?: string | null;
@@ -87,11 +141,70 @@ export interface HistoricalBackfillScriptResponse {
   started?: boolean;
 }
 
+export type HistoricalBackfillLogEventType = 'started' | 'line' | 'exit';
+
+export interface HistoricalBackfillLogEvent {
+  pid: number | null;
+  event: HistoricalBackfillLogEventType;
+  line: string | null;
+  message: string | null;
+  returnCode: number | null;
+  updatedAt: string | null;
+}
+
 export class MarketDataAdminError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'MarketDataAdminError';
   }
+}
+
+interface MarketDataCacheSummaryPayload {
+  symbols?: Array<{
+    symbol?: string | null;
+    timeframes?: Array<{
+      timeframe?: string | null;
+      years?: Array<{
+        year?: number | string | null;
+        days?: Array<{
+          date?: string | null;
+          status?: string | null;
+        }> | null;
+      }> | null;
+      file_count?: number | string | null;
+      total_size?: number | string | null;
+    }> | null;
+    file_count?: number | string | null;
+    total_size?: number | string | null;
+  }> | null;
+  last_refreshed?: string | null;
+}
+
+interface MarketDataCacheCompletenessPayload {
+  symbol?: string | null;
+  timeframe?: string | null;
+  year?: number | string | null;
+  days?: Array<{
+    date?: string | null;
+    status?: string | null;
+  }> | null;
+  updated_at?: string | null;
+}
+
+interface MarketDataCacheScanPayload {
+  phase?: string | null;
+  symbol?: string | null;
+  timeframe?: string | null;
+  year?: number | string | null;
+  days?: Array<{
+    date?: string | null;
+    status?: string | null;
+  }> | null;
+  file_count?: number | string | null;
+  total_size?: number | string | null;
+  last_refreshed?: string | null;
+  updated_at?: string | null;
+  message?: string | null;
 }
 
 type NullableNumber = number | null;
@@ -376,6 +489,27 @@ const mapHistoricalBackfillScriptResponse = (
         ? record.run_backfill
         : undefined,
     started: typeof record.started === 'boolean' ? record.started : undefined
+  };
+};
+
+export const mapHistoricalBackfillLogEvent = (
+  payload: unknown
+): HistoricalBackfillLogEvent | null => {
+  const record = toRecord(payload);
+  if (!record) {
+    return null;
+  }
+  const event = toStringValue(record.event);
+  if (event !== 'started' && event !== 'line' && event !== 'exit') {
+    return null;
+  }
+  return {
+    pid: normaliseNumber(record.pid),
+    event,
+    line: toStringValue(record.line),
+    message: toStringValue(record.message),
+    returnCode: normaliseNumber(record.return_code ?? record.returnCode),
+    updatedAt: normalizeTimestamp(record.updated_at ?? null)
   };
 };
 
@@ -1002,6 +1136,200 @@ export const fetchMarketDataRangeEntries = async (
     entries: filteredEntries,
     lastRefreshed
   };
+};
+
+const mapCacheSummary = (payload: MarketDataCacheSummaryPayload): MarketDataCacheSummary => {
+  const symbols = Array.isArray(payload.symbols) ? payload.symbols : [];
+  return {
+    symbols: symbols
+      .map((symbolPayload): MarketDataCacheSymbol | null => {
+        const symbol = toStringValue(symbolPayload.symbol)?.trim();
+        if (!symbol) {
+          return null;
+        }
+        const timeframesRaw = Array.isArray(symbolPayload.timeframes)
+          ? symbolPayload.timeframes
+          : [];
+        const timeframes = timeframesRaw
+          .map((timeframePayload): MarketDataCacheTimeframe | null => {
+            const timeframe = toStringValue(timeframePayload.timeframe)?.trim();
+            if (!timeframe) {
+              return null;
+            }
+            const yearsRaw = Array.isArray(timeframePayload.years)
+              ? timeframePayload.years
+              : [];
+            const years = yearsRaw
+              .map((yearPayload): MarketDataCacheYear | null => {
+                const yearNumber = normaliseNumber(yearPayload.year);
+                if (yearNumber == null) {
+                  return null;
+                }
+                const daysRaw = Array.isArray(yearPayload.days) ? yearPayload.days : [];
+                const days = daysRaw
+                  .map((dayPayload): MarketDataCacheDay | null => {
+                    const date = toStringValue(dayPayload.date);
+                    const status = toStringValue(dayPayload.status);
+                    if (!date || (status !== 'complete' && status !== 'partial')) {
+                      return null;
+                    }
+                    return { date, status };
+                  })
+                  .filter((item): item is MarketDataCacheDay => Boolean(item));
+                if (!days.length) {
+                  return null;
+                }
+                return {
+                  year: Math.floor(yearNumber),
+                  days
+                };
+              })
+              .filter((item): item is MarketDataCacheYear => Boolean(item))
+              .sort((a, b) => b.year - a.year);
+            if (!years.length) {
+              return null;
+            }
+            return {
+              timeframe,
+              years,
+              fileCount: normaliseNumber(timeframePayload.file_count) ?? 0,
+              totalSize: normaliseNumber(timeframePayload.total_size) ?? 0
+            };
+          })
+          .filter((item): item is MarketDataCacheTimeframe => Boolean(item));
+        if (!timeframes.length) {
+          return null;
+        }
+        return {
+          symbol,
+          timeframes,
+          fileCount: normaliseNumber(symbolPayload.file_count) ?? 0,
+          totalSize: normaliseNumber(symbolPayload.total_size) ?? 0
+        };
+      })
+      .filter((item): item is MarketDataCacheSymbol => Boolean(item))
+      .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    lastRefreshed: normalizeTimestamp(payload.last_refreshed ?? null)
+  };
+};
+
+export const mapCacheCompleteness = (
+  payload: MarketDataCacheCompletenessPayload
+): MarketDataCacheCompleteness | null => {
+  const symbol = toStringValue(payload.symbol)?.trim();
+  const timeframe = toStringValue(payload.timeframe)?.trim();
+  const yearNumber = normaliseNumber(payload.year);
+  if (!symbol || !timeframe || yearNumber == null) {
+    return null;
+  }
+  const daysRaw = Array.isArray(payload.days) ? payload.days : [];
+  const days = daysRaw
+    .map((dayPayload): MarketDataCacheDay | null => {
+      const date = toStringValue(dayPayload.date);
+      const status = toStringValue(dayPayload.status);
+      if (!date || (status !== 'complete' && status !== 'partial')) {
+        return null;
+      }
+      return { date, status };
+    })
+    .filter((item): item is MarketDataCacheDay => Boolean(item));
+  return {
+    symbol,
+    timeframe,
+    year: Math.floor(yearNumber),
+    days,
+    updatedAt: normalizeTimestamp(payload.updated_at ?? null)
+  };
+};
+
+export const mapCacheScanEvent = (
+  payload: MarketDataCacheScanPayload
+): MarketDataCacheScanEvent | null => {
+  const phase = toStringValue(payload.phase)?.trim();
+  if (
+    phase !== 'started' &&
+    phase !== 'symbol' &&
+    phase !== 'timeframe' &&
+    phase !== 'days' &&
+    phase !== 'complete' &&
+    phase !== 'error'
+  ) {
+    return null;
+  }
+  const daysRaw = Array.isArray(payload.days) ? payload.days : [];
+  const days = daysRaw
+    .map((dayPayload): MarketDataCacheDay | null => {
+      const date = toStringValue(dayPayload.date);
+      const status = toStringValue(dayPayload.status);
+      if (!date || (status !== 'complete' && status !== 'partial')) {
+        return null;
+      }
+      return { date, status };
+    })
+    .filter((item): item is MarketDataCacheDay => Boolean(item));
+  return {
+    phase,
+    symbol: toStringValue(payload.symbol)?.trim() || null,
+    timeframe: toStringValue(payload.timeframe)?.trim() || null,
+    year: normaliseNumber(payload.year),
+    days,
+    fileCount: normaliseNumber(payload.file_count) ?? 0,
+    totalSize: normaliseNumber(payload.total_size) ?? 0,
+    lastRefreshed: normalizeTimestamp(payload.last_refreshed ?? null),
+    updatedAt: normalizeTimestamp(payload.updated_at ?? null),
+    message: toStringValue(payload.message)
+  };
+};
+
+export const fetchMarketDataCacheSummary = async (
+  token: string,
+  params: { refresh?: boolean } = {}
+): Promise<MarketDataCacheSummary> => {
+  const query = params.refresh ? '?refresh=true' : '';
+  const payload = await fetchJson<MarketDataCacheSummaryPayload>(
+    `/data/market/cache/summary${query}`,
+    token,
+    { method: 'GET' }
+  );
+  return mapCacheSummary(payload);
+};
+
+export const deleteMarketDataCacheSymbols = async (
+  token: string,
+  symbols: string[]
+): Promise<void> => {
+  await fetchJson<Record<string, unknown>>('/data/market/cache/delete', token, {
+    method: 'POST',
+    body: JSON.stringify({ symbols })
+  });
+};
+
+export const requestMarketDataCacheScan = async (
+  token: string,
+  params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null } = {}
+): Promise<void> => {
+  await fetchJson<Record<string, unknown>>('/data/market/cache/scan', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      refresh: Boolean(params.refresh),
+      symbol: params.symbol ?? null,
+      timeframe: params.timeframe ?? null
+    })
+  });
+};
+
+export const requestMarketDataCacheCompleteness = async (
+  token: string,
+  params: { symbol: string; timeframe: string; year: number }
+): Promise<void> => {
+  await fetchJson<Record<string, unknown>>('/data/market/cache/completeness', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      symbol: params.symbol,
+      timeframe: params.timeframe,
+      year: params.year
+    })
+  });
 };
 
 export const requestHistoricalBackfill = async (

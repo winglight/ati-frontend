@@ -5,7 +5,6 @@ import PanelCard from './PanelCard';
 import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
-  fetchSpecDeployment,
   fetchSpecDeployments,
   fetchSpecPackages,
   mapSpecDeploymentSummary,
