@@ -1143,10 +1143,28 @@
   margin-bottom: 0.35rem;
 }
 
+.cacheWeekdayGrid {
+  color: #94a3b8;
+  display: grid;
+  font-size: 0.62rem;
+  font-weight: 800;
+  grid-template-columns: repeat(7, 10px);
+  gap: 3px;
+  line-height: 1;
+  margin-bottom: 0.25rem;
+  text-align: center;
+}
+
 .cacheDayGrid {
   display: grid;
   grid-template-columns: repeat(7, 10px);
   gap: 3px;
+}
+
+.cacheDayPlaceholder {
+  display: inline-block;
+  height: 10px;
+  width: 10px;
 }
 
 .cacheDay {
