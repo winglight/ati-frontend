@@ -121,18 +121,25 @@
   min-width: 0;
 }
 
-.chartTooltip {
+.chartHoverBar {
   position: absolute;
-  background: rgba(15, 23, 42, 0.88);
-  color: #f8fafc;
-  padding: 10px 12px;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 96px);
+  overflow: hidden;
+  color: rgba(15, 23, 42, 0.94);
   font-size: 12px;
-  font-family: monospace;
-  line-height: 1.6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  line-height: 1.2;
+  white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.35);
-  z-index: 2;
+  z-index: 3;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.chartHoverBar strong {
+  font-weight: 700;
 }
 
 .overlayLabels {
