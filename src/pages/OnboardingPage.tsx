@@ -11,7 +11,8 @@ import {
   completeLicenseOnboarding,
   loadLicenseSnapshot,
   runLicenseCheckout,
-  startLicenseOnboarding
+  startLicenseOnboarding,
+  syncCloudLicenseFromCallback
 } from '@store/thunks/license';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
@@ -39,6 +40,7 @@ function OnboardingPage() {
   const [waitingEmail, setWaitingEmail] = useState('');
   const [waitingNote, setWaitingNote] = useState('');
   const [waitingMessage, setWaitingMessage] = useState<string | null>(null);
+  const [handledCloudCallback, setHandledCloudCallback] = useState(false);
 
   useEffect(() => {
     if (licenseStatus === 'idle') {
@@ -83,6 +85,31 @@ function OnboardingPage() {
       navigate('/', { replace: true });
     }
   }, [license, navigate]);
+
+  useEffect(() => {
+    if (handledCloudCallback || !authToken) {
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    const cloudSessionToken =
+      params.get('cloud_session_token') ?? params.get('ati_cloud_session') ?? '';
+    if (!cloudSessionToken.trim()) {
+      return;
+    }
+    const cloudGatewayUrl = params.get('cloud_gateway_url') ?? params.get('cloud_gateway') ?? null;
+    setHandledCloudCallback(true);
+    void dispatch(
+      syncCloudLicenseFromCallback({
+        cloudSessionToken: cloudSessionToken.trim(),
+        cloudGatewayUrl
+      })
+    ).then((action) => {
+      if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
+        const cleaned = `${location.pathname}${location.hash ?? ''}`;
+        navigate(cleaned, { replace: true });
+      }
+    });
+  }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname, location.search, navigate]);
 
   const selectedPlan = useMemo(
     () => license?.available_plans?.find((item) => item.code === planCode) ?? null,

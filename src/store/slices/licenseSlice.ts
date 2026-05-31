@@ -4,7 +4,8 @@ import {
   completeLicenseOnboarding,
   loadLicenseSnapshot,
   runLicenseCheckout,
-  startLicenseOnboarding
+  startLicenseOnboarding,
+  syncCloudLicenseFromCallback
 } from '@store/thunks/license';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -86,9 +87,20 @@ const licenseSlice = createSlice({
       .addCase(completeLicenseOnboarding.rejected, (state, action) => {
         state.onboardingStatus = 'failed';
         state.error = action.payload ?? action.error.message;
+      })
+      .addCase(syncCloudLicenseFromCallback.pending, (state) => {
+        state.onboardingStatus = 'loading';
+        state.error = undefined;
+      })
+      .addCase(syncCloudLicenseFromCallback.fulfilled, (state, action) => {
+        state.onboardingStatus = 'succeeded';
+        state.snapshot = action.payload;
+      })
+      .addCase(syncCloudLicenseFromCallback.rejected, (state, action) => {
+        state.onboardingStatus = 'failed';
+        state.error = action.payload ?? action.error.message;
       });
   }
 });
 
 export default licenseSlice.reducer;
-
