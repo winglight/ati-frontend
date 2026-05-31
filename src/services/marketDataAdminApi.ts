@@ -1306,14 +1306,15 @@ export const deleteMarketDataCacheSymbols = async (
 
 export const requestMarketDataCacheScan = async (
   token: string,
-  params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null } = {}
+  params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null; year?: number | null } = {}
 ): Promise<void> => {
   await fetchJson<Record<string, unknown>>('/data/market/cache/scan', token, {
     method: 'POST',
     body: JSON.stringify({
       refresh: Boolean(params.refresh),
       symbol: params.symbol ?? null,
-      timeframe: params.timeframe ?? null
+      timeframe: params.timeframe ?? null,
+      year: params.year ?? null
     })
   });
 };

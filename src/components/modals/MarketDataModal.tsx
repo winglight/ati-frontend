@@ -498,6 +498,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const [activeCacheSymbol, setActiveCacheSymbol] = useState<string>('');
   const [activeCacheTimeframe, setActiveCacheTimeframe] = useState<string>('');
   const [activeCacheYear, setActiveCacheYear] = useState<number | null>(null);
+  const [cacheScanKeys, setCacheScanKeys] = useState<Set<string>>(new Set());
   const [cacheSocketReady, setCacheSocketReady] = useState(false);
   const cacheCompletenessRequestedRef = useRef<Set<string>>(new Set());
   const cacheScanRequestedRef = useRef<Set<string>>(new Set());
@@ -555,44 +556,71 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
   }, [applyDirectoryResult, token]);
 
+  const cacheScanKeyFor = useCallback(
+    (params: { symbol?: string | null; timeframe?: string | null; year?: number | null; refresh?: boolean } = {}) =>
+      `${params.symbol ?? '*'}:${params.timeframe ?? '*'}:${params.year ?? '*'}:${params.refresh ? 'refresh' : 'cache'}`,
+    []
+  );
+
   const requestCacheScan = useCallback(
-    async (params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null } = {}) => {
+    async (params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null; year?: number | null } = {}) => {
       if (!token) {
         setError('当前会话缺少认证信息');
         return;
       }
-      const key = `${params.symbol ?? '*'}:${params.timeframe ?? '*'}:${params.refresh ? 'refresh' : 'cache'}`;
+      const key = cacheScanKeyFor(params);
       if (cacheScanRequestedRef.current.has(key)) {
         return;
       }
       cacheScanRequestedRef.current.add(key);
+      setCacheScanKeys((previous) => new Set(previous).add(key));
       setCacheLoading(true);
       try {
         await requestMarketDataCacheScan(token, params);
         setError(null);
       } catch (cacheError) {
         cacheScanRequestedRef.current.delete(key);
+        setCacheScanKeys((previous) => {
+          const next = new Set(previous);
+          next.delete(key);
+          return next;
+        });
         const message = cacheError instanceof Error ? cacheError.message : '启动缓存扫描失败';
         setError(message);
         setCacheLoading(false);
       }
     },
-    [token]
+    [cacheScanKeyFor, token]
   );
 
   const applyCacheScanEvent = useCallback((event: MarketDataCacheScanEvent) => {
     if (event.phase === 'started') {
       setCacheLoading(true);
+      setCacheScanKeys((previous) => new Set(previous).add(cacheScanKeyFor(event)));
       setError(null);
       setCacheSummary((previous) => previous ?? { symbols: [], lastRefreshed: null });
       return;
     }
     if (event.phase === 'error') {
+      setCacheScanKeys(new Set());
       setCacheLoading(false);
       setError(event.message ?? '缓存扫描失败');
       return;
     }
     if (event.phase === 'complete') {
+      const completedKey = cacheScanKeyFor(event);
+      cacheScanRequestedRef.current.delete(completedKey);
+      cacheScanRequestedRef.current.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe }));
+      cacheScanRequestedRef.current.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe, year: event.year }));
+      cacheScanRequestedRef.current.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe, year: event.year, refresh: true }));
+      setCacheScanKeys((previous) => {
+        const next = new Set(previous);
+        next.delete(completedKey);
+        next.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe }));
+        next.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe, year: event.year }));
+        next.delete(cacheScanKeyFor({ symbol: event.symbol, timeframe: event.timeframe, year: event.year, refresh: true }));
+        return next;
+      });
       setCacheLoading(false);
       setCacheSummary((previous) =>
         previous ? { ...previous, lastRefreshed: event.lastRefreshed ?? previous.lastRefreshed } : previous
@@ -715,7 +743,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         return { ...base, symbols: symbolsNext };
       });
     }
-  }, []);
+  }, [cacheScanKeyFor]);
 
   const applyCacheCompleteness = useCallback((payload: MarketDataCacheCompleteness) => {
     setCacheSummary((previous) => {
@@ -1196,12 +1224,14 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
     void requestCacheScan({
       symbol: activeCacheSymbolItem.symbol,
-      timeframe: activeCacheTimeframeItem.timeframe
+      timeframe: activeCacheTimeframeItem.timeframe,
+      year: activeCacheYear
     });
   }, [
     activeCacheSymbolItem?.symbol,
     activeCacheTimeframeItem?.timeframe,
     activeCacheTimeframeItem?.years.length,
+    activeCacheYear,
     activeTab,
     cacheSocketReady,
     open,
@@ -1225,6 +1255,25 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       setActiveCacheYear(nextYear);
     }
   }, [activeCacheYear, activeCacheYearItem?.year]);
+
+  const activeCacheScanKey = cacheScanKeyFor({
+    symbol: activeCacheSymbolItem?.symbol ?? null,
+    timeframe: activeCacheTimeframeItem?.timeframe ?? null,
+    year: activeCacheYearItem?.year ?? activeCacheYear
+  });
+  const activeCachePairScanKey = cacheScanKeyFor({
+    symbol: activeCacheSymbolItem?.symbol ?? null,
+    timeframe: activeCacheTimeframeItem?.timeframe ?? null
+  });
+  const activeCacheRefreshing =
+    cacheScanKeys.has(activeCacheScanKey) ||
+    cacheScanKeys.has(activeCachePairScanKey) ||
+    cacheScanKeys.has(cacheScanKeyFor({
+      symbol: activeCacheSymbolItem?.symbol ?? null,
+      timeframe: activeCacheTimeframeItem?.timeframe ?? null,
+      year: activeCacheYearItem?.year ?? activeCacheYear,
+      refresh: true
+    }));
 
   const canRunCacheBackfill = Boolean(activeCacheSymbolItem?.symbol && activeCacheTimeframeItem?.timeframe);
 
@@ -1935,12 +1984,28 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const handleCacheRefresh = useCallback(() => {
     cacheCompletenessRequestedRef.current.clear();
     cacheScanRequestedRef.current.clear();
+    if (activeCacheSymbolItem?.symbol && activeCacheTimeframeItem?.timeframe) {
+      void requestCacheScan({
+        refresh: true,
+        symbol: activeCacheSymbolItem.symbol,
+        timeframe: activeCacheTimeframeItem.timeframe,
+        year: activeCacheYearItem?.year ?? activeCacheYear
+      });
+      return;
+    }
     setCacheSummary({ symbols: [], lastRefreshed: null });
     setActiveCacheSymbol('');
     setActiveCacheTimeframe('');
     setActiveCacheYear(null);
     void requestCacheScan({ refresh: true });
-  }, [requestCacheScan]);
+  }, [
+    activeCacheSymbolItem?.symbol,
+    activeCacheTimeframe,
+    activeCacheTimeframeItem?.timeframe,
+    activeCacheYear,
+    activeCacheYearItem?.year,
+    requestCacheScan
+  ]);
 
   const handleCacheSymbolToggle = useCallback((symbol: string) => {
     setCacheSelectedSymbols((previous) =>
@@ -2176,9 +2241,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 type="button"
                 className={styles.secondaryButton}
                 onClick={handleCacheRefresh}
-                disabled={cacheLoading || !token}
+                disabled={activeCacheRefreshing || !token}
               >
-                {cacheLoading ? '刷新中…' : '刷新缓存'}
+                {activeCacheRefreshing ? '扫描中…' : '刷新缓存'}
               </button>
               <button
                 type="button"
@@ -2261,51 +2326,80 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 </div>
                 <div className={styles.cacheCalendarPanel}>
                   <div className={styles.cacheTimeframeTabs}>
-                    {activeCacheTimeframes.map((item) => (
-                      <button
-                        type="button"
-                        key={item.timeframe}
-                        className={activeCacheTimeframeItem?.timeframe === item.timeframe ? styles.cacheTimeframeTabActive : styles.cacheTimeframeTab}
-                        onClick={() => {
-                          cacheTimeframeUserSelectedRef.current = true;
-                          setActiveCacheTimeframe(item.timeframe);
-                        }}
-                      >
-                        {item.timeframe}
-                      </button>
-                    ))}
+                    {activeCacheTimeframes.map((item) => {
+                      const timeframeRefreshing =
+                        cacheScanKeys.has(cacheScanKeyFor({
+                          symbol: activeCacheSymbolItem?.symbol ?? null,
+                          timeframe: item.timeframe,
+                          year: activeCacheYearItem?.year ?? activeCacheYear
+                        })) ||
+                        cacheScanKeys.has(cacheScanKeyFor({
+                          symbol: activeCacheSymbolItem?.symbol ?? null,
+                          timeframe: item.timeframe,
+                          year: activeCacheYearItem?.year ?? activeCacheYear,
+                          refresh: true
+                        })) ||
+                        cacheScanKeys.has(cacheScanKeyFor({
+                          symbol: activeCacheSymbolItem?.symbol ?? null,
+                          timeframe: item.timeframe
+                        }));
+                      return (
+                        <button
+                          type="button"
+                          key={item.timeframe}
+                          className={activeCacheTimeframeItem?.timeframe === item.timeframe ? styles.cacheTimeframeTabActive : styles.cacheTimeframeTab}
+                          disabled={timeframeRefreshing}
+                          onClick={() => {
+                            cacheTimeframeUserSelectedRef.current = true;
+                            setActiveCacheTimeframe(item.timeframe);
+                          }}
+                        >
+                          {timeframeRefreshing ? `${item.timeframe}…` : item.timeframe}
+                        </button>
+                      );
+                    })}
                   </div>
                   {activeCacheYearItem ? (
                     <div className={styles.cacheCalendarShell}>
-                      <div className={styles.cacheCalendar}>
-                        {Array.from({ length: 12 }, (_, monthIndex) => {
-                          const monthDate = new Date(Date.UTC(activeCacheYearItem.year, monthIndex, 1));
-                          const monthLabel = monthDate.toLocaleString(undefined, { month: 'short', timeZone: 'UTC' });
-                          const daysInMonth = new Date(Date.UTC(activeCacheYearItem.year, monthIndex + 1, 0)).getUTCDate();
-                          const dayMap = new Map(activeCacheYearItem.days.map((day) => [day.date, day.status]));
-                          return (
-                            <div className={styles.cacheMonth} key={monthIndex}>
-                              <div className={styles.cacheMonthLabel}>{monthLabel}</div>
-                              <div className={styles.cacheDayGrid}>
-                                {Array.from({ length: daysInMonth }, (_, dayIndex) => {
-                                  const day = dayIndex + 1;
-                                  const dateKey = `${activeCacheYearItem.year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                                  const status = dayMap.get(dateKey) ?? 'empty';
-                                  return (
-                                    <span
-                                      key={dateKey}
-                                      className={clsx(styles.cacheDay, {
-                                        [styles.cacheDayComplete]: status === 'complete',
-                                        [styles.cacheDayPartial]: status === 'partial'
-                                      })}
-                                      title={`${dateKey} ${status}`}
-                                    />
-                                  );
-                                })}
+                      <div className={styles.cacheCalendarFrame}>
+                        {activeCacheRefreshing ? (
+                          <div className={styles.cacheCalendarLoading}>
+                            <span className={styles.cacheSpinner} />
+                            <span>
+                              正在扫描 {activeCacheSymbolItem?.symbol ?? ''} {activeCacheTimeframeItem?.timeframe ?? ''} {activeCacheYearItem.year}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className={clsx(styles.cacheCalendar, activeCacheRefreshing && styles.cacheCalendarDimmed)}>
+                          {Array.from({ length: 12 }, (_, monthIndex) => {
+                            const monthDate = new Date(Date.UTC(activeCacheYearItem.year, monthIndex, 1));
+                            const monthLabel = monthDate.toLocaleString(undefined, { month: 'short', timeZone: 'UTC' });
+                            const daysInMonth = new Date(Date.UTC(activeCacheYearItem.year, monthIndex + 1, 0)).getUTCDate();
+                            const dayMap = new Map(activeCacheYearItem.days.map((day) => [day.date, day.status]));
+                            return (
+                              <div className={styles.cacheMonth} key={monthIndex}>
+                                <div className={styles.cacheMonthLabel}>{monthLabel}</div>
+                                <div className={styles.cacheDayGrid}>
+                                  {Array.from({ length: daysInMonth }, (_, dayIndex) => {
+                                    const day = dayIndex + 1;
+                                    const dateKey = `${activeCacheYearItem.year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                    const status = dayMap.get(dateKey) ?? 'empty';
+                                    return (
+                                      <span
+                                        key={dateKey}
+                                        className={clsx(styles.cacheDay, {
+                                          [styles.cacheDayComplete]: status === 'complete',
+                                          [styles.cacheDayPartial]: status === 'partial'
+                                        })}
+                                        title={`${dateKey} ${status}`}
+                                      />
+                                    );
+                                  })}
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                       <div className={styles.cacheYears}>
                         {(activeCacheTimeframeItem?.years ?? []).map((year) => (
