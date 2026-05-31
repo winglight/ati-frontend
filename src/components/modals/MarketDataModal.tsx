@@ -1036,13 +1036,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     if (backfilling) {
       return '运行中…';
     }
-    if (backfillStatus === 'completed' || backfillStatus === 'failed') {
+    if (backfillStatus === 'completed') {
       return '返回';
     }
-    if (backfillCommand) {
+    if (backfillCommand && backfillStatus !== 'failed') {
       return '等待日志';
     }
-    return '确认';
+    return '运行';
   }, [backfillCommand, backfillStatus, backfilling]);
 
   const cacheBackfillSymbol = activeCacheSymbol;
@@ -1088,6 +1088,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       backfillFallbacks.join(','),
       '--ib-historical-timeout',
       '180',
+      '--ib-contract-details-timeout',
+      '30',
       '--ib-request-pause',
       '10',
       '--ib-sub-span-days',
@@ -1989,11 +1991,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, [backfilling]);
 
   const handleBackfillConfirm = useCallback(() => {
-    if (backfillStatus === 'completed' || backfillStatus === 'failed') {
+    if (backfillStatus === 'completed') {
       setConfirmOpen(false);
       return;
     }
-    if (backfillCommand || backfilling) {
+    if ((backfillCommand && backfillStatus !== 'failed') || backfilling) {
       return;
     }
     const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
@@ -2050,6 +2052,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         setError(message);
         setBackfilling(false);
         setBackfillStatus('failed');
+        setBackfillCommand('');
+        setBackfillPid(null);
+        backfillPidRef.current = null;
+        backfillFailureRef.current = false;
+        setBackfillLogs((previous) => [...previous, `请求失败：${message}`]);
         dispatch(
           addToast({
             message: `补录失败：${message}`,
@@ -2523,7 +2530,6 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 disabled={
                   backfilling ||
                   (backfillStatus !== 'completed' &&
-                    backfillStatus !== 'failed' &&
                     (Boolean(backfillCommand) ||
                       !backfillStartDate ||
                       !backfillEndDate ||

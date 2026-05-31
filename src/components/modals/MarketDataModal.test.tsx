@@ -172,7 +172,7 @@ const createStore = (
   if (url.includes('/data/market/backfill/history')) {
     return createJsonResponse({
       command:
-        'python scripts/data/run_backfill.py --direct-ib --ib-host 127.0.0.1 --ib-port 4001 --symbol ES --timeframe bar_1m --start 2022-01-01T00:00:00Z --end 2023-01-01T23:59:59Z --ib-client-id 105 --ib-client-id-fallbacks 106,107,108,109,110 --ib-historical-timeout 180 --ib-request-pause 10 --ib-sub-span-days 3 --ib-retry-attempts 5 --ib-retry-delay 10 --ib-retry-backoff 2 --skip-if-cached --max-span-days 7',
+        'python scripts/data/run_backfill.py --direct-ib --ib-host 127.0.0.1 --ib-port 4001 --symbol ES --timeframe bar_1m --start 2022-01-01T00:00:00Z --end 2023-01-01T23:59:59Z --ib-client-id 105 --ib-client-id-fallbacks 106,107,108,109,110 --ib-historical-timeout 180 --ib-contract-details-timeout 30 --ib-request-pause 10 --ib-sub-span-days 3 --ib-retry-attempts 5 --ib-retry-delay 10 --ib-retry-backoff 2 --skip-if-cached --max-span-days 7',
       pid: 4321,
       script: 'scripts/data/run_backfill.py',
       run_backfill: 'run_backfill',
