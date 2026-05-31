@@ -98,6 +98,7 @@ const MARKET_CACHE_SCAN_TOPIC = 'market_data.cache_scan';
 const MARKET_BACKFILL_LOG_TOPIC = 'market_data.backfill_log';
 
 const TIMEFRAME_ORDER = new Map(BAR_TIMEFRAMES.map((timeframe, index) => [timeframe, index]));
+const INDEX_FUTURE_ROOTS = new Set(['ES', 'MES', 'NQ', 'MNQ', 'YM', 'MYM', 'RTY', 'M2K']);
 
 const compareTimeframes = (left: string, right: string): number => {
   const leftOrder = TIMEFRAME_ORDER.get(left) ?? Number.MAX_SAFE_INTEGER;
@@ -271,6 +272,32 @@ const buildDefaultBackfillRange = () => {
     start: formatDateInputValue(start),
     end: formatDateInputValue(end)
   };
+};
+
+const resolveSymbolRoot = (symbol: string): string => symbol.trim().toUpperCase().replace(/^FUT:/, '').replace(/\d+.*$/, '');
+
+const isIndexFutureSymbol = (symbol: string): boolean => INDEX_FUTURE_ROOTS.has(resolveSymbolRoot(symbol));
+
+const buildFutureHistoryLimit = () => {
+  const max = new Date(Date.now());
+  const min = new Date(max);
+  min.setUTCFullYear(max.getUTCFullYear() - 2);
+  return {
+    min: formatDateInputValue(min),
+    max: formatDateInputValue(max)
+  };
+};
+
+const isBackfillFailureLogLine = (line: string): boolean => {
+  const trimmed = line.trim();
+  return (
+    /^Backfill result:\s*(FAILED|PARTIAL)\b/i.test(trimmed) ||
+    /\bstatus=(FAILED|PARTIAL)\b/i.test(trimmed) ||
+    /^ERROR:\s*Backfill job .* returned 0 records\b/i.test(trimmed) ||
+    /^Failed to backfill\b/i.test(trimmed) ||
+    /^Backfill script failed\b/i.test(trimmed) ||
+    /No contract details returned for historical request/i.test(trimmed)
+  );
 };
 
 const toIsoRangeBoundary = (value: string, type: 'start' | 'end'): string => {
@@ -477,6 +504,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const cacheTimeframeUserSelectedRef = useRef(false);
   const cacheSocketRef = useRef<WebSocketSubscription | null>(null);
   const backfillPidRef = useRef<number | null>(null);
+  const backfillFailureRef = useRef(false);
   const [subscriptionSort, setSubscriptionSort] = useState<SubscriptionSort>({
     key: 'type',
     direction: 'asc'
@@ -735,6 +763,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
     const timestamp = payload.updatedAt ? formatTimestamp(payload.updatedAt) : formatTimestamp(new Date().toISOString());
     if (payload.event === 'started') {
+      backfillFailureRef.current = false;
       setBackfillStatus('running');
       setBackfillLogs((previous) => [
         ...previous,
@@ -747,16 +776,25 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       if (!line) {
         return;
       }
+      if (isBackfillFailureLogLine(line)) {
+        backfillFailureRef.current = true;
+      }
       setBackfillLogs((previous) => [...previous.slice(-299), line]);
       return;
     }
     if (payload.event === 'exit') {
-      const ok = payload.returnCode === 0;
+      const ok = payload.returnCode === 0 && !backfillFailureRef.current;
       setBackfilling(false);
       setBackfillStatus(ok ? 'completed' : 'failed');
+      const message =
+        payload.message && ok
+          ? payload.message
+          : ok
+            ? 'run_backfill completed'
+            : 'run_backfill failed';
       setBackfillLogs((previous) => [
         ...previous,
-        `[${timestamp}] ${payload.message ?? (ok ? 'run_backfill completed' : 'run_backfill failed')} (exit=${payload.returnCode ?? 'unknown'})`
+        `[${timestamp}] ${message} (exit=${payload.returnCode ?? 'unknown'})`
       ]);
     }
   }, []);
@@ -1009,6 +1047,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const cacheBackfillSymbol = activeCacheSymbol;
   const cacheBackfillTimeframe = activeCacheTimeframe;
+  const activeBackfillSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
+  const activeBackfillIsIndexFuture = isIndexFutureSymbol(activeBackfillSymbol);
+  const futureHistoryLimit = useMemo(() => buildFutureHistoryLimit(), []);
+  const backfillDateWarning = activeBackfillIsIndexFuture
+    ? `IB 期货历史 K 线只支持最近两年，起始日期不能早于 ${futureHistoryLimit.min}。`
+    : null;
 
   const backfillCommandPreview = useMemo(() => {
     if (backfillCommand) {
@@ -1964,6 +2008,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       setError('请填写有效的日期范围');
       return;
     }
+    if (activeBackfillIsIndexFuture && backfillStartDate < futureHistoryLimit.min) {
+      setError(`IB 期货历史 K 线只支持最近两年，请选择 ${futureHistoryLimit.min} 之后的起始日期`);
+      return;
+    }
     const payload: Parameters<typeof requestHistoricalBackfill>[1] = {
       symbol: targetSymbol,
       timeframe: targetTimeframe,
@@ -1978,6 +2026,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     setBackfillCommand('');
     setBackfillPid(null);
     backfillPidRef.current = null;
+    backfillFailureRef.current = false;
     setBackfillLogs(['正在启动 scripts/data/run_backfill.py ...']);
     void requestHistoricalBackfill(token, payload)
       .then((response: HistoricalBackfillScriptResponse) => {
@@ -2016,6 +2065,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillStatus,
     backfilling,
     backfillTimeframe,
+    activeBackfillIsIndexFuture,
     activeTab,
     cacheBackfillSymbol,
     cacheBackfillTimeframe,
@@ -2023,6 +2073,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     canRunBackfill,
     coverageSelection,
     dispatch,
+    futureHistoryLimit.min,
     ibClientId,
     token
   ]);
@@ -2037,6 +2088,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     setBackfillCommand('');
     setBackfillPid(null);
     backfillPidRef.current = null;
+    backfillFailureRef.current = false;
     setBackfillStatus('idle');
     setBackfillLogs([]);
     const defaults = buildDefaultBackfillRange();
@@ -2382,6 +2434,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   type="date"
                   className={styles.confirmInput}
                   value={backfillStartDate}
+                  min={activeBackfillIsIndexFuture ? futureHistoryLimit.min : undefined}
+                  max={futureHistoryLimit.max}
                   onChange={(event) => setBackfillStartDate(event.target.value)}
                   disabled={backfilling}
                 />
@@ -2390,6 +2444,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   type="date"
                   className={styles.confirmInput}
                   value={backfillEndDate}
+                  min={activeBackfillIsIndexFuture ? futureHistoryLimit.min : undefined}
+                  max={futureHistoryLimit.max}
                   onChange={(event) => setBackfillEndDate(event.target.value)}
                   disabled={backfilling}
                 />
@@ -2405,7 +2461,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 scripts/data/run_backfill.py (run_backfill)
               </span>
             </div>
-            <div className={styles.confirmDetailHint}>{derivedTimeframeDescription}</div>
+            <div className={styles.confirmDetailHint}>
+              {backfillDateWarning ?? derivedTimeframeDescription}
+            </div>
           </div>
           {backfillPid != null ? (
             <div className={styles.confirmDetailRow}>
@@ -2469,6 +2527,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                     (Boolean(backfillCommand) ||
                       !backfillStartDate ||
                       !backfillEndDate ||
+                      (activeBackfillIsIndexFuture && backfillStartDate < futureHistoryLimit.min) ||
                       (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)))
                 }
               >
