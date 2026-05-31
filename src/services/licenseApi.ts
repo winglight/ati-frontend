@@ -145,6 +145,19 @@ export const completeOnboarding = async (
     body: JSON.stringify({ activation_session_id: activationSessionId ?? null })
   });
 
+export const syncCloudLicense = async (
+  token: string,
+  payload: {
+    cloud_session_token: string;
+    cloud_gateway_url?: string | null;
+  }
+): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/license/cloud/sync', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
 export const changeBillingInterval = async (
   token: string,
   billingInterval: 'monthly' | 'yearly'

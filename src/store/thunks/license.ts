@@ -5,6 +5,7 @@ import {
   fetchLicenseSnapshot,
   LicenseApiError,
   startOnboarding,
+  syncCloudLicense,
   type LicenseSnapshot
 } from '@services/licenseApi';
 import type { RootState } from '@store/index';
@@ -84,3 +85,24 @@ export const completeLicenseOnboarding = createAsyncThunk<
   }
 });
 
+export const syncCloudLicenseFromCallback = createAsyncThunk<
+  LicenseSnapshot,
+  { cloudSessionToken: string; cloudGatewayUrl?: string | null },
+  { rejectValue: string; state: RootState }
+>('license/syncCloudFromCallback', async (payload, thunkAPI) => {
+  const state = thunkAPI.getState();
+  const token = state.auth.token;
+  if (!token) {
+    return thunkAPI.rejectWithValue('请先登录本地账号后再同步云端授权');
+  }
+  try {
+    return await syncCloudLicense(token, {
+      cloud_session_token: payload.cloudSessionToken,
+      cloud_gateway_url: payload.cloudGatewayUrl ?? null
+    });
+  } catch (error) {
+    return thunkAPI.rejectWithValue(
+      error instanceof LicenseApiError ? error.message : '同步云端授权失败'
+    );
+  }
+});
