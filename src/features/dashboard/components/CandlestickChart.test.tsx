@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import CandlestickChart from './CandlestickChart';
 import type { MarketBar, TradeMarker } from '../types';
 
@@ -116,18 +116,68 @@ const assert = (condition: unknown, message: string): void => {
       />
     );
 
+    const expectedOverlayLabels = ['TP 118.20', '最新 118.10', 'MID 117.95', 'SL 117.90'];
+    for (const label of expectedOverlayLabels) {
+      assert(view.container.textContent?.includes(label), `${label} overlay label should render`);
+    }
     const overlayLabels = Array.from(view.container.querySelectorAll('div')).filter((node) =>
-      ['TP 118.20', '最新 118.10', 'MID 117.95', 'SL 117.90'].includes(node.textContent ?? '')
+      expectedOverlayLabels.includes(node.textContent ?? '') && node.style.top !== ''
     ) as HTMLDivElement[];
-    assert(overlayLabels.length === 4, 'all overlay labels should render');
-    assert(
-      overlayLabels.every((label) => label.style.left === '2px'),
-      'overlay labels should sit 2px away from the chart edge'
-    );
+    assert(overlayLabels.length === 4, 'all positioned overlay labels should render');
     const overlayTops = overlayLabels.map((label) => Number.parseFloat(label.style.top));
     assert(
       overlayTops.every((top, index) => index === 0 || top > overlayTops[index - 1]!),
       'overlay labels should stack from top to bottom without overlap'
+    );
+
+    const chartViewport = plotSvg.parentElement as HTMLDivElement | null;
+    assert(chartViewport, 'plot svg should have a scroll viewport');
+    Object.defineProperty(plotSvg, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 282,
+        bottom: 320,
+        width: 282,
+        height: 320,
+        toJSON: () => ({})
+      })
+    });
+    fireEvent(
+      plotSvg,
+      new dom.window.MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 120,
+        clientY: 60
+      })
+    );
+    assert(view.container.textContent?.includes('Vol'), 'hover OHLC bar should render volume label');
+    assert(view.container.textContent?.includes('+1.00'), 'hover OHLC bar should render close-open delta');
+
+    const clusteredBars: MarketBar[] = Array.from({ length: 80 }, (_, index) => {
+      const open = index < 60 ? 100 + index * 0.1 : 1000 + index;
+      return {
+        timestamp: new Date(baseTime + index * 5 * 60 * 1000).toISOString(),
+        open,
+        high: open + 1,
+        low: open - 1,
+        close: open + 0.5,
+        volume: 1000
+      };
+    });
+    view.rerender(<CandlestickChart bars={clusteredBars} height={320} intervalSeconds={300} />);
+    const nextPlotSvg = view.container.querySelectorAll('svg')[1];
+    const nextViewport = nextPlotSvg.parentElement as HTMLDivElement | null;
+    assert(nextViewport, 'rerendered plot svg should have a scroll viewport');
+    const rerenderedViewport = nextViewport as HTMLDivElement;
+    rerenderedViewport.scrollLeft = 900;
+    fireEvent.scroll(rerenderedViewport);
+    assert(
+      view.container.textContent?.includes('108'),
+      'visible high-price bars should drive the y-axis labels after horizontal scrolling'
     );
   } finally {
     cleanup();

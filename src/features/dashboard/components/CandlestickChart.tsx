@@ -107,11 +107,48 @@ const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
 const OVERLAY_LABEL_HEIGHT = 32;
 const OVERLAY_LABEL_VERTICAL_GAP = 4;
+const POSITIVE_CANDLE_COLOR = '#16a34a';
+const NEGATIVE_CANDLE_COLOR = '#dc2626';
+const POSITIVE_CANDLE_WICK = '#4ade80';
+const NEGATIVE_CANDLE_WICK = '#f87171';
+const POSITIVE_CANDLE_FILL = 'rgba(74, 222, 128, 0.8)';
+const NEGATIVE_CANDLE_FILL = 'rgba(248, 113, 113, 0.8)';
+
+const formatPrice = (value: number, locale: string): string =>
+  value.toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+const formatSignedPrice = (value: number, locale: string): string => {
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}${formatPrice(Math.abs(value), locale)}`;
+};
+
+const formatVolumeCompact = (value: number | null | undefined, locale: string): string => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '0';
+  }
+  if (Math.abs(value) >= 1_000_000) {
+    return `${(value / 1_000_000).toLocaleString(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}M`;
+  }
+  if (Math.abs(value) >= 1_000) {
+    return `${(value / 1_000).toLocaleString(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}K`;
+  }
+  return value.toLocaleString(locale, { maximumFractionDigits: 2 });
+};
 
 interface HoverState {
   index: number;
-  clientX: number;
-  clientY: number;
+  x: number;
+  y: number;
+  price: number;
 }
 
 function CandlestickChart({
@@ -142,6 +179,7 @@ function CandlestickChart({
   const [isDragging, setIsDragging] = useState(false);
   const [lastPointerX, setLastPointerX] = useState(0);
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
+  const [viewportScrollLeft, setViewportScrollLeft] = useState(0);
 
   const data = useMemo(() => bars || [], [bars]);
   const latestTimestamp = data.length ? data[data.length - 1]?.timestamp ?? null : null;
@@ -317,6 +355,7 @@ function CandlestickChart({
     const container = containerRef.current;
     const frameId = window.requestAnimationFrame(() => {
       container.scrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+      setViewportScrollLeft(container.scrollLeft);
     });
     return () => window.cancelAnimationFrame(frameId);
   }, [earliestTimestamp, latestTimestamp, data.length]);
@@ -374,22 +413,6 @@ function CandlestickChart({
     setHoverState(null);
   }, []);
 
-  const handleHover = useCallback((event: ReactPointerEvent, index: number) => {
-    if (isDragging) {
-      return;
-    }
-    const shell = shellRef.current;
-    if (!shell) {
-      return;
-    }
-    const rect = shell.getBoundingClientRect();
-    setHoverState({
-      index,
-      clientX: event.clientX - rect.left,
-      clientY: event.clientY - rect.top
-    });
-  }, [isDragging]);
-
   useEffect(() => {
     if (isDragging) {
       window.addEventListener('pointermove', handlePointerMove);
@@ -439,19 +462,31 @@ function CandlestickChart({
   const gap = 2;
   const rawChartWidth = data.length * (candleWidth + gap) + gap;
   const chartWidth = Math.max(rawChartWidth, viewportWidth || 0);
+  const visibleStartIndex = clamp(
+    Math.floor(Math.max(0, viewportScrollLeft - gap) / (candleWidth + gap)) - 1,
+    0,
+    data.length - 1
+  );
+  const visibleEndIndex = clamp(
+    Math.ceil((viewportScrollLeft + Math.max(viewportWidth, 1)) / (candleWidth + gap)) + 1,
+    visibleStartIndex,
+    data.length - 1
+  );
+  const visibleData = data.slice(visibleStartIndex, visibleEndIndex + 1);
   
-  const prices = data
+  const prices = (visibleData.length ? visibleData : data)
     .flatMap((bar) => [bar.high ?? null, bar.low ?? null])
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const overlayPrices = overlays
     .map((overlay) => overlay.price)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const tradeMarkerPrices = visibleTradeMarkers
+    .filter((marker) => marker.barIndex >= visibleStartIndex && marker.barIndex <= visibleEndIndex)
     .map((marker) => marker.price)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const combined = [...prices, ...overlayPrices, ...tradeMarkerPrices];
-  const maxPrice = combined.length ? Math.max(...combined) : Math.max(...prices);
-  const minPrice = combined.length ? Math.min(...combined) : Math.min(...prices);
+  const maxPrice = combined.length ? Math.max(...combined) : 1;
+  const minPrice = combined.length ? Math.min(...combined) : 0;
   const maxVolume = Math.max(...data.map((bar) => bar.volume ?? 0));
 
   const effectiveMax = maxPrice === minPrice ? maxPrice + 1 : maxPrice;
@@ -470,6 +505,33 @@ function CandlestickChart({
     return paddedMax - (paddedMax - paddedMin) * ratio;
   };
 
+  const handleHover = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (isDragging) {
+      return;
+    }
+    const svg = svgRef.current;
+    if (!svg) {
+      return;
+    }
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
+      return;
+    }
+    const rect = svg.getBoundingClientRect();
+    const x = clamp(((event.clientX - rect.left) / Math.max(rect.width, 1)) * chartWidth, 0, chartWidth);
+    const y = clamp(((event.clientY - rect.top) / Math.max(rect.height, 1)) * height, 0, height);
+    const index = clamp(
+      Math.round((x - gap - candleWidth / 2) / (candleWidth + gap)),
+      0,
+      data.length - 1
+    );
+    setHoverState({
+      index,
+      x,
+      y,
+      price: priceForY(y)
+    });
+  };
+
   const handleOverlayPointerDown = (overlay: PriceOverlay) => (event: ReactPointerEvent<SVGLineElement | SVGCircleElement>) => {
     if (!overlay.draggable || !overlay.onDrag) {
       return;
@@ -483,7 +545,7 @@ function CandlestickChart({
 
     const updateFromClientY = (clientY: number) => {
       const rect = svg.getBoundingClientRect();
-      const relativeY = clientY - rect.top - PRICE_AREA_PADDING;
+      const relativeY = clientY - rect.top;
       const nextPrice = priceForY(relativeY);
       overlay.onDrag?.(nextPrice);
     };
@@ -508,12 +570,19 @@ function CandlestickChart({
   const labelInterval = Math.max(1, Math.ceil(data.length / labelCount));
 
   const hoveredBar = hoverState ? data[hoverState.index] : null;
-  const tooltipDate = hoveredBar?.timestamp ? new Date(hoveredBar.timestamp) : null;
-  const formatMarkerPrice = (value: number) =>
-    value.toLocaleString(currentLocale, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
+  const hoveredOpen = hoveredBar?.open ?? hoveredBar?.close ?? 0;
+  const hoveredClose = hoveredBar?.close ?? hoveredBar?.open ?? 0;
+  const hoveredHigh = hoveredBar?.high ?? Math.max(hoveredOpen, hoveredClose);
+  const hoveredLow = hoveredBar?.low ?? Math.min(hoveredOpen, hoveredClose);
+  const hoveredDelta = hoveredClose - hoveredOpen;
+  const hoveredDeltaPercent = hoveredOpen !== 0 ? (hoveredDelta / hoveredOpen) * 100 : 0;
+  const hoveredPositive = hoveredDelta >= 0;
+  const hoveredColor = hoveredPositive ? POSITIVE_CANDLE_COLOR : NEGATIVE_CANDLE_COLOR;
+  const crosshairY = hoverState ? clamp(hoverState.y, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight) : null;
+  const crosshairX = hoverState
+    ? hoverState.index * (candleWidth + gap) + gap + candleWidth / 2
+    : null;
+  const formatMarkerPrice = (value: number) => formatPrice(value, currentLocale);
   const overlayEntries = overlays
     .filter((overlay) => Number.isFinite(overlay.price))
     .map((overlay) => ({
@@ -603,6 +672,39 @@ function CandlestickChart({
             </g>
           );
         })}
+        {hoverState && crosshairY !== null ? (
+          <g>
+            <line
+              x1={0}
+              x2={Y_AXIS_WIDTH}
+              y1={crosshairY}
+              y2={crosshairY}
+              stroke="rgba(15, 23, 42, 0.45)"
+              strokeWidth={0.8}
+              strokeDasharray="3 4"
+            />
+            <rect
+              x={2}
+              y={clamp(crosshairY - 10, 2, height - 22)}
+              width={Y_AXIS_WIDTH - 8}
+              height={20}
+              rx={4}
+              fill="#ffffff"
+              stroke="rgba(15, 23, 42, 0.24)"
+            />
+            <text
+              x={Y_AXIS_WIDTH - 10}
+              y={clamp(crosshairY + 4, 16, height - 8)}
+              textAnchor="end"
+              fontSize={10}
+              fill="rgba(15, 23, 42, 0.88)"
+              fontFamily="monospace"
+              fontWeight={700}
+            >
+              {formatPrice(hoverState.price, currentLocale)}
+            </text>
+          </g>
+        ) : null}
         <line
           x1={0}
           x2={Y_AXIS_WIDTH}
@@ -640,7 +742,10 @@ function CandlestickChart({
         style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
         onPointerDown={handlePointerDown}
         onPointerLeave={clearHoverState}
-        onScroll={clearHoverState}
+        onScroll={(event) => {
+          setViewportScrollLeft(event.currentTarget.scrollLeft);
+          clearHoverState();
+        }}
       >
       <svg
         ref={svgRef}
@@ -651,6 +756,7 @@ function CandlestickChart({
         role="img"
         aria-label={t('dashboard.kline.chart.aria_label')}
         style={{ display: 'block', width: `${chartWidth}px` }}
+        onPointerMove={handleHover}
       >
         {/* 价格区域背景 */}
         <rect
@@ -732,18 +838,14 @@ function CandlestickChart({
           const volumeY = priceHeight + PRICE_AREA_PADDING * 2 + 20 + (volumeHeight - volumeHeightScaled - 12);
 
           return (
-            <g
-              key={bar.timestamp ?? index}
-              onPointerMove={(event) => handleHover(event, index)}
-              onPointerLeave={clearHoverState}
-            >
+            <g key={bar.timestamp ?? index}>
               {/* 价格线 */}
               <line
                 x1={x + candleWidth / 2}
                 x2={x + candleWidth / 2}
                 y1={yHigh + PRICE_AREA_PADDING}
                 y2={yLow + PRICE_AREA_PADDING}
-                stroke={positive ? '#4ade80' : '#f87171'}
+                stroke={positive ? POSITIVE_CANDLE_WICK : NEGATIVE_CANDLE_WICK}
                 strokeWidth={1.2}
               />
               {/* 价格矩形 */}
@@ -752,8 +854,8 @@ function CandlestickChart({
                 y={Math.min(yOpen, yClose) + PRICE_AREA_PADDING}
                 width={candleWidth}
                 height={Math.max(Math.abs(yClose - yOpen), 2)}
-                fill={positive ? 'rgba(74, 222, 128, 0.8)' : 'rgba(248, 113, 113, 0.8)'}
-                stroke={positive ? '#16a34a' : '#dc2626'}
+                fill={positive ? POSITIVE_CANDLE_FILL : NEGATIVE_CANDLE_FILL}
+                stroke={positive ? POSITIVE_CANDLE_COLOR : NEGATIVE_CANDLE_COLOR}
                 strokeWidth={0.8}
                 rx={1.6}
               />
@@ -826,6 +928,29 @@ function CandlestickChart({
           strokeWidth={1}
         />
 
+        {hoverState && crosshairX !== null && crosshairY !== null ? (
+          <g pointerEvents="none">
+            <line
+              x1={0}
+              x2={chartWidth}
+              y1={crosshairY}
+              y2={crosshairY}
+              stroke="rgba(15, 23, 42, 0.45)"
+              strokeWidth={0.8}
+              strokeDasharray="3 4"
+            />
+            <line
+              x1={crosshairX}
+              x2={crosshairX}
+              y1={0}
+              y2={height}
+              stroke="rgba(15, 23, 42, 0.45)"
+              strokeWidth={0.8}
+              strokeDasharray="3 4"
+            />
+          </g>
+        ) : null}
+
         {/* 覆盖层（水平线等） */}
         {overlayLabelLayouts.map(({ overlay, y }) => (
           <g key={overlay.id}>
@@ -878,38 +1003,20 @@ function CandlestickChart({
         </div>
       ) : null}
       {hoveredBar && hoverState ? (
-        <div
-          className={styles.chartTooltip}
-          style={{
-            left: Math.min(
-              Math.max(hoverState.clientX + 12, Y_AXIS_WIDTH + 8),
-              Math.max(Y_AXIS_WIDTH + 8, (shellRef.current?.clientWidth ?? 0) - 180)
-            ),
-            top: Math.max(hoverState.clientY - 110, 8)
-          }}
-        >
-          <div>
-            {t('dashboard.kline.chart.tooltip.time')}
-            {tooltipDate
-              ? (
-                  formatWithTimezone(
-                    tooltipDate,
-                    {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit'
-                    },
-                    currentLocale,
-                    null
-                  ) ?? '--:--:--'
-                )
-              : '--:--:--'}
-          </div>
-          <div>{t('dashboard.kline.chart.tooltip.open')}{(hoveredBar.open ?? 0).toFixed(2)}</div>
-          <div>{t('dashboard.kline.chart.tooltip.high')}{(hoveredBar.high ?? hoveredBar.open ?? 0).toFixed(2)}</div>
-          <div>{t('dashboard.kline.chart.tooltip.low')}{(hoveredBar.low ?? hoveredBar.open ?? 0).toFixed(2)}</div>
-          <div>{t('dashboard.kline.chart.tooltip.close')}{(hoveredBar.close ?? hoveredBar.open ?? 0).toFixed(2)}</div>
-          <div>{t('dashboard.kline.chart.tooltip.volume')}{(hoveredBar.volume ?? 0).toLocaleString(currentLocale)}</div>
+        <div className={styles.chartHoverBar} style={{ left: Y_AXIS_WIDTH + 8, top: 8 }}>
+          <span>O</span>
+          <strong style={{ color: hoveredColor }}>{formatPrice(hoveredOpen, currentLocale)}</strong>
+          <span>H</span>
+          <strong style={{ color: hoveredColor }}>{formatPrice(hoveredHigh, currentLocale)}</strong>
+          <span>L</span>
+          <strong style={{ color: hoveredColor }}>{formatPrice(hoveredLow, currentLocale)}</strong>
+          <span>C</span>
+          <strong style={{ color: hoveredColor }}>{formatPrice(hoveredClose, currentLocale)}</strong>
+          <strong style={{ color: hoveredColor }}>
+            {formatSignedPrice(hoveredDelta, currentLocale)} ({formatSignedPrice(hoveredDeltaPercent, currentLocale)}%)
+          </strong>
+          <span>Vol</span>
+          <strong style={{ color: hoveredColor }}>{formatVolumeCompact(hoveredBar.volume ?? 0, currentLocale)}</strong>
         </div>
       ) : null}
     </div>
