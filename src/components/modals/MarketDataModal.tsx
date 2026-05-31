@@ -2375,11 +2375,27 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                             const monthDate = new Date(Date.UTC(activeCacheYearItem.year, monthIndex, 1));
                             const monthLabel = monthDate.toLocaleString(undefined, { month: 'short', timeZone: 'UTC' });
                             const daysInMonth = new Date(Date.UTC(activeCacheYearItem.year, monthIndex + 1, 0)).getUTCDate();
+                            const firstWeekdayOffset = (monthDate.getUTCDay() + 6) % 7;
                             const dayMap = new Map(activeCacheYearItem.days.map((day) => [day.date, day.status]));
                             return (
                               <div className={styles.cacheMonth} key={monthIndex}>
                                 <div className={styles.cacheMonthLabel}>{monthLabel}</div>
+                                <div className={styles.cacheWeekdayGrid} aria-hidden="true">
+                                  <span>M</span>
+                                  <span />
+                                  <span />
+                                  <span>T</span>
+                                  <span />
+                                  <span />
+                                  <span>S</span>
+                                </div>
                                 <div className={styles.cacheDayGrid}>
+                                  {Array.from({ length: firstWeekdayOffset }, (_, emptyIndex) => (
+                                    <span
+                                      key={`empty-${monthIndex}-${emptyIndex}`}
+                                      className={styles.cacheDayPlaceholder}
+                                    />
+                                  ))}
                                   {Array.from({ length: daysInMonth }, (_, dayIndex) => {
                                     const day = dayIndex + 1;
                                     const dateKey = `${activeCacheYearItem.year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
