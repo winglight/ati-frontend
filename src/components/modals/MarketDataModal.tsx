@@ -998,8 +998,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     if (backfilling) {
       return '运行中…';
     }
+    if (backfillStatus === 'completed' || backfillStatus === 'failed') {
+      return '返回';
+    }
     if (backfillCommand) {
-      return backfillStatus === 'failed' ? '重新启动' : '已启动';
+      return '等待日志';
     }
     return '确认';
   }, [backfillCommand, backfillStatus, backfilling]);
@@ -1942,6 +1945,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, [backfilling]);
 
   const handleBackfillConfirm = useCallback(() => {
+    if (backfillStatus === 'completed' || backfillStatus === 'failed') {
+      setConfirmOpen(false);
+      return;
+    }
+    if (backfillCommand || backfilling) {
+      return;
+    }
     const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
     const targetTimeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
     const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
@@ -2002,6 +2012,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillEndDate,
     backfillFallbacks,
     backfillStartDate,
+    backfillCommand,
+    backfillStatus,
+    backfilling,
     backfillTimeframe,
     activeTab,
     cacheBackfillSymbol,
@@ -2445,17 +2458,20 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             >
               取消
             </button>
-            <button
-              type="button"
-              className={styles.confirmSubmitButton}
-              onClick={handleBackfillConfirm}
-              disabled={
-                backfilling ||
-                !backfillStartDate ||
-                !backfillEndDate ||
-                (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)
-              }
-            >
+              <button
+                type="button"
+                className={styles.confirmSubmitButton}
+                onClick={handleBackfillConfirm}
+                disabled={
+                  backfilling ||
+                  (backfillStatus !== 'completed' &&
+                    backfillStatus !== 'failed' &&
+                    (Boolean(backfillCommand) ||
+                      !backfillStartDate ||
+                      !backfillEndDate ||
+                      (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)))
+                }
+              >
               {confirmButtonLabel}
             </button>
           </div>
