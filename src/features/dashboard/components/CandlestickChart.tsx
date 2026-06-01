@@ -103,6 +103,8 @@ const MAX_CANDLE_WIDTH = 40;
 const Y_AXIS_WIDTH = 80; // Y轴区域宽度
 const X_AXIS_HEIGHT = 30; // X轴区域高度
 const APPROX_LABEL_WIDTH = 60;
+const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
+const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
 const OVERLAY_LABEL_HEIGHT = 32;
@@ -578,10 +580,22 @@ function CandlestickChart({
   const hoveredDeltaPercent = hoveredOpen !== 0 ? (hoveredDelta / hoveredOpen) * 100 : 0;
   const hoveredPositive = hoveredDelta >= 0;
   const hoveredColor = hoveredPositive ? POSITIVE_CANDLE_COLOR : NEGATIVE_CANDLE_COLOR;
+  const hoveredTimeLabel = hoveredBar ? formatTime(hoveredBar.timestamp, currentLocale) : null;
   const crosshairY = hoverState ? clamp(hoverState.y, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight) : null;
   const crosshairX = hoverState
     ? hoverState.index * (candleWidth + gap) + gap + candleWidth / 2
     : null;
+  const crosshairTimeLabelWidth = hoveredTimeLabel
+    ? Math.max(CROSSHAIR_TIME_LABEL_MIN_WIDTH, hoveredTimeLabel.length * 6.4 + 16)
+    : CROSSHAIR_TIME_LABEL_MIN_WIDTH;
+  const crosshairTimeLabelX = crosshairX !== null
+    ? clamp(
+        crosshairX - crosshairTimeLabelWidth / 2,
+        2,
+        Math.max(2, chartWidth - crosshairTimeLabelWidth - 2)
+      )
+    : null;
+  const crosshairTimeLabelY = height - CROSSHAIR_TIME_LABEL_HEIGHT - 4;
   const formatMarkerPrice = (value: number) => formatPrice(value, currentLocale);
   const overlayEntries = overlays
     .filter((overlay) => Number.isFinite(overlay.price))
@@ -948,6 +962,30 @@ function CandlestickChart({
               strokeWidth={0.8}
               strokeDasharray="3 4"
             />
+            {hoveredTimeLabel && crosshairTimeLabelX !== null ? (
+              <g>
+                <rect
+                  x={crosshairTimeLabelX}
+                  y={crosshairTimeLabelY}
+                  width={crosshairTimeLabelWidth}
+                  height={CROSSHAIR_TIME_LABEL_HEIGHT}
+                  rx={4}
+                  fill="#ffffff"
+                  stroke="rgba(15, 23, 42, 0.24)"
+                />
+                <text
+                  x={crosshairTimeLabelX + crosshairTimeLabelWidth / 2}
+                  y={crosshairTimeLabelY + 14}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fill="rgba(15, 23, 42, 0.88)"
+                  fontFamily="monospace"
+                  fontWeight={700}
+                >
+                  {hoveredTimeLabel}
+                </text>
+              </g>
+            ) : null}
           </g>
         ) : null}
 

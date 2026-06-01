@@ -68,6 +68,7 @@ type OverviewRow = {
 };
 
 type EventDetailRow = {
+  key: string;
   label: string;
   value: string;
 };
@@ -316,6 +317,32 @@ const calcStalenessSeconds = (value: string | null): number | null => {
   return Math.max(0, Math.round((Date.now() - parsed) / 1000));
 };
 
+const timeframeSeconds = (value: string | null | undefined): number | null => {
+  const token = String(value ?? '').trim().toLowerCase().replace(/^bar_/, '');
+  const match = token.match(/^(\d+)([smhdw])$/);
+  if (!match) {
+    return null;
+  }
+  const amount = Number.parseInt(match[1], 10);
+  const factor = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[match[2] as 's' | 'm' | 'h' | 'd' | 'w'];
+  return Number.isFinite(amount) && amount > 0 ? amount * factor : null;
+};
+
+const isSubscriptionStale = (
+  stream: string,
+  timeframe: string,
+  stalenessSeconds: number | null | undefined
+): boolean => {
+  if (typeof stalenessSeconds !== 'number' || !Number.isFinite(stalenessSeconds)) {
+    return false;
+  }
+  if (stream === 'bars') {
+    const expectedSeconds = timeframeSeconds(timeframe);
+    return expectedSeconds != null ? stalenessSeconds > expectedSeconds : stalenessSeconds > 120;
+  }
+  return stalenessSeconds > 120;
+};
+
 const formatStaleness = (value: number | null): string => {
   if (value == null) {
     return '—';
@@ -438,7 +465,8 @@ const buildEventTitle = (event: SpecRuntimeEventSummary): string => {
 const appendEventDetailRows = (
   rows: EventDetailRow[],
   source: Record<string, unknown> | null | undefined,
-  seen: Set<string>
+  seen: Set<string>,
+  sourceKey: string
 ) => {
   if (!source) {
     return;
@@ -460,7 +488,7 @@ const appendEventDetailRows = (
       continue;
     }
     seen.add(marker);
-    rows.push({ label, value });
+    rows.push({ key: `${sourceKey}:${key}`, label, value });
   }
 };
 
@@ -485,14 +513,14 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
 
   const rows: EventDetailRow[] = [];
   const seen = new Set<string>();
-  appendEventDetailRows(rows, base, seen);
-  appendEventDetailRows(rows, summary, seen);
-  appendEventDetailRows(rows, decision, seen);
+  appendEventDetailRows(rows, base, seen, 'base');
+  appendEventDetailRows(rows, summary, seen, 'summary');
+  appendEventDetailRows(rows, decision, seen, 'decision');
 
   if (!rows.length) {
     const fallback = buildEventSummary(event);
     if (fallback) {
-      rows.push({ label: '摘要', value: fallback });
+      rows.push({ key: 'fallback:summary', label: '摘要', value: fallback });
     }
   }
   return rows.slice(0, 10);
@@ -1405,8 +1433,7 @@ function SpecStrategyDetailModal({
                       const status =
                         subscriptionStatusMap.get(`id:${subscriptionId}`) ??
                         subscriptionStatusMap.get(`target:${symbol}::${stream}::${timeframe}`);
-                      const stale =
-                        typeof status?.stalenessSeconds === 'number' && status.stalenessSeconds > 120;
+                      const stale = isSubscriptionStale(stream, timeframe, status?.stalenessSeconds);
                       return (
                         <tr key={`${String(binding.subscriptionId ?? index)}`}>
                           <td>{String(binding.subscriptionId ?? '—')}</td>
@@ -1457,7 +1484,7 @@ function SpecStrategyDetailModal({
                           <div className={styles.logTitle}>{buildEventTitle(item)}</div>
                           <div className={styles.logFieldList}>
                             {buildEventDetailRows(item).map((row) => (
-                              <div key={`${item.id}-${row.label}`} className={styles.logFieldRow}>
+                              <div key={`${item.id}-${row.key}`} className={styles.logFieldRow}>
                                 <span className={styles.logFieldLabel}>{row.label}</span>
                                 <span className={styles.logFieldValue}>{row.value}</span>
                               </div>
