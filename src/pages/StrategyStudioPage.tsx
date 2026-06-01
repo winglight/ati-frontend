@@ -1039,10 +1039,7 @@ const normalizeSubscriptionTarget = (
   if (stream === 'bars' && !timeframe) {
     return null;
   }
-  const subscriptionId =
-    symbol && stream
-      ? `${symbol}:${stream}${stream === 'bars' && timeframe ? `:${timeframe}` : ''}`
-      : null;
+  const subscriptionId = buildStudioSubscriptionId(stream, symbol, timeframe);
   return {
     subscriptionId,
     symbol,
@@ -1055,6 +1052,22 @@ const normalizeSubscriptionTarget = (
     realtimeRequired: target.realtimeRequired !== false,
     metadata: target.metadata ?? {}
   };
+};
+
+const buildStudioSubscriptionId = (stream: string, symbol: string, timeframe?: string | null): string | null => {
+  const normalizedStream = String(stream || '').trim().toLowerCase();
+  const normalizedSymbol = String(symbol || '').trim().toUpperCase();
+  const normalizedTimeframe = String(timeframe || '').trim().toLowerCase();
+  if (!normalizedSymbol || !normalizedStream) {
+    return null;
+  }
+  if (normalizedStream === 'bars') {
+    const timeframeToken = normalizedTimeframe.startsWith('bar_')
+      ? normalizedTimeframe
+      : `bar_${normalizedTimeframe || 'unknown'}`;
+    return `${normalizedSymbol}|${timeframeToken}`;
+  }
+  return `${normalizedSymbol}|${normalizedStream}`;
 };
 
 const dedupeSubscriptionTargets = (
@@ -1096,7 +1109,7 @@ const getExecutionProfileSubscriptionTargets = (
   }
   return [
     {
-      subscriptionId: `${symbol}:bars:${timeframe}`,
+      subscriptionId: buildStudioSubscriptionId('bars', symbol, timeframe),
       symbol,
       stream: 'bars',
       timeframe,
@@ -4707,7 +4720,11 @@ function StrategyStudioPage() {
                   if (targets.length === 0) {
                     return nextValue
                       ? [{
-                          subscriptionId: `${nextValue}:bars:${activeWorkflow?.executionProfile.timeframe ?? '1m'}`,
+                          subscriptionId: buildStudioSubscriptionId(
+                            'bars',
+                            nextValue,
+                            activeWorkflow?.executionProfile.timeframe ?? '1m'
+                          ),
                           symbol: nextValue,
                           stream: 'bars',
                           timeframe: activeWorkflow?.executionProfile.timeframe ?? '1m',
@@ -4717,7 +4734,19 @@ function StrategyStudioPage() {
                         }]
                       : [];
                   }
-                  return targets.map((target, index) => index === 0 ? { ...target, symbol: nextValue } : target);
+                  return targets.map((target, index) =>
+                    index === 0
+                      ? {
+                          ...target,
+                          symbol: nextValue,
+                          subscriptionId: buildStudioSubscriptionId(
+                            target.stream,
+                            nextValue,
+                            target.timeframe
+                          )
+                        }
+                      : target
+                  );
                 })
               }
             />
@@ -4736,7 +4765,7 @@ function StrategyStudioPage() {
                       return [];
                     }
                     return [{
-                      subscriptionId: `${symbol}:bars:${nextValue}`,
+                      subscriptionId: buildStudioSubscriptionId('bars', symbol, nextValue),
                       symbol,
                       stream: 'bars',
                       timeframe: nextValue,
@@ -4745,7 +4774,19 @@ function StrategyStudioPage() {
                       metadata: { source: 'execution_profile' }
                     }];
                   }
-                  return targets.map((target, index) => index === 0 ? { ...target, timeframe: nextValue || null } : target);
+                  return targets.map((target, index) =>
+                    index === 0
+                      ? {
+                          ...target,
+                          timeframe: nextValue || null,
+                          subscriptionId: buildStudioSubscriptionId(
+                            target.stream,
+                            target.symbol,
+                            nextValue
+                          )
+                        }
+                      : target
+                  );
                 })
               }
             >
