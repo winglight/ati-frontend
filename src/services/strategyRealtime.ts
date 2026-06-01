@@ -524,44 +524,18 @@ export class StrategyRealtimeClient {
       if (!existing) {
         this.subscriptionsAccumulator.set(key, item);
       } else {
-        const merged: ActiveSubscriptionSummaryPayload = { ...existing, ...item };
-        const collectStreams = [
-          ...(existing.streams ?? []),
-          ...(item.streams ?? [])
-        ];
-        const byType = new Map<string, MarketSubscriptionStreamPayload>();
-        for (const st of collectStreams) {
-          const typeKey = `${st.streamType}:${st.requestId ?? ''}`;
-          const prev = byType.get(typeKey);
-          if (!prev) {
-            byType.set(typeKey, { ...st, subscribers: [...st.subscribers] });
-          } else {
-            const enabled = prev.enabled || st.enabled;
-            const ownerCount = Math.max(prev.ownerCount ?? 0, st.ownerCount ?? 0);
-            const uniq = new Map<string, MarketSubscriptionStreamSubscriberPayload>();
-            for (const s of [...prev.subscribers, ...st.subscribers]) {
-              const k = `${s.stream}|${s.ownerId}|${s.source ?? ''}`;
-              if (!uniq.has(k)) uniq.set(k, s);
-            }
-            byType.set(typeKey, {
-              ...prev,
-              enabled,
-              ownerCount,
-              subscribers: Array.from(uniq.values())
-            });
-          }
-        }
-        merged.streams = Array.from(byType.values());
-        this.subscriptionsAccumulator.set(key, merged);
+        this.subscriptionsAccumulator.set(key, this.mergeSubscription(existing, item));
       }
     }
 
     if (this.subscriptionsCoalesceTimer) {
       clearTimeout(this.subscriptionsCoalesceTimer);
     }
+    const currentItems = this.stateProvider().strategies.marketDataSubscriptions.items ?? [];
+    const immediateItems = this.mergeSubscriptionLists(currentItems, normalized.items);
     this.dispatch(
       setMarketDataSubscriptions({
-        items: normalized.items,
+        items: immediateItems,
         updatedAt,
         telemetry,
         error: normalized.error ?? null
@@ -569,12 +543,11 @@ export class StrategyRealtimeClient {
     );
     this.subscriptionsCoalesceTimer = setTimeout(() => {
       this.subscriptionsCoalesceTimer = null;
-      const list = Array.from(this.subscriptionsAccumulator.values());
-      list.sort((a, b) => {
-        const sym = (a.symbol ?? '').localeCompare(b.symbol ?? '');
-        if (sym !== 0) return sym;
-        return a.subscriptionId.localeCompare(b.subscriptionId);
-      });
+      const latestItems = this.stateProvider().strategies.marketDataSubscriptions.items ?? [];
+      const list = this.mergeSubscriptionLists(
+        latestItems,
+        Array.from(this.subscriptionsAccumulator.values())
+      );
       const updatePayload: Parameters<typeof setMarketDataSubscriptions>[0] = {
         items: list,
         updatedAt,
@@ -599,6 +572,131 @@ export class StrategyRealtimeClient {
     if (telemetry && typeof telemetry === 'object') {
       this.handleTelemetrySnapshot(telemetry as Record<string, unknown>, updatedAt);
     }
+  }
+
+  private mergeSubscriptionLists(
+    left: ActiveSubscriptionSummaryPayload[],
+    right: ActiveSubscriptionSummaryPayload[]
+  ): ActiveSubscriptionSummaryPayload[] {
+    const byId = new Map<string, ActiveSubscriptionSummaryPayload>();
+    const push = (item: ActiveSubscriptionSummaryPayload) => {
+      const existing = byId.get(item.subscriptionId);
+      byId.set(
+        item.subscriptionId,
+        existing ? this.mergeSubscription(existing, item) : this.cloneSubscription(item)
+      );
+    };
+    for (const item of left) push(item);
+    for (const item of right) push(item);
+    const list = Array.from(byId.values());
+    list.sort((a, b) => {
+      const sym = (a.symbol ?? '').localeCompare(b.symbol ?? '');
+      if (sym !== 0) return sym;
+      return a.subscriptionId.localeCompare(b.subscriptionId);
+    });
+    return list;
+  }
+
+  private cloneSubscription(
+    item: ActiveSubscriptionSummaryPayload
+  ): ActiveSubscriptionSummaryPayload {
+    return {
+      ...item,
+      owners: item.owners ? [...item.owners] : item.owners,
+      sources: item.sources ? [...item.sources] : item.sources,
+      streams: (item.streams ?? []).map((stream) => ({
+        ...stream,
+        subscribers: [...(stream.subscribers ?? [])]
+      }))
+    };
+  }
+
+  private mergeSubscription(
+    existing: ActiveSubscriptionSummaryPayload,
+    incoming: ActiveSubscriptionSummaryPayload
+  ): ActiveSubscriptionSummaryPayload {
+    const merged: ActiveSubscriptionSummaryPayload = {
+      ...existing,
+      ...incoming,
+      symbol: incoming.symbol || existing.symbol,
+      owners: this.mergeStringLists(existing.owners, incoming.owners),
+      sources: this.mergeStringLists(existing.sources, incoming.sources),
+      streams: this.mergeSubscriptionStreams(existing.streams ?? [], incoming.streams ?? [])
+    };
+    if (existing.ownerCount != null || incoming.ownerCount != null) {
+      merged.ownerCount = Math.max(existing.ownerCount ?? 0, incoming.ownerCount ?? 0);
+    }
+    return merged;
+  }
+
+  private mergeStringLists(
+    left?: string[] | null,
+    right?: string[] | null
+  ): string[] | null | undefined {
+    if (left === undefined && right === undefined) {
+      return undefined;
+    }
+    if (left === null && right === null) {
+      return null;
+    }
+    const values = [...(left ?? []), ...(right ?? [])]
+      .map((value) => (typeof value === 'string' ? value.trim() : ''))
+      .filter((value) => value);
+    return values.length > 0 ? Array.from(new Set(values)) : right ?? left ?? null;
+  }
+
+  private mergeSubscriptionStreams(
+    left: MarketSubscriptionStreamPayload[],
+    right: MarketSubscriptionStreamPayload[]
+  ): MarketSubscriptionStreamPayload[] {
+    const byKey = new Map<string, MarketSubscriptionStreamPayload>();
+    for (const stream of [...left, ...right]) {
+      const key = [
+        stream.subscriptionId ?? '',
+        stream.streamType,
+        stream.requestId ?? '',
+        stream.timeframe ?? ''
+      ].join(':');
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, { ...stream, subscribers: [...(stream.subscribers ?? [])] });
+        continue;
+      }
+      const subscribers = new Map<string, MarketSubscriptionStreamSubscriberPayload>();
+      for (const subscriber of [...(existing.subscribers ?? []), ...(stream.subscribers ?? [])]) {
+        const subscriberKey = [
+          subscriber.stream ?? '',
+          subscriber.ownerId,
+          subscriber.source ?? '',
+          subscriber.subscribedAt ?? ''
+        ].join(':');
+        if (!subscribers.has(subscriberKey)) {
+          subscribers.set(subscriberKey, subscriber);
+        }
+      }
+      const enabled =
+        existing.enabled === true || stream.enabled === true
+          ? true
+          : existing.enabled === false || stream.enabled === false
+            ? false
+            : null;
+      const totalReferences =
+        existing.totalReferences != null || stream.totalReferences != null
+          ? Math.max(existing.totalReferences ?? 0, stream.totalReferences ?? 0)
+          : null;
+      byKey.set(key, {
+        ...existing,
+        ...stream,
+        enabled,
+        ownerCount: Math.max(existing.ownerCount ?? 0, stream.ownerCount ?? 0),
+        totalReferences,
+        metadata: stream.metadata ?? existing.metadata,
+        diagnostics: stream.diagnostics ?? existing.diagnostics,
+        features: stream.features ?? existing.features,
+        subscribers: Array.from(subscribers.values())
+      });
+    }
+    return Array.from(byKey.values());
   }
 
   private handleTelemetrySnapshot(
@@ -929,13 +1027,21 @@ export class StrategyRealtimeClient {
     return undefined;
   }
 
-  private normalizeStreamType(value: unknown): 'dom' | 'ticker' | 'bars' {
+  private normalizeStreamType(value: unknown): 'dom' | 'ticker' | 'latest_price' | 'bars' {
     if (typeof value !== 'string') {
       return 'dom';
     }
     const token = value.trim().toLowerCase();
     if (token.startsWith('bars_') || token === 'bars') {
       return 'bars';
+    }
+    if (
+      token === 'latest_price' ||
+      token === 'latest-price' ||
+      token === 'market.price.latest' ||
+      token === 'market_price_latest'
+    ) {
+      return 'latest_price';
     }
     if (token === 'ticker') {
       return token;
@@ -968,7 +1074,7 @@ export class StrategyRealtimeClient {
 
   private normalizeStreamSubscriber(
     value: unknown,
-    streamHint?: 'dom' | 'ticker' | 'bars'
+    streamHint?: 'dom' | 'ticker' | 'latest_price' | 'bars'
   ): MarketSubscriptionStreamSubscriberPayload | null {
     if (!value || typeof value !== 'object') {
       return null;
@@ -1052,7 +1158,7 @@ export class StrategyRealtimeClient {
 
     const parseCollection = (
       collection: unknown,
-      streamType: 'dom' | 'ticker' | 'bars'
+      streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
     ): MarketSubscriptionStreamSubscriberPayload[] => {
       if (!Array.isArray(collection)) {
         return [];
@@ -1064,7 +1170,7 @@ export class StrategyRealtimeClient {
         );
     };
 
-    const fallbackSubscribers = (streamType: 'dom' | 'ticker' | 'bars') => {
+    const fallbackSubscribers = (streamType: 'dom' | 'ticker' | 'latest_price' | 'bars') => {
       const aggregate = record['subscribers'];
       if (!Array.isArray(aggregate)) {
         return [];
@@ -1167,13 +1273,19 @@ export class StrategyRealtimeClient {
     };
 
     const resolveSubscribersKey = (
-      streamType: 'dom' | 'ticker' | 'bars'
-    ): 'dom_subscribers' | 'ticker_subscribers' | 'bar_subscribers' => {
+      streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
+    ):
+      | 'dom_subscribers'
+      | 'ticker_subscribers'
+      | 'latest_price_subscribers'
+      | 'bar_subscribers' => {
       switch (streamType) {
         case 'dom':
           return 'dom_subscribers';
         case 'ticker':
           return 'ticker_subscribers';
+        case 'latest_price':
+          return 'latest_price_subscribers';
         case 'bars':
         default:
           return 'bar_subscribers';
@@ -1181,7 +1293,7 @@ export class StrategyRealtimeClient {
     };
 
     const buildStream = (
-      streamType: 'dom' | 'ticker' | 'bars'
+      streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
     ): MarketSubscriptionStreamPayload => {
       const direct = parseCollection(
         record[resolveSubscribersKey(streamType)],
@@ -1224,7 +1336,7 @@ export class StrategyRealtimeClient {
       return fromEntries;
     }
 
-    return (['dom', 'ticker', 'bars'] as const)
+    return (['dom', 'ticker', 'latest_price', 'bars'] as const)
       .map((stream) => buildStream(stream))
       .filter((stream) => stream.ownerCount > 0 || stream.subscribers.length > 0);
   }

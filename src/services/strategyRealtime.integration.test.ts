@@ -726,7 +726,50 @@ const runMarketDataSubscriptionScenario = async () => {
   );
   assert(unexpectedFallback === undefined, 'market data events should not force HTTP fallback');
 
-  const retainedItems = subscriptionState.items;
+  subscription.onMessage?.(
+    JSON.stringify({
+      type: 'event',
+      event: 'strategy.market_data',
+      timestamp: '2024-05-01T00:15:01Z',
+      payload: {
+        subscriptions: [
+          {
+            subscription_id: 'sub-2',
+            symbol: 'NQM4',
+            enable_ticker: true,
+            streams: [
+              {
+                subscription_id: 'sub-2',
+                stream_type: 'ticker',
+                enabled: true,
+                owner_count: 1,
+                subscribers: [{ owner_id: 'epsilon', reference_count: 1 }]
+              }
+            ]
+          }
+        ],
+        telemetry: { source: 'ws', sequence: 2 },
+        status: 'updating',
+        updated_at: '2024-05-01T00:15:01Z'
+      }
+    })
+  );
+
+  const mergedSubscriptionState = state.strategies.marketDataSubscriptions;
+  assert(
+    mergedSubscriptionState.items.length === 2,
+    'incremental market data pushes should merge with existing subscriptions'
+  );
+  assert(
+    mergedSubscriptionState.items.some((item) => item.subscriptionId === 'sub-1'),
+    'incremental market data pushes should retain earlier subscriptions'
+  );
+  assert(
+    mergedSubscriptionState.items.some((item) => item.subscriptionId === 'sub-2'),
+    'incremental market data pushes should add new subscriptions'
+  );
+
+  const retainedItems = mergedSubscriptionState.items;
   subscription.onMessage?.(
     JSON.stringify({
       type: 'event',
