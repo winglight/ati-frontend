@@ -2000,7 +2000,6 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     void requestCacheScan({ refresh: true });
   }, [
     activeCacheSymbolItem?.symbol,
-    activeCacheTimeframe,
     activeCacheTimeframeItem?.timeframe,
     activeCacheYear,
     activeCacheYearItem?.year,

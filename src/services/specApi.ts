@@ -401,6 +401,15 @@ interface SpecRuntimeLogGroupsResponse {
   order: SpecRuntimeEventSummary[];
 }
 
+export interface SpecDeploymentDetailResponse {
+  deployment: SpecDeploymentSummary;
+  runtimeLogGroups: SpecRuntimeLogGroupsResponse;
+  performance: SpecPerformanceDetailResponse;
+  byDayPerformance: SpecPerformanceDetailResponse;
+  riskEESummary: SpecRiskEESummaryResponse;
+  bundle: SpecBundle;
+}
+
 interface SpecDeploymentPerformanceListResponse {
   items: SpecDeploymentPerformanceSummary[];
   summary: SpecDeploymentPerformanceRangeSummary;
@@ -630,6 +639,41 @@ export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymen
 
 export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, { method: 'GET' });
+
+export const fetchSpecDeploymentDetail = async (
+  token: string,
+  deploymentId: number,
+  options: {
+    startTime?: string | null;
+    endTime?: string | null;
+    ordersPage?: number;
+    ordersPageSize?: number;
+    runtimeLogLimit?: number;
+  } = {}
+): Promise<SpecDeploymentDetailResponse> => {
+  const params = new URLSearchParams();
+  if (options.startTime) {
+    params.set('start_time', options.startTime);
+  }
+  if (options.endTime) {
+    params.set('end_time', options.endTime);
+  }
+  if (options.ordersPage != null) {
+    params.set('orders_page', String(options.ordersPage));
+  }
+  if (options.ordersPageSize != null) {
+    params.set('orders_page_size', String(options.ordersPageSize));
+  }
+  if (options.runtimeLogLimit != null) {
+    params.set('runtime_log_limit', String(options.runtimeLogLimit));
+  }
+  const query = params.toString();
+  return requestJson<SpecDeploymentDetailResponse>(
+    query ? `/specs/deployments/${deploymentId}/detail?${query}` : `/specs/deployments/${deploymentId}/detail`,
+    token,
+    { method: 'GET' }
+  );
+};
 
 export const deleteSpecDeployment = async (token: string, deploymentId: number): Promise<void> =>
   requestJson<void>(`/specs/deployments/${deploymentId}`, token, { method: 'DELETE' });

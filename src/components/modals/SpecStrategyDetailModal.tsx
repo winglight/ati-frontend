@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import Modal from './Modal';
 import {
@@ -218,6 +218,91 @@ const readString = (value: unknown): string | null => {
   }
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+};
+
+const readTimestampString = (value: unknown): string | null => {
+  const text = readString(value);
+  if (text) {
+    return text;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const milliseconds = value > 1_000_000_000_000 ? value : value * 1000;
+    return new Date(milliseconds).toISOString();
+  }
+  return null;
+};
+
+const pickLatestTimestamp = (...values: Array<string | null | undefined>): string | null => {
+  let latest: string | null = null;
+  let latestTime = Number.NEGATIVE_INFINITY;
+  values.forEach((value) => {
+    if (!value) {
+      return;
+    }
+    const parsed = Date.parse(value);
+    if (!Number.isFinite(parsed)) {
+      return;
+    }
+    if (parsed > latestTime) {
+      latest = value;
+      latestTime = parsed;
+    }
+  });
+  return latest;
+};
+
+const subscriptionSubscriberKeys = (stream: string): string[] => {
+  if (stream === 'bars') {
+    return ['barSubscribers', 'bar_subscribers', 'subscribers'];
+  }
+  if (stream === 'ticker') {
+    return ['tickerSubscribers', 'ticker_subscribers', 'subscribers'];
+  }
+  if (stream === 'latest_price') {
+    return ['latestPriceSubscribers', 'latest_price_subscribers', 'subscribers'];
+  }
+  if (stream === 'dom') {
+    return ['domSubscribers', 'dom_subscribers', 'subscribers'];
+  }
+  return ['subscribers'];
+};
+
+const readSubscriberTimestamps = (
+  payload: Record<string, unknown>,
+  stream: string
+): { subscribedAt: string | null; pushedAt: string | null } => {
+  const subscribedValues: string[] = [];
+  const pushedValues: string[] = [];
+  subscriptionSubscriberKeys(stream).forEach((key) => {
+    asArray(payload[key]).forEach((subscriber) => {
+      const subscribedAt = readTimestampString(subscriber.subscribedAt ?? subscriber.subscribed_at);
+      const pushedAt = readTimestampString(
+        subscriber.pushedAt ?? subscriber.pushed_at ?? subscriber.lastPushedAt ?? subscriber.last_pushed_at
+      );
+      if (subscribedAt) {
+        subscribedValues.push(subscribedAt);
+      }
+      if (pushedAt) {
+        pushedValues.push(pushedAt);
+      }
+      asArray(subscriber.attachments).forEach((attachment) => {
+        const attachmentSubscribedAt = readTimestampString(attachment.subscribedAt ?? attachment.subscribed_at);
+        const attachmentPushedAt = readTimestampString(
+          attachment.pushedAt ?? attachment.pushed_at ?? attachment.lastPushedAt ?? attachment.last_pushed_at
+        );
+        if (attachmentSubscribedAt) {
+          subscribedValues.push(attachmentSubscribedAt);
+        }
+        if (attachmentPushedAt) {
+          pushedValues.push(attachmentPushedAt);
+        }
+      });
+    });
+  });
+  return {
+    subscribedAt: pickLatestTimestamp(...subscribedValues),
+    pushedAt: pickLatestTimestamp(...pushedValues)
+  };
 };
 
 const calcStalenessSeconds = (value: string | null): number | null => {
@@ -583,6 +668,9 @@ function SpecStrategyDetailModal({
   const [ordersPage, setOrdersPage] = useState(1);
   const deployment = deploymentDetail ?? strategy?.deployment ?? null;
   const deploymentId = deployment?.deploymentId ?? null;
+  const strategyDeploymentId = strategy?.deployment.deploymentId ?? null;
+  const strategyVersionId = strategy?.deployment.versionId ?? null;
+  const loadedPerformanceKeyRef = useRef<string | null>(null);
   const performanceQuery = useMemo(
     () => resolveRangeBounds(selectedRange),
     [selectedRange]
@@ -601,26 +689,17 @@ function SpecStrategyDetailModal({
   );
 
   useEffect(() => {
-    if (!open || !token || !strategy) {
+    if (!open || !token || strategyDeploymentId == null || strategyVersionId == null) {
       return;
     }
     let active = true;
     void Promise.all([
-      fetchSpecDeployment(token, strategy.deployment.deploymentId),
-      fetchRuntimeLogGroups(token, strategy.deployment.deploymentId, runtimeLogLimit),
-      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId, {
-        ...performanceQuery,
-        ordersPage,
-        ordersPageSize: ORDER_ROW_LIMIT
-      }),
-      fetchSpecDeploymentPerformance(token, strategy.deployment.deploymentId, {
-        ordersPage: 1,
-        ordersPageSize: 1
-      }),
-      fetchSpecRiskEESummary(token, strategy.deployment.deploymentId),
-      fetchSpecVersionBundle(token, strategy.deployment.versionId)
+      fetchSpecDeployment(token, strategyDeploymentId),
+      fetchRuntimeLogGroups(token, strategyDeploymentId, runtimeLogLimit),
+      fetchSpecRiskEESummary(token, strategyDeploymentId),
+      fetchSpecVersionBundle(token, strategyVersionId)
     ])
-      .then(([detail, logGroups, perf, rawByDayPerformance, runtimeRules, bundleResponse]) => {
+      .then(([detail, logGroups, runtimeRules, bundleResponse]) => {
         if (!active) {
           return;
         }
@@ -631,8 +710,6 @@ function SpecStrategyDetailModal({
         setDeploymentDetail(detail);
         setRuntimeLogGroups(logGroups);
         setRiskEESummary(runtimeRules);
-        setPerformance(perf);
-        setByDayPerformance(rawByDayPerformance);
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
@@ -665,7 +742,46 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [open, ordersPage, performanceQuery, runtimeLogLimit, strategy, token]);
+  }, [open, runtimeLogLimit, strategyDeploymentId, strategyVersionId, token]);
+
+  useEffect(() => {
+    if (!open || !token || deploymentId == null || !deploymentDetail) {
+      return;
+    }
+    const performanceKey = `${deploymentId}:${selectedRange}:${ordersPage}`;
+    if (loadedPerformanceKeyRef.current === performanceKey) {
+      return;
+    }
+    let active = true;
+    void Promise.all([
+      fetchSpecDeploymentPerformance(token, deploymentId, {
+        ...performanceQuery,
+        ordersPage,
+        ordersPageSize: ORDER_ROW_LIMIT
+      }),
+      fetchSpecDeploymentPerformance(token, deploymentId, {
+        ordersPage: 1,
+        ordersPageSize: 1
+      })
+    ])
+      .then(([nextPerformance, nextByDayPerformance]) => {
+        if (!active) {
+          return;
+        }
+        setPerformance(nextPerformance);
+        setByDayPerformance(nextByDayPerformance);
+        loadedPerformanceKeyRef.current = performanceKey;
+      })
+      .catch((nextError) => {
+        if (!active) {
+          return;
+        }
+        setError(nextError instanceof Error ? nextError.message : '加载 SPEC 绩效失败');
+      });
+    return () => {
+      active = false;
+    };
+  }, [deploymentDetail, deploymentId, open, ordersPage, performanceQuery, selectedRange, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
@@ -706,36 +822,11 @@ function SpecStrategyDetailModal({
         if (!updatedDeployment || updatedDeployment.deploymentId !== deploymentId) {
           return;
         }
-        void Promise.all([
-          fetchRuntimeLogGroups(token, deploymentId, runtimeLogLimit),
-          fetchSpecDeploymentPerformance(token, deploymentId, {
-            ...performanceQuery,
-            ordersPage,
-            ordersPageSize: ORDER_ROW_LIMIT
-          }),
-          fetchSpecDeploymentPerformance(token, deploymentId, {
-            ordersPage: 1,
-            ordersPageSize: 1
-          }),
-          fetchSpecRiskEESummary(token, deploymentId)
-        ])
-          .then(([logGroups, perf, rawByDayPerformance, runtimeRules]) => {
-            if (!active) {
-              return;
-            }
-            setDeploymentDetail(updatedDeployment);
-            setRuntimeLogGroups(logGroups);
-            setRiskEESummary(runtimeRules);
-            setPerformance(perf);
-            setByDayPerformance(rawByDayPerformance);
-            setError(null);
-          })
-          .catch((nextError) => {
-            if (!active) {
-              return;
-            }
-            setError(nextError instanceof Error ? nextError.message : '刷新 SPEC 详情失败');
-          });
+        if (!active) {
+          return;
+        }
+        setDeploymentDetail(updatedDeployment);
+        setError(null);
       }
     });
     return () => {
@@ -745,7 +836,7 @@ function SpecStrategyDetailModal({
       }
       subscription.dispose();
     };
-  }, [deploymentId, open, ordersPage, performanceQuery, runtimeLogLimit, token]);
+  }, [deploymentId, open, token]);
 
   useEffect(() => {
     setOrdersPage(1);
@@ -758,6 +849,7 @@ function SpecStrategyDetailModal({
       setBusy(null);
       setSpecYamlEditorOpen(false);
       setRiskEESummary(null);
+      loadedPerformanceKeyRef.current = null;
     }
   }, [open]);
 
@@ -1048,8 +1140,17 @@ function SpecStrategyDetailModal({
       const timeframe = readString(payload.timeframe) ?? '';
       const subscriptionId = readString(payload.subscriptionId);
       const requestedSubscriptionId = readString(payload.requestedSubscriptionId);
-      const subscribedAt = readString(payload.subscribedAt);
-      const refreshedAt = readString(payload.lastPushedAt);
+      const subscriberTimestamps = readSubscriberTimestamps(payload, stream);
+      const subscribedAt = pickLatestTimestamp(
+        readTimestampString(payload.subscribedAt ?? payload.subscribed_at),
+        subscriberTimestamps.subscribedAt
+      );
+      const refreshedAt = pickLatestTimestamp(
+        readTimestampString(
+          payload.lastPushedAt ?? payload.last_pushed_at ?? payload.pushedAt ?? payload.pushed_at
+        ),
+        subscriberTimestamps.pushedAt
+      );
       const status = readString(payload.status)?.toLowerCase() ?? '';
       const reason = readString(payload.reason) ?? readString(payload.message);
       const keys = [
@@ -1076,7 +1177,12 @@ function SpecStrategyDetailModal({
             : reason,
       };
       keys.forEach((key) => {
-        if (!statuses.has(key)) {
+        const existing = statuses.get(key);
+        if (
+          !existing ||
+          (!existing.refreshedAt && Boolean(item.refreshedAt)) ||
+          (!existing.subscribedAt && Boolean(item.subscribedAt))
+        ) {
           statuses.set(key, item);
         }
       });
