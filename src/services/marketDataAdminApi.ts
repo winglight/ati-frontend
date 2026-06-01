@@ -92,6 +92,20 @@ export interface MarketDataCacheSummary {
   lastRefreshed: string | null;
 }
 
+export interface MarketHistoryCacheTarget {
+  key: string;
+  symbol: string;
+  timeframe: string;
+  status: string | null;
+  reason: string | null;
+  source: string | null;
+  barCount: number;
+  maxBars: number;
+  updatedAt: string | null;
+  cacheKey: string | null;
+  owners: Record<string, unknown>;
+}
+
 export interface MarketDataCacheCompleteness {
   symbol: string;
   timeframe: string;
@@ -158,6 +172,25 @@ export class MarketDataAdminError extends Error {
     this.name = 'MarketDataAdminError';
   }
 }
+
+const toText = (value: unknown): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const text = value.trim();
+  return text || null;
+};
+
+const toNumber = (value: unknown): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+};
 
 interface MarketDataCacheSummaryPayload {
   symbols?: Array<{
@@ -1363,6 +1396,36 @@ export const requestHistoricalBackfill = async (
     body: JSON.stringify(body)
   });
   return mapHistoricalBackfillScriptResponse(response);
+};
+
+export const fetchMarketHistoryCacheStatus = async (
+  token: string
+): Promise<MarketHistoryCacheTarget[]> => {
+  const response = await fetchJson<unknown>('/market/history-cache/status', token, {
+    method: 'GET'
+  });
+  if (!Array.isArray(response)) {
+    return [];
+  }
+  return response
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map((item) => ({
+      key: toText(item.key) ?? `${toText(item.symbol) ?? ''}:${toText(item.timeframe) ?? ''}`,
+      symbol: toText(item.symbol) ?? '',
+      timeframe: toText(item.timeframe) ?? '',
+      status: toText(item.status),
+      reason: toText(item.reason),
+      source: toText(item.source),
+      barCount: toNumber(item.bar_count ?? item.barCount ?? item.bars),
+      maxBars: toNumber(item.max_bars ?? item.maxBars),
+      updatedAt: toText(item.updated_at ?? item.updatedAt),
+      cacheKey: toText(item.cache_key ?? item.cacheKey),
+      owners:
+        item.owners && typeof item.owners === 'object' && !Array.isArray(item.owners)
+          ? (item.owners as Record<string, unknown>)
+          : {}
+    }))
+    .filter((item) => item.symbol && item.timeframe);
 };
 
 export const __TESTING__ = {

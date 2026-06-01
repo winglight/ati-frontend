@@ -15,6 +15,7 @@ import {
   deleteMarketDataCacheSymbols,
   requestMarketDataCacheCompleteness,
   requestMarketDataCacheScan,
+  fetchMarketHistoryCacheStatus,
   mapCacheCompleteness,
   mapCacheScanEvent,
   mapHistoricalBackfillLogEvent,
@@ -26,7 +27,8 @@ import {
   type MarketDataCacheSummary,
   type MarketDataCacheSymbol,
   type MarketDataCacheTimeframe,
-  type MarketDataCatalogEntry
+  type MarketDataCatalogEntry,
+  type MarketHistoryCacheTarget
 } from '@services/marketDataAdminApi';
 import {
   stopMarketSubscription,
@@ -473,7 +475,7 @@ const areSubscriptionsEqual = (
 function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
-  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions'>('cache');
+  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history'>('cache');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
   const [coverageSelection, setCoverageSelection] = useState<CoverageSelection | null>(null);
@@ -519,6 +521,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [resubscribingKey, setResubscribingKey] = useState<string | null>(null);
+  const [historyCacheItems, setHistoryCacheItems] = useState<MarketHistoryCacheTarget[]>([]);
+  const [historyCacheLoading, setHistoryCacheLoading] = useState(false);
+  const [historyCacheError, setHistoryCacheError] = useState<string | null>(null);
   const stopKeyFor = useCallback(
     (
       subscriptionId: string,
@@ -1780,6 +1785,29 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
   }, [dispatch, token, memoizedSubscriptions, mergeSubscriptionLists]);
 
+  const refreshHistoryCache = useCallback(async () => {
+    if (!token) {
+      setHistoryCacheError('当前会话缺少认证信息');
+      return;
+    }
+    setHistoryCacheLoading(true);
+    setHistoryCacheError(null);
+    try {
+      setHistoryCacheItems(await fetchMarketHistoryCacheStatus(token));
+    } catch (err) {
+      setHistoryCacheError(err instanceof Error ? err.message : '刷新历史缓存状态失败');
+    } finally {
+      setHistoryCacheLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'history') {
+      return;
+    }
+    void refreshHistoryCache();
+  }, [activeTab, open, refreshHistoryCache]);
+
   useEffect(() => {
     if (!open) {
       setConfirmOpen(false);
@@ -2226,6 +2254,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           >
             实时订阅
           </button>
+          <button
+            type="button"
+            className={activeTab === 'history' ? styles.tabButtonActive : styles.tabButton}
+            onClick={() => setActiveTab('history')}
+          >
+            历史缓存
+          </button>
         </div>
         {activeTab === 'cache' ? (
           <div className={styles.controls}>
@@ -2262,7 +2297,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               </button>
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'subscriptions' ? (
           <div className={clsx(styles.controls, styles.subsControls)}>
             <div className={styles.subsMeta} data-testid="market-data-subs-meta">
               <div className={styles.subsMetaRow}>
@@ -2286,6 +2321,29 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 disabled={subscriptionStatus === 'updating' || !token}
               >
                 {subscriptionStatus === 'updating' ? '同步中…' : '刷新订阅'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={clsx(styles.controls, styles.subsControls)}>
+            <div className={styles.subsMeta} data-testid="market-data-history-cache-meta">
+              <div className={styles.subsMetaRow}>
+                <span className={styles.subsMetaLabel}>缓存项</span>
+                <span className={styles.subsMetaValue}>{historyCacheItems.length}</span>
+              </div>
+              <div className={styles.subsMetaRow}>
+                <span className={styles.subsMetaLabel}>目标窗口</span>
+                <span className={styles.subsMetaValue}>1000 bars</span>
+              </div>
+            </div>
+            <div className={styles.buttonGroup}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void refreshHistoryCache()}
+                disabled={historyCacheLoading || !token}
+              >
+                {historyCacheLoading ? '刷新中…' : '刷新历史缓存'}
               </button>
             </div>
           </div>
@@ -2439,7 +2497,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               </div>
             ) : null}
           </>
-        ) : (
+        ) : activeTab === 'subscriptions' ? (
           <>
             {subscriptionError ? (
               <div className={styles.errorBanner} data-testid="market-data-subs-error">
@@ -2499,6 +2557,45 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                           ))}
                         </div>
                       ))}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {historyCacheError ? (
+              <div className={styles.errorBanner} data-testid="market-data-history-cache-error">
+                {historyCacheError}
+              </div>
+            ) : null}
+            {historyCacheLoading ? (
+              <div className={styles.subsLoading} data-testid="market-data-history-cache-loading">
+                <span className={styles.subsLoadingSpinner} />
+                刷新中…
+              </div>
+            ) : null}
+            {!historyCacheLoading && !historyCacheError && historyCacheItems.length === 0 ? (
+              <div className={styles.subsEmpty} data-testid="market-data-history-cache-empty">
+                当前没有策略历史 K 线缓存目标
+              </div>
+            ) : null}
+            {historyCacheItems.length > 0 ? (
+              <>
+                <div className={styles.subsHeaderSimple}>
+                  <span>Symbol</span>
+                  <span>Timeframe</span>
+                  <span>Status</span>
+                  <span>Bars</span>
+                </div>
+                <div className={styles.subsScroll}>
+                  {historyCacheItems.map((item) => (
+                    <div className={styles.subsRowSimple} data-testid="market-data-history-cache-row" key={item.key}>
+                      <div>{item.symbol}</div>
+                      <div>{item.timeframe.replace(/^bar_/, '')}</div>
+                      <div title={item.reason ?? undefined}>{item.status ?? '—'}</div>
+                      <div>{item.barCount}/{item.maxBars || 1000}</div>
                     </div>
                   ))}
                 </div>
