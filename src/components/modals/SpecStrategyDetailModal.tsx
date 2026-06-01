@@ -72,10 +72,6 @@ type EventDetailRow = {
   value: string;
 };
 
-const SPEC_RUNTIME_PROFILE_OPTIONS = ['strategy-spec-service-default'];
-const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
-const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
-const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const LOG_GROUP_LIMIT = 4;
 const ORDER_ROW_LIMIT = 10;
 const RANGE_OPTIONS = [
@@ -138,16 +134,6 @@ const isSpecStrategyDocument = (value: unknown): value is SpecStrategyDocument =
     typeof metadata.name === 'string' &&
     typeof metadata.schemaVersion === 'string'
   );
-};
-
-const formatRuntimeProfileLabel = (value?: string | null): string => {
-  const normalized = typeof value === 'string' ? value.trim() : '';
-  const profileKey =
-    !normalized || normalized === LEGACY_RUNTIME_PROFILE ? DEFAULT_RUNTIME_PROFILE : normalized;
-  if (profileKey === DEFAULT_RUNTIME_PROFILE) {
-    return `${DEFAULT_RUNTIME_PROFILE} / ${DEFAULT_RUNTIME_FAMILY}`;
-  }
-  return profileKey;
 };
 
 const formatNumber = (value?: number | null, digits = 2): string => {
@@ -1004,34 +990,16 @@ function SpecStrategyDetailModal({
               value: deployment.symbolOverride?.trim() || strategy?.symbol || '—'
             },
             {
-              label: 'Runtime',
-              field: 'runtimeProfile',
-              value: formatRuntimeProfileLabel(deployment.runtimeProfileKey)
-            },
-            {
               label: '交易数量',
               field: 'quantity',
               value: amountDraft.trim() || '—'
             },
-            {
-              label: 'Take Profit',
-              field: 'takeProfit',
-              value: takeProfitDraft.trim() || '—'
-            },
-            {
-              label: 'Stop Loss',
-              field: 'stopLoss',
-              value: stopLossDraft.trim() || '—'
-            },
             { label: '状态', value: deployment.status || '—' },
-            { label: '版本', value: deployment.versionLabel },
-            { label: 'Deployment', value: `#${deployment.deploymentId}` },
-            { label: 'Run ID', value: deployment.runId || '—' },
             { label: '启动时间', value: formatTimestamp(deployment.startedAt) },
             { label: '最近心跳', value: formatTimestamp(deployment.lastHeartbeatAt) }
           ]
         : [],
-    [amountDraft, deployment, stopLossDraft, strategy?.symbol, takeProfitDraft]
+    [amountDraft, deployment, strategy?.symbol]
   );
 
   const performanceStats = useMemo(
@@ -1156,7 +1124,11 @@ function SpecStrategyDetailModal({
       open={open}
       onClose={onClose}
       title={strategy ? `${strategy.displayName} - ${strategy.symbol}` : 'SPEC 策略详情'}
-      subtitle={deployment ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel}` : 'SPEC 策略详情'}
+      subtitle={
+        deployment
+          ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.packageName ?? strategy?.displayName ?? 'SPEC'} · ${deployment.symbolOverride || strategy?.symbol || '—'} · ${deployment.status || '—'}`
+          : 'SPEC 策略详情'
+      }
       size="xl"
       headerActions={
         <div className={styles.headerActions}>
@@ -1201,38 +1173,17 @@ function SpecStrategyDetailModal({
               <h3>运行概览</h3>
               <span>对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。</span>
             </div>
-            <div className={styles.compactChipRow}>
-              <span>{deployment?.packageName ?? strategy?.displayName ?? 'SPEC'}</span>
-              <span>{deployment?.symbolOverride || strategy?.symbol || '—'}</span>
-              <span>{deployment ? `deployment #${deployment.deploymentId}` : 'deployment —'}</span>
-              <span>{deployment?.status ?? '—'}</span>
-              <span>{deployment?.versionLabel ?? '—'}</span>
-            </div>
             <div className={styles.infoGrid}>
               <div className={styles.infoBlock}>
                 <div className={styles.blockTitle}>基础信息</div>
-                <div className={styles.infoTable}>
+                <div className={styles.infoTextGrid}>
                   {overviewRows.map((row) => (
-                    <div key={row.label} className={styles.infoRow}>
+                    <div key={row.label} className={styles.infoTextItem}>
                       <div className={styles.infoLabel}>{row.label}</div>
                       <div className={styles.infoValue}>
                         {row.field ? (
                           editingField === row.field ? (
-                            row.field === 'runtimeProfile' ? (
-                              <select
-                                className={styles.inlineInput}
-                                value={runtimeProfileDraft}
-                                autoFocus
-                                onChange={(event) => setRuntimeProfileDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('runtimeProfile')}
-                              >
-                                {SPEC_RUNTIME_PROFILE_OPTIONS.map((option) => (
-                                  <option key={option} value={option}>
-                                    {formatRuntimeProfileLabel(option)}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : row.field === 'quantity' ? (
+                            row.field === 'quantity' ? (
                               <input
                                 className={styles.inlineInput}
                                 type="number"
@@ -1243,28 +1194,6 @@ function SpecStrategyDetailModal({
                                 onChange={(event) => setAmountDraft(event.target.value)}
                                 onBlur={() => void handleSaveField('quantity')}
                                 onKeyDown={(event) => handleFieldKeyDown(event, 'quantity')}
-                              />
-                            ) : row.field === 'takeProfit' ? (
-                              <input
-                                className={styles.inlineInput}
-                                type="number"
-                                step="0.01"
-                                value={takeProfitDraft}
-                                autoFocus
-                                onChange={(event) => setTakeProfitDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('takeProfit')}
-                                onKeyDown={(event) => handleFieldKeyDown(event, 'takeProfit')}
-                              />
-                            ) : row.field === 'stopLoss' ? (
-                              <input
-                                className={styles.inlineInput}
-                                type="number"
-                                step="0.01"
-                                value={stopLossDraft}
-                                autoFocus
-                                onChange={(event) => setStopLossDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('stopLoss')}
-                                onKeyDown={(event) => handleFieldKeyDown(event, 'stopLoss')}
                               />
                             ) : (
                               <input
