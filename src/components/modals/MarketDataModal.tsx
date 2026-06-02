@@ -94,6 +94,7 @@ type SubscriptionDisplayRow = {
 const STOCK_TYPES = new Set(['STK', 'ETF', 'CFD']);
 const FUTURES_TYPES = new Set(['FUT', 'FOP', 'FWD', 'CMDTY']);
 const BAR_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M', '1y'];
+const BACKFILL_TIMEFRAME_OPTIONS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '1d', '1w'];
 const DKT_DATA_COVERAGE_MODAL_LABEL = 'DKT coverage modal data coverage';
 const MARKET_CACHE_COVERAGE_TOPIC = 'market_data.cache_coverage';
 const MARKET_CACHE_SCAN_TOPIC = 'market_data.cache_scan';
@@ -262,6 +263,18 @@ const toTimeframe = (interval: string): string => {
     return 'bar_1mo';
   }
   return `bar_${interval}`;
+};
+
+const normalizeBackfillTimeframe = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const match = /^(?:bar_)?(\d+)([smhdw])$/i.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+  return `bar_${match[1]}${match[2].toLowerCase()}`;
 };
 
 const formatDateInputValue = (date: Date): string => date.toISOString().slice(0, 10);
@@ -492,6 +505,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const [ibClientId, setIbClientId] = useState<number>(101);
   const [backfillStartDate, setBackfillStartDate] = useState<string>('');
   const [backfillEndDate, setBackfillEndDate] = useState<string>('');
+  const [selectedBackfillTimeframe, setSelectedBackfillTimeframe] = useState<string>('bar_1m');
   const [error, setError] = useState<string | null>(null);
   const [cacheSummary, setCacheSummary] = useState<MarketDataCacheSummary | null>(null);
   const [cacheLoading, setCacheLoading] = useState(false);
@@ -1081,6 +1095,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const cacheBackfillSymbol = activeCacheSymbol;
   const cacheBackfillTimeframe = activeCacheTimeframe;
   const activeBackfillSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
+  const activeBackfillTimeframe = selectedBackfillTimeframe || 'bar_1m';
   const activeBackfillIsIndexFuture = isIndexFutureSymbol(activeBackfillSymbol);
   const futureHistoryLimit = useMemo(() => buildFutureHistoryLimit(), []);
   const backfillDateWarning = activeBackfillIsIndexFuture
@@ -1097,7 +1112,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     }
     const start = toIsoRangeBoundary(backfillStartDate, 'start') || '...';
     const end = toIsoRangeBoundary(backfillEndDate, 'end') || '...';
-    const timeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
+    const timeframe = activeBackfillTimeframe;
     return [
       'python',
       '-u',
@@ -1142,10 +1157,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillEndDate,
     backfillFallbacks,
     backfillStartDate,
-    backfillTimeframe,
+    activeBackfillTimeframe,
     activeTab,
     cacheBackfillSymbol,
-    cacheBackfillTimeframe,
     coverageSelection?.symbol,
     ibClientId,
     selectedSymbol
@@ -2091,7 +2105,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       return;
     }
     const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
-    const targetTimeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
+    const targetTimeframe = activeBackfillTimeframe;
     const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
     if (!token || !targetSymbol || !targetTimeframe || !canRun) {
       return;
@@ -2163,11 +2177,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillCommand,
     backfillStatus,
     backfilling,
-    backfillTimeframe,
+    activeBackfillTimeframe,
     activeBackfillIsIndexFuture,
     activeTab,
     cacheBackfillSymbol,
-    cacheBackfillTimeframe,
     canRunCacheBackfill,
     canRunBackfill,
     coverageSelection,
@@ -2190,13 +2203,17 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillFailureRef.current = false;
     setBackfillStatus('idle');
     setBackfillLogs([]);
+    const initialTimeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
+    setSelectedBackfillTimeframe(normalizeBackfillTimeframe(initialTimeframe) ?? 'bar_1m');
     const defaults = buildDefaultBackfillRange();
     setBackfillStartDate((previous) => previous || defaults.start);
     setBackfillEndDate((previous) => previous || defaults.end);
     setConfirmOpen(true);
   }, [
     activeTab,
+    backfillTimeframe,
     cacheBackfillSymbol,
+    cacheBackfillTimeframe,
     canRunCacheBackfill,
     canRunBackfill,
     coverageSelection,
@@ -2624,7 +2641,22 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             <div className={styles.confirmDetailRow}>
               <span className={styles.confirmDetailLabel}>Timeframe</span>
               <div className={styles.confirmDetailControl}>
-                <span className={styles.confirmDetailValue}>{activeTab === 'cache' ? cacheBackfillTimeframe || '—' : backfillTimeframe}</span>
+                <select
+                  className={styles.confirmSelect}
+                  value={activeBackfillTimeframe}
+                  onChange={(event) => setSelectedBackfillTimeframe(event.target.value)}
+                  disabled={backfilling}
+                  aria-label="Backfill timeframe"
+                >
+                  {BACKFILL_TIMEFRAME_OPTIONS.map((timeframe) => {
+                    const value = `bar_${timeframe}`;
+                    return (
+                      <option key={value} value={value}>
+                        {timeframe}
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
             </div>
             <div className={styles.confirmDetailRow}>
@@ -2739,6 +2771,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                     (Boolean(backfillCommand) ||
                       !backfillStartDate ||
                       !backfillEndDate ||
+                      !activeBackfillTimeframe ||
                       (activeBackfillIsIndexFuture && backfillStartDate < futureHistoryLimit.min) ||
                       (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)))
                 }

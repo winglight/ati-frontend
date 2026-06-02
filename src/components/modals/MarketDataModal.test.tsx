@@ -266,7 +266,18 @@ await (async () => {
     throw new Error('Start and end date inputs should be present in confirmation modal');
   }
   const [startInput, endInput] = dateInputs;
+  const timeframeSelect = document.querySelector('select[aria-label="Backfill timeframe"]') as HTMLSelectElement | null;
+  if (!timeframeSelect) {
+    throw new Error('Backfill timeframe select should be present in confirmation modal');
+  }
+  const timeframeOptions = Array.from(timeframeSelect.options).map((option) => option.textContent?.trim());
+  for (const expected of ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']) {
+    if (!timeframeOptions.includes(expected)) {
+      throw new Error(`Expected timeframe option ${expected} to be rendered`);
+    }
+  }
   fireEvent.change(clientIdInput, { target: { value: '105' } });
+  fireEvent.change(timeframeSelect, { target: { value: 'bar_5m' } });
   fireEvent.change(startInput, { target: { value: '2022-01-01' } });
   fireEvent.change(endInput, { target: { value: '2023-01-01' } });
 
@@ -284,8 +295,8 @@ await (async () => {
     const body = backfillCall.init?.body ?? null;
     assert(typeof body === 'string', 'Backfill request body should be JSON encoded');
     const parsed = JSON.parse(body as string) as Record<string, unknown>;
-    if (parsed.timeframe !== 'bar_1m') {
-      throw new Error(`Expected timeframe bar_1m, received ${String(parsed.timeframe)}`);
+    if (parsed.timeframe !== 'bar_5m') {
+      throw new Error(`Expected timeframe bar_5m, received ${String(parsed.timeframe)}`);
     }
     if (parsed.ib_client_id !== 105) {
       throw new Error(`Expected ib_client_id 105, received ${String(parsed.ib_client_id)}`);
