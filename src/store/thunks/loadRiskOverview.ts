@@ -3,9 +3,7 @@ import type { RiskRuleItem } from '@features/dashboard/types';
 import type { RootState } from '@store/index';
 import type { RiskEventItem, RiskMetricsSummary } from '@features/risk/types';
 import {
-  fetchRiskEvents,
-  fetchRiskMetrics,
-  fetchRiskRules,
+  fetchRiskOverview,
   mapRiskEvents,
   mapRiskMetrics,
   mapRiskRules
@@ -27,15 +25,11 @@ export const loadRiskOverview = createAsyncThunk<
     throw new Error('缺少访问令牌，无法加载风控数据');
   }
 
-  const [rulesResponse, metricsResponse, eventsResponse] = await Promise.all([
-    fetchRiskRules(token),
-    fetchRiskMetrics(token),
-    fetchRiskEvents(token, { limit: 30 })
-  ]);
+  const overview = await fetchRiskOverview(token, { limit: 30 });
 
-  const metrics = mapRiskMetrics(metricsResponse);
-  const rules = mapRiskRules(rulesResponse.items ?? [], metrics.rules);
-  const events = mapRiskEvents(eventsResponse.items ?? []);
+  const metrics = mapRiskMetrics(overview.metrics);
+  const rules = mapRiskRules(overview.rules.items ?? [], metrics.rules);
+  const events = mapRiskEvents(overview.events.items ?? []);
 
   return {
     rules,

@@ -4,7 +4,12 @@ import type {
   MarketKlineSnapshot,
   MarketTickerSnapshot
 } from '@features/dashboard/types';
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 import { normalizeTimestampToUtc } from '../utils/timezone.js';
 
 export interface MarketDataBarPayload {
@@ -142,6 +147,7 @@ export class MarketApiError extends Error {
 }
 
 const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Promise<T> => {
+  const url = resolveRequestUrl(path);
   const headers: HeadersInit = {
     Accept: 'application/json',
     ...(init?.headers ?? {}),
@@ -151,37 +157,44 @@ const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Pr
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(resolveRequestUrl(path), {
-    ...init,
-    headers
-  });
+  const execute = async (): Promise<T> => {
+    const response = await fetch(url, {
+      ...init,
+      headers
+    });
 
-  if (response.status === 401) {
-    throw new MarketApiError('认证已失效，请重新登录', response.status);
-  }
-  if (!response.ok) {
-    let detail = '请求行情服务失败';
-    try {
-      const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
-      }
-    } catch (_error) {
-      void _error;
+    if (response.status === 401) {
+      throw new MarketApiError('认证已失效，请重新登录', response.status);
     }
-    throw new MarketApiError(detail, response.status);
-  }
+    if (!response.ok) {
+      let detail = '请求行情服务失败';
+      try {
+        const payload = await response.json();
+        if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
+          detail = payload.detail;
+        }
+      } catch (_error) {
+        void _error;
+      }
+      throw new MarketApiError(detail, response.status);
+    }
 
-  const text = await response.text();
-  if (!text) {
-    throw new MarketApiError('行情服务返回空响应', response.status);
-  }
+    const text = await response.text();
+    if (!text) {
+      throw new MarketApiError('行情服务返回空响应', response.status);
+    }
 
-  try {
-    return JSON.parse(text) as T;
-  } catch (_error) {
-    throw new MarketApiError('解析行情服务响应失败', response.status);
+    try {
+      return JSON.parse(text) as T;
+    } catch (_error) {
+      throw new MarketApiError('解析行情服务响应失败', response.status);
+    }
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
+  return execute();
 };
 
 const coerceRecordArray = (value: unknown): Record<string, unknown>[] | null => {

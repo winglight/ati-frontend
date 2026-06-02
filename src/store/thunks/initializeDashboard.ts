@@ -22,9 +22,7 @@ import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
 import { listNotifications } from '@services/notificationsApi';
 // 行情目录改为按需加载：首页初始化不再阻塞等待历史 K 线。
 import {
-  fetchRiskEvents,
-  fetchRiskMetrics,
-  fetchRiskRules,
+  fetchRiskOverview,
   mapRiskEvents,
   mapRiskMetrics,
   mapRiskRules
@@ -272,15 +270,11 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
 
     let riskRules: DashboardData['riskRules'] = [];
     try {
-      const [rulesResponse, metricsResponse, eventsResponse] = await Promise.all([
-        fetchRiskRules(token),
-        fetchRiskMetrics(token),
-        fetchRiskEvents(token, { limit: 30 })
-      ]);
+      const riskOverview = await fetchRiskOverview(token, { limit: 30 });
 
-      const metrics = mapRiskMetrics(metricsResponse);
-      const rules = mapRiskRules(rulesResponse.items ?? [], metrics.rules);
-      const events = mapRiskEvents(eventsResponse.items ?? []);
+      const metrics = mapRiskMetrics(riskOverview.metrics);
+      const rules = mapRiskRules(riskOverview.rules.items ?? [], metrics.rules);
+      const events = mapRiskEvents(riskOverview.events.items ?? []);
 
       riskRules = rules;
       thunkAPI.dispatch(setRiskMetrics(metrics));

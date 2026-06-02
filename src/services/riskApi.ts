@@ -4,7 +4,12 @@ import type {
   RiskRuleMetrics,
   RiskMetricsSummary
 } from '@features/risk/types';
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 
 export interface RiskRuleAtrConfigPayload {
   lookback?: number | null;
@@ -76,6 +81,12 @@ export interface RiskEventPayload {
 
 export interface RiskEventsResponse {
   items: RiskEventPayload[];
+}
+
+export interface RiskOverviewResponse {
+  rules: RiskRuleListResponse;
+  metrics: RiskMetricsPayload;
+  events: RiskEventsResponse;
 }
 
 export interface RiskRuleEventsResponse {
@@ -232,29 +243,36 @@ const fetchJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include'
-  });
+  const execute = async (): Promise<T> => {
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include'
+    });
 
-  if (response.status === 401) {
-    throw new RiskApiError('风控接口认证失败');
-  }
-  const text = await response.text();
-  if (!response.ok) {
-    const detailMessage = extractErrorMessage(text, response.status);
-    throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`);
-  }
-  if (!text) {
-    return JSON.parse('{}') as T;
-  }
+    if (response.status === 401) {
+      throw new RiskApiError('风控接口认证失败');
+    }
+    const text = await response.text();
+    if (!response.ok) {
+      const detailMessage = extractErrorMessage(text, response.status);
+      throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`);
+    }
+    if (!text) {
+      return JSON.parse('{}') as T;
+    }
 
-  try {
-    return JSON.parse(text) as T;
-  } catch (_error) {
-    throw new RiskApiError('解析风控接口响应失败');
+    try {
+      return JSON.parse(text) as T;
+    } catch (_error) {
+      throw new RiskApiError('解析风控接口响应失败');
+    }
+  };
+
+  if (isCoalescableGetRequest(options)) {
+    return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
+  return execute();
 };
 
 const toRuleMetrics = (payload?: RiskRuleMetricsPayload): RiskRuleMetrics | null => {
@@ -648,6 +666,19 @@ export const fetchRiskEvents = async (
   const query = searchParams.toString();
   const endpoint = query ? `/risk/events?${query}` : '/risk/events';
   return fetchJson<RiskEventsResponse>(endpoint, token, { method: 'GET' });
+};
+
+export const fetchRiskOverview = async (
+  token: string,
+  { limit = 30 }: { limit?: number } = {}
+): Promise<RiskOverviewResponse> => {
+  const searchParams = new URLSearchParams();
+  if (limit) {
+    searchParams.set('limit', limit.toString());
+  }
+  const query = searchParams.toString();
+  const endpoint = query ? `/risk/overview?${query}` : '/risk/overview';
+  return fetchJson<RiskOverviewResponse>(endpoint, token, { method: 'GET' });
 };
 
 export const fetchRiskRuleEvents = async (

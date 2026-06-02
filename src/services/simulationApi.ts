@@ -1,4 +1,9 @@
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 
 export interface SimulationEstimateRequest {
   correlation_id: string;
@@ -195,32 +200,39 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers });
-  if (response.status === 401) {
-    throw new SimulationApiError('认证状态已失效，请重新登录', response.status);
-  }
-  if (!response.ok) {
-    let detail = options.errorMessage ?? '请求概率仿真服务失败';
-    try {
-      const payload = await response.json();
-      const parsed = parseErrorDetail(payload);
-      if (parsed) {
-        detail = parsed;
-      }
-    } catch (_error) {
-      void _error;
+  const execute = async (): Promise<T> => {
+    const response = await fetch(url, { ...init, headers });
+    if (response.status === 401) {
+      throw new SimulationApiError('认证状态已失效，请重新登录', response.status);
     }
-    throw new SimulationApiError(detail, response.status);
+    if (!response.ok) {
+      let detail = options.errorMessage ?? '请求概率仿真服务失败';
+      try {
+        const payload = await response.json();
+        const parsed = parseErrorDetail(payload);
+        if (parsed) {
+          detail = parsed;
+        }
+      } catch (_error) {
+        void _error;
+      }
+      throw new SimulationApiError(detail, response.status);
+    }
+    const text = await response.text();
+    if (!text) {
+      return JSON.parse('{}') as T;
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch (_error) {
+      throw new SimulationApiError('解析概率仿真服务响应失败', response.status);
+    }
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
-  const text = await response.text();
-  if (!text) {
-    return JSON.parse('{}') as T;
-  }
-  try {
-    return JSON.parse(text) as T;
-  } catch (_error) {
-    throw new SimulationApiError('解析概率仿真服务响应失败', response.status);
-  }
+  return execute();
 };
 
 export const estimateSimulation = async (

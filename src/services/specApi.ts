@@ -1,4 +1,9 @@
-import { resolveRequestUrl } from './config';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config';
 
 export interface SpecPackageSummary {
   id: number;
@@ -469,33 +474,41 @@ const buildHeaders = (token: string, contentType = true): HeadersInit => {
 
 const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}): Promise<T> => {
   const shouldSetContentType = !(init.body instanceof FormData) && (init.body !== undefined || init.method === 'POST' || init.method === 'PUT');
-  const response = await fetch(resolveRequestUrl(path), {
-    ...init,
-    headers: {
-      ...buildHeaders(token, shouldSetContentType),
-      ...(init.headers ?? {})
-    },
-    credentials: 'include'
-  });
+  const url = resolveRequestUrl(path);
+  const execute = async (): Promise<T> => {
+    const response = await fetch(url, {
+      ...init,
+      headers: {
+        ...buildHeaders(token, shouldSetContentType),
+        ...(init.headers ?? {})
+      },
+      credentials: 'include'
+    });
 
-  if (!response.ok) {
-    let message = `SPEC request failed: ${response.status}`;
-    try {
-      const payload = (await response.json()) as { detail?: string };
-      if (payload?.detail) {
-        message = payload.detail;
+    if (!response.ok) {
+      let message = `SPEC request failed: ${response.status}`;
+      try {
+        const payload = (await response.json()) as { detail?: string };
+        if (payload?.detail) {
+          message = payload.detail;
+        }
+      } catch {
+        // ignore malformed error payloads
       }
-    } catch {
-      // ignore malformed error payloads
+      throw new Error(message);
     }
-    throw new Error(message);
-  }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
+    if (response.status === 204) {
+      return undefined as T;
+    }
 
-  return (await response.json()) as T;
+    return (await response.json()) as T;
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
+  }
+  return execute();
 };
 
 export const fetchSpecPackages = async (token: string): Promise<SpecPackageSummary[]> => {
