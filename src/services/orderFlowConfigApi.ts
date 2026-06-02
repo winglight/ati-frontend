@@ -1,4 +1,9 @@
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 
 export interface OrderFlowNodeConfig {
   params: Record<string, unknown>;
@@ -69,29 +74,39 @@ export class OrderFlowConfigApiError extends Error {
 }
 
 const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Promise<T> => {
-  const response = await fetch(resolveRequestUrl(path), {
-    ...init,
-    headers: {
+  const url = resolveRequestUrl(path);
+  const headers: HeadersInit = {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(init?.headers ?? {})
+  };
+
+  const send = async (): Promise<T> => {
+    const response = await fetch(url, {
+      ...init,
+      headers
+    });
+
+    if (response.status === 401) {
+      throw new OrderFlowConfigApiError('认证状态已失效，请重新登录');
     }
-  });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new OrderFlowConfigApiError(text || `请求订单流配置失败 (${response.status})`);
+    }
 
-  if (response.status === 401) {
-    throw new OrderFlowConfigApiError('认证状态已失效，请重新登录');
-  }
-  if (!response.ok) {
     const text = await response.text();
-    throw new OrderFlowConfigApiError(text || `请求订单流配置失败 (${response.status})`);
-  }
+    if (!text) {
+      throw new OrderFlowConfigApiError('订单流配置接口返回空响应');
+    }
+    return JSON.parse(text) as T;
+  };
 
-  const text = await response.text();
-  if (!text) {
-    throw new OrderFlowConfigApiError('订单流配置接口返回空响应');
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
   }
-  return JSON.parse(text) as T;
+  return send();
 };
 
 export const fetchOrderFlowConfig = async (

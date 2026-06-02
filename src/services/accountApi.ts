@@ -1,6 +1,11 @@
 import type { AccountSummary, PositionItem } from '@features/dashboard/types';
 import { getTickValue, normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 
 export interface AccountSummaryPayload {
   account: string;
@@ -115,6 +120,7 @@ const fetchJson = async <T>(
   token: string,
   init?: RequestInit
 ): Promise<FetchJsonResult<T>> => {
+  const url = resolveRequestUrl(path);
   const headers: HeadersInit = {
     Accept: 'application/json',
     ...(init?.headers ?? {}),
@@ -124,30 +130,37 @@ const fetchJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(resolveRequestUrl(path), {
-    ...init,
-    headers
-  });
+  const send = async (): Promise<FetchJsonResult<T>> => {
+    const response = await fetch(url, {
+      ...init,
+      headers
+    });
 
-  if (response.status === 401) {
-    throw new AccountApiError('认证已失效，请重新登录');
-  }
-  if (!response.ok) {
-    throw new AccountApiError('请求账户服务失败');
-  }
+    if (response.status === 401) {
+      throw new AccountApiError('认证已失效，请重新登录');
+    }
+    if (!response.ok) {
+      throw new AccountApiError('请求账户服务失败');
+    }
 
-  const text = await response.text();
-  if (!text) {
-    throw new AccountApiError('账户服务返回空响应');
+    const text = await response.text();
+    if (!text) {
+      throw new AccountApiError('账户服务返回空响应');
+    }
+    try {
+      return {
+        data: JSON.parse(text) as T,
+        serviceStatus: response.headers.get('X-Account-Service-Status')
+      };
+    } catch (_error) {
+      throw new AccountApiError('解析账户服务响应失败');
+    }
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
   }
-  try {
-    return {
-      data: JSON.parse(text) as T,
-      serviceStatus: response.headers.get('X-Account-Service-Status')
-    };
-  } catch (_error) {
-    throw new AccountApiError('解析账户服务响应失败');
-  }
+  return send();
 };
 
 const isFiniteNumber = (value: unknown): value is number =>

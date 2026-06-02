@@ -474,17 +474,12 @@ function ExitSimulationWorkspacePage() {
         }
 
         if (currentTab === 'overview') {
-          const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData, auditAnalyticsData] = await Promise.all([
+          const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
-            loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null),
-            loadOptional(
-              'Audit Analytics',
-              () => fetchSimulationAuditAnalytics(token, 20),
-              { summary: {}, items: [] } as { summary: Record<string, number>; items: SimulationAuditRow[] }
-            )
+            loadOptional('Order Flow Config', () => fetchOrderFlowConfig(token), null)
           ]);
           if (cancelled) {
             return;
@@ -494,7 +489,6 @@ function ExitSimulationWorkspacePage() {
           setSimulationTemplates(simulationTemplateData);
           setSimSettings(simSettingsData);
           setOrderFlowConfig(orderFlowConfigData);
-          setAuditAnalytics(auditAnalyticsData);
           flushPartialFailures();
           setSimConnectionState(partialFailures.length === 0 ? 'connected' : 'disconnected');
           return;
@@ -680,6 +674,27 @@ function ExitSimulationWorkspacePage() {
       cancelled = true;
     };
   }, [routeTab, token]);
+
+  useEffect(() => {
+    if (!token || activeTab !== 'overview' || loading) {
+      return;
+    }
+    let cancelled = false;
+    const loadAuditSummary = async () => {
+      try {
+        const nextAuditAnalytics = await fetchSimulationAuditAnalytics(token, 20);
+        if (!cancelled) {
+          setAuditAnalytics(nextAuditAnalytics);
+        }
+      } catch (_error) {
+        void _error;
+      }
+    };
+    void loadAuditSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, loading, token]);
 
   useEffect(() => {
     if (!token) {

@@ -1,5 +1,10 @@
 import type { WatchlistGroup, WatchlistItem } from '@features/dashboard/types';
-import { resolveRequestUrl } from './config';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config';
 
 interface WatchlistItemPayload {
   id?: string | number | null;
@@ -43,32 +48,39 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers });
-  if (response.status === 401) {
-    throw new WatchlistApiError('认证状态已失效，请重新登录', response.status);
-  }
-  if (!response.ok) {
-    let detail = '操作自选股失败';
-    try {
-      const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
-      }
-    } catch (_error) {
-      void _error;
+  const send = async (): Promise<T> => {
+    const response = await fetch(url, { ...init, headers });
+    if (response.status === 401) {
+      throw new WatchlistApiError('认证状态已失效，请重新登录', response.status);
     }
-    throw new WatchlistApiError(detail, response.status);
-  }
+    if (!response.ok) {
+      let detail = '操作自选股失败';
+      try {
+        const payload = await response.json();
+        if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
+          detail = payload.detail;
+        }
+      } catch (_error) {
+        void _error;
+      }
+      throw new WatchlistApiError(detail, response.status);
+    }
 
-  const text = await response.text();
-  if (!text) {
-    return JSON.parse('{}') as T;
+    const text = await response.text();
+    if (!text) {
+      return JSON.parse('{}') as T;
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch (_error) {
+      throw new WatchlistApiError('解析自选股响应失败', response.status);
+    }
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
   }
-  try {
-    return JSON.parse(text) as T;
-  } catch (_error) {
-    throw new WatchlistApiError('解析自选股响应失败', response.status);
-  }
+  return send();
 };
 
 const toStringId = (value: unknown, fallbackPrefix: string): string => {
