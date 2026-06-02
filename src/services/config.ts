@@ -233,6 +233,31 @@ export const resolveRequestUrl = (path: string): string => {
   return ensureLeadingSlash(resolved);
 };
 
+const inFlightGetJsonRequests = new Map<string, Promise<unknown>>();
+
+export const isCoalescableGetRequest = (init: RequestInit = {}): boolean => {
+  const method = (init.method ?? 'GET').toUpperCase();
+  return method === 'GET' && init.body == null;
+};
+
+export const buildGetRequestCoalesceKey = (url: string, token?: string | null): string =>
+  `${token ?? ''} ${url}`;
+
+export const coalesceGetJsonRequest = <T>(
+  key: string,
+  request: () => Promise<T>
+): Promise<T> => {
+  const existing = inFlightGetJsonRequests.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const pending = request().finally(() => {
+    inFlightGetJsonRequests.delete(key);
+  });
+  inFlightGetJsonRequests.set(key, pending);
+  return pending;
+};
+
 const getWsBaseUrl = (): string => resolveConfiguredWsBaseUrl();
 
 export const resolveWsUrl = (path: string): string => {

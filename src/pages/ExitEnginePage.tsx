@@ -128,6 +128,8 @@ type CloseOrderRow = ExitOrderRow & {
   details?: Record<string, unknown> | null;
 };
 
+const HISTORICAL_EXIT_ORDER_PAGE_SIZE = 120;
+
 const EMPTY_TEMPLATE_FORM: TemplateFormState = {
   id: '',
   name: '',
@@ -953,7 +955,7 @@ function ExitEnginePage() {
     if (!token) {
       return [];
     }
-    const ordersResult = await listOrders(token, { pageSize: 300 });
+    const ordersResult = await listOrders(token, { pageSize: HISTORICAL_EXIT_ORDER_PAGE_SIZE });
     const rows = ordersResult.items
       .filter((order) => looksLikeExitOrder(order))
       .map((order) => {
@@ -997,7 +999,7 @@ function ExitEnginePage() {
           }
         } as CloseOrderRow;
       });
-    return mergeOrders([], rows).slice(0, 250);
+    return mergeOrders([], rows).slice(0, HISTORICAL_EXIT_ORDER_PAGE_SIZE);
   }, [token]);
 
   const refreshMigrationStatus = useCallback(async () => {

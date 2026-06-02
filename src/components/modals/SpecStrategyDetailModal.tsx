@@ -881,7 +881,33 @@ function SpecStrategyDetailModal({
     }
   }, [open]);
 
-  const handleSaveField = async (field: EditableField) => {
+  const refreshDeploymentViews = async (nextDeployment: SpecDeploymentSummary) => {
+    if (!token) {
+      return;
+    }
+    const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
+      fetchRuntimeLogGroups(token, nextDeployment.deploymentId, runtimeLogLimit),
+      fetchSpecDeploymentPerformance(token, nextDeployment.deploymentId, {
+        ...performanceQuery,
+        ordersPage,
+        ordersPageSize: ORDER_ROW_LIMIT
+      }),
+      fetchSpecDeploymentPerformance(token, nextDeployment.deploymentId, {
+        ordersPage: 1,
+        ordersPageSize: 1
+      }),
+      fetchSpecRiskEESummary(token, nextDeployment.deploymentId)
+    ]);
+    setRuntimeLogGroups(events);
+    setPerformance(perf);
+    setByDayPerformance(rawByDayPerformance);
+    setRiskEESummary(runtimeRules);
+  };
+
+  const handleSaveField = async (
+    field: EditableField,
+    options: { promptRestart?: boolean } = {}
+  ) => {
     if (!token || !deployment) {
       return;
     }
@@ -928,58 +954,61 @@ function SpecStrategyDetailModal({
         }
         return nextRuntimeOverride;
       })();
+      const previousSymbol = (deployment.symbolOverride ?? strategy?.symbol ?? '').trim().toUpperCase();
+      const nextSymbolDraft = symbolDraft.trim();
       const updated = await updateSpecDeployment(token, deployment.deploymentId, {
-        symbolOverride: field === 'symbol' ? symbolDraft.trim() || null : deployment.symbolOverride ?? null,
+        symbolOverride: field === 'symbol' ? nextSymbolDraft || null : deployment.symbolOverride ?? null,
         runtimeProfileKey:
           field === 'runtimeProfile' ? runtimeProfileDraft.trim() : deployment.runtimeProfileKey,
         runtimeOverride
       });
-      setDeploymentDetail(updated);
-      setSymbolDraft(updated.symbolOverride ?? '');
-      setRuntimeProfileDraft(updated.runtimeProfileKey);
+      let effectiveDeployment = updated;
+      const nextSymbol = (updated.symbolOverride ?? strategy?.symbol ?? '').trim().toUpperCase();
+      const shouldPromptRestart =
+        field === 'symbol' &&
+        options.promptRestart === true &&
+        previousSymbol !== nextSymbol &&
+        updated.status === 'running';
+      if (shouldPromptRestart) {
+        const confirmed = window.confirm(
+          `Symbol 已保存为 ${nextSymbol || '默认标的'}。为了切换到新的市场数据订阅，需要重启 deployment #${updated.deploymentId}。是否现在重启？`
+        );
+        if (confirmed) {
+          setBusy('restart-symbol');
+          await stopSpecDeployment(token, updated.deploymentId);
+          effectiveDeployment = await startSpecDeployment(token, updated.deploymentId);
+        }
+      }
+      setDeploymentDetail(effectiveDeployment);
+      setSymbolDraft(effectiveDeployment.symbolOverride ?? '');
+      setRuntimeProfileDraft(effectiveDeployment.runtimeProfileKey);
       setAmountDraft(
           (() => {
-            const raw = updated.runtimeOverride?.quantity;
+            const raw = effectiveDeployment.runtimeOverride?.quantity;
             return raw == null ? '' : String(raw);
           })()
         );
       setTakeProfitDraft(
         (() => {
           const raw =
-            updated.runtimeOverride?.takeProfit ??
-            updated.runtimeOverride?.take_profit ??
-            updated.runtimeOverride?.tp;
+            effectiveDeployment.runtimeOverride?.takeProfit ??
+            effectiveDeployment.runtimeOverride?.take_profit ??
+            effectiveDeployment.runtimeOverride?.tp;
           return raw == null ? '' : String(raw);
         })()
       );
       setStopLossDraft(
         (() => {
           const raw =
-            updated.runtimeOverride?.stopLoss ??
-            updated.runtimeOverride?.stop_loss ??
-            updated.runtimeOverride?.sl;
+            effectiveDeployment.runtimeOverride?.stopLoss ??
+            effectiveDeployment.runtimeOverride?.stop_loss ??
+            effectiveDeployment.runtimeOverride?.sl;
           return raw == null ? '' : String(raw);
         })()
       );
       setEditingField(null);
-      onDeploymentUpdated(updated);
-      const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
-        fetchRuntimeLogGroups(token, updated.deploymentId, runtimeLogLimit),
-        fetchSpecDeploymentPerformance(token, updated.deploymentId, {
-          ...performanceQuery,
-          ordersPage,
-          ordersPageSize: ORDER_ROW_LIMIT
-        }),
-        fetchSpecDeploymentPerformance(token, updated.deploymentId, {
-          ordersPage: 1,
-          ordersPageSize: 1
-        }),
-        fetchSpecRiskEESummary(token, updated.deploymentId)
-      ]);
-      setRuntimeLogGroups(events);
-      setPerformance(perf);
-      setByDayPerformance(rawByDayPerformance);
-      setRiskEESummary(runtimeRules);
+      onDeploymentUpdated(effectiveDeployment);
+      await refreshDeploymentViews(effectiveDeployment);
       await onRefresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '保存 SPEC 设置失败');
@@ -994,7 +1023,7 @@ function SpecStrategyDetailModal({
   ) => {
     if (event.key === 'Enter' && !(event.currentTarget instanceof HTMLTextAreaElement)) {
       event.preventDefault();
-      void handleSaveField(field);
+      void handleSaveField(field, { promptRestart: field === 'symbol' });
     }
     if (event.key === 'Escape') {
       setEditingField(null);
