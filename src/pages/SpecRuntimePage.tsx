@@ -781,7 +781,7 @@ function SpecRuntimePage() {
       const response = await importSpecCloudWorkflow(token, {
         workflowId: workflow.workflowId,
         sourceWorkspaceId: workflow.sourceWorkspaceId,
-        overwriteExisting: true
+        overwriteExisting: false
       });
       setImportResult(response.importResult);
       setFeedback(`已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`);
