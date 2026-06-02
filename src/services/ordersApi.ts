@@ -1,5 +1,10 @@
 import type { OrderItem } from '@features/dashboard/types';
-import { resolveRequestUrl } from './config.js';
+import {
+  buildGetRequestCoalesceKey,
+  coalesceGetJsonRequest,
+  isCoalescableGetRequest,
+  resolveRequestUrl
+} from './config.js';
 
 export interface OrderRecordPayload {
   id?: number | string;
@@ -151,29 +156,36 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url, { ...init, headers, credentials: 'include' });
+  const send = async (): Promise<T> => {
+    const response = await fetch(url, { ...init, headers, credentials: 'include' });
 
-  if (response.status === 401) {
-    throw new OrdersApiError('认证状态已失效，请重新登录', response.status);
-  }
-  if (!response.ok) {
-    let detail = options.errorMessage ?? '获取订单列表失败';
-    try {
-      const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
-      }
-    } catch (_error) {
-      void _error;
+    if (response.status === 401) {
+      throw new OrdersApiError('认证状态已失效，请重新登录', response.status);
     }
-    throw new OrdersApiError(detail, response.status);
-  }
+    if (!response.ok) {
+      let detail = options.errorMessage ?? '获取订单列表失败';
+      try {
+        const payload = await response.json();
+        if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
+          detail = payload.detail;
+        }
+      } catch (_error) {
+        void _error;
+      }
+      throw new OrdersApiError(detail, response.status);
+    }
 
-  try {
-    return (await response.json()) as T;
-  } catch (_error) {
-    throw new OrdersApiError('解析订单服务响应失败', response.status);
+    try {
+      return (await response.json()) as T;
+    } catch (_error) {
+      throw new OrdersApiError('解析订单服务响应失败', response.status);
+    }
+  };
+
+  if (isCoalescableGetRequest(init)) {
+    return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
   }
+  return send();
 };
 
 const toNumber = (value: unknown): number => {

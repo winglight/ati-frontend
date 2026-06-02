@@ -1,4 +1,4 @@
-import { resolveRequestUrl } from './config.js';
+import { buildGetRequestCoalesceKey, coalesceGetJsonRequest, resolveRequestUrl } from './config.js';
 
 export interface LoginResponse {
   accessToken: string;
@@ -61,25 +61,29 @@ export const login = async (username: string, password: string): Promise<LoginRe
 
 export const fetchCurrentUser = async (token: string): Promise<SessionUser> => {
   const url = resolveRequestUrl('/api/auth/me');
-  const response = await fetch(url, {
-    credentials: 'include',
-    headers: {
-      Authorization: `Bearer ${token}`
+  const send = async (): Promise<SessionUser> => {
+    const response = await fetch(url, {
+      credentials: 'include',
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    if (response.status === 401) {
+      throw new AuthApiError('登录状态已过期，请重新登录');
     }
-  });
+    if (!response.ok) {
+      throw new AuthApiError('获取用户信息失败');
+    }
 
-  if (response.status === 401) {
-    throw new AuthApiError('登录状态已过期，请重新登录');
-  }
-  if (!response.ok) {
-    throw new AuthApiError('获取用户信息失败');
-  }
-
-  const data = await withJson<Record<string, unknown>>(response);
-  const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string }>(data);
-  return {
-    username: normalized.username,
-    roles: Array.isArray(normalized.roles) ? normalized.roles : [],
-    expiresAt: normalized.expiresAt ?? new Date().toISOString()
+    const data = await withJson<Record<string, unknown>>(response);
+    const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string }>(data);
+    return {
+      username: normalized.username,
+      roles: Array.isArray(normalized.roles) ? normalized.roles : [],
+      expiresAt: normalized.expiresAt ?? new Date().toISOString()
+    };
   };
+
+  return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
 };
