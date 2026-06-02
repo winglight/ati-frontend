@@ -674,10 +674,12 @@ function SpecStrategyDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [selectedRange, setSelectedRange] = useState<PerformanceRange>('day');
   const [ordersPage, setOrdersPage] = useState(1);
-  const deployment = deploymentDetail ?? strategy?.deployment ?? null;
-  const deploymentId = deployment?.deploymentId ?? null;
   const strategyDeploymentId = strategy?.deployment.deploymentId ?? null;
   const strategyVersionId = strategy?.deployment.versionId ?? null;
+  const activeDeploymentDetail =
+    deploymentDetail?.deploymentId === strategyDeploymentId ? deploymentDetail : null;
+  const deployment = activeDeploymentDetail ?? strategy?.deployment ?? null;
+  const deploymentId = strategyDeploymentId;
   const loadedPerformanceKeyRef = useRef<string | null>(null);
   const performanceQuery = useMemo(
     () => resolveRangeBounds(selectedRange),
@@ -694,11 +696,24 @@ function SpecStrategyDetailModal({
         Math.max(
           LOG_GROUP_LIMIT,
           strategy?.deployment.subscriptionBindings?.length ?? 0,
-          deployment?.subscriptionBindings?.length ?? 0
+          activeDeploymentDetail?.subscriptionBindings?.length ?? 0
         )
       ),
-    [deployment?.subscriptionBindings?.length, strategy?.deployment.subscriptionBindings?.length]
+    [activeDeploymentDetail?.subscriptionBindings?.length, strategy?.deployment.subscriptionBindings?.length]
   );
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setDeploymentDetail(null);
+    setRuntimeLogGroups(createEmptyRuntimeLogGroups());
+    setRiskEESummary(null);
+    setPerformance(null);
+    setByDayPerformance(null);
+    setError(null);
+    loadedPerformanceKeyRef.current = null;
+  }, [open, strategyDeploymentId]);
 
   useEffect(() => {
     if (!open || !token || strategyDeploymentId == null || strategyVersionId == null) {
@@ -757,7 +772,7 @@ function SpecStrategyDetailModal({
   }, [open, runtimeLogLimit, strategyDeploymentId, strategyVersionId, token]);
 
   useEffect(() => {
-    if (!open || !token || deploymentId == null || !deploymentDetail) {
+    if (!open || !token || deploymentId == null || !activeDeploymentDetail) {
       return;
     }
     const performanceKey = `${deploymentId}:${selectedRange}:${ordersPage}`;
@@ -794,7 +809,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [byDayPerformanceQuery, deploymentDetail, deploymentId, open, ordersPage, performanceQuery, selectedRange, token]);
+  }, [activeDeploymentDetail, byDayPerformanceQuery, deploymentId, open, ordersPage, performanceQuery, selectedRange, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
