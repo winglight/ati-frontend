@@ -23,6 +23,13 @@
   gap: 16px;
 }
 
+.pageTabs {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  gap: 8px;
+  width: min(360px, 100%);
+}
+
 .panel {
   background: var(--color-surface, #fff);
   border: 1px solid var(--color-border, #d6dce8);
@@ -325,6 +332,25 @@
   gap: 12px;
 }
 
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.baselineGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.fieldStack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .checkboxRow {
   display: inline-flex;
   align-items: center;
@@ -506,6 +532,8 @@
   .layout,
   .detailGrid,
   .fieldRow,
+  .settingsGrid,
+  .baselineGrid,
   .runtimeRulesGrid,
   .statsRow {
     grid-template-columns: minmax(0, 1fr);

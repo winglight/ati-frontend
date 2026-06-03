@@ -26,16 +26,13 @@ import {
   buildStrategyStudioDraft,
   createStrategyStudioWorkflow,
   deleteStrategyStudioPreset,
-  deployStrategyStudioSpec,
   debugRunStrategyStudioNode,
   deleteStrategyStudioWorkflow,
   fetchStrategyStudioNodeRegistry,
   fetchStrategyStudioPreset,
   fetchStrategyStudioPresets,
   installStrategyStudioPreset,
-  fetchStrategyStudioRuntimeSummary,
   fetchStrategyStudioSpec,
-  fetchStrategyStudioSpecDeployments,
   fetchStrategyStudioSpecSummary,
   fetchStrategyStudioWorkflowById,
   fetchStrategyStudioWorkflowRunEvents,
@@ -61,10 +58,8 @@ import {
   type StrategyStudioDraftResponse,
   type StrategyStudioExecutionLogEntry,
   type StrategyStudioNodeDefinition,
-  type StrategyStudioRuntimeSummaryResponse,
   type StrategyStudioStageJobEvent,
   type StrategyStudioNodeRunState,
-  type StrategyStudioSpecDeploymentRecord,
   type StrategyStudioSpecSummaryResponse,
   type StrategyStudioSubscriptionTarget,
   type StrategyStudioPreset,
@@ -1249,9 +1244,6 @@ const workflowStatusLabel = (workflow: StrategyStudioWorkflowDefinition | null, 
   return isEnglish ? 'Draft' : '草稿';
 };
 
-const deploymentRecordStatusLabel = (published: boolean, isEnglish: boolean): string =>
-  published ? (isEnglish ? 'Published' : '已发布') : (isEnglish ? 'Saved' : '已保存');
-
 const localizedBoolean = (value: boolean, isEnglish: boolean): string => {
   if (isEnglish) {
     return value ? 'Yes' : 'No';
@@ -1401,15 +1393,10 @@ function StrategyStudioPage() {
   const [mountedRiskSpec, setMountedRiskSpec] = useState<RiskSpecSummaryResponse | null>(null);
   const [strategySpecDocument, setStrategySpecDocument] = useState<Record<string, unknown> | null>(null);
   const [specSummary, setSpecSummary] = useState<StrategyStudioSpecSummaryResponse | null>(null);
-  const [runtimeSummary, setRuntimeSummary] = useState<StrategyStudioRuntimeSummaryResponse | null>(null);
-  const [specDeployments, setSpecDeployments] = useState<StrategyStudioSpecDeploymentRecord[]>([]);
   const [boundStrategyRuntime, setBoundStrategyRuntime] = useState<StrategyRuntimeDetail | null>(null);
   const [boundStrategyOrderItems, setBoundStrategyOrderItems] = useState<StrategyOrderPayload[]>([]);
   const [loadingBoundStrategyExecution, setLoadingBoundStrategyExecution] = useState(false);
   const [boundStrategyExecutionError, setBoundStrategyExecutionError] = useState<string | null>(null);
-  const [specChangeNote, setSpecChangeNote] = useState<string>('');
-  const [specDeployFeedback, setSpecDeployFeedback] = useState<string | null>(null);
-  const [lastPublishedDraftKey, setLastPublishedDraftKey] = useState<string | null>(null);
   const [loadingRiskSpec, setLoadingRiskSpec] = useState(false);
   const [strategyRiskRulesInput, setStrategyRiskRulesInput] = useState<string>('[]');
   const [assetRiskConfigInput, setAssetRiskConfigInput] = useState<string>('{}');
@@ -1439,7 +1426,6 @@ function StrategyStudioPage() {
     | 'analyze-node'
     | 'binding'
     | 'deploy'
-    | 'deploy-spec'
     | 'draft'
     | 'publish'
     | 'generate-coded-signal'
@@ -1742,28 +1728,8 @@ function StrategyStudioPage() {
   const isWorkflowPublishable = Boolean(activeWorkflow?.outputContract?.publishable);
   const hasWorkflowBindingSymbol = Boolean(activeWorkflowBindingSymbol);
   const hasBoundStrategy = Boolean(boundStrategyId);
-  const latestDeploymentVersion = runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? null;
-  const hasDeployedSpec = latestDeploymentVersion !== null;
-  const currentSpecHash = specSummary?.specHash ?? workspace.strategySpecHash ?? null;
-  const latestDeployedSpecHash = runtimeSummary?.latestDeployment?.specHash ?? specDeployments[0]?.specHash ?? null;
-  const currentPublishDraftKey = useMemo(
-    () =>
-      JSON.stringify({
-        workflowId: activeWorkflow?.workflowId ?? null,
-        workflow: activeWorkflow ?? null,
-        workflowNodeConfigInputs,
-        strategyRiskRulesInput,
-        assetRiskConfigInput,
-        globalRiskSettingsInput,
-        guardrailsSpecInput
-      }),
-    [activeWorkflow, workflowNodeConfigInputs, strategyRiskRulesInput, assetRiskConfigInput, globalRiskSettingsInput, guardrailsSpecInput]
-  );
-  const isCurrentSpecAlreadyPublished =
-    (Boolean(currentSpecHash) && Boolean(latestDeployedSpecHash) && currentSpecHash === latestDeployedSpecHash) ||
-    (lastPublishedDraftKey !== null && lastPublishedDraftKey === currentPublishDraftKey);
   const canBindStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasWorkflowBindingSymbol && !hasBoundStrategy);
-  const canStartBoundStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasBoundStrategy && hasDeployedSpec && !workspace.binding.online);
+  const canStartBoundStrategy = Boolean(activeWorkflow && isWorkflowPublishable && hasBoundStrategy && !workspace.binding.online);
   const canStopBoundStrategy = Boolean(activeWorkflow && hasBoundStrategy && workspace.binding.online);
   const boundStrategyExecutionMessages = useMemo(
     () => collectStrategyStudioExecutionMessages(boundStrategyRuntime, activeWorkflow?.workflowId ?? null),
@@ -1828,12 +1794,6 @@ function StrategyStudioPage() {
   }, [activeTab, token, boundStrategyId, workspace.binding.online, workspace.binding.lastSyncedAt, activeWorkflow?.workflowId]);
 
   useEffect(() => {
-    if (lastPublishedDraftKey !== null && lastPublishedDraftKey !== currentPublishDraftKey) {
-      setSpecDeployFeedback(null);
-    }
-  }, [currentPublishDraftKey, lastPublishedDraftKey]);
-
-  useEffect(() => {
     if (!token || !activeWorkflow || activeTab !== 'workflows') {
       setMountedRiskSpec(null);
       setAssetRiskConfigInput('{}');
@@ -1886,20 +1846,14 @@ function StrategyStudioPage() {
       if (!token || !workspaceId) {
         setStrategySpecDocument(null);
         setSpecSummary(null);
-        setRuntimeSummary(null);
-        setSpecDeployments([]);
         return;
       }
-      const [specDocument, summaryResponse, runtimeResponse, deploymentResponse] = await Promise.all([
+      const [specDocument, summaryResponse] = await Promise.all([
         fetchStrategyStudioSpec(token, { workspaceId, workflowId }),
-        fetchStrategyStudioSpecSummary(token, { workspaceId, workflowId }),
-        fetchStrategyStudioRuntimeSummary(token, { workspaceId, workflowId }),
-        fetchStrategyStudioSpecDeployments(token, { workspaceId, workflowId })
+        fetchStrategyStudioSpecSummary(token, { workspaceId, workflowId })
       ]);
       setStrategySpecDocument(specDocument);
       setSpecSummary(summaryResponse);
-      setRuntimeSummary(runtimeResponse);
-      setSpecDeployments(deploymentResponse.items ?? []);
     },
     [token]
   );
@@ -2012,8 +1966,6 @@ function StrategyStudioPage() {
     setMountedRiskSpec(null);
     setStrategySpecDocument(null);
     setSpecSummary(null);
-    setRuntimeSummary(null);
-    setSpecDeployments([]);
     setBoundStrategyRuntime(null);
     setBoundStrategyOrderItems([]);
     setLoadingBoundStrategyExecution(false);
@@ -2375,8 +2327,6 @@ function StrategyStudioPage() {
       if (!activeWorkflowId) {
         setStrategySpecDocument(null);
         setSpecSummary(null);
-        setRuntimeSummary(null);
-        setSpecDeployments([]);
       }
       return;
     }
@@ -3871,54 +3821,6 @@ function StrategyStudioPage() {
       await refreshPage(response.workflow.workflowId);
     } catch (deployError) {
       setError(deployError instanceof Error ? deployError.message : '启动或停止策略失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleDeploySpec = async () => {
-    if (!token || !activeWorkflow || !selectedWorkspaceId) {
-      setError('当前尚未登录，无法发布运行时配置。');
-      return;
-    }
-    if (isCurrentSpecAlreadyPublished) {
-      setSpecDeployFeedback('当前配置与最近一次已发布版本一致，无需重复发布。');
-      setStatus('当前运行时配置没有变化。');
-      return;
-    }
-    setBusyAction('deploy-spec');
-    setError(null);
-    setStatus(null);
-    setSpecDeployFeedback(null);
-    try {
-      const payload = buildWorkspaceDraft();
-      const deployWorkflow =
-        payload.workflowDefinitions?.find((item) => item.workflowId === activeWorkflow.workflowId) ?? activeWorkflow;
-      const deployWorkspace: StrategyStudioWorkspace = {
-        ...payload,
-        workflowDefinitions: [deployWorkflow],
-        selectedWorkflowId: deployWorkflow.workflowId
-      };
-      const response = await deployStrategyStudioSpec(token, {
-        workspace: deployWorkspace,
-        workflowId: deployWorkflow.workflowId,
-        changeNote: specChangeNote.trim() || null
-      });
-      hydrateWorkspace({
-        ...deployWorkspace,
-        strategySpec: response.normalizedSpec as unknown as StrategyStudioWorkspace['strategySpec'],
-        strategySpecHash: response.summary.specHash,
-        strategySpecUpdatedAt: response.summary.generatedAt ?? new Date().toISOString(),
-        specDeployments: [response.deployment, ...specDeployments]
-      });
-      await refreshSpecPanels(selectedWorkspaceId, deployWorkflow.workflowId);
-      await refreshObservability(selectedWorkspaceId);
-      setLastPublishedDraftKey(currentPublishDraftKey);
-      setSpecDeployFeedback(`已发布运行时配置，当前版本为 v${response.deployment.deployVersion}。`);
-      setStatus(`运行时配置已发布，版本 v${response.deployment.deployVersion}`);
-      setSpecChangeNote('');
-    } catch (deployError) {
-      setError(deployError instanceof Error ? deployError.message : '发布运行时配置失败');
     } finally {
       setBusyAction(null);
     }
@@ -5975,53 +5877,8 @@ function StrategyStudioPage() {
               <div className={styles.publishStepTitleRow}>
                 <span className={styles.publishStepIndex}>3</span>
                 <div>
-                  <h3 className={styles.subTitle}>{sx('发布当前工作流运行时配置', 'Publish Current Workflow Runtime Config')}</h3>
-                  <p className={styles.sectionHint}>{sx('这一步会把当前 workflow 转成运行时配置并发布到运行时通道。绑定策略只是在 Studio 和策略实例之间建立关系；真正让策略实例加载最新 workflow 配置，仍然要靠这一步。', 'This step converts the current workflow into runtime configuration and publishes it to the runtime channel. Binding only creates the relationship between Studio and the strategy instance; this step is what makes the instance load the latest workflow config.')}</p>
-                </div>
-              </div>
-            </div>
-            <div className={styles.cardsGrid}>
-              <div className={styles.keyValueCard}>
-                <span>{sx('最近发布版本', 'Latest Published Version')}</span>
-                <strong>{latestDeploymentVersion ?? '—'}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('运行时配置通道', 'Runtime Config Channel')}</span>
-                <strong>{runtimeSummary?.latestDeployment?.specDeployTopic ?? specDeployments[0]?.specDeployTopic ?? '—'}</strong>
-              </div>
-              <div className={styles.keyValueCard}>
-                <span>{sx('当前配置状态', 'Current Config State')}</span>
-                <strong>{isCurrentSpecAlreadyPublished ? '已是最新发布版本' : '有待发布变更'}</strong>
-              </div>
-            </div>
-            {specDeployFeedback ? <div className={`${styles.message} ${styles.messageSuccess}`}>{specDeployFeedback}</div> : null}
-            <div className={styles.stack}>
-              <label className={`${styles.field} ${styles.fieldSpanFull}`}>
-                <span className={styles.label}>{sx('运行时配置变更说明', 'Runtime Config Change Note')}</span>
-                <textarea
-                  className={styles.textarea}
-                  rows={3}
-                  value={specChangeNote}
-                  placeholder={isCurrentSpecAlreadyPublished ? '当前没有待发布变更。修改 workflow 配置后，这里会重新开放编辑。' : '说明这次运行时配置发布修改了什么'}
-                  onChange={(event) => setSpecChangeNote(event.target.value)}
-                  disabled={busyAction === 'deploy-spec' || isCurrentSpecAlreadyPublished}
-                />
-              </label>
-              <div className={styles.publishActionRow}>
-                <button type="button" className={styles.primaryButton} onClick={() => void handleDeploySpec()} disabled={busyAction === 'deploy-spec' || !activeWorkflow || isCurrentSpecAlreadyPublished}>
-                  {busyAction === 'deploy-spec' ? sx('发布中...', 'Publishing...') : sx('发布当前工作流运行时配置', 'Publish Current Workflow Runtime Config')}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.publishStep}>
-            <div className={styles.publishStepHeader}>
-              <div className={styles.publishStepTitleRow}>
-                <span className={styles.publishStepIndex}>4</span>
-                <div>
                   <h3 className={styles.subTitle}>{sx('启动或停止已绑定策略', 'Start Or Stop Bound Strategy')}</h3>
-                  <p className={styles.sectionHint}>{sx('这里操作的是 `strategy_service` 中的策略实例运行状态，不是 workflow 的绑定状态。只有先绑定策略并发布过 Workflow Spec，才允许启动。', 'This controls the runtime state of the strategy instance in strategy_service, not the workflow binding state. The first start is allowed only after binding a strategy and publishing workflow runtime config.')}</p>
+                  <p className={styles.sectionHint}>{sx('这里操作的是 `strategy_service` 中的策略实例运行状态，不是 workflow 的绑定状态。当前只要求 workflow 已绑定到策略实例。', 'This controls the runtime state of the strategy instance in strategy_service, not the workflow binding state. The only requirement now is that the workflow is already bound to a strategy instance.')}</p>
                 </div>
               </div>
             </div>
@@ -6036,7 +5893,7 @@ function StrategyStudioPage() {
               </div>
               <div className={styles.keyValueCard}>
                 <span>{sx('启动前要求', 'Start Requirements')}</span>
-                <strong>{hasBoundStrategy ? (hasDeployedSpec ? '已满足' : '需先发布 Workflow Spec') : '需先绑定策略'}</strong>
+                <strong>{hasBoundStrategy ? '已满足' : '需先绑定策略'}</strong>
               </div>
             </div>
             <div className={styles.publishActionRow}>
@@ -6050,47 +5907,20 @@ function StrategyStudioPage() {
               </button>
             </div>
             {!hasBoundStrategy ? <div className={styles.emptyState}>当前还没有绑定策略，无法启动或停止策略实例。</div> : null}
-            {hasBoundStrategy && !hasDeployedSpec && !workspace.binding.online ? (
-              <div className={styles.emptyState}>当前还没有发布过 Workflow Spec。请先完成步骤 3，再启动已绑定策略。</div>
-            ) : null}
           </div>
 
           <div className={styles.publishStep}>
             <div className={styles.publishStepHeader}>
               <div className={styles.publishStepTitleRow}>
-                <span className={styles.publishStepIndex}>5</span>
+                <span className={styles.publishStepIndex}>4</span>
                 <div>
-                <h3 className={styles.subTitle}>查看发布记录与最近策略执行摘要</h3>
-                  <p className={styles.sectionHint}>“运行时配置发布记录”只对应步骤 3 的运行时配置发布；右侧摘要展示的是绑定策略接收到的 workflow 推送日志与后续订单执行结果。</p>
+                  <h3 className={styles.subTitle}>查看最近策略执行摘要</h3>
+                  <p className={styles.sectionHint}>这里展示绑定策略接收到的 workflow 推送日志与后续订单执行结果，不再展示已删除的运行时配置发布记录。</p>
                 </div>
               </div>
             </div>
-            <div className={styles.splitGrid}>
-              <div className={styles.subPanel}>
-                <h3 className={styles.subTitle}>运行时配置发布记录</h3>
-            {specDeployments.length > 0 ? (
-              <div className={styles.workspaceList}>
-                {specDeployments.map((item) => (
-                  <div key={item.deploymentId} className={styles.logCard}>
-                    <div className={styles.smallCardHeader}>
-                      <strong>v{item.deployVersion}</strong>
-                      <span className={`${styles.badge} ${item.published ? styles.badgeReady : styles.badgeNeutral}`}>
-                        {deploymentRecordStatusLabel(item.published, isEnglish)}
-                      </span>
-                    </div>
-                    <div className={styles.metricLine}>发布时间: {formatTimestamp(item.deployedAt)}</div>
-                    <div className={styles.metricLine}>工作流: {item.workflowName}</div>
-                    <div className={styles.metricLine}>配置通道: {item.specDeployTopic}</div>
-                    {item.changeNote ? <div className={styles.metricLine}>变更说明: {item.changeNote}</div> : null}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={styles.emptyState}>当前还没有运行时 Spec 发布记录。</div>
-            )}
-          </div>
-          <div className={styles.subPanel}>
-            <h3 className={styles.subTitle}>最近策略执行摘要</h3>
+            <div className={styles.subPanel}>
+              <h3 className={styles.subTitle}>最近策略执行摘要</h3>
             {!hasBoundStrategy ? (
               <div className={styles.emptyState}>当前还没有绑定策略，暂无可关联的推送与执行记录。</div>
             ) : loadingBoundStrategyExecution ? (
@@ -6102,7 +5932,6 @@ function StrategyStudioPage() {
                 <div className={styles.inlineMeta}>
                   <span className={styles.inlineTag}>绑定策略：{currentBoundStrategyLabel}</span>
                   <span className={styles.inlineTag}>运行状态：{boundStrategyRuntime?.status.active ? '运行中' : boundStrategyRuntime?.status.enabled ? '待调度' : '未启用'}</span>
-                  <span className={styles.inlineTag}>最近发布版本：{runtimeSummary?.latestDeployment?.deployVersion ?? specDeployments[0]?.deployVersion ?? '—'}</span>
                   <span className={styles.inlineTag}>最近刷新：{formatTimestamp(boundStrategyRuntime?.snapshot?.refreshedAt ?? null)}</span>
                 </div>
                 <div className={styles.keyValueGrid}>
@@ -6211,8 +6040,7 @@ function StrategyStudioPage() {
             ) : (
               <div className={styles.emptyState}>绑定策略已存在，但当前还没有可展示的推送或执行记录。</div>
             )}
-          </div>
-        </div>
+            </div>
           </div>
         </div>
       </section>

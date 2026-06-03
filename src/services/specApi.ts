@@ -239,6 +239,27 @@ export interface SpecRuntimeEvaluationSettings {
   };
 }
 
+export interface SpecRuntimeBaseline {
+  baselineId: string;
+  deploymentId?: number | null;
+  packageId?: string | null;
+  versionId?: string | null;
+  workflowId?: string | null;
+  backtestRunId?: string | null;
+  sourceId?: string | null;
+  baseline: Record<string, unknown>;
+  importedAt?: string | null;
+}
+
+export interface SpecRuntimeBaselinePayload {
+  packageId?: string | null;
+  versionId?: string | null;
+  workflowId?: string | null;
+  backtestRunId?: string | null;
+  sourceId?: string | null;
+  baseline: Record<string, unknown>;
+}
+
 export interface SpecRuntimeEvaluationReportSummary {
   reportId: string;
   deploymentId?: number | null;
@@ -893,6 +914,32 @@ export const saveSpecRuntimeEvaluationSettings = async (
     token,
     { method: 'PUT', body: JSON.stringify(settings) }
   );
+
+export const fetchSpecRuntimeBaseline = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecRuntimeBaseline | null> => {
+  try {
+    return await requestJson<SpecRuntimeBaseline>(`/spec/deployments/${deploymentId}/evaluation/baseline`, token, {
+      method: 'GET'
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Baseline not found') {
+      return null;
+    }
+    throw error;
+  }
+};
+
+export const saveSpecRuntimeBaseline = async (
+  token: string,
+  deploymentId: number,
+  payload: SpecRuntimeBaselinePayload
+): Promise<SpecRuntimeBaseline> =>
+  requestJson<SpecRuntimeBaseline>(`/spec/deployments/${deploymentId}/evaluation/baseline`, token, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
 
 export const generateSpecRuntimeEvaluationReport = async (
   token: string,
