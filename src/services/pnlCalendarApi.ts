@@ -121,6 +121,7 @@ export interface PnLCalendarCharts {
 
 export interface PnLCalendarOverview {
   trades: PnLCalendarTrade[];
+  monthAnchor: string | null;
   strategyOptions: string[];
   baseSymbolOptions: string[];
   tradeDates: string[];
@@ -676,6 +677,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
 
   return {
     trades: normalizeTradeList(record.trades),
+    monthAnchor: typeof record.month_anchor === 'string' ? record.month_anchor : null,
     strategyOptions: normalizeStringList(record.strategy_options),
     baseSymbolOptions: normalizeStringList(record.base_symbol_options),
     tradeDates: normalizeStringList(record.trade_dates),

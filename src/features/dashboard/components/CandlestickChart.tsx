@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
+import { useMemo, useRef, useState, useCallback, useEffect, useLayoutEffect, useId } from 'react';
 import { useTranslation } from '@i18n';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { MarketBar, TradeMarker } from '../types';
@@ -95,6 +95,17 @@ const generatePriceTicks = (minPrice: number, maxPrice: number, tickCount: numbe
   return ticks;
 };
 
+const getBarPriceValues = (bar: MarketBar): number[] => {
+  const open = bar.open ?? bar.close ?? null;
+  const close = bar.close ?? bar.open ?? null;
+  const high = bar.high ?? (open !== null && close !== null ? Math.max(open, close) : null);
+  const low = bar.low ?? (open !== null && close !== null ? Math.min(open, close) : null);
+
+  return [open, high, low, close].filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value)
+  );
+};
+
 const PRICE_AREA_PADDING = 12;
 const SKELETON_COLUMN_COUNT = 8;
 const DEFAULT_CANDLE_WIDTH = 12;
@@ -163,6 +174,9 @@ function CandlestickChart({
   const svgRef = useRef<SVGSVGElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const chartInstanceId = useId().replace(/:/g, '');
+  const priceClipId = `candlestick-price-clip-${chartInstanceId}`;
+  const volumeClipId = `candlestick-volume-clip-${chartInstanceId}`;
   const { t, i18n } = useTranslation();
 
   const resolveLocale = (lang: string): string => {
@@ -350,17 +364,15 @@ function CandlestickChart({
     setHoverState(null);
   }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!containerRef.current) {
       return;
     }
     const container = containerRef.current;
-    const frameId = window.requestAnimationFrame(() => {
-      container.scrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-      setViewportScrollLeft(container.scrollLeft);
-    });
-    return () => window.cancelAnimationFrame(frameId);
-  }, [earliestTimestamp, latestTimestamp, data.length]);
+    const nextScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    container.scrollLeft = nextScrollLeft;
+    setViewportScrollLeft(nextScrollLeft);
+  }, [candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
 
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
@@ -464,21 +476,31 @@ function CandlestickChart({
   const gap = 2;
   const rawChartWidth = data.length * (candleWidth + gap) + gap;
   const chartWidth = Math.max(rawChartWidth, viewportWidth || 0);
+  const maxScrollLeft = Math.max(0, chartWidth - Math.max(viewportWidth, 1));
+  const effectiveViewportLeft = clamp(viewportScrollLeft, 0, maxScrollLeft);
+  const effectiveViewportWidth = Math.max(viewportWidth, 1);
+  const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
   const visibleStartIndex = clamp(
-    Math.floor(Math.max(0, viewportScrollLeft - gap) / (candleWidth + gap)) - 1,
+    Math.floor(Math.max(0, effectiveViewportLeft - gap - candleWidth) / (candleWidth + gap)) - 3,
     0,
     data.length - 1
   );
   const visibleEndIndex = clamp(
-    Math.ceil((viewportScrollLeft + Math.max(viewportWidth, 1)) / (candleWidth + gap)) + 1,
+    Math.ceil((effectiveViewportRight - gap) / (candleWidth + gap)) + 3,
     visibleStartIndex,
     data.length - 1
   );
-  const visibleData = data.slice(visibleStartIndex, visibleEndIndex + 1);
+  const visibleEntries = data
+    .map((bar, index) => ({ bar, index }))
+    .filter(({ index }) => index >= visibleStartIndex && index <= visibleEndIndex);
+  const scaleEntries = visibleEntries.filter(({ index }) => {
+    const x = index * (candleWidth + gap) + gap;
+    return x + candleWidth >= effectiveViewportLeft && x <= effectiveViewportRight;
+  });
+  const scaleData = (scaleEntries.length ? scaleEntries : visibleEntries).map((entry) => entry.bar);
   
-  const prices = (visibleData.length ? visibleData : data)
-    .flatMap((bar) => [bar.high ?? null, bar.low ?? null])
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  const prices = (scaleData.length ? scaleData : data)
+    .flatMap((bar) => getBarPriceValues(bar));
   const overlayPrices = overlays
     .map((overlay) => overlay.price)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -496,7 +518,7 @@ function CandlestickChart({
 
   const range = effectiveMax - effectiveMin || effectiveMax || 1;
   const paddedMax = effectiveMax + range * PRICE_RANGE_PADDING_RATIO;
-  const paddedMin = effectiveMin - range * (PRICE_RANGE_PADDING_RATIO / 2);
+  const paddedMin = effectiveMin - range * PRICE_RANGE_PADDING_RATIO;
 
   // 生成价格刻度
   const priceTicks = generatePriceTicks(paddedMin, paddedMax, 8);
@@ -772,6 +794,19 @@ function CandlestickChart({
         style={{ display: 'block', width: `${chartWidth}px` }}
         onPointerMove={handleHover}
       >
+        <defs>
+          <clipPath id={priceClipId}>
+            <rect x={0} y={0} width={chartWidth} height={priceHeight + PRICE_AREA_PADDING * 2} />
+          </clipPath>
+          <clipPath id={volumeClipId}>
+            <rect
+              x={0}
+              y={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+              width={chartWidth}
+              height={volumeHeight}
+            />
+          </clipPath>
+        </defs>
         {/* 价格区域背景 */}
         <rect
           x={0}
@@ -807,7 +842,7 @@ function CandlestickChart({
         })}
 
         {/* X轴时间刻度 */}
-        {data.map((bar, index) => {
+        {visibleEntries.map(({ bar, index }) => {
           if (index % labelInterval !== 0) return null;
           const x = index * (candleWidth + gap) + gap + candleWidth / 2;
           const timeY = height - 5;
@@ -836,7 +871,8 @@ function CandlestickChart({
         })}
 
         {/* K线数据 */}
-        {data.map((bar, index) => {
+        <g clipPath={`url(#${priceClipId})`}>
+        {visibleEntries.map(({ bar, index }) => {
           const x = index * (candleWidth + gap) + gap;
           const open = bar.open ?? bar.close ?? 0;
           const close = bar.close ?? bar.open ?? 0;
@@ -847,9 +883,6 @@ function CandlestickChart({
           const yOpen = mapRange(open, paddedMin, paddedMax, priceHeight);
           const yClose = mapRange(close, paddedMin, paddedMax, priceHeight);
           const positive = close >= open;
-          const volume = bar.volume ?? 0;
-          const volumeHeightScaled = maxVolume > 0 ? (volume / maxVolume) * (volumeHeight - 12) : 0;
-          const volumeY = priceHeight + PRICE_AREA_PADDING * 2 + 20 + (volumeHeight - volumeHeightScaled - 12);
 
           return (
             <g key={bar.timestamp ?? index}>
@@ -874,16 +907,32 @@ function CandlestickChart({
                 rx={1.6}
               />
               {/* 成交量柱 */}
-              <rect
-                x={x}
-                y={volumeY}
-                width={candleWidth}
-                height={Math.max(volumeHeightScaled, 1.5)}
-                fill={positive ? 'rgba(59, 130, 246, 0.45)' : 'rgba(236, 72, 153, 0.4)'}
-              />
             </g>
           );
         })}
+        </g>
+        <g clipPath={`url(#${volumeClipId})`}>
+        {visibleEntries.map(({ bar, index }) => {
+          const x = index * (candleWidth + gap) + gap;
+          const open = bar.open ?? bar.close ?? 0;
+          const close = bar.close ?? bar.open ?? 0;
+          const positive = close >= open;
+          const volume = bar.volume ?? 0;
+          const volumeHeightScaled = maxVolume > 0 ? (volume / maxVolume) * (volumeHeight - 12) : 0;
+          const volumeY = priceHeight + PRICE_AREA_PADDING * 2 + 20 + (volumeHeight - volumeHeightScaled - 12);
+
+          return (
+            <rect
+              key={`volume-${bar.timestamp ?? index}`}
+              x={x}
+              y={volumeY}
+              width={candleWidth}
+              height={Math.max(volumeHeightScaled, 1.5)}
+              fill={positive ? 'rgba(59, 130, 246, 0.45)' : 'rgba(236, 72, 153, 0.4)'}
+            />
+          );
+        })}
+        </g>
 
         {/* 交易标记 */}
         {visibleTradeMarkers.map((marker) => {
