@@ -195,6 +195,57 @@ const describePayloadValue = (value: unknown): string => {
   return compactJson(value);
 };
 
+const collectReasonTexts = (value: unknown, result: string[]) => {
+  if (value == null) {
+    return;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed) {
+      result.push(trimmed);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectReasonTexts(item, result));
+    return;
+  }
+  if (!isRecord(value)) {
+    return;
+  }
+  ['reason', 'message', 'detail', 'error', 'description', 'explanation'].forEach((key) => {
+    collectReasonTexts(value[key], result);
+  });
+  ['reasons', 'events', 'checks', 'matchedRules', 'issues', 'diagnostics'].forEach((key) => {
+    collectReasonTexts(value[key], result);
+  });
+};
+
+const extractEventReasons = (event: SpecRuntimeEventSummary): string[] => {
+  const raw: string[] = [];
+  collectReasonTexts(isRecord(event.payload) ? event.payload : {}, raw);
+  const seen = new Set<string>();
+  const reasons: string[] = [];
+  raw.forEach((item) => {
+    const text = item.replace(/\s+/g, ' ').trim();
+    if (!text || seen.has(text)) {
+      return;
+    }
+    seen.add(text);
+    reasons.push(text);
+  });
+  return reasons;
+};
+
+const summarizeEventReasons = (event: SpecRuntimeEventSummary, limit = 3): string => {
+  const reasons = extractEventReasons(event);
+  if (!reasons.length) {
+    return '';
+  }
+  const summary = reasons.slice(0, limit).join('；');
+  return reasons.length > limit ? `${summary}；另 ${reasons.length - limit} 条` : summary;
+};
+
 const readString = (value: unknown): string | null => {
   if (typeof value !== 'string') {
     return null;
@@ -354,7 +405,7 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     const symbol = describePayloadValue(payload.symbol) || '—';
     const action = describePayloadValue(payload.action ?? payload.side ?? payload.latestSignalAction);
     const timeframe = describePayloadValue(payload.timeframe);
-    const reason = describePayloadValue(payload.reason);
+    const reason = summarizeEventReasons(event);
     return [action || event.eventName, symbol, timeframe, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'risk') {
@@ -387,6 +438,7 @@ const EVENT_DETAIL_LABELS: Record<string, string> = {
   nodeId: '节点',
   nodeType: '节点类型',
   reason: '原因',
+  reasons: '原因',
   signalCount: '信号数',
   signals: '信号数',
   status: '状态',
@@ -498,6 +550,18 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
   appendEventDetailRows(rows, base, seen, 'base');
   appendEventDetailRows(rows, summary, seen, 'summary');
   appendEventDetailRows(rows, decision, seen, 'decision');
+  extractEventReasons(event).forEach((reason, index) => {
+    const marker = `原因:${reason}`;
+    if (seen.has(marker)) {
+      return;
+    }
+    seen.add(marker);
+    rows.push({
+      key: `reason:${index}`,
+      label: index === 0 ? '原因' : `原因 ${index + 1}`,
+      value: reason
+    });
+  });
 
   if (!rows.length) {
     const fallback = buildEventSummary(event);
@@ -505,7 +569,7 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
       rows.push({ key: 'fallback:summary', label: '摘要', value: fallback });
     }
   }
-  return rows.slice(0, 10);
+  return rows.slice(0, 16);
 };
 
 const buildEventMeta = (event: SpecRuntimeEventSummary): string => {
@@ -595,7 +659,7 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
       candidates.push(`PnL: ${pnl}`);
     }
   }
-  const reason = describePayloadValue(payload.reason);
+  const reason = summarizeEventReasons(event);
   if (reason && candidates.length === 0) {
     candidates.push(reason);
   }
