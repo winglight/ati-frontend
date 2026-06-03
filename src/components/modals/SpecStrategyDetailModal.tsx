@@ -219,6 +219,9 @@ const collectReasonTexts = (value: unknown, result: string[]) => {
   ['reasons', 'events', 'checks', 'matchedRules', 'issues', 'diagnostics'].forEach((key) => {
     collectReasonTexts(value[key], result);
   });
+  ['summary', 'decision', 'guardrails', 'preEntryRisk', 'trace', 'audit'].forEach((key) => {
+    collectReasonTexts(value[key], result);
+  });
 };
 
 const extractEventReasons = (event: SpecRuntimeEventSummary): string[] => {
@@ -394,6 +397,10 @@ const formatStaleness = (value: number | null): string => {
 
 const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   const payload = isRecord(event.payload) ? event.payload : {};
+  const summary = isRecord(payload.summary) ? payload.summary : null;
+  const decisionPayload = isRecord(payload.decision) ? payload.decision : null;
+  const guardrails = isRecord(payload.guardrails) ? payload.guardrails : null;
+  const preEntryRisk = isRecord(guardrails?.preEntryRisk) ? guardrails.preEntryRisk : null;
   if (event.eventType === 'subscription') {
     const symbol = describePayloadValue(payload.symbol) || '—';
     const stream = describePayloadValue(payload.stream) || 'unknown';
@@ -402,19 +409,27 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     return [symbol, stream, timeframe, status].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'signal') {
-    const symbol = describePayloadValue(payload.symbol) || '—';
-    const action = describePayloadValue(payload.action ?? payload.side ?? payload.latestSignalAction);
-    const timeframe = describePayloadValue(payload.timeframe);
+    const symbol = describePayloadValue(payload.symbol ?? summary?.symbol ?? decisionPayload?.symbol) || '—';
+    const action = describePayloadValue(
+      payload.action ?? payload.side ?? payload.latestSignalAction ?? summary?.action ?? decisionPayload?.action
+    );
+    const timeframe = describePayloadValue(payload.timeframe ?? summary?.timeframe ?? decisionPayload?.timeframe);
     const reason = summarizeEventReasons(event);
     return [action || event.eventName, symbol, timeframe, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'risk') {
     const rawDecision =
-      describePayloadValue(payload.riskDecision) || describePayloadValue(payload.status) || '—';
+      describePayloadValue(payload.riskDecision) ||
+      describePayloadValue(payload.status) ||
+      describePayloadValue(preEntryRisk?.decision) ||
+      describePayloadValue(decisionPayload?.action) ||
+      describePayloadValue(summary?.action) ||
+      '—';
     const decision = rawDecision.toLowerCase() === 'allow' ? 'Passed' : rawDecision.toLowerCase() === 'block' ? 'Blocked' : rawDecision;
-    const symbol = describePayloadValue(payload.symbol);
-    const side = describePayloadValue(payload.side);
-    return [decision, symbol, side].filter(Boolean).join(' · ');
+    const symbol = describePayloadValue(payload.symbol ?? decisionPayload?.symbol ?? summary?.symbol);
+    const side = describePayloadValue(payload.side ?? decisionPayload?.side ?? decisionPayload?.action ?? summary?.action);
+    const reason = summarizeEventReasons(event, 2);
+    return [decision, symbol, side, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'order') {
     const symbol = describePayloadValue(payload.symbol) || '—';
@@ -437,8 +452,16 @@ const EVENT_DETAIL_LABELS: Record<string, string> = {
   latestSignalAction: '最新动作',
   nodeId: '节点',
   nodeType: '节点类型',
+  preEntryDecision: '预入场风控',
   reason: '原因',
   reasons: '原因',
+  activePositions: '有效持仓数',
+  rawPositions: '账户记录数',
+  maxPositions: '最大持仓数',
+  score: '风控分数',
+  allow: 'allow',
+  block: 'block',
+  degrade: 'degrade',
   signalCount: '信号数',
   signals: '信号数',
   status: '状态',
@@ -530,6 +553,10 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
   const payload = isRecord(event.payload) ? event.payload : {};
   const summary = isRecord(payload.summary) ? payload.summary : null;
   const decision = isRecord(payload.decision) ? payload.decision : null;
+  const stats = isRecord(payload.stats) ? payload.stats : null;
+  const guardrails = isRecord(payload.guardrails) ? payload.guardrails : null;
+  const preEntryRisk = isRecord(guardrails?.preEntryRisk) ? guardrails.preEntryRisk : null;
+  const trace = isRecord(payload.trace) ? payload.trace : null;
   const base: Record<string, unknown> = {};
   EVENT_DETAIL_ORDER.forEach((key) => {
     if (key in payload) {
@@ -544,12 +571,18 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
       base[key] = decision[key];
     }
   });
+  if (preEntryRisk) {
+    base.preEntryDecision = preEntryRisk.decision;
+  }
 
   const rows: EventDetailRow[] = [];
   const seen = new Set<string>();
   appendEventDetailRows(rows, base, seen, 'base');
   appendEventDetailRows(rows, summary, seen, 'summary');
   appendEventDetailRows(rows, decision, seen, 'decision');
+  appendEventDetailRows(rows, preEntryRisk, seen, 'preEntryRisk');
+  appendEventDetailRows(rows, stats, seen, 'stats');
+  appendEventDetailRows(rows, trace, seen, 'trace');
   extractEventReasons(event).forEach((reason, index) => {
     const marker = `原因:${reason}`;
     if (seen.has(marker)) {
@@ -606,6 +639,32 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
     }
   }
   if (event.eventType === 'risk') {
+    const decision = isRecord(payload.decision) ? payload.decision : null;
+    const guardrails = isRecord(payload.guardrails) ? payload.guardrails : null;
+    const preEntryRisk = isRecord(guardrails?.preEntryRisk) ? guardrails.preEntryRisk : null;
+    const stats = isRecord(payload.stats) ? payload.stats : null;
+    const reason = summarizeEventReasons(event, 3);
+    if (reason) {
+      candidates.push(`reason: ${reason}`);
+    }
+    const workflowDecision = describePayloadValue(
+      payload.riskDecision ?? payload.status ?? preEntryRisk?.decision ?? decision?.action
+    );
+    if (workflowDecision) {
+      candidates.push(`decision: ${workflowDecision}`);
+    }
+    const score = describePayloadValue(preEntryRisk?.score ?? stats?.score);
+    if (score) {
+      candidates.push(`score: ${score}`);
+    }
+    const positionParts = [
+      stats?.activePositions != null ? `active ${String(stats.activePositions)}` : null,
+      stats?.rawPositions != null ? `raw ${String(stats.rawPositions)}` : null,
+      stats?.maxPositions != null ? `max ${String(stats.maxPositions)}` : null
+    ].filter(Boolean);
+    if (positionParts.length) {
+      candidates.push(`positions ${positionParts.join(' / ')}`);
+    }
     const checks = Array.isArray(payload.events) ? payload.events : [];
     checks.slice(0, 4).forEach((item) => {
       if (!isRecord(item)) {
@@ -671,12 +730,23 @@ const buildEventBadge = (
 ): { label: string; className: string } => {
   const payload = isRecord(event.payload) ? event.payload : {};
   if (event.eventType === 'risk') {
-    const decision = String(payload.riskDecision ?? payload.status ?? '').trim().toLowerCase();
+    const decisionPayload = isRecord(payload.decision) ? payload.decision : null;
+    const guardrails = isRecord(payload.guardrails) ? payload.guardrails : null;
+    const preEntryRisk = isRecord(guardrails?.preEntryRisk) ? guardrails.preEntryRisk : null;
+    const decision = String(
+      payload.riskDecision ?? payload.status ?? preEntryRisk?.decision ?? decisionPayload?.action ?? ''
+    ).trim().toLowerCase();
     if (decision === 'allow' || decision === 'passed' || decision === 'pass') {
       return { label: 'Passed', className: styles.logBadgeSuccess };
     }
     if (decision === 'block' || decision === 'blocked' || decision === 'fail') {
       return { label: 'Blocked', className: styles.logBadgeDanger };
+    }
+    if (decision === 'degrade' || decision === 'degraded') {
+      return { label: 'Degraded', className: styles.logBadgeNeutral };
+    }
+    if (decision === 'hold') {
+      return { label: 'HOLD', className: styles.logBadgeDanger };
     }
   }
   if (event.eventType === 'order') {

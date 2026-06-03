@@ -879,7 +879,7 @@ export const fetchSpecRuntimeEvaluationSettings = async (
   token: string
 ): Promise<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }> =>
   requestJson<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }>(
-    '/specs/runtime/evaluation/settings',
+    '/spec/runtime/evaluation/settings',
     token,
     { method: 'GET' }
   );
@@ -889,7 +889,7 @@ export const saveSpecRuntimeEvaluationSettings = async (
   settings: SpecRuntimeEvaluationSettings
 ): Promise<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }> =>
   requestJson<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }>(
-    '/specs/runtime/evaluation/settings',
+    '/spec/runtime/evaluation/settings',
     token,
     { method: 'PUT', body: JSON.stringify(settings) }
   );
@@ -898,7 +898,7 @@ export const generateSpecRuntimeEvaluationReport = async (
   token: string,
   payload: { deploymentId: number; periodType?: 'daily' | 'weekly' | 'monthly'; includeLlm?: boolean }
 ): Promise<SpecRuntimeEvaluationReportSummary> =>
-  requestJson<SpecRuntimeEvaluationReportSummary>('/specs/runtime/evaluation/reports/generate', token, {
+  requestJson<SpecRuntimeEvaluationReportSummary>('/spec/runtime/evaluation/reports/generate', token, {
     method: 'POST',
     body: JSON.stringify({
       periodType: payload.periodType ?? 'daily',
@@ -919,7 +919,7 @@ export const fetchSpecRuntimeEvaluationReports = async (
     params.set('period_type', options.periodType);
   }
   return requestJson<{ items: SpecRuntimeEvaluationReportSummary[]; total: number }>(
-    params.size > 0 ? `/specs/runtime/evaluation/reports?${params.toString()}` : '/specs/runtime/evaluation/reports',
+    params.size > 0 ? `/spec/runtime/evaluation/reports?${params.toString()}` : '/spec/runtime/evaluation/reports',
     token,
     { method: 'GET' }
   );
