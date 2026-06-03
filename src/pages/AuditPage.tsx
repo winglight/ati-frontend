@@ -76,11 +76,11 @@ interface IssueGroup {
 }
 
 const ISSUE_SEVERITY_SORT_ORDER: Record<string, number> = {
-  critical: 0,
-  high: 1,
+  info: 0,
+  low: 1,
   medium: 2,
-  low: 3,
-  info: 4
+  high: 3,
+  critical: 4
 };
 
 const ISSUE_STATUS_SORT_ORDER: Record<string, number> = {
@@ -135,9 +135,11 @@ const compareIssueValues = (left: AuditIssue, right: AuditIssue, key: IssueSortK
     case 'stage':
       return compareText(left.stage, right.stage) * factor;
     case 'severity': {
-      const leftRank = ISSUE_SEVERITY_SORT_ORDER[left.severity] ?? Number.MAX_SAFE_INTEGER;
-      const rightRank = ISSUE_SEVERITY_SORT_ORDER[right.severity] ?? Number.MAX_SAFE_INTEGER;
-      return compareNumber(leftRank, rightRank) || compareText(left.severity, right.severity) * factor;
+      const leftSeverity = left.severity.toLowerCase();
+      const rightSeverity = right.severity.toLowerCase();
+      const leftRank = ISSUE_SEVERITY_SORT_ORDER[leftSeverity] ?? Number.MAX_SAFE_INTEGER;
+      const rightRank = ISSUE_SEVERITY_SORT_ORDER[rightSeverity] ?? Number.MAX_SAFE_INTEGER;
+      return compareNumber(leftRank, rightRank) || compareText(leftSeverity, rightSeverity) * factor;
     }
     case 'status': {
       const leftRank = ISSUE_STATUS_SORT_ORDER[left.status] ?? Number.MAX_SAFE_INTEGER;
