@@ -148,6 +148,13 @@ export interface AuditCollectorStats {
   recentForwardFailures: Array<{
     at: string | null;
     reason: string | null;
+    method: string | null;
+    operation: string | null;
+    targetUrl: string | null;
+    timeoutSeconds: number | null;
+    statusCode: number | null;
+    errorType: string | null;
+    errorMessage: string | null;
     batchSize: number;
     sampleEvents: Array<{
       eventId: string | null;
@@ -476,6 +483,13 @@ const mapCollectorStats = (payload: Record<string, unknown>): AuditCollectorStat
         .map((entry) => ({
           at: asString(entry.at),
           reason: asString(entry.reason),
+          method: asString(entry.method),
+          operation: asString(entry.operation),
+          targetUrl: asString(entry.target_url),
+          timeoutSeconds: entry.timeout_seconds == null ? null : asNumber(entry.timeout_seconds),
+          statusCode: entry.status_code == null ? null : asNumber(entry.status_code),
+          errorType: asString(entry.error_type),
+          errorMessage: asString(entry.error_message),
           batchSize: asNumber(entry.batch_size),
           sampleEvents: Array.isArray(entry.sample_events)
             ? entry.sample_events
