@@ -315,6 +315,29 @@ const isBackfillFailureLogLine = (line: string): boolean => {
   );
 };
 
+type BackfillChunkProgress = {
+  current: number;
+  total: number;
+};
+
+const BACKFILL_CHUNK_PROGRESS_PATTERN = /(?:^|\b)(?:for\s+)?chunk\s+(\d+)\s*\/\s*(\d+)\b/i;
+
+const extractBackfillChunkProgress = (line: string): BackfillChunkProgress | null => {
+  const match = BACKFILL_CHUNK_PROGRESS_PATTERN.exec(line);
+  if (!match) {
+    return null;
+  }
+  const current = Number.parseInt(match[1] ?? '', 10);
+  const total = Number.parseInt(match[2] ?? '', 10);
+  if (!Number.isFinite(current) || !Number.isFinite(total) || current <= 0 || total <= 0) {
+    return null;
+  }
+  return {
+    current: Math.min(current, total),
+    total
+  };
+};
+
 const toIsoRangeBoundary = (value: string, type: 'start' | 'end'): string => {
   if (!value) {
     return '';
@@ -503,6 +526,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const [backfillStatus, setBackfillStatus] = useState<'idle' | 'running' | 'completed' | 'failed'>('idle');
   const [backfillLogs, setBackfillLogs] = useState<string[]>([]);
   const [ibClientId, setIbClientId] = useState<number>(101);
+  const [backfillSymbolInput, setBackfillSymbolInput] = useState<string>('');
   const [backfillStartDate, setBackfillStartDate] = useState<string>('');
   const [backfillEndDate, setBackfillEndDate] = useState<string>('');
   const [selectedBackfillTimeframe, setSelectedBackfillTimeframe] = useState<string>('bar_1m');
@@ -1094,7 +1118,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const cacheBackfillSymbol = activeCacheSymbol;
   const cacheBackfillTimeframe = activeCacheTimeframe;
-  const activeBackfillSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
+  const activeBackfillSymbol = backfillSymbolInput.trim();
   const activeBackfillTimeframe = selectedBackfillTimeframe || 'bar_1m';
   const activeBackfillIsIndexFuture = isIndexFutureSymbol(activeBackfillSymbol);
   const futureHistoryLimit = useMemo(() => buildFutureHistoryLimit(), []);
@@ -1106,7 +1130,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     if (backfillCommand) {
       return backfillCommand;
     }
-    const symbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
+    const symbol = activeBackfillSymbol;
     if (!symbol) {
       return '';
     }
@@ -1158,12 +1182,54 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillFallbacks,
     backfillStartDate,
     activeBackfillTimeframe,
-    activeTab,
-    cacheBackfillSymbol,
-    coverageSelection?.symbol,
+    activeBackfillSymbol,
     ibClientId,
     selectedSymbol
   ]);
+
+  const backfillChunkProgress = useMemo<BackfillChunkProgress | null>(() => {
+    let latest: BackfillChunkProgress | null = null;
+    for (const line of backfillLogs) {
+      const parsed = extractBackfillChunkProgress(line);
+      if (parsed) {
+        latest = parsed;
+      }
+    }
+    return latest;
+  }, [backfillLogs]);
+
+  const backfillProgressPercent = useMemo(() => {
+    if (backfillStatus === 'completed') {
+      return 100;
+    }
+    if (!backfillChunkProgress) {
+      return 0;
+    }
+    return Math.max(
+      0,
+      Math.min(100, (backfillChunkProgress.current / backfillChunkProgress.total) * 100)
+    );
+  }, [backfillChunkProgress, backfillStatus]);
+
+  const backfillProgressLabel = useMemo(() => {
+    if (backfillStatus === 'completed') {
+      return '100%';
+    }
+    if (!backfillChunkProgress) {
+      return '0%';
+    }
+    return `${Math.round(backfillProgressPercent)}%`;
+  }, [backfillChunkProgress, backfillProgressPercent, backfillStatus]);
+
+  const backfillProgressDetail = useMemo(() => {
+    if (backfillChunkProgress) {
+      return `chunk ${backfillChunkProgress.current}/${backfillChunkProgress.total}`;
+    }
+    if (backfillStatus === 'running') {
+      return '等待分块日志';
+    }
+    return '尚无分块进度';
+  }, [backfillChunkProgress, backfillStatus]);
 
   const cacheSymbols = useMemo(() => cacheSummary?.symbols ?? [], [cacheSummary?.symbols]);
 
@@ -2104,7 +2170,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     if ((backfillCommand && backfillStatus !== 'failed') || backfilling) {
       return;
     }
-    const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
+    const targetSymbol = activeBackfillSymbol;
     const targetTimeframe = activeBackfillTimeframe;
     const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
     if (!token || !targetSymbol || !targetTimeframe || !canRun) {
@@ -2179,11 +2245,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfilling,
     activeBackfillTimeframe,
     activeBackfillIsIndexFuture,
+    activeBackfillSymbol,
     activeTab,
-    cacheBackfillSymbol,
     canRunCacheBackfill,
     canRunBackfill,
-    coverageSelection,
     dispatch,
     futureHistoryLimit.min,
     ibClientId,
@@ -2192,7 +2257,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const handleBackfillOpen = useCallback(() => {
     const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
-    const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? '';
+    const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
     if (!token || !targetSymbol || !canRun) {
       return;
     }
@@ -2203,6 +2268,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillFailureRef.current = false;
     setBackfillStatus('idle');
     setBackfillLogs([]);
+    setBackfillSymbolInput(targetSymbol);
     const initialTimeframe = activeTab === 'cache' ? cacheBackfillTimeframe : backfillTimeframe;
     setSelectedBackfillTimeframe(normalizeBackfillTimeframe(initialTimeframe) ?? 'bar_1m');
     const defaults = buildDefaultBackfillRange();
@@ -2629,14 +2695,24 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       >
         <div className={styles.confirmContent}>
           <div className={styles.confirmMessage}>
-            确认为 <span className={styles.confirmSymbol}>{activeTab === 'cache' ? cacheBackfillSymbol || '—' : coverageSelection?.symbol ?? '—'}</span> 发起
+            确认为 <span className={styles.confirmSymbol}>{activeBackfillSymbol || '—'}</span> 发起
             <span className={styles.confirmHighlight}> run_backfill </span>
             历史补录？
           </div>
           <div className={styles.confirmDetails}>
             <div className={styles.confirmDetailRow}>
               <span className={styles.confirmDetailLabel}>Symbol</span>
-              <span className={styles.confirmDetailValue}>{activeTab === 'cache' ? cacheBackfillSymbol || '—' : coverageSelection?.symbol ?? '—'}</span>
+              <div className={styles.confirmDetailControl}>
+                <input
+                  type="text"
+                  className={styles.confirmInput}
+                  value={backfillSymbolInput}
+                  onChange={(event) => setBackfillSymbolInput(event.target.value.toUpperCase())}
+                  disabled={backfilling}
+                  aria-label="Backfill symbol"
+                  placeholder="请输入 symbol"
+                />
+              </div>
             </div>
             <div className={styles.confirmDetailRow}>
               <span className={styles.confirmDetailLabel}>Timeframe</span>
@@ -2734,10 +2810,14 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                       : '未启动'}
               </span>
             </div>
+            <div className={styles.progressStatusRow}>
+              <span className={styles.progressStatusText}>{backfillProgressDetail}</span>
+              <span className={styles.progressPercent}>{backfillProgressLabel}</span>
+            </div>
             <div className={clsx(styles.progressBar, backfillStatus === 'running' && styles.progressBarActive)}>
               <span
                 className={styles.progressIndicator}
-                style={{ width: backfillStatus === 'completed' ? '100%' : backfillStatus === 'running' ? '65%' : '0%' }}
+                style={{ width: `${backfillProgressPercent}%` }}
               />
             </div>
             <div className={styles.backfillLogBox}>
@@ -2771,6 +2851,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                     (Boolean(backfillCommand) ||
                       !backfillStartDate ||
                       !backfillEndDate ||
+                      !activeBackfillSymbol ||
                       !activeBackfillTimeframe ||
                       (activeBackfillIsIndexFuture && backfillStartDate < futureHistoryLimit.min) ||
                       (activeTab === 'cache' ? !canRunCacheBackfill : !canRunBackfill)))
@@ -2790,5 +2871,6 @@ export default MarketDataModal;
 export const __TESTING__ = {
   resolveBackfillWindow,
   formatBackfillWindow,
-  toTimeframe
+  toTimeframe,
+  extractBackfillChunkProgress
 };

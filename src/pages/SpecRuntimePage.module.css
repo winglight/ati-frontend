@@ -325,6 +325,13 @@
   gap: 12px;
 }
 
+.checkboxRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted, #526079);
+}
+
 .input,
 .select,
 .textarea,
