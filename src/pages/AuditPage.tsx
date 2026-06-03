@@ -246,7 +246,19 @@ interface MonitorAiResult {
 
 type SignalMonitorStrategyFilter = 'active' | 'enabled';
 
+interface ToolboxIssueView {
+  key: string;
+  severity: string;
+  stage: string;
+  title: string;
+  detail: string;
+  deploymentName?: string;
+  deploymentId?: string;
+  nodeId?: string;
+}
+
 const SIGNAL_MONITOR_TOPIC = 'audit.signal_monitor';
+const LEGACY_SIGNAL_MONITOR_TOOL_ID = '__legacy_signal_monitor';
 
 const asObj = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -261,6 +273,50 @@ const asString = (value: unknown): string | null => {
   }
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+};
+
+const toToolboxIssueViews = (result: Record<string, unknown> | null | undefined): ToolboxIssueView[] => {
+  const payload = asRecord(result);
+  const rawIssues = Array.isArray(payload.issues) ? payload.issues : [];
+  const issues = rawIssues
+    .map((item, index): ToolboxIssueView | null => {
+      const record = asRecord(item);
+      const title = asString(record.title) ?? '';
+      const detail = asString(record.detail) ?? '';
+      if (!title && !detail) {
+        return null;
+      }
+      return {
+        key: `issue-${index}`,
+        severity: asString(record.severity) ?? 'warning',
+        stage: asString(record.stage) ?? 'diagnostics',
+        title: title || '诊断项',
+        detail: detail || '未提供详细说明',
+        deploymentName: asString(record.deployment_name) ?? undefined,
+        deploymentId: record.deployment_id == null ? undefined : String(record.deployment_id),
+        nodeId: asString(record.node_id) ?? undefined
+      };
+    })
+    .filter((item): item is ToolboxIssueView => item !== null);
+  if (issues.length > 0) {
+    return issues;
+  }
+  const findings = Array.isArray(payload.findings) ? payload.findings : [];
+  return findings
+    .map((item, index): ToolboxIssueView | null => {
+      const text = typeof item === 'string' ? item.trim() : '';
+      if (!text) {
+        return null;
+      }
+      return {
+        key: `finding-${index}`,
+        severity: 'warning',
+        stage: 'diagnostics',
+        title: text.split(':', 1)[0] || '诊断项',
+        detail: text
+      };
+    })
+    .filter((item): item is ToolboxIssueView => item !== null);
 };
 
 function AuditPage() {
@@ -930,23 +986,6 @@ function AuditPage() {
     await runTool(selectedTool, toolboxParamsRaw);
   }, [runTool, selectedTool, toolboxParamsRaw]);
 
-  const handleQuickRunTool = useCallback(
-    async (toolId: string) => {
-      const tool = toolboxTools.find((item) => item.id === toolId);
-      if (!tool) {
-        return;
-      }
-      setSelectedToolId(tool.id);
-      const defaults = Object.entries(tool.defaultParams).reduce<Record<string, string>>((acc, [key, value]) => {
-        acc[key] = value == null ? '' : String(value);
-        return acc;
-      }, {});
-      setToolboxParamsRaw(defaults);
-      await runTool(tool, defaults);
-    },
-    [runTool, toolboxTools]
-  );
-
   const applySignalMonitorStatus = useCallback((status: AuditSignalMonitorStatus) => {
     const mapped = status.strategies.reduce<Record<string, StrategySignalMonitorState>>((acc, item) => {
       const details = (Array.isArray(item.details) ? item.details : []).map((detail): MonitorDetailItem => {
@@ -1184,6 +1223,31 @@ function AuditPage() {
     }
     return (toolboxRunResult.outputLines ?? []).slice(-200);
   }, [toolboxRunResult]);
+
+  const toolboxIssueViews = useMemo(
+    () => toToolboxIssueViews(toolboxRunResult?.result),
+    [toolboxRunResult]
+  );
+
+  const toolboxMenuItems = useMemo(
+    () => [
+      ...toolboxTools.map((tool) => ({
+        id: tool.id,
+        title: tool.title,
+        description: tool.description,
+        category: tool.category,
+        kind: 'tool' as const
+      })),
+      {
+        id: LEGACY_SIGNAL_MONITOR_TOOL_ID,
+        title: '旧策略实时信号监控',
+        description: '订阅老策略运行事件，持续统计订阅、信号、风控和订单。',
+        category: 'monitor',
+        kind: 'monitor' as const
+      }
+    ],
+    [toolboxTools]
+  );
 
   const buildSignalMonitorPayload = useCallback(() => {
     return {
@@ -1695,209 +1759,228 @@ function AuditPage() {
           {toolboxError ? <div className={styles.warningBanner}>{toolboxError}</div> : null}
           {toolboxLoading ? <div className={styles.panelMeta}>加载工具中...</div> : null}
           {!toolboxLoading && toolboxTools.length === 0 ? <div className={styles.emptyReport}>暂无可用工具</div> : null}
-          {toolboxTools.length > 0 ? (
+          {toolboxMenuItems.length > 0 ? (
             <div className={styles.toolboxLayout}>
-              <div className={styles.toolboxConfig}>
-                <div className={styles.toolboxQuickActions}>
+              <nav className={styles.toolboxMenu} aria-label="排障工具列表">
+                {toolboxMenuItems.map((item) => (
                   <button
+                    key={item.id}
                     type="button"
-                    className={styles.inlineButton}
-                    disabled={toolboxRunning || !toolboxTools.some((item) => item.id === 'strategy_subscription_runtime_check')}
+                    className={`${styles.toolboxMenuItem} ${selectedToolId === item.id ? styles.toolboxMenuItemActive : ''}`}
                     onClick={() => {
-                      void handleQuickRunTool('strategy_subscription_runtime_check');
+                      setSelectedToolId(item.id);
+                      if (item.kind === 'tool') {
+                        setToolboxRunResult(null);
+                      }
                     }}
                   >
-                    订阅状态自检
+                    <span>{item.title}</span>
+                    <small>{item.category}</small>
                   </button>
-                  <button
-                    type="button"
-                    className={styles.inlineButton}
-                    disabled={toolboxRunning || !toolboxTools.some((item) => item.id === 'services_healthz_check')}
-                    onClick={() => {
-                      void handleQuickRunTool('services_healthz_check');
-                    }}
-                  >
-                    服务健康自检
-                  </button>
-                </div>
-                <div className={styles.failureReason}>策略交易信号自检</div>
-                <label className={styles.toolboxField}>
-                  <span>策略过滤</span>
-                  <select
-                    className={styles.toolboxSelect}
-                    value={signalMonitorStrategyFilter}
-                    onChange={(event) => setSignalMonitorStrategyFilter(event.target.value as SignalMonitorStrategyFilter)}
-                  >
-                    <option value="active">仅已启动策略（默认）</option>
-                    <option value="enabled">全部启用策略</option>
-                  </select>
-                </label>
-                <div className={styles.toolboxQuickActions}>
-                  <button
-                    type="button"
-                    className={styles.inlineButton}
-                    disabled={signalMonitorRunning || signalMonitorBusy}
-                    onClick={handleStartSignalMonitor}
-                  >
-                    {signalMonitorBusy && signalMonitorPollCount === 0 ? '启动中...' : '运行监控'}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.inlineButton}
-                    disabled={!signalMonitorRunning}
-                    onClick={handleStopSignalMonitor}
-                  >
-                    停止监控
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.inlineButton}
-                    disabled={signalMonitorBusy || signalMonitorStrategyRows.length === 0 || signalMonitorAiRunning}
-                    onClick={() => {
-                      void handleCopyAndSendSignalMonitorAi();
-                    }}
-                  >
-                    {signalMonitorAiRunning ? 'AI 分析中...' : '复制监控信息并发送给AI'}
-                  </button>
-                </div>
-                <div className={styles.panelMeta}>
-                  状态：{signalMonitorRunning ? '监控中' : '已停止'} · 推送次数：{signalMonitorPollCount} · 开始时间：
-                  {formatTimestamp(signalMonitorStartedAt)} · 最近刷新：{formatTimestamp(signalMonitorLastPolledAt)}
-                </div>
-                <div className={styles.panelMeta}>
-                  汇总：策略 {signalMonitorSummary.strategyCount} 个 · 订阅健康累计 {signalMonitorSummary.subscriptionHealthyTotal} · 信号事件
-                  {signalMonitorSummary.signalTotal} · 风控事件 {signalMonitorSummary.riskTotal} · 订单事件 {signalMonitorSummary.orderTotal}
-                </div>
-                {signalMonitorError ? <div className={styles.warningBanner}>{signalMonitorError}</div> : null}
-                {signalMonitorAiError ? <div className={styles.warningBanner}>{signalMonitorAiError}</div> : null}
-                {signalMonitorStrategyRows.length > 0 ? (
-                  <div className={styles.tableWrapper}>
-                    <table className={styles.table}>
-                      <thead>
-                        <tr>
-                          <th>策略</th>
-                          <th>订阅健康</th>
-                          <th>信号数</th>
-                          <th>风控数</th>
-                          <th>订单数</th>
-                          <th>最近信号</th>
-                          <th>最近订单</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {signalMonitorStrategyRows.map((item) => (
-                          <tr key={item.strategyId}>
-                            <td>
-                              <div>{item.strategyName}</div>
-                              <div className={styles.panelMeta}>{item.strategyType || '—'}</div>
-                            </td>
-                            <td>{item.subscriptionHealthyCount}</td>
-                            <td>{item.signalCount}</td>
-                            <td>{item.riskCount}</td>
-                            <td>{item.orderCount}</td>
-                            <td>{formatTimestamp(item.lastSignalAt)}</td>
-                            <td>{formatTimestamp(item.lastOrderAt)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className={styles.emptyReport}>尚未产生监控样本，点击“运行监控”后会持续输出每个策略统计。</div>
-                )}
-                {signalMonitorStrategyRows.length > 0 ? (
-                  <>
-                    <div className={styles.failureReason}>监控详情（按策略）</div>
-                    <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
-                      {signalMonitorLogLines.join('\n') || '(暂无日志)'}
-                    </pre>
-                  </>
-                ) : null}
-                {signalMonitorAiResult ? (
-                  <>
-                    <div className={styles.failureReason}>AI 结论</div>
-                    <div className={styles.aiSummaryText}>{signalMonitorAiResult.summary || '—'}</div>
-                    <ul className={styles.reportSuggestions}>
-                      {signalMonitorAiResult.suggestions.length === 0 ? <li>暂无建议</li> : null}
-                      {signalMonitorAiResult.suggestions.map((item, index) => (
-                        <li key={`monitor-ai-${index}`}>{item}</li>
-                      ))}
-                    </ul>
-                    <pre className={styles.jsonBlock}>{JSON.stringify(signalMonitorAiResult.raw ?? {}, null, 2)}</pre>
-                  </>
-                ) : null}
-                <label className={styles.toolboxField}>
-                  <span>工具</span>
-                  <select
-                    className={styles.toolboxSelect}
-                    value={selectedToolId}
-                    onChange={(event) => setSelectedToolId(event.target.value)}
-                  >
-                    {toolboxTools.map((tool) => (
-                      <option key={tool.id} value={tool.id}>
-                        {tool.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {selectedTool ? (
-                  <>
-                    <div className={styles.panelMeta}>
-                      分类：{selectedTool.category} · {selectedTool.description}
-                    </div>
-                    <div className={styles.toolboxParams}>
-                      {Object.keys(selectedTool.defaultParams).length === 0 ? (
-                        <div className={styles.panelMeta}>该工具无需参数</div>
+                ))}
+              </nav>
+
+              <div className={styles.toolboxMain}>
+                <section className={styles.toolboxConfig}>
+                  {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
+                    <>
+                      <div className={styles.toolboxSectionHeader}>
+                        <h3>旧策略实时信号监控</h3>
+                        <span>订阅 WebSocket 推送，适用于老策略运行态。</span>
+                      </div>
+                      <label className={styles.toolboxField}>
+                        <span>策略过滤</span>
+                        <select
+                          className={styles.toolboxSelect}
+                          value={signalMonitorStrategyFilter}
+                          onChange={(event) => setSignalMonitorStrategyFilter(event.target.value as SignalMonitorStrategyFilter)}
+                        >
+                          <option value="active">仅已启动策略（默认）</option>
+                          <option value="enabled">全部启用策略</option>
+                        </select>
+                      </label>
+                      <div className={styles.toolboxQuickActions}>
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          disabled={signalMonitorRunning || signalMonitorBusy}
+                          onClick={handleStartSignalMonitor}
+                        >
+                          {signalMonitorBusy && signalMonitorPollCount === 0 ? '启动中...' : '运行监控'}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          disabled={!signalMonitorRunning}
+                          onClick={handleStopSignalMonitor}
+                        >
+                          停止监控
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          disabled={signalMonitorBusy || signalMonitorStrategyRows.length === 0 || signalMonitorAiRunning}
+                          onClick={() => {
+                            void handleCopyAndSendSignalMonitorAi();
+                          }}
+                        >
+                          {signalMonitorAiRunning ? 'AI 分析中...' : '复制监控信息并发送给AI'}
+                        </button>
+                      </div>
+                      <div className={styles.toolboxStats}>
+                        <span>状态：{signalMonitorRunning ? '监控中' : '已停止'}</span>
+                        <span>推送：{signalMonitorPollCount}</span>
+                        <span>开始：{formatTimestamp(signalMonitorStartedAt)}</span>
+                        <span>最近：{formatTimestamp(signalMonitorLastPolledAt)}</span>
+                      </div>
+                    </>
+                  ) : selectedTool ? (
+                    <>
+                      <div className={styles.toolboxSectionHeader}>
+                        <h3>{selectedTool.title}</h3>
+                        <span>{selectedTool.description}</span>
+                      </div>
+                      <div className={styles.toolboxParams}>
+                        {Object.keys(selectedTool.defaultParams).length === 0 ? (
+                          <div className={styles.panelMeta}>该工具无需参数</div>
+                        ) : (
+                          Object.entries(selectedTool.defaultParams).map(([key]) => (
+                            <label key={key} className={styles.toolboxField}>
+                              <span>{key}</span>
+                              <input
+                                className={styles.toolboxInput}
+                                value={toolboxParamsRaw[key] ?? ''}
+                                onChange={handleToolboxParamChange(key)}
+                              />
+                            </label>
+                          ))
+                        )}
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          className={styles.inlineButton}
+                          onClick={() => {
+                            void handleRunToolbox();
+                          }}
+                          disabled={toolboxRunning}
+                        >
+                          {toolboxRunning ? '执行中...' : '运行工具'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className={styles.emptyReport}>请选择左侧工具。</div>
+                  )}
+                  {signalMonitorError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
+                    <div className={styles.warningBanner}>{signalMonitorError}</div>
+                  ) : null}
+                  {signalMonitorAiError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
+                    <div className={styles.warningBanner}>{signalMonitorAiError}</div>
+                  ) : null}
+                </section>
+
+                <section className={styles.toolboxOutput}>
+                  {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
+                    <>
+                      <div className={styles.toolboxSectionHeader}>
+                        <h3>结论</h3>
+                        <span>
+                          策略 {signalMonitorSummary.strategyCount} 个 · 订阅 {signalMonitorSummary.subscriptionHealthyTotal} · 信号 {signalMonitorSummary.signalTotal} · 风控 {signalMonitorSummary.riskTotal} · 订单 {signalMonitorSummary.orderTotal}
+                        </span>
+                      </div>
+                      {signalMonitorStrategyRows.length > 0 ? (
+                        <div className={styles.tableWrapper}>
+                          <table className={styles.table}>
+                            <thead>
+                              <tr>
+                                <th>策略</th>
+                                <th>信号</th>
+                                <th>风控</th>
+                                <th>订单</th>
+                                <th>最近订单</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {signalMonitorStrategyRows.map((item) => (
+                                <tr key={item.strategyId}>
+                                  <td>{item.strategyName}</td>
+                                  <td>{item.signalCount}</td>
+                                  <td>{item.riskCount}</td>
+                                  <td>{item.orderCount}</td>
+                                  <td>{formatTimestamp(item.lastOrderAt)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       ) : (
-                        Object.entries(selectedTool.defaultParams).map(([key]) => (
-                          <label key={key} className={styles.toolboxField}>
-                            <span>{key}</span>
-                            <input
-                              className={styles.toolboxInput}
-                              value={toolboxParamsRaw[key] ?? ''}
-                              onChange={handleToolboxParamChange(key)}
-                            />
-                          </label>
-                        ))
+                        <div className={styles.emptyReport}>尚未产生监控样本。</div>
                       )}
-                    </div>
-                    <div>
-                      <button
-                        type="button"
-                        className={styles.inlineButton}
-                        onClick={() => {
-                          void handleRunToolbox();
-                        }}
-                        disabled={toolboxRunning}
+                      {signalMonitorAiResult ? (
+                        <div className={styles.toolboxConclusionList}>
+                          <article className={styles.toolboxConclusionItem}>
+                            <strong>AI 结论</strong>
+                            <p>{signalMonitorAiResult.summary || '—'}</p>
+                          </article>
+                        </div>
+                      ) : null}
+                      <div className={styles.failureReason}>输出日志</div>
+                      <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
+                        {signalMonitorLogLines.join('\n') || '(暂无日志)'}
+                      </pre>
+                    </>
+                  ) : toolboxRunResult ? (
+                    <>
+                      <div
+                        className={`${styles.toolboxResult} ${
+                          toolboxRunResult.success ? styles.toolboxResultOk : styles.toolboxResultFailed
+                        }`}
                       >
-                        {toolboxRunning ? '执行中...' : '运行工具'}
-                      </button>
-                    </div>
-                  </>
-                ) : null}
-              </div>
-              <div className={styles.toolboxOutput}>
-                {toolboxRunResult ? (
-                  <>
-                    <div
-                      className={`${styles.toolboxResult} ${
-                        toolboxRunResult.success ? styles.toolboxResultOk : styles.toolboxResultFailed
-                      }`}
-                    >
-                      <strong>{toolboxRunResult.success ? '执行成功' : '执行失败'}</strong>
-                      <span>{toolboxRunResult.summary || '—'}</span>
-                      <span>
-                        {formatTimestamp(toolboxRunResult.startedAt)} ~ {formatTimestamp(toolboxRunResult.finishedAt)}
-                      </span>
-                    </div>
-                    <div className={styles.failureReason}>输出日志</div>
-                    <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
-                      {toolboxOutputLines.join('\n') || '(无输出)'}
-                    </pre>
-                    <div className={styles.failureReason}>最终结果</div>
-                    <pre className={styles.jsonBlock}>{JSON.stringify(toolboxRunResult.result ?? {}, null, 2)}</pre>
-                  </>
-                ) : null}
+                        <strong>{toolboxRunResult.success ? '执行成功' : '执行失败'}</strong>
+                        <span>{toolboxRunResult.summary || '—'}</span>
+                        <span>
+                          {formatTimestamp(toolboxRunResult.startedAt)} ~ {formatTimestamp(toolboxRunResult.finishedAt)}
+                        </span>
+                      </div>
+                      <div className={styles.toolboxSectionHeader}>
+                        <h3>结论</h3>
+                        <span>{toolboxIssueViews.length > 0 ? `${toolboxIssueViews.length} 个问题` : '未发现问题'}</span>
+                      </div>
+                      {toolboxIssueViews.length > 0 ? (
+                        <div className={styles.toolboxConclusionList}>
+                          {toolboxIssueViews.map((issue) => (
+                            <article key={issue.key} className={styles.toolboxConclusionItem}>
+                              <div className={styles.toolboxConclusionTop}>
+                                <strong>{issue.title}</strong>
+                                <span>{issue.severity}</span>
+                              </div>
+                              <p>{issue.detail}</p>
+                              <div className={styles.toolboxConclusionMeta}>
+                                <span>{issue.stage}</span>
+                                {issue.deploymentName ? <span>{issue.deploymentName}</span> : null}
+                                {issue.deploymentId ? <span>#{issue.deploymentId}</span> : null}
+                                {issue.nodeId ? <span>node {issue.nodeId}</span> : null}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className={styles.emptyReport}>本次工具没有返回问题列表。</div>
+                      )}
+                      <div className={styles.failureReason}>输出日志</div>
+                      <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
+                        {toolboxOutputLines.join('\n') || '(无输出)'}
+                      </pre>
+                      <details className={styles.toolboxRawResult}>
+                        <summary>原始结果 JSON</summary>
+                        <pre className={styles.jsonBlock}>{JSON.stringify(toolboxRunResult.result ?? {}, null, 2)}</pre>
+                      </details>
+                    </>
+                  ) : (
+                    <div className={styles.emptyReport}>运行右上方工具后，这里会显示结论和输出日志。</div>
+                  )}
+                </section>
               </div>
             </div>
           ) : null}
@@ -2169,6 +2252,18 @@ function AuditPage() {
                     <span>批次: {failure.batchSize}</span>
                   </div>
                   <div className={styles.failureReason}>{failure.reason ?? '未知错误'}</div>
+                  {failure.targetUrl || failure.timeoutSeconds != null || failure.statusCode != null || failure.errorType ? (
+                    <div className={styles.panelMeta}>
+                      {failure.method ?? 'POST'} {failure.targetUrl ?? '—'}
+                      {failure.timeoutSeconds != null ? ` · 超时: ${failure.timeoutSeconds}s` : ''}
+                      {failure.statusCode != null ? ` · HTTP ${failure.statusCode}` : ''}
+                      {failure.errorType ? ` · ${failure.errorType}` : ''}
+                    </div>
+                  ) : null}
+                  {failure.errorMessage && failure.errorMessage !== failure.reason ? (
+                    <div className={styles.panelMeta}>原始错误: {failure.errorMessage}</div>
+                  ) : null}
+                  {failure.operation ? <div className={styles.panelMeta}>操作: {failure.operation}</div> : null}
                   <div className={styles.failureSamples}>
                     {failure.sampleEvents.length === 0 ? (
                       <span>无样本事件</span>
