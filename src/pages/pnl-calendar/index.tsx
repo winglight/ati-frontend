@@ -95,6 +95,7 @@ const QUICK_RANGES = [
 const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 const EMPTY_OVERVIEW: PnLCalendarOverview = {
   trades: [],
+  monthAnchor: null,
   strategyOptions: [],
   baseSymbolOptions: [],
   tradeDates: [],
@@ -558,26 +559,6 @@ function PnLCalendarPage() {
       tradeDates: overview.tradeDates
     };
   }, [overview.days, overview.tradeDates]);
-
-  useEffect(() => {
-    if (monthLockedRef.current) {
-      return;
-    }
-    if (tradeDates.length === 0) {
-      return;
-    }
-    const lastTradeDate = tradeDates[tradeDates.length - 1] ?? '';
-    const [yearText, monthText] = lastTradeDate.split('-');
-    const parsedYear = Number(yearText);
-    const parsedMonth = Number(monthText);
-    if (Number.isFinite(parsedYear) && Number.isFinite(parsedMonth)) {
-      const anchorParts = getZonedDateParts(monthAnchor, PNL_TIMEZONE);
-      if (parsedYear === anchorParts.year && parsedMonth === anchorParts.month) {
-        return;
-      }
-      setMonthAnchor(buildZonedDate({ year: parsedYear, month: parsedMonth - 1, date: 1 }, PNL_TIMEZONE));
-    }
-  }, [monthAnchor, tradeDates]);
 
   useEffect(() => {
     if (selectedDate && !dayMap.has(selectedDate)) {

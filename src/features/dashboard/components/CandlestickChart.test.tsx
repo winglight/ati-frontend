@@ -175,6 +175,7 @@ const assert = (condition: unknown, message: string): void => {
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
     fireEvent.scroll(rerenderedViewport);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert(
       view.container.textContent?.includes('108'),
       'visible high-price bars should drive the y-axis labels after horizontal scrolling'
