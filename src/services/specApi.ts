@@ -219,6 +219,40 @@ export interface SpecRuntimeSummaryResponse {
   latestEvents: SpecRuntimeEventSummary[];
 }
 
+export interface SpecRuntimeEvaluationSettings {
+  enabled: boolean;
+  dailyReportTime: string;
+  weeklyReportDay: string;
+  monthlyReportDay: string;
+  llmEnabled: boolean;
+  minPaperTradesForJudgement: number;
+  driftThresholds: {
+    tradeCountDeviationWarning: number;
+    winRateDeviationWarning: number;
+    profitFactorDeviationWarning: number;
+    slippageDeviationWarning: number;
+    maxDrawdownWarningMultiplier: number;
+  };
+  baseline: {
+    requireBacktestBaseline: boolean;
+    allowManualBaseline: boolean;
+  };
+}
+
+export interface SpecRuntimeEvaluationReportSummary {
+  reportId: string;
+  deploymentId?: number | null;
+  packageId?: string | null;
+  versionId?: string | null;
+  periodType: string;
+  periodStart: string;
+  periodEnd: string;
+  recommendation: string;
+  driftType?: string | null;
+  report: Record<string, unknown>;
+  createdAt?: string | null;
+}
+
 export interface SpecRuntimeRuleIssue {
   severity: 'error' | 'warning';
   path: string;
@@ -840,3 +874,53 @@ export const fetchSpecDeploymentPerformance = async (
       method: 'GET'
     });
   };
+
+export const fetchSpecRuntimeEvaluationSettings = async (
+  token: string
+): Promise<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }> =>
+  requestJson<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }>(
+    '/specs/runtime/evaluation/settings',
+    token,
+    { method: 'GET' }
+  );
+
+export const saveSpecRuntimeEvaluationSettings = async (
+  token: string,
+  settings: SpecRuntimeEvaluationSettings
+): Promise<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }> =>
+  requestJson<{ settings: SpecRuntimeEvaluationSettings; updatedAt?: string | null }>(
+    '/specs/runtime/evaluation/settings',
+    token,
+    { method: 'PUT', body: JSON.stringify(settings) }
+  );
+
+export const generateSpecRuntimeEvaluationReport = async (
+  token: string,
+  payload: { deploymentId: number; periodType?: 'daily' | 'weekly' | 'monthly'; includeLlm?: boolean }
+): Promise<SpecRuntimeEvaluationReportSummary> =>
+  requestJson<SpecRuntimeEvaluationReportSummary>('/specs/runtime/evaluation/reports/generate', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      periodType: payload.periodType ?? 'daily',
+      deploymentId: payload.deploymentId,
+      includeLlm: payload.includeLlm ?? false
+    })
+  });
+
+export const fetchSpecRuntimeEvaluationReports = async (
+  token: string,
+  options: { deploymentId?: number | null; periodType?: string | null } = {}
+): Promise<{ items: SpecRuntimeEvaluationReportSummary[]; total: number }> => {
+  const params = new URLSearchParams();
+  if (options.deploymentId != null) {
+    params.set('deployment_id', String(options.deploymentId));
+  }
+  if (options.periodType) {
+    params.set('period_type', options.periodType);
+  }
+  return requestJson<{ items: SpecRuntimeEvaluationReportSummary[]; total: number }>(
+    params.size > 0 ? `/specs/runtime/evaluation/reports?${params.toString()}` : '/specs/runtime/evaluation/reports',
+    token,
+    { method: 'GET' }
+  );
+};
