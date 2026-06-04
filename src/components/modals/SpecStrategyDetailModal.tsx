@@ -283,6 +283,30 @@ const summarizeEventReasons = (event: SpecRuntimeEventSummary, limit = 3): strin
   return reasons.length > limit ? `${summary}；另 ${reasons.length - limit} 条` : summary;
 };
 
+const isRiskEventSkipped = (
+  event: SpecRuntimeEventSummary,
+  payload: Record<string, unknown>
+): boolean => {
+  if (event.eventType !== 'risk') {
+    return false;
+  }
+  const status = String(payload.status ?? payload.riskDecision ?? '').trim().toLowerCase();
+  if (status === 'skipped' || event.eventName.toLowerCase().includes('skipped')) {
+    return true;
+  }
+  const guardrails = isRecord(payload.guardrails) ? payload.guardrails : null;
+  const preEntryRisk = isRecord(guardrails?.preEntryRisk) ? guardrails.preEntryRisk : null;
+  const diagnostics = isRecord(preEntryRisk?.diagnostics)
+    ? preEntryRisk.diagnostics
+    : isRecord(payload.diagnostics)
+      ? payload.diagnostics
+      : null;
+  if (diagnostics?.skipped === true || preEntryRisk?.skipped === true || payload.skipped === true) {
+    return true;
+  }
+  return extractEventReasons(event).some((reason) => /\bskipp?ed\b/i.test(reason));
+};
+
 const readString = (value: unknown): string | null => {
   if (typeof value !== 'string') {
     return null;
@@ -452,6 +476,7 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     return [action || event.eventName, symbol, timeframe, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'risk') {
+    const skipped = isRiskEventSkipped(event, payload);
     const rawDecision =
       describePayloadValue(payload.riskDecision) ||
       describePayloadValue(payload.status) ||
@@ -459,7 +484,13 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
       describePayloadValue(decisionPayload?.action) ||
       describePayloadValue(summary?.action) ||
       '—';
-    const decision = rawDecision.toLowerCase() === 'allow' ? 'Passed' : rawDecision.toLowerCase() === 'block' ? 'Blocked' : rawDecision;
+    const decision = skipped
+      ? 'Skipped'
+      : rawDecision.toLowerCase() === 'allow'
+        ? 'Passed'
+        : rawDecision.toLowerCase() === 'block'
+          ? 'Blocked'
+          : rawDecision;
     const symbol = describePayloadValue(payload.symbol ?? decisionPayload?.symbol ?? summary?.symbol);
     const side = describePayloadValue(payload.side ?? decisionPayload?.side ?? decisionPayload?.action ?? summary?.action);
     const reason = summarizeEventReasons(event, 2);
@@ -770,6 +801,9 @@ const buildEventBadge = (
     const decision = String(
       payload.riskDecision ?? payload.status ?? preEntryRisk?.decision ?? decisionPayload?.action ?? ''
     ).trim().toLowerCase();
+    if (isRiskEventSkipped(event, payload)) {
+      return { label: 'Skipped', className: styles.logBadgeWarning };
+    }
     if (decision === 'allow' || decision === 'passed' || decision === 'pass') {
       return { label: 'Passed', className: styles.logBadgeSuccess };
     }
@@ -1689,7 +1723,7 @@ function SpecStrategyDetailModal({
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3>风控日志</h3>
-              <span>绿色 Passed，红色 Blocked，仅保留关键判断。</span>
+              <span>绿色 Passed，黄色 Skipped，红色 Blocked，仅保留关键判断。</span>
             </div>
             {logGroups.find((item) => item.key === 'risk')?.events.length ? (
               <ul className={styles.logList}>
