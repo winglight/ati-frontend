@@ -1119,6 +1119,9 @@ function SpecRuntimePage() {
       });
       setDeploymentDetail(updated);
       setSelectedDeploymentId(updated.deploymentId);
+      const runtimeRules = await fetchSpecRiskEESummary(token, updated.deploymentId);
+      setRiskEESummary(runtimeRules);
+      setRiskEEValidation(runtimeRules.validation);
       setFeedback(`已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}。`);
       await refreshOverview(token);
     } catch (nextError) {
