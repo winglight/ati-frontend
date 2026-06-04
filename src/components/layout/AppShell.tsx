@@ -6,8 +6,7 @@ import ConfigurationModal from '../modals/ConfigurationModal';
 import MarketDataModal from '../modals/MarketDataModal';
 import ToastCenter from '../ToastCenter';
 import NotificationWatcher from '../NotificationWatcher';
-import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { loadSystemInfo } from '@store/thunks/system';
+import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
@@ -17,8 +16,6 @@ interface AppShellProps {
 }
 
 function AppShell({ children }: AppShellProps) {
-  const dispatch = useAppDispatch();
-  const infoStatus = useAppSelector((state) => state.system.infoStatus);
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
   const allowedServices = new Set(useAppSelector((state) => state.license.snapshot?.allowed_services ?? []));
@@ -29,15 +26,6 @@ function AppShell({ children }: AppShellProps) {
   const [agentsOpen, setAgentsOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      return;
-    }
-    if (infoStatus === 'idle') {
-      void dispatch(loadSystemInfo());
-    }
-  }, [dispatch, infoStatus, isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated) {

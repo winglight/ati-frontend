@@ -270,8 +270,23 @@ export interface SpecRuntimeEvaluationReportSummary {
   periodEnd: string;
   recommendation: string;
   driftType?: string | null;
+  llmLogId?: string | null;
   report: Record<string, unknown>;
   createdAt?: string | null;
+}
+
+export interface SpecRuntimeDriftResponse {
+  deploymentId: number;
+  driftType: string;
+  summary: string;
+  details: Record<string, unknown>;
+}
+
+export interface SpecRuntimeRecommendationResponse {
+  deploymentId: number;
+  recommendation: string;
+  summary: string;
+  report?: SpecRuntimeEvaluationReportSummary | null;
 }
 
 export interface SpecRuntimeRuleIssue {
@@ -952,6 +967,30 @@ export const generateSpecRuntimeEvaluationReport = async (
       deploymentId: payload.deploymentId,
       includeLlm: payload.includeLlm ?? false
     })
+  });
+
+export const evaluateSpecRuntimeDeployment = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecRuntimeEvaluationReportSummary> =>
+  requestJson<SpecRuntimeEvaluationReportSummary>(`/spec/deployments/${deploymentId}/evaluation/evaluate`, token, {
+    method: 'POST'
+  });
+
+export const fetchSpecRuntimeDrift = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecRuntimeDriftResponse> =>
+  requestJson<SpecRuntimeDriftResponse>(`/spec/deployments/${deploymentId}/evaluation/drift`, token, {
+    method: 'GET'
+  });
+
+export const fetchSpecRuntimeRecommendation = async (
+  token: string,
+  deploymentId: number
+): Promise<SpecRuntimeRecommendationResponse> =>
+  requestJson<SpecRuntimeRecommendationResponse>(`/spec/deployments/${deploymentId}/evaluation/recommendation`, token, {
+    method: 'GET'
   });
 
 export const fetchSpecRuntimeEvaluationReports = async (

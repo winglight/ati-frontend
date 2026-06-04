@@ -94,28 +94,62 @@ const findRuleParams = (spec: Record<string, unknown>, group: string, type: stri
   return isRecord(rule?.params) ? rule.params : {};
 };
 
+const findEeRuleParams = (spec: Record<string, unknown>, layer: 'risk' | 'profit' | 'state', ruleId: string): Record<string, unknown> => {
+  const strategy = isRecord(spec.strategyEESpec) ? spec.strategyEESpec : {};
+  const layers = isRecord(strategy.layers) ? strategy.layers : {};
+  const rule = asArray(layers[layer]).find((item) => item.ruleId === ruleId);
+  return isRecord(rule?.params) ? rule.params : {};
+};
+
+const formatRuleValue = (value: unknown, suffix = ''): string => {
+  if (value == null || value === '') {
+    return '-';
+  }
+  return `${String(value)}${suffix}`;
+};
+
 const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
-  const rules = isRecord(current.rules) ? current.rules : {};
+  const dailyTradeParams = findRuleParams(current, 'preEntry', 'daily_trade_limit');
+  const orderQuantityParams = findRuleParams(current, 'order', 'max_order_quantity');
+  const openPositionParams = findRuleParams(current, 'position', 'max_open_positions');
+  const riskPerTradeParams = findRuleParams(current, 'order', 'max_risk_per_trade');
+  const dailyLossParams = findRuleParams(current, 'account', 'daily_max_loss');
   return [
     `schema ${String(current.schemaVersion ?? 'legacy')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
-    `${asArray(rules.preEntry).length} pre / ${asArray(rules.order).length} order / ${asArray(rules.position).length} position / ${asArray(rules.account).length} account`,
-    `max risk ${String(findRuleParams(current, 'order', 'max_risk_per_trade').maxRiskPerTrade ?? '-')}`,
-    `daily loss ${String(findRuleParams(current, 'account', 'daily_max_loss').maxDailyLoss ?? '-')}`
+    `max order qty ${formatRuleValue(orderQuantityParams.maxQuantity)}`,
+    `max open positions ${formatRuleValue(openPositionParams.maxOpenPositions)}`,
+    `max trades/day ${formatRuleValue(dailyTradeParams.maxTradesPerDay)}`,
+    `max risk/trade ${formatRuleValue(riskPerTradeParams.maxRiskPerTrade)}`,
+    `daily max loss ${formatRuleValue(dailyLossParams.maxDailyLoss)}`
   ];
 };
 
 const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
   const strategy = isRecord(current.strategyEESpec) ? current.strategyEESpec : {};
-  const layers = isRecord(strategy.layers) ? strategy.layers : {};
+  const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
+  const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
+  const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
+  const takeProfitParams = findEeRuleParams(current, 'profit', 'take_profit.rr');
+  const breakEvenParams = findEeRuleParams(current, 'profit', 'break_even.after_rr');
+  const trailingParams = findEeRuleParams(current, 'profit', 'trailing_stop.atr');
+  const hardStopValue =
+    fixedStopParams.value != null
+      ? `${formatRuleValue(fixedStopParams.value)} ${String(fixedStopParams.unit ?? 'points')}`
+      : atrStopParams.value != null
+        ? `${formatRuleValue(atrStopParams.value)} ATR`
+        : '-';
   return [
     `schema ${String(current.schemaVersion ?? 'missing')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
-    `strategy EE ${strategy.scope ? 'enabled' : 'disabled'}`,
-    `${asArray(layers.risk).length} risk / ${asArray(layers.profit).length} profit / ${asArray(layers.state).length} state`,
-    `template ${String(strategy.templateId ?? '-')}`
+    `template ${String(strategy.templateId ?? '-')}`,
+    `hard stop ${hardStopValue}`,
+    `take profit RR ${formatRuleValue(takeProfitParams.rr)}`,
+    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)}`,
+    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)}`,
+    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)}`
   ];
 };
 

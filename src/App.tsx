@@ -4,10 +4,10 @@ import AppShell from '@components/layout/AppShell';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import { useTranslation } from 'react-i18next';
 import AnalyticsTracker from '@components/AnalyticsTracker';
+import AppRealtimeBootstrap from '@components/AppRealtimeBootstrap';
 import { initGA } from './utils/analytics';
 import { useAppDispatch } from '@store/hooks';
 import { loadStoredSession } from '@store/thunks/auth';
-import { loadLicenseSnapshot } from '@store/thunks/license';
 import { useLocation } from 'react-router-dom';
 
 function App() {
@@ -74,10 +74,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    void dispatch(loadLicenseSnapshot());
-  }, [dispatch]);
-
-  useEffect(() => {
     void dispatch(loadStoredSession());
   }, [dispatch]);
 
@@ -90,6 +86,7 @@ function App() {
   return (
     <AppShell>
       <AnalyticsTracker />
+      <AppRealtimeBootstrap />
       <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
         {element}
       </Suspense>

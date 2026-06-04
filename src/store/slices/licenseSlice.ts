@@ -1,4 +1,4 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { LicenseSnapshot } from '@services/licenseApi';
 import {
   completeLicenseOnboarding,
@@ -28,7 +28,30 @@ const initialState: LicenseState = {
 const licenseSlice = createSlice({
   name: 'license',
   initialState,
-  reducers: {},
+  reducers: {
+    licenseRealtimeRequested(state) {
+      if (!state.snapshot) {
+        state.status = 'loading';
+      }
+      state.error = undefined;
+    },
+    hydrateLicenseSnapshot(state, action: PayloadAction<LicenseSnapshot>) {
+      state.snapshot = action.payload;
+      state.status = 'succeeded';
+      state.error = undefined;
+    },
+    licenseRealtimeFailed: {
+      reducer(state, action: PayloadAction<string | undefined>) {
+        if (!state.snapshot) {
+          state.status = 'failed';
+        }
+        state.error = action.payload ?? '接收授权推送失败';
+      },
+      prepare(message?: string) {
+        return { payload: message };
+      }
+    }
+  },
   extraReducers: (builder) => {
     builder
       .addCase(loadLicenseSnapshot.pending, (state) => {
@@ -103,4 +126,6 @@ const licenseSlice = createSlice({
   }
 });
 
+export const { hydrateLicenseSnapshot, licenseRealtimeFailed, licenseRealtimeRequested } =
+  licenseSlice.actions;
 export default licenseSlice.reducer;
