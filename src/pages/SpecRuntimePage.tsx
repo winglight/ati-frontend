@@ -4,7 +4,8 @@ import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import Modal from '@components/modals/Modal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
-import { useAppSelector } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { addToast } from '@store/slices/toastSlice';
 import PageHeader from './components/PageHeader';
 import pageStyles from './PageLayout.module.css';
 import styles from './SpecRuntimePage.module.css';
@@ -318,6 +319,7 @@ const buildDefaultSpecDocument = (seed: {
 });
 
 function SpecRuntimePage() {
+  const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -444,6 +446,31 @@ function SpecRuntimePage() {
     }
     void pendingInitialSpecRuntimeRefresh;
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (!feedback) {
+      return;
+    }
+    dispatch(addToast({ message: feedback, variant: 'success', duration: 3000 }));
+  }, [dispatch, feedback]);
+
+  useEffect(() => {
+    if (!error || (packages.length === 0 && deployments.length === 0)) {
+      return;
+    }
+    dispatch(addToast({ message: error, variant: 'error', duration: 3000 }));
+  }, [deployments.length, dispatch, error, packages.length]);
+
+  useEffect(() => {
+    if (!updateFeedback) {
+      return;
+    }
+    dispatch(addToast({
+      message: updateFeedback,
+      variant: updateFeedbackKind === 'error' ? 'error' : 'success',
+      duration: 3000
+    }));
+  }, [dispatch, updateFeedback, updateFeedbackKind]);
 
   useEffect(() => {
     const deploymentId = Number(searchParams.get('deploymentId'));
@@ -1253,13 +1280,6 @@ function SpecRuntimePage() {
           { label: 'Import', variant: 'outline', onClick: () => setActiveModal('import') },
           { label: 'Refresh', variant: 'outline', onClick: () => void refreshAll(), disabled: loading }
         ]}
-        headerMeta={
-          error ? (
-            <span className={styles.feedbackError}>{error}</span>
-          ) : feedback ? (
-            <span className={styles.feedbackSuccess}>{feedback}</span>
-          ) : null
-        }
       />
 
       <div className={styles.page}>
@@ -1788,11 +1808,6 @@ function SpecRuntimePage() {
                       </button>
                     ) : null}
                   </div>
-                  {updateFeedback ? (
-                    <div className={updateFeedbackKind === 'error' ? styles.feedbackError : styles.feedbackSuccess}>
-                      {updateFeedback}
-                    </div>
-                  ) : null}
                   {updateItems.length ? (
                     <section className={styles.subPanel}>
                       <h3 className={styles.sectionTitle}>Update Diagnostics</h3>

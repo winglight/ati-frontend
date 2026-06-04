@@ -157,6 +157,53 @@ const assert = (condition: unknown, message: string): void => {
     assert(view.container.textContent?.includes('Vol'), 'hover OHLC bar should render volume label');
     assert(view.container.textContent?.includes('+1.00'), 'hover OHLC bar should render close-open delta');
 
+    const sparseBars = bars.slice(0, 4);
+    view.rerender(<CandlestickChart bars={sparseBars} height={320} intervalSeconds={300} />);
+    const sparsePlotSvg = view.container.querySelectorAll('svg')[1];
+    if (!(sparsePlotSvg instanceof SVGElement)) {
+      throw new Error('sparse plot svg should render');
+    }
+    Object.defineProperty(sparsePlotSvg, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 240,
+        bottom: 320,
+        width: 240,
+        height: 320,
+        toJSON: () => ({})
+      })
+    });
+    const sparseCandles = Array.from(sparsePlotSvg.querySelectorAll('rect')).filter((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
+    const sparseCandleX = sparseCandles.map((node) => Number.parseFloat(node.getAttribute('x') ?? '0'));
+    assert(
+      sparseCandleX.every((x) => x > 180),
+      'short candle series should be right-aligned instead of leaving the latest bars off the visible right side'
+    );
+    fireEvent(
+      sparsePlotSvg,
+      new dom.window.MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 20,
+        clientY: 60
+      })
+    );
+    assert(!view.container.textContent?.includes('Vol'), 'left blank area should not show hover data');
+    fireEvent(
+      sparsePlotSvg,
+      new dom.window.MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 220,
+        clientY: 60
+      })
+    );
+    assert(view.container.textContent?.includes('Vol'), 'hover data should still render over right-aligned candles');
+
     const clusteredBars: MarketBar[] = Array.from({ length: 80 }, (_, index) => {
       const open = index < 60 ? 100 + index * 0.1 : 1000 + index;
       return {
@@ -172,6 +219,16 @@ const assert = (condition: unknown, message: string): void => {
     const nextPlotSvg = view.container.querySelectorAll('svg')[1];
     const nextViewport = nextPlotSvg.parentElement as HTMLDivElement | null;
     assert(nextViewport, 'rerendered plot svg should have a scroll viewport');
+    const initialClusteredCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
+    const initialClusteredCandleX = initialClusteredCandles.map((node) =>
+      Number.parseFloat(node.getAttribute('x') ?? '0')
+    );
+    assert(
+      Math.min(...initialClusteredCandleX) > 800,
+      'long candle series should initially render the latest bars after refresh/reload'
+    );
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
     fireEvent.scroll(rerenderedViewport);

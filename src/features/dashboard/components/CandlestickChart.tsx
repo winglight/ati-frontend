@@ -196,6 +196,7 @@ function CandlestickChart({
   const [lastPointerX, setLastPointerX] = useState(0);
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
   const [viewportScrollLeft, setViewportScrollLeft] = useState(0);
+  const [autoFollowLatest, setAutoFollowLatest] = useState(true);
 
   const data = useMemo(() => bars || [], [bars]);
   const latestTimestamp = data.length ? data[data.length - 1]?.timestamp ?? null : null;
@@ -362,17 +363,18 @@ function CandlestickChart({
   // Auto-follow the latest candles whenever the input series changes.
   useEffect(() => {
     setHoverState(null);
+    setAutoFollowLatest(true);
   }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
 
   useLayoutEffect(() => {
-    if (!containerRef.current) {
+    if (!autoFollowLatest || !containerRef.current) {
       return;
     }
     const container = containerRef.current;
     const nextScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
     container.scrollLeft = nextScrollLeft;
     setViewportScrollLeft(nextScrollLeft);
-  }, [candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
+  }, [autoFollowLatest, candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
 
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
@@ -397,6 +399,7 @@ function CandlestickChart({
       if (event.cancelable) {
         event.preventDefault();
       }
+      setAutoFollowLatest(false);
       container.scrollLeft += horizontalDelta;
     }
   }, [candleWidth]);
@@ -414,6 +417,7 @@ function CandlestickChart({
   const handlePointerMove = useCallback((event: PointerEvent) => {
     if (isDragging && containerRef.current) {
       const deltaX = event.clientX - lastPointerX;
+      setAutoFollowLatest(false);
       containerRef.current.scrollLeft -= deltaX;
       setLastPointerX(event.clientX);
     }
@@ -474,19 +478,25 @@ function CandlestickChart({
   const priceHeight = height * 0.7 - X_AXIS_HEIGHT; // 调整价格区域高度
   const volumeHeight = height * 0.3;
   const gap = 2;
+  const barStep = candleWidth + gap;
   const rawChartWidth = data.length * (candleWidth + gap) + gap;
   const chartWidth = Math.max(rawChartWidth, viewportWidth || 0);
+  const seriesOffsetX = Math.max(0, chartWidth - rawChartWidth);
   const maxScrollLeft = Math.max(0, chartWidth - Math.max(viewportWidth, 1));
-  const effectiveViewportLeft = clamp(viewportScrollLeft, 0, maxScrollLeft);
+  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(viewportScrollLeft, 0, maxScrollLeft);
   const effectiveViewportWidth = Math.max(viewportWidth, 1);
   const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
+  const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
+  const visibleSeriesRight = Math.max(0, effectiveViewportRight - seriesOffsetX);
+  const xForBar = (index: number) => seriesOffsetX + index * barStep + gap;
+  const centerXForBar = (index: number) => xForBar(index) + candleWidth / 2;
   const visibleStartIndex = clamp(
-    Math.floor(Math.max(0, effectiveViewportLeft - gap - candleWidth) / (candleWidth + gap)) - 3,
+    Math.floor(Math.max(0, visibleSeriesLeft - gap - candleWidth) / barStep) - 3,
     0,
     data.length - 1
   );
   const visibleEndIndex = clamp(
-    Math.ceil((effectiveViewportRight - gap) / (candleWidth + gap)) + 3,
+    Math.ceil((visibleSeriesRight - gap) / barStep) + 3,
     visibleStartIndex,
     data.length - 1
   );
@@ -494,7 +504,7 @@ function CandlestickChart({
     .map((bar, index) => ({ bar, index }))
     .filter(({ index }) => index >= visibleStartIndex && index <= visibleEndIndex);
   const scaleEntries = visibleEntries.filter(({ index }) => {
-    const x = index * (candleWidth + gap) + gap;
+    const x = xForBar(index);
     return x + candleWidth >= effectiveViewportLeft && x <= effectiveViewportRight;
   });
   const scaleData = (scaleEntries.length ? scaleEntries : visibleEntries).map((entry) => entry.bar);
@@ -543,8 +553,13 @@ function CandlestickChart({
     const rect = svg.getBoundingClientRect();
     const x = clamp(((event.clientX - rect.left) / Math.max(rect.width, 1)) * chartWidth, 0, chartWidth);
     const y = clamp(((event.clientY - rect.top) / Math.max(rect.height, 1)) * height, 0, height);
+    const seriesX = x - seriesOffsetX;
+    if (seriesX < gap || seriesX > rawChartWidth - gap) {
+      setHoverState(null);
+      return;
+    }
     const index = clamp(
-      Math.round((x - gap - candleWidth / 2) / (candleWidth + gap)),
+      Math.round((seriesX - gap - candleWidth / 2) / barStep),
       0,
       data.length - 1
     );
@@ -605,7 +620,7 @@ function CandlestickChart({
   const hoveredTimeLabel = hoveredBar ? formatTime(hoveredBar.timestamp, currentLocale) : null;
   const crosshairY = hoverState ? clamp(hoverState.y, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight) : null;
   const crosshairX = hoverState
-    ? hoverState.index * (candleWidth + gap) + gap + candleWidth / 2
+    ? centerXForBar(hoverState.index)
     : null;
   const crosshairTimeLabelWidth = hoveredTimeLabel
     ? Math.max(CROSSHAIR_TIME_LABEL_MIN_WIDTH, hoveredTimeLabel.length * 6.4 + 16)
@@ -779,7 +794,9 @@ function CandlestickChart({
         onPointerDown={handlePointerDown}
         onPointerLeave={clearHoverState}
         onScroll={(event) => {
-          setViewportScrollLeft(event.currentTarget.scrollLeft);
+          const nextScrollLeft = event.currentTarget.scrollLeft;
+          setViewportScrollLeft(nextScrollLeft);
+          setAutoFollowLatest(nextScrollLeft >= maxScrollLeft - 2);
           clearHoverState();
         }}
       >
@@ -844,7 +861,7 @@ function CandlestickChart({
         {/* X轴时间刻度 */}
         {visibleEntries.map(({ bar, index }) => {
           if (index % labelInterval !== 0) return null;
-          const x = index * (candleWidth + gap) + gap + candleWidth / 2;
+          const x = centerXForBar(index);
           const timeY = height - 5;
           return (
             <g key={`time-${index}`}>
@@ -873,7 +890,7 @@ function CandlestickChart({
         {/* K线数据 */}
         <g clipPath={`url(#${priceClipId})`}>
         {visibleEntries.map(({ bar, index }) => {
-          const x = index * (candleWidth + gap) + gap;
+          const x = xForBar(index);
           const open = bar.open ?? bar.close ?? 0;
           const close = bar.close ?? bar.open ?? 0;
           const high = bar.high ?? Math.max(open, close);
@@ -913,7 +930,7 @@ function CandlestickChart({
         </g>
         <g clipPath={`url(#${volumeClipId})`}>
         {visibleEntries.map(({ bar, index }) => {
-          const x = index * (candleWidth + gap) + gap;
+          const x = xForBar(index);
           const open = bar.open ?? bar.close ?? 0;
           const close = bar.close ?? bar.open ?? 0;
           const positive = close >= open;
@@ -936,7 +953,7 @@ function CandlestickChart({
 
         {/* 交易标记 */}
         {visibleTradeMarkers.map((marker) => {
-          const x = marker.barIndex * (candleWidth + gap) + gap + candleWidth / 2;
+          const x = centerXForBar(marker.barIndex);
           const size = clamp(candleWidth * 0.6, 5, 12);
           const isBuy = marker.side === 'buy';
           const bar = data[marker.barIndex];
