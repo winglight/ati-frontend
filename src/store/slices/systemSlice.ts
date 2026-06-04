@@ -1,5 +1,12 @@
-import { createSlice } from '@reduxjs/toolkit';
-import type { ServiceStatusEntry, SystemInfo } from '@services/systemApi';
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import {
+  mapManagedServiceStatusResult,
+  mapSystemInfo,
+  type ManagedServiceStatusListResponse,
+  type ServiceStatusEntry,
+  type SystemInfo,
+  type SystemInfoResponse
+} from '@services/systemApi';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -25,7 +32,31 @@ const initialState: SystemState = {
 const systemSlice = createSlice({
   name: 'system',
   initialState,
-  reducers: {},
+  reducers: {
+    hydrateSystemInfo(state, action: PayloadAction<SystemInfoResponse>) {
+      state.info = mapSystemInfo(action.payload);
+      state.infoStatus = 'succeeded';
+      state.infoError = undefined;
+      state.infoUpdatedAt = new Date().toISOString();
+    },
+    hydrateManagedServiceStatuses(
+      state,
+      action: PayloadAction<ManagedServiceStatusListResponse | null | undefined>
+    ) {
+      const result = mapManagedServiceStatusResult(action.payload);
+      state.services = result.services.map((service) => ({
+        name: service.name,
+        url: service.healthUrl,
+        status: service.status === 'offline' ? 'error' : service.status === 'online' ? 'online' : 'unknown',
+        error: service.error,
+        kind: 'service',
+        fetchedAt: service.lastChecked
+      }));
+      state.servicesStatus = 'succeeded';
+      state.servicesError = undefined;
+      state.servicesUpdatedAt = new Date().toISOString();
+    }
+  },
   extraReducers: (builder) => {
     builder
       .addCase(loadSystemInfo.pending, (state) => {
@@ -57,4 +88,5 @@ const systemSlice = createSlice({
   }
 });
 
+export const { hydrateManagedServiceStatuses, hydrateSystemInfo } = systemSlice.actions;
 export default systemSlice.reducer;

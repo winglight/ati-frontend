@@ -25,9 +25,9 @@
 
 .pageTabs {
   display: inline-grid;
-  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
   gap: 8px;
-  width: min(360px, 100%);
+  width: min(480px, 100%);
 }
 
 .panel {
@@ -345,6 +345,12 @@
   align-items: start;
 }
 
+.reportActionGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .fieldStack {
   display: flex;
   flex-direction: column;
@@ -534,6 +540,7 @@
   .fieldRow,
   .settingsGrid,
   .baselineGrid,
+  .reportActionGrid,
   .runtimeRulesGrid,
   .statsRow {
     grid-template-columns: minmax(0, 1fr);

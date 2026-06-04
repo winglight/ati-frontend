@@ -95,7 +95,7 @@ const toNumberOrNull = (value: unknown): number | null => {
   return null;
 };
 
-const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
+export const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
   const name = normalizeString(payload.name, 'Algo Trading Platform') ?? 'Algo Trading Platform';
   const version = normalizeString(payload.version, 'unknown') ?? 'unknown';
   const displayVersion = normalizeString(payload.display_version);

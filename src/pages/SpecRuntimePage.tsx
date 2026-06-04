@@ -15,6 +15,7 @@ import {
   createSpecPackageFromSpec,
   deleteSpecDeployment,
   deleteSpecPackage,
+  evaluateSpecRuntimeDeployment,
   fetchSpecCloudWorkflows,
   fetchSpecDeployment,
   fetchSpecDeployments,
@@ -22,9 +23,11 @@ import {
   fetchSpecPackages,
   fetchSpecPerformanceSummary,
   fetchSpecRuntimeBaseline,
+  fetchSpecRuntimeDrift,
   fetchSpecRuntimeSummary,
   fetchSpecRuntimeEvaluationReports,
   fetchSpecRuntimeEvaluationSettings,
+  fetchSpecRuntimeRecommendation,
   fetchSpecRiskEESummary,
   fetchSpecVersionBundle,
   generateSpecRuntimeEvaluationReport,
@@ -47,6 +50,8 @@ import {
   type SpecPerformanceSummaryResponse,
   type SpecImportResponse,
   type SpecRuntimeBaseline,
+  type SpecRuntimeDriftResponse,
+  type SpecRuntimeRecommendationResponse,
   type SpecRiskEESpecPayload,
   type SpecRiskEESummaryResponse,
   type SpecRiskEEValidationResponse,
@@ -89,7 +94,10 @@ type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | nul
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
 type SourceFormat = 'json' | 'yaml';
-type MainTab = 'runtime' | 'settings';
+type MainTab = 'runtime' | 'reports' | 'settings';
+type ReportPeriodType = 'daily' | 'weekly' | 'monthly';
+
+let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
 const formatDateTime = (value?: string | null): string => {
   if (!value) {
@@ -156,6 +164,13 @@ const findEeRuleParams = (spec: Record<string, unknown>, layer: 'risk' | 'profit
   return asRecord(rule?.params);
 };
 
+const formatRuleValue = (value: unknown, suffix = ''): string => {
+  if (value == null || value === '') {
+    return '-';
+  }
+  return `${String(value)}${suffix}`;
+};
+
 const updateEeRuleParams = (
   spec: Record<string, unknown>,
   layer: 'risk' | 'profit' | 'state',
@@ -180,26 +195,46 @@ const updateEeRuleParams = (
 
 const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = asRecord(spec);
-  const rules = asRecord(current.rules);
+  const dailyTradeParams = findRiskRuleParams(current, 'preEntry', 'daily_trade_limit');
+  const orderQuantityParams = findRiskRuleParams(current, 'order', 'max_order_quantity');
+  const openPositionParams = findRiskRuleParams(current, 'position', 'max_open_positions');
+  const riskPerTradeParams = findRiskRuleParams(current, 'order', 'max_risk_per_trade');
+  const dailyLossParams = findRiskRuleParams(current, 'account', 'daily_max_loss');
   return [
     `schema ${String(current.schemaVersion ?? 'legacy')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
-    `${asArray(rules.preEntry).length} pre / ${asArray(rules.order).length} order / ${asArray(rules.position).length} position / ${asArray(rules.account).length} account`,
-    `max risk ${String(findRiskRuleParams(current, 'order', 'max_risk_per_trade').maxRiskPerTrade ?? '-')}`,
-    `daily loss ${String(findRiskRuleParams(current, 'account', 'daily_max_loss').maxDailyLoss ?? '-')}`
+    `max order qty ${formatRuleValue(orderQuantityParams.maxQuantity)}`,
+    `max open positions ${formatRuleValue(openPositionParams.maxOpenPositions)}`,
+    `max trades/day ${formatRuleValue(dailyTradeParams.maxTradesPerDay)}`,
+    `max risk/trade ${formatRuleValue(riskPerTradeParams.maxRiskPerTrade)}`,
+    `daily max loss ${formatRuleValue(dailyLossParams.maxDailyLoss)}`
   ];
 };
 
 const summarizeEeSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = asRecord(spec);
   const strategy = asRecord(current.strategyEESpec);
-  const layers = asRecord(strategy.layers);
+  const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
+  const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
+  const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
+  const takeProfitParams = findEeRuleParams(current, 'profit', 'take_profit.rr');
+  const breakEvenParams = findEeRuleParams(current, 'profit', 'break_even.after_rr');
+  const trailingParams = findEeRuleParams(current, 'profit', 'trailing_stop.atr');
+  const hardStopValue =
+    fixedStopParams.value != null
+      ? `${formatRuleValue(fixedStopParams.value)} ${String(fixedStopParams.unit ?? 'points')}`
+      : atrStopParams.value != null
+        ? `${formatRuleValue(atrStopParams.value)} ATR`
+        : '-';
   return [
     `schema ${String(current.schemaVersion ?? 'missing')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
-    `strategy EE ${strategy.scope ? 'enabled' : 'disabled'}`,
-    `${asArray(layers.risk).length} risk / ${asArray(layers.profit).length} profit / ${asArray(layers.state).length} state`,
-    `template ${String(strategy.templateId ?? '-')}`
+    `template ${String(strategy.templateId ?? '-')}`,
+    `hard stop ${hardStopValue}`,
+    `take profit RR ${formatRuleValue(takeProfitParams.rr)}`,
+    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)}`,
+    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)}`,
+    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)}`
   ];
 };
 
@@ -288,12 +323,17 @@ function SpecRuntimePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [reportsLoadedForDeploymentId, setReportsLoadedForDeploymentId] = useState<number | null>(null);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [runtimeSummary, setRuntimeSummary] = useState<SpecRuntimeSummaryResponse | null>(null);
   const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
   const [evaluationSettings, setEvaluationSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [evaluationReports, setEvaluationReports] = useState<SpecRuntimeEvaluationReportSummary[]>([]);
+  const [selectedReportPeriod, setSelectedReportPeriod] = useState<ReportPeriodType>('daily');
+  const [runtimeDrift, setRuntimeDrift] = useState<SpecRuntimeDriftResponse | null>(null);
+  const [runtimeRecommendation, setRuntimeRecommendation] = useState<SpecRuntimeRecommendationResponse | null>(null);
   const [runtimeBaseline, setRuntimeBaseline] = useState<SpecRuntimeBaseline | null>(null);
   const [baselineDraftText, setBaselineDraftText] = useState('{\n  "tradeCount": 0,\n  "winRate": null,\n  "profitFactor": null,\n  "maxDrawdown": null,\n  "netPnl": 0\n}');
   const [baselineDraftError, setBaselineDraftError] = useState<string | null>(null);
@@ -351,18 +391,16 @@ function SpecRuntimePage() {
   });
 
   const refreshOverview = useCallback(async (authToken: string) => {
-    const [nextPackages, nextDeployments, nextRuntimeSummary, nextPerformanceSummary, nextEvaluationSettings] = await Promise.all([
+    const [nextPackages, nextDeployments, nextRuntimeSummary, nextPerformanceSummary] = await Promise.all([
       fetchSpecPackages(authToken),
       fetchSpecDeployments(authToken),
       fetchSpecRuntimeSummary(authToken),
-      fetchSpecPerformanceSummary(authToken),
-      fetchSpecRuntimeEvaluationSettings(authToken)
+      fetchSpecPerformanceSummary(authToken)
     ]);
     setPackages(nextPackages);
     setDeployments(nextDeployments);
     setRuntimeSummary(nextRuntimeSummary);
     setPerformanceSummary(nextPerformanceSummary);
-    setEvaluationSettings(nextEvaluationSettings.settings);
     setSelectedPackageId((current) => {
       if (current && nextPackages.some((item) => item.id === current)) {
         return current;
@@ -399,7 +437,12 @@ function SpecRuntimePage() {
   }, []);
 
   useEffect(() => {
-    void refreshAll();
+    if (!pendingInitialSpecRuntimeRefresh) {
+      pendingInitialSpecRuntimeRefresh = refreshAll().finally(() => {
+        pendingInitialSpecRuntimeRefresh = null;
+      });
+    }
+    void pendingInitialSpecRuntimeRefresh;
   }, [refreshAll]);
 
   useEffect(() => {
@@ -457,22 +500,34 @@ function SpecRuntimePage() {
   }, [selectedPackageId, token]);
 
   useEffect(() => {
-    if (!token || selectedDeploymentId == null) {
+    if (!token || selectedDeploymentId == null || mainTab !== 'reports') {
+      if (mainTab !== 'reports') {
+        return;
+      }
       setEvaluationReports([]);
       setRuntimeBaseline(null);
+      setRuntimeDrift(null);
+      setRuntimeRecommendation(null);
+      return;
+    }
+    if (reportsLoadedForDeploymentId === selectedDeploymentId) {
       return;
     }
     let active = true;
     void Promise.all([
-      fetchSpecRuntimeEvaluationReports(token, { deploymentId: selectedDeploymentId, periodType: 'daily' }),
-      fetchSpecRuntimeBaseline(token, selectedDeploymentId)
+      fetchSpecRuntimeEvaluationReports(token, { deploymentId: selectedDeploymentId }),
+      fetchSpecRuntimeBaseline(token, selectedDeploymentId),
+      fetchSpecRuntimeDrift(token, selectedDeploymentId),
+      fetchSpecRuntimeRecommendation(token, selectedDeploymentId)
     ])
-      .then(([reportsPayload, baseline]) => {
+      .then(([reportsPayload, baseline, drift, recommendation]) => {
         if (!active) {
           return;
         }
         setEvaluationReports(reportsPayload.items);
         setRuntimeBaseline(baseline);
+        setRuntimeDrift(drift);
+        setRuntimeRecommendation(recommendation);
         setBaselineDraftText(formatJson(baseline?.baseline ?? {
           tradeCount: 0,
           winRate: null,
@@ -481,6 +536,7 @@ function SpecRuntimePage() {
           netPnl: 0
         }));
         setBaselineDraftError(null);
+        setReportsLoadedForDeploymentId(selectedDeploymentId);
       })
       .catch((nextError) => {
         if (!active) {
@@ -488,12 +544,14 @@ function SpecRuntimePage() {
         }
         setEvaluationReports([]);
         setRuntimeBaseline(null);
+        setRuntimeDrift(null);
+        setRuntimeRecommendation(null);
         setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime evaluation 数据失败');
       });
     return () => {
       active = false;
     };
-  }, [selectedDeploymentId, token]);
+  }, [mainTab, reportsLoadedForDeploymentId, selectedDeploymentId, token]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -540,6 +598,37 @@ function SpecRuntimePage() {
       return packageDeployments[0]?.deploymentId ?? null;
     });
   }, [packageDeployments]);
+
+  useEffect(() => {
+    if (mainTab !== 'reports') {
+      return;
+    }
+    setReportsLoadedForDeploymentId(null);
+  }, [mainTab, selectedDeploymentId]);
+
+  useEffect(() => {
+    if (!token || mainTab !== 'settings' || settingsLoaded) {
+      return;
+    }
+    let active = true;
+    void fetchSpecRuntimeEvaluationSettings(token)
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+        setEvaluationSettings(response.settings);
+        setSettingsLoaded(true);
+      })
+      .catch((nextError) => {
+        if (!active) {
+          return;
+        }
+        setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime evaluation settings 失败');
+      });
+    return () => {
+      active = false;
+    };
+  }, [mainTab, settingsLoaded, token]);
 
   useEffect(() => {
     if (!token || activeModal !== 'deployment' || selectedVersionId == null) {
@@ -613,6 +702,10 @@ function SpecRuntimePage() {
   const pendingUpdateItem = useMemo(
     () => updateItems.find((item) => item.hasUpdate) ?? null,
     [updateItems]
+  );
+  const filteredEvaluationReports = useMemo(
+    () => evaluationReports.filter((report) => report.periodType === selectedReportPeriod),
+    [evaluationReports, selectedReportPeriod]
   );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
   const versionCount = packageDetail?.versions.length ?? performanceSummary?.versionCount ?? 0;
@@ -954,22 +1047,53 @@ function SpecRuntimePage() {
     }
   };
 
-  const handleGenerateEvaluationReport = async () => {
+  const handleGenerateEvaluationReport = async (periodType: ReportPeriodType = 'daily', includeLlm = false) => {
     if (!token || selectedDeploymentId == null) {
       return;
     }
-    setBusyAction('generate-evaluation-report');
+    setBusyAction(`generate-evaluation-report-${periodType}${includeLlm ? '-llm' : ''}`);
     setError(null);
     try {
       const report = await generateSpecRuntimeEvaluationReport(token, {
         deploymentId: selectedDeploymentId,
-        periodType: 'daily',
-        includeLlm: false
+        periodType,
+        includeLlm
       });
       setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
-      setFeedback(`Generated evaluation report ${report.reportId}.`);
+      setSelectedReportPeriod(periodType);
+      setRuntimeRecommendation({
+        deploymentId: selectedDeploymentId,
+        recommendation: report.recommendation,
+        summary: String(report.report.summary ?? ''),
+        report
+      });
+      setFeedback(`Generated ${periodType} evaluation report ${report.reportId}.`);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '生成 SPEC Runtime evaluation report 失败');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleEvaluateRuntimeDeployment = async () => {
+    if (!token || selectedDeploymentId == null) {
+      return;
+    }
+    setBusyAction('evaluate-runtime-deployment');
+    setError(null);
+    try {
+      const report = await evaluateSpecRuntimeDeployment(token, selectedDeploymentId);
+      setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
+      setSelectedReportPeriod(report.periodType === 'weekly' || report.periodType === 'monthly' ? report.periodType : 'daily');
+      setRuntimeRecommendation({
+        deploymentId: selectedDeploymentId,
+        recommendation: report.recommendation,
+        summary: String(report.report.summary ?? ''),
+        report
+      });
+      setFeedback(`Evaluated deployment #${selectedDeploymentId}: ${report.recommendation}.`);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '执行 SPEC Runtime evaluation 失败');
     } finally {
       setBusyAction(null);
     }
@@ -1167,6 +1291,13 @@ function SpecRuntimePage() {
           </button>
           <button
             type="button"
+            className={`${styles.tabButton} ${mainTab === 'reports' ? styles.tabButtonActive : ''}`}
+            onClick={() => setMainTab('reports')}
+          >
+            Reports
+          </button>
+          <button
+            type="button"
             className={`${styles.tabButton} ${mainTab === 'settings' ? styles.tabButtonActive : ''}`}
             onClick={() => setMainTab('settings')}
           >
@@ -1342,6 +1473,118 @@ function SpecRuntimePage() {
                 />
               </label>
             </div>
+          </section>
+        ) : mainTab === 'reports' ? (
+          <section className={`${styles.panel} ${styles.panelTight}`}>
+            <div className={styles.sectionHeader}>
+              <div>
+                <h2 className={styles.sectionTitle}>SPEC Runtime Reports</h2>
+                <p className={styles.sectionHint}>查看 daily / weekly / monthly paper performance report、drift analysis 和 LLM evaluation 状态。</p>
+              </div>
+              <div className={styles.toolbar}>
+                {(['daily', 'weekly', 'monthly'] as const).map((period) => (
+                  <button
+                    key={period}
+                    type="button"
+                    className={selectedReportPeriod === period ? styles.primaryButton : styles.secondaryButton}
+                    onClick={() => setSelectedReportPeriod(period)}
+                  >
+                    {period}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {deploymentDetail ? (
+              <div className={styles.stack}>
+                <div className={styles.reportActionGrid}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleGenerateEvaluationReport(selectedReportPeriod, false)}
+                    disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
+                  >
+                    Generate {selectedReportPeriod}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => void handleGenerateEvaluationReport(selectedReportPeriod, true)}
+                    disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
+                  >
+                    Generate with LLM
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => void handleEvaluateRuntimeDeployment()}
+                    disabled={busyAction === 'evaluate-runtime-deployment'}
+                  >
+                    Evaluate Deployment
+                  </button>
+                </div>
+                <div className={styles.detailGrid}>
+                  <section className={styles.subPanel}>
+                    <h3 className={styles.sectionTitle}>Recommendation</h3>
+                    <div className={styles.metaList}>
+                      <div className={styles.metaRow}>
+                        <span className={styles.metaKey}>Recommendation</span>
+                        <span>{runtimeRecommendation?.recommendation ?? 'not evaluated'}</span>
+                      </div>
+                      <div className={styles.metaRow}>
+                        <span className={styles.metaKey}>Summary</span>
+                        <span>{runtimeRecommendation?.summary || 'No recommendation summary.'}</span>
+                      </div>
+                    </div>
+                  </section>
+                  <section className={styles.subPanel}>
+                    <h3 className={styles.sectionTitle}>Drift Analysis</h3>
+                    <div className={styles.metaList}>
+                      <div className={styles.metaRow}>
+                        <span className={styles.metaKey}>Type</span>
+                        <span>{runtimeDrift?.driftType ?? 'not evaluated'}</span>
+                      </div>
+                      <div className={styles.metaRow}>
+                        <span className={styles.metaKey}>Summary</span>
+                        <span>{runtimeDrift?.summary ?? 'No drift analysis.'}</span>
+                      </div>
+                    </div>
+                    <pre className={styles.pre}>{formatJson(runtimeDrift?.details ?? {})}</pre>
+                  </section>
+                </div>
+                {filteredEvaluationReports.length ? (
+                  <div className={styles.eventList}>
+                    {filteredEvaluationReports.map((report) => {
+                      const llmStatus = String(report.report.llmStatus ?? 'not_requested');
+                      const suggestions = Array.isArray(report.report.manualActionSuggestions)
+                        ? report.report.manualActionSuggestions
+                        : [];
+                      return (
+                        <div key={report.reportId} className={styles.eventItem}>
+                          <div className={styles.eventTitle}>
+                            <strong>{report.recommendation}</strong>
+                            <span>{report.periodType} · {report.driftType ?? 'no drift'} · {llmStatus}</span>
+                          </div>
+                          <div className={styles.eventMeta}>{String(report.report.summary ?? report.reportId)}</div>
+                          {suggestions.length ? (
+                            <div className={styles.runtimeRuleList}>
+                              {suggestions.map((item, index) => (
+                                <span key={`${report.reportId}-suggestion-${index}`}>{String(item)}</span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {report.report.llmEvaluation ? <pre className={styles.pre}>{formatJson(report.report.llmEvaluation)}</pre> : null}
+                          {report.llmLogId ? <div className={styles.eventMeta}>LLM log: {report.llmLogId}</div> : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className={styles.empty}>No {selectedReportPeriod} reports for the selected deployment.</div>
+                )}
+              </div>
+            ) : (
+              <div className={styles.empty}>Select a deployment in Runtime before viewing reports.</div>
+            )}
           </section>
         ) : (
         <div className={styles.layout}>
@@ -1722,11 +1965,14 @@ function SpecRuntimePage() {
                             <button type="button" className={styles.secondaryButton} onClick={() => setMainTab('settings')}>
                               Settings
                             </button>
+                            <button type="button" className={styles.secondaryButton} onClick={() => setMainTab('reports')}>
+                              Reports
+                            </button>
                             <button
                               type="button"
                               className={styles.primaryButton}
-                              onClick={() => void handleGenerateEvaluationReport()}
-                              disabled={busyAction === 'generate-evaluation-report'}
+                              onClick={() => void handleGenerateEvaluationReport('daily', false)}
+                              disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
                             >
                               Generate Daily Report
                             </button>
