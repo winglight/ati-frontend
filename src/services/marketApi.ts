@@ -423,8 +423,9 @@ const ensureInitialMarketSubscription = (
     try {
       return await startMarketSubscription(token, {
         symbol: params.symbol,
-        enableDom: true,
-        enableTicker: true,
+        enableDom: false,
+        enableTicker: false,
+        enableLatestPrice: true,
         enableBars: true,
         timeframe: params.timeframe,
         durationSeconds: params.durationSeconds ?? null,
