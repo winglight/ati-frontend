@@ -228,7 +228,7 @@ globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         JSON.stringify({
           subscription_id: 'SPY',
           symbol: 'SPY',
-          enable_ticker: true,
+          enable_latest_price: true,
           enable_bars: true
         }),
       json: async () => ({})
@@ -289,6 +289,10 @@ try {
   assert(
     subscriptionBody?.bar_duration === '86400 S',
     'realtime bootstrap subscription should request a rolling 24h bar history window'
+  );
+  assert(
+    subscriptionBody?.enable_latest_price === true && subscriptionBody?.enable_ticker === false && subscriptionBody?.enable_dom === false,
+    'realtime bootstrap subscription should use latest price without ticker or DOM'
   );
   assert(
     realtimeFallbackUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),

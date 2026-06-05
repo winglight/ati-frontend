@@ -3752,7 +3752,8 @@ function StrategyDetailPanel({
       const payload: MarketSubscriptionStartPayload = {
         symbol: resubscribeSymbol,
         enableDom: true,
-        enableTicker: true,
+        enableTicker: false,
+        enableLatestPrice: true,
         enableBars: false
       };
       if (clientId) {
@@ -3769,7 +3770,8 @@ function StrategyDetailPanel({
         const secondaryPayload: MarketSubscriptionStartPayload = {
           symbol: secondarySymbol.trim(),
           enableDom: true,
-          enableTicker: true,
+          enableTicker: false,
+          enableLatestPrice: true,
           enableBars: false
         };
         if (clientId) {
@@ -4989,7 +4991,8 @@ function StrategyDetailPanel({
     if (!symbol) return;
     const payload: MarketSubscriptionStartPayload = {
       symbol,
-      enableTicker: true,
+      enableTicker: false,
+      enableLatestPrice: true,
       enableBars: false
     };
     if (clientId) payload.ownerId = `ws:${clientId}`;
@@ -5003,7 +5006,8 @@ function StrategyDetailPanel({
     ) {
       const secondaryPayload: MarketSubscriptionStartPayload = {
         symbol: secondarySymbol.trim(),
-        enableTicker: true,
+        enableTicker: false,
+        enableLatestPrice: true,
         enableBars: false
       };
       if (clientId) secondaryPayload.ownerId = `ws:${clientId}`;

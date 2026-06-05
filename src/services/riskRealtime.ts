@@ -87,9 +87,12 @@ export class RiskRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
   private hasReportedPushFailure = false;
   private lastPushFailureNotificationAt = 0;
+  private pendingPushFailureTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPushFailureMessage: string | null = null;
   private started = false;
 
   private static readonly pushFailureNotificationCooldownMs = 5 * 60 * 1000;
+  private static readonly reconnectGraceMs = 15 * 1000;
 
   constructor(options: RiskRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -106,6 +109,7 @@ export class RiskRealtimeClient {
 
   async disconnect() {
     this.started = false;
+    this.clearPendingPushFailure();
     this.socketHandle?.dispose();
     this.socketHandle = null;
   }
@@ -121,6 +125,7 @@ export class RiskRealtimeClient {
       name: 'ws',
       tokenProvider: this.tokenProvider,
       onOpen: () => {
+        this.clearPendingPushFailure();
         this.hasReportedPushFailure = false;
         this.dispatch(setRiskRealtimeError(undefined));
         this.send({ action: 'subscribe', topics: ['risk.alert', 'risk.metric'] });
@@ -129,14 +134,15 @@ export class RiskRealtimeClient {
         this.handleMessage(data);
       },
       onError: () => {
-        this.reportPushFailure('风控实时推送连接异常，请检查主程序与网络状态。');
+        this.deferPushFailure('风控实时推送连接异常，请检查主程序与网络状态。');
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
+          this.clearPendingPushFailure();
           this.dispatch(logout());
           return;
         }
-        this.reportPushFailure('风控实时推送已断开，正在尝试自动重连。');
+        this.deferPushFailure('风控实时推送已断开，正在尝试自动重连。');
       }
     });
   }
@@ -215,6 +221,32 @@ export class RiskRealtimeClient {
         event: 'risk.realtime.disconnected'
       })
     );
+  }
+
+  private deferPushFailure(message: string) {
+    this.dispatch(setRiskRealtimeError(message));
+    this.pendingPushFailureMessage = message;
+    if (this.pendingPushFailureTimer !== null) {
+      return;
+    }
+    this.pendingPushFailureTimer = setTimeout(() => {
+      this.pendingPushFailureTimer = null;
+      if (!this.started || this.socketHandle?.isOpen()) {
+        this.pendingPushFailureMessage = null;
+        return;
+      }
+      const pendingMessage = this.pendingPushFailureMessage ?? message;
+      this.pendingPushFailureMessage = null;
+      this.reportPushFailure(pendingMessage);
+    }, RiskRealtimeClient.reconnectGraceMs);
+  }
+
+  private clearPendingPushFailure() {
+    if (this.pendingPushFailureTimer !== null) {
+      clearTimeout(this.pendingPushFailureTimer);
+      this.pendingPushFailureTimer = null;
+    }
+    this.pendingPushFailureMessage = null;
   }
 
   private send(message: Record<string, unknown>) {
