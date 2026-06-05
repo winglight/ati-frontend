@@ -86,7 +86,10 @@ export class RiskRealtimeClient {
   private readonly tokenProvider: () => string | null;
   private socketHandle: WebSocketSubscription | null = null;
   private hasReportedPushFailure = false;
+  private lastPushFailureNotificationAt = 0;
   private started = false;
+
+  private static readonly pushFailureNotificationCooldownMs = 5 * 60 * 1000;
 
   constructor(options: RiskRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -192,13 +195,18 @@ export class RiskRealtimeClient {
 
   private reportPushFailure(message: string) {
     this.dispatch(setRiskRealtimeError(message));
-    if (this.hasReportedPushFailure) {
+    const now = Date.now();
+    const withinCooldown =
+      this.lastPushFailureNotificationAt > 0 &&
+      now - this.lastPushFailureNotificationAt < RiskRealtimeClient.pushFailureNotificationCooldownMs;
+    if (this.hasReportedPushFailure || withinCooldown) {
       return;
     }
     this.hasReportedPushFailure = true;
+    this.lastPushFailureNotificationAt = now;
     this.dispatch(
       pushNotification({
-        id: `risk-realtime-error-${Date.now()}`,
+        id: `risk-realtime-error-${now}`,
         severity: 'error',
         title: '风控实时推送异常',
         message,
