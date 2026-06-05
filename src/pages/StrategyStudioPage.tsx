@@ -16,6 +16,7 @@ import '@xyflow/react/dist/style.css';
 import EmbeddedAgentsPanel from '@components/agents/EmbeddedAgentsPanel';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import Modal from '@components/modals/Modal';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
 import layoutStyles from './PageLayout.module.css';
 import styles from './StrategyStudioPage.module.css';
@@ -1409,6 +1410,7 @@ function StrategyStudioPage() {
   const refreshSequenceRef = useRef(0);
   const flowWrapperRef = useRef<HTMLDivElement | null>(null);
   const [codedSignalModalOpen, setCodedSignalModalOpen] = useState(false);
+  const codedSignalModalDismiss = useTopModalDismiss(codedSignalModalOpen, () => setCodedSignalModalOpen(false));
   const [codedSignalEditorMode, setCodedSignalEditorMode] = useState<'code' | 'ai'>('code');
   const [codedSignalSourceInput, setCodedSignalSourceInput] = useState(CODED_SIGNAL_SOURCE_TEMPLATE);
   const [codedSignalPromptInput, setCodedSignalPromptInput] = useState('');
@@ -6791,8 +6793,8 @@ function StrategyStudioPage() {
       return null;
     }
     return (
-      <div className={styles.editorModalOverlay}>
-        <div className={styles.editorModal}>
+      <div className={styles.editorModalOverlay} onClick={codedSignalModalDismiss.handleBackdropClick}>
+        <div className={styles.editorModal} onClick={(event) => event.stopPropagation()}>
           <div className={styles.sectionHeader}>
             <div>
               <h3 className={styles.sectionTitle}>{sx('Coded Signal 编辑器', 'Coded Signal Editor')}</h3>

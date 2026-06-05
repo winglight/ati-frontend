@@ -118,6 +118,7 @@ const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
 const TRADE_MARKER_OFFSET = 6;
+const INITIAL_VIEWPORT_MEASURE_FRAMES = 12;
 const OVERLAY_LABEL_HEIGHT = 32;
 const OVERLAY_LABEL_VERTICAL_GAP = 4;
 const POSITIVE_CANDLE_COLOR = '#16a34a';
@@ -340,22 +341,63 @@ function CandlestickChart({
   }, [data, deriveMarkerPrice, resolvedIntervalMs, tradeMarkers]);
 
   const updateViewportWidth = useCallback(() => {
-    if (!containerRef.current) {
-      return;
+    const container = containerRef.current;
+    if (!container) {
+      return 0;
     }
-    setViewportWidth(containerRef.current.clientWidth);
+
+    const rectWidth = container.getBoundingClientRect().width;
+    const measuredWidth = Math.round(Math.max(container.clientWidth, container.offsetWidth, rectWidth));
+    setViewportWidth((currentWidth) => (currentWidth === measuredWidth ? currentWidth : measuredWidth));
+    return measuredWidth;
   }, []);
+
+  // 首次打开/切换数据时，容器布局可能要到下一帧才稳定；连续测几帧避免按 0px 视口裁剪 K 线。
+  useLayoutEffect(() => {
+    let frameId: number | null = null;
+    let measuredFrames = 0;
+    let stableFrames = 0;
+    let previousWidth = -1;
+
+    const measureNextFrame = () => {
+      const measuredWidth = updateViewportWidth();
+      measuredFrames += 1;
+
+      if (measuredWidth > 0 && measuredWidth === previousWidth) {
+        stableFrames += 1;
+      } else {
+        stableFrames = 0;
+      }
+      previousWidth = measuredWidth;
+
+      if (measuredFrames < INITIAL_VIEWPORT_MEASURE_FRAMES && stableFrames < 2) {
+        frameId = window.requestAnimationFrame(measureNextFrame);
+      }
+    };
+
+    measureNextFrame();
+
+    return () => {
+      if (frameId !== null) {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
+  }, [data.length, earliestTimestamp, intervalSeconds, latestTimestamp, updateViewportWidth]);
 
   // 跟踪视口宽度，决定是否需要原生横向滚动条。
   useEffect(() => {
-    updateViewportWidth();
-
     if (typeof ResizeObserver === 'function' && containerRef.current) {
       const observer = new ResizeObserver(() => updateViewportWidth());
-      observer.observe(containerRef.current);
+      const container = containerRef.current;
+      const shell = shellRef.current;
+      observer.observe(container);
+      if (shell) {
+        observer.observe(shell);
+      }
       return () => observer.disconnect();
     }
 
+    updateViewportWidth();
     window.addEventListener('resize', updateViewportWidth);
     return () => window.removeEventListener('resize', updateViewportWidth);
   }, [updateViewportWidth]);
@@ -479,12 +521,18 @@ function CandlestickChart({
   const volumeHeight = height * 0.3;
   const gap = 2;
   const barStep = candleWidth + gap;
+  const liveViewportWidth = Math.round(Math.max(
+    viewportWidth,
+    containerRef.current?.clientWidth ?? 0,
+    containerRef.current?.offsetWidth ?? 0,
+    containerRef.current?.getBoundingClientRect().width ?? 0
+  ));
   const rawChartWidth = data.length * (candleWidth + gap) + gap;
-  const chartWidth = Math.max(rawChartWidth, viewportWidth || 0);
+  const chartWidth = Math.max(rawChartWidth, liveViewportWidth);
   const seriesOffsetX = Math.max(0, chartWidth - rawChartWidth);
-  const maxScrollLeft = Math.max(0, chartWidth - Math.max(viewportWidth, 1));
+  const maxScrollLeft = Math.max(0, chartWidth - Math.max(liveViewportWidth, 1));
   const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(viewportScrollLeft, 0, maxScrollLeft);
-  const effectiveViewportWidth = Math.max(viewportWidth, 1);
+  const effectiveViewportWidth = Math.max(liveViewportWidth, 1);
   const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
   const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
   const visibleSeriesRight = Math.max(0, effectiveViewportRight - seriesOffsetX);
