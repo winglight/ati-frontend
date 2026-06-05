@@ -71,8 +71,8 @@ const DEFAULT_UPDATE_CHANNEL = 'stable';
 
 const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
   enabled: true,
-  dailyReportTime: '17:10',
-  weeklyReportDay: 'FRI',
+  dailyReportTime: '01:00',
+  weeklyReportDay: 'MON',
   monthlyReportDay: 'LAST_TRADING_DAY',
   llmEnabled: true,
   minPaperTradesForJudgement: 30,
@@ -333,6 +333,7 @@ function SpecRuntimePage() {
   const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
   const [evaluationSettings, setEvaluationSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [evaluationReports, setEvaluationReports] = useState<SpecRuntimeEvaluationReportSummary[]>([]);
+  const [latestEvaluationReportByDeploymentId, setLatestEvaluationReportByDeploymentId] = useState<Record<number, SpecRuntimeEvaluationReportSummary>>({});
   const [selectedReportPeriod, setSelectedReportPeriod] = useState<ReportPeriodType>('daily');
   const [runtimeDrift, setRuntimeDrift] = useState<SpecRuntimeDriftResponse | null>(null);
   const [runtimeRecommendation, setRuntimeRecommendation] = useState<SpecRuntimeRecommendationResponse | null>(null);
@@ -579,6 +580,38 @@ function SpecRuntimePage() {
       active = false;
     };
   }, [mainTab, reportsLoadedForDeploymentId, selectedDeploymentId, token]);
+
+  useEffect(() => {
+    if (!token || deployments.length === 0) {
+      setLatestEvaluationReportByDeploymentId({});
+      return;
+    }
+    let active = true;
+    void fetchSpecRuntimeEvaluationReports(token, { limit: 200 })
+      .then((payload) => {
+        if (!active) {
+          return;
+        }
+        const next: Record<number, SpecRuntimeEvaluationReportSummary> = {};
+        payload.items.forEach((report) => {
+          if (typeof report.deploymentId !== 'number') {
+            return;
+          }
+          if (!next[report.deploymentId]) {
+            next[report.deploymentId] = report;
+          }
+        });
+        setLatestEvaluationReportByDeploymentId(next);
+      })
+      .catch(() => {
+        if (active) {
+          setLatestEvaluationReportByDeploymentId({});
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [deployments.length, token]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -1087,6 +1120,7 @@ function SpecRuntimePage() {
         includeLlm
       });
       setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
+      setLatestEvaluationReportByDeploymentId((current) => ({ ...current, [selectedDeploymentId]: report }));
       setSelectedReportPeriod(periodType);
       setRuntimeRecommendation({
         deploymentId: selectedDeploymentId,
@@ -1111,6 +1145,7 @@ function SpecRuntimePage() {
     try {
       const report = await evaluateSpecRuntimeDeployment(token, selectedDeploymentId);
       setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
+      setLatestEvaluationReportByDeploymentId((current) => ({ ...current, [selectedDeploymentId]: report }));
       setSelectedReportPeriod(report.periodType === 'weekly' || report.periodType === 'monthly' ? report.periodType : 'daily');
       setRuntimeRecommendation({
         deploymentId: selectedDeploymentId,
@@ -1388,7 +1423,7 @@ function SpecRuntimePage() {
                 Allow manual baseline
               </label>
               <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Daily report time</span>
+                <span className={styles.metaLabel}>Daily report time (America/New_York)</span>
                 <input
                   className={styles.input}
                   value={evaluationSettings.dailyReportTime}
@@ -1909,14 +1944,20 @@ function SpecRuntimePage() {
                 <div className={styles.stack}>
                   <div className={styles.tabBar}>
                     {packageDeployments.map((item) => (
-                      <button
-                        key={item.deploymentId}
-                        type="button"
-                        className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
-                        onClick={() => setSelectedDeploymentId(item.deploymentId)}
-                      >
-                        #{item.deploymentId}
-                      </button>
+                      (() => {
+                        const latestReport = latestEvaluationReportByDeploymentId[item.deploymentId];
+                        return (
+                          <button
+                            key={item.deploymentId}
+                            type="button"
+                            className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
+                            onClick={() => setSelectedDeploymentId(item.deploymentId)}
+                          >
+                            #{item.deploymentId}
+                            {latestReport ? ` · ${latestReport.recommendation} · ${latestReport.driftType ?? 'no drift'}` : ' · not evaluated'}
+                          </button>
+                        );
+                      })()
                     ))}
                   </div>
                   {deploymentDetail ? (
