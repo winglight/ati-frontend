@@ -503,19 +503,11 @@ function CandlestickChart({
   const visibleEntries = data
     .map((bar, index) => ({ bar, index }))
     .filter(({ index }) => index >= visibleStartIndex && index <= visibleEndIndex);
-  const scaleEntries = visibleEntries.filter(({ index }) => {
-    const x = xForBar(index);
-    return x + candleWidth >= effectiveViewportLeft && x <= effectiveViewportRight;
-  });
-  const scaleData = (scaleEntries.length ? scaleEntries : visibleEntries).map((entry) => entry.bar);
-  
-  const prices = (scaleData.length ? scaleData : data)
-    .flatMap((bar) => getBarPriceValues(bar));
+  const prices = data.flatMap((bar) => getBarPriceValues(bar));
   const overlayPrices = overlays
     .map((overlay) => overlay.price)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const tradeMarkerPrices = visibleTradeMarkers
-    .filter((marker) => marker.barIndex >= visibleStartIndex && marker.barIndex <= visibleEndIndex)
     .map((marker) => marker.price)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const combined = [...prices, ...overlayPrices, ...tradeMarkerPrices];
@@ -796,7 +788,6 @@ function CandlestickChart({
         onScroll={(event) => {
           const nextScrollLeft = event.currentTarget.scrollLeft;
           setViewportScrollLeft(nextScrollLeft);
-          setAutoFollowLatest(nextScrollLeft >= maxScrollLeft - 2);
           clearHoverState();
         }}
       >
