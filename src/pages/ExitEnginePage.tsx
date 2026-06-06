@@ -28,6 +28,7 @@ import {
   subscribeWebSocket,
   type WebSocketSubscription
 } from '@services/websocketHub';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './ExitEnginePage.module.css';
 
 const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
@@ -885,6 +886,9 @@ function ExitEnginePage() {
     message: string;
   } | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
+  const templateModalDismiss = useTopModalDismiss(templateModalOpen, () => setTemplateModalOpen(false));
+  const assetSettingsModalDismiss = useTopModalDismiss(assetSettingsModalOpen, () => setAssetSettingsModalOpen(false));
+  const selectedOrderModalDismiss = useTopModalDismiss(Boolean(selectedOrder), () => setSelectedOrder(null));
   const assetTemplateSeedRef = useRef<string>('');
   const autoOpenSymbolRef = useRef<string | null>(null);
 
@@ -1977,7 +1981,7 @@ function ExitEnginePage() {
       </section>
 
       {templateModalOpen ? (
-        <div className={styles.modalBackdrop} onClick={() => setTemplateModalOpen(false)}>
+        <div className={styles.modalBackdrop} onClick={templateModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>{templateForm.id ? '编辑退出模板' : '创建退出模板'}</h4>
@@ -2267,7 +2271,7 @@ function ExitEnginePage() {
       </section>
 
       {assetSettingsModalOpen ? (
-        <div className={styles.modalBackdrop} onClick={() => setAssetSettingsModalOpen(false)}>
+        <div className={styles.modalBackdrop} onClick={assetSettingsModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>资产应用设置</h4>
@@ -2804,7 +2808,7 @@ function ExitEnginePage() {
       </section>
 
       {selectedOrder ? (
-        <div className={styles.modalBackdrop} onClick={() => setSelectedOrder(null)}>
+        <div className={styles.modalBackdrop} onClick={selectedOrderModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>订单详情</h4>

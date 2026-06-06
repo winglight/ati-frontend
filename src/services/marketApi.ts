@@ -61,6 +61,7 @@ export interface MarketSubscriptionStartPayload {
   enableLatestPrice?: boolean;
   enableBars?: boolean;
   timeframe?: string | null;
+  durationSeconds?: number | null;
   ownerId?: string | null;
   source?: string | null;
 }
@@ -235,6 +236,13 @@ const normalizeTrimmedString = (
   return trimmed ? trimmed : null;
 };
 
+const formatBarDuration = (durationSeconds: number | null | undefined): string | null => {
+  if (typeof durationSeconds !== 'number' || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return null;
+  }
+  return `${Math.max(1, Math.round(durationSeconds))} S`;
+};
+
 const extractHistoricalBarsFromSubscription = (
   payload: MarketSubscriptionResponsePayload | null | undefined
 ): Record<string, unknown>[] | null => {
@@ -359,6 +367,11 @@ export const startMarketSubscription = async (
     body.bar_timeframe = timeframe;
   }
 
+  const barDuration = formatBarDuration(payload.durationSeconds ?? null);
+  if (barDuration && normalizeToggle(payload.enableBars)) {
+    body.bar_duration = barDuration;
+  }
+
   if (ownerId) {
     body.owner_id = ownerId;
   }
@@ -390,14 +403,18 @@ export const resubscribeMarketSubscriptions = async (
 
 const bootstrapSubscriptionTasks = new Map<string, Promise<MarketSubscriptionResponsePayload | null>>();
 
-const buildSubscriptionCacheKey = (symbol: string, timeframe: string | null): string =>
-  `${symbol}::${timeframe ?? ''}`;
+const buildSubscriptionCacheKey = (
+  symbol: string,
+  timeframe: string | null,
+  durationSeconds?: number | null
+): string =>
+  `${symbol}::${timeframe ?? ''}::${durationSeconds ?? ''}`;
 
 const ensureInitialMarketSubscription = (
   token: string,
-  params: { symbol: string; timeframe: string | null; ownerId?: string | null }
+  params: { symbol: string; timeframe: string | null; durationSeconds?: number | null; ownerId?: string | null }
 ): Promise<MarketSubscriptionResponsePayload | null> => {
-  const key = buildSubscriptionCacheKey(params.symbol, params.timeframe);
+  const key = buildSubscriptionCacheKey(params.symbol, params.timeframe, params.durationSeconds ?? null);
   const existingTask = bootstrapSubscriptionTasks.get(key);
   if (existingTask) {
     return existingTask;
@@ -406,10 +423,12 @@ const ensureInitialMarketSubscription = (
     try {
       return await startMarketSubscription(token, {
         symbol: params.symbol,
-        enableDom: true,
-        enableTicker: true,
+        enableDom: false,
+        enableTicker: false,
+        enableLatestPrice: true,
         enableBars: true,
         timeframe: params.timeframe,
+        durationSeconds: params.durationSeconds ?? null,
         ownerId: params.ownerId ?? undefined
       });
     } catch (error) {
@@ -743,6 +762,7 @@ export const loadMarketSnapshot = async (
         subscriptionPayload = await ensureInitialMarketSubscription(token, {
           symbol: params.symbol,
           timeframe,
+          durationSeconds,
           ownerId: params.ownerId ?? null
         });
       } catch (error) {

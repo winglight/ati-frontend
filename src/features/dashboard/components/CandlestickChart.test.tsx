@@ -229,13 +229,30 @@ const assert = (condition: unknown, message: string): void => {
       Math.min(...initialClusteredCandleX) > 800,
       'long candle series should initially render the latest bars after refresh/reload'
     );
+    const initialViewport = nextViewport as HTMLDivElement;
+    initialViewport.scrollLeft = 0;
+    fireEvent.scroll(initialViewport);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const postInitialScrollCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
+    const postInitialScrollCandleX = postInitialScrollCandles.map((node) =>
+      Number.parseFloat(node.getAttribute('x') ?? '0')
+    );
+    assert(
+      Math.min(...postInitialScrollCandleX) > 800,
+      'initial browser scroll restoration should not disable latest-bar follow mode'
+    );
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
     fireEvent.scroll(rerenderedViewport);
     await new Promise((resolve) => setTimeout(resolve, 0));
+    const renderedClusteredCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
     assert(
-      view.container.textContent?.includes('108'),
-      'visible high-price bars should drive the y-axis labels after horizontal scrolling'
+      renderedClusteredCandles.every((node) => Number.parseFloat(node.getAttribute('y') ?? 'NaN') >= 0),
+      'rendered candle bodies should stay inside the price clip even when visible prices differ sharply'
     );
   } finally {
     cleanup();

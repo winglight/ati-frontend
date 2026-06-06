@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import MarketDataModal from '../.tests-dist/components/modals/MarketDataModal.js';
+import MarketDataModal, { __TESTING__ } from '../.tests-dist/components/modals/MarketDataModal.js';
 import strategiesReducer, { setMarketDataSubscriptions, setMarketDataSubscriptionsStatus } from '../.tests-dist/store/slices/strategiesSlice.js';
 const originalDateNow = Date.now;
 const fixedTestNow = new Date('2023-01-02T10:20:00Z').getTime();
@@ -207,6 +207,10 @@ await (async () => {
         }
         return input;
     }));
+    const symbolInput = document.querySelector('input[aria-label="Backfill symbol"]');
+    if (!symbolInput) {
+        throw new Error('Backfill symbol input should be present in confirmation modal');
+    }
     const dateInputs = Array.from(document.querySelectorAll('input[type="date"]'));
     if (dateInputs.length < 2) {
         throw new Error('Start and end date inputs should be present in confirmation modal');
@@ -222,6 +226,7 @@ await (async () => {
             throw new Error(`Expected timeframe option ${expected} to be rendered`);
         }
     }
+    fireEvent.change(symbolInput, { target: { value: 'QQQ' } });
     fireEvent.change(clientIdInput, { target: { value: '105' } });
     fireEvent.change(timeframeSelect, { target: { value: 'bar_5m' } });
     fireEvent.change(startInput, { target: { value: '2022-01-01' } });
@@ -237,6 +242,9 @@ await (async () => {
         const body = backfillCall.init?.body ?? null;
         assert(typeof body === 'string', 'Backfill request body should be JSON encoded');
         const parsed = JSON.parse(body);
+        if (parsed.symbol !== 'QQQ') {
+            throw new Error(`Expected edited symbol QQQ, received ${String(parsed.symbol)}`);
+        }
         if (parsed.timeframe !== 'bar_5m') {
             throw new Error(`Expected timeframe bar_5m, received ${String(parsed.timeframe)}`);
         }
@@ -862,3 +870,24 @@ await (async () => {
     await cleanup();
 })();
 console.log('MarketDataModal resubscribe and Bars display test passed');
+await (async () => {
+    const progressFromEnqueue = __TESTING__.extractBackfillChunkProgress('Enqueued job backfill-123 for chunk 77/312');
+    if (!progressFromEnqueue) {
+        throw new Error('Chunk progress should be parsed from enqueue log lines');
+    }
+    if (progressFromEnqueue.current !== 77 || progressFromEnqueue.total !== 312) {
+        throw new Error('Chunk progress should preserve the parsed current/total values');
+    }
+    const progressFromSummary = __TESTING__.extractBackfillChunkProgress('chunk 300/300: 2021-01-01T00:00:00+00:00 -> 2021-01-02T00:00:00+00:00 target_bars=10 actual_bars=10');
+    if (!progressFromSummary) {
+        throw new Error('Chunk progress should be parsed from summary log lines');
+    }
+    if (progressFromSummary.current !== 300 || progressFromSummary.total !== 300) {
+        throw new Error('Chunk progress should parse completed summary values');
+    }
+    const invalidProgress = __TESTING__.extractBackfillChunkProgress('waiting for logs');
+    if (invalidProgress !== null) {
+        throw new Error('Non-chunk log lines should not produce chunk progress');
+    }
+})();
+console.log('MarketDataModal chunk progress parser test passed');
