@@ -89,6 +89,15 @@ type SubscriptionDisplayRow = {
   symbol: string;
   timeframe: string | null;
   updatedAt: string | null;
+  stream: MarketSubscriptionStreamPayload;
+  streamType: MarketSubscriptionStreamType;
+  subscriber: MarketSubscriptionStreamSubscriberPayload | null;
+};
+
+type SubscriptionTableConfig = {
+  streamType: MarketSubscriptionStreamType;
+  title: string;
+  rows: SubscriptionDisplayRow[];
 };
 
 const STOCK_TYPES = new Set(['STK', 'ETF', 'CFD']);
@@ -559,6 +568,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [resubscribingKey, setResubscribingKey] = useState<string | null>(null);
+  const subscriptionsInitialRefreshKeyRef = useRef<string>('');
   const [historyCacheItems, setHistoryCacheItems] = useState<MarketHistoryCacheTarget[]>([]);
   const [historyCacheLoading, setHistoryCacheLoading] = useState(false);
   const [historyCacheError, setHistoryCacheError] = useState<string | null>(null);
@@ -1183,8 +1193,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     backfillStartDate,
     activeBackfillTimeframe,
     activeBackfillSymbol,
-    ibClientId,
-    selectedSymbol
+    ibClientId
   ]);
 
   const backfillChunkProgress = useMemo<BackfillChunkProgress | null>(() => {
@@ -1415,69 +1424,6 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     return nextItems;
   }, [subscriptionItems, subscriptionStatus]);
 
-  const mergeSubscriptionLists = useCallback(
-    (
-      left: ActiveSubscriptionSummaryPayload[],
-      right: ActiveSubscriptionSummaryPayload[]
-    ): ActiveSubscriptionSummaryPayload[] => {
-      const byId = new Map<string, ActiveSubscriptionSummaryPayload>();
-      const push = (item: ActiveSubscriptionSummaryPayload) => {
-        const existing = byId.get(item.subscriptionId);
-        if (!existing) {
-          byId.set(item.subscriptionId, { ...item });
-          return;
-        }
-        const merged: ActiveSubscriptionSummaryPayload = { ...existing, ...item };
-        const collectStreams = [
-          ...(existing.streams ?? []),
-          ...(item.streams ?? [])
-        ];
-        const byType = new Map<string, MarketSubscriptionStreamPayload>();
-        for (const st of collectStreams) {
-          const typeKey = `${st.streamType}:${st.requestId ?? ''}:${st.subscriptionId ?? ''}`;
-          const prev = byType.get(typeKey);
-          if (!prev) {
-            byType.set(typeKey, { ...st, subscribers: [...(st.subscribers ?? [])] });
-          } else {
-            const enabled = (prev.enabled ?? false) || (st.enabled ?? false);
-            const ownerCount = Math.max(prev.ownerCount ?? 0, st.ownerCount ?? 0);
-            const totalReferences = Math.max(
-              prev.totalReferences ?? 0,
-              st.totalReferences ?? 0
-            );
-            const uniq = new Map<string, MarketSubscriptionStreamSubscriberPayload>();
-            for (const s of [...(prev.subscribers ?? []), ...(st.subscribers ?? [])]) {
-              const k = `${s.stream}|${s.ownerId}|${s.source ?? ''}`;
-              if (!uniq.has(k)) uniq.set(k, s);
-            }
-            byType.set(typeKey, {
-              ...prev,
-              diagnostics: st.diagnostics ?? prev.diagnostics,
-              metadata: st.metadata ?? prev.metadata,
-              features: st.features ?? prev.features,
-              enabled,
-              ownerCount,
-              totalReferences,
-              subscribers: Array.from(uniq.values())
-            });
-          }
-        }
-        merged.streams = Array.from(byType.values());
-        byId.set(item.subscriptionId, merged);
-      };
-      for (const item of left) push(item);
-      for (const item of right) push(item);
-      const list = Array.from(byId.values());
-      list.sort((a, b) => {
-        const sym = (a.symbol ?? '').localeCompare(b.symbol ?? '');
-        if (sym !== 0) return sym;
-        return a.subscriptionId.localeCompare(b.subscriptionId);
-      });
-      return list;
-    },
-    []
-  );
-
   const streamCounts = useMemo(() => {
     const counts = { dom: 0, bars: 0, ticker: 0, latest_price: 0 };
     for (const item of memoizedSubscriptions) {
@@ -1654,7 +1600,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         type: formatStreamLabel(row.stream),
         symbol: row.symbol,
         timeframe: row.stream.streamType === 'bars' ? row.stream.timeframe ?? row.stream.requestId ?? null : null,
-        updatedAt
+        updatedAt,
+        stream: row.stream,
+        streamType: row.streamType,
+        subscriber: row.subscriber
       };
     });
     const compareText = (left: string | null, right: string | null) =>
@@ -1681,41 +1630,17 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     return rows;
   }, [formatStreamLabel, subscriptionRows, subscriptionSort.direction, subscriptionSort.key]);
 
-  const groupedSubscriptionRows = useMemo(() => {
-    const groups: Array<{
-      type: string;
-      symbols: Array<{
-        symbol: string;
-        timeframes: Array<{
-          timeframe: string;
-          rows: SubscriptionDisplayRow[];
-        }>;
-      }>;
-    }> = [];
-    const typeMap = new Map<string, Map<string, Map<string, SubscriptionDisplayRow[]>>>();
-    for (const row of subscriptionDisplayRows) {
-      const symbolMap = typeMap.get(row.type) ?? new Map<string, Map<string, SubscriptionDisplayRow[]>>();
-      const timeframeMap = symbolMap.get(row.symbol) ?? new Map<string, SubscriptionDisplayRow[]>();
-      const timeframe = row.timeframe ?? '—';
-      const rows = timeframeMap.get(timeframe) ?? [];
-      rows.push(row);
-      timeframeMap.set(timeframe, rows);
-      symbolMap.set(row.symbol, timeframeMap);
-      typeMap.set(row.type, symbolMap);
-    }
-    for (const [type, symbolMap] of typeMap) {
-      groups.push({
-        type,
-        symbols: Array.from(symbolMap.entries()).map(([symbol, timeframeMap]) => ({
-          symbol,
-          timeframes: Array.from(timeframeMap.entries()).map(([timeframe, rows]) => ({
-            timeframe,
-            rows
-          }))
-        }))
-      });
-    }
-    return groups;
+  const subscriptionTables = useMemo<SubscriptionTableConfig[]>(() => {
+    const definitions: Array<{ streamType: MarketSubscriptionStreamType; title: string }> = [
+      { streamType: 'latest_price', title: '最新价格' },
+      { streamType: 'ticker', title: 'Ticker' },
+      { streamType: 'bars', title: 'Bars' },
+      { streamType: 'dom', title: 'DOM' }
+    ];
+    return definitions.map((definition) => ({
+      ...definition,
+      rows: subscriptionDisplayRows.filter((row) => row.streamType === definition.streamType)
+    }));
   }, [subscriptionDisplayRows]);
 
   const handleSubscriptionSort = useCallback((key: SubscriptionSortKey) => {
@@ -1849,12 +1774,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     try {
       const items = await listActiveSubscriptions(token);
       const updatedAt = new Date().toISOString();
-      const merged = mergeSubscriptionLists(memoizedSubscriptions, items);
       dispatch(
         setMarketDataSubscriptions({
-          items: merged,
+          items,
           updatedAt,
-          telemetry: { source: 'rest+strategy' },
+          telemetry: { source: 'rest' },
           error: null
         })
       );
@@ -1863,7 +1787,22 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       const message = err instanceof Error ? err.message : '刷新订阅列表失败';
       dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: message }));
     }
-  }, [dispatch, token, memoizedSubscriptions, mergeSubscriptionLists]);
+  }, [dispatch, token]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'subscriptions' || !token) {
+      if (!open) {
+        subscriptionsInitialRefreshKeyRef.current = '';
+      }
+      return;
+    }
+    const refreshKey = token;
+    if (subscriptionsInitialRefreshKeyRef.current === refreshKey) {
+      return;
+    }
+    subscriptionsInitialRefreshKeyRef.current = refreshKey;
+    void refreshSubscriptions();
+  }, [activeTab, open, refreshSubscriptions, token]);
 
   const refreshHistoryCache = useCallback(async () => {
     if (!token) {
@@ -2085,6 +2024,134 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     [dispatch, token, refreshSubscriptions]
   );
 
+  const renderSubscriptionTable = useCallback(
+    (table: SubscriptionTableConfig) => {
+      const isBars = table.streamType === 'bars';
+      return (
+        <section className={styles.subsTableSection} key={table.streamType}>
+          <div className={styles.subsTableTitleRow}>
+            <h3 className={styles.subsTableTitle}>{table.title}</h3>
+            <span className={styles.subsTableCount}>{table.rows.length}</span>
+          </div>
+          <div className={styles.subsTableWrap}>
+            <div
+              className={clsx(
+                styles.subsTableHeader,
+                isBars ? styles.subsTableHeaderBars : styles.subsTableHeaderDefault
+              )}
+            >
+              {isBars ? (
+                <>
+                  <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('symbol')}>
+                    Symbol{subscriptionSort.key === 'symbol' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                  </button>
+                  <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('timeframe')}>
+                    Timeframe{subscriptionSort.key === 'timeframe' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('symbol')}>
+                    Symbol{subscriptionSort.key === 'symbol' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                  </button>
+                  <span>类型</span>
+                </>
+              )}
+              <span>来源</span>
+              <span>订阅者</span>
+              <span>引用</span>
+              <span>状态 / 恢复</span>
+              <span>请求标识</span>
+              <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('updatedAt')}>
+                更新时间{subscriptionSort.key === 'updatedAt' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+              </button>
+              <span>操作</span>
+            </div>
+            {table.rows.length === 0 ? (
+              <div className={styles.subsTableEmpty}>暂无订阅</div>
+            ) : (
+              table.rows.map((row) => {
+                const stopKey = stopKeyFor(
+                  row.stream.subscriptionId,
+                  row.streamType,
+                  row.subscriber?.ownerId ?? null
+                );
+                const resubscribeKey = `${row.stream.subscriptionId}:resubscribe`;
+                return (
+                  <div
+                    className={clsx(
+                      styles.subsTableRow,
+                      isBars ? styles.subsTableHeaderBars : styles.subsTableHeaderDefault
+                    )}
+                    data-testid="market-data-subs-row"
+                    key={row.key}
+                  >
+                    {isBars ? (
+                      <>
+                        <div className={styles.subsStrongCell}>{row.symbol}</div>
+                        <div>{row.timeframe ?? '—'}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className={styles.subsStrongCell}>{row.symbol}</div>
+                        <div>{row.type}</div>
+                      </>
+                    )}
+                    <div>{formatSubscriberSource(row.subscriber, row.stream)}</div>
+                    <div>{renderSubscriberCell(row.subscriber)}</div>
+                    <div>{formatReferenceCountDisplay(row.subscriber, row.stream)}</div>
+                    <div>{renderRecoveryCell(row.stream)}</div>
+                    <div>{row.stream.requestId ?? '—'}</div>
+                    <div>{formatRelativeDuration(row.updatedAt)}</div>
+                    <div className={styles.subsActions}>
+                      <button
+                        type="button"
+                        className={styles.subsActionButton}
+                        onClick={() => void handleStopSubscription(
+                          row.stream.subscriptionId,
+                          row.symbol,
+                          row.streamType,
+                          row.subscriber?.ownerId ?? null,
+                          row.subscriber?.source ?? null
+                        )}
+                        disabled={stoppingKey === stopKey || !token}
+                      >
+                        {stoppingKey === stopKey ? '停止中…' : '停止'}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.subsActionButton}
+                        onClick={() => void handleResubscribe(row.stream.subscriptionId, row.symbol)}
+                        disabled={resubscribingKey === resubscribeKey || !token}
+                      >
+                        {resubscribingKey === resubscribeKey ? '重连中…' : '重连'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      );
+    },
+    [
+      formatReferenceCountDisplay,
+      formatSubscriberSource,
+      handleResubscribe,
+      handleStopSubscription,
+      handleSubscriptionSort,
+      renderRecoveryCell,
+      renderSubscriberCell,
+      resubscribingKey,
+      stopKeyFor,
+      stoppingKey,
+      subscriptionSort.direction,
+      subscriptionSort.key,
+      token
+    ]
+  );
+
   const handleDirectoryRefresh = useCallback(() => {
     void refreshDirectory();
   }, [refreshDirectory]);
@@ -2283,6 +2350,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     canRunCacheBackfill,
     canRunBackfill,
     coverageSelection,
+    selectedSymbol,
     token
   ]);
 
@@ -2599,51 +2667,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               </div>
             ) : null}
             {!subscriptionError && !isSubscriptionsEmpty ? (
-              <>
-                <div className={styles.subsHeaderSimple}>
-                  {[
-                    ['type', '类型'],
-                    ['symbol', 'Symbol'],
-                    ['timeframe', 'Timeframe'],
-                    ['updatedAt', '更新时间']
-                  ].map(([key, label]) => (
-                    <button
-                      type="button"
-                      key={key}
-                      className={styles.subsSortButton}
-                      onClick={() => handleSubscriptionSort(key as SubscriptionSortKey)}
-                    >
-                      {label}
-                      {subscriptionSort.key === key ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
-                    </button>
-                  ))}
-                </div>
-                <div className={styles.subsScroll}>
-                  {groupedSubscriptionRows.map((typeGroup) => (
-                    <div className={styles.subsGroup} key={typeGroup.type}>
-                      <div className={styles.subsGroupTitle}>{typeGroup.type}</div>
-                      {typeGroup.symbols.map((symbolGroup) => (
-                        <div className={styles.subsSymbolGroup} key={`${typeGroup.type}:${symbolGroup.symbol}`}>
-                          <div className={styles.subsSymbolTitle}>{symbolGroup.symbol}</div>
-                          {symbolGroup.timeframes.map((timeframeGroup) => (
-                            <div className={styles.subsTimeframeGroup} key={`${typeGroup.type}:${symbolGroup.symbol}:${timeframeGroup.timeframe}`}>
-                              <div className={styles.subsTimeframeTitle}>{timeframeGroup.timeframe}</div>
-                              {timeframeGroup.rows.map((row) => (
-                                <div className={styles.subsRowSimple} data-testid="market-data-subs-row" key={row.key}>
-                                  <div>{row.type}</div>
-                                  <div>{row.symbol}</div>
-                                  <div>{row.timeframe ?? '—'}</div>
-                                  <div>{formatRelativeDuration(row.updatedAt)}</div>
-                                </div>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </>
+              <div className={styles.subsTables}>
+                {subscriptionTables.map(renderSubscriptionTable)}
+              </div>
             ) : null}
           </>
         ) : (

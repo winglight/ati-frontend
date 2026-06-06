@@ -200,7 +200,8 @@ try {
 }
 
 const realtimeFallbackUrls: string[] = [];
-globalContext.fetch = (async (input: RequestInfo | URL) => {
+const realtimeFallbackBodies: unknown[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   realtimeFallbackUrls.push(url);
   if (url.includes('/market/availability?')) {
@@ -219,6 +220,7 @@ globalContext.fetch = (async (input: RequestInfo | URL) => {
     } as Response;
   }
   if (url.endsWith('/market/subscription/start')) {
+    realtimeFallbackBodies.push(init?.body ? JSON.parse(String(init.body)) : null);
     return {
       ok: true,
       status: 200,
@@ -226,7 +228,7 @@ globalContext.fetch = (async (input: RequestInfo | URL) => {
         JSON.stringify({
           subscription_id: 'SPY',
           symbol: 'SPY',
-          enable_ticker: true,
+          enable_latest_price: true,
           enable_bars: true
         }),
       json: async () => ({})
@@ -282,6 +284,15 @@ try {
   assert(
     realtimeFallbackUrls.some((url) => url.includes('/market/ticker/latest?symbol=SPY')),
     'loadMarketSnapshot should request realtime ticker fallback'
+  );
+  const subscriptionBody = realtimeFallbackBodies[0] as Record<string, unknown> | undefined;
+  assert(
+    subscriptionBody?.bar_duration === '86400 S',
+    'realtime bootstrap subscription should request a rolling 24h bar history window'
+  );
+  assert(
+    subscriptionBody?.enable_latest_price === true && subscriptionBody?.enable_ticker === false && subscriptionBody?.enable_dom === false,
+    'realtime bootstrap subscription should use latest price without ticker or DOM'
   );
   assert(
     realtimeFallbackUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),

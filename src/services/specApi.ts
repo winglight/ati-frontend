@@ -995,7 +995,7 @@ export const fetchSpecRuntimeRecommendation = async (
 
 export const fetchSpecRuntimeEvaluationReports = async (
   token: string,
-  options: { deploymentId?: number | null; periodType?: string | null } = {}
+  options: { deploymentId?: number | null; periodType?: string | null; limit?: number | null } = {}
 ): Promise<{ items: SpecRuntimeEvaluationReportSummary[]; total: number }> => {
   const params = new URLSearchParams();
   if (options.deploymentId != null) {
@@ -1003,6 +1003,9 @@ export const fetchSpecRuntimeEvaluationReports = async (
   }
   if (options.periodType) {
     params.set('period_type', options.periodType);
+  }
+  if (options.limit != null) {
+    params.set('limit', String(options.limit));
   }
   return requestJson<{ items: SpecRuntimeEvaluationReportSummary[]; total: number }>(
     params.size > 0 ? `/spec/runtime/evaluation/reports?${params.toString()}` : '/spec/runtime/evaluation/reports',

@@ -2,6 +2,7 @@ import { ReactNode, useEffect } from 'react';
 import { useTranslation } from '@i18n';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './Modal.module.css';
 
 interface ModalAction {
@@ -36,6 +37,7 @@ function Modal({
   variant = 'default'
 }: ModalProps) {
   const { t } = useTranslation();
+  const { handleBackdropClick } = useTopModalDismiss(open, onClose);
   useEffect(() => {
     if (!modalRoot) {
       return;
@@ -67,7 +69,7 @@ function Modal({
   const describedBy = isFrameless || !subtitle ? undefined : 'modal-subtitle';
 
   const content = (
-    <div className={styles.backdrop} role="presentation" onClick={onClose}>
+    <div className={styles.backdrop} role="presentation" onClick={handleBackdropClick}>
       <div
         className={modalClassName}
         role="dialog"
