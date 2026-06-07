@@ -26,6 +26,7 @@ const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSign
 const StrategyStudioPage = lazy(() => import('@pages/StrategyStudioPage'));
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const AgentsPage = lazy(() => import('@pages/AgentsPage'));
+const MobileMonitorPage = lazy(() => import('@pages/MobileMonitorPage'));
 
 const enableTestRoutes = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === 'true';
 
@@ -92,6 +93,11 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/orders',
     element: <OrdersPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/mobile',
+    element: <MobileMonitorPage />,
     errorElement: <RouteError />
   },
   {
