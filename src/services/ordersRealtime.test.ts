@@ -134,7 +134,6 @@ const setupFakeTimers = () => {
   const client = new OrdersRealtimeClient({
     dispatch,
     tokenProvider: () => 'token',
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 
@@ -199,7 +198,6 @@ const setupFakeTimers = () => {
   const client = new OrdersRealtimeClient({
     dispatch,
     tokenProvider: () => 'token',
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 
@@ -281,7 +279,6 @@ const setupFakeTimers = () => {
       },
       strategies: { items: [] }
     } as never),
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 
@@ -366,7 +363,6 @@ const setupFakeTimers = () => {
         },
         strategies: { items: [] }
       }) as never,
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 
@@ -404,7 +400,6 @@ const setupFakeTimers = () => {
   const client = new OrdersRealtimeClient({
     dispatch,
     tokenProvider: () => 'token',
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 
@@ -471,7 +466,6 @@ const setupFakeTimers = () => {
   const client = new OrdersRealtimeClient({
     dispatch,
     tokenProvider: () => 'token',
-    pollIntervalMs: 25,
     refreshDebounceMs: 10
   });
 

@@ -23,7 +23,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     (state) => state.strategies.marketDataSubscriptions
   );
   const systemInfo = useAppSelector((state) => state.system.info);
-  const allowedServices = new Set(useAppSelector((state) => state.license.snapshot?.allowed_services ?? []));
+  const allowedServiceList = useAppSelector((state) => state.license.snapshot?.allowed_services);
+  const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

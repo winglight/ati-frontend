@@ -2,7 +2,6 @@ import type { AppDispatch, RootState } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { logout } from '@store/slices/authSlice';
 import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
-import { fetchOrders } from '@store/thunks/orders';
 import {
   mapOrderEventToChanges,
   mapOrderRecord,
@@ -22,7 +21,6 @@ interface OrdersRealtimeClientOptions {
   dispatch: AppDispatch;
   tokenProvider: () => string | null;
   stateProvider?: () => RootState;
-  pollIntervalMs?: number;
   refreshDebounceMs?: number;
 }
 
@@ -48,7 +46,6 @@ interface OrdersSnapshotPayload {
   } | null;
 }
 
-const DEFAULT_POLL_INTERVAL = 15000;
 const DEFAULT_REFRESH_DEBOUNCE = 1200;
 const FAILURE_NOTIFICATION_DELAY_MS = 2500;
 
@@ -72,8 +69,6 @@ const FAILURE_NOTIFICATION_STATUSES = new Set(['inactive', 'cancelled', 'cancele
 
 export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
-  private pollTimer: number | null = null;
-  private pollingPromise: Promise<void> | null = null;
   private accountRefreshTimer: number | null = null;
   private strategyRefreshTimer: number | null = null;
   private started = false;
@@ -87,14 +82,12 @@ export class OrdersRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
   private readonly stateProvider?: () => RootState;
-  private readonly pollIntervalMs: number;
   private readonly refreshDebounceMs: number;
 
   constructor(options: OrdersRealtimeClientOptions) {
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
     this.stateProvider = options.stateProvider;
-    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL;
     this.refreshDebounceMs = options.refreshDebounceMs ?? DEFAULT_REFRESH_DEBOUNCE;
   }
 
@@ -113,7 +106,7 @@ export class OrdersRealtimeClient {
       this.accountRefreshTimer = null;
     }
     this.clearPendingFailureNotifications();
-    this.stopPolling();
+    this.cancelPendingStrategyRefresh();
     this.socketHandle?.dispose();
     this.socketHandle = null;
   }
@@ -122,7 +115,6 @@ export class OrdersRealtimeClient {
     const token = this.tokenProvider();
     if (!token) {
       this.dispatch(setConnectionStatus({ channel: 'orders', status: 'disconnected' }));
-      this.startPolling();
       return;
     }
     this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connecting' }));
@@ -132,7 +124,6 @@ export class OrdersRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connected' }));
-        this.stopPolling();
         if (!this.didInitialStrategyRefresh) {
           this.queueAllStrategiesRefresh();
           this.didInitialStrategyRefresh = true;
@@ -154,50 +145,8 @@ export class OrdersRealtimeClient {
           return;
         }
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'disconnected' }));
-        if (this.started) {
-          this.startPolling();
-        }
       }
     });
-  }
-
-  private startPolling() {
-    if (this.pollTimer || !this.started) {
-      return;
-    }
-    this.pollTimer = window.setInterval(() => {
-      if (!this.pollingPromise) {
-        this.pollingPromise = this.pollOnce().finally(() => {
-          this.pollingPromise = null;
-        });
-      }
-    }, this.pollIntervalMs);
-    void this.pollOnce();
-  }
-
-  private stopPolling() {
-    if (this.pollTimer) {
-      window.clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
-  }
-
-  private async pollOnce() {
-    const token = this.tokenProvider();
-    if (!token) {
-      return;
-    }
-    try {
-      await this.dispatch(fetchOrders()).unwrap();
-      this.dispatch(
-        setHeartbeat({
-          channel: 'orders',
-          timestamp: new Date().toISOString()
-        })
-      );
-    } catch (error) {
-      console.warn('轮询订单数据失败：', error);
-    }
   }
 
   private send(message: Record<string, unknown>) {
@@ -534,7 +483,6 @@ export class OrdersRealtimeClient {
         status: 'succeeded',
         event: 'orders_sync_completed'
       };
-      void this.pollOnce();
     } else if (statusRaw === 'failed') {
       notification = {
         id: `orders-sync-${jobId ?? 'failed'}-${Date.now()}`,

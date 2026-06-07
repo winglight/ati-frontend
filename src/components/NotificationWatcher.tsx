@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useAppSelector } from '@store/hooks';
 import type { NotificationItem } from '@features/dashboard/types';
 import type { NotificationSettingsResponse } from '@services/notificationSettingsApi';
@@ -59,11 +59,24 @@ const showBrowserNotification = (notification: NotificationItem) => {
   }
 };
 
+const MAX_DELIVERED_IDS = 300;
+
 const NotificationWatcher = () => {
   const notifications = useAppSelector((state) => state.notifications.items);
   const settings = useAppSelector((state) => state.notificationSettings.data);
   const deliveredRef = useRef<Set<string>>(new Set());
   const initialisedRef = useRef(false);
+
+  const rememberDelivered = useCallback((id: string) => {
+    deliveredRef.current.add(id);
+    while (deliveredRef.current.size > MAX_DELIVERED_IDS) {
+      const oldest = deliveredRef.current.values().next().value;
+      if (!oldest) {
+        break;
+      }
+      deliveredRef.current.delete(oldest);
+    }
+  }, []);
 
   useEffect(() => {
     if (!notifications.length) {
@@ -71,7 +84,7 @@ const NotificationWatcher = () => {
     }
     if (!initialisedRef.current) {
       for (const item of notifications) {
-        deliveredRef.current.add(item.id);
+        rememberDelivered(item.id);
       }
       initialisedRef.current = true;
       return;
@@ -82,7 +95,7 @@ const NotificationWatcher = () => {
           return false;
         }
         if (!shouldDeliverBrowserNotification(item, settings)) {
-          deliveredRef.current.add(item.id);
+          rememberDelivered(item.id);
           return false;
         }
         return true;
@@ -94,17 +107,17 @@ const NotificationWatcher = () => {
 
       const permission = await requestPermissionIfNeeded();
       if (!permission) {
-        pending.forEach((item) => deliveredRef.current.add(item.id));
+        pending.forEach((item) => rememberDelivered(item.id));
         return;
       }
 
       for (const item of pending) {
-        deliveredRef.current.add(item.id);
+        rememberDelivered(item.id);
         showBrowserNotification(item);
       }
     };
     void deliver();
-  }, [notifications, settings]);
+  }, [notifications, rememberDelivered, settings]);
 
   return null;
 };

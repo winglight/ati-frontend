@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import clsx from 'clsx';
+import { useMemo } from 'react';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
 import styles from './SideNavigation.module.css';
@@ -62,25 +63,30 @@ const RIGHT_NAV: NavGroup[] = [
 function SideNavigation({ variant }: SideNavigationProps) {
   const { i18n } = useTranslation();
   const isEnglish = i18n.language === 'en';
-  const allowedServices = new Set(useAppSelector((state) => state.license.snapshot?.allowed_services ?? []));
-  const groups = (variant === 'left' ? LEFT_NAV : RIGHT_NAV).map((group) => ({
-    ...group,
-    links: group.links.filter((link) => {
-      if (link.to === '/strategy-studio') {
-        return allowedServices.has('strategy_studio');
-      }
-      if (link.to === '/agents') {
-        return allowedServices.has('agents');
-      }
-      if (link.to === '/audit') {
-        return allowedServices.has('audit');
-      }
-      if (link.to === '/model-ops' || link.to === '/news-workbench' || link.to === '/news-llm-trade/config') {
-        return false;
-      }
-      return true;
-    })
-  }));
+  const allowedServiceList = useAppSelector((state) => state.license.snapshot?.allowed_services);
+  const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
+  const groups = useMemo(
+    () =>
+      (variant === 'left' ? LEFT_NAV : RIGHT_NAV).map((group) => ({
+        ...group,
+        links: group.links.filter((link) => {
+          if (link.to === '/strategy-studio') {
+            return allowedServices.has('strategy_studio');
+          }
+          if (link.to === '/agents') {
+            return allowedServices.has('agents');
+          }
+          if (link.to === '/audit') {
+            return allowedServices.has('audit');
+          }
+          if (link.to === '/model-ops' || link.to === '/news-workbench' || link.to === '/news-llm-trade/config') {
+            return false;
+          }
+          return true;
+        })
+      })),
+    [allowedServices, variant]
+  );
 
   return (
     <nav className={clsx(styles.container, styles[variant])}>
