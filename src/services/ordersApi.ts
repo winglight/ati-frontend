@@ -94,6 +94,34 @@ export interface OrderListResult {
   hasNext: boolean;
 }
 
+const BACKEND_STATUS_VALUES = new Set([
+  'PendingSubmit',
+  'Submitted',
+  'PreSubmitted',
+  'Filled',
+  'Cancelled',
+  'ApiCancelled',
+  'Inactive',
+  'Rejected',
+  'Unknown'
+]);
+
+const mapStatusFilterToBackend = (status: string): string[] => {
+  if (BACKEND_STATUS_VALUES.has(status)) {
+    return [status];
+  }
+  const normalized = normalizeStatusKey(status);
+  const mapped: Record<string, string[]> = {
+    pending: ['PendingSubmit'],
+    working: ['Submitted', 'PreSubmitted'],
+    filled: ['Filled'],
+    cancelled: ['Cancelled', 'ApiCancelled'],
+    rejected: ['Rejected'],
+    inactive: ['Inactive']
+  };
+  return mapped[normalized] ?? [status];
+};
+
 interface OrderResponsePayload {
   order?: OrderRecordPayload | null;
 }
@@ -872,7 +900,9 @@ export const listOrders = async (
   }
   if (params.status && params.status.length) {
     for (const value of params.status) {
-      searchParams.append('status', value);
+      for (const backendValue of mapStatusFilterToBackend(value)) {
+        searchParams.append('status', backendValue);
+      }
     }
   }
   if (params.strategy) {
