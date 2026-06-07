@@ -310,24 +310,23 @@ const ordersSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(initializeDashboard.pending, (state) => {
-        state.status = 'loading';
         state.error = undefined;
         state.cancellingIds = [];
         state.bulkCancelStatus = 'idle';
         state.bulkCancelError = undefined;
       })
       .addCase(initializeDashboard.fulfilled, (state, action) => {
+        const orders = action.payload.snapshot.orders;
+        if (orders.length === 0) {
+          return;
+        }
         state.status = 'succeeded';
         state.error = undefined;
-        state.items = action.payload.snapshot.orders;
-        state.total = action.payload.snapshot.orders.length;
+        state.items = orders;
+        state.total = orders.length;
         state.page = 1;
-        state.hasNext = action.payload.snapshot.orders.length >= state.pageSize;
+        state.hasNext = orders.length >= state.pageSize;
         state.lastUpdated = new Date().toISOString();
-      })
-      .addCase(initializeDashboard.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.error.message;
       })
       .addCase(fetchOrders.pending, (state) => {
         state.status = 'loading';

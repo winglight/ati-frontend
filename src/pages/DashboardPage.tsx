@@ -33,7 +33,6 @@ import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
 import { resolveDurationSeconds } from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
-import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
 import {
   WatchlistApiError,
@@ -52,7 +51,7 @@ import type { RootState } from '@store/index';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { setSelectedSymbol, setSelectedTimeframe, updateDepthSnapshot } from '@store/slices/marketSlice';
-import { fetchNotifications, acknowledgeNotificationById } from '@store/thunks/notifications';
+import { acknowledgeNotificationById } from '@store/thunks/notifications';
 import { markNotificationRead } from '@store/slices/notificationsSlice';
 import { refreshAccountSummary, refreshAccountPositions } from '@store/thunks/account';
 import {
@@ -202,7 +201,6 @@ function DashboardPage() {
   const marketError = useAppSelector((state) => state.market.error);
   const marketSubscription = useAppSelector((state) => state.market.subscription);
   const notificationsState = useAppSelector((state) => state.notifications);
-  const notificationsStatus = notificationsState.status;
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const monitorDuration = useAppSelector((state) => state.monitor.duration);
   const token = useAppSelector((state) => state.auth.token);
@@ -312,15 +310,12 @@ function DashboardPage() {
   );
 
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
-  const notificationsReady = notificationsStatus === 'succeeded' || notificationsStatus === 'loading';
-
   useOrdersRealtime({ enabled: ordersReady });
 
   const chartTimeframeRef = useRef<string | null>(chartTimeframe || null);
   const chartDurationSecondsRef = useRef<number | null>(chartDurationSeconds ?? null);
   const marketRealtimeRef = useRef<MarketRealtimeClient | null>(null);
   const riskRealtimeRef = useRef<RiskRealtimeClient | null>(null);
-  const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
   const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
 
   const [selectedOrder, setSelectedOrder] = useState<typeof orders[number] | null>(null);
@@ -536,31 +531,6 @@ function DashboardPage() {
   }, [dispatch, strategyEditorOpen, strategySaveStatus]);
 
   useEffect(() => {
-    if (!token || !notificationsReady) {
-      if (notificationsRealtimeRef.current) {
-        void notificationsRealtimeRef.current.disconnect();
-        notificationsRealtimeRef.current = null;
-      }
-      return;
-    }
-    if (notificationsRealtimeRef.current) {
-      return;
-    }
-    const client = new NotificationsRealtimeClient({
-      dispatch,
-      tokenProvider: () => store.getState().auth.token
-    });
-    notificationsRealtimeRef.current = client;
-    void client.connect();
-    return () => {
-      void client.disconnect();
-      if (notificationsRealtimeRef.current === client) {
-        notificationsRealtimeRef.current = null;
-      }
-    };
-  }, [dispatch, notificationsReady, store, token]);
-
-  useEffect(() => {
     if (!token) {
       if (strategyRealtimeRef.current) {
         void strategyRealtimeRef.current.disconnect();
@@ -603,12 +573,6 @@ function DashboardPage() {
       })
     );
   }, [chartDurationSeconds, chartTimeframe, dispatch, monitorActive, selectedSymbol, token]);
-
-  useEffect(() => {
-    if (notificationsStatus === 'idle' && token) {
-      void dispatch(fetchNotifications({ limit: 30 }));
-    }
-  }, [dispatch, notificationsStatus, token]);
 
   const refreshWatchlist = useCallback(async () => {
     if (!token) {

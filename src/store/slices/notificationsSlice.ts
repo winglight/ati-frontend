@@ -206,9 +206,7 @@ const notificationsSlice = createSlice({
         );
         state.items = dedupeNotifications([...notifications, ...existing]).slice(0, MAX_NOTIFICATIONS);
         syncUnreadState(state);
-        const overview = action.payload.notificationsOverview;
-        state.total = Math.max(overview?.total ?? notifications.length, state.items.length);
-        state.lastFetchedAt = overview?.receivedAt ?? new Date().toISOString();
+        state.total = Math.max(state.total, state.items.length);
         state.status = 'succeeded';
         state.acknowledgingIds = [];
         state.deletingIds = [];

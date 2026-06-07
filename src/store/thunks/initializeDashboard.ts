@@ -17,9 +17,6 @@ import {
   mergeServiceWarnings,
   ACCOUNT_SERVICE_OFFLINE_MESSAGE
 } from '@services/accountApi';
-import { listOrders } from '@services/ordersApi';
-import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
-import { listNotifications } from '@services/notificationsApi';
 // 行情目录改为按需加载：首页初始化不再阻塞等待历史 K 线。
 import {
   fetchRiskOverview,
@@ -160,11 +157,6 @@ const resolveInitialSymbol = ({
 export interface DashboardInitializationPayload {
   snapshot: DashboardData;
   user: SessionUser;
-  notificationsOverview?: {
-    total: number;
-    unread: number;
-    receivedAt: string;
-  };
 }
 
 export const initializeDashboard = createAsyncThunk<DashboardInitializationPayload, void, { state: RootState }>(
@@ -234,32 +226,8 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
         : null);
     thunkAPI.dispatch(setAccountServiceWarning(serviceWarning));
 
-    let orders: DashboardData['orders'] = [];
-    try {
-      const ordersResult = await listOrders(token, { page: 1, pageSize: ORDERS_DEFAULT_PAGE_SIZE });
-      orders = ordersResult.items;
-    } catch (error) {
-      console.warn('加载订单数据失败，将展示空列表：', error);
-    }
-
-    let notifications: DashboardData['notifications'] = [];
-    let notificationsOverview: DashboardInitializationPayload['notificationsOverview'] = undefined;
-    try {
-      const notificationsResult = await listNotifications(token, { limit: 30 });
-      notifications = notificationsResult.items;
-      notificationsOverview = {
-        total: notificationsResult.total,
-        unread: notificationsResult.unread,
-        receivedAt: new Date().toISOString()
-      };
-    } catch (error) {
-      console.warn('加载通知数据失败，将展示空列表：', error);
-      notificationsOverview = {
-        total: 0,
-        unread: 0,
-        receivedAt: new Date().toISOString()
-      };
-    }
+    const orders: DashboardData['orders'] = [];
+    const notifications: DashboardData['notifications'] = [];
 
     let strategies: DashboardData['strategies'] = [];
     try {
@@ -342,7 +310,7 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
       marketTicker: null
     };
 
-    return { snapshot, user, notificationsOverview };
+    return { snapshot, user };
   }
 );
 

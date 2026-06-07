@@ -145,17 +145,8 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     if (!open) {
       return;
     }
-    if (status === 'idle') {
-      void dispatch(fetchNotifications({ limit: 50 }));
-      return;
-    }
-    const timer = window.setInterval(() => {
-      void dispatch(fetchNotifications({ limit: 50 }));
-    }, 20_000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [dispatch, open, status]);
+    void dispatch(fetchNotifications({ limit: 50 }));
+  }, [dispatch, open]);
 
   useEffect(() => {
     if (!open) {
