@@ -165,6 +165,14 @@ interface HoverState {
   price: number;
 }
 
+type VisibleTradeMarker = {
+  id: string;
+  barIndex: number;
+  price: number;
+  side: 'buy' | 'sell';
+  label: string | null;
+};
+
 function CandlestickChart({
   bars,
   height = 400,
@@ -260,7 +268,7 @@ function CandlestickChart({
 
   const visibleTradeMarkers = useMemo(() => {
     if (!tradeMarkers?.length || !data.length) {
-      return [] as Array<{ id: string; barIndex: number; price: number; side: 'buy' | 'sell' }>;
+      return [] as VisibleTradeMarker[];
     }
 
     const barsWithTimestamp = data.map((bar, index) => ({
@@ -329,13 +337,14 @@ function CandlestickChart({
           id: marker.id ?? `${markerTimestamp}-${markerIndex}`,
           barIndex,
           price,
-          side
+          side,
+          label: marker.label ?? null
         };
       })
       .filter(
         (
           entry
-        ): entry is { id: string; barIndex: number; price: number; side: 'buy' | 'sell' } => Boolean(entry)
+        ): entry is VisibleTradeMarker => Boolean(entry)
       )
       .sort((a, b) => a.barIndex - b.barIndex);
   }, [data, deriveMarkerPrice, resolvedIntervalMs, tradeMarkers]);
@@ -1033,6 +1042,23 @@ function CandlestickChart({
               >
                 {formatMarkerPrice(marker.price)}
               </text>
+              {marker.label ? (
+                <text
+                  x={x}
+                  y={isBuy ? y + 3 : y + 4}
+                  textAnchor="middle"
+                  fontSize={9}
+                  fontWeight={800}
+                  fill="#0f172a"
+                  stroke="rgba(255, 255, 255, 0.95)"
+                  strokeWidth={2}
+                  paintOrder="stroke fill"
+                  fontFamily="monospace"
+                  className={styles.tradeMarker}
+                >
+                  {marker.label}
+                </text>
+              ) : null}
             </g>
           );
         })}

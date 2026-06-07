@@ -296,6 +296,7 @@ export interface TradeMarker {
   timestamp: string | number;
   side: 'buy' | 'sell';
   price?: number | null;
+  label?: string | null;
 }
 
 export interface StrategyPerformanceCharts {

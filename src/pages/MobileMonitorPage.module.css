@@ -262,6 +262,177 @@
   font-weight: 760;
 }
 
+.accountHero {
+  position: relative;
+  overflow: hidden;
+  padding: 17px 16px 16px;
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(6, 95, 70, 0.96), rgba(16, 185, 129, 0.92)),
+    #059669;
+  color: #ecfdf5;
+  box-shadow: 0 16px 34px rgba(5, 150, 105, 0.22);
+}
+
+.heroTopRow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.heroLabel {
+  color: rgba(236, 253, 245, 0.82);
+  font-size: 13px;
+  font-weight: 820;
+}
+
+.heroValue {
+  margin-top: 8px;
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 860;
+}
+
+.heroDelta {
+  margin-top: 7px;
+  color: rgba(236, 253, 245, 0.9);
+  font-size: 16px;
+  font-weight: 780;
+}
+
+.heroAction {
+  align-self: flex-start;
+  min-height: 31px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 820;
+}
+
+.heroSpark {
+  position: absolute;
+  right: 20px;
+  top: 67px;
+  width: 118px;
+  height: 52px;
+  opacity: 0.55;
+}
+
+.heroSpark span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(135deg, transparent 5%, rgba(255, 255, 255, 0.92) 6%, transparent 8%),
+    linear-gradient(155deg, transparent 26%, rgba(255, 255, 255, 0.88) 27%, transparent 29%),
+    linear-gradient(20deg, transparent 46%, rgba(255, 255, 255, 0.9) 47%, transparent 49%);
+  clip-path: polygon(0 78%, 12% 52%, 20% 68%, 30% 32%, 42% 48%, 54% 22%, 66% 42%, 78% 30%, 100% 8%, 100% 100%, 0 100%);
+}
+
+.heroMetrics {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.heroMetrics span {
+  display: block;
+  color: rgba(236, 253, 245, 0.82);
+  font-size: 12px;
+  font-weight: 740;
+}
+
+.heroMetrics strong {
+  display: block;
+  margin-top: 5px;
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1.08;
+  font-weight: 850;
+}
+
+.positionList {
+  overflow: hidden;
+  border: 1px solid #d9e3f0;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+}
+
+.positionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 13px 12px;
+  border-bottom: 1px solid #e5edf7;
+}
+
+.positionRow:last-child {
+  border-bottom: 0;
+}
+
+.positionMain {
+  min-width: 0;
+}
+
+.positionSymbolLine {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+}
+
+.positionPrices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin-top: 7px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.positionPrices strong {
+  color: #334155;
+  font-size: 13px;
+}
+
+.positionPnl {
+  min-width: 92px;
+  text-align: right;
+}
+
+.positionPnl span {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 690;
+}
+
+.positionPnl strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 20px;
+  line-height: 1.05;
+  font-weight: 870;
+}
+
+.linkButton {
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 780;
+}
+
 .listStack {
   display: grid;
   gap: 8px;
@@ -348,6 +519,29 @@
   font-weight: 800;
 }
 
+.inlineActions {
+  display: flex;
+  gap: 12px;
+  margin-top: 7px;
+}
+
+.textAction,
+.textActionDanger {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.textAction {
+  color: #2563eb;
+}
+
+.textActionDanger {
+  color: #dc2626;
+}
+
 .tabs {
   display: flex;
   gap: 8px;
@@ -404,9 +598,8 @@
 
 .perfRows {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 9px;
 }
 
 .perfCell {
@@ -422,6 +615,108 @@
   margin-top: 3px;
   font-size: 17px;
   line-height: 1.1;
+}
+
+.groupSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.groupSwitch button {
+  min-height: 32px;
+  border: 1px solid #d8e2ef;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.groupSwitch .groupSwitchActive {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.tableHeader,
+.strategyRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 0.8fr 1fr 0.62fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.tableHeader {
+  padding: 0 3px 7px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.strategyRow {
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-bottom: 1px solid #e5edf7;
+  background: #ffffff;
+  padding: 10px 3px;
+  text-align: left;
+}
+
+.strategyRow:last-child {
+  border-bottom: 0;
+}
+
+.strategyRow strong,
+.performanceRow strong {
+  display: block;
+  color: #0f172a;
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 850;
+}
+
+.strategyRow small,
+.performanceRow small {
+  display: block;
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.statusDot,
+.statusDotDanger,
+.statusDotMuted {
+  position: relative;
+  padding-left: 13px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.statusDot::before,
+.statusDotDanger::before,
+.statusDotMuted::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: #10b981;
+}
+
+.statusDotDanger::before {
+  background: #dc2626;
+}
+
+.statusDotMuted::before {
+  background: #94a3b8;
 }
 
 .calendarGrid {
@@ -499,6 +794,10 @@
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #ffffff;
+  color: #0f172a;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
 }
 
 .emptyState {
@@ -637,93 +936,124 @@
 }
 
 .sheetActions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
 
-.chartBox {
-  height: 240px;
-  position: relative;
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filterChip {
+  min-height: 34px;
+  border: 1px solid #d8e2ef;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 780;
+}
+
+.filterChipActive {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.filterLabel {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.filterLabel input {
+  min-height: 38px;
+  border: 1px solid #d8e2ef;
+  border-radius: 8px;
+  padding: 0 11px;
+  color: #0f172a;
+  font: inherit;
+  font-size: 14px;
+  background: #ffffff;
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.performanceList {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  background:
-    linear-gradient(#eef2f7 1px, transparent 1px),
-    linear-gradient(90deg, #eef2f7 1px, transparent 1px),
-    #ffffff;
-  background-size: 42px 36px;
-  overflow: hidden;
 }
 
-.candleLayer {
-  position: absolute;
-  inset: 24px 18px 34px;
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
-}
-
-.candle {
-  width: 7px;
-  min-height: 8px;
-  border-radius: 2px;
-  background: #059669;
-}
-
-.candleSell {
-  background: #dc2626;
-}
-
-.chartTrend {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: 54px;
-  height: 2px;
-  background: #3b82f6;
-  transform: rotate(-8deg);
-  transform-origin: left center;
-}
-
-.tradeMarker {
-  position: absolute;
+.performanceRow {
   display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  font-size: 10px;
-  font-weight: 900;
-  transform: translate(-50%, -50%);
+  grid-template-columns: minmax(0, 1.4fr) 1fr 0.72fr;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 10px;
+  border-bottom: 1px solid #e5edf7;
 }
 
-.tradeMarkerBuy {
-  color: #059669;
-}
-
-.tradeMarkerSell {
-  color: #dc2626;
-}
-
-.tradeMarker::before {
-  content: "";
-  position: absolute;
-  top: -4px;
-  border-left: 8px solid transparent;
-  border-right: 8px solid transparent;
-  border-bottom: 12px solid currentColor;
-}
-
-.tradeMarkerSell::before {
-  top: 14px;
+.performanceRow:last-child {
   border-bottom: 0;
-  border-top: 12px solid currentColor;
 }
 
-.tradeMarker span {
-  position: relative;
-  z-index: 1;
-  color: #0f172a;
+.klineShell {
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.klineShell :global(.container) {
+  min-height: 360px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.tradeSymbols {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.tradeSymbols::-webkit-scrollbar {
+  display: none;
+}
+
+.symbolChip {
+  flex: 0 0 auto;
+  min-height: 32px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 820;
 }
 
 .aiResult {
