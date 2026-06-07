@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo } from 'react';
 import { useAppRoutes } from '@router';
 import AppShell from '@components/layout/AppShell';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import ToastCenter from '@components/ToastCenter';
 import { useTranslation } from 'react-i18next';
 import AnalyticsTracker from '@components/AnalyticsTracker';
 import AppRealtimeBootstrap from '@components/AppRealtimeBootstrap';
@@ -24,6 +25,8 @@ function App() {
         return 'ATI - Dashboard';
       case '/orders':
         return 'ATI - Orders';
+      case '/mobile':
+        return 'ATI - Mobile Monitor';
       case '/strategies':
         return 'ATI - Strategies';
       case '/risk-rules':
@@ -82,6 +85,21 @@ function App() {
       document.title = pageTitle;
     }
   }, [pageTitle]);
+
+  const isMobileRoute = location.pathname === '/mobile' || location.pathname.startsWith('/mobile/');
+
+  if (isMobileRoute) {
+    return (
+      <>
+        <AnalyticsTracker />
+        <AppRealtimeBootstrap />
+        <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
+          {element}
+        </Suspense>
+        <ToastCenter position="top-right" />
+      </>
+    );
+  }
 
   return (
     <AppShell>
