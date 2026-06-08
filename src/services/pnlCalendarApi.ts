@@ -721,6 +721,8 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
   };
 };
 
+const inFlightOverviewRequests = new Map<string, Promise<PnLCalendarOverview>>();
+
 export const getPnLCalendarOverview = async (
   token: string,
   params: {
@@ -747,9 +749,19 @@ export const getPnLCalendarOverview = async (
   if (params.monthAnchor) {
     search.set('month_anchor', params.monthAnchor);
   }
-  const payload = await requestJson<unknown>(
-    `/orders/pnl-calendar/overview${search.toString() ? `?${search.toString()}` : ''}`,
-    token
-  );
-  return normalizeOverview(payload);
+  const path = `/orders/pnl-calendar/overview${search.toString() ? `?${search.toString()}` : ''}`;
+  const requestKey = `${token}\n${path}`;
+  const existingRequest = inFlightOverviewRequests.get(requestKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
+  const request = requestJson<unknown>(path, token).then((payload) => normalizeOverview(payload));
+  inFlightOverviewRequests.set(requestKey, request);
+  const clearRequest = () => {
+    if (inFlightOverviewRequests.get(requestKey) === request) {
+      inFlightOverviewRequests.delete(requestKey);
+    }
+  };
+  request.then(clearRequest, clearRequest);
+  return request;
 };
