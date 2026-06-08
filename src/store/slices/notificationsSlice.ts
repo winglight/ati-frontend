@@ -150,6 +150,21 @@ const notificationsSlice = createSlice({
       syncUnreadState(state);
       state.total += 1;
     },
+    mergeNotificationsSnapshot(
+      state,
+      action: PayloadAction<{ items: NotificationItem[]; total?: number; receivedAt?: string }>
+    ) {
+      const notifications = dedupeNotifications([...(action.payload.items ?? [])]);
+      const existing = state.items.filter(
+        (item) => !notifications.some((incoming) => incoming.id === item.id)
+      );
+      state.items = dedupeNotifications([...notifications, ...existing]).slice(0, MAX_NOTIFICATIONS);
+      syncUnreadState(state);
+      state.total = Math.max(action.payload.total ?? 0, state.items.length);
+      state.lastFetchedAt = action.payload.receivedAt ?? new Date().toISOString();
+      state.status = 'succeeded';
+      state.error = undefined;
+    },
     markNotificationRead(state, action: PayloadAction<string>) {
       const wasUnread = state.unreadIds.includes(action.payload);
       state.unreadIds = state.unreadIds.filter((id) => id !== action.payload);
@@ -300,6 +315,7 @@ const notificationsSlice = createSlice({
 
 export const {
   pushNotification,
+  mergeNotificationsSnapshot,
   markNotificationRead,
   markAllNotificationsRead,
   clearNotificationsError,
