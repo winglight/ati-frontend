@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  fetchExitEngineMigrationStatus,
   fetchExitEngineSummary,
-  fetchExitTemplates,
-  type ExitTemplateRecord,
   type ExitEngineSummaryResponse
 } from '@services/riskApi';
 import {
@@ -90,8 +87,6 @@ function ExitEngineCompactPanel({
   hidden = false
 }: ExitEngineCompactPanelProps) {
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
-  const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
-  const [migrationCompleted, setMigrationCompleted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -107,23 +102,13 @@ function ExitEngineCompactPanel({
       },
       { signals: 0, updates: 0, triggered: 0, intercepted: 0 }
     );
-    const signalFallback = summary.intents.length;
-    const triggerFallback = summary.orders.length;
     return {
-      signals: Math.max(base.signals, signalFallback),
-      updates: Math.max(base.updates, summary.logs.length),
-      triggered: Math.max(base.triggered, triggerFallback),
-      intercepted: Math.max(base.intercepted, summary.logs.filter((item) => item.event.includes('intercept')).length)
+      signals: base.signals,
+      updates: base.updates,
+      triggered: base.triggered,
+      intercepted: base.intercepted
     };
   }, [summary]);
-
-  const templateNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of templates) {
-      map.set(item.id, item.name);
-    }
-    return map;
-  }, [templates]);
 
   const items = useMemo(() => {
     return summary.items.slice(0, 4).map((item) => {
@@ -139,13 +124,13 @@ function ExitEngineCompactPanel({
 
       return {
         symbol: item.symbol,
-        templateName: templateNameMap.get(templateId) ?? '未绑定模板',
+        ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : '未绑定 EE 规则',
         exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
         sl,
         tp
       };
     });
-  }, [summary.items, templateNameMap]);
+  }, [summary.items]);
 
   useEffect(() => {
     onItemsChange?.(items.map((item) => ({ symbol: item.symbol, sl: item.sl, tp: item.tp })));
@@ -158,14 +143,8 @@ function ExitEngineCompactPanel({
     setLoading(true);
     setError(null);
     try {
-      const [summaryPayload, migration, templateItems] = await Promise.all([
-        fetchExitEngineSummary(token, { limit: 80 }),
-        fetchExitEngineMigrationStatus(token),
-        fetchExitTemplates(token)
-      ]);
+      const summaryPayload = await fetchExitEngineSummary(token, { limit: 80 });
       setSummary(summaryPayload);
-      setMigrationCompleted(Boolean(migration.completed));
-      setTemplates(templateItems);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载 Exit Engine 状态失败');
     } finally {
@@ -257,7 +236,7 @@ function ExitEngineCompactPanel({
         </div>
       </div>
       <div className={styles.meta}>
-        推送：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 迁移：{migrationCompleted ? '已完成' : '未完成'} · 更新时间：{formatLocalHourMinute(summary.timestamp)}
+        推送：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 更新时间：{formatLocalHourMinute(summary.timestamp)}
       </div>
       {items.length ? (
         <div className={styles.cards}>
@@ -272,7 +251,7 @@ function ExitEngineCompactPanel({
                   {item.symbol}
                 </button>
                 <div className={styles.badges}>
-                  <span className={styles.mode}>{item.templateName}</span>
+                  <span className={styles.mode}>{item.ruleName}</span>
                   <span className={styles.mode}>{item.exitMode}</span>
                 </div>
               </div>

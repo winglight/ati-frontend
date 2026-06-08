@@ -10,15 +10,9 @@ import { logout } from '@store/slices/authSlice';
 import {
   mapAccountSummary,
   mapAccountPositions,
-  subscribeAccount,
-  unsubscribeAccount,
   type AccountPositionPricesPayload,
   type AccountSummaryPayload,
-  type AccountPositionsPayload,
-  type AccountSubscriptionStatus,
-  type FetchJsonResult,
-  isAccountServiceUnavailable,
-  ACCOUNT_SERVICE_OFFLINE_MESSAGE
+  type AccountPositionsPayload
 } from './accountApi';
 import {
   isAuthenticationFailureCloseEvent,
@@ -41,26 +35,20 @@ interface WebSocketEventPayload {
 }
 
 export interface AccountRealtimeDependencies {
-  subscribeAccount: typeof subscribeAccount;
-  unsubscribeAccount: typeof unsubscribeAccount;
   subscribeWebSocket: typeof subscribeWebSocket;
 }
 
 export const accountRealtimeDependencies: AccountRealtimeDependencies = {
-  subscribeAccount,
-  unsubscribeAccount,
   subscribeWebSocket
 };
+
+const ACCOUNT_TOPICS = ['account.snapshot', 'positions.update', 'positions.pricing'] as const;
 
 export class AccountRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
-  private readonly subscriptionClientId = `account-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
-  private subscribed = false;
-  private offline = false;
-  private retryTimer: number | null = null;
 
   constructor(options: AccountRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -72,135 +60,23 @@ export class AccountRealtimeClient {
       return;
     }
     this.started = true;
-    await this.refreshConnection();
+    this.openSocket();
   }
 
   async disconnect() {
     this.started = false;
-    this.clearRetryTimer();
+    this.socketHandle?.send({
+      action: 'unsubscribe',
+      topics: [...ACCOUNT_TOPICS]
+    });
     this.socketHandle?.dispose();
     this.socketHandle = null;
-    this.offline = false;
-    await this.releaseSubscription();
-  }
-
-  private async ensureSubscription(): Promise<boolean> {
-    if (this.subscribed) {
-      return true;
-    }
-    const token = this.tokenProvider();
-    if (!token) {
-      return false;
-    }
-    try {
-      const result = await accountRealtimeDependencies.subscribeAccount(token, this.subscriptionClientId);
-      if (this.isOfflineResponse(result)) {
-        this.handleOffline(result?.serviceStatus);
-        return false;
-      }
-      this.offline = false;
-      this.subscribed = true;
-      this.clearRetryTimer();
-      this.retryAttempt = 0;
-      return true;
-    } catch (error) {
-      console.warn('Failed to subscribe account updates:', error);
-      return false;
-    }
-  }
-
-  private async releaseSubscription() {
-    if (!this.subscribed) {
-      return;
-    }
-    const token = this.tokenProvider();
-    if (!token) {
-      this.subscribed = false;
-      return;
-    }
-    try {
-      await accountRealtimeDependencies.unsubscribeAccount(token, this.subscriptionClientId);
-    } catch (error) {
-      console.warn('Failed to unsubscribe account updates:', error);
-    } finally {
-      this.subscribed = false;
-    }
-  }
-
-  private async refreshConnection() {
-    const subscribed = await this.ensureSubscription();
-    if (!this.started) {
-      return;
-    }
-    if (subscribed) {
-      this.openSocket();
-      return;
-    }
-    this.scheduleRetry();
-  }
-
-  private clearRetryTimer() {
-    if (this.retryTimer) {
-      window.clearTimeout(this.retryTimer);
-      this.retryTimer = null;
-    }
-  }
-
-  private retryAttempt = 0;
-  private scheduleRetry() {
-    if (this.retryTimer || !this.started) {
-      return;
-    }
-    this.retryAttempt = Math.max(1, this.retryAttempt + 1);
-    const base = 2000;
-    const maxDelay = 60000;
-    let delay = Math.min(maxDelay, base * Math.pow(2, this.retryAttempt - 1));
-    const jitter = delay * (0.1 + Math.random() * 0.1);
-    delay = Math.floor(delay + jitter);
-    this.retryTimer = window.setTimeout(() => {
-      this.retryTimer = null;
-      if (!this.started) {
-        return;
-      }
-      void this.refreshConnection();
-    }, delay);
-  }
-
-  private handleOffline(message?: string | null) {
-    const warning =
-      typeof message === 'string' && message.trim()
-        ? message.trim()
-        : ACCOUNT_SERVICE_OFFLINE_MESSAGE;
-    this.dispatch(setAccountServiceWarning(warning));
-    this.subscribed = false;
-    if (!this.offline) {
-      this.offline = true;
-      this.dispatch(setConnectionStatus({ channel: 'account', status: 'offline' }));
-      this.socketHandle?.dispose();
-      this.socketHandle = null;
-    }
-    this.scheduleRetry();
-  }
-
-  private isOfflineResponse(
-    result: FetchJsonResult<AccountSubscriptionStatus>
-  ): boolean {
-    const status = result?.data?.status;
-    if (typeof status === 'string' && status.toLowerCase() === 'offline') {
-      return true;
-    }
-    return isAccountServiceUnavailable(result?.serviceStatus);
   }
 
   private openSocket() {
     const token = this.tokenProvider();
-    if (this.offline) {
-      this.dispatch(setConnectionStatus({ channel: 'account', status: 'offline' }));
-      return;
-    }
     if (!token) {
       this.dispatch(setConnectionStatus({ channel: 'account', status: 'disconnected' }));
-      this.scheduleRetry();
       return;
     }
     this.dispatch(setConnectionStatus({ channel: 'account', status: 'connecting' }));
@@ -212,7 +88,7 @@ export class AccountRealtimeClient {
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'connected' }));
         this.send({
           action: 'subscribe',
-          topics: ['account.snapshot', 'positions.update', 'positions.pricing']
+          topics: [...ACCOUNT_TOPICS]
         });
       },
       onMessage: (data) => {
@@ -227,7 +103,6 @@ export class AccountRealtimeClient {
           return;
         }
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'disconnected' }));
-        this.scheduleRetry();
       }
     });
   }

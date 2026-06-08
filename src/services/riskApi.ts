@@ -1033,19 +1033,9 @@ export interface ExitSettingsInput {
   notes?: string | null;
 }
 
-export interface ExitEngineMigrationStatus {
-  completed: boolean;
-  completed_at?: string | null;
-}
-
-export interface ExitEngineMigrationResult extends ExitEngineMigrationStatus {
-  migrated_symbols?: string[];
-  migrated_count?: number;
-}
-
 export const fetchExitEngineSummary = async (
   token: string,
-  { symbol, limit = 100 }: { symbol?: string; limit?: number } = {}
+  { symbol, limit = 100, includeDetails = false }: { symbol?: string; limit?: number; includeDetails?: boolean } = {}
 ): Promise<ExitEngineSummaryResponse> => {
   const searchParams = new URLSearchParams();
   if (symbol) {
@@ -1053,6 +1043,9 @@ export const fetchExitEngineSummary = async (
   }
   if (limit > 0) {
     searchParams.set('limit', String(limit));
+  }
+  if (includeDetails) {
+    searchParams.set('include_details', 'true');
   }
   const query = searchParams.toString();
   const endpoint = query ? `/risk/exit/summary?${query}` : '/risk/exit/summary';
@@ -1091,22 +1084,6 @@ export const activateExitRule = async (
     }
   );
   return payload;
-};
-
-export const fetchExitEngineMigrationStatus = async (
-  token: string
-): Promise<ExitEngineMigrationStatus> => {
-  return fetchJson<ExitEngineMigrationStatus>('/risk/exit/migration', token, {
-    method: 'GET'
-  });
-};
-
-export const runExitEngineMigration = async (
-  token: string
-): Promise<ExitEngineMigrationResult> => {
-  return fetchJson<ExitEngineMigrationResult>('/risk/exit/migration', token, {
-    method: 'POST'
-  });
 };
 
 export const fetchExitTemplates = async (token: string): Promise<ExitTemplateRecord[]> => {

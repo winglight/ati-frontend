@@ -34,6 +34,7 @@ import { MarketRealtimeClient } from '@services/marketRealtime';
 import { resolveDurationSeconds } from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
+import { getOrder, OrdersApiError } from '@services/ordersApi';
 import {
   WatchlistApiError,
   addWatchlistItem,
@@ -319,6 +320,10 @@ function DashboardPage() {
   const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
 
   const [selectedOrder, setSelectedOrder] = useState<typeof orders[number] | null>(null);
+  const [orderDetailOpen, setOrderDetailOpen] = useState(false);
+  const [orderDetailLoading, setOrderDetailLoading] = useState(false);
+  const [orderDetailError, setOrderDetailError] = useState<string | null>(null);
+  const orderDetailRequestRef = useRef(0);
   const [selectedRiskRule, setSelectedRiskRule] = useState<typeof riskRules[number] | null>(null);
   const [riskRuleEditorOpen, setRiskRuleEditorOpen] = useState(false);
   const [editingRiskRule, setEditingRiskRule] = useState<typeof riskRules[number] | null>(null);
@@ -897,6 +902,47 @@ function DashboardPage() {
     [dispatch]
   );
 
+  const handleViewOrderDetail = useCallback(
+    async (order: typeof orders[number]) => {
+      const requestId = orderDetailRequestRef.current + 1;
+      orderDetailRequestRef.current = requestId;
+      setOrderDetailOpen(true);
+      setOrderDetailLoading(true);
+      setOrderDetailError(null);
+      setSelectedOrder(null);
+      if (!token) {
+        setOrderDetailLoading(false);
+        setOrderDetailError('当前会话未认证，请重新登录后再试。');
+        return;
+      }
+      try {
+        const detail = await getOrder(token, order.id);
+        if (orderDetailRequestRef.current !== requestId) {
+          return;
+        }
+        setSelectedOrder(detail);
+      } catch (error) {
+        if (orderDetailRequestRef.current !== requestId) {
+          return;
+        }
+        setOrderDetailError(error instanceof OrdersApiError ? error.message : '加载订单详情失败');
+      } finally {
+        if (orderDetailRequestRef.current === requestId) {
+          setOrderDetailLoading(false);
+        }
+      }
+    },
+    [token]
+  );
+
+  const handleCloseOrderDetail = useCallback(() => {
+    orderDetailRequestRef.current += 1;
+    setOrderDetailOpen(false);
+    setOrderDetailLoading(false);
+    setOrderDetailError(null);
+    setSelectedOrder(null);
+  }, []);
+
   const handleRefreshRiskRules = useCallback(() => {
     void dispatch(loadRiskOverview());
   }, [dispatch]);
@@ -1361,7 +1407,7 @@ function DashboardPage() {
             <OrdersPanel
               orders={orders}
               onSelectSymbol={handleSelectSymbol}
-              onViewDetail={setSelectedOrder}
+              onViewDetail={handleViewOrderDetail}
               onCancel={handleCancelOrder}
               onRefresh={handleRefreshOrders}
               onSync={handleSyncOrders}
@@ -1411,7 +1457,13 @@ function DashboardPage() {
         onSubmit={handleSubmitOrder}
         onClose={handleCloseOrderEntry}
       />
-      <OrderDetailModal open={Boolean(selectedOrder)} order={selectedOrder} onClose={() => setSelectedOrder(null)} />
+      <OrderDetailModal
+        open={orderDetailOpen}
+        order={selectedOrder}
+        loading={orderDetailLoading}
+        error={orderDetailError}
+        onClose={handleCloseOrderDetail}
+      />
       <RiskRuleDetailModal open={Boolean(selectedRiskRule)} rule={selectedRiskRule} onClose={() => setSelectedRiskRule(null)} />
       <RiskRuleEditorModal
         open={riskRuleEditorOpen}

@@ -6,12 +6,10 @@ import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
-  fetchSpecPackages,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
-  type SpecDeploymentSummary,
-  type SpecPackageSummary
+  type SpecDeploymentSummary
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
 import SpecStrategyDetailModal from '@components/modals/SpecStrategyDetailModal';
@@ -20,7 +18,7 @@ import styles from './SpecStrategiesPanel.module.css';
 
 type SpecStrategyCardView = {
   deployment: SpecDeploymentSummary;
-  packageSummary: SpecPackageSummary | null;
+  packageSummary: null;
   displayName: string;
   symbol: string;
   status: 'running' | 'stopped' | 'starting' | 'error';
@@ -131,7 +129,6 @@ function SpecStrategiesPanel() {
   const navigate = useNavigate();
   const token = useAppSelector((state) => state.auth.token);
   const orders = useAppSelector((state) => state.orders.items);
-  const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [error, setError] = useState<string | null>(null);
@@ -144,11 +141,7 @@ function SpecStrategiesPanel() {
     if (!token) {
       return;
     }
-    const [nextPackages, nextDeployments] = await Promise.all([
-      fetchSpecPackages(token),
-      fetchSpecDeployments(token)
-    ]);
-    setPackages(nextPackages);
+    const nextDeployments = await fetchSpecDeployments(token);
     setDeployments(nextDeployments);
     setError(null);
   }, [token]);
@@ -218,19 +211,10 @@ function SpecStrategiesPanel() {
     };
   }, [refresh, token]);
 
-  const packagesById = useMemo(() => {
-    const map = new Map<number, SpecPackageSummary>();
-    for (const item of packages) {
-      map.set(item.id, item);
-    }
-    return map;
-  }, [packages]);
-
   const specStrategies = useMemo<SpecStrategyCardView[]>(() => {
     return deployments.map((deployment) => {
-      const packageSummary = packagesById.get(deployment.packageId) ?? null;
       const displayName =
-        packageSummary?.name?.trim() || deployment.packageKey || `SPEC #${deployment.deploymentId}`;
+        deployment.packageName?.trim() || deployment.packageKey || `SPEC #${deployment.deploymentId}`;
       const symbol =
         deployment.symbolOverride?.trim() ||
         (typeof deployment.deploymentValidation?.symbolOverride === 'string'
@@ -239,14 +223,12 @@ function SpecStrategiesPanel() {
         '—';
       const orderKeys = [
         displayName,
-        packageSummary?.packageKey ?? null,
         deployment.packageKey
       ]
         .map((item) => normalizeOrderKey(item ?? null))
         .filter((item): item is string => Boolean(item));
       return {
         deployment,
-        packageSummary,
         displayName,
         symbol,
         status:
@@ -257,10 +239,11 @@ function SpecStrategiesPanel() {
             : deployment.status === 'failed'
             ? 'error'
             : 'stopped',
-        orderKeys
+        orderKeys,
+        packageSummary: null
       };
     });
-  }, [deployments, packagesById]);
+  }, [deployments]);
 
   const strategyStats = useMemo(() => {
     const todayStart = startOfToday();

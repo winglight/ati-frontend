@@ -723,16 +723,13 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
 
 const inFlightOverviewRequests = new Map<string, Promise<PnLCalendarOverview>>();
 
-export const getPnLCalendarOverview = async (
-  token: string,
-  params: {
-    start?: string;
-    end?: string;
-    symbol?: string;
-    strategy?: string;
-    monthAnchor?: string;
-  } = {}
-): Promise<PnLCalendarOverview> => {
+const buildPnLCalendarSearch = (params: {
+  start?: string;
+  end?: string;
+  symbol?: string;
+  strategy?: string;
+  monthAnchor?: string;
+}): string => {
   const search = new URLSearchParams();
   if (params.start) {
     search.set('start', params.start);
@@ -749,13 +746,48 @@ export const getPnLCalendarOverview = async (
   if (params.monthAnchor) {
     search.set('month_anchor', params.monthAnchor);
   }
-  const path = `/orders/pnl-calendar/overview${search.toString() ? `?${search.toString()}` : ''}`;
-  const requestKey = `${token}\n${path}`;
+  return search.toString();
+};
+
+export const getPnLCalendarOverview = async (
+  token: string,
+  params: {
+    start?: string;
+    end?: string;
+    symbol?: string;
+    strategy?: string;
+    monthAnchor?: string;
+  } = {}
+): Promise<PnLCalendarOverview> => {
+  const search = buildPnLCalendarSearch(params);
+  const suffix = search ? `?${search}` : '';
+  const requestKey = `${token}\n${suffix}`;
   const existingRequest = inFlightOverviewRequests.get(requestKey);
   if (existingRequest) {
     return existingRequest;
   }
-  const request = requestJson<unknown>(path, token).then((payload) => normalizeOverview(payload));
+  const request = Promise.all([
+    requestJson<unknown>(`/orders/pnl-calendar/calendar${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/performance${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/charts/daily${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/charts/duration${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/charts/time${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/charts/symbols${suffix}`, token),
+    requestJson<unknown>(`/orders/pnl-calendar/charts/weekly${suffix}`, token)
+  ]).then(([calendar, performance, daily, duration, time, symbols, weekly]) =>
+    normalizeOverview({
+      ...toRecord(calendar),
+      trades: [],
+      stats: performance,
+      charts: {
+        ...toRecord(daily),
+        durationPerformance: duration,
+        timePerformance: time,
+        ...toRecord(symbols),
+        weeklyStats: weekly
+      }
+    })
+  );
   inFlightOverviewRequests.set(requestKey, request);
   const clearRequest = () => {
     if (inFlightOverviewRequests.get(requestKey) === request) {

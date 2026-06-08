@@ -1728,13 +1728,7 @@ function PnLCalendarPage() {
                             <td>{formatPercent(group.tradeTimes ? group.winCount / group.tradeTimes : null)}</td>
                             <td>{formatPercent(group.roi)}</td>
                             <td>
-                              <button
-                                type="button"
-                                className={styles.linkButton}
-                                onClick={() => setDetailGroupKey(group.key)}
-                              >
-                                {t('pnl_calendar.detail.view_details')}
-                              </button>
+                              {t('pnl_calendar.common.empty')}
                             </td>
                           </tr>
                         );

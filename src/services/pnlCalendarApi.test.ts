@@ -95,11 +95,60 @@ const overviewPayload = {
   }
 };
 
+const emptySeries = { labels: [], data: [] };
+const emptyDualSeries = { labels: [], net: [], winRate: [] };
+const emptyWeeklySeries = {
+  labels: [],
+  net: [],
+  tradeCount: [],
+  winRate: [],
+  profitAmount: [],
+  lossAmount: [],
+  avgWinLossRatio: []
+};
+const responseForPath = (path: string): unknown => {
+  if (path.includes('/calendar')) {
+    return {
+      days: overviewPayload.days,
+      month_anchor: overviewPayload.month_anchor,
+      strategy_options: overviewPayload.strategy_options,
+      base_symbol_options: overviewPayload.base_symbol_options,
+      trade_dates: overviewPayload.trade_dates,
+      month_summary: overviewPayload.month_summary
+    };
+  }
+  if (path.includes('/performance')) {
+    return overviewPayload.stats;
+  }
+  if (path.includes('/charts/daily')) {
+    return {
+      dailyNet: emptySeries,
+      dailyCumulative: emptySeries,
+      drawdown: emptySeries
+    };
+  }
+  if (path.includes('/charts/duration') || path.includes('/charts/time')) {
+    return emptyDualSeries;
+  }
+  if (path.includes('/charts/symbols')) {
+    return {
+      symbolPerformance: emptySeries,
+      topProfitableSymbols: [],
+      mostLossSymbols: []
+    };
+  }
+  if (path.includes('/charts/weekly')) {
+    return emptyWeeklySeries;
+  }
+  throw new Error(`Unexpected PnL Calendar request path: ${path}`);
+};
+
 let fetchCount = 0;
 const originalFetch = globalThis.fetch;
-globalThis.fetch = (async () => {
+globalThis.fetch = (async (input: RequestInfo | URL) => {
   fetchCount += 1;
-  return new Response(JSON.stringify(overviewPayload), {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  return new Response(JSON.stringify(responseForPath(url)), {
     status: 200,
     headers: { 'Content-Type': 'application/json' }
   });
@@ -112,7 +161,7 @@ const [firstOverview, secondOverview] = await Promise.all([
 
 globalThis.fetch = originalFetch;
 
-assertEqual(fetchCount, 1, 'Concurrent identical PnL Calendar overview requests should share one fetch');
+assertEqual(fetchCount, 7, 'Concurrent identical PnL Calendar overview requests should share split endpoint fetches');
 assertEqual(firstOverview.monthAnchor, '2026-06-01', 'First overview response should normalize month anchor');
 assertEqual(secondOverview.monthAnchor, '2026-06-01', 'Second overview response should reuse normalized result');
 

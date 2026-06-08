@@ -10,6 +10,7 @@ import layoutStyles from './PageLayout.module.css';
 import styles from './OrdersPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { cancelAllOrders, cancelOrderById, fetchOrders, submitOrder } from '@store/thunks/orders';
+import { getOrder, OrdersApiError } from '@services/ordersApi';
 import {
   resetFilters,
   setIncludeDeleted,
@@ -50,6 +51,7 @@ function OrdersPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const ordersState = useAppSelector((state) => state.orders);
+  const authToken = useAppSelector((state) => state.auth.token);
   const symbols = useAppSelector((state) => state.market.symbols);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
   const [symbolInput, setSymbolInput] = useState(ordersState.filters.symbol);
@@ -57,7 +59,11 @@ function OrdersPage() {
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [orderEntrySymbol, setOrderEntrySymbol] = useState('');
   const [inspectedOrder, setInspectedOrder] = useState<OrderItem | null>(null);
+  const [orderDetailOpen, setOrderDetailOpen] = useState(false);
+  const [orderDetailLoading, setOrderDetailLoading] = useState(false);
+  const [orderDetailError, setOrderDetailError] = useState<string | null>(null);
   const orderEntrySubmissionRef = useRef(false);
+  const orderDetailRequestRef = useRef(0);
 
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
 
@@ -183,11 +189,45 @@ function OrdersPage() {
   );
 
   const handleViewOrderDetail = useCallback(
-    (order: OrderItem) => {
-      setInspectedOrder(order);
+    async (order: OrderItem) => {
+      const requestId = orderDetailRequestRef.current + 1;
+      orderDetailRequestRef.current = requestId;
+      setOrderDetailOpen(true);
+      setOrderDetailLoading(true);
+      setOrderDetailError(null);
+      setInspectedOrder(null);
+      if (!authToken) {
+        setOrderDetailLoading(false);
+        setOrderDetailError('当前会话未认证，请重新登录后再试。');
+        return;
+      }
+      try {
+        const detail = await getOrder(authToken, order.id);
+        if (orderDetailRequestRef.current !== requestId) {
+          return;
+        }
+        setInspectedOrder(detail);
+      } catch (error) {
+        if (orderDetailRequestRef.current !== requestId) {
+          return;
+        }
+        setOrderDetailError(error instanceof OrdersApiError ? error.message : '加载订单详情失败');
+      } finally {
+        if (orderDetailRequestRef.current === requestId) {
+          setOrderDetailLoading(false);
+        }
+      }
     },
-    []
+    [authToken]
   );
+
+  const handleCloseOrderDetail = useCallback(() => {
+    orderDetailRequestRef.current += 1;
+    setOrderDetailOpen(false);
+    setOrderDetailLoading(false);
+    setOrderDetailError(null);
+    setInspectedOrder(null);
+  }, []);
 
   const handleCancelAll = useCallback(() => {
     dispatch(cancelAllOrders(undefined))
@@ -418,9 +458,11 @@ function OrdersPage() {
         onClose={handleCloseOrderEntry}
       />
       <OrderDetailModal
-        open={Boolean(inspectedOrder)}
+        open={orderDetailOpen}
         order={inspectedOrder}
-        onClose={() => setInspectedOrder(null)}
+        loading={orderDetailLoading}
+        error={orderDetailError}
+        onClose={handleCloseOrderDetail}
       />
     </div>
   );
