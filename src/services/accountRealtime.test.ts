@@ -25,15 +25,12 @@ import {
 import type {
   AccountPositionPricesPayload,
   AccountPositionsPayload,
-  AccountSummaryPayload,
-  AccountSubscriptionStatus
+  AccountSummaryPayload
 } from './accountApi.js';
 
 const originalDependencies = { ...accountRealtimeDependencies };
 
 const restoreDependencies = () => {
-  accountRealtimeDependencies.subscribeAccount = originalDependencies.subscribeAccount;
-  accountRealtimeDependencies.unsubscribeAccount = originalDependencies.unsubscribeAccount;
   accountRealtimeDependencies.subscribeWebSocket = originalDependencies.subscribeWebSocket;
 };
 
@@ -93,92 +90,26 @@ const setupFakeTimers = () => {
   };
 };
 
-const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } = {
-  data: { status: 'offline', subscriptions: 0 },
-  serviceStatus: 'Account unavailable'
+const flushMicrotasks = async () => {
+  await Promise.resolve();
 };
 
-// Test: offline response suppresses websocket and schedules retry
+// Test: websocket connection sends account topic subscription
 {
   const { actions, dispatch } = createDispatch();
   const timers = setupFakeTimers();
   let socketOpened = false;
+  let sentMessage: unknown = null;
   let client: AccountRealtimeClient | null = null;
   try {
-    accountRealtimeDependencies.subscribeAccount = async () => offlineResult;
-    accountRealtimeDependencies.subscribeWebSocket = () => {
-      socketOpened = true;
-      return {
-        send: () => true,
-        isOpen: () => false,
-        dispose: () => {
-          /* noop */
-        }
-      };
-    };
-
-    client = new AccountRealtimeClient({
-      dispatch,
-      tokenProvider: () => 'token'
-    });
-
-    await client.connect();
-
-    const offlineAction = actions.find(
-      (action) =>
-        action.type === 'realtime/setConnectionStatus' &&
-        action.payload?.channel === 'account' &&
-        action.payload?.status === 'offline'
-    );
-    assert(offlineAction, 'Client should dispatch offline status when service unavailable');
-    assert(!socketOpened, 'WebSocket should not open while service is offline');
-
-    assert(
-      timers.timers.size === 1,
-      'Client should schedule a retry timer when service is offline'
-    );
-  } finally {
-    if (client) {
-      await client.disconnect();
-    }
-    const remainingTimers = timers.timers.size;
-    restoreDependencies();
-    timers.restore();
-    assert(remainingTimers === 0, 'Disconnect should clear pending retry timers');
-  }
-}
-
-// Test: service recovery re-enables websocket connection
-{
-  const { actions, dispatch } = createDispatch();
-  const timers = setupFakeTimers();
-  let subscribeCalls = 0;
-  let socketOpened = false;
-  let client: AccountRealtimeClient | null = null;
-  let resolveRecovery: (() => void) | null = null;
-  const subscriptionRecovered = new Promise<void>((resolve) => {
-    resolveRecovery = resolve;
-  });
-
-  try {
-    accountRealtimeDependencies.subscribeAccount = async () => {
-      subscribeCalls += 1;
-      if (subscribeCalls === 1) {
-        return offlineResult;
-      }
-      resolveRecovery?.();
-      resolveRecovery = null;
-      return { data: { status: 'subscribed', subscriptions: 1 }, serviceStatus: null };
-    };
-    accountRealtimeDependencies.unsubscribeAccount = async () => ({
-      data: { status: 'unsubscribed', subscriptions: 0 },
-      serviceStatus: null
-    });
     accountRealtimeDependencies.subscribeWebSocket = (options) => {
       socketOpened = true;
-      options.onOpen?.(new Event('open'));
+      queueMicrotask(() => options.onOpen?.(new Event('open')));
       return {
-        send: () => true,
+        send: (message) => {
+          sentMessage = message;
+          return true;
+        },
         isOpen: () => true,
         dispose: () => {
           /* noop */
@@ -192,20 +123,7 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
     });
 
     await client.connect();
-    const retryEntry = timers.timers.entries().next().value as
-      | [number, () => void]
-      | undefined;
-    if (!retryEntry) {
-      throw new Error('Retry timer should be scheduled after offline response');
-    }
-
-    const [, retryCallback] = retryEntry;
-    retryCallback();
-    await subscriptionRecovered;
-    await Promise.resolve();
-
-    assert(socketOpened, 'Client should open WebSocket once service recovers');
-    assert(subscribeCalls === 2, 'Client should retry subscription after offline response');
+    await flushMicrotasks();
 
     const connectedAction = actions.find(
       (action) =>
@@ -213,7 +131,72 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
         action.payload?.channel === 'account' &&
         action.payload?.status === 'connected'
     );
+    assert(socketOpened, 'Client should open WebSocket directly');
     assert(connectedAction, 'Client should transition to connected when websocket opens');
+    assert(
+      JSON.stringify(sentMessage) ===
+        JSON.stringify({
+          action: 'subscribe',
+          topics: ['account.snapshot', 'positions.update', 'positions.pricing']
+        }),
+      'Client should subscribe to account topics over WebSocket'
+    );
+  } finally {
+    if (client) {
+      await client.disconnect();
+    }
+    const remainingTimers = timers.timers.size;
+    restoreDependencies();
+    timers.restore();
+    assert(remainingTimers === 0, 'Disconnect should clear pending retry timers');
+  }
+}
+
+// Test: disconnect unsubscribes over websocket without backend API calls
+{
+  const { dispatch } = createDispatch();
+  const timers = setupFakeTimers();
+  const sentMessages: unknown[] = [];
+  let disposeCount = 0;
+  let client: AccountRealtimeClient | null = null;
+
+  try {
+    accountRealtimeDependencies.subscribeWebSocket = (options) => {
+      queueMicrotask(() => options.onOpen?.(new Event('open')));
+      return {
+        send: (message) => {
+          sentMessages.push(message);
+          return true;
+        },
+        isOpen: () => true,
+        dispose: () => {
+          disposeCount += 1;
+        }
+      };
+    };
+
+    client = new AccountRealtimeClient({
+      dispatch,
+      tokenProvider: () => 'token'
+    });
+
+    await client.connect();
+    await flushMicrotasks();
+    await client.disconnect();
+    client = null;
+
+    assert(
+      sentMessages.some(
+        (message) =>
+          JSON.stringify(message) ===
+          JSON.stringify({
+            action: 'unsubscribe',
+            topics: ['account.snapshot', 'positions.update', 'positions.pricing']
+          })
+      ),
+      'Client should unsubscribe account topics over WebSocket during disconnect'
+    );
+    assert(disposeCount === 1, 'Client should dispose the WebSocket subscription');
   } finally {
     if (client) {
       await client.disconnect();
@@ -232,17 +215,9 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
   let client: AccountRealtimeClient | null = null;
 
   try {
-    accountRealtimeDependencies.subscribeAccount = async () => ({
-      data: { status: 'subscribed', subscriptions: 1 },
-      serviceStatus: null
-    });
-    accountRealtimeDependencies.unsubscribeAccount = async () => ({
-      data: { status: 'unsubscribed', subscriptions: 0 },
-      serviceStatus: null
-    });
     accountRealtimeDependencies.subscribeWebSocket = (options) => {
       socketSubscribed = true;
-      options.onOpen?.(new Event('open'));
+      queueMicrotask(() => options.onOpen?.(new Event('open')));
       onMessageHandler = options.onMessage ?? (() => {});
       return {
         send: () => true,
@@ -259,6 +234,7 @@ const offlineResult: { data: AccountSubscriptionStatus; serviceStatus: string } 
     });
 
     await client.connect();
+    await flushMicrotasks();
 
     assert(socketSubscribed, 'WebSocket should be opened after connect');
 

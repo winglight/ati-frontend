@@ -41,7 +41,6 @@ import {
 import type { RequestStatus } from '@store/slices/strategiesSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { startMarketSubscription, type MarketSubscriptionStartPayload } from '@services/marketApi';
-import { fetchExitEngineMigrationStatus } from '@services/riskApi';
 import { formatTimestamp } from './formatTimestamp';
 import styles from './StrategyDetailPanel.module.css';
 import { useTranslation } from '@i18n';
@@ -2480,7 +2479,6 @@ function StrategyDetailPanel({
   const riskSaveError = useAppSelector((state) =>
     strategy?.id ? state.strategies.riskSaveError[strategy.id] : undefined
   );
-  const [exitEngineMigrationCompleted, setExitEngineMigrationCompleted] = useState<boolean>(false);
   const [studioWorkflowRuns, setStudioWorkflowRuns] = useState<StrategyStudioWorkflowRunState[]>([]);
   const [selectedStudioWorkflowRunId, setSelectedStudioWorkflowRunId] = useState<string | null>(null);
   const [studioWorkflowRunEvents, setStudioWorkflowRunEvents] = useState<StrategyStudioWorkflowRunEvent[]>([]);
@@ -2526,30 +2524,6 @@ function StrategyDetailPanel({
   );
 
   const riskLogsRequestingRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadMigrationStatus = async () => {
-      if (!authToken) {
-        setExitEngineMigrationCompleted(false);
-        return;
-      }
-      try {
-        const status = await fetchExitEngineMigrationStatus(authToken);
-        if (!cancelled) {
-          setExitEngineMigrationCompleted(Boolean(status.completed));
-        }
-      } catch (_error) {
-        if (!cancelled) {
-          setExitEngineMigrationCompleted(false);
-        }
-      }
-    };
-    void loadMigrationStatus();
-    return () => {
-      cancelled = true;
-    };
-  }, [authToken]);
 
   const refreshRiskLogs = useCallback(() => {
     if (!strategy?.id) {
@@ -4674,29 +4648,16 @@ function StrategyDetailPanel({
     if (exitModePending) {
       return;
     }
-    if (exitEngineMigrationCompleted) {
-      dispatch(
-        addToast({
-          message: '退出方式设置已迁移到 Exit Engine 页面，请在该页面修改。',
-          variant: 'info',
-          preventDuplicates: true
-        })
-      );
-      return;
-    }
     const currentValueString = toOptionValueString(exitModeInfo.currentValue);
     const initial = currentValueString || (exitModeOptions[0]?.value ?? '');
     setExitModeDraft(initial);
     setIsExitModeEditing(true);
-  }, [dispatch, exitEngineMigrationCompleted, exitModePending, exitModeInfo.currentValue, exitModeOptions]);
+  }, [exitModePending, exitModeInfo.currentValue, exitModeOptions]);
   const cancelExitModeEdit = useCallback(() => {
     setIsExitModeEditing(false);
     setExitModeDraft('');
   }, []);
   const submitExitMode = useCallback(async () => {
-    if (exitEngineMigrationCompleted) {
-      return;
-    }
     if (!strategy?.id) {
       return;
     }
@@ -4742,7 +4703,6 @@ function StrategyDetailPanel({
     exitModeOptionMap,
     exitModeDraft,
     strategy?.id,
-    exitEngineMigrationCompleted,
     isDomStrategy,
     parameterValuesAreEquivalent
   ]);
@@ -5305,15 +5265,6 @@ function StrategyDetailPanel({
       return;
     }
     if (parameterStatus === 'loading' && pendingParameter) {
-      return;
-    }
-    const name = (definition.name ?? '').toLowerCase();
-    const isExitModeParam = ['mode', 'exit_mode', 'exit_type', 'exit_strategy', 'strategy_exit', 'exit_method'].includes(name);
-    if (exitEngineMigrationCompleted && isExitModeParam) {
-      setParameterBanner({
-        tone: 'info',
-        text: 'Exit 设置已迁移到 Exit Engine 页面，请在该页面维护。'
-      });
       return;
     }
     const currentValue = detail?.parameters?.[definition.name] ?? definition.value ?? null;
@@ -5994,7 +5945,7 @@ function StrategyDetailPanel({
                   })()}
                   isExitModeEditing={isExitModeEditing}
                   exitModeDisabled={exitModePending || summarySaving}
-                  canEditExitMode={summaryEditAllowed && !exitEngineMigrationCompleted}
+                  canEditExitMode={summaryEditAllowed}
                   onExitModeStartEdit={beginExitModeEdit}
                   onExitModeChange={(value) => setExitModeDraft(value)}
                   onExitModeSave={() => { void submitExitMode(); }}
@@ -6055,7 +6006,7 @@ function StrategyDetailPanel({
                               isExitModeEditing && styles.detailValueEditing,
                               !summaryEditAllowed && styles.detailValueLocked
                             )}
-                            onDoubleClick={summaryEditAllowed && !exitEngineMigrationCompleted ? beginExitModeEdit : undefined}
+                            onDoubleClick={summaryEditAllowed ? beginExitModeEdit : undefined}
                           >
                             {isExitModeEditing ? (
                               <select
@@ -6079,7 +6030,7 @@ function StrategyDetailPanel({
                             type="button"
                             className={styles.detailEditButton}
                             onClick={beginExitModeEdit}
-                            disabled={exitModePending || isExitModeEditing || !strategy?.id || !summaryEditAllowed || exitEngineMigrationCompleted}
+                            disabled={exitModePending || isExitModeEditing || !strategy?.id || !summaryEditAllowed}
                             aria-label="编辑退出方式"
                           >
                             编辑
@@ -6148,11 +6099,6 @@ function StrategyDetailPanel({
                       )}
                     >
                       {summaryMessage}
-                    </div>
-                  ) : null}
-                  {exitEngineMigrationCompleted ? (
-                    <div className={clsx(styles.statusMessage, styles.statusWarning)}>
-                      Exit 相关设置已迁移到 Exit Engine 页面，策略弹窗中不再支持修改退出方式。
                     </div>
                   ) : null}
                 </div>
@@ -7654,11 +7600,6 @@ function StrategyDetailPanel({
         {activeTab === 'risk' && !isScreenerStrategy ? (
           <div className={styles.riskSection}>
             <div className={styles.riskForm}>
-              {exitEngineMigrationCompleted ? (
-                <div className={clsx(styles.statusMessage, styles.statusWarning)}>
-                  风控与退出设置已迁移到 Exit Engine 页面，此处仅保留只读展示。
-                </div>
-              ) : null}
               {riskLoading ? (
                 <div className={styles.formHint}>风险配置加载中...</div>
               ) : null}
@@ -7674,7 +7615,7 @@ function StrategyDetailPanel({
                   type="number"
                   value={riskMaxPosition}
                   onChange={(event) => setRiskMaxPosition(event.target.value)}
-                  disabled={riskLoading || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
+                  disabled={riskLoading || riskSaving || !strategy?.id}
                   placeholder="Unlimited"
                 />
                 <span className={styles.formHint}>留空表示不限制持仓数量。</span>
@@ -7687,7 +7628,7 @@ function StrategyDetailPanel({
                     type="checkbox"
                     checked={riskForbidPyramiding}
                     onChange={(event) => setRiskForbidPyramiding(event.target.checked)}
-                    disabled={riskLoading || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
+                    disabled={riskLoading || riskSaving || !strategy?.id}
                   />
                   <label htmlFor="risk-forbid">禁止加仓</label>
                 </div>
@@ -7697,7 +7638,7 @@ function StrategyDetailPanel({
                     type="checkbox"
                     checked={riskNotifyOnBreach}
                     onChange={(event) => setRiskNotifyOnBreach(event.target.checked)}
-                    disabled={riskLoading || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
+                    disabled={riskLoading || riskSaving || !strategy?.id}
                   />
                   <label htmlFor="risk-notify">触发阈值时发送通知</label>
                 </div>
@@ -7711,7 +7652,7 @@ function StrategyDetailPanel({
                     setRiskForbidPyramiding(baselineRisk.forbidPyramiding);
                     setRiskNotifyOnBreach(baselineRisk.notifyOnBreach);
                   }}
-                  disabled={!riskDirty || riskLoading || riskSaving || exitEngineMigrationCompleted}
+                  disabled={!riskDirty || riskLoading || riskSaving}
                 >
                   Reset
                 </button>
@@ -7730,7 +7671,7 @@ function StrategyDetailPanel({
                     };
                     void dispatch(saveStrategyRiskSettings(payload));
                   }}
-                  disabled={!riskDirty || riskSaving || !strategy?.id || exitEngineMigrationCompleted}
+                  disabled={!riskDirty || riskSaving || !strategy?.id}
                 >
                   Save Settings
                 </button>

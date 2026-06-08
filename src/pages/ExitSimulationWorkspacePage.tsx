@@ -8,7 +8,6 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import {
   fetchRiskSimSettings,
-  fetchExitEngineMigrationStatus,
   fetchExitEngineSummary,
   fetchExitTemplates,
   updateRiskSimSettings,
@@ -333,8 +332,6 @@ function ExitSimulationWorkspacePage() {
   const [positions, setPositions] = useState<ReturnType<typeof mapAccountPositions>>([]);
   const [positionSymbols, setPositionSymbols] = useState<string[]>([]);
   const [selectedFlowStage, setSelectedFlowStage] = useState<FlowStageKey | null>(null);
-  const [migrationCompleted, setMigrationCompleted] = useState(false);
-  const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateSeeded, setTemplateSeeded] = useState(false);
   const [templateDraft, setTemplateDraft] = useState({
@@ -453,29 +450,22 @@ function ExitSimulationWorkspacePage() {
           setError(`部分数据暂不可用：${labels.join('、')}，页面已降级展示`);
         };
         if (currentTab === 'legacy') {
-          const [summaryData, templateData, migration] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
-            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
-            loadOptional(
-              'Exit Migration Status',
-              () => fetchExitEngineMigrationStatus(token),
-              { completed: false, completed_at: null }
-            )
+          const [summaryData, templateData] = await Promise.all([
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
+            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[])
           ]);
           if (cancelled) {
             return;
           }
           setSummary(summaryData);
           setExitTemplates(templateData);
-          setMigrationCompleted(Boolean(migration.completed));
-          setMigrationCompletedAt(migration.completed_at ?? null);
           flushPartialFailures();
           return;
         }
 
         if (currentTab === 'overview') {
           const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
@@ -507,7 +497,7 @@ function ExitSimulationWorkspacePage() {
             simRunDetailsData,
             counterfactualRowsData
           ] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120 }), DEFAULT_SUMMARY),
+            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
             loadOptional('Account Positions', () => fetchAccountPositions(token), {
               data: {
@@ -1622,7 +1612,7 @@ function ExitSimulationWorkspacePage() {
     try {
       const next = await updateRiskSimSettings(token, patch);
       setSimSettings(next);
-      const refreshed = await fetchExitEngineSummary(token, { limit: 120 });
+      const refreshed = await fetchExitEngineSummary(token, { limit: 120, includeDetails: true });
       setSummary(refreshed);
       setSuccessMessage(`执行模式已更新为 ${next.execution_mode ?? next.effective_mode}`);
     } catch (err) {
@@ -1995,7 +1985,7 @@ function ExitSimulationWorkspacePage() {
         }
       });
       setLatestIntent(result);
-      const refreshed = await fetchExitEngineSummary(token, { limit: 120 });
+      const refreshed = await fetchExitEngineSummary(token, { limit: 120, includeDetails: true });
       setSummary(refreshed);
       setTab('order-flow');
       setSuccessMessage(
@@ -2180,13 +2170,11 @@ function ExitSimulationWorkspacePage() {
         <span className={`${styles.connectionBadge} ${marketConnectionClass}`}>
           Market 连接：{marketConnectionState}
         </span>
-        <span>迁移状态：{migrationCompleted ? '已完成' : '未完成'}</span>
         <span>Exit 模板：{stats.exitTemplates}</span>
         <span>Sim 模板：{stats.simulationTemplates}</span>
         <span>实验样本：{stats.dryRunIntents}</span>
         <span>配置版本：{orderFlowConfig?.version ?? '-'}</span>
         {orderFlowConfig?.updated_by ? <span>最近保存：{orderFlowConfig.updated_by}</span> : null}
-        {migrationCompletedAt ? <span>最近迁移：{migrationCompletedAt}</span> : null}
       </div>
 
       {error ? <div className={styles.errorBanner}>{error}</div> : null}

@@ -9,11 +9,9 @@ import {
   activateExitRule,
   deleteExitTemplate,
   deleteRiskRuleById,
-  fetchExitEngineMigrationStatus,
   fetchExitEngineSummary,
   fetchExitTemplates,
   fetchRiskSpecSummary,
-  runExitEngineMigration,
   saveExitSettings,
   saveExitTemplate,
   type ExitEngineSummaryResponse,
@@ -871,9 +869,6 @@ function ExitEnginePage() {
   const [error, setError] = useState<string | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [savingAsset, setSavingAsset] = useState(false);
-  const [migrating, setMigrating] = useState(false);
-  const [migrationCompleted, setMigrationCompleted] = useState(false);
-  const [migrationCompletedAt, setMigrationCompletedAt] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -1006,15 +1001,6 @@ function ExitEnginePage() {
     return mergeOrders([], rows).slice(0, HISTORICAL_EXIT_ORDER_PAGE_SIZE);
   }, [token]);
 
-  const refreshMigrationStatus = useCallback(async () => {
-    if (!token) {
-      return;
-    }
-    const migration = await fetchExitEngineMigrationStatus(token);
-    setMigrationCompleted(Boolean(migration.completed));
-    setMigrationCompletedAt(migration.completed_at ?? null);
-  }, [token]);
-
   const refreshAll = useCallback(
     async ({ withLoading = true }: { withLoading?: boolean } = {}) => {
       if (!token) {
@@ -1026,7 +1012,7 @@ function ExitEnginePage() {
       setError(null);
       try {
         const [summaryData, templateData, closeOrders] = await Promise.all([
-          fetchExitEngineSummary(token, { limit: 200 }),
+          fetchExitEngineSummary(token, { limit: 200, includeDetails: true }),
           fetchExitTemplates(token),
           fetchHistoricalCloseOrders()
         ]);
@@ -1048,12 +1034,12 @@ function ExitEnginePage() {
   useEffect(() => {
     void (async () => {
       try {
-        await Promise.all([refreshAll({ withLoading: true }), refreshMigrationStatus()]);
+        await refreshAll({ withLoading: true });
       } catch (_error) {
         return;
       }
     })();
-  }, [refreshAll, refreshMigrationStatus]);
+  }, [refreshAll]);
 
   useEffect(() => {
     if (!token) {
@@ -1850,22 +1836,6 @@ function ExitEnginePage() {
     }
   };
 
-  const handleMigration = async () => {
-    if (!token) {
-      return;
-    }
-    setMigrating(true);
-    setError(null);
-    try {
-      await runExitEngineMigration(token);
-      await Promise.all([refreshAll({ withLoading: false }), refreshMigrationStatus()]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '执行迁移失败');
-    } finally {
-      setMigrating(false);
-    }
-  };
-
   if (!token) {
     return <RouteError status={401} message="缺少登录状态" />;
   }
@@ -1887,14 +1857,7 @@ function ExitEnginePage() {
             variant: 'outline',
             onClick: () => {
               void refreshAll({ withLoading: true });
-              void refreshMigrationStatus();
             }
-          },
-          {
-            label: migrating ? '迁移中...' : migrationCompleted ? '已迁移' : '导入/迁移',
-            variant: migrationCompleted ? 'outline' : 'primary',
-            onClick: () => void handleMigration(),
-            disabled: migrating
           }
         ]}
       />
@@ -1908,8 +1871,7 @@ function ExitEnginePage() {
       </div>
 
       <div className={styles.syncStatus}>
-        推送通道：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 迁移：{migrationCompleted ? '已完成' : '未完成'}
-        {migrationCompletedAt ? `（${migrationCompletedAt}）` : ''} · 数据范围：仅当天
+        推送通道：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 数据范围：仅当天
       </div>
 
       <div className={styles.cards}>

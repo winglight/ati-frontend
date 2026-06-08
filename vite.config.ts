@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
 const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000';
+const ordersProxyTarget = process.env.VITE_ORDERS_PROXY_TARGET ?? devProxyTarget;
 
 export default defineConfig({
   plugins: [react()],
@@ -45,6 +46,10 @@ export default defineConfig({
       },
       '/account': {
         target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/orders/pnl-calendar': {
+        target: ordersProxyTarget,
         changeOrigin: true
       },
       '/orders': {

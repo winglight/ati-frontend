@@ -943,6 +943,16 @@ export const listOrders = async (
   };
 };
 
+export const getOrder = async (token: string, orderId: string | number): Promise<OrderItem> => {
+  const payload = await requestJson<OrderResponsePayload>(`/orders/${orderId}`, token, {
+    method: 'GET'
+  });
+  if (!payload || typeof payload !== 'object' || !payload.order) {
+    throw new OrdersApiError('订单服务返回的结构异常');
+  }
+  return mapOrderRecord(payload.order);
+};
+
 export const cancelOrder = async (
   token: string,
   orderId: string | number,

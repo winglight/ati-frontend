@@ -8,7 +8,6 @@ import {
   type OrderEventPayload
 } from './ordersApi';
 import { refreshAccountPositions, refreshAccountSummary } from '@store/thunks/account';
-import { loadStrategies } from '@store/thunks/strategies';
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
@@ -70,11 +69,7 @@ const FAILURE_NOTIFICATION_STATUSES = new Set(['inactive', 'cancelled', 'cancele
 export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
   private accountRefreshTimer: number | null = null;
-  private strategyRefreshTimer: number | null = null;
   private started = false;
-  private didInitialStrategyRefresh = false;
-  private refreshAllStrategiesPending = false;
-  private pendingStrategyRefreshes = new Set<string>();
   private recentOrderNotifications = new Map<string, number>();
   private pendingFailureNotifications = new Map<string, number>();
   private readonly orderNotificationDedupeWindowMs = 4000;
@@ -106,7 +101,6 @@ export class OrdersRealtimeClient {
       this.accountRefreshTimer = null;
     }
     this.clearPendingFailureNotifications();
-    this.cancelPendingStrategyRefresh();
     this.socketHandle?.dispose();
     this.socketHandle = null;
   }
@@ -124,10 +118,6 @@ export class OrdersRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connected' }));
-        if (!this.didInitialStrategyRefresh) {
-          this.queueAllStrategiesRefresh();
-          this.didInitialStrategyRefresh = true;
-        }
         this.send({
           action: 'subscribe',
           topics: ['orders.status', 'orders.fill', 'orders.sync', 'orders.snapshot']
@@ -174,51 +164,6 @@ export class OrdersRealtimeClient {
       void this.dispatch(refreshAccountPositions());
       void this.dispatch(refreshAccountSummary());
     }, this.refreshDebounceMs);
-  }
-
-  private queueAllStrategiesRefresh() {
-    this.refreshAllStrategiesPending = true;
-    this.scheduleStrategyRefresh();
-  }
-
-  private queueStrategyRefresh(strategyId: string | null): boolean {
-    if (!strategyId) {
-      return false;
-    }
-    this.pendingStrategyRefreshes.add(strategyId);
-    this.scheduleStrategyRefresh();
-    return true;
-  }
-
-  private scheduleStrategyRefresh() {
-    if (this.strategyRefreshTimer) {
-      return;
-    }
-    this.strategyRefreshTimer = window.setTimeout(() => {
-      this.strategyRefreshTimer = null;
-      this.performStrategyRefresh();
-    }, this.refreshDebounceMs);
-  }
-
-  private cancelPendingStrategyRefresh() {
-    if (this.strategyRefreshTimer) {
-      window.clearTimeout(this.strategyRefreshTimer);
-      this.strategyRefreshTimer = null;
-    }
-  }
-
-  private performStrategyRefresh() {
-    if (this.refreshAllStrategiesPending) {
-      this.refreshAllStrategiesPending = false;
-      this.pendingStrategyRefreshes.clear();
-      void this.dispatch(loadStrategies({ refresh: true, period: 'day' }));
-    } else {
-      const ids = Array.from(this.pendingStrategyRefreshes);
-      this.pendingStrategyRefreshes.clear();
-      if (ids.length > 0) {
-        void this.dispatch(loadStrategies({ refresh: true, period: 'day' }));
-      }
-    }
   }
 
   private emitOrderNotification(payload: OrderEventPayload, timestamp?: string) {
@@ -557,7 +502,6 @@ export class OrdersRealtimeClient {
           const statusText =
             typeof payload.status === 'string' ? payload.status.trim().toLowerCase() : '';
           const normalizedStatus = statusText.replace(/\s+/g, ' ');
-          const strategyId = this.resolveStrategyId(payload);
           if (payload.status_changed !== false) {
             if (
               [
@@ -571,11 +515,6 @@ export class OrdersRealtimeClient {
               ].some((token) => normalizedStatus.includes(token))
             ) {
               this.triggerAccountRefresh();
-              if (normalizedStatus.includes('filled')) {
-                if (!this.queueStrategyRefresh(strategyId)) {
-                  this.queueAllStrategiesRefresh();
-                }
-              }
             }
           }
           if (payload.status_changed !== false) {
@@ -644,51 +583,6 @@ export class OrdersRealtimeClient {
         receivedAt: timestamp ?? metadataTimestamp ?? new Date().toISOString()
       })
     );
-  }
-
-  private resolveStrategyId(payload: OrderEventPayload): string | null {
-    const metadata =
-      payload.metadata && typeof payload.metadata === 'object'
-        ? (payload.metadata as Record<string, unknown>)
-        : null;
-    const metadataStrategyName =
-      metadata && typeof metadata.strategy_name === 'string' && metadata.strategy_name.trim()
-        ? metadata.strategy_name.trim()
-        : null;
-    const metadataStrategy =
-      metadata && typeof metadata.strategy === 'string' && metadata.strategy.trim()
-        ? metadata.strategy.trim()
-        : null;
-    const candidateRaw =
-      (typeof payload.strategy_name === 'string' && payload.strategy_name.trim()
-        ? payload.strategy_name.trim()
-        : null) ??
-      (typeof payload.strategy === 'string' && payload.strategy.trim()
-        ? payload.strategy.trim()
-        : null) ??
-      metadataStrategyName ??
-      metadataStrategy;
-    if (!candidateRaw) {
-      return null;
-    }
-    if (/^\d+$/.test(candidateRaw)) {
-      return candidateRaw;
-    }
-    if (!this.stateProvider) {
-      return null;
-    }
-    const state = this.stateProvider();
-    const normalized = candidateRaw.toLowerCase();
-    const match = state.strategies.items.find((item) => {
-      const idMatch = item.id.toLowerCase() === normalized;
-      const nameMatch = item.name.toLowerCase() === normalized;
-      const templateMatch =
-        typeof item.templateId === 'string'
-          ? item.templateId.toLowerCase() === normalized
-          : false;
-      return idMatch || nameMatch || templateMatch;
-    });
-    return match ? match.id : null;
   }
 
   private markHeartbeat(timestamp?: string) {

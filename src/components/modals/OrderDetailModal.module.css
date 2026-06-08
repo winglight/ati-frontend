@@ -4,6 +4,19 @@
   gap: var(--spacing-lg);
 }
 
+.emptyState,
+.errorState {
+  padding: var(--spacing-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: var(--color-text-secondary);
+}
+
+.errorState {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
 .summaryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

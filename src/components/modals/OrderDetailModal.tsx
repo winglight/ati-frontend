@@ -10,6 +10,8 @@ import type { TFunction } from 'i18next';
 interface OrderDetailModalProps {
   open: boolean;
   order: OrderItem | null;
+  loading?: boolean;
+  error?: string | null;
   onClose: () => void;
 }
 
@@ -90,7 +92,7 @@ const formatExecutionKind = (value: OrderItem['executionKind'], t: TFunction): s
   return '—';
 };
 
-function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
+function OrderDetailModal({ open, order, loading = false, error = null, onClose }: OrderDetailModalProps) {
   const { t } = useTranslation();
   const remaining =
     order && order.remaining !== undefined
@@ -209,7 +211,15 @@ function OrderDetailModal({ open, order, onClose }: OrderDetailModalProps) {
       subtitle={t('modals.order_detail.subtitle')}
       size="md"
     >
-      {order ? (
+      {loading ? (
+        <div className={styles.container}>
+          <div className={styles.emptyState}>{t('common.status.loading', '加载中...')}</div>
+        </div>
+      ) : error ? (
+        <div className={styles.container}>
+          <div className={styles.errorState}>{error}</div>
+        </div>
+      ) : order ? (
         <div className={styles.container}>
           <div className={styles.summaryGrid}>
             {summaryCards.map(({ label, value, muted, valueClass }) => (
