@@ -1,7 +1,7 @@
 import type { AppDispatch } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { logout } from '@store/slices/authSlice';
-import { pushNotification } from '@store/slices/notificationsSlice';
+import { mergeNotificationsSnapshot, pushNotification } from '@store/slices/notificationsSlice';
 import { mapNotificationRecord, type NotificationRecordPayload } from './notificationsApi';
 import {
   isAuthenticationFailureCloseEvent,
@@ -20,6 +20,11 @@ interface WebSocketEnvelope {
   payload?: unknown;
   timestamp?: string;
   action?: string;
+}
+
+interface NotificationsSnapshotPayload {
+  items?: NotificationRecordPayload[] | null;
+  total?: number | null;
 }
 
 export class NotificationsRealtimeClient {
@@ -114,12 +119,25 @@ export class NotificationsRealtimeClient {
       return;
     }
 
-    const payload = envelope.payload as NotificationRecordPayload | undefined;
+    const payload = envelope.payload as NotificationRecordPayload | NotificationsSnapshotPayload | undefined;
     if (!payload) {
       return;
     }
 
-    const notification = mapNotificationRecord(payload);
+    if (Array.isArray((payload as NotificationsSnapshotPayload).items)) {
+      const snapshot = payload as NotificationsSnapshotPayload;
+      this.dispatch(
+        mergeNotificationsSnapshot({
+          items: (snapshot.items ?? []).map(mapNotificationRecord),
+          total: typeof snapshot.total === 'number' ? snapshot.total : undefined,
+          receivedAt: envelope.timestamp ?? new Date().toISOString()
+        })
+      );
+      this.markHeartbeat(envelope.timestamp);
+      return;
+    }
+
+    const notification = mapNotificationRecord(payload as NotificationRecordPayload);
     this.dispatch(pushNotification(notification));
     this.markHeartbeat(envelope.timestamp);
   }

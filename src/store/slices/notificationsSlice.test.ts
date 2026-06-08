@@ -1,4 +1,8 @@
-import notificationsReducer, { markNotificationRead, pushNotification } from './notificationsSlice';
+import notificationsReducer, {
+  markNotificationRead,
+  mergeNotificationsSnapshot,
+  pushNotification
+} from './notificationsSlice';
 
 const assert = (condition: unknown, message: string): void => {
   if (!condition) {
@@ -73,7 +77,35 @@ const runTests = () => {
   assert(duplicateId.items[0]?.id === 'n3', '重复 ID 覆盖后应保留原有标识');
   assert(duplicateId.items[0]?.message === 'Updated duplicate id payload', '重复 ID 覆盖后应刷新内容');
 
-  let bulk = duplicateId;
+  const snapshot = notificationsReducer(
+    duplicateId,
+    mergeNotificationsSnapshot({
+      total: 2,
+      items: [
+        {
+          id: 'n3',
+          severity: 'error',
+          title: '服务重启通知',
+          message: 'Market data restarted',
+          timestamp: '2026-02-18T01:03:31.000Z',
+          channel: 'system'
+        },
+        {
+          id: 'sys:market-data-1',
+          severity: 'warning',
+          title: 'Market Data Recovery Escalated',
+          message: 'IB restart requested',
+          timestamp: '2026-02-18T01:04:31.000Z',
+          channel: 'system'
+        }
+      ]
+    })
+  );
+  assert(snapshot.items.length === 3, '通知快照应合并新增通知并覆盖重复 ID');
+  assert(snapshot.items[0]?.id === 'sys:market-data-1', '通知快照应按时间倒序排列');
+  assert(snapshot.unreadCount === snapshot.unreadIds.length, '快照合并后未读计数应保持同步');
+
+  let bulk = snapshot;
   for (let index = 0; index < 180; index += 1) {
     bulk = notificationsReducer(
       bulk,
