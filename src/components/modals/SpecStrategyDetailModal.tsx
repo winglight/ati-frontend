@@ -2,8 +2,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
-  fetchSpecDeployment,
-  fetchSpecVersionBundle,
+  fetchSpecDeploymentDetail,
   fetchSpecDeploymentPerformance,
   fetchSpecRuntimeLogGroups,
   fetchSpecRiskEESummary,
@@ -882,6 +881,7 @@ function SpecStrategyDetailModal({
     deploymentDetail?.deploymentId === strategyDeploymentId ? deploymentDetail : null;
   const deployment = activeDeploymentDetail ?? strategy?.deployment ?? null;
   const deploymentId = strategyDeploymentId;
+  const loadedDetailKeyRef = useRef<string | null>(null);
   const loadedPerformanceKeyRef = useRef<string | null>(null);
   const performanceQuery = useMemo(
     () => resolveRangeBounds(selectedRange),
@@ -914,6 +914,7 @@ function SpecStrategyDetailModal({
     setPerformance(null);
     setByDayPerformance(null);
     setError(null);
+    loadedDetailKeyRef.current = null;
     loadedPerformanceKeyRef.current = null;
   }, [open, strategyDeploymentId]);
 
@@ -921,24 +922,32 @@ function SpecStrategyDetailModal({
     if (!open || !token || strategyDeploymentId == null || strategyVersionId == null) {
       return;
     }
+    const detailKey = `${strategyDeploymentId}:${strategyVersionId}:${runtimeLogLimit}`;
+    if (loadedDetailKeyRef.current === detailKey) {
+      return;
+    }
+    const performanceKey = `${strategyDeploymentId}:${selectedRange}:${ordersPage}`;
     let active = true;
-    void Promise.all([
-      fetchSpecDeployment(token, strategyDeploymentId),
-      fetchRuntimeLogGroups(token, strategyDeploymentId, runtimeLogLimit),
-      fetchSpecRiskEESummary(token, strategyDeploymentId),
-      fetchSpecVersionBundle(token, strategyVersionId)
-    ])
-      .then(([detail, logGroups, runtimeRules, bundleResponse]) => {
+    void fetchSpecDeploymentDetail(token, strategyDeploymentId, {
+      ...resolveRangeBounds(selectedRange),
+      ordersPage,
+      ordersPageSize: ORDER_ROW_LIMIT,
+      runtimeLogLimit
+    })
+      .then((detailResponse) => {
         if (!active) {
           return;
         }
+        const detail = detailResponse.deployment;
         const mergedRuntimeOverride = resolveRuntimeOverrideDefaults(
-          bundleResponse.bundle,
+          detailResponse.bundle,
           detail.runtimeOverride ?? {}
         );
         setDeploymentDetail(detail);
-        setRuntimeLogGroups(logGroups);
-        setRiskEESummary(runtimeRules);
+        setRuntimeLogGroups(detailResponse.runtimeLogGroups);
+        setRiskEESummary(detailResponse.riskEESummary);
+        setPerformance(detailResponse.performance);
+        setByDayPerformance(detailResponse.byDayPerformance);
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
@@ -960,6 +969,8 @@ function SpecStrategyDetailModal({
             return raw == null ? '' : String(raw);
           })()
         );
+        loadedDetailKeyRef.current = detailKey;
+        loadedPerformanceKeyRef.current = performanceKey;
         setError(null);
       })
       .catch((nextError) => {
@@ -971,7 +982,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [open, runtimeLogLimit, strategyDeploymentId, strategyVersionId, token]);
+  }, [open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null || !activeDeploymentDetail) {
@@ -1078,6 +1089,7 @@ function SpecStrategyDetailModal({
       setError(null);
       setBusy(null);
       setRiskEESummary(null);
+      loadedDetailKeyRef.current = null;
       loadedPerformanceKeyRef.current = null;
     }
   }, [open]);

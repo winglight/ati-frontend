@@ -23,9 +23,53 @@ const withRuntimeConfig = (config: Record<string, unknown>, callback: () => void
   }
 };
 
-import { resolveWsUrl } from './config.js';
+const withWindowLocation = (location: Partial<Location>, callback: () => void) => {
+  const globalObject = globalThis as { window?: Partial<Window> };
+  const previousWindow = globalObject.window;
+  globalObject.window = {
+    location: location as Location
+  };
+  try {
+    callback();
+  } finally {
+    if (previousWindow === undefined) {
+      delete globalObject.window;
+    } else {
+      globalObject.window = previousWindow;
+    }
+  }
+};
+
+import { getApiBaseUrl, resolveRequestUrl, resolveWsUrl } from './config.js';
 
 resetRuntimeConfig();
+
+withWindowLocation(
+  {
+    protocol: 'http:',
+    hostname: 'localhost',
+    host: 'localhost:5173',
+    port: '5173',
+    origin: 'http://localhost:5173'
+  },
+  () => {
+    assertEqual(
+      getApiBaseUrl(),
+      'http://localhost:5173',
+      'should default API requests to the Vite dev server origin'
+    );
+    assertEqual(
+      resolveRequestUrl('/orders'),
+      'http://localhost:5173/orders',
+      'should resolve API paths through same-origin Vite proxy by default'
+    );
+    assertEqual(
+      resolveWsUrl('/ws/events'),
+      'ws://localhost:5173/ws/events',
+      'should resolve WebSocket paths through same-origin Vite proxy by default'
+    );
+  }
+);
 
 withRuntimeConfig({ wsBaseUrl: 'ws://localhost:8000/ws/events' }, () => {
   const resolved = resolveWsUrl('/ws/events');

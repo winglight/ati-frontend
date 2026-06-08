@@ -101,6 +101,25 @@ const assert = (condition: unknown, message: string): void => {
       throw new Error('plot svg should render');
     }
     assert(plotSvg.style.width === '282px', 'plot width should follow the full bar series width');
+    const initialVolumeBars = Array.from(plotSvg.querySelectorAll('rect')).filter((node) => {
+      const fill = node.getAttribute('fill') ?? '';
+      return fill.includes('59, 130, 246') || fill.includes('236, 72, 153');
+    });
+    const initialVolumeBottom = Math.max(
+      ...initialVolumeBars.map((node) => (
+        Number.parseFloat(node.getAttribute('y') ?? '0') + Number.parseFloat(node.getAttribute('height') ?? '0')
+      ))
+    );
+    const timeLabels = Array.from(plotSvg.querySelectorAll('text')).filter((node) => {
+      const y = Number.parseFloat(node.getAttribute('y') ?? '0');
+      return y > initialVolumeBottom;
+    });
+    assert(timeLabels.length > 0, 'x-axis time labels should render below the volume area');
+    assert(timeLabels.length <= 3, 'time labels should be sparse enough for the visible viewport');
+    assert(
+      timeLabels.every((node) => Number.parseFloat(node.getAttribute('y') ?? '0') > initialVolumeBottom + 8),
+      'x-axis time labels should not overlap volume bars'
+    );
 
     view.rerender(
       <CandlestickChart

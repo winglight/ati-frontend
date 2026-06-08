@@ -75,18 +75,11 @@ const resolveConfiguredWsBaseUrl = (): string => {
   return pickConfiguredBaseUrl(currentEnv.VITE_WS_URL, runtimeConfig.wsBaseUrl);
 };
 
-const inferLocalBackendBaseUrl = (): string => {
+const inferSameOriginBaseUrl = (): string => {
   if (typeof window === 'undefined' || !window.location) {
     return '';
   }
   const { protocol, hostname, port, origin } = window.location;
-  if (
-    (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0') &&
-    (port === '5173' || port === '4173')
-  ) {
-    const preferredProtocol = protocol === 'https:' ? 'https:' : 'http:';
-    return `${preferredProtocol}//${hostname}:8000`;
-  }
   if (origin) {
     return origin;
   }
@@ -207,7 +200,7 @@ export const getApiBaseUrl = (): string => {
   if (configured) {
     return configured;
   }
-  return normalizeBase(inferLocalBackendBaseUrl());
+  return normalizeBase(inferSameOriginBaseUrl());
 };
 
 export const resolveApiUrl = (path: string): string => {

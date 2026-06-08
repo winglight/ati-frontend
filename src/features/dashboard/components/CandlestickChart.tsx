@@ -113,7 +113,8 @@ const MIN_CANDLE_WIDTH = 4;
 const MAX_CANDLE_WIDTH = 40;
 const Y_AXIS_WIDTH = 80; // Y轴区域宽度
 const X_AXIS_HEIGHT = 30; // X轴区域高度
-const APPROX_LABEL_WIDTH = 60;
+const VOLUME_AREA_GAP = 10;
+const MIN_TIME_LABEL_SPACING = 88;
 const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
@@ -526,8 +527,11 @@ function CandlestickChart({
     );
   }
 
-  const priceHeight = height * 0.7 - X_AXIS_HEIGHT; // 调整价格区域高度
-  const volumeHeight = height * 0.3;
+  const volumeHeight = clamp(height * 0.24, 48, 110);
+  const priceAreaHeight = Math.max(72, height - volumeHeight - X_AXIS_HEIGHT - VOLUME_AREA_GAP);
+  const priceHeight = Math.max(40, priceAreaHeight - PRICE_AREA_PADDING * 2);
+  const volumeTop = priceAreaHeight + VOLUME_AREA_GAP;
+  const xAxisTop = volumeTop + volumeHeight;
   const gap = 2;
   const barStep = candleWidth + gap;
   const liveViewportWidth = Math.round(Math.max(
@@ -654,8 +658,12 @@ function CandlestickChart({
     window.addEventListener('pointerup', handleUp);
   };
 
-  const labelCount = Math.max(1, Math.floor(chartWidth / APPROX_LABEL_WIDTH));
-  const labelInterval = Math.max(1, Math.ceil(data.length / labelCount));
+  const maxVisibleTimeLabels = Math.max(2, Math.floor(effectiveViewportWidth / MIN_TIME_LABEL_SPACING));
+  const visibleBarCount = visibleEndIndex - visibleStartIndex + 1;
+  const labelInterval = Math.max(1, Math.ceil(visibleBarCount / maxVisibleTimeLabels));
+  const timeTickEntries = visibleEntries.filter(({ index }) => (
+    (index - visibleStartIndex) % labelInterval === 0 || index === visibleEndIndex
+  ));
 
   const hoveredBar = hoverState ? data[hoverState.index] : null;
   const hoveredOpen = hoveredBar?.open ?? hoveredBar?.close ?? 0;
@@ -681,7 +689,7 @@ function CandlestickChart({
         Math.max(2, chartWidth - crosshairTimeLabelWidth - 2)
       )
     : null;
-  const crosshairTimeLabelY = height - CROSSHAIR_TIME_LABEL_HEIGHT - 4;
+  const crosshairTimeLabelY = xAxisTop + Math.max(2, (X_AXIS_HEIGHT - CROSSHAIR_TIME_LABEL_HEIGHT) / 2);
   const formatMarkerPrice = (value: number) => formatPrice(value, currentLocale);
   const overlayEntries = overlays
     .filter((overlay) => Number.isFinite(overlay.price))
@@ -808,30 +816,30 @@ function CandlestickChart({
         <line
           x1={0}
           x2={Y_AXIS_WIDTH}
-          y1={priceHeight + PRICE_AREA_PADDING * 2 + 10}
-          y2={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          y1={volumeTop}
+          y2={volumeTop}
           stroke="rgba(148, 163, 184, 0.4)"
           strokeWidth={1}
         />
         <text
           x={15}
-          y={priceHeight / 2}
+          y={priceAreaHeight / 2}
           textAnchor="middle"
           fontSize={12}
           fill="rgba(71, 85, 105, 0.7)"
           fontWeight={600}
-          transform={`rotate(-90, 15, ${priceHeight / 2})`}
+          transform={`rotate(-90, 15, ${priceAreaHeight / 2})`}
         >
           {t('dashboard.kline.chart.y_axis_price')}
         </text>
         <text
           x={15}
-          y={priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2}
+          y={volumeTop + volumeHeight / 2}
           textAnchor="middle"
           fontSize={12}
           fill="rgba(71, 85, 105, 0.7)"
           fontWeight={600}
-          transform={`rotate(-90, 15, ${priceHeight + PRICE_AREA_PADDING * 2 + 30 + volumeHeight / 2})`}
+          transform={`rotate(-90, 15, ${volumeTop + volumeHeight / 2})`}
         >
           {t('dashboard.kline.chart.y_axis_volume')}
         </text>
@@ -861,12 +869,12 @@ function CandlestickChart({
       >
         <defs>
           <clipPath id={priceClipId}>
-            <rect x={0} y={0} width={chartWidth} height={priceHeight + PRICE_AREA_PADDING * 2} />
+            <rect x={0} y={0} width={chartWidth} height={priceAreaHeight} />
           </clipPath>
           <clipPath id={volumeClipId}>
             <rect
               x={0}
-              y={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+              y={volumeTop}
               width={chartWidth}
               height={volumeHeight}
             />
@@ -877,7 +885,7 @@ function CandlestickChart({
           x={0}
           y={0}
           width={chartWidth}
-          height={priceHeight + PRICE_AREA_PADDING * 2}
+          height={priceAreaHeight}
           fill="rgba(248, 250, 252, 0.5)"
           stroke="rgba(148, 163, 184, 0.2)"
         />
@@ -885,11 +893,27 @@ function CandlestickChart({
         {/* 成交量区域背景 */}
         <rect
           x={0}
-          y={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          y={volumeTop}
           width={chartWidth}
           height={volumeHeight}
           fill="rgba(241, 245, 249, 0.5)"
           stroke="rgba(148, 163, 184, 0.2)"
+        />
+        {/* X轴区域背景 */}
+        <rect
+          x={0}
+          y={xAxisTop}
+          width={chartWidth}
+          height={X_AXIS_HEIGHT}
+          fill="#ffffff"
+        />
+        <line
+          x1={0}
+          x2={chartWidth}
+          y1={xAxisTop}
+          y2={xAxisTop}
+          stroke="rgba(148, 163, 184, 0.34)"
+          strokeWidth={1}
         />
         {priceTicks.map((price, index) => {
           const y = yForPrice(price);
@@ -907,17 +931,16 @@ function CandlestickChart({
         })}
 
         {/* X轴时间刻度 */}
-        {visibleEntries.map(({ bar, index }) => {
-          if (index % labelInterval !== 0) return null;
+        {timeTickEntries.map(({ bar, index }) => {
           const x = centerXForBar(index);
-          const timeY = height - 5;
+          const timeY = xAxisTop + 20;
           return (
             <g key={`time-${index}`}>
               <line
                 x1={x}
                 x2={x}
-                y1={priceHeight + PRICE_AREA_PADDING * 2}
-                y2={priceHeight + PRICE_AREA_PADDING * 2 + 5}
+                y1={xAxisTop}
+                y2={xAxisTop + 6}
                 stroke="rgba(148, 163, 184, 0.6)"
                 strokeWidth={1}
               />
@@ -984,7 +1007,7 @@ function CandlestickChart({
           const positive = close >= open;
           const volume = bar.volume ?? 0;
           const volumeHeightScaled = maxVolume > 0 ? (volume / maxVolume) * (volumeHeight - 12) : 0;
-          const volumeY = priceHeight + PRICE_AREA_PADDING * 2 + 20 + (volumeHeight - volumeHeightScaled - 12);
+          const volumeY = volumeTop + (volumeHeight - volumeHeightScaled - 8);
 
           return (
             <rect
@@ -1067,8 +1090,8 @@ function CandlestickChart({
         <line
           x1={0}
           x2={chartWidth}
-          y1={priceHeight + PRICE_AREA_PADDING * 2 + 10}
-          y2={priceHeight + PRICE_AREA_PADDING * 2 + 10}
+          y1={volumeTop}
+          y2={volumeTop}
           stroke="rgba(148, 163, 184, 0.4)"
           strokeWidth={1}
         />
@@ -1088,7 +1111,7 @@ function CandlestickChart({
               x1={crosshairX}
               x2={crosshairX}
               y1={0}
-              y2={height}
+              y2={xAxisTop}
               stroke="rgba(15, 23, 42, 0.45)"
               strokeWidth={0.8}
               strokeDasharray="3 4"
