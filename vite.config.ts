@@ -39,6 +39,10 @@ export default defineConfig({
         target: devProxyTarget,
         changeOrigin: true
       },
+      '/agents': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
       '/account': {
         target: devProxyTarget,
         changeOrigin: true
@@ -70,6 +74,55 @@ export default defineConfig({
       '/market': {
         target: devProxyTarget,
         changeOrigin: true
+      },
+      '/data': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/trade_logs': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/ai-model-ops': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/news-service': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/llm': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/config': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/sim': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/audit': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/strategy-studio': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/services': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '^/spec(?:/|$)': {
+        target: devProxyTarget,
+        changeOrigin: true
+      },
+      '/ws/events': {
+        target: devProxyTarget,
+        changeOrigin: true,
+        ws: true
       }
     }
   }
