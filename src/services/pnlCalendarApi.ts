@@ -131,6 +131,12 @@ export interface PnLCalendarOverview {
   charts: PnLCalendarCharts;
 }
 
+export interface PnLCalendarTradesResponse {
+  date: string;
+  symbol: string;
+  trades: PnLCalendarTrade[];
+}
+
 const requestJson = async <T>(path: string, token: string): Promise<T> => {
   const response = await fetch(resolveRequestUrl(path), {
     headers: {
@@ -796,4 +802,26 @@ export const getPnLCalendarOverview = async (
   };
   request.then(clearRequest, clearRequest);
   return request;
+};
+
+export const getPnLCalendarTrades = async (
+  token: string,
+  params: {
+    date: string;
+    symbol: string;
+    strategy?: string;
+  }
+): Promise<PnLCalendarTradesResponse> => {
+  const search = new URLSearchParams();
+  search.set('date', params.date);
+  search.set('symbol', params.symbol);
+  if (params.strategy && params.strategy !== 'all') {
+    search.set('strategy', params.strategy);
+  }
+  const payload = toRecord(await requestJson<unknown>(`/orders/pnl-calendar/trades?${search.toString()}`, token));
+  return {
+    date: typeof payload.date === 'string' ? payload.date : params.date,
+    symbol: typeof payload.symbol === 'string' ? payload.symbol : params.symbol,
+    trades: normalizeTradeList(payload.trades)
+  };
 };

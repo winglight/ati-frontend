@@ -12,6 +12,7 @@ const runTests = () => {
 
   const withToast = toastReducer(initialState, addToast({ message: 'A', variant: 'success', preventDuplicates: true }));
   assert(withToast.items.length === 1, '第一次添加 toast 应成功');
+  assert(withToast.items[0]?.duration === 3000, '未指定 duration 时 toast 应默认 3 秒自动关闭');
 
   const deduped = toastReducer(withToast, addToast({ message: 'A', variant: 'success', preventDuplicates: true }));
   assert(deduped.items.length === 1, '启用去重时重复 toast 不应添加');
@@ -27,4 +28,3 @@ const runTests = () => {
 };
 
 runTests();
-

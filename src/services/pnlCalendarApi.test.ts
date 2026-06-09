@@ -5,7 +5,7 @@ const assertEqual = (actual: unknown, expected: unknown, message: string): void 
 };
 
 import type { OrderItem } from '@features/dashboard/types';
-import { getPnLCalendarOverview, mapPnLCalendarTrades } from './pnlCalendarApi.js';
+import { getPnLCalendarOverview, getPnLCalendarTrades, mapPnLCalendarTrades } from './pnlCalendarApi.js';
 
 const createOrder = (id: string, executedAt: string): OrderItem => ({
   id,
@@ -166,3 +166,50 @@ assertEqual(firstOverview.monthAnchor, '2026-06-01', 'First overview response sh
 assertEqual(secondOverview.monthAnchor, '2026-06-01', 'Second overview response should reuse normalized result');
 
 console.log('pnlCalendarApi overview request dedupe tests passed');
+
+let detailRequestUrl = '';
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  detailRequestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  return new Response(JSON.stringify({
+    date: '2026-06-08',
+    symbol: 'MNQ',
+    trades: [
+      {
+        TransactionID: '42',
+        Symbol: 'MNQ',
+        TradeDate: '2026-06-08',
+        DateTime: '2026-06-08T15:00:00Z',
+        Quantity: 1,
+        FifoPnlRealized: 25,
+        'Buy/Sell': 'Sell',
+        OpenDateTime: '2026-06-08T14:00:00Z'
+      }
+    ]
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}) as typeof fetch;
+
+const details = await getPnLCalendarTrades('token-a', {
+  date: '2026-06-08',
+  symbol: 'MNQ',
+  strategy: 'workspace'
+});
+
+globalThis.fetch = originalFetch;
+
+assertEqual(
+  detailRequestUrl.includes('/orders/pnl-calendar/trades?'),
+  true,
+  'PnL Calendar details should request the lazy trade details endpoint'
+);
+assertEqual(
+  detailRequestUrl.includes('date=2026-06-08') && detailRequestUrl.includes('symbol=MNQ') && detailRequestUrl.includes('strategy=workspace'),
+  true,
+  'PnL Calendar details should include date, symbol and strategy query params'
+);
+assertEqual(details.trades.length, 1, 'PnL Calendar details should normalize returned trades');
+assertEqual(details.trades[0]?.TransactionID, '42', 'PnL Calendar details should preserve transaction id');
+
+console.log('pnlCalendarApi trade details request tests passed');

@@ -448,6 +448,7 @@
   "pnl_calendar": {
     "common": {
       "empty": "—",
+      "loading": "正在加载明细...",
       "yes": "是",
       "no": "否",
       "percent": "{{value}}%"

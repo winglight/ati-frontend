@@ -22,7 +22,6 @@ import {
   upsertMarketBar
 } from '@store/slices/marketSlice';
 import { logout } from '@store/slices/authSlice';
-import { addToast } from '@store/slices/toastSlice';
 import { normalizeTimestampToUtc } from '@utils/timezone';
 import {
   normalizeBarEventPayload,
@@ -1249,6 +1248,21 @@ export class MarketRealtimeClient {
     return null;
   }
 
+  private normalizeSymbolForComparison(value: string | null | undefined): string | null {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const withoutSubscriptionSuffix = value.trim().split('|')[0]?.trim() ?? '';
+    if (!withoutSubscriptionSuffix) {
+      return null;
+    }
+    const withoutIntervalSuffix = withoutSubscriptionSuffix
+      .replace(/-(?:bar_)?\d+[smhdw]$/i, '')
+      .replace(/-(?:bar_)?\d+(?:min|mins|minute|minutes|hour|hours|day|days)$/i, '')
+      .trim();
+    return withoutIntervalSuffix || withoutSubscriptionSuffix;
+  }
+
   private coerceNumber(value: unknown): number | null {
     if (typeof value === 'number') {
       return Number.isFinite(value) ? value : null;
@@ -1366,11 +1380,16 @@ export class MarketRealtimeClient {
     const eventPayload = this.resolveEventPayload(payload);
     const descriptor = this.parseTopicDescriptor(eventName);
     const normalizedBase = descriptor.normalizedBaseTopic;
-    const topicSymbol = descriptor.topicSymbol?.trim() ?? null;
-    const payloadSymbol = this.extractPayloadSymbol(eventPayload);
+    const topicSymbolRaw = descriptor.topicSymbol?.trim() ?? null;
+    const payloadSymbolRaw = this.extractPayloadSymbol(eventPayload);
+    const topicSymbol = this.normalizeSymbolForComparison(topicSymbolRaw);
+    const payloadSymbol = this.normalizeSymbolForComparison(payloadSymbolRaw);
     const selectedSymbolRaw = this.symbolProvider();
     const selectedSymbol = typeof selectedSymbolRaw === 'string' ? selectedSymbolRaw.trim() : '';
-    const expectedSymbol = selectedSymbol || this.lastSubscribedSymbol || '';
+    const expectedSymbol =
+      this.normalizeSymbolForComparison(selectedSymbol) ??
+      this.normalizeSymbolForComparison(this.lastSubscribedSymbol) ??
+      '';
     const normalizedSelectedSymbol = expectedSymbol ? expectedSymbol.toLowerCase() : null;
     const normalizedTopicSymbol = topicSymbol ? topicSymbol.toLowerCase() : null;
     const normalizedPayloadSymbol = payloadSymbol ? payloadSymbol.toLowerCase() : null;
@@ -1435,12 +1454,19 @@ export class MarketRealtimeClient {
         ? Array.from(observedSymbols).join(' / ')
         : '未知';
       const expectedSymbolText = expectedSymbol || '当前订阅标的';
-      const message = `收到标的 ${observedSymbolText} 的行情推送，与当前订阅 ${expectedSymbolText} 不符`;
-      this.dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
+      emitMarketRealtimeMetric({
+        type: 'market.realtime.event_ignored',
+        reason: 'symbol-mismatch',
+        event: eventName,
+        observedSymbol: observedSymbolText,
+        expectedSymbol: expectedSymbolText
+      });
       this.warn('ignoring event due to symbol mismatch', {
         event: eventName,
-        topicSymbol,
-        payloadSymbol,
+        topicSymbol: topicSymbolRaw,
+        payloadSymbol: payloadSymbolRaw,
+        normalizedTopicSymbol: topicSymbol,
+        normalizedPayloadSymbol: payloadSymbol,
         expectedSymbol: expectedSymbolText
       });
       return;
