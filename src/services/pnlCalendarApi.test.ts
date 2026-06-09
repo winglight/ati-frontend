@@ -107,6 +107,9 @@ const emptyWeeklySeries = {
   avgWinLossRatio: []
 };
 const responseForPath = (path: string): unknown => {
+  if (path.includes('/overview')) {
+    return overviewPayload;
+  }
   if (path.includes('/calendar')) {
     return {
       days: overviewPayload.days,
@@ -161,7 +164,7 @@ const [firstOverview, secondOverview] = await Promise.all([
 
 globalThis.fetch = originalFetch;
 
-assertEqual(fetchCount, 7, 'Concurrent identical PnL Calendar overview requests should share split endpoint fetches');
+assertEqual(fetchCount, 1, 'Concurrent identical PnL Calendar overview requests should share one aggregate endpoint fetch');
 assertEqual(firstOverview.monthAnchor, '2026-06-01', 'First overview response should normalize month anchor');
 assertEqual(secondOverview.monthAnchor, '2026-06-01', 'Second overview response should reuse normalized result');
 
