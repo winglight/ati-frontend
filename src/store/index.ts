@@ -15,7 +15,8 @@ import logsReducer from './slices/logsSlice';
 import monitorReducer from './slices/monitorSlice';
 import toastReducer from './slices/toastSlice';
 import licenseReducer from './slices/licenseSlice';
- 
+
+const enableReduxRuntimeChecks = import.meta.env?.MODE === 'test';
 
 export const store = configureStore({
   reducer: {
@@ -35,7 +36,12 @@ export const store = configureStore({
     logs: logsReducer,
     monitor: monitorReducer,
     toast: toastReducer
-  }
+  },
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware({
+      immutableCheck: enableReduxRuntimeChecks,
+      serializableCheck: enableReduxRuntimeChecks
+    })
 });
 
 export type RootState = ReturnType<typeof store.getState>;
