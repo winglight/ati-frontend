@@ -88,7 +88,7 @@ const asArray = (value: unknown): Array<Record<string, unknown>> =>
 
 const findRuleParams = (spec: Record<string, unknown>, group: string, type: string): Record<string, unknown> => {
   const rule = asArray(isRecord(spec.rules) ? spec.rules[group] : null).find(
-    (item) => item.type === type || String(item.ruleId ?? '').startsWith(type)
+    (item) => item.enabled !== false && (item.type === type || String(item.ruleId ?? '').startsWith(type))
   );
   return isRecord(rule?.params) ? rule.params : {};
 };
