@@ -723,10 +723,6 @@
       "loading": "Loading orders…",
       "no_records": "No orders match filters."
     },
-    "empty": {
-      "loading": "Loading order data…",
-      "no_records": "No records match the filters."
-    },
     "pagination": {
       "info": "Page {{page}} / {{total}}",
       "prev": "Prev",
@@ -956,6 +952,7 @@
         "realized_unrealized": "Realized / Unrealized",
         "commission": "Commission",
         "rejection_reason": "Rejection Reason",
+        "notes": "Notes",
         "origin": "Origin",
         "strategy_rule": "Strategy / Rule",
         "exchange_security_type": "Exchange / Sec Type",

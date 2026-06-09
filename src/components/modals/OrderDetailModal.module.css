@@ -48,6 +48,11 @@
   word-break: break-word;
 }
 
+.valueMultiline {
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
 .valueMuted {
   color: var(--color-text-secondary);
 }

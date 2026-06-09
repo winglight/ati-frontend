@@ -1,7 +1,7 @@
 import { resolveWsUrl } from './config.js';
 
 export const MANAGED_WS_HEARTBEAT_INTERVAL_MS = 30000;
-const DEBUG_LOGGING_ENABLED = Boolean(import.meta?.env?.DEV);
+const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_WEBSOCKET === 'true';
 
 const AUTH_FAILURE_CLOSE_CODES = new Set([1008, 4401, 4403]);
 const AUTH_FAILURE_REASON_PATTERN = /token (?:expired|invalid)|authentication failed/i;
@@ -49,6 +49,16 @@ export interface WebSocketSubscription {
 
 interface ManagedSubscriber extends SubscriberHandlers {
   id: number;
+  topics: Set<string>;
+}
+
+interface WebSocketEnvelope {
+  type?: string;
+  event?: string;
+  topic?: string;
+  channel?: string;
+  payload?: unknown;
+  data?: unknown;
 }
 
 class ManagedWebSocket {
@@ -96,7 +106,7 @@ class ManagedWebSocket {
   subscribe(handlers: SubscriberHandlers): WebSocketSubscription {
     this.log('registering subscriber', this.nextSubscriberId);
     const id = this.nextSubscriberId++;
-    const managed: ManagedSubscriber = { id, ...handlers };
+    const managed: ManagedSubscriber = { id, ...handlers, topics: new Set<string>() };
     this.subscribers.set(id, managed);
     this.ensureConnection();
     if (this.isOpen()) {
@@ -113,7 +123,7 @@ class ManagedWebSocket {
       }
     }
     return {
-      send: (message: unknown) => this.send(message),
+      send: (message: unknown) => this.send(message, id),
       isOpen: () => this.isOpen(),
       dispose: () => {
         this.removeSubscriber(id);
@@ -197,8 +207,11 @@ class ManagedWebSocket {
   private handleMessage = (event: MessageEvent<string>) => {
     this.log('received message event');
     const data = typeof event.data === 'string' ? event.data : String(event.data ?? '');
+    const route = this.resolveMessageRoute(data);
     this.subscribers.forEach((subscriber) => {
-      subscriber.onMessage?.(data);
+      if (this.shouldDeliverToSubscriber(route, subscriber)) {
+        subscriber.onMessage?.(data);
+      }
     });
   };
 
@@ -353,7 +366,7 @@ class ManagedWebSocket {
     }
   }
 
-  private send(message: unknown): boolean {
+  private send(message: unknown, subscriberId?: number): boolean {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       this.log('send attempted while socket not open');
       return false;
@@ -364,11 +377,126 @@ class ManagedWebSocket {
       } else {
         this.socket.send(JSON.stringify(message));
       }
+      this.applySubscriptionIntent(message, subscriberId);
       return true;
     } catch (error) {
       this.log('failed to send websocket message', error);
       return false;
     }
+  }
+
+  private applySubscriptionIntent(message: unknown, subscriberId?: number) {
+    if (subscriberId == null) {
+      return;
+    }
+    const subscriber = this.subscribers.get(subscriberId);
+    if (!subscriber) {
+      return;
+    }
+    const payload = this.coerceRecord(message);
+    const action = this.normalizeString(payload?.action);
+    const topics = this.normalizeTopics(payload?.topics);
+    if (!action || !topics.length) {
+      return;
+    }
+    if (action === 'subscribe') {
+      for (const topic of topics) {
+        subscriber.topics.add(topic);
+      }
+      return;
+    }
+    if (action === 'unsubscribe') {
+      for (const topic of topics) {
+        subscriber.topics.delete(topic);
+      }
+    }
+  }
+
+  private resolveMessageRoute(raw: string): { eventName: string | null; payloadTopic: string | null } | null {
+    let envelope: WebSocketEnvelope;
+    try {
+      envelope = JSON.parse(raw) as WebSocketEnvelope;
+    } catch {
+      return null;
+    }
+    if (envelope.type !== 'event') {
+      return null;
+    }
+
+    const payloadRecord = this.coerceRecord(envelope.payload) ?? this.coerceRecord(envelope.data);
+    const eventName =
+      this.normalizeString(envelope.event) ??
+      this.normalizeString(envelope.topic) ??
+      this.normalizeString(envelope.channel);
+    const payloadTopic =
+      this.normalizeString(payloadRecord?.topic) ??
+      this.normalizeString(payloadRecord?.event) ??
+      this.normalizeString(payloadRecord?.channel);
+    return { eventName, payloadTopic };
+  }
+
+  private shouldDeliverToSubscriber(
+    route: { eventName: string | null; payloadTopic: string | null } | null,
+    subscriber: ManagedSubscriber
+  ): boolean {
+    if (!route || !subscriber.topics.size) {
+      return true;
+    }
+    return this.routeMatchesSubscribedTopics(route.eventName, subscriber.topics) ||
+      this.routeMatchesSubscribedTopics(route.payloadTopic, subscriber.topics);
+  }
+
+  private routeMatchesSubscribedTopics(routeTopic: string | null, subscribedTopics: Set<string>): boolean {
+    if (!routeTopic) {
+      return false;
+    }
+    const normalizedRoute = this.normalizeTopic(routeTopic);
+    if (!normalizedRoute) {
+      return false;
+    }
+    for (const subscribedTopic of subscribedTopics) {
+      if (subscribedTopic === normalizedRoute) {
+        return true;
+      }
+      if (subscribedTopic.startsWith(`${normalizedRoute}-`)) {
+        return true;
+      }
+      if (normalizedRoute.startsWith(`${subscribedTopic}-`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private coerceRecord(value: unknown): Record<string, unknown> | null {
+    if (typeof value === 'string') {
+      try {
+        return this.coerceRecord(JSON.parse(value));
+      } catch {
+        return null;
+      }
+    }
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  }
+
+  private normalizeString(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() ? value.trim() : null;
+  }
+
+  private normalizeTopic(value: string): string | null {
+    const normalized = value.trim().toLowerCase();
+    return normalized || null;
+  }
+
+  private normalizeTopics(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    return value
+      .map((topic) => (typeof topic === 'string' ? this.normalizeTopic(topic) : null))
+      .filter((topic): topic is string => Boolean(topic));
   }
 
   private isOpen(): boolean {

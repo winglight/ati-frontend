@@ -722,10 +722,6 @@
       "loading": "正在加载订单数据…",
       "no_records": "暂无符合条件的订单记录。"
     },
-    "empty": {
-      "loading": "正在加载订单数据…",
-      "no_records": "暂无符合条件的订单记录。"
-    },
     "pagination": {
       "info": "第 {{page}} / {{total}} 页",
       "prev": "上一页",
@@ -955,6 +951,7 @@
         "realized_unrealized": "已实现 / 未实现",
         "commission": "佣金",
         "rejection_reason": "拒单原因",
+        "notes": "备注",
         "origin": "来源",
         "strategy_rule": "策略 / 规则",
         "exchange_security_type": "交易所 / 品种",

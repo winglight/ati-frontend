@@ -153,6 +153,31 @@ const WATCHLIST_COLUMN_OPTION_MAP = Object.fromEntries(
 const WATCHLIST_DEFAULT_COLUMNS: WatchlistColumnKey[] = ['last', 'change', 'changePercent', 'extPercent'];
 const WATCHLIST_COLUMNS_STORAGE_KEY = 'dashboard.watchlist.columns.v1';
 const WATCHLIST_WS_NAME = 'watchlist-ticker';
+const WATCHLIST_QUOTE_FLUSH_INTERVAL_MS = 500;
+
+const WATCHLIST_QUOTE_FIELDS: Array<keyof WatchlistQuoteSnapshot> = [
+  'symbol',
+  'bid',
+  'ask',
+  'last',
+  'lastSize',
+  'close',
+  'midPrice',
+  'spread',
+  'change',
+  'changePercent',
+  'updatedAt'
+];
+
+const watchlistQuoteChanged = (
+  previous: WatchlistQuoteSnapshot | undefined,
+  next: WatchlistQuoteSnapshot
+): boolean => {
+  if (!previous) {
+    return true;
+  }
+  return WATCHLIST_QUOTE_FIELDS.some((field) => previous[field] !== next[field]);
+};
 
 interface PositionsPanelProps {
   positions: PositionItem[];
@@ -494,6 +519,9 @@ function PositionsPanel({
   const watchlistSocketRef = useRef<WebSocketSubscription | null>(null);
   const watchlistSubscribedTopicsRef = useRef<string[]>([]);
   const watchlistDesiredSymbolsRef = useRef<string[]>([]);
+  const pendingWatchlistQuotesRef = useRef<Record<string, WatchlistQuoteSnapshot>>({});
+  const watchlistQuoteFlushTimerRef = useRef<number | null>(null);
+  const watchlistQuotesRef = useRef<Record<string, WatchlistQuoteSnapshot>>({});
 
   const actions: PanelAction[] = [
     onOpenExitEngineDetails ? { label: 'EE', onClick: onOpenExitEngineDetails } : null
@@ -608,6 +636,10 @@ function PositionsPanel({
     });
   }, [watchlistSymbols]);
 
+  useEffect(() => {
+    watchlistQuotesRef.current = watchlistQuotes;
+  }, [watchlistQuotes]);
+
   const syncWatchlistSubscriptions = useCallback((symbols: string[]) => {
     const socket = watchlistSocketRef.current;
     if (!socket?.isOpen()) {
@@ -642,6 +674,37 @@ function PositionsPanel({
     watchlistSubscribedTopicsRef.current = desiredTopics;
   }, []);
 
+  const flushWatchlistQuotes = useCallback(() => {
+    watchlistQuoteFlushTimerRef.current = null;
+    const pending = pendingWatchlistQuotesRef.current;
+    pendingWatchlistQuotesRef.current = {};
+    const pendingSymbols = Object.keys(pending);
+    if (pendingSymbols.length === 0) {
+      return;
+    }
+    setWatchlistQuotes((previous) => {
+      let changed = false;
+      const next = { ...previous };
+      for (const symbol of pendingSymbols) {
+        const quote = pending[symbol];
+        if (!quote || !watchlistQuoteChanged(previous[symbol], quote)) {
+          continue;
+        }
+        next[symbol] = quote;
+        changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, []);
+
+  const queueWatchlistQuote = useCallback((symbol: string, quote: WatchlistQuoteSnapshot) => {
+    pendingWatchlistQuotesRef.current[symbol] = quote;
+    if (watchlistQuoteFlushTimerRef.current !== null) {
+      return;
+    }
+    watchlistQuoteFlushTimerRef.current = window.setTimeout(flushWatchlistQuotes, WATCHLIST_QUOTE_FLUSH_INTERVAL_MS);
+  }, [flushWatchlistQuotes]);
+
   const teardownWatchlistSocket = useCallback(() => {
     const socket = watchlistSocketRef.current;
     if (socket?.isOpen() && watchlistSubscribedTopicsRef.current.length > 0) {
@@ -651,6 +714,11 @@ function PositionsPanel({
       });
     }
     watchlistSubscribedTopicsRef.current = [];
+    pendingWatchlistQuotesRef.current = {};
+    if (watchlistQuoteFlushTimerRef.current !== null) {
+      window.clearTimeout(watchlistQuoteFlushTimerRef.current);
+      watchlistQuoteFlushTimerRef.current = null;
+    }
     watchlistSocketRef.current?.dispose();
     watchlistSocketRef.current = null;
   }, []);
@@ -698,14 +766,11 @@ function PositionsPanel({
           if (!desiredSymbols.has(normalizedSymbol)) {
             return;
           }
-          setWatchlistQuotes((previous) => ({
-            ...previous,
-            [normalizedSymbol]: {
-              ...previous[normalizedSymbol],
-              ...ticker,
-              symbol: normalizedSymbol
-            }
-          }));
+          queueWatchlistQuote(normalizedSymbol, {
+            ...watchlistQuotesRef.current[normalizedSymbol],
+            ...ticker,
+            symbol: normalizedSymbol
+          });
         }
       });
     }
@@ -716,7 +781,14 @@ function PositionsPanel({
         teardownWatchlistSocket();
       }
     };
-  }, [activeTab, syncWatchlistSubscriptions, teardownWatchlistSocket, watchlistSymbols, watchlistTokenProvider]);
+  }, [
+    activeTab,
+    queueWatchlistQuote,
+    syncWatchlistSubscriptions,
+    teardownWatchlistSocket,
+    watchlistSymbols,
+    watchlistTokenProvider
+  ]);
 
   useEffect(() => () => {
     teardownWatchlistSocket();

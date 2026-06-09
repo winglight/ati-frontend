@@ -4,6 +4,7 @@ import type {
   MarketAvailability,
   MarketBar,
   MarketConnectionStatus,
+  MarketKlineSnapshot,
   MarketTickerSnapshot,
   SymbolInfo
 } from '@features/dashboard/types';
@@ -21,6 +22,7 @@ import {
   updateDepthSnapshot,
   upsertMarketBar
 } from '@store/slices/marketSlice';
+import { updatePositionPricingBatch } from '@store/slices/accountSlice';
 import { logout } from '@store/slices/authSlice';
 import { normalizeTimestampToUtc } from '@utils/timezone';
 import {
@@ -99,7 +101,7 @@ interface HistoricalBarsContext {
   durationSeconds?: number | null;
 }
 
-const DEFAULT_SUBSCRIPTION_TOPICS = ['market.ticker', 'market.bar'] as const;
+const DEFAULT_SUBSCRIPTION_TOPICS = ['market.price.latest', 'market.bar'] as const;
 
 const DOM_TOPIC_BASES = ['market.dom', 'market.depth'] as const;
 const DOM_CAPABILITY_KEYS = [
@@ -135,6 +137,7 @@ const KNOWN_TOPIC_BASES = [
   'market.dom',
   'market.depth',
   'market.ticker',
+  'market.price.latest',
   'market.bar',
   'market.kline',
   'dom',
@@ -152,8 +155,10 @@ const HEARTBEAT_TIMEOUT_MARGIN_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = MANAGED_WS_HEARTBEAT_INTERVAL_MS + HEARTBEAT_TIMEOUT_MARGIN_MS;
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30000;
+const TICKER_DISPATCH_INTERVAL_MS = 500;
+const BAR_DISPATCH_INTERVAL_MS = 500;
 const LOG_PREFIX = '[MarketRealtime]';
-const DEBUG_LOGGING_ENABLED = Boolean(import.meta?.env?.DEV);
+const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_MARKET_REALTIME === 'true';
 
 type TimerHost = Pick<
   typeof globalThis,
@@ -182,6 +187,22 @@ export class MarketRealtimeClient {
   private lastConnectionOpenedAt: number | null = null;
   private lastSubscriptionCapabilities: Record<string, unknown> | null = null;
   private lastCapabilitiesSymbol: string | null = null;
+  private pendingTickerSnapshot: MarketTickerSnapshot | null = null;
+  private tickerDispatchTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastTickerDispatchedAt = 0;
+  private pendingKlineSnapshot: MarketKlineSnapshot | null = null;
+  private pendingBarUpdates = new Map<
+    string,
+    {
+      bar: MarketBar;
+      symbol?: string | null;
+      timeframe?: string | null;
+      intervalSeconds?: number;
+      durationSeconds?: number;
+    }
+  >();
+  private barDispatchTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastBarDispatchedAt = 0;
 
   constructor(options: MarketRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -201,6 +222,11 @@ export class MarketRealtimeClient {
     this.started = true;
     if (options.force) {
       this.stopHeartbeat();
+      this.clearTickerDispatchTimer();
+      this.pendingTickerSnapshot = null;
+      this.clearBarDispatchTimer();
+      this.pendingKlineSnapshot = null;
+      this.pendingBarUpdates.clear();
       this.socketHandle?.dispose();
       this.socketHandle = null;
     }
@@ -215,6 +241,11 @@ export class MarketRealtimeClient {
     this.log('disconnect requested');
     this.stopHeartbeat();
     this.clearReconnectTimer();
+    this.clearTickerDispatchTimer();
+    this.pendingTickerSnapshot = null;
+    this.clearBarDispatchTimer();
+    this.pendingKlineSnapshot = null;
+    this.pendingBarUpdates.clear();
     this.reconnectAttempt = 0;
     if (this.lastSubscribedTopics.length > 0) {
       this.unsubscribeFromTopics(this.lastSubscribedTopics);
@@ -246,6 +277,20 @@ export class MarketRealtimeClient {
     if (this.reconnectTimer) {
       this.getTimerHost().clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+  }
+
+  private clearTickerDispatchTimer() {
+    if (this.tickerDispatchTimer) {
+      this.getTimerHost().clearTimeout(this.tickerDispatchTimer);
+      this.tickerDispatchTimer = null;
+    }
+  }
+
+  private clearBarDispatchTimer() {
+    if (this.barDispatchTimer) {
+      this.getTimerHost().clearTimeout(this.barDispatchTimer);
+      this.barDispatchTimer = null;
     }
   }
 
@@ -1141,8 +1186,11 @@ export class MarketRealtimeClient {
     }
     const tickerValue = this.pickSnapshotValue(snapshot, [
       'market.ticker',
+      'market.price.latest',
       'ticker',
       'tickerSnapshot',
+      'latest_price',
+      'latestPrice',
       'latest_ticker',
       'latestTicker'
     ]);
@@ -1492,7 +1540,9 @@ export class MarketRealtimeClient {
         this.handleDepthUpdate(eventPayload, descriptor.baseTopic, topicSymbol);
         break;
       case 'market.ticker':
+      case 'market.price.latest':
       case 'ticker':
+      case 'latest_price':
         this.handleTickerUpdate(eventPayload, descriptor.baseTopic, topicSymbol);
         break;
       case 'market.bar':
@@ -1717,10 +1767,49 @@ export class MarketRealtimeClient {
     const ticker = normalizeTickerPayload(data, targetSymbol);
     if (ticker) {
       const normalizedTicker = this.normalizeTickerSnapshot(ticker, targetSymbol);
-      this.log('dispatching ticker snapshot', normalizedTicker);
-      this.dispatch(setTickerSnapshot(normalizedTicker));
+      this.queueTickerSnapshot(normalizedTicker);
     } else {
       this.log('ticker payload ignored after normalization');
+    }
+  }
+
+  private queueTickerSnapshot(snapshot: MarketTickerSnapshot) {
+    this.pendingTickerSnapshot = snapshot;
+    const now = Date.now();
+    const elapsed = now - this.lastTickerDispatchedAt;
+    if (elapsed >= TICKER_DISPATCH_INTERVAL_MS) {
+      this.flushTickerSnapshot();
+      return;
+    }
+    if (this.tickerDispatchTimer) {
+      return;
+    }
+    this.tickerDispatchTimer = this.getTimerHost().setTimeout(() => {
+      this.tickerDispatchTimer = null;
+      this.flushTickerSnapshot();
+    }, TICKER_DISPATCH_INTERVAL_MS - elapsed);
+  }
+
+  private flushTickerSnapshot() {
+    const snapshot = this.pendingTickerSnapshot;
+    if (!snapshot) {
+      return;
+    }
+    this.pendingTickerSnapshot = null;
+    this.lastTickerDispatchedAt = Date.now();
+    this.log('dispatching ticker snapshot', snapshot);
+    this.dispatch(setTickerSnapshot(snapshot));
+    const price = this.derivePriceFromTicker(snapshot);
+    if (price !== null && snapshot.symbol) {
+      this.dispatch(
+        updatePositionPricingBatch([
+          {
+            symbol: snapshot.symbol,
+            price,
+            updatedAt: snapshot.updatedAt ?? null
+          }
+        ])
+      );
     }
   }
 
@@ -1792,19 +1881,72 @@ export class MarketRealtimeClient {
     }
     if (normalized.snapshot) {
       this.log('dispatching kline snapshot from bar payload', normalized.snapshot);
-      this.dispatch(setMarketKlineSnapshot(normalized.snapshot));
+      this.queueKlineSnapshot(normalized.snapshot);
     }
     if (normalized.bar) {
       this.log('dispatching incremental bar update', normalized.bar);
-      this.dispatch(
-        upsertMarketBar({
-          bar: normalized.bar,
-          symbol: normalized.symbol ?? symbol,
-          timeframe: normalized.timeframe ?? timeframe,
-          intervalSeconds: normalized.intervalSeconds,
-          durationSeconds: normalized.durationSeconds
-        })
-      );
+      this.queueMarketBarUpdate({
+        bar: normalized.bar,
+        symbol: normalized.symbol ?? symbol,
+        timeframe: normalized.timeframe ?? timeframe,
+        intervalSeconds: normalized.intervalSeconds,
+        durationSeconds: normalized.durationSeconds
+      });
+    }
+  }
+
+  private queueKlineSnapshot(snapshot: MarketKlineSnapshot) {
+    this.pendingKlineSnapshot = snapshot;
+    this.scheduleBarFlush();
+  }
+
+  private queueMarketBarUpdate(update: {
+    bar: MarketBar;
+    symbol?: string | null;
+    timeframe?: string | null;
+    intervalSeconds?: number;
+    durationSeconds?: number;
+  }) {
+    const key = [
+      update.symbol?.trim().toUpperCase() ?? '',
+      update.timeframe ?? '',
+      update.bar.timestamp
+    ].join('|');
+    this.pendingBarUpdates.set(key, update);
+    this.scheduleBarFlush();
+  }
+
+  private scheduleBarFlush() {
+    const now = Date.now();
+    const elapsed = now - this.lastBarDispatchedAt;
+    if (elapsed >= BAR_DISPATCH_INTERVAL_MS) {
+      this.flushBarUpdates();
+      return;
+    }
+    if (!this.barDispatchTimer) {
+      this.barDispatchTimer = this.getTimerHost().setTimeout(() => {
+        this.barDispatchTimer = null;
+        this.flushBarUpdates();
+      }, BAR_DISPATCH_INTERVAL_MS - elapsed);
+    }
+  }
+
+  private flushBarUpdates() {
+    if (!this.pendingKlineSnapshot && !this.pendingBarUpdates.size) {
+      return;
+    }
+
+    const snapshot = this.pendingKlineSnapshot;
+    const updates = Array.from(this.pendingBarUpdates.values());
+    this.pendingKlineSnapshot = null;
+    this.pendingBarUpdates.clear();
+    this.lastBarDispatchedAt = Date.now();
+
+    if (snapshot) {
+      this.dispatch(setMarketKlineSnapshot(snapshot));
+    }
+    for (const update of updates) {
+      this.dispatch(upsertMarketBar(update));
     }
   }
 

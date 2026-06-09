@@ -43,12 +43,19 @@ export const accountRealtimeDependencies: AccountRealtimeDependencies = {
 };
 
 const ACCOUNT_TOPICS = ['account.snapshot', 'positions.update', 'positions.pricing'] as const;
+const POSITION_PRICING_DISPATCH_INTERVAL_MS = 500;
 
 export class AccountRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
+  private pendingPricingUpdates = new Map<
+    string,
+    { symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }
+  >();
+  private pricingDispatchTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastPricingDispatchedAt = 0;
 
   constructor(options: AccountRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -65,6 +72,8 @@ export class AccountRealtimeClient {
 
   async disconnect() {
     this.started = false;
+    this.clearPricingDispatchTimer();
+    this.pendingPricingUpdates.clear();
     this.socketHandle?.send({
       action: 'unsubscribe',
       topics: [...ACCOUNT_TOPICS]
@@ -230,11 +239,53 @@ export class AccountRealtimeClient {
       if (!updates.length) {
         return;
       }
-      this.dispatch(updatePositionPricingBatch(updates));
+      this.queuePositionPricingUpdates(updates);
       this.dispatch(setAccountServiceWarning(null));
     } catch (error) {
       console.warn('处理持仓价格更新失败：', error);
     }
+  }
+
+  private clearPricingDispatchTimer() {
+    if (this.pricingDispatchTimer) {
+      clearTimeout(this.pricingDispatchTimer);
+      this.pricingDispatchTimer = null;
+    }
+  }
+
+  private queuePositionPricingUpdates(
+    updates: Array<{ symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }>
+  ) {
+    for (const update of updates) {
+      if (!update.symbol) {
+        continue;
+      }
+      this.pendingPricingUpdates.set(update.symbol.trim().toUpperCase(), update);
+    }
+
+    const now = Date.now();
+    const elapsed = now - this.lastPricingDispatchedAt;
+    if (elapsed >= POSITION_PRICING_DISPATCH_INTERVAL_MS) {
+      this.flushPositionPricingUpdates();
+      return;
+    }
+
+    if (!this.pricingDispatchTimer) {
+      this.pricingDispatchTimer = setTimeout(() => {
+        this.pricingDispatchTimer = null;
+        this.flushPositionPricingUpdates();
+      }, POSITION_PRICING_DISPATCH_INTERVAL_MS - elapsed);
+    }
+  }
+
+  private flushPositionPricingUpdates() {
+    if (!this.pendingPricingUpdates.size) {
+      return;
+    }
+    const updates = Array.from(this.pendingPricingUpdates.values());
+    this.pendingPricingUpdates.clear();
+    this.lastPricingDispatchedAt = Date.now();
+    this.dispatch(updatePositionPricingBatch(updates));
   }
 
   private send(message: Record<string, unknown>) {

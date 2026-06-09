@@ -279,14 +279,6 @@ function StrategiesPanel({
   const statusLabelMap = buildStatusLabelMap(t);
   const modeLabelMap = buildModeLabelMap(t);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
   const actionOptions = useMemo(
     () =>
       [
@@ -307,6 +299,26 @@ function StrategiesPanel({
     }
     return scopedStrategies.filter((strategy) => resolveStrategyKind(strategy) === selectedFilter);
   }, [strategies, selectedFilter, statusScope]);
+  const shouldUpdateRuntimeCountdown = useMemo(
+    () =>
+      visibleStrategies.some((strategy) => {
+        const runtime = runtimeById?.[strategy.id] ?? null;
+        return runtime?.status?.active !== true && Boolean(resolveRuntimeNextOpenAt(runtime));
+      }),
+    [runtimeById, visibleStrategies]
+  );
+
+  useEffect(() => {
+    if (!shouldUpdateRuntimeCountdown) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [shouldUpdateRuntimeCountdown]);
 
   const DISPLAY_LOCALE = 'zh-CN';
   const formatTimestamp = (value: string | null | undefined): string => {

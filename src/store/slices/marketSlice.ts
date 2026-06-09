@@ -10,7 +10,6 @@ import type {
   SymbolInfo,
   TimeframeOption
 } from '@features/dashboard/types';
-import { extractRootSymbol } from '@features/dashboard/utils/priceFormatting';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { dedupeMarketBars } from '@services/marketApi';
@@ -142,73 +141,28 @@ const mergeBars = (existing: MarketBar, incoming: MarketBar): MarketBar => ({
   volume: (existing.volume ?? 0) + (incoming.volume ?? 0)
 });
 
-const selectTickerPrice = (ticker: MarketTickerSnapshot | null): number | null => {
-  if (!ticker) {
-    return null;
+const tickerSnapshotsEqual = (
+  left: MarketTickerSnapshot | null,
+  right: MarketTickerSnapshot | null
+): boolean => {
+  if (left === right) {
+    return true;
   }
-  for (const value of [ticker.last, ticker.midPrice, ticker.bid, ticker.ask, ticker.close]) {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
+  if (!left || !right) {
+    return false;
   }
-  return null;
-};
-
-const applyTickerToKlineSnapshot = (
-  snapshot: MarketKlineSnapshot | null,
-  ticker: MarketTickerSnapshot | null
-): MarketKlineSnapshot | null => {
-  if (!snapshot || !ticker) {
-    return snapshot;
-  }
-  const tickerPrice = selectTickerPrice(ticker);
-  if (tickerPrice === null) {
-    return snapshot;
-  }
-  const snapshotRoot = extractRootSymbol(snapshot.symbol);
-  const tickerRoot = extractRootSymbol(ticker.symbol);
-  if (snapshotRoot && tickerRoot && snapshotRoot !== tickerRoot) {
-    return snapshot;
-  }
-
-  const referenceTimestamp = ticker.updatedAt ?? new Date().toISOString();
-  const bucketTimestamp = floorTimestampToInterval(referenceTimestamp, snapshot.intervalSeconds);
-  if (!bucketTimestamp) {
-    return snapshot;
-  }
-
-  const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
-  const currentIndex = snapshot.bars.findIndex((item) => item.timestamp === bucketTimestamp);
-  let nextBars = [...snapshot.bars];
-
-  if (currentIndex >= 0) {
-    const current = nextBars[currentIndex]!;
-    nextBars[currentIndex] = {
-      ...current,
-      high: Math.max(current.high, tickerPrice),
-      low: Math.min(current.low, tickerPrice),
-      close: tickerPrice
-    };
-  } else {
-    const previousBar = nextBars.length ? nextBars[nextBars.length - 1]! : null;
-    const openPrice = previousBar?.close ?? ticker.close ?? tickerPrice;
-    nextBars.push({
-      timestamp: bucketTimestamp,
-      open: openPrice,
-      high: Math.max(openPrice, tickerPrice),
-      low: Math.min(openPrice, tickerPrice),
-      close: tickerPrice,
-      volume: previousBar?.volume ?? null
-    });
-  }
-
-  nextBars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
-  nextBars = trimBars(dedupeMarketBars(nextBars), limit);
-  return {
-    ...snapshot,
-    bars: nextBars,
-    end: nextBars.length ? nextBars[nextBars.length - 1].timestamp : snapshot.end ?? null
-  };
+  return (
+    left.symbol === right.symbol &&
+    left.updatedAt === right.updatedAt &&
+    left.last === right.last &&
+    left.close === right.close &&
+    left.bid === right.bid &&
+    left.ask === right.ask &&
+    left.midPrice === right.midPrice &&
+    left.spread === right.spread &&
+    left.change === right.change &&
+    left.changePercent === right.changePercent
+  );
 };
 
 const normalizeKlineSnapshot = (snapshot: MarketKlineSnapshot): MarketKlineSnapshot => {
@@ -272,8 +226,10 @@ const marketSlice = createSlice({
       state.availability = action.payload;
     },
     setTickerSnapshot(state, action: PayloadAction<MarketTickerSnapshot | null>) {
+      if (tickerSnapshotsEqual(state.ticker, action.payload)) {
+        return;
+      }
       state.ticker = action.payload;
-      state.kline = applyTickerToKlineSnapshot(state.kline, action.payload);
     },
     upsertMarketBar(state, action: PayloadAction<UpsertMarketBarPayload>) {
       const { bar, symbol, timeframe, intervalSeconds, durationSeconds } = action.payload;
