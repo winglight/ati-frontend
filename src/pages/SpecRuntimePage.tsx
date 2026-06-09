@@ -143,7 +143,9 @@ const parseSourceObject = (value: string, format: SourceFormat): Record<string, 
 };
 
 const findRiskRuleParams = (spec: Record<string, unknown>, group: string, type: string): Record<string, unknown> => {
-  const rule = asArray(asRecord(spec.rules)[group]).find((item) => item.type === type || String(item.ruleId ?? '').startsWith(type));
+  const rule = asArray(asRecord(spec.rules)[group]).find(
+    (item) => item.enabled !== false && (item.type === type || String(item.ruleId ?? '').startsWith(type))
+  );
   return asRecord(rule?.params);
 };
 
