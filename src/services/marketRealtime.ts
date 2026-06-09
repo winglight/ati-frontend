@@ -145,6 +145,8 @@ const KNOWN_TOPIC_BASES = [
   'kline'
 ] as const;
 
+const MARKET_EVENT_TOPIC_BASES = new Set<string>(KNOWN_TOPIC_BASES.map((topic) => topic.toLowerCase()));
+
 const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_TIMEOUT_MARGIN_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = MANAGED_WS_HEARTBEAT_INTERVAL_MS + HEARTBEAT_TIMEOUT_MARGIN_MS;
@@ -1380,6 +1382,10 @@ export class MarketRealtimeClient {
     const eventPayload = this.resolveEventPayload(payload);
     const descriptor = this.parseTopicDescriptor(eventName);
     const normalizedBase = descriptor.normalizedBaseTopic;
+    if (!MARKET_EVENT_TOPIC_BASES.has(normalizedBase)) {
+      this.log('ignoring event for unsupported topic', eventName);
+      return;
+    }
     const topicSymbolRaw = descriptor.topicSymbol?.trim() ?? null;
     const payloadSymbolRaw = this.extractPayloadSymbol(eventPayload);
     const topicSymbol = this.normalizeSymbolForComparison(topicSymbolRaw);

@@ -1228,6 +1228,64 @@ await (async () => {
   internal['lastSubscribedSymbol'] = 'ES';
 
   const handler = client as unknown as { handleEvent: (payload: unknown) => void };
+  const events: MarketRealtimeMetricEvent[] = [];
+  const unsubscribe = subscribeMarketRealtimeMetrics((event) => {
+    events.push(event);
+  });
+
+  try {
+    for (const event of ['services.status', 'license.snapshot', 'system.info']) {
+      handler.handleEvent({
+        event,
+        payload: {
+          status: 'ok',
+          updated_at: '2024-05-01T12:34:56Z'
+        }
+      });
+    }
+  } finally {
+    unsubscribe();
+  }
+
+  assert(
+    !events.some((event) => event.type === 'market.realtime.event_ignored'),
+    'non-market application events should not emit market ignored telemetry'
+  );
+  assert(
+    !dispatched.some((action) => action.type === 'market/setTickerSnapshot'),
+    'non-market application events should not dispatch ticker updates'
+  );
+  assert(
+    !dispatched.some((action) => action.type === 'market/upsertMarketBar'),
+    'non-market application events should not dispatch bar updates'
+  );
+  assert(
+    !dispatched.some((action) => action.type === 'toast/addToast'),
+    'non-market application events should not emit a user-facing toast'
+  );
+})();
+
+(() => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'ES',
+    timeframeProvider: () => '1m'
+  });
+
+  const internal = client as unknown as Record<string, unknown>;
+  internal['lastSubscribedSymbol'] = 'ES';
+
+  const handler = client as unknown as { handleEvent: (payload: unknown) => void };
   handler.handleEvent({
     event: 'market.ticker-ES',
     payload: {

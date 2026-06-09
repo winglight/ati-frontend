@@ -180,6 +180,7 @@ interface PositionsPanelProps {
   onUpdateWatchlistItem?: (itemId: string, symbol: string) => void;
   onDeleteWatchlistItem?: (itemId: string) => void;
   onMoveWatchlistItem?: (itemId: string, targetGroupId: string, targetIndex: number) => void;
+  onWatchlistOpen?: () => void;
   watchlistTokenProvider?: () => string | null;
 }
 
@@ -471,6 +472,7 @@ function PositionsPanel({
   onUpdateWatchlistItem,
   onDeleteWatchlistItem,
   onMoveWatchlistItem,
+  onWatchlistOpen,
   watchlistTokenProvider
 }: PositionsPanelProps) {
   const { t } = useTranslation();
@@ -519,7 +521,10 @@ function PositionsPanel({
       <button
         type="button"
         className={`${styles.tabButton} ${activeTab === 'watchlist' ? styles.tabActive : ''}`.trim()}
-        onClick={() => setActiveTab('watchlist')}
+        onClick={() => {
+          setActiveTab('watchlist');
+          onWatchlistOpen?.();
+        }}
       >
         {t('dashboard.positions.tabs.watchlist', '自选股')}
       </button>

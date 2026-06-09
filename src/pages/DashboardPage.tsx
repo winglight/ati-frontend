@@ -217,6 +217,7 @@ function DashboardPage() {
   const [watchlistStatus, setWatchlistStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
   const [watchlistSaving, setWatchlistSaving] = useState(false);
+  const [watchlistLoaded, setWatchlistLoaded] = useState(false);
 
   useEffect(() => {
     const available = new Set(timeframes.map((item) => item.value));
@@ -584,6 +585,10 @@ function DashboardPage() {
       setWatchlistGroups([]);
       setWatchlistStatus('idle');
       setWatchlistError(null);
+      setWatchlistLoaded(false);
+      return;
+    }
+    if (watchlistStatus === 'loading' || watchlistLoaded) {
       return;
     }
     setWatchlistStatus('loading');
@@ -592,6 +597,7 @@ function DashboardPage() {
       setWatchlistGroups(groups);
       setWatchlistStatus('succeeded');
       setWatchlistError(null);
+      setWatchlistLoaded(true);
     } catch (error) {
       const message =
         error instanceof WatchlistApiError
@@ -602,17 +608,14 @@ function DashboardPage() {
       setWatchlistStatus('failed');
       setWatchlistError(message);
     }
-  }, [t, token]);
+  }, [t, token, watchlistLoaded, watchlistStatus]);
 
   useEffect(() => {
-    if (!token) {
-      setWatchlistGroups([]);
-      setWatchlistStatus('idle');
-      setWatchlistError(null);
-      return;
-    }
-    void refreshWatchlist();
-  }, [refreshWatchlist, token]);
+    setWatchlistGroups([]);
+    setWatchlistStatus('idle');
+    setWatchlistError(null);
+    setWatchlistLoaded(false);
+  }, [token]);
 
   const runWatchlistMutation = useCallback(
     async (operation: (accessToken: string) => Promise<WatchlistGroup[]>) => {
@@ -625,6 +628,7 @@ function DashboardPage() {
         setWatchlistGroups(groups);
         setWatchlistError(null);
         setWatchlistStatus('succeeded');
+        setWatchlistLoaded(true);
       } catch (error) {
         const message =
           error instanceof WatchlistApiError
@@ -1352,6 +1356,9 @@ function DashboardPage() {
               onUpdateWatchlistItem={handleUpdateWatchlistItem}
               onDeleteWatchlistItem={handleDeleteWatchlistItem}
               onMoveWatchlistItem={handleMoveWatchlistItem}
+              onWatchlistOpen={() => {
+                void refreshWatchlist();
+              }}
               watchlistTokenProvider={provideWatchlistToken}
             />
           </div>

@@ -496,6 +496,23 @@ function PnLCalendarPage() {
     return parsed ? String(getZonedDateParts(parsed, PNL_TIMEZONE).day) : date.split('-').pop() ?? date;
   };
 
+  const formatDetailTitleDate = (date: string): string => {
+    const parsed = parseDateKey(date);
+    if (!parsed) {
+      return date;
+    }
+    const parts = getZonedDateParts(parsed, PNL_TIMEZONE);
+    if (i18n.language === 'en') {
+      return formatWithTimezone(
+        parsed,
+        { year: 'numeric', month: 'short', day: 'numeric' },
+        locale,
+        PNL_TIMEZONE
+      ) ?? date;
+    }
+    return `${parts.year}年${String(parts.month).padStart(2, '0')}月${String(parts.day).padStart(2, '0')}日`;
+  };
+
   const deriveOverallFeeling = useCallback((netPnl: number, tradeCount: number): string => {
     if (tradeCount === 0) {
       return t('pnl_calendar.overview.feeling_none');
@@ -1607,7 +1624,11 @@ function PnLCalendarPage() {
       />
       <Modal
         open={Boolean(selectedDate)}
-        title={t('pnl_calendar.detail.summary_title')}
+        title={
+          selectedDate
+            ? `${t('pnl_calendar.detail.summary_title')} ${formatDetailTitleDate(selectedDate)}`
+            : t('pnl_calendar.detail.summary_title')
+        }
         subtitle={
           selectedDay
             ? t('pnl_calendar.detail.subtitle', {
