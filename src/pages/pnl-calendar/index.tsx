@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Chang
 import clsx from 'clsx';
 import {
   getPnLCalendarOverview,
+  getPnLCalendarTrades,
   type PnLCalendarOverview,
   type PnLCalendarTrade
 } from '@services/pnlCalendarApi';
@@ -83,6 +84,12 @@ interface WeeklyMetrics {
 interface WeeklyDefaults {
   associatedTrades: string[];
   metrics: WeeklyMetrics;
+}
+
+interface DetailTradesState {
+  status: 'idle' | 'loading' | 'succeeded' | 'failed';
+  trades: PnLCalendarTrade[];
+  error?: string;
 }
 
 const QUICK_RANGES = [
@@ -393,6 +400,7 @@ function PnLCalendarPage() {
   const [activeRangeKey, setActiveRangeKey] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailGroupKey, setDetailGroupKey] = useState<string | null>(null);
+  const [detailTradesByGroup, setDetailTradesByGroup] = useState<Record<string, DetailTradesState>>({});
   const [monthAnchor, setMonthAnchor] = useState<Date>(() => {
     const nowParts = getZonedDateParts(new Date(), PNL_TIMEZONE);
     return buildZonedDate({ year: nowParts.year, month: nowParts.month - 1, date: 1 }, PNL_TIMEZONE);
@@ -523,12 +531,14 @@ function PnLCalendarPage() {
           return;
         }
         setOverview(nextOverview);
+        setDetailTradesByGroup({});
       })
       .catch(() => {
         if (!active) {
           return;
         }
         setOverview(EMPTY_OVERVIEW);
+        setDetailTradesByGroup({});
       });
 
     return () => {
@@ -772,8 +782,15 @@ function PnLCalendarPage() {
     if (!detailGroupKey || !selectedDay) {
       return null;
     }
-    return selectedDay.groups.find((group) => group.key === detailGroupKey) ?? null;
-  }, [detailGroupKey, selectedDay]);
+    const group = selectedDay.groups.find((item) => item.key === detailGroupKey) ?? null;
+    if (!group) {
+      return null;
+    }
+    const detailTrades = detailTradesByGroup[detailGroupKey]?.trades;
+    return detailTrades ? { ...group, trades: detailTrades } : group;
+  }, [detailGroupKey, detailTradesByGroup, selectedDay]);
+
+  const selectedGroupDetailState = detailGroupKey ? detailTradesByGroup[detailGroupKey] ?? null : null;
 
   const tradeDateIndex = selectedDate ? tradeDates.indexOf(selectedDate) : -1;
   const previousTradeDate = tradeDateIndex > 0 ? tradeDates[tradeDateIndex - 1] : null;
@@ -782,6 +799,45 @@ function PnLCalendarPage() {
   const handleSelectDate = (date: string) => {
     setSelectedDate(date);
     setDetailGroupKey(null);
+  };
+
+  const handleOpenGroupDetails = (group: MergedTradeGroup) => {
+    setDetailGroupKey(group.key);
+    if (!token || group.trades.length > 0 || detailTradesByGroup[group.key]?.status === 'loading' || detailTradesByGroup[group.key]?.status === 'succeeded') {
+      return;
+    }
+    setDetailTradesByGroup((previous) => ({
+      ...previous,
+      [group.key]: {
+        status: 'loading',
+        trades: previous[group.key]?.trades ?? []
+      }
+    }));
+    getPnLCalendarTrades(token, {
+      date: group.date,
+      symbol: group.symbol,
+      strategy: strategyFilter
+    })
+      .then((response) => {
+        setDetailTradesByGroup((previous) => ({
+          ...previous,
+          [group.key]: {
+            status: 'succeeded',
+            trades: response.trades
+          }
+        }));
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : t('pnl_calendar.detail.empty');
+        setDetailTradesByGroup((previous) => ({
+          ...previous,
+          [group.key]: {
+            status: 'failed',
+            trades: previous[group.key]?.trades ?? [],
+            error: message
+          }
+        }));
+      });
   };
 
   const handleOpenLog = (log: TradeLogRecord) => {
@@ -1647,47 +1703,67 @@ function PnLCalendarPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedGroup.trades.map((trade) => (
-                        <tr key={trade.TransactionID}>
-                          <td className={styles.cellId}>{trade.TransactionID || t('pnl_calendar.common.empty')}</td>
-                          <td>{formatDateTime(trade.OpenDateTime)}</td>
-                          <td>{formatDateTime(trade.DateTime)}</td>
-                          <td>
-                            {(() => {
-                              const entryStrategies = resolveTradeEntryStrategies(trade);
-                              if (entryStrategies.length === 0) {
-                                return t('pnl_calendar.common.empty');
-                              }
-                              return (
-                                <div className={styles.strategyList}>
-                                  {entryStrategies.map((strategyName) => (
-                                    <span key={`${trade.TransactionID}-${strategyName}`} className={styles.strategyListItem}>
-                                      {strategyName}
-                                    </span>
-                                  ))}
-                                </div>
-                              );
-                            })()}
+                      {selectedGroupDetailState?.status === 'loading' ? (
+                        <tr>
+                          <td colSpan={10} className={styles.tableStatusCell}>
+                            {t('pnl_calendar.common.loading')}
                           </td>
-                          <td>{formatInstrument(trade.Instrument)}</td>
-                          <td>
-                            {trade.PositionSide
-                              ? t(`pnl_calendar.detail.side.${trade.PositionSide.toLowerCase()}`)
-                              : t('pnl_calendar.common.empty')}
-                          </td>
-                          <td>{trade.Quantity}</td>
-                          <td>{formatTradeDuration(resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime))}</td>
-                          <td
-                            className={clsx({
-                              [styles.positive]: trade.FifoPnlRealized > 0,
-                              [styles.negative]: trade.FifoPnlRealized < 0
-                            })}
-                          >
-                            {formatPnlValue(trade.FifoPnlRealized ?? 0)}
-                          </td>
-                          <td>{formatPercent(trade.NetRoi ?? null)}</td>
                         </tr>
-                      ))}
+                      ) : selectedGroupDetailState?.status === 'failed' ? (
+                        <tr>
+                          <td colSpan={10} className={styles.tableStatusCell}>
+                            {selectedGroupDetailState.error ?? t('pnl_calendar.detail.empty')}
+                          </td>
+                        </tr>
+                      ) : selectedGroup.trades.length === 0 ? (
+                        <tr>
+                          <td colSpan={10} className={styles.tableStatusCell}>
+                            {t('pnl_calendar.detail.empty')}
+                          </td>
+                        </tr>
+                      ) : (
+                        selectedGroup.trades.map((trade) => (
+                          <tr key={trade.TransactionID}>
+                            <td className={styles.cellId}>{trade.TransactionID || t('pnl_calendar.common.empty')}</td>
+                            <td>{formatDateTime(trade.OpenDateTime)}</td>
+                            <td>{formatDateTime(trade.DateTime)}</td>
+                            <td>
+                              {(() => {
+                                const entryStrategies = resolveTradeEntryStrategies(trade);
+                                if (entryStrategies.length === 0) {
+                                  return t('pnl_calendar.common.empty');
+                                }
+                                return (
+                                  <div className={styles.strategyList}>
+                                    {entryStrategies.map((strategyName) => (
+                                      <span key={`${trade.TransactionID}-${strategyName}`} className={styles.strategyListItem}>
+                                        {strategyName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                            <td>{formatInstrument(trade.Instrument)}</td>
+                            <td>
+                              {trade.PositionSide
+                                ? t(`pnl_calendar.detail.side.${trade.PositionSide.toLowerCase()}`)
+                                : t('pnl_calendar.common.empty')}
+                            </td>
+                            <td>{trade.Quantity}</td>
+                            <td>{formatTradeDuration(resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime))}</td>
+                            <td
+                              className={clsx({
+                                [styles.positive]: trade.FifoPnlRealized > 0,
+                                [styles.negative]: trade.FifoPnlRealized < 0
+                              })}
+                            >
+                              {formatPnlValue(trade.FifoPnlRealized ?? 0)}
+                            </td>
+                            <td>{formatPercent(trade.NetRoi ?? null)}</td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1728,7 +1804,13 @@ function PnLCalendarPage() {
                             <td>{formatPercent(group.tradeTimes ? group.winCount / group.tradeTimes : null)}</td>
                             <td>{formatPercent(group.roi)}</td>
                             <td>
-                              {t('pnl_calendar.common.empty')}
+                              <button
+                                type="button"
+                                className={styles.linkButton}
+                                onClick={() => handleOpenGroupDetails(group)}
+                              >
+                                {t('pnl_calendar.detail.view_details')}
+                              </button>
                             </td>
                           </tr>
                         );

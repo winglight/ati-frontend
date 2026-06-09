@@ -328,24 +328,16 @@ class ManagedWebSocket {
       const socket = this.socket;
       const { readyState } = socket;
 
-      if (readyState === WebSocket.CONNECTING) {
-        const abortPendingConnection = () => {
-          socket.removeEventListener('open', abortPendingConnection);
-          try {
-            socket.close();
-          } catch (error) {
-            this.log('failed to close pending WebSocket during teardown', error);
-          }
-        };
-        socket.addEventListener('open', abortPendingConnection);
-      }
-
       socket.removeEventListener('open', this.handleOpen);
       socket.removeEventListener('message', this.handleMessage);
       socket.removeEventListener('error', this.handleError);
       socket.removeEventListener('close', this.handleClose);
 
-      if (readyState === WebSocket.OPEN || readyState === WebSocket.CLOSING) {
+      if (
+        readyState === WebSocket.CONNECTING ||
+        readyState === WebSocket.OPEN ||
+        readyState === WebSocket.CLOSING
+      ) {
         socket.close();
       }
 
@@ -385,6 +377,11 @@ class ManagedWebSocket {
 
   hasSubscribers(): boolean {
     return this.subscribers.size > 0;
+  }
+
+  disposeAll(): void {
+    this.subscribers.clear();
+    this.teardown();
   }
 
   private startHeartbeat() {
@@ -483,13 +480,14 @@ class WebSocketHub {
     }
     const path = options.path ?? '/ws/events';
     const name = options.name || 'ws';
-    let connection = this.connections.get(name);
+    const key = path;
+    let connection = this.connections.get(key);
     if (!connection) {
       if (DEBUG_LOGGING_ENABLED) {
         console.info('[WebSocketHub] creating ManagedWebSocket for', name, 'with path', path);
       }
       connection = new ManagedWebSocket(name, path);
-      this.connections.set(name, connection);
+      this.connections.set(key, connection);
     }
     const subscription = connection.subscribe({
       tokenProvider: options.tokenProvider,
@@ -505,7 +503,7 @@ class WebSocketHub {
           if (DEBUG_LOGGING_ENABLED) {
             console.info('[WebSocketHub] deleting ManagedWebSocket for', name, 'after close');
           }
-          this.connections.delete(name);
+          this.connections.delete(key);
         }
       }
     });
@@ -521,10 +519,17 @@ class WebSocketHub {
           if (DEBUG_LOGGING_ENABLED) {
             console.info('[WebSocketHub] deleting ManagedWebSocket for', name, 'after dispose');
           }
-          this.connections.delete(name);
+          this.connections.delete(key);
         }
       }
     };
+  }
+
+  disposeAll(): void {
+    for (const connection of this.connections.values()) {
+      connection.disposeAll();
+    }
+    this.connections.clear();
   }
 }
 
@@ -532,3 +537,11 @@ const hub = new WebSocketHub();
 
 export const subscribeWebSocket = (options: SubscribeOptions): WebSocketSubscription => hub.subscribe(options);
 
+const disposeManagedWebSockets = () => {
+  hub.disposeAll();
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', disposeManagedWebSockets);
+  window.addEventListener('beforeunload', disposeManagedWebSockets);
+}

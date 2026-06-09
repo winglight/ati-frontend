@@ -51,6 +51,13 @@ export type MarketRealtimeMetricEvent =
   | {
       type: 'market.realtime.socket.error';
       reason: string;
+    }
+  | {
+      type: 'market.realtime.event_ignored';
+      reason: 'symbol-mismatch';
+      event: string;
+      observedSymbol: string;
+      expectedSymbol: string;
     };
 
 export type MarketRealtimeMetricListener = (event: MarketRealtimeMetricEvent) => void;

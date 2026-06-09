@@ -449,6 +449,7 @@
   "pnl_calendar": {
     "common": {
       "empty": "—",
+      "loading": "Loading details...",
       "yes": "Yes",
       "no": "No",
       "percent": "{{value}}%"

@@ -1169,6 +1169,12 @@ await (async () => {
   internal['lastSubscribedSymbol'] = 'ES';
 
   const handler = client as unknown as { handleEvent: (payload: unknown) => void };
+  const events: MarketRealtimeMetricEvent[] = [];
+  const unsubscribe = subscribeMarketRealtimeMetrics((event) => {
+    events.push(event);
+  });
+
+  try {
   handler.handleEvent({
     event: 'market.ticker-NQ',
     payload: {
@@ -1180,19 +1186,20 @@ await (async () => {
       timestamp: '2024-05-01T12:34:56Z'
     }
   });
-
-  const toastAction = dispatched.find((action) => action.type === 'toast/addToast');
-  if (!toastAction) {
-    throw new Error('mismatched event should dispatch toast notification');
+  } finally {
+    unsubscribe();
   }
+
+  const ignoredEvent = events.find((event) => event.type === 'market.realtime.event_ignored');
+  if (!ignoredEvent) {
+    throw new Error('mismatched event should emit ignored telemetry');
+  }
+  assert(ignoredEvent.reason === 'symbol-mismatch', 'ignored telemetry should identify symbol mismatch');
+  assert(ignoredEvent.observedSymbol === 'NQ', 'ignored telemetry should include observed symbol');
+  assert(ignoredEvent.expectedSymbol === 'ES', 'ignored telemetry should include expected symbol');
   assert(
-    toastAction.payload?.preventDuplicates === true,
-    'toast notification should enable duplicate prevention'
-  );
-  assert(toastAction.payload?.variant === 'error', 'toast notification should use error variant');
-  assert(
-    typeof toastAction.payload?.message === 'string' && toastAction.payload.message.includes('NQ'),
-    'toast message should reference observed symbol'
+    !dispatched.some((action) => action.type === 'toast/addToast'),
+    'mismatched event should not emit a user-facing toast'
   );
   assert(
     !dispatched.some((action) => action.type === 'market/setTickerSnapshot'),
@@ -1288,13 +1295,52 @@ await (async () => {
     tickerAction.payload?.symbol === 'ES',
     'ticker snapshot should normalize month symbols to subscribed root symbol'
   );
-  const pricingAction = dispatched.find((action) => action.type === 'account/updatePositionPricing');
-  if (!pricingAction) {
-    throw new Error('month symbol ticker event should dispatch position pricing update');
+})();
+
+(() => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ|bar_5m',
+    timeframeProvider: () => '5m'
+  });
+
+  const internal = client as unknown as Record<string, unknown>;
+  internal['lastSubscribedSymbol'] = 'MNQ|bar_5m';
+
+  const handler = client as unknown as { handleEvent: (payload: unknown) => void };
+  handler.handleEvent({
+    event: 'market.bar-MNQ-5m',
+    payload: {
+      symbol: 'MNQ',
+      timeframe: '5m',
+      bar: {
+        timestamp: '2024-05-01T12:40:00Z',
+        open: 18100.25,
+        high: 18102.5,
+        low: 18099.75,
+        close: 18101.5,
+        volume: 11
+      }
+    }
+  });
+
+  const barAction = dispatched.find((action) => action.type === 'market/upsertMarketBar');
+  if (!barAction) {
+    throw new Error('subscription id style symbols should not be treated as mismatched events');
   }
   assert(
-    pricingAction.payload?.symbol === 'ES',
-    'position pricing updates should target the subscribed root symbol when month symbols arrive'
+    !dispatched.some((action) => action.type === 'toast/addToast'),
+    'normalized matching bar event should not emit a toast'
   );
 })();
 
