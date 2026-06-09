@@ -345,7 +345,7 @@ await (async () => {
     internal['lastActivityAt'] = Date.now() - 29000;
     internal['lastSubscribedSymbol'] = 'ES';
     internal['lastSubscribedTimeframe'] = '1m';
-    internal['lastSubscribedTopics'] = ['market.ticker-ES'];
+    internal['lastSubscribedTopics'] = ['market.price.latest-ES'];
 
     const heartbeat = client as unknown as { checkHeartbeat: () => Promise<void> };
     await heartbeat.checkHeartbeat();
@@ -424,8 +424,8 @@ await (async () => {
       `equity subscription should request two topics, received ${topics.length}`
     );
     assert(
-      topics.includes('market.ticker-AAPL') && topics.includes('market.bar-AAPL'),
-      'equity subscription should retain ticker and bar topics'
+      topics.includes('market.price.latest-AAPL') && topics.includes('market.bar-AAPL'),
+      'equity subscription should retain latest price and bar topics'
     );
     assert(
       !topics.some((topic) => topic.startsWith('market.dom-') || topic.startsWith('market.depth-')),
@@ -490,16 +490,16 @@ await (async () => {
     const topics = firstPayload['topics'] as string[];
     assert(Array.isArray(topics), 'subscription payload should include topics array');
     assert(
-      topics.includes('market.ticker-ESM4') && topics.includes('market.bar-ESM4'),
-      'futures subscription should request ticker and bar topics'
+      topics.includes('market.price.latest-ESM4') && topics.includes('market.bar-ESM4'),
+      'futures subscription should request latest price and bar topics'
     );
     const metrics = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
     assert(metrics.length === 1, 'subscription telemetry should emit for futures symbol');
     const [metric] = metrics;
     assert(
-      (metric?.topics?.includes('market.ticker-ESM4') ?? false) &&
+      (metric?.topics?.includes('market.price.latest-ESM4') ?? false) &&
         (metric?.topics?.includes('market.bar-ESM4') ?? false),
-      'subscription telemetry should record ticker and bar topics for futures symbol'
+      'subscription telemetry should record latest price and bar topics for futures symbol'
     );
   } finally {
     unsubscribe();
@@ -778,7 +778,7 @@ void (async () => {
   try {
     await ackHandler.handleSubscribeAck({
       action: 'subscribe',
-      topics: ['market.ticker-ES'],
+      topics: ['market.price.latest-ES'],
       symbol: 'ES',
       timeframe: '1m',
       error: '订阅拒绝'
@@ -915,7 +915,7 @@ void (async () => {
     const firstPayload = sendPayloads[0] as Record<string, unknown>;
     assertDeepEqual(
       firstPayload['topics'],
-      ['market.ticker-ES', 'market.bar-ES'],
+      ['market.price.latest-ES', 'market.bar-ES'],
       'subscription payload should include symbol-specific topics'
     );
     const requestEvents = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
@@ -1016,7 +1016,7 @@ await (async () => {
     internal['lastActivityAt'] = Date.now() - 60000;
     internal['lastSubscribedSymbol'] = 'ES';
     internal['lastSubscribedTimeframe'] = '1m';
-    internal['lastSubscribedTopics'] = ['market.ticker-ES'];
+    internal['lastSubscribedTopics'] = ['market.price.latest-ES'];
 
     const heartbeat = client as unknown as { checkHeartbeat: () => Promise<void> };
     await heartbeat.checkHeartbeat();
@@ -1113,7 +1113,7 @@ await (async () => {
     Date.now = () => 1600;
     await ackHandler.handleSubscribeAck({
       action: 'subscribe',
-      topics: ['market.ticker-ES'],
+      topics: ['market.price.latest-ES'],
       symbol: 'ES',
       timeframe: '1m',
       ok: true
@@ -1136,12 +1136,12 @@ await (async () => {
   }
   assertDeepEqual(
     readyAction.payload?.topics,
-    ['market.ticker-ES'],
+    ['market.price.latest-ES'],
     'subscription readiness payload should include server-confirmed topics'
   );
   assertDeepEqual(
     internal['lastSubscribedTopics'],
-    ['market.ticker-ES'],
+    ['market.price.latest-ES'],
     'client should retain server-confirmed topic list after ACK'
   );
   const requestEvents = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
@@ -1309,6 +1309,54 @@ await (async () => {
   assert(
     !dispatched.some((action) => action.type === 'toast/addToast'),
     'matching event should not emit toast notification'
+  );
+})();
+
+(() => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ',
+    timeframeProvider: () => '1m'
+  });
+
+  const internal = client as unknown as Record<string, unknown>;
+  internal['lastSubscribedSymbol'] = 'MNQ';
+
+  const handler = client as unknown as { handleEvent: (payload: unknown) => void };
+  handler.handleEvent({
+    event: 'market.price.latest-MNQ',
+    payload: {
+      symbol: 'MNQ',
+      price: 24501.25,
+      observed_at: '2026-06-09T14:31:00Z'
+    }
+  });
+
+  const tickerAction = dispatched.find((action) => action.type === 'market/setTickerSnapshot');
+  if (!tickerAction) {
+    throw new Error('latest price event should dispatch ticker snapshot');
+  }
+  const pricingAction = dispatched.find(
+    (action) => action.type === 'account/updatePositionPricingBatch'
+  );
+  if (!pricingAction) {
+    throw new Error('latest price event should update account position pricing');
+  }
+  assert(pricingAction.payload?.[0]?.symbol === 'MNQ', 'pricing update should preserve symbol');
+  assert(pricingAction.payload?.[0]?.price === 24501.25, 'pricing update should use latest price');
+  assert(
+    pricingAction.payload?.[0]?.updatedAt === '2026-06-09T14:31:00.000Z',
+    'pricing update should use observed_at timestamp'
   );
 })();
 

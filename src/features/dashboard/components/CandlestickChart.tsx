@@ -350,6 +350,62 @@ function CandlestickChart({
       .sort((a, b) => a.barIndex - b.barIndex);
   }, [data, deriveMarkerPrice, resolvedIntervalMs, tradeMarkers]);
 
+  const chartStats = useMemo(() => {
+    let maxPrice = Number.NEGATIVE_INFINITY;
+    let minPrice = Number.POSITIVE_INFINITY;
+    let maxVolume = 0;
+
+    for (const bar of data) {
+      for (const value of getBarPriceValues(bar)) {
+        if (value > maxPrice) {
+          maxPrice = value;
+        }
+        if (value < minPrice) {
+          minPrice = value;
+        }
+      }
+      const volume = bar.volume ?? 0;
+      if (volume > maxVolume) {
+        maxVolume = volume;
+      }
+    }
+
+    for (const overlay of overlays) {
+      if (typeof overlay.price !== 'number' || !Number.isFinite(overlay.price)) {
+        continue;
+      }
+      if (overlay.price > maxPrice) {
+        maxPrice = overlay.price;
+      }
+      if (overlay.price < minPrice) {
+        minPrice = overlay.price;
+      }
+    }
+
+    for (const marker of visibleTradeMarkers) {
+      if (marker.price > maxPrice) {
+        maxPrice = marker.price;
+      }
+      if (marker.price < minPrice) {
+        minPrice = marker.price;
+      }
+    }
+
+    if (maxPrice === Number.NEGATIVE_INFINITY || minPrice === Number.POSITIVE_INFINITY) {
+      return {
+        maxPrice: 1,
+        minPrice: 0,
+        maxVolume
+      };
+    }
+
+    return {
+      maxPrice,
+      minPrice,
+      maxVolume
+    };
+  }, [data, overlays, visibleTradeMarkers]);
+
   const updateViewportWidth = useCallback(() => {
     const container = containerRef.current;
     if (!container) {
@@ -561,20 +617,14 @@ function CandlestickChart({
     visibleStartIndex,
     data.length - 1
   );
-  const visibleEntries = data
-    .map((bar, index) => ({ bar, index }))
-    .filter(({ index }) => index >= visibleStartIndex && index <= visibleEndIndex);
-  const prices = data.flatMap((bar) => getBarPriceValues(bar));
-  const overlayPrices = overlays
-    .map((overlay) => overlay.price)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  const tradeMarkerPrices = visibleTradeMarkers
-    .map((marker) => marker.price)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  const combined = [...prices, ...overlayPrices, ...tradeMarkerPrices];
-  const maxPrice = combined.length ? Math.max(...combined) : 1;
-  const minPrice = combined.length ? Math.min(...combined) : 0;
-  const maxVolume = Math.max(...data.map((bar) => bar.volume ?? 0));
+  const visibleEntries: Array<{ bar: MarketBar; index: number }> = [];
+  for (let index = visibleStartIndex; index <= visibleEndIndex; index++) {
+    const bar = data[index];
+    if (bar) {
+      visibleEntries.push({ bar, index });
+    }
+  }
+  const { maxPrice, maxVolume, minPrice } = chartStats;
 
   const effectiveMax = maxPrice === minPrice ? maxPrice + 1 : maxPrice;
   const effectiveMin = maxPrice === minPrice ? minPrice - 1 : minPrice;

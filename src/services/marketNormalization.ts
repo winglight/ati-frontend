@@ -68,6 +68,10 @@ interface TickerEventPayload {
   bid_ask_spread?: NullableNumber;
   bidAskSpread?: NullableNumber;
   timestamp?: string;
+  observed_at?: string;
+  observedAt?: string;
+  updated_at?: string;
+  updatedAt?: string;
 }
 
 interface BarEventPayload {
@@ -340,7 +344,14 @@ export const normalizeTickerPayload = (
     spread,
     change,
     changePercent,
-    updatedAt: normalizeTimestampToUtc(payload.timestamp) ?? new Date().toISOString()
+    updatedAt:
+      normalizeTimestampToUtc(
+        payload.timestamp ??
+          payload.observed_at ??
+          payload.observedAt ??
+          payload.updated_at ??
+          payload.updatedAt
+      ) ?? new Date().toISOString()
   };
 };
 

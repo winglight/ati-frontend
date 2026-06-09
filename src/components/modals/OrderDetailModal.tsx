@@ -163,6 +163,12 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
           value: order.rejectionReason ?? '—',
           muted: !order.rejectionReason
         },
+        {
+          label: t('modals.order_detail.summary.notes'),
+          value: order.notes ?? '—',
+          muted: !order.notes,
+          valueClass: order.notes ? styles.valueMultiline : undefined
+        },
         { label: t('modals.order_detail.summary.origin'), value: sourceLabel, muted: sourceLabel === '—' },
         {
           label: t('modals.order_detail.summary.strategy_rule'),
