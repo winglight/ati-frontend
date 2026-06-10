@@ -1,7 +1,7 @@
-import React from 'react';
 import { renderToString } from 'react-dom/server';
 import MarketMonitorPanel, {
   advanceTrailingSnapshot,
+  buildRenderableBars,
   resolveRiskPrice,
   selectBestTickerPrice,
   type TrailingSnapshot
@@ -149,6 +149,7 @@ const renderPanel = (
       timeframes={baseTimeframes}
       selectedTimeframe="1m"
       bars={baseBars}
+      intervalSeconds={60}
       ticker={tickerSnapshot}
       availability={baseAvailability}
       subscription={subscription}
@@ -170,6 +171,31 @@ const renderPanel = (
     />
   );
 };
+
+(() => {
+  const next = buildRenderableBars(
+    baseBars,
+    4213,
+    '2024-05-01T00:02:35Z',
+    60
+  );
+  assert(next.length === baseBars.length, 'same interval live update should not append a new bar');
+  assert(next[next.length - 1]?.close === 4213, 'same interval live update should refresh latest close');
+  assert(next[next.length - 1]?.high === 4213, 'same interval live update should expand latest high');
+})();
+
+(() => {
+  const next = buildRenderableBars(
+    baseBars,
+    4214,
+    '2024-05-01T00:03:10Z',
+    60
+  );
+  assert(next.length === baseBars.length + 1, 'next interval live update should append a provisional bar');
+  assert(next[next.length - 1]?.timestamp === '2024-05-01T00:03:00.000Z', 'provisional bar should align to timeframe bucket');
+  assert(next[next.length - 1]?.open === 4210, 'provisional bar should open from the previous close');
+  assert(next[next.length - 1]?.close === 4214, 'provisional bar should use latest price as close');
+})();
 
 (() => {
   const price = selectBestTickerPrice({

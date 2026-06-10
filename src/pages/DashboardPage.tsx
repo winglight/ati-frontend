@@ -1387,6 +1387,7 @@ function DashboardPage() {
                 timeframes={timeframes}
                 selectedTimeframe={chartTimeframe}
                 bars={kline?.bars ?? []}
+                intervalSeconds={kline?.intervalSeconds ?? null}
                 ticker={ticker ?? null}
                 availability={availability ?? null}
                 subscription={marketSubscription}

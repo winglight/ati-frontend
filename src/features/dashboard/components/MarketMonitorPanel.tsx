@@ -28,6 +28,7 @@ interface MarketMonitorPanelProps {
   timeframes: TimeframeOption[];
   selectedTimeframe: string;
   bars: MarketBar[];
+  intervalSeconds?: number | null;
   ticker: MarketTickerSnapshot | null;
   availability: MarketAvailability | null;
   subscription: MarketSubscriptionState;
@@ -173,6 +174,75 @@ const parsePrice = (value: string): number | null => {
     return null;
   }
   return parsed;
+};
+
+const floorTimestampToInterval = (timestamp: string, intervalSeconds: number): string | null => {
+  if (!timestamp || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
+    return null;
+  }
+  const timestampMs = Date.parse(timestamp);
+  if (!Number.isFinite(timestampMs)) {
+    return null;
+  }
+  const bucketMs = Math.floor(timestampMs / (intervalSeconds * 1000)) * intervalSeconds * 1000;
+  return new Date(bucketMs).toISOString();
+};
+
+export const buildRenderableBars = (
+  bars: MarketBar[],
+  latestPrice: number | null,
+  updatedAt: string | null | undefined,
+  intervalSeconds: number | null | undefined
+): MarketBar[] => {
+  if (!bars.length || latestPrice == null || !Number.isFinite(latestPrice) || !updatedAt) {
+    return bars;
+  }
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds == null || intervalSeconds <= 0) {
+    return bars;
+  }
+
+  const lastBar = bars[bars.length - 1];
+  if (!lastBar) {
+    return bars;
+  }
+
+  const lastBucket = floorTimestampToInterval(lastBar.timestamp, intervalSeconds);
+  const liveBucket = floorTimestampToInterval(updatedAt, intervalSeconds);
+  if (!lastBucket || !liveBucket) {
+    return bars;
+  }
+
+  const lastBucketMs = Date.parse(lastBucket);
+  const liveBucketMs = Date.parse(liveBucket);
+  const intervalMs = intervalSeconds * 1000;
+  if (!Number.isFinite(lastBucketMs) || !Number.isFinite(liveBucketMs)) {
+    return bars;
+  }
+
+  if (liveBucketMs < lastBucketMs || liveBucketMs > lastBucketMs + intervalMs) {
+    return bars;
+  }
+
+  if (liveBucketMs === lastBucketMs) {
+    const nextLastBar: MarketBar = {
+      ...lastBar,
+      high: Math.max(lastBar.high, lastBar.open, latestPrice),
+      low: Math.min(lastBar.low, lastBar.open, latestPrice),
+      close: latestPrice
+    };
+    return [...bars.slice(0, -1), nextLastBar];
+  }
+
+  const open = Number.isFinite(lastBar.close) ? lastBar.close : lastBar.open;
+  const provisionalBar: MarketBar = {
+    timestamp: liveBucket,
+    open,
+    high: Math.max(open, latestPrice),
+    low: Math.min(open, latestPrice),
+    close: latestPrice,
+    volume: 0
+  };
+  return [...bars, provisionalBar];
 };
 
 const pickMetricValue = (rule: RiskRuleItem | null, keys: string[]): number | null => {
@@ -464,6 +534,7 @@ const computeDistribution = (
   timeframes,
   selectedTimeframe,
   bars,
+  intervalSeconds = null,
   ticker,
   availability,
   subscription,
@@ -505,9 +576,13 @@ const computeDistribution = (
     }),
     [t]
   );
-  const latestBar = bars.length > 0 ? bars[bars.length - 1] : undefined;
-  const previousBar = bars.length > 1 ? bars[bars.length - 2] : undefined;
   const tickerBestPrice = selectBestTickerPrice(ticker);
+  const renderableBars = useMemo(
+    () => buildRenderableBars(bars, tickerBestPrice, ticker?.updatedAt, intervalSeconds),
+    [bars, intervalSeconds, ticker?.updatedAt, tickerBestPrice]
+  );
+  const latestBar = renderableBars.length > 0 ? renderableBars[renderableBars.length - 1] : undefined;
+  const previousBar = renderableBars.length > 1 ? renderableBars[renderableBars.length - 2] : undefined;
   const referencePrice = ticker?.close ?? previousBar?.close ?? latestBar?.open ?? null;
   const fallbackPrice = position?.markPrice ?? null;
   const effectiveLastPrice = tickerBestPrice ?? fallbackPrice ?? latestBar?.close ?? null;
@@ -523,14 +598,14 @@ const computeDistribution = (
   const effectiveClosePrice = tickerBestPrice ?? latestBar?.close ?? null;
   const distribution = useMemo(
     () =>
-      computeDistribution(bars, {
+      computeDistribution(renderableBars, {
         open: latestBar?.open ?? null,
         close: effectiveClosePrice,
         fallbackOpen: previousBar?.close ?? previousBar?.open ?? null,
         fallbackClose: previousBar?.close ?? previousBar?.open ?? null
       }),
     [
-      bars,
+      renderableBars,
       effectiveClosePrice,
       latestBar?.open,
       previousBar?.close,
@@ -1329,7 +1404,7 @@ const computeDistribution = (
               ) : null}
             </div>
           </div>
-          <CandlestickChart bars={bars} overlays={overlays} />
+          <CandlestickChart bars={renderableBars} overlays={overlays} intervalSeconds={intervalSeconds ?? null} />
           <div className={styles.availability}>{formatTimeRange(availability)}</div>
           <div className={styles.chartFooter}>
             <div className={styles.footerCard}>
