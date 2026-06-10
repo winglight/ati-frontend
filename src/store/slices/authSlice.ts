@@ -1,7 +1,13 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { SessionUser } from '@services/authApi';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
-import { loadStoredSession, loginWithCredentials } from '@store/thunks/auth';
+import {
+  loadStoredSession,
+  loginWithCredentials,
+  readAutoLoginPreference,
+  readPersistedToken,
+  readStoredCredentials
+} from '@store/thunks/auth';
 import { createPublicSession, isAnonymousAccessAllowed } from '@store/publicSession';
 
 type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
@@ -26,6 +32,16 @@ const createUnauthenticatedState = (): AuthState => ({
   token: null
 });
 
+const hasStoredSessionCandidate = (): boolean => {
+  if (allowAnonymous) {
+    return false;
+  }
+  if (readPersistedToken()) {
+    return true;
+  }
+  return readAutoLoginPreference() && Boolean(readStoredCredentials());
+};
+
 const createDefaultState = (): AuthState => {
   if (allowAnonymous) {
     const session = createAnonymousSession();
@@ -38,7 +54,18 @@ const createDefaultState = (): AuthState => {
   return createUnauthenticatedState();
 };
 
-const initialState: AuthState = createDefaultState();
+const createInitialState = (): AuthState => {
+  if (hasStoredSessionCandidate()) {
+    return {
+      status: 'loading',
+      user: null,
+      token: null
+    };
+  }
+  return createDefaultState();
+};
+
+const initialState: AuthState = createInitialState();
 
 const resetToDefaultState = (state: AuthState) => {
   const nextState = createDefaultState();
@@ -93,16 +120,13 @@ const authSlice = createSlice({
         resetToDefaultState(state);
       })
       .addCase(initializeDashboard.pending, (state) => {
-        state.status = 'loading';
         state.error = undefined;
       })
       .addCase(initializeDashboard.fulfilled, (state, action) => {
-        state.status = 'authenticated';
         state.user = action.payload.user;
       })
       .addCase(initializeDashboard.rejected, (state, action) => {
         state.error = action.error.message;
-        resetToDefaultState(state);
       });
   }
 });
