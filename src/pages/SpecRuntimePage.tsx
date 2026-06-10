@@ -16,7 +16,6 @@ import {
   createSpecPackageFromSpec,
   deleteSpecDeployment,
   deleteSpecPackage,
-  evaluateSpecRuntimeDeployment,
   fetchSpecCloudWorkflows,
   fetchSpecDeployment,
   fetchSpecDeployments,
@@ -24,14 +23,10 @@ import {
   fetchSpecPackages,
   fetchSpecPerformanceSummary,
   fetchSpecRuntimeBaseline,
-  fetchSpecRuntimeDrift,
   fetchSpecRuntimeSummary,
-  fetchSpecRuntimeEvaluationReports,
   fetchSpecRuntimeEvaluationSettings,
-  fetchSpecRuntimeRecommendation,
   fetchSpecRiskEESummary,
   fetchSpecVersionBundle,
-  generateSpecRuntimeEvaluationReport,
   importSpecBundle,
   importSpecBundleFile,
   importSpecCloudWorkflow,
@@ -51,13 +46,10 @@ import {
   type SpecPerformanceSummaryResponse,
   type SpecImportResponse,
   type SpecRuntimeBaseline,
-  type SpecRuntimeDriftResponse,
-  type SpecRuntimeRecommendationResponse,
   type SpecRiskEESpecPayload,
   type SpecRiskEESummaryResponse,
   type SpecRiskEEValidationResponse,
   type SpecRuntimeSummaryResponse,
-  type SpecRuntimeEvaluationReportSummary,
   type SpecRuntimeEvaluationSettings,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
@@ -95,8 +87,7 @@ type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | nul
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
 type SourceFormat = 'json' | 'yaml';
-type MainTab = 'runtime' | 'reports' | 'settings';
-type ReportPeriodType = 'daily' | 'weekly' | 'monthly';
+type MainTab = 'runtime' | 'settings';
 
 let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
@@ -335,17 +326,11 @@ function SpecRuntimePage() {
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [reportsLoadedForDeploymentId, setReportsLoadedForDeploymentId] = useState<number | null>(null);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [runtimeSummary, setRuntimeSummary] = useState<SpecRuntimeSummaryResponse | null>(null);
   const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
   const [evaluationSettings, setEvaluationSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
-  const [evaluationReports, setEvaluationReports] = useState<SpecRuntimeEvaluationReportSummary[]>([]);
-  const [latestEvaluationReportByDeploymentId, setLatestEvaluationReportByDeploymentId] = useState<Record<number, SpecRuntimeEvaluationReportSummary>>({});
-  const [selectedReportPeriod, setSelectedReportPeriod] = useState<ReportPeriodType>('daily');
-  const [runtimeDrift, setRuntimeDrift] = useState<SpecRuntimeDriftResponse | null>(null);
-  const [runtimeRecommendation, setRuntimeRecommendation] = useState<SpecRuntimeRecommendationResponse | null>(null);
   const [runtimeBaseline, setRuntimeBaseline] = useState<SpecRuntimeBaseline | null>(null);
   const [baselineDraftText, setBaselineDraftText] = useState('{\n  "tradeCount": 0,\n  "winRate": null,\n  "profitFactor": null,\n  "maxDrawdown": null,\n  "netPnl": 0\n}');
   const [baselineDraftError, setBaselineDraftError] = useState<string | null>(null);
@@ -537,34 +522,17 @@ function SpecRuntimePage() {
   }, [selectedPackageId, token]);
 
   useEffect(() => {
-    if (!token || selectedDeploymentId == null || mainTab !== 'reports') {
-      if (mainTab !== 'reports') {
-        return;
-      }
-      setEvaluationReports([]);
+    if (!token || selectedDeploymentId == null) {
       setRuntimeBaseline(null);
-      setRuntimeDrift(null);
-      setRuntimeRecommendation(null);
-      return;
-    }
-    if (reportsLoadedForDeploymentId === selectedDeploymentId) {
       return;
     }
     let active = true;
-    void Promise.all([
-      fetchSpecRuntimeEvaluationReports(token, { deploymentId: selectedDeploymentId }),
-      fetchSpecRuntimeBaseline(token, selectedDeploymentId),
-      fetchSpecRuntimeDrift(token, selectedDeploymentId),
-      fetchSpecRuntimeRecommendation(token, selectedDeploymentId)
-    ])
-      .then(([reportsPayload, baseline, drift, recommendation]) => {
+    void fetchSpecRuntimeBaseline(token, selectedDeploymentId)
+      .then((baseline) => {
         if (!active) {
           return;
         }
-        setEvaluationReports(reportsPayload.items);
         setRuntimeBaseline(baseline);
-        setRuntimeDrift(drift);
-        setRuntimeRecommendation(recommendation);
         setBaselineDraftText(formatJson(baseline?.baseline ?? {
           tradeCount: 0,
           winRate: null,
@@ -573,54 +541,18 @@ function SpecRuntimePage() {
           netPnl: 0
         }));
         setBaselineDraftError(null);
-        setReportsLoadedForDeploymentId(selectedDeploymentId);
       })
       .catch((nextError) => {
         if (!active) {
           return;
         }
-        setEvaluationReports([]);
         setRuntimeBaseline(null);
-        setRuntimeDrift(null);
-        setRuntimeRecommendation(null);
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime evaluation 数据失败');
+        setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime baseline 失败');
       });
     return () => {
       active = false;
     };
-  }, [mainTab, reportsLoadedForDeploymentId, selectedDeploymentId, token]);
-
-  useEffect(() => {
-    if (!token || deployments.length === 0) {
-      setLatestEvaluationReportByDeploymentId({});
-      return;
-    }
-    let active = true;
-    void fetchSpecRuntimeEvaluationReports(token, { limit: 200 })
-      .then((payload) => {
-        if (!active) {
-          return;
-        }
-        const next: Record<number, SpecRuntimeEvaluationReportSummary> = {};
-        payload.items.forEach((report) => {
-          if (typeof report.deploymentId !== 'number') {
-            return;
-          }
-          if (!next[report.deploymentId]) {
-            next[report.deploymentId] = report;
-          }
-        });
-        setLatestEvaluationReportByDeploymentId(next);
-      })
-      .catch(() => {
-        if (active) {
-          setLatestEvaluationReportByDeploymentId({});
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [deployments.length, token]);
+  }, [selectedDeploymentId, token]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -667,13 +599,6 @@ function SpecRuntimePage() {
       return packageDeployments[0]?.deploymentId ?? null;
     });
   }, [packageDeployments]);
-
-  useEffect(() => {
-    if (mainTab !== 'reports') {
-      return;
-    }
-    setReportsLoadedForDeploymentId(null);
-  }, [mainTab, selectedDeploymentId]);
 
   useEffect(() => {
     if (!token || mainTab !== 'settings' || settingsLoaded) {
@@ -771,10 +696,6 @@ function SpecRuntimePage() {
   const pendingUpdateItem = useMemo(
     () => updateItems.find((item) => item.hasUpdate) ?? null,
     [updateItems]
-  );
-  const filteredEvaluationReports = useMemo(
-    () => evaluationReports.filter((report) => report.periodType === selectedReportPeriod),
-    [evaluationReports, selectedReportPeriod]
   );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
   const versionCount = packageDetail?.versions.length ?? performanceSummary?.versionCount ?? 0;
@@ -1116,60 +1037,6 @@ function SpecRuntimePage() {
     }
   };
 
-  const handleGenerateEvaluationReport = async (periodType: ReportPeriodType = 'daily', includeLlm = false) => {
-    if (!token || selectedDeploymentId == null) {
-      return;
-    }
-    setBusyAction(`generate-evaluation-report-${periodType}${includeLlm ? '-llm' : ''}`);
-    setError(null);
-    try {
-      const report = await generateSpecRuntimeEvaluationReport(token, {
-        deploymentId: selectedDeploymentId,
-        periodType,
-        includeLlm
-      });
-      setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
-      setLatestEvaluationReportByDeploymentId((current) => ({ ...current, [selectedDeploymentId]: report }));
-      setSelectedReportPeriod(periodType);
-      setRuntimeRecommendation({
-        deploymentId: selectedDeploymentId,
-        recommendation: report.recommendation,
-        summary: String(report.report.summary ?? ''),
-        report
-      });
-      setFeedback(`Generated ${periodType} evaluation report ${report.reportId}.`);
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '生成 SPEC Runtime evaluation report 失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleEvaluateRuntimeDeployment = async () => {
-    if (!token || selectedDeploymentId == null) {
-      return;
-    }
-    setBusyAction('evaluate-runtime-deployment');
-    setError(null);
-    try {
-      const report = await evaluateSpecRuntimeDeployment(token, selectedDeploymentId);
-      setEvaluationReports((current) => [report, ...current.filter((item) => item.reportId !== report.reportId)]);
-      setLatestEvaluationReportByDeploymentId((current) => ({ ...current, [selectedDeploymentId]: report }));
-      setSelectedReportPeriod(report.periodType === 'weekly' || report.periodType === 'monthly' ? report.periodType : 'daily');
-      setRuntimeRecommendation({
-        deploymentId: selectedDeploymentId,
-        recommendation: report.recommendation,
-        summary: String(report.report.summary ?? ''),
-        report
-      });
-      setFeedback(`Evaluated deployment #${selectedDeploymentId}: ${report.recommendation}.`);
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '执行 SPEC Runtime evaluation 失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const handleUpdateSelectedDeployment = async () => {
     if (!token || !deploymentDetail || selectedPackageId == null) {
       return;
@@ -1358,13 +1225,6 @@ function SpecRuntimePage() {
           </button>
           <button
             type="button"
-            className={`${styles.tabButton} ${mainTab === 'reports' ? styles.tabButtonActive : ''}`}
-            onClick={() => setMainTab('reports')}
-          >
-            Reports
-          </button>
-          <button
-            type="button"
             className={`${styles.tabButton} ${mainTab === 'settings' ? styles.tabButtonActive : ''}`}
             onClick={() => setMainTab('settings')}
           >
@@ -1540,118 +1400,6 @@ function SpecRuntimePage() {
                 />
               </label>
             </div>
-          </section>
-        ) : mainTab === 'reports' ? (
-          <section className={`${styles.panel} ${styles.panelTight}`}>
-            <div className={styles.sectionHeader}>
-              <div>
-                <h2 className={styles.sectionTitle}>SPEC Runtime Reports</h2>
-                <p className={styles.sectionHint}>查看 daily / weekly / monthly paper performance report、drift analysis 和 LLM evaluation 状态。</p>
-              </div>
-              <div className={styles.toolbar}>
-                {(['daily', 'weekly', 'monthly'] as const).map((period) => (
-                  <button
-                    key={period}
-                    type="button"
-                    className={selectedReportPeriod === period ? styles.primaryButton : styles.secondaryButton}
-                    onClick={() => setSelectedReportPeriod(period)}
-                  >
-                    {period}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {deploymentDetail ? (
-              <div className={styles.stack}>
-                <div className={styles.reportActionGrid}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => void handleGenerateEvaluationReport(selectedReportPeriod, false)}
-                    disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
-                  >
-                    Generate {selectedReportPeriod}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => void handleGenerateEvaluationReport(selectedReportPeriod, true)}
-                    disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
-                  >
-                    Generate with LLM
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => void handleEvaluateRuntimeDeployment()}
-                    disabled={busyAction === 'evaluate-runtime-deployment'}
-                  >
-                    Evaluate Deployment
-                  </button>
-                </div>
-                <div className={styles.detailGrid}>
-                  <section className={styles.subPanel}>
-                    <h3 className={styles.sectionTitle}>Recommendation</h3>
-                    <div className={styles.metaList}>
-                      <div className={styles.metaRow}>
-                        <span className={styles.metaKey}>Recommendation</span>
-                        <span>{runtimeRecommendation?.recommendation ?? 'not evaluated'}</span>
-                      </div>
-                      <div className={styles.metaRow}>
-                        <span className={styles.metaKey}>Summary</span>
-                        <span>{runtimeRecommendation?.summary || 'No recommendation summary.'}</span>
-                      </div>
-                    </div>
-                  </section>
-                  <section className={styles.subPanel}>
-                    <h3 className={styles.sectionTitle}>Drift Analysis</h3>
-                    <div className={styles.metaList}>
-                      <div className={styles.metaRow}>
-                        <span className={styles.metaKey}>Type</span>
-                        <span>{runtimeDrift?.driftType ?? 'not evaluated'}</span>
-                      </div>
-                      <div className={styles.metaRow}>
-                        <span className={styles.metaKey}>Summary</span>
-                        <span>{runtimeDrift?.summary ?? 'No drift analysis.'}</span>
-                      </div>
-                    </div>
-                    <pre className={styles.pre}>{formatJson(runtimeDrift?.details ?? {})}</pre>
-                  </section>
-                </div>
-                {filteredEvaluationReports.length ? (
-                  <div className={styles.eventList}>
-                    {filteredEvaluationReports.map((report) => {
-                      const llmStatus = String(report.report.llmStatus ?? 'not_requested');
-                      const suggestions = Array.isArray(report.report.manualActionSuggestions)
-                        ? report.report.manualActionSuggestions
-                        : [];
-                      return (
-                        <div key={report.reportId} className={styles.eventItem}>
-                          <div className={styles.eventTitle}>
-                            <strong>{report.recommendation}</strong>
-                            <span>{report.periodType} · {report.driftType ?? 'no drift'} · {llmStatus}</span>
-                          </div>
-                          <div className={styles.eventMeta}>{String(report.report.summary ?? report.reportId)}</div>
-                          {suggestions.length ? (
-                            <div className={styles.runtimeRuleList}>
-                              {suggestions.map((item, index) => (
-                                <span key={`${report.reportId}-suggestion-${index}`}>{String(item)}</span>
-                              ))}
-                            </div>
-                          ) : null}
-                          {report.report.llmEvaluation ? <pre className={styles.pre}>{formatJson(report.report.llmEvaluation)}</pre> : null}
-                          {report.llmLogId ? <div className={styles.eventMeta}>LLM log: {report.llmLogId}</div> : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className={styles.empty}>No {selectedReportPeriod} reports for the selected deployment.</div>
-                )}
-              </div>
-            ) : (
-              <div className={styles.empty}>Select a deployment in Runtime before viewing reports.</div>
-            )}
           </section>
         ) : (
         <div className={styles.layout}>
@@ -1953,20 +1701,14 @@ function SpecRuntimePage() {
                 <div className={styles.stack}>
                   <div className={styles.tabBar}>
                     {packageDeployments.map((item) => (
-                      (() => {
-                        const latestReport = latestEvaluationReportByDeploymentId[item.deploymentId];
-                        return (
-                          <button
-                            key={item.deploymentId}
-                            type="button"
-                            className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
-                            onClick={() => setSelectedDeploymentId(item.deploymentId)}
-                          >
-                            #{item.deploymentId} - {formatSpecVersionLabel(item)}
-                            {latestReport ? ` · ${latestReport.recommendation} · ${latestReport.driftType ?? 'no drift'}` : ' · not evaluated'}
-                          </button>
-                        );
-                      })()
+                      <button
+                        key={item.deploymentId}
+                        type="button"
+                        className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
+                        onClick={() => setSelectedDeploymentId(item.deploymentId)}
+                      >
+                        #{item.deploymentId} - {formatSpecVersionLabel(item)}
+                      </button>
                     ))}
                   </div>
                   {deploymentDetail ? (
@@ -2027,22 +1769,11 @@ function SpecRuntimePage() {
                         <div className={styles.sectionHeader}>
                           <div>
                             <h3 className={styles.sectionTitle}>Runtime Evaluation</h3>
-                            <p className={styles.sectionHint}>Baseline and deterministic daily report for this SPEC deployment.</p>
+                            <p className={styles.sectionHint}>Baseline settings for this SPEC deployment. Period reports are generated from /reports.</p>
                           </div>
                           <div className={styles.toolbar}>
                             <button type="button" className={styles.secondaryButton} onClick={() => setMainTab('settings')}>
                               Settings
-                            </button>
-                            <button type="button" className={styles.secondaryButton} onClick={() => setMainTab('reports')}>
-                              Reports
-                            </button>
-                            <button
-                              type="button"
-                              className={styles.primaryButton}
-                              onClick={() => void handleGenerateEvaluationReport('daily', false)}
-                              disabled={busyAction?.startsWith('generate-evaluation-report') ?? false}
-                            >
-                              Generate Daily Report
                             </button>
                           </div>
                         </div>
@@ -2081,21 +1812,6 @@ function SpecRuntimePage() {
                             </div>
                           </div>
                         </div>
-                        {evaluationReports.length ? (
-                          <div className={styles.eventList}>
-                            {evaluationReports.slice(0, 3).map((report) => (
-                              <div key={report.reportId} className={styles.eventItem}>
-                                <div className={styles.eventTitle}>
-                                  <strong>{report.recommendation}</strong>
-                                  <span>{report.periodType} · {report.driftType ?? 'no drift'}</span>
-                                </div>
-                                <div className={styles.eventMeta}>{String(report.report.summary ?? report.reportId)}</div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className={styles.empty}>No evaluation reports for this deployment yet.</div>
-                        )}
                       </section>
                       <div className={styles.detailGrid}>
                         <div className={styles.detailColumn}>

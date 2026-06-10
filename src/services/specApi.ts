@@ -289,6 +289,71 @@ export interface SpecRuntimeRecommendationResponse {
   report?: SpecRuntimeEvaluationReportSummary | null;
 }
 
+export type SpecRuntimeReportPeriod = 'daily' | 'weekly' | 'monthly';
+
+export interface SpecRuntimePeriodReportScope {
+  deploymentIds?: number[];
+  packageIds?: string[];
+  statuses?: string[];
+}
+
+export interface SpecRuntimePeriodReportGeneratePayload {
+  periodType: SpecRuntimeReportPeriod;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  includeLlm?: boolean;
+  scope?: SpecRuntimePeriodReportScope;
+}
+
+export interface SpecRuntimePeriodReportListItem {
+  reportId: string;
+  periodType: SpecRuntimeReportPeriod | string;
+  periodLabel?: string | null;
+  status: string;
+  dataStatus: string;
+  tradeCount: number;
+  strategyCount: number;
+  netPnl: number;
+  finalRecommendation?: string | null;
+  llmStatus?: string | null;
+  llmLogId?: string | null;
+  period: Record<string, unknown>;
+  createdAt?: string | null;
+}
+
+export interface SpecRuntimePeriodReportSummary {
+  reportId?: string | null;
+  schemaVersion: string;
+  periodType: SpecRuntimeReportPeriod | string;
+  period: Record<string, unknown>;
+  periodLabel?: string | null;
+  status: string;
+  dataStatus: string;
+  tradeCount: number;
+  strategyCount: number;
+  netPnl: number;
+  finalRecommendation?: string | null;
+  llmStatus?: string | null;
+  llmLogId?: string | null;
+  overall: Record<string, unknown>;
+  strategies: Array<Record<string, unknown>>;
+  comparison: Record<string, unknown>;
+  localAnalysis: Record<string, unknown>;
+  llmEvaluation: Record<string, unknown>;
+  appendix: Record<string, unknown>;
+  skipReason?: string | null;
+  createdAt?: string | null;
+}
+
+export interface SpecRuntimePeriodReportPreview {
+  periodType: SpecRuntimeReportPeriod | string;
+  period: Record<string, unknown>;
+  dataStatus: string;
+  tradeCount: number;
+  strategyCount: number;
+  availableDeploymentIds: number[];
+}
+
 export interface SpecRuntimeRuleIssue {
   severity: 'error' | 'warning';
   path: string;
@@ -1012,4 +1077,62 @@ export const fetchSpecRuntimeEvaluationReports = async (
     token,
     { method: 'GET' }
   );
+};
+
+export const generateSpecRuntimePeriodReport = async (
+  token: string,
+  payload: SpecRuntimePeriodReportGeneratePayload
+): Promise<SpecRuntimePeriodReportSummary> =>
+  requestJson<SpecRuntimePeriodReportSummary>('/spec/runtime/reports/generate', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      periodType: payload.periodType,
+      periodStart: payload.periodStart ?? null,
+      periodEnd: payload.periodEnd ?? null,
+      includeLlm: payload.includeLlm ?? true,
+      scope: payload.scope ?? { deploymentIds: [], packageIds: [], statuses: ['running'] }
+    })
+  });
+
+export const fetchSpecRuntimePeriodReports = async (
+  token: string,
+  options: { periodType?: string | null; limit?: number | null } = {}
+): Promise<{ items: SpecRuntimePeriodReportListItem[]; total: number }> => {
+  const params = new URLSearchParams();
+  if (options.periodType) {
+    params.set('period_type', options.periodType);
+  }
+  if (options.limit != null) {
+    params.set('limit', String(options.limit));
+  }
+  return requestJson<{ items: SpecRuntimePeriodReportListItem[]; total: number }>(
+    params.size > 0 ? `/spec/runtime/reports?${params.toString()}` : '/spec/runtime/reports',
+    token,
+    { method: 'GET' }
+  );
+};
+
+export const fetchSpecRuntimePeriodReport = async (
+  token: string,
+  reportId: string
+): Promise<SpecRuntimePeriodReportSummary> =>
+  requestJson<SpecRuntimePeriodReportSummary>(`/spec/runtime/reports/${encodeURIComponent(reportId)}`, token, {
+    method: 'GET'
+  });
+
+export const previewSpecRuntimePeriodReport = async (
+  token: string,
+  options: { periodType: SpecRuntimeReportPeriod; periodStart?: string | null; periodEnd?: string | null }
+): Promise<SpecRuntimePeriodReportPreview> => {
+  const params = new URLSearchParams();
+  params.set('period_type', options.periodType);
+  if (options.periodStart) {
+    params.set('period_start', options.periodStart);
+  }
+  if (options.periodEnd) {
+    params.set('period_end', options.periodEnd);
+  }
+  return requestJson<SpecRuntimePeriodReportPreview>(`/spec/runtime/reports/preview?${params.toString()}`, token, {
+    method: 'GET'
+  });
 };

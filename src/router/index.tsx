@@ -25,6 +25,7 @@ const NewsLlmTradeLogsPage = lazy(() => import('@pages/NewsLlmTrade/LlmLogsPage'
 const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSignalsPage'));
 const StrategyStudioPage = lazy(() => import('@pages/StrategyStudioPage'));
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
+const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
 const AgentsPage = lazy(() => import('@pages/AgentsPage'));
 const MobileMonitorPage = lazy(() => import('@pages/MobileMonitorPage'));
 
@@ -162,6 +163,11 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/spec-runtime',
     element: <SpecRuntimePage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/reports',
+    element: <SpecReportsPage />,
     errorElement: <RouteError />
   },
   {

@@ -1,0 +1,394 @@
+.toolbarPanel,
+.reportHeader,
+.panel {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.toolbarPanel {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-lg);
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.segmentedButton,
+.segmentedActive {
+  min-height: 38px;
+  padding: 0 var(--spacing-md);
+  border: 0;
+  border-right: 1px solid var(--color-border-subtle);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.segmentedButton:last-child,
+.segmentedActive:last-child {
+  border-right: 0;
+}
+
+.segmentedActive {
+  background: var(--color-primary);
+  color: #0b1120;
+}
+
+.toolbarMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  color: var(--color-text-tertiary);
+  font-size: 0.88rem;
+}
+
+.actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 38px;
+  border-radius: var(--radius-md);
+  padding: 0 var(--spacing-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border: 0;
+  background: var(--color-primary);
+  color: #0b1120;
+}
+
+.secondaryButton {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.errorBox {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: var(--radius-md);
+  background: rgba(248, 113, 113, 0.12);
+  color: #fecaca;
+  padding: var(--spacing-md);
+}
+
+.reportHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-xl);
+}
+
+.reportHeader h2 {
+  margin: 4px 0;
+  font-size: 1.55rem;
+}
+
+.reportHeader p {
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
+.eyebrow {
+  color: var(--color-primary);
+  text-transform: uppercase;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.headerStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.headerStatus strong {
+  font-size: 1.1rem;
+}
+
+.headerStatus span {
+  color: var(--color-text-tertiary);
+}
+
+.metricGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.metricCard {
+  min-width: 0;
+  min-height: 86px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.metricLabel {
+  color: var(--color-text-tertiary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.metricValue {
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+  word-break: break-word;
+}
+
+.positive {
+  color: #34d399;
+}
+
+.negative {
+  color: #fb7185;
+}
+
+.twoColumn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--spacing-lg);
+}
+
+.panel {
+  padding: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.panelHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  align-items: center;
+}
+
+.panelHeader h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.panelHeader span {
+  color: var(--color-text-tertiary);
+  font-size: 0.85rem;
+}
+
+.compareGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.summaryText {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.listGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.listGrid h4 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: 0.85rem;
+}
+
+.listGrid p {
+  margin: 0 0 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.tableWrapper {
+  overflow-x: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--color-text-tertiary);
+  background: var(--color-surface);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.table td span {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: 0.78rem;
+  margin-top: 3px;
+}
+
+.findingList,
+.compactRows,
+.actionPlan,
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.findingItem,
+.compactRow,
+.actionItem,
+.historyItem,
+.historyItemActive {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+
+.findingItem,
+.actionItem {
+  padding: var(--spacing-md);
+}
+
+.findingItem strong,
+.actionItem strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.findingItem span,
+.actionItem span,
+.actionItem p {
+  color: var(--color-text-secondary);
+}
+
+.actionItem p {
+  margin: 6px 0 0;
+}
+
+.compactRow {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(90px, auto) minmax(80px, auto);
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: 0 var(--spacing-md);
+}
+
+.historyItem,
+.historyItemActive {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.2fr) minmax(140px, auto);
+  gap: var(--spacing-md);
+  align-items: center;
+  padding: var(--spacing-md);
+  color: var(--color-text-primary);
+}
+
+.historyItemActive {
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.historyItem span,
+.historyItemActive span {
+  color: var(--color-text-tertiary);
+}
+
+.emptyState,
+.emptyInline {
+  border: 1px dashed var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+  color: var(--color-text-tertiary);
+  background: var(--color-surface);
+}
+
+.emptyInline {
+  padding: var(--spacing-md);
+}
+
+@media (max-width: 1180px) {
+  .toolbarPanel,
+  .twoColumn {
+    grid-template-columns: 1fr;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .metricGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .reportHeader,
+  .panelHeader {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .headerStatus {
+    align-items: flex-start;
+  }
+
+  .metricGrid,
+  .compareGrid,
+  .listGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .historyItem,
+  .historyItemActive,
+  .compactRow {
+    grid-template-columns: 1fr;
+  }
+}
