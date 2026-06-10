@@ -24,7 +24,6 @@ import {
   fetchSpecPerformanceSummary,
   fetchSpecRuntimeBaseline,
   fetchSpecRuntimeSummary,
-  fetchSpecRuntimeEvaluationSettings,
   fetchSpecRiskEESummary,
   fetchSpecVersionBundle,
   importSpecBundle,
@@ -32,7 +31,6 @@ import {
   importSpecCloudWorkflow,
   installSpecPackageUpdate,
   saveSpecRuntimeBaseline,
-  saveSpecRuntimeEvaluationSettings,
   saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
@@ -50,7 +48,6 @@ import {
   type SpecRiskEESummaryResponse,
   type SpecRiskEEValidationResponse,
   type SpecRuntimeSummaryResponse,
-  type SpecRuntimeEvaluationSettings,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
 } from '@services/specApi';
@@ -61,33 +58,12 @@ const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const DEFAULT_UPDATE_CHANNEL = 'stable';
 
-const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
-  enabled: true,
-  dailyReportTime: '01:00',
-  weeklyReportDay: 'MON',
-  monthlyReportDay: 'LAST_TRADING_DAY',
-  llmEnabled: true,
-  minPaperTradesForJudgement: 30,
-  driftThresholds: {
-    tradeCountDeviationWarning: 0.4,
-    winRateDeviationWarning: 0.15,
-    profitFactorDeviationWarning: 0.35,
-    slippageDeviationWarning: 2,
-    maxDrawdownWarningMultiplier: 1.25
-  },
-  baseline: {
-    requireBacktestBaseline: true,
-    allowManualBaseline: true
-  }
-};
-
 type SidebarMode = 'local' | 'cloud';
 type CloudTab = 'private' | 'market';
 type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
 type SourceFormat = 'json' | 'yaml';
-type MainTab = 'runtime' | 'settings';
 
 let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
@@ -325,12 +301,10 @@ function SpecRuntimePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [runtimeSummary, setRuntimeSummary] = useState<SpecRuntimeSummaryResponse | null>(null);
   const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
-  const [evaluationSettings, setEvaluationSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [runtimeBaseline, setRuntimeBaseline] = useState<SpecRuntimeBaseline | null>(null);
   const [baselineDraftText, setBaselineDraftText] = useState('{\n  "tradeCount": 0,\n  "winRate": null,\n  "profitFactor": null,\n  "maxDrawdown": null,\n  "netPnl": 0\n}');
   const [baselineDraftError, setBaselineDraftError] = useState<string | null>(null);
@@ -353,7 +327,6 @@ function SpecRuntimePage() {
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [updateFeedbackKind, setUpdateFeedbackKind] = useState<FeedbackKind>('success');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('local');
-  const [mainTab, setMainTab] = useState<MainTab>('runtime');
   const [cloudTab, setCloudTab] = useState<CloudTab>('private');
   const [cloudWorkflows, setCloudWorkflows] = useState<SpecCloudWorkflowSummary[]>([]);
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
@@ -599,30 +572,6 @@ function SpecRuntimePage() {
       return packageDeployments[0]?.deploymentId ?? null;
     });
   }, [packageDeployments]);
-
-  useEffect(() => {
-    if (!token || mainTab !== 'settings' || settingsLoaded) {
-      return;
-    }
-    let active = true;
-    void fetchSpecRuntimeEvaluationSettings(token)
-      .then((response) => {
-        if (!active) {
-          return;
-        }
-        setEvaluationSettings(response.settings);
-        setSettingsLoaded(true);
-      })
-      .catch((nextError) => {
-        if (!active) {
-          return;
-        }
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime evaluation settings 失败');
-      });
-    return () => {
-      active = false;
-    };
-  }, [mainTab, settingsLoaded, token]);
 
   useEffect(() => {
     if (!token || activeModal !== 'deployment' || selectedVersionId == null) {
@@ -977,23 +926,6 @@ function SpecRuntimePage() {
     }
   };
 
-  const handleSaveEvaluationSettings = async () => {
-    if (!token) {
-      return;
-    }
-    setBusyAction('save-evaluation-settings');
-    setError(null);
-    try {
-      const response = await saveSpecRuntimeEvaluationSettings(token, evaluationSettings);
-      setEvaluationSettings(response.settings);
-      setFeedback('SPEC Runtime evaluation settings saved.');
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '保存 SPEC Runtime evaluation settings 失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const handleBaselineDraftChange = (value: string) => {
     setBaselineDraftText(value);
     try {
@@ -1215,193 +1147,6 @@ function SpecRuntimePage() {
           </div>
         </section>
 
-        <div className={styles.pageTabs}>
-          <button
-            type="button"
-            className={`${styles.tabButton} ${mainTab === 'runtime' ? styles.tabButtonActive : ''}`}
-            onClick={() => setMainTab('runtime')}
-          >
-            Runtime
-          </button>
-          <button
-            type="button"
-            className={`${styles.tabButton} ${mainTab === 'settings' ? styles.tabButtonActive : ''}`}
-            onClick={() => setMainTab('settings')}
-          >
-            Settings
-          </button>
-        </div>
-
-        {mainTab === 'settings' ? (
-          <section className={`${styles.panel} ${styles.panelTight}`}>
-            <div className={styles.sectionHeader}>
-              <div>
-                <h2 className={styles.sectionTitle}>SPEC Runtime Evaluation Settings</h2>
-                <p className={styles.sectionHint}>本地 SPEC Runtime 绩效评估、日报生成和 baseline 判定参数。</p>
-              </div>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => void handleSaveEvaluationSettings()}
-                disabled={busyAction === 'save-evaluation-settings'}
-              >
-                Save Settings
-              </button>
-            </div>
-            <div className={styles.settingsGrid}>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={evaluationSettings.enabled}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, enabled: event.target.checked }))}
-                />
-                Evaluation enabled
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={evaluationSettings.llmEnabled}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, llmEnabled: event.target.checked }))}
-                />
-                LLM enabled
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={evaluationSettings.baseline.requireBacktestBaseline}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      baseline: { ...current.baseline, requireBacktestBaseline: event.target.checked }
-                    }))
-                  }
-                />
-                Require backtest baseline
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={evaluationSettings.baseline.allowManualBaseline}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      baseline: { ...current.baseline, allowManualBaseline: event.target.checked }
-                    }))
-                  }
-                />
-                Allow manual baseline
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Daily report time (America/New_York)</span>
-                <input
-                  className={styles.input}
-                  value={evaluationSettings.dailyReportTime}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, dailyReportTime: event.target.value }))}
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Weekly report day</span>
-                <input
-                  className={styles.input}
-                  value={evaluationSettings.weeklyReportDay}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, weeklyReportDay: event.target.value }))}
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Monthly report day</span>
-                <input
-                  className={styles.input}
-                  value={evaluationSettings.monthlyReportDay}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, monthlyReportDay: event.target.value }))}
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Min paper trades</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  value={evaluationSettings.minPaperTradesForJudgement}
-                  onChange={(event) => setEvaluationSettings((current) => ({ ...current, minPaperTradesForJudgement: Number(event.target.value || 0) }))}
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Trade count deviation</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="0.01"
-                  value={evaluationSettings.driftThresholds.tradeCountDeviationWarning}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      driftThresholds: { ...current.driftThresholds, tradeCountDeviationWarning: Number(event.target.value || 0) }
-                    }))
-                  }
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Win rate deviation</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="0.01"
-                  value={evaluationSettings.driftThresholds.winRateDeviationWarning}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      driftThresholds: { ...current.driftThresholds, winRateDeviationWarning: Number(event.target.value || 0) }
-                    }))
-                  }
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Profit factor deviation</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="0.01"
-                  value={evaluationSettings.driftThresholds.profitFactorDeviationWarning}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      driftThresholds: { ...current.driftThresholds, profitFactorDeviationWarning: Number(event.target.value || 0) }
-                    }))
-                  }
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Slippage deviation</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="0.01"
-                  value={evaluationSettings.driftThresholds.slippageDeviationWarning}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      driftThresholds: { ...current.driftThresholds, slippageDeviationWarning: Number(event.target.value || 0) }
-                    }))
-                  }
-                />
-              </label>
-              <label className={styles.fieldStack}>
-                <span className={styles.metaLabel}>Max drawdown multiplier</span>
-                <input
-                  className={styles.input}
-                  type="number"
-                  step="0.01"
-                  value={evaluationSettings.driftThresholds.maxDrawdownWarningMultiplier}
-                  onChange={(event) =>
-                    setEvaluationSettings((current) => ({
-                      ...current,
-                      driftThresholds: { ...current.driftThresholds, maxDrawdownWarningMultiplier: Number(event.target.value || 0) }
-                    }))
-                  }
-                />
-              </label>
-            </div>
-          </section>
-        ) : (
         <div className={styles.layout}>
           <aside className={styles.sidebar}>
             <section className={`${styles.panel} ${styles.panelTight}`}>
@@ -1771,11 +1516,6 @@ function SpecRuntimePage() {
                             <h3 className={styles.sectionTitle}>Runtime Evaluation</h3>
                             <p className={styles.sectionHint}>Baseline settings for this SPEC deployment. Period reports are generated from /reports.</p>
                           </div>
-                          <div className={styles.toolbar}>
-                            <button type="button" className={styles.secondaryButton} onClick={() => setMainTab('settings')}>
-                              Settings
-                            </button>
-                          </div>
                         </div>
                         <div className={styles.baselineGrid}>
                           <div className={styles.metaList}>
@@ -1854,7 +1594,6 @@ function SpecRuntimePage() {
             </section>
           </main>
         </div>
-        )}
       </div>
 
       <Modal

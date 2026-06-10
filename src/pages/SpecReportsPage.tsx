@@ -7,13 +7,38 @@ import { addToast } from '@store/slices/toastSlice';
 import {
   fetchSpecRuntimePeriodReport,
   fetchSpecRuntimePeriodReports,
+  fetchSpecRuntimeEvaluationSettings,
+  fetchSpecRuntimeReportTaskRuns,
   generateSpecRuntimePeriodReport,
+  saveSpecRuntimeEvaluationSettings,
   type SpecRuntimePeriodReportListItem,
   type SpecRuntimePeriodReportSummary,
+  type SpecRuntimeEvaluationSettings,
+  type SpecRuntimeReportTaskRun,
   type SpecRuntimeReportPeriod
 } from '@services/specApi';
 
 const PERIODS: SpecRuntimeReportPeriod[] = ['daily', 'weekly', 'monthly'];
+
+const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
+  enabled: true,
+  dailyReportTime: '01:00',
+  weeklyReportDay: 'MON',
+  monthlyReportDay: 'LAST_TRADING_DAY',
+  llmEnabled: true,
+  minPaperTradesForJudgement: 30,
+  driftThresholds: {
+    tradeCountDeviationWarning: 0.4,
+    winRateDeviationWarning: 0.15,
+    profitFactorDeviationWarning: 0.35,
+    slippageDeviationWarning: 2,
+    maxDrawdownWarningMultiplier: 1.25
+  },
+  baseline: {
+    requireBacktestBaseline: true,
+    allowManualBaseline: true
+  }
+};
 
 const numberFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const pctFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, style: 'percent' });
@@ -52,6 +77,11 @@ const formatTime = (value?: string | null): string => {
   return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 };
 
+const detailCount = (details: Record<string, unknown>, key: string): number => {
+  const value = details[key];
+  return Array.isArray(value) ? value.length : 0;
+};
+
 const metricTone = (value: unknown): string => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed === 0) return '';
@@ -77,6 +107,11 @@ function SpecReportsPage() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState<'local' | 'llm' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [taskRuns, setTaskRuns] = useState<SpecRuntimeReportTaskRun[]>([]);
+  const [taskRunsLoading, setTaskRunsLoading] = useState(false);
 
   const loadReports = useCallback(async (nextPeriod: SpecRuntimeReportPeriod, preferredReportId?: string | null) => {
     if (!token) return;
@@ -104,6 +139,65 @@ function SpecReportsPage() {
   useEffect(() => {
     void loadReports(periodType);
   }, [loadReports, periodType]);
+
+  const loadTaskRuns = useCallback(async () => {
+    if (!token) return;
+    setTaskRunsLoading(true);
+    try {
+      const response = await fetchSpecRuntimeReportTaskRuns(token, { limit: 20 });
+      setTaskRuns(response.items);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '加载 scheduled runs 失败');
+    } finally {
+      setTaskRunsLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadTaskRuns();
+  }, [loadTaskRuns]);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    setSettingsLoading(true);
+    void fetchSpecRuntimeEvaluationSettings(token)
+      .then((response) => {
+        if (active) {
+          setSettings(response.settings);
+        }
+      })
+      .catch((nextError) => {
+        if (active) {
+          setError(nextError instanceof Error ? nextError.message : '加载 report settings 失败');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSettingsLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSaveSettings = useCallback(async () => {
+    if (!token) return;
+    setSettingsSaving(true);
+    setError(null);
+    try {
+      const response = await saveSpecRuntimeEvaluationSettings(token, settings);
+      setSettings(response.settings);
+      dispatch(addToast({ message: 'Report settings saved.', variant: 'success' }));
+    } catch (nextError) {
+      const message = nextError instanceof Error ? nextError.message : '保存 report settings 失败';
+      setError(message);
+      dispatch(addToast({ message, variant: 'error' }));
+    } finally {
+      setSettingsSaving(false);
+    }
+  }, [dispatch, settings, token]);
 
   const handleSelectReport = useCallback(async (reportId: string) => {
     if (!token || reportId === selectedReportId) return;
@@ -136,6 +230,7 @@ function SpecReportsPage() {
         dispatch(addToast({ message: 'SPEC report generated.', variant: 'success' }));
         await loadReports(periodType, generated.reportId ?? null);
       }
+      await loadTaskRuns();
     } catch (nextError) {
       const message = nextError instanceof Error ? nextError.message : '生成报告失败';
       setError(message);
@@ -143,7 +238,7 @@ function SpecReportsPage() {
     } finally {
       setGenerating(null);
     }
-  }, [dispatch, loadReports, periodType, token]);
+  }, [dispatch, loadReports, loadTaskRuns, periodType, token]);
 
   const overall = report?.overall ?? {};
   const comparison = report?.comparison ?? {};
@@ -194,6 +289,170 @@ function SpecReportsPage() {
           <button type="button" className={styles.primaryButton} onClick={() => void handleGenerate(true)} disabled={loading || Boolean(generating)}>
             {generating === 'llm' ? 'Generating...' : 'Generate with LLM'}
           </button>
+        </div>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h3>Report Settings</h3>
+            <span>Scheduler time uses America/New_York. These settings control report generation and evaluation.</span>
+          </div>
+          <button type="button" className={styles.primaryButton} onClick={() => void handleSaveSettings()} disabled={settingsLoading || settingsSaving}>
+            {settingsSaving ? 'Saving...' : 'Save Settings'}
+          </button>
+        </div>
+        <div className={styles.settingsGrid}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={settings.enabled}
+              onChange={(event) => setSettings((current) => ({ ...current, enabled: event.target.checked }))}
+            />
+            Evaluation enabled
+          </label>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={settings.llmEnabled}
+              onChange={(event) => setSettings((current) => ({ ...current, llmEnabled: event.target.checked }))}
+            />
+            LLM enabled
+          </label>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={settings.baseline.requireBacktestBaseline}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  baseline: { ...current.baseline, requireBacktestBaseline: event.target.checked }
+                }))
+              }
+            />
+            Require backtest baseline
+          </label>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={settings.baseline.allowManualBaseline}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  baseline: { ...current.baseline, allowManualBaseline: event.target.checked }
+                }))
+              }
+            />
+            Allow manual baseline
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Daily report time (America/New_York)</span>
+            <input
+              className={styles.input}
+              value={settings.dailyReportTime}
+              onChange={(event) => setSettings((current) => ({ ...current, dailyReportTime: event.target.value }))}
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Weekly report day</span>
+            <input
+              className={styles.input}
+              value={settings.weeklyReportDay}
+              onChange={(event) => setSettings((current) => ({ ...current, weeklyReportDay: event.target.value }))}
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Monthly report day</span>
+            <input
+              className={styles.input}
+              value={settings.monthlyReportDay}
+              onChange={(event) => setSettings((current) => ({ ...current, monthlyReportDay: event.target.value }))}
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Min paper trades</span>
+            <input
+              className={styles.input}
+              type="number"
+              value={settings.minPaperTradesForJudgement}
+              onChange={(event) => setSettings((current) => ({ ...current, minPaperTradesForJudgement: Number(event.target.value || 0) }))}
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Trade count deviation</span>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              value={settings.driftThresholds.tradeCountDeviationWarning}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  driftThresholds: { ...current.driftThresholds, tradeCountDeviationWarning: Number(event.target.value || 0) }
+                }))
+              }
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Win rate deviation</span>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              value={settings.driftThresholds.winRateDeviationWarning}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  driftThresholds: { ...current.driftThresholds, winRateDeviationWarning: Number(event.target.value || 0) }
+                }))
+              }
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Profit factor deviation</span>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              value={settings.driftThresholds.profitFactorDeviationWarning}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  driftThresholds: { ...current.driftThresholds, profitFactorDeviationWarning: Number(event.target.value || 0) }
+                }))
+              }
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Slippage deviation</span>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              value={settings.driftThresholds.slippageDeviationWarning}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  driftThresholds: { ...current.driftThresholds, slippageDeviationWarning: Number(event.target.value || 0) }
+                }))
+              }
+            />
+          </label>
+          <label className={styles.fieldStack}>
+            <span>Max drawdown multiplier</span>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              value={settings.driftThresholds.maxDrawdownWarningMultiplier}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  driftThresholds: { ...current.driftThresholds, maxDrawdownWarningMultiplier: Number(event.target.value || 0) }
+                }))
+              }
+            />
+          </label>
         </div>
       </section>
 
@@ -387,6 +646,61 @@ function SpecReportsPage() {
           </div>
         ) : (
           <div className={styles.emptyState}>{loading ? 'Loading reports...' : 'No reports generated for this period yet.'}</div>
+        )}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h3>Scheduled Runs</h3>
+            <span>Execution records include generated reports, skipped periods, errors, and LLM request log ids.</span>
+          </div>
+          <button type="button" className={styles.secondaryButton} onClick={() => void loadTaskRuns()} disabled={taskRunsLoading}>
+            {taskRunsLoading ? 'Refreshing...' : 'Refresh Runs'}
+          </button>
+        </div>
+        {taskRuns.length ? (
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Run</th>
+                  <th>Status</th>
+                  <th>Started</th>
+                  <th>Completed</th>
+                  <th>Generated</th>
+                  <th>Skipped</th>
+                  <th>Errors</th>
+                  <th>LLM Logs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {taskRuns.map((item) => (
+                  <tr key={item.runId}>
+                    <td>
+                      <strong>{item.runId}</strong>
+                      <span>{item.triggerType}</span>
+                    </td>
+                    <td>{item.status}</td>
+                    <td>{formatTime(item.startedAt)}</td>
+                    <td>{formatTime(item.completedAt)}</td>
+                    <td>{item.generatedCount || detailCount(item.details, 'reports')}</td>
+                    <td>{item.skippedCount || detailCount(item.details, 'skipped')}</td>
+                    <td>{item.errorCount || detailCount(item.details, 'errors')}</td>
+                    <td>
+                      {item.llmLogIds.length ? (
+                        <div className={styles.logIdList}>
+                          {item.llmLogIds.map((logId) => <span key={logId}>{logId}</span>)}
+                        </div>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className={styles.emptyState}>{taskRunsLoading ? 'Loading scheduled runs...' : 'No scheduled report runs yet.'}</div>
         )}
       </section>
     </div>
