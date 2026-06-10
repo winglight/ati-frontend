@@ -17,32 +17,26 @@
 
 .segmented {
   display: inline-flex;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-surface);
+  gap: 8px;
+  background: transparent;
 }
 
 .segmentedButton,
 .segmentedActive {
-  min-height: 38px;
-  padding: 0 var(--spacing-md);
-  border: 0;
-  border-right: 1px solid var(--color-border-subtle);
-  background: transparent;
-  color: var(--color-text-secondary);
+  border: 1px solid #cfd8ea;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #39506f;
+  font: inherit;
   cursor: pointer;
   font-weight: 600;
 }
 
-.segmentedButton:last-child,
-.segmentedActive:last-child {
-  border-right: 0;
-}
-
 .segmentedActive {
-  background: var(--color-primary);
-  color: #0b1120;
+  border-color: #4c82ff;
+  background: #eef4ff;
+  color: #1746b0;
 }
 
 .toolbarMeta {
@@ -60,25 +54,76 @@
   flex-wrap: wrap;
 }
 
-.primaryButton,
-.secondaryButton {
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.checkboxLabel,
+.fieldStack {
+  min-width: 0;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.fieldStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.fieldStack span {
+  color: var(--color-text-tertiary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.input {
   min-height: 38px;
   border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
   padding: 0 var(--spacing-md);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.primaryButton,
+.secondaryButton {
+  border-radius: 999px;
+  padding: 10px 16px;
+  font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .primaryButton {
-  border: 0;
-  background: var(--color-primary);
-  color: #0b1120;
+  border: 1px solid transparent;
+  background: linear-gradient(135deg, #3b82f6, #14b8a6);
+  color: #fff;
 }
 
 .secondaryButton {
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-surface);
-  color: var(--color-text-primary);
+  border: 1px solid #b8c9ec;
+  background: #fff;
+  color: var(--color-text-primary, #14213d);
 }
 
 .primaryButton:disabled,
@@ -339,6 +384,20 @@
 .historyItem span,
 .historyItemActive span {
   color: var(--color-text-tertiary);
+}
+
+.logIdList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.logIdList span {
+  overflow-wrap: anywhere;
+  color: var(--color-text-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.78rem;
 }
 
 .emptyState,

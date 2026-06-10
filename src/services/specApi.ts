@@ -354,6 +354,20 @@ export interface SpecRuntimePeriodReportPreview {
   availableDeploymentIds: number[];
 }
 
+export interface SpecRuntimeReportTaskRun {
+  runId: string;
+  triggerType: string;
+  status: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  generatedCount: number;
+  skippedCount: number;
+  errorCount: number;
+  llmLogIds: string[];
+  details: Record<string, unknown>;
+  createdAt?: string | null;
+}
+
 export interface SpecRuntimeRuleIssue {
   severity: 'error' | 'warning';
   path: string;
@@ -1119,6 +1133,21 @@ export const fetchSpecRuntimePeriodReport = async (
   requestJson<SpecRuntimePeriodReportSummary>(`/spec/runtime/reports/${encodeURIComponent(reportId)}`, token, {
     method: 'GET'
   });
+
+export const fetchSpecRuntimeReportTaskRuns = async (
+  token: string,
+  options: { limit?: number | null } = {}
+): Promise<{ items: SpecRuntimeReportTaskRun[]; total: number }> => {
+  const params = new URLSearchParams();
+  if (options.limit != null) {
+    params.set('limit', String(options.limit));
+  }
+  return requestJson<{ items: SpecRuntimeReportTaskRun[]; total: number }>(
+    params.size > 0 ? `/spec/runtime/reports/task-runs?${params.toString()}` : '/spec/runtime/reports/task-runs',
+    token,
+    { method: 'GET' }
+  );
+};
 
 export const previewSpecRuntimePeriodReport = async (
   token: string,
