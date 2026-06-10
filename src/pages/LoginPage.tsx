@@ -4,6 +4,7 @@ import LoginDialog from '@components/auth/LoginDialog';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loginWithCredentials } from '@store/thunks/auth';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
+import LoadingIndicator from '@components/layout/LoadingIndicator';
 
 type LocationState = {
   from?: string;
@@ -28,10 +29,14 @@ function LoginPage() {
     navigate(redirectTarget, { replace: true });
   }, [isAuthenticated, navigate, redirectTarget]);
 
+  if (authStatus === 'loading') {
+    return <LoadingIndicator message="正在恢复登录状态..." />;
+  }
+
   return (
     <LoginDialog
       open
-      loading={authStatus === 'loading'}
+      loading={false}
       error={authError}
       onSubmit={(credentials) => {
         void dispatch(loginWithCredentials(credentials));
