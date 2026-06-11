@@ -2127,14 +2127,19 @@ export class MarketRealtimeClient {
     const timeframe = typeof rawTimeframe === 'string' ? rawTimeframe.trim() : '';
     const normalizedTimeframe = timeframe || null;
 
+    const previousSubscriptionMatches =
+      normalizedSymbol === this.lastSubscribedSymbol &&
+      normalizedTimeframe === this.lastSubscribedTimeframe &&
+      this.areTopicsEqual(this.lastSubscribedTopics, topics);
+
     const shouldUnsubscribePrevious =
-      this.lastSubscribedTopics.length > 0 &&
-      !this.areTopicsEqual(this.lastSubscribedTopics, topics);
+      this.lastSubscribedTopics.length > 0 && !previousSubscriptionMatches;
 
     if (
       !force &&
       normalizedSymbol === this.lastRequestedSymbol &&
-      normalizedTimeframe === this.lastRequestedTimeframe
+      normalizedTimeframe === this.lastRequestedTimeframe &&
+      this.areTopicsEqual(this.lastSubscribedTopics, topics)
     ) {
       this.log('subscription skipped because symbol/timeframe unchanged');
       return;
