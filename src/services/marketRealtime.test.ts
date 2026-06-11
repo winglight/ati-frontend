@@ -940,10 +940,20 @@ void (async () => {
     internal['timeframeProvider'] = () => '5m';
     client.refreshSubscription();
     assert(
-      sendPayloads.length === 2,
-      'refreshSubscription should send new subscription when timeframe changes'
+      sendPayloads.length === 3,
+      'refreshSubscription should unsubscribe previous topics before resubscribing when timeframe changes'
     );
-    const secondPayload = sendPayloads[1] as Record<string, unknown>;
+    const unsubscribePayload = sendPayloads[1] as Record<string, unknown>;
+    assert(
+      unsubscribePayload['action'] === 'unsubscribe',
+      'timeframe change should actively unsubscribe previous market topics first'
+    );
+    assertDeepEqual(
+      unsubscribePayload['topics'],
+      ['market.price.latest-ES', 'market.bar-ES'],
+      'unsubscribe payload should target the previously subscribed topics'
+    );
+    const secondPayload = sendPayloads[2] as Record<string, unknown>;
     assert(
       secondPayload['timeframe'] === '5m',
       'subscription payload should include updated timeframe when parameters change'

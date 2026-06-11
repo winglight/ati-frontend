@@ -3,3 +3,4 @@ dist/
 .tests-dist/
 .env
 .vite
+tests/
