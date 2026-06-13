@@ -1,10 +1,7 @@
-import { Store } from '@reduxjs/toolkit';
 import { logout } from '@store/slices/authSlice';
 import { addToast } from '@store/slices/toastSlice';
-import { persistAccessToken } from '@store/thunks/auth';
-import type { RootState } from '@store/index';
-
-type AppStore = Store<RootState>;
+import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
+import type { AppStore } from '@store/index';
 
 interface FailureState {
   count: number;
@@ -29,6 +26,12 @@ let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
+
+const isAuthSessionRequest = (url: string): boolean => url.includes('/api/auth/me');
+
+const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
+
+const isAuthRequest = (url: string): boolean => isAuthSessionRequest(url) || isAuthLoginRequest(url);
 
 const toRequestKey = (input: RequestInfo | URL, init?: RequestInit): string => {
   const method = (init?.method ?? 'GET').toUpperCase();
@@ -289,6 +292,21 @@ const handleUnauthorized = (
   requestBody: string,
   responseText: string
 ): void => {
+  if (canRecoverStoredSession()) {
+    void store.dispatch(loadStoredSession());
+    dispatchRequestToast(store, {
+      statusCode: 401,
+      method,
+      url,
+      requestBody,
+      responseText,
+      message: '登录状态失效，正在使用自动登录恢复会话',
+      expected: '接口返回 200 且会话有效',
+      result: '接口返回 401，已触发自动登录恢复'
+    });
+    return;
+  }
+
   persistAccessToken(null);
   store.dispatch(logout());
   dispatchRequestToast(store, {
@@ -356,11 +374,12 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
-    const failureState = recordFailure(key, statusCode);
+    const failureState = isAuthRequest(url)
+      ? { count: 1, lastFailedAt: nowMs(), cooldownUntil: 0, statusCode }
+      : recordFailure(key, statusCode);
 
     if (statusCode === 401) {
-      const isLoginRequest = url.includes('/login');
-      if (!isLoginRequest) {
+      if (!isAuthRequest(url)) {
         handleUnauthorized(store, method, url, requestBody, responseText);
       }
       return response;

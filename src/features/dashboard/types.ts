@@ -85,8 +85,8 @@ export interface OrderItem {
   ruleId?: string | null;
   notes?: string | null;
   orderSource?: string | null;
-  displaySourceLabel?: string | null;
-  displayActionLabel?: string | null;
+  ibOpenClose?: string | null;
+  positionEffect?: string | null;
   decisionTraceId?: string | null;
   simRunId?: string | null;
   execPlanId?: string | null;
@@ -255,6 +255,8 @@ export interface StrategyOrderItem {
   realizedPnl?: number | null;
   commission?: number | null;
   orderSource?: string | null;
+  ibOpenClose?: string | null;
+  positionEffect?: string | null;
   notes?: string | null;
   metadata?: Record<string, unknown> | null;
 }
@@ -296,6 +298,8 @@ export interface TradeMarker {
   timestamp: string | number;
   side: 'buy' | 'sell';
   price?: number | null;
+  quantity?: number | null;
+  positionEffect?: 'open' | 'close' | null;
   label?: string | null;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchExitEngineSummary,
   type ExitEngineSummaryResponse
@@ -25,6 +25,8 @@ const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
   intents: [],
   timestamp: null
 };
+
+const STATUS_REFRESH_COOLDOWN_MS = 3000;
 
 const EXIT_MODE_LABEL: Record<string, string> = {
   fixed_rr: '固定 RR',
@@ -64,6 +66,28 @@ function formatLocalHourMinute(value: string | null | undefined): string {
   });
 }
 
+function hasSameSummarySignature(left: ExitEngineSummaryResponse, right: ExitEngineSummaryResponse): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left.timestamp !== right.timestamp || left.items.length !== right.items.length) {
+    return false;
+  }
+  return left.items.every((item, index) => {
+    const other = right.items[index];
+    return Boolean(
+      other &&
+        item.symbol === other.symbol &&
+        item.runtime.stop_loss_price === other.runtime.stop_loss_price &&
+        item.runtime.take_profit_price === other.runtime.take_profit_price &&
+        item.stats.strategy_signals_processed === other.stats.strategy_signals_processed &&
+        item.stats.exit_price_updates === other.stats.exit_price_updates &&
+        item.stats.triggered_orders === other.stats.triggered_orders &&
+        item.stats.intercepted_orders === other.stats.intercepted_orders
+    );
+  });
+}
+
 function toNumberOrNull(value: unknown): number | null {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null;
@@ -90,6 +114,9 @@ function ExitEngineCompactPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshStartedAtRef = useRef(0);
+  const delayedRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const aggregate = useMemo(() => {
     const base = summary.items.reduce(
@@ -136,25 +163,60 @@ function ExitEngineCompactPanel({
     onItemsChange?.(items.map((item) => ({ symbol: item.symbol, sl: item.sl, tp: item.tp })));
   }, [items, onItemsChange]);
 
+  const applySummary = useCallback((summaryPayload: ExitEngineSummaryResponse) => {
+    setSummary((current) => (hasSameSummarySignature(current, summaryPayload) ? current : summaryPayload));
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!token) {
       return;
     }
+    if (refreshInFlightRef.current) {
+      return;
+    }
+    refreshInFlightRef.current = true;
+    lastRefreshStartedAtRef.current = Date.now();
     setLoading(true);
     setError(null);
     try {
       const summaryPayload = await fetchExitEngineSummary(token, { limit: 80 });
-      setSummary(summaryPayload);
+      applySummary(summaryPayload);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载 Exit Engine 状态失败');
     } finally {
+      refreshInFlightRef.current = false;
       setLoading(false);
     }
-  }, [token]);
+  }, [applySummary, token]);
+
+  const scheduleStatusRefresh = useCallback(() => {
+    const elapsed = Date.now() - lastRefreshStartedAtRef.current;
+    const delay = Math.max(0, STATUS_REFRESH_COOLDOWN_MS - elapsed);
+    if (delay === 0) {
+      void refresh();
+      return;
+    }
+    if (delayedRefreshTimerRef.current !== null) {
+      return;
+    }
+    delayedRefreshTimerRef.current = setTimeout(() => {
+      delayedRefreshTimerRef.current = null;
+      void refresh();
+    }, delay);
+  }, [refresh]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    return () => {
+      if (delayedRefreshTimerRef.current !== null) {
+        clearTimeout(delayedRefreshTimerRef.current);
+        delayedRefreshTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -172,11 +234,11 @@ function ExitEngineCompactPanel({
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
-            setSummary(envelope.payload as ExitEngineSummaryResponse);
+            applySummary(envelope.payload as ExitEngineSummaryResponse);
             return;
           }
           if (envelope.type === 'event' && envelope.event === 'risk.status') {
-            void refresh();
+            scheduleStatusRefresh();
           }
         } catch (_error) {
           return;
@@ -196,7 +258,7 @@ function ExitEngineCompactPanel({
     return () => {
       handle?.dispose();
     };
-  }, [refresh, token]);
+  }, [applySummary, scheduleStatusRefresh, token]);
 
   if (hidden) {
     return null;

@@ -43,6 +43,7 @@ import {
   deleteSimulationTemplate,
   estimateSimulation,
   fetchSimulationRunResult,
+  listStrategyRuntimeSimulationRuns,
   listSimulationRunDetails,
   listSimulationRuns,
   listSimulationTemplates,
@@ -53,6 +54,8 @@ import {
   type SimulationRunDetail,
   type SimulationRunResult,
   type SimulationRunStatus,
+  type StrategyRuntimeSimulationRun,
+  type StrategyRuntimeSimulationRunsResponse,
   type SimulationDryRunMetrics,
   type SimulationDryRunRow,
   type SimulationTemplate,
@@ -382,6 +385,8 @@ function ExitSimulationWorkspacePage() {
   const [simulationSubmitting, setSimulationSubmitting] = useState(false);
   const [simulationRuns, setSimulationRuns] = useState<SimulationRunStatus[]>([]);
   const [simulationRunDetails, setSimulationRunDetails] = useState<SimulationRunDetail[]>([]);
+  const [strategyRuntimeRuns, setStrategyRuntimeRuns] = useState<StrategyRuntimeSimulationRun[]>([]);
+  const [strategyRuntimeRunsMeta, setStrategyRuntimeRunsMeta] = useState<StrategyRuntimeSimulationRunsResponse | null>(null);
   const [counterfactualData, setCounterfactualData] = useState<SimulationCounterfactualRow[]>([]);
   const [counterfactualJobForm, setCounterfactualJobForm] = useState({
     symbol: '',
@@ -1307,6 +1312,26 @@ function ExitSimulationWorkspacePage() {
     return simRunsRows;
   }, [simRunsRows]);
 
+  const filteredStrategyRuntimeRows = useMemo(() => {
+    const runFilter = simRunsIdFilter.trim().toLowerCase();
+    const traceFilter = simRunsDecisionTraceFilter.trim().toLowerCase();
+    return strategyRuntimeRuns.filter((row) => {
+      if (runFilter) {
+        const runId = toText(row.simRunId ?? row.id).toLowerCase();
+        if (!runId.includes(runFilter)) {
+          return false;
+        }
+      }
+      if (traceFilter) {
+        const traceId = toText(row.decisionTraceId ?? '').toLowerCase();
+        if (!traceId.includes(traceFilter)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [simRunsDecisionTraceFilter, simRunsIdFilter, strategyRuntimeRuns]);
+
   useEffect(() => {
     if (!token || activeTab !== 'sim-runs') {
       return;
@@ -1333,13 +1358,21 @@ function ExitSimulationWorkspacePage() {
           strategy_id: simRunsStrategyFilter.trim() || undefined,
           created_from: from ? toSqlDateTime(from) : undefined
         };
-        const [runs, details] = await Promise.all([
+        const [runs, details, strategyRuntime] = await Promise.all([
           listSimulationRuns(token, query),
-          listSimulationRunDetails(token, query)
+          listSimulationRunDetails(token, query),
+          listStrategyRuntimeSimulationRuns(token, {
+            limit: 50,
+            symbol: simRunsSymbolFilter.trim().toUpperCase() || undefined,
+            strategy: simRunsStrategyFilter.trim() || undefined,
+            status: simRunsStatusFilter === 'all' ? undefined : simRunsStatusFilter
+          })
         ]);
         if (!cancelled) {
           setSimulationRuns(runs);
           setSimulationRunDetails(details);
+          setStrategyRuntimeRuns(strategyRuntime.items);
+          setStrategyRuntimeRunsMeta(strategyRuntime);
         }
       } catch (_error) {
         void _error;
@@ -1374,6 +1407,18 @@ function ExitSimulationWorkspacePage() {
     const row = filteredSimRunsRows.find((item) => item.simRunId === targetId);
     return { detail, row };
   }, [filteredSimRunsRows, selectedSimRunId, simulationRunDetails]);
+
+  const selectedStrategyRuntimeRun = useMemo(() => {
+    const targetId = selectedSimRunId ?? filteredStrategyRuntimeRows[0]?.simRunId ?? filteredStrategyRuntimeRows[0]?.id ?? null;
+    if (!targetId) {
+      return null;
+    }
+    return (
+      filteredStrategyRuntimeRows.find((row) => row.simRunId === targetId || row.id === targetId) ??
+      filteredStrategyRuntimeRows[0] ??
+      null
+    );
+  }, [filteredStrategyRuntimeRows, selectedSimRunId]);
 
   const selectedFlowStageDetail = useMemo(() => {
     if (!selectedFlowStage) {
@@ -3512,6 +3557,118 @@ function ExitSimulationWorkspacePage() {
                 </label>
               </div>
               <div className={styles.resultPanel}>
+                <h4>策略级 Runtime Simulation 灰度</h4>
+                <label className={styles.compactField}>
+                  <span>Enforcement Mode</span>
+                  <select
+                    value={toText(featureFlagsParams.runtime_simulation_mode ?? 'shadow')}
+                    onChange={(event) => updateOrderFlowNodeParam('feature_flags', 'runtime_simulation_mode', event.target.value)}
+                  >
+                    <option value="shadow">shadow</option>
+                    <option value="advisory">advisory</option>
+                    <option value="degrade">degrade</option>
+                    <option value="block">block</option>
+                  </select>
+                </label>
+                <label className={styles.compactField}>
+                  <span>Max P(loss)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="1"
+                    value={toText(featureFlagsParams.runtime_max_p_loss ?? '0.35')}
+                    onChange={(event) =>
+                      updateOrderFlowNodeParam(
+                        'feature_flags',
+                        'runtime_max_p_loss',
+                        Math.max(0, Math.min(1, Number(event.target.value || 0)))
+                      )
+                    }
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Min Fill Probability</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="1"
+                    value={toText(featureFlagsParams.runtime_min_fill_probability ?? '0.55')}
+                    onChange={(event) =>
+                      updateOrderFlowNodeParam(
+                        'feature_flags',
+                        'runtime_min_fill_probability',
+                        Math.max(0, Math.min(1, Number(event.target.value || 0)))
+                      )
+                    }
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Max Expected Slippage</span>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    value={toText(featureFlagsParams.runtime_max_expected_slippage ?? '4')}
+                    onChange={(event) =>
+                      updateOrderFlowNodeParam(
+                        'feature_flags',
+                        'runtime_max_expected_slippage',
+                        Math.max(0, Number(event.target.value || 0))
+                      )
+                    }
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Degrade Quantity Multiplier</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="1"
+                    value={toText(featureFlagsParams.runtime_degrade_quantity_multiplier ?? '0.5')}
+                    onChange={(event) =>
+                      updateOrderFlowNodeParam(
+                        'feature_flags',
+                        'runtime_degrade_quantity_multiplier',
+                        Math.max(0, Math.min(1, Number(event.target.value || 0)))
+                      )
+                    }
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Degrade Order Type</span>
+                  <select
+                    value={toText(featureFlagsParams.runtime_degrade_order_type ?? 'LIMIT')}
+                    onChange={(event) => updateOrderFlowNodeParam('feature_flags', 'runtime_degrade_order_type', event.target.value)}
+                  >
+                    <option value="LIMIT">LIMIT</option>
+                    <option value="MARKET">MARKET</option>
+                  </select>
+                </label>
+                <label className={styles.compactField}>
+                  <span>Limit Offset Ticks</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={toText(featureFlagsParams.runtime_degrade_limit_offset_ticks ?? '1')}
+                    onChange={(event) =>
+                      updateOrderFlowNodeParam(
+                        'feature_flags',
+                        'runtime_degrade_limit_offset_ticks',
+                        Math.max(0, Number(event.target.value || 0))
+                      )
+                    }
+                  />
+                </label>
+                <div className={styles.resultRow}>
+                  <span>Promotion Path</span>
+                  <strong>shadow {'->'} advisory {'->'} degrade/block</strong>
+                </div>
+              </div>
+              <div className={styles.resultPanel}>
                 <h4>配置快照</h4>
                 {orderFlowSnapshots.slice(0, 5).map((snapshot) => (
                   <div key={`${snapshot.version}-${snapshot.updated_at}`} className={styles.resultRow}>
@@ -3610,21 +3767,49 @@ function ExitSimulationWorkspacePage() {
                 </select>
               </label>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>最近运行数</span><strong>{filteredSimRunsRows.length}</strong></div>
+                <div className={styles.resultRow}><span>资产级运行数</span><strong>{filteredSimRunsRows.length}</strong></div>
+                <div className={styles.resultRow}><span>策略级记录数</span><strong>{filteredStrategyRuntimeRows.length}</strong></div>
                 <div className={styles.resultRow}><span>刷新状态</span><strong>{simRunsRefreshing ? 'refreshing' : 'idle'}</strong></div>
                 <div className={styles.resultRow}><span>最新状态</span><strong>{latestRunStatus ?? latestRunResult?.status ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>最新 Sim Run</span><strong>{latestEstimate?.sim_run_id ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>最新 Exec Plan</span><strong>{latestEstimate?.exec_plan_id ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>策略级来源</span><strong>{strategyRuntimeRunsMeta?.source ?? 'orders.pricing_trace_json'}</strong></div>
+                <div className={styles.resultRow}><span>策略级扫描订单</span><strong>{strategyRuntimeRunsMeta?.ordersScanned ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>当前选中详情</h4>
+                <h4>当前策略级 Simulation</h4>
+                <div className={styles.resultRow}><span>Scope</span><strong>strategy_runtime</strong></div>
+                <div className={styles.resultRow}><span>Sim Run</span><strong>{selectedStrategyRuntimeRun?.simRunId ?? selectedStrategyRuntimeRun?.id ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Status / Action</span><strong>{selectedStrategyRuntimeRun ? `${toText(selectedStrategyRuntimeRun.status ?? '-')} / ${toText(selectedStrategyRuntimeRun.action ?? '-')}` : '-'}</strong></div>
+                <div className={styles.resultRow}><span>Mode</span><strong>{selectedStrategyRuntimeRun?.enforcementMode ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Reason</span><strong>{selectedStrategyRuntimeRun?.reason ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>P(loss)</span><strong>{toText(selectedStrategyRuntimeRun?.summary?.p_loss ?? '-')}</strong></div>
+                <div className={styles.resultRow}><span>Slippage</span><strong>{toText(selectedStrategyRuntimeRun?.summary?.expected_slippage ?? '-')}</strong></div>
+                <div className={styles.resultRow}><span>Decision Trace</span><strong>{selectedStrategyRuntimeRun?.decisionTraceId ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Exec Plan</span><strong>{selectedStrategyRuntimeRun?.execPlanId ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>Workflow</span><strong>{selectedStrategyRuntimeRun?.workflowId ?? '-'}</strong></div>
+                <label className={styles.compactField}>
+                  <span>Runtime Logs</span>
+                  <textarea
+                    readOnly
+                    value={JSON.stringify(selectedStrategyRuntimeRun?.logs ?? [], null, 2)}
+                  />
+                </label>
+                <label className={styles.compactField}>
+                  <span>Runtime Trace JSON</span>
+                  <textarea
+                    readOnly
+                    value={JSON.stringify(selectedStrategyRuntimeRun?.trace ?? {}, null, 2)}
+                  />
+                </label>
+              </div>
+              <div className={styles.resultPanel}>
+                <h4>当前资产级 Simulation</h4>
+                <div className={styles.resultRow}><span>Scope</span><strong>asset_level</strong></div>
                 <div className={styles.resultRow}><span>Sim Run</span><strong>{selectedSimRunDetail?.row?.simRunId ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>Status</span><strong>{selectedSimRunDetail?.row?.status ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>EV</span><strong>{toText(selectedSimRunDetail?.row?.ev ?? '-')}</strong></div>
                 <div className={styles.resultRow}><span>P(loss)</span><strong>{toText(selectedSimRunDetail?.row?.pLoss ?? '-')}</strong></div>
-                <div className={styles.resultRow}><span>Decision Trace</span><strong>{selectedSimRunDetail?.row?.decisionTraceId ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>Exec Plan</span><strong>{selectedSimRunDetail?.row?.execPlanId ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>Strategy</span><strong>{selectedSimRunDetail?.row?.strategyId ?? '-'}</strong></div>
                 <div className={styles.resultRow}>
                   <span>Order Type</span>
                   <strong>
@@ -3675,7 +3860,50 @@ function ExitSimulationWorkspacePage() {
               </div>
             </section>
             <section className={styles.panel}>
-              <h3>最近 Sim Runs</h3>
+              <h3>策略级 Runtime Simulation</h3>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Trace</th>
+                    <th>Status</th>
+                    <th>Mode</th>
+                    <th>Action</th>
+                    <th>Symbol</th>
+                    <th>Strategy</th>
+                    <th>P(loss)</th>
+                    <th>Breaches</th>
+                    <th>Order</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStrategyRuntimeRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className={styles.emptyCell}>暂无策略级 runtime simulation 记录；需要策略 workflow 的 simulationSpec 启用后，在真实/纸面下单前才会产生</td>
+                    </tr>
+                  ) : null}
+                  {filteredStrategyRuntimeRows.map((row) => {
+                    const plan = row.recommendations?.suggested_exec_plan as Record<string, unknown> | undefined;
+                    return (
+                      <tr
+                        key={`strategy-${row.id}`}
+                        onClick={() => setSelectedSimRunId(row.simRunId ?? row.id)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td>{row.simRunId ?? row.id}</td>
+                        <td>{row.status ?? '-'}</td>
+                        <td>{row.enforcementMode ?? '-'}</td>
+                        <td>{row.action ?? '-'}</td>
+                        <td>{row.symbol ?? '-'}</td>
+                        <td>{row.strategyName ?? row.strategy ?? '-'}</td>
+                        <td>{toText(row.summary?.p_loss ?? '-')}</td>
+                        <td>{row.breaches?.length ?? 0}</td>
+                        <td>{toText(plan?.order_type ?? row.orderType ?? '-')}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <h3>资产级 Sim Runs</h3>
               <table className={styles.table}>
                 <thead>
                   <tr>

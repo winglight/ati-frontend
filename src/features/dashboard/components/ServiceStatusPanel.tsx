@@ -13,7 +13,7 @@ import {
 import { subscribeWebSocket, isAuthenticationFailureCloseEvent, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 
 const MANUAL_REFRESH_COOLDOWN_SECONDS = 5;
 
@@ -259,7 +259,7 @@ function ServiceStatusPanel() {
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          dispatch(logout());
+          recoverStoredSessionOrLogout(dispatch);
           return;
         }
         if (!disposed) {

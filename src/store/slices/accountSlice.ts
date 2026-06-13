@@ -226,9 +226,18 @@ const accountSlice = createSlice({
           if (!matchesExact && !matchesRoot) {
             continue;
           }
+          const nextUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
+          const nextPnl = isFiniteNumber(pnl) ? pnl : computeFloatingPnl(position, price);
+          if (
+            position.markPrice === price &&
+            (position.marketPriceUpdatedAt ?? null) === nextUpdatedAt &&
+            position.pnl === nextPnl
+          ) {
+            continue;
+          }
           position.markPrice = price;
-          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
-          position.pnl = isFiniteNumber(pnl) ? pnl : computeFloatingPnl(position, price);
+          position.marketPriceUpdatedAt = nextUpdatedAt;
+          position.pnl = nextPnl;
         }
       }
     }

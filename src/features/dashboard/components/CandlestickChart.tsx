@@ -34,12 +34,31 @@ const clamp = (value: number, min: number, max: number): number => {
   return Math.max(min, Math.min(max, value));
 };
 
-const parseTimestampMs = (value: string | number | Date | null | undefined): number | null => {
+const TIMESTAMP_TIMEZONE_SUFFIX = /(Z|z|[+-]\d{2}:?\d{2})$/;
+
+const normalizeUtcTimestampInput = (value: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (TIMESTAMP_TIMEZONE_SUFFIX.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed.replace(' ', 'T')}Z`;
+};
+
+const parseTimestampDate = (value: string | number | Date | null | undefined): Date | null => {
   if (!value && value !== 0) {
     return null;
   }
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : ms;
+  const normalizedValue = typeof value === 'string' ? normalizeUtcTimestampInput(value) : value;
+  const date = new Date(normalizedValue);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const parseTimestampMs = (value: string | number | Date | null | undefined): number | null => {
+  const date = parseTimestampDate(value);
+  return date ? date.getTime() : null;
 };
 
 const normalizeTradeSide = (side?: string | null): 'buy' | 'sell' | null => {
@@ -49,8 +68,8 @@ const normalizeTradeSide = (side?: string | null): 'buy' | 'sell' | null => {
 
 // 格式化时间显示（根据当前语言的 locale）
 const formatTime = (timestamp: string | number, locale: string): string => {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) {
+  const date = parseTimestampDate(timestamp);
+  if (!date) {
     return '--:--';
   }
 
@@ -118,7 +137,7 @@ const MIN_TIME_LABEL_SPACING = 88;
 const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
-const TRADE_MARKER_OFFSET = 6;
+const OVERLAY_PRICE_DOMAIN_MARGIN_RATIO = 0.35;
 const INITIAL_VIEWPORT_MEASURE_FRAMES = 12;
 const OVERLAY_LABEL_HEIGHT = 32;
 const OVERLAY_LABEL_VERTICAL_GAP = 4;
@@ -169,9 +188,84 @@ interface HoverState {
 type VisibleTradeMarker = {
   id: string;
   barIndex: number;
+  timestampMs: number;
   price: number;
   side: 'buy' | 'sell';
+  quantity: number | null;
+  positionEffect: 'open' | 'close' | null;
   label: string | null;
+};
+
+const calculateVisibleChartStats = (
+  visibleEntries: Array<{ bar: MarketBar; index: number }>,
+  overlays: PriceOverlay[],
+  visibleTradeMarkers: VisibleTradeMarker[]
+): { maxPrice: number; minPrice: number; maxVolume: number } => {
+  let maxPrice = Number.NEGATIVE_INFINITY;
+  let minPrice = Number.POSITIVE_INFINITY;
+  let maxVolume = 0;
+
+  for (const { bar } of visibleEntries) {
+    for (const value of getBarPriceValues(bar)) {
+      if (value > maxPrice) {
+        maxPrice = value;
+      }
+      if (value < minPrice) {
+        minPrice = value;
+      }
+    }
+    const volume = bar.volume ?? 0;
+    if (volume > maxVolume) {
+      maxVolume = volume;
+    }
+  }
+
+  if (maxPrice === Number.NEGATIVE_INFINITY || minPrice === Number.POSITIVE_INFINITY) {
+    return {
+      maxPrice: 1,
+      minPrice: 0,
+      maxVolume
+    };
+  }
+
+  const visiblePriceRange = Math.max(maxPrice - minPrice, Math.abs(maxPrice) * 0.0001, 1);
+  const overlayMargin = visiblePriceRange * OVERLAY_PRICE_DOMAIN_MARGIN_RATIO;
+  const domainMin = minPrice - overlayMargin;
+  const domainMax = maxPrice + overlayMargin;
+
+  for (const overlay of overlays) {
+    if (typeof overlay.price !== 'number' || !Number.isFinite(overlay.price)) {
+      continue;
+    }
+    if (overlay.price < domainMin || overlay.price > domainMax) {
+      continue;
+    }
+    if (overlay.price > maxPrice) {
+      maxPrice = overlay.price;
+    }
+    if (overlay.price < minPrice) {
+      minPrice = overlay.price;
+    }
+  }
+
+  for (const marker of visibleTradeMarkers) {
+    const isVisibleMarker = visibleEntries.some(({ index }) => index === marker.barIndex);
+    if (!isVisibleMarker) {
+      continue;
+    }
+    if (marker.price > maxPrice) {
+      maxPrice = marker.price;
+    }
+    if (marker.price < minPrice) {
+      minPrice = marker.price;
+    }
+  }
+
+  return {
+    maxPrice,
+    minPrice,
+    maxVolume
+  };
 };
 
 function CandlestickChart({
@@ -184,6 +278,7 @@ function CandlestickChart({
   const svgRef = useRef<SVGSVGElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const autoFollowReadyRef = useRef(false);
   const chartInstanceId = useId().replace(/:/g, '');
   const priceClipId = `candlestick-price-clip-${chartInstanceId}`;
   const volumeClipId = `candlestick-volume-clip-${chartInstanceId}`;
@@ -337,8 +432,14 @@ function CandlestickChart({
         return {
           id: marker.id ?? `${markerTimestamp}-${markerIndex}`,
           barIndex,
+          timestampMs: markerTimestamp,
           price,
           side,
+          quantity:
+            typeof marker.quantity === 'number' && Number.isFinite(marker.quantity)
+              ? marker.quantity
+              : null,
+          positionEffect: marker.positionEffect ?? null,
           label: marker.label ?? null
         };
       })
@@ -349,62 +450,6 @@ function CandlestickChart({
       )
       .sort((a, b) => a.barIndex - b.barIndex);
   }, [data, deriveMarkerPrice, resolvedIntervalMs, tradeMarkers]);
-
-  const chartStats = useMemo(() => {
-    let maxPrice = Number.NEGATIVE_INFINITY;
-    let minPrice = Number.POSITIVE_INFINITY;
-    let maxVolume = 0;
-
-    for (const bar of data) {
-      for (const value of getBarPriceValues(bar)) {
-        if (value > maxPrice) {
-          maxPrice = value;
-        }
-        if (value < minPrice) {
-          minPrice = value;
-        }
-      }
-      const volume = bar.volume ?? 0;
-      if (volume > maxVolume) {
-        maxVolume = volume;
-      }
-    }
-
-    for (const overlay of overlays) {
-      if (typeof overlay.price !== 'number' || !Number.isFinite(overlay.price)) {
-        continue;
-      }
-      if (overlay.price > maxPrice) {
-        maxPrice = overlay.price;
-      }
-      if (overlay.price < minPrice) {
-        minPrice = overlay.price;
-      }
-    }
-
-    for (const marker of visibleTradeMarkers) {
-      if (marker.price > maxPrice) {
-        maxPrice = marker.price;
-      }
-      if (marker.price < minPrice) {
-        minPrice = marker.price;
-      }
-    }
-
-    if (maxPrice === Number.NEGATIVE_INFINITY || minPrice === Number.POSITIVE_INFINITY) {
-      return {
-        maxPrice: 1,
-        minPrice: 0,
-        maxVolume
-      };
-    }
-
-    return {
-      maxPrice,
-      minPrice,
-      maxVolume
-    };
-  }, [data, overlays, visibleTradeMarkers]);
 
   const updateViewportWidth = useCallback(() => {
     const container = containerRef.current;
@@ -472,6 +517,7 @@ function CandlestickChart({
   useEffect(() => {
     setHoverState(null);
     setAutoFollowLatest(true);
+    autoFollowReadyRef.current = false;
   }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
 
   useLayoutEffect(() => {
@@ -482,6 +528,7 @@ function CandlestickChart({
     const nextScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
     container.scrollLeft = nextScrollLeft;
     setViewportScrollLeft(nextScrollLeft);
+    autoFollowReadyRef.current = true;
   }, [autoFollowLatest, candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
 
   // 滚轮缩放和滚动处理
@@ -509,6 +556,7 @@ function CandlestickChart({
       }
       setAutoFollowLatest(false);
       container.scrollLeft += horizontalDelta;
+      setViewportScrollLeft(container.scrollLeft);
     }
   }, [candleWidth]);
 
@@ -527,6 +575,7 @@ function CandlestickChart({
       const deltaX = event.clientX - lastPointerX;
       setAutoFollowLatest(false);
       containerRef.current.scrollLeft -= deltaX;
+      setViewportScrollLeft(containerRef.current.scrollLeft);
       setLastPointerX(event.clientX);
     }
   }, [isDragging, lastPointerX]);
@@ -600,7 +649,8 @@ function CandlestickChart({
   const chartWidth = Math.max(rawChartWidth, liveViewportWidth);
   const seriesOffsetX = Math.max(0, chartWidth - rawChartWidth);
   const maxScrollLeft = Math.max(0, chartWidth - Math.max(liveViewportWidth, 1));
-  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(viewportScrollLeft, 0, maxScrollLeft);
+  const liveScrollLeft = containerRef.current?.scrollLeft ?? viewportScrollLeft;
+  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(liveScrollLeft, 0, maxScrollLeft);
   const effectiveViewportWidth = Math.max(liveViewportWidth, 1);
   const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
   const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
@@ -617,6 +667,16 @@ function CandlestickChart({
     visibleStartIndex,
     data.length - 1
   );
+  const domainStartIndex = clamp(
+    Math.floor(Math.max(0, visibleSeriesLeft - gap - candleWidth) / barStep),
+    0,
+    data.length - 1
+  );
+  const domainEndIndex = clamp(
+    Math.ceil((visibleSeriesRight - gap) / barStep),
+    domainStartIndex,
+    data.length - 1
+  );
   const visibleEntries: Array<{ bar: MarketBar; index: number }> = [];
   for (let index = visibleStartIndex; index <= visibleEndIndex; index++) {
     const bar = data[index];
@@ -624,7 +684,18 @@ function CandlestickChart({
       visibleEntries.push({ bar, index });
     }
   }
-  const { maxPrice, maxVolume, minPrice } = chartStats;
+  const domainEntries: Array<{ bar: MarketBar; index: number }> = [];
+  for (let index = domainStartIndex; index <= domainEndIndex; index++) {
+    const bar = data[index];
+    if (bar) {
+      domainEntries.push({ bar, index });
+    }
+  }
+  const { maxPrice, maxVolume, minPrice } = calculateVisibleChartStats(
+    domainEntries.length ? domainEntries : visibleEntries,
+    overlays,
+    visibleTradeMarkers
+  );
 
   const effectiveMax = maxPrice === minPrice ? maxPrice + 1 : maxPrice;
   const effectiveMin = maxPrice === minPrice ? minPrice - 1 : minPrice;
@@ -740,7 +811,35 @@ function CandlestickChart({
       )
     : null;
   const crosshairTimeLabelY = xAxisTop + Math.max(2, (X_AXIS_HEIGHT - CROSSHAIR_TIME_LABEL_HEIGHT) / 2);
-  const formatMarkerPrice = (value: number) => formatPrice(value, currentLocale);
+  const xForMarkerTimestamp = (marker: VisibleTradeMarker) => {
+    const bar = data[marker.barIndex];
+    const barStart = parseTimestampMs(bar?.timestamp);
+    if (barStart === null) {
+      return centerXForBar(marker.barIndex);
+    }
+
+    const nextBarStart = parseTimestampMs(data[marker.barIndex + 1]?.timestamp);
+    const stepMs =
+      nextBarStart !== null && nextBarStart > barStart
+        ? nextBarStart - barStart
+        : resolvedIntervalMs;
+    if (typeof stepMs !== 'number' || !Number.isFinite(stepMs) || stepMs <= 0) {
+      return centerXForBar(marker.barIndex);
+    }
+
+    const offsetRatio = clamp((marker.timestampMs - barStart) / stepMs, 0, 1);
+    return centerXForBar(marker.barIndex) + offsetRatio * barStep;
+  };
+  const labelForTradeMarker = (marker: VisibleTradeMarker) => {
+    if (marker.label) {
+      return marker.label;
+    }
+    return marker.positionEffect === 'open'
+      ? 'O'
+      : marker.positionEffect === 'close'
+        ? 'C'
+        : '?';
+  };
   const overlayEntries = overlays
     .filter((overlay) => Number.isFinite(overlay.price))
     .map((overlay) => ({
@@ -902,6 +1001,9 @@ function CandlestickChart({
         onPointerLeave={clearHoverState}
         onScroll={(event) => {
           const nextScrollLeft = event.currentTarget.scrollLeft;
+          if (autoFollowReadyRef.current && nextScrollLeft < maxScrollLeft - 1) {
+            setAutoFollowLatest(false);
+          }
           setViewportScrollLeft(nextScrollLeft);
           clearHoverState();
         }}
@@ -1021,6 +1123,14 @@ function CandlestickChart({
           const yOpen = mapRange(open, paddedMin, paddedMax, priceHeight);
           const yClose = mapRange(close, paddedMin, paddedMax, priceHeight);
           const positive = close >= open;
+          const bodyHeight = Math.max(Math.abs(yClose - yOpen), 2);
+          const bodyTop = clamp(
+            Math.min(yOpen, yClose) + PRICE_AREA_PADDING,
+            PRICE_AREA_PADDING,
+            PRICE_AREA_PADDING + priceHeight - bodyHeight
+          );
+          const wickTop = clamp(yHigh + PRICE_AREA_PADDING, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight);
+          const wickBottom = clamp(yLow + PRICE_AREA_PADDING, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight);
 
           return (
             <g key={bar.timestamp ?? index}>
@@ -1028,17 +1138,17 @@ function CandlestickChart({
               <line
                 x1={x + candleWidth / 2}
                 x2={x + candleWidth / 2}
-                y1={yHigh + PRICE_AREA_PADDING}
-                y2={yLow + PRICE_AREA_PADDING}
+                y1={wickTop}
+                y2={wickBottom}
                 stroke={positive ? POSITIVE_CANDLE_WICK : NEGATIVE_CANDLE_WICK}
                 strokeWidth={1.2}
               />
               {/* 价格矩形 */}
               <rect
                 x={x}
-                y={Math.min(yOpen, yClose) + PRICE_AREA_PADDING}
+                y={bodyTop}
                 width={candleWidth}
-                height={Math.max(Math.abs(yClose - yOpen), 2)}
+                height={bodyHeight}
                 fill={positive ? POSITIVE_CANDLE_FILL : NEGATIVE_CANDLE_FILL}
                 stroke={positive ? POSITIVE_CANDLE_COLOR : NEGATIVE_CANDLE_COLOR}
                 strokeWidth={0.8}
@@ -1074,64 +1184,46 @@ function CandlestickChart({
 
         {/* 交易标记 */}
         {visibleTradeMarkers.map((marker) => {
-          const x = centerXForBar(marker.barIndex);
+          const x = xForMarkerTimestamp(marker);
           const size = clamp(candleWidth * 0.6, 5, 12);
           const isBuy = marker.side === 'buy';
-          const bar = data[marker.barIndex];
-          const open = bar?.open ?? bar?.close ?? marker.price;
-          const close = bar?.close ?? bar?.open ?? marker.price;
-          const high = bar?.high ?? Math.max(open, close, marker.price);
-          const low = bar?.low ?? Math.min(open, close, marker.price);
-          const anchorY = isBuy ? yForPrice(low) : yForPrice(high);
-          const y = isBuy
-            ? anchorY + size + TRADE_MARKER_OFFSET
-            : anchorY - size - TRADE_MARKER_OFFSET;
+          const markerColor = isBuy ? '#16a34a' : '#dc2626';
+          const markerStroke = isBuy ? '#064e3b' : '#7f1d1d';
+          const anchorY = yForPrice(marker.price);
           const points = isBuy
-            ? `${x},${y - size} ${x - size},${y + size * 0.85} ${x + size},${y + size * 0.85}`
-            : `${x},${y + size} ${x - size},${y - size * 0.85} ${x + size},${y - size * 0.85}`;
-          const priceLabelY = isBuy ? y + size + 12 : y - size - 6;
+            ? `${x},${anchorY} ${x - size},${anchorY + size * 1.65} ${x + size},${anchorY + size * 1.65}`
+            : `${x},${anchorY} ${x - size},${anchorY - size * 1.65} ${x + size},${anchorY - size * 1.65}`;
+          const label = labelForTradeMarker(marker);
+          const labelY = clamp(
+            isBuy ? anchorY + size * 1.05 : anchorY - size * 0.58,
+            10,
+            priceAreaHeight - 2
+          );
 
           return (
             <g key={marker.id}>
               <polygon
                 points={points}
-                fill={isBuy ? '#16a34a' : '#dc2626'}
-                stroke={isBuy ? '#064e3b' : '#7f1d1d'}
+                fill={markerColor}
+                stroke={markerStroke}
                 strokeWidth={0.8}
                 className={styles.tradeMarker}
               />
               <text
                 x={x}
-                y={priceLabelY}
+                y={labelY}
                 textAnchor="middle"
-                fontSize={10}
-                fontWeight={600}
-                fill={isBuy ? '#166534' : '#991b1b'}
-                stroke="rgba(255, 255, 255, 0.92)"
-                strokeWidth={2.4}
+                fontSize={9}
+                fontWeight={800}
+                fill="#ffffff"
+                stroke="rgba(15, 23, 42, 0.32)"
+                strokeWidth={0.8}
                 paintOrder="stroke fill"
                 fontFamily="monospace"
                 className={styles.tradeMarker}
               >
-                {formatMarkerPrice(marker.price)}
+                {label}
               </text>
-              {marker.label ? (
-                <text
-                  x={x}
-                  y={isBuy ? y + 3 : y + 4}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fontWeight={800}
-                  fill="#0f172a"
-                  stroke="rgba(255, 255, 255, 0.95)"
-                  strokeWidth={2}
-                  paintOrder="stroke fill"
-                  fontFamily="monospace"
-                  className={styles.tradeMarker}
-                >
-                  {marker.label}
-                </text>
-              ) : null}
             </g>
           );
         })}

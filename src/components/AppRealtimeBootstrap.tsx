@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { LicenseSnapshot } from '@services/licenseApi';
 import type { ManagedServiceStatusListResponse, SystemInfoResponse } from '@services/systemApi';
 import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import {
   hydrateLicenseSnapshot,
   licenseRealtimeFailed,
@@ -104,7 +104,7 @@ function AppRealtimeBootstrap() {
       onMessage: handleMessage,
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          dispatch(logout());
+          recoverStoredSessionOrLogout(dispatch);
           return;
         }
         if (!disposed && !licenseSnapshot) {

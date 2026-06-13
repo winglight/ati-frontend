@@ -80,8 +80,8 @@ const assert = (condition: unknown, message: string): void => {
       };
     });
     const markers: TradeMarker[] = [
-      { id: 'm0', timestamp: '2026-04-17T14:35:00Z', side: 'buy', price: 100.5 },
-      { id: 'm1', timestamp: '2026-04-17T15:59:30Z', side: 'sell', price: 118.5 },
+      { id: 'm0', timestamp: '2026-04-17T14:35:00Z', side: 'buy', price: 100.5, quantity: 2, positionEffect: 'open' },
+      { id: 'm1', timestamp: '2026-04-17T15:59:30Z', side: 'sell', price: 118.5, quantity: 1, positionEffect: 'close' },
       { id: 'm2', timestamp: '2026-04-17T14:25:00Z', side: 'buy', price: 99.5 }
     ];
 
@@ -91,8 +91,24 @@ const assert = (condition: unknown, message: string): void => {
 
     const tradeMarkers = view.container.querySelectorAll('polygon');
     assert(tradeMarkers.length === 2, 'only in-range trade markers should render');
-    assert(view.container.textContent?.includes('100.50'), 'buy marker price label should render');
-    assert(view.container.textContent?.includes('118.50'), 'sell marker price label should render');
+    assert(view.container.textContent?.includes('O'), 'buy marker should render open label');
+    assert(view.container.textContent?.includes('C'), 'sell marker should render close label');
+    assert(!view.container.textContent?.includes('@100.50'), 'buy marker should not render quantity@price text');
+    assert(!view.container.textContent?.includes('@118.50'), 'sell marker should not render quantity@price text');
+    const buyPoints = (tradeMarkers[0]?.getAttribute('points') ?? '').split(/\s+/).map((point) =>
+      point.split(',').map((value) => Number.parseFloat(value))
+    );
+    const sellPoints = (tradeMarkers[1]?.getAttribute('points') ?? '').split(/\s+/).map((point) =>
+      point.split(',').map((value) => Number.parseFloat(value))
+    );
+    assert(
+      buyPoints.length === 3 && buyPoints[0]![1]! < buyPoints[1]![1]! && buyPoints[0]![1]! < buyPoints[2]![1]!,
+      'buy marker triangle should point upward'
+    );
+    assert(
+      sellPoints.length === 3 && sellPoints[0]![1]! > sellPoints[1]![1]! && sellPoints[0]![1]! > sellPoints[2]![1]!,
+      'sell marker triangle should point downward'
+    );
 
     const svgs = view.container.querySelectorAll('svg');
     assert(svgs.length === 2, 'chart should render a fixed y-axis svg and a scrollable plot svg');
@@ -241,12 +257,19 @@ const assert = (condition: unknown, message: string): void => {
     const initialClusteredCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
       node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
     );
+    const initialClusteredVolumes = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) => {
+      const fill = node.getAttribute('fill') ?? '';
+      return fill.includes('59, 130, 246') || fill.includes('236, 72, 153');
+    });
     const initialClusteredCandleX = initialClusteredCandles.map((node) =>
       Number.parseFloat(node.getAttribute('x') ?? '0')
     );
     assert(
-      Math.min(...initialClusteredCandleX) > 800,
-      'long candle series should initially render the latest bars after refresh/reload'
+      initialClusteredCandles.length < clusteredBars.length &&
+        initialClusteredVolumes.length === initialClusteredCandles.length &&
+        Math.min(...initialClusteredCandleX) > 700 &&
+        Math.max(...initialClusteredCandleX) > 1000,
+      'long candle series should render only the visible right-side window while preserving full scroll width'
     );
     const initialViewport = nextViewport as HTMLDivElement;
     initialViewport.scrollLeft = 0;
@@ -259,8 +282,10 @@ const assert = (condition: unknown, message: string): void => {
       Number.parseFloat(node.getAttribute('x') ?? '0')
     );
     assert(
-      Math.min(...postInitialScrollCandleX) > 800,
-      'initial browser scroll restoration should not disable latest-bar follow mode'
+      postInitialScrollCandles.length < clusteredBars.length &&
+        Math.min(...postInitialScrollCandleX) < 20 &&
+        Math.max(...postInitialScrollCandleX) < 360,
+      'scrolling left should render the left-side window instead of showing an empty plot area'
     );
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
@@ -272,6 +297,13 @@ const assert = (condition: unknown, message: string): void => {
     assert(
       renderedClusteredCandles.every((node) => Number.parseFloat(node.getAttribute('y') ?? 'NaN') >= 0),
       'rendered candle bodies should stay inside the price clip even when visible prices differ sharply'
+    );
+    const renderedClusteredCandleHeights = renderedClusteredCandles.map((node) =>
+      Number.parseFloat(node.getAttribute('height') ?? '0')
+    );
+    assert(
+      renderedClusteredCandleHeights.some((height) => height > 3),
+      'visible candle bodies should scale from the visible price range instead of the full historical range'
     );
   } finally {
     cleanup();

@@ -83,6 +83,9 @@ export const readStoredCredentials = (): StoredCredentials | null => {
   }
 };
 
+export const canRecoverStoredSession = (): boolean =>
+  readAutoLoginPreference() && Boolean(readStoredCredentials());
+
 interface AuthPayload {
   token: string;
   user: SessionUser;
@@ -165,6 +168,12 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
       const message =
         _error instanceof AuthApiError ? _error.message : '读取登录状态失败，请重新登录。';
       return thunkAPI.rejectWithValue(message);
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const state = getState() as RootState;
+      return !(state.auth.status === 'loading' && Boolean(state.auth.token));
     }
   }
 );

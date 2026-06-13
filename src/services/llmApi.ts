@@ -257,6 +257,9 @@ export const fetchLlmLogs = async (
   return requestJson<LlmLogsResponse>(`/llm/logs${query}`, token);
 };
 
+export const fetchLlmLog = async (token: string, logId: string): Promise<LlmLogEntry> =>
+  requestJson<LlmLogEntry>(`/llm/logs/${encodeURIComponent(logId)}`, token);
+
 export const runLlmPrompt = async (
   token: string,
   payload: {

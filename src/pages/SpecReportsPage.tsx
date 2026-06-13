@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Modal from '@components/modals/Modal';
 import PageHeader from './components/PageHeader';
 import layoutStyles from './PageLayout.module.css';
 import styles from './SpecReportsPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
+import { fetchLlmLog, type LlmLogEntry } from '@services/llmApi';
 import {
   fetchSpecRuntimePeriodReport,
   fetchSpecRuntimePeriodReports,
+  fetchSpecRuntimeEvaluationReport,
   fetchSpecRuntimeEvaluationSettings,
   fetchSpecRuntimeReportTaskRuns,
   generateSpecRuntimePeriodReport,
   saveSpecRuntimeEvaluationSettings,
+  type SpecRuntimeEvaluationReportSummary,
   type SpecRuntimePeriodReportListItem,
   type SpecRuntimePeriodReportSummary,
   type SpecRuntimeEvaluationSettings,
@@ -19,6 +23,20 @@ import {
 } from '@services/specApi';
 
 const PERIODS: SpecRuntimeReportPeriod[] = ['daily', 'weekly', 'monthly'];
+
+type ScheduledReportDetail = {
+  reportType?: string | null;
+  reportId?: string | null;
+  deploymentId?: number | null;
+  periodType?: string | null;
+  periodLabel?: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  reportPath?: string | null;
+  pagePath?: string | null;
+  llmLogId?: string | null;
+  llmStatus?: string | null;
+};
 
 const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
   enabled: true,
@@ -54,6 +72,40 @@ const asText = (value: unknown, fallback = '—'): string =>
 const asList = (value: unknown): Array<Record<string, unknown>> =>
   Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null && !Array.isArray(item)) : [];
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+const asScheduledReportDetails = (details: Record<string, unknown>): ScheduledReportDetail[] =>
+  asList(details.reports).map((item) => ({
+    reportType: typeof item.reportType === 'string' ? item.reportType : null,
+    reportId: typeof item.reportId === 'string' ? item.reportId : null,
+    deploymentId: typeof item.deploymentId === 'number' ? item.deploymentId : null,
+    periodType: typeof item.periodType === 'string' ? item.periodType : null,
+    periodLabel: typeof item.periodLabel === 'string' ? item.periodLabel : null,
+    periodStart: typeof item.periodStart === 'string' ? item.periodStart : null,
+    periodEnd: typeof item.periodEnd === 'string' ? item.periodEnd : null,
+    reportPath: typeof item.reportPath === 'string' ? item.reportPath : null,
+    pagePath: typeof item.pagePath === 'string' ? item.pagePath : null,
+    llmLogId: typeof item.llmLogId === 'string' ? item.llmLogId : null,
+    llmStatus: typeof item.llmStatus === 'string' ? item.llmStatus : null
+  }));
+
+const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
+
+const normalizePeriod = (value: string | null): SpecRuntimeReportPeriod =>
+  PERIODS.includes(value as SpecRuntimeReportPeriod) ? (value as SpecRuntimeReportPeriod) : 'daily';
+
+const initialReportQuery = (): { periodType: SpecRuntimeReportPeriod; reportId: string | null } => {
+  if (typeof window === 'undefined') {
+    return { periodType: 'daily', reportId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  return {
+    periodType: normalizePeriod(params.get('periodType') ?? params.get('period_type')),
+    reportId: params.get('reportId') ?? params.get('report_id')
+  };
+};
+
 const formatMoney = (value: unknown): string => {
   const parsed = asNumber(value);
   const sign = parsed < 0 ? '-' : '';
@@ -88,6 +140,35 @@ const metricTone = (value: unknown): string => {
   return parsed > 0 ? styles.positive : styles.negative;
 };
 
+const reportData = (item: SpecRuntimeEvaluationReportSummary | null): Record<string, unknown> =>
+  asRecord(item?.report);
+
+const reportPerformance = (item: SpecRuntimeEvaluationReportSummary | null): Record<string, unknown> =>
+  asRecord(reportData(item).performance);
+
+const reportDrift = (item: SpecRuntimeEvaluationReportSummary | null): Record<string, unknown> =>
+  asRecord(reportData(item).drift);
+
+const reportLlmEvaluation = (item: SpecRuntimeEvaluationReportSummary | null): Record<string, unknown> =>
+  asRecord(reportData(item).llmEvaluation);
+
+const reportLlmStatus = (item: SpecRuntimeEvaluationReportSummary | null): string => {
+  const status = item ? reportData(item).llmStatus : null;
+  return typeof status === 'string' && status.trim() ? status : item?.llmLogId ? 'evaluated' : 'not_requested';
+};
+
+const reportLlmLabel = (statusValue: unknown): string => {
+  const statusText = String(statusValue ?? '').trim();
+  if (statusText === 'evaluated' || statusText === 'success') return 'LLM evaluated';
+  if (statusText === 'not_requested' || !statusText) return 'LLM not requested';
+  if (statusText.includes('failed') || statusText.includes('error')) return 'LLM failed';
+  if (statusText.includes('parse')) return 'LLM parse issue';
+  return `LLM ${statusText}`;
+};
+
+const recentOrders = (item: SpecRuntimeEvaluationReportSummary | null): Array<Record<string, unknown>> =>
+  asList(reportPerformance(item).recentOrders);
+
 function MetricCard({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className={styles.metricCard}>
@@ -100,9 +181,11 @@ function MetricCard({ label, value, tone }: { label: string; value: string; tone
 function SpecReportsPage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
-  const [periodType, setPeriodType] = useState<SpecRuntimeReportPeriod>('daily');
+  const initialQuery = useMemo(() => initialReportQuery(), []);
+  const preferredReportIdRef = useRef<string | null>(initialQuery.reportId);
+  const [periodType, setPeriodType] = useState<SpecRuntimeReportPeriod>(initialQuery.periodType);
   const [reports, setReports] = useState<SpecRuntimePeriodReportListItem[]>([]);
-  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(initialQuery.reportId);
   const [report, setReport] = useState<SpecRuntimePeriodReportSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState<'local' | 'llm' | null>(null);
@@ -112,6 +195,13 @@ function SpecReportsPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [taskRuns, setTaskRuns] = useState<SpecRuntimeReportTaskRun[]>([]);
   const [taskRunsLoading, setTaskRunsLoading] = useState(false);
+  const [selectedLlmLogId, setSelectedLlmLogId] = useState<string | null>(null);
+  const [llmLog, setLlmLog] = useState<LlmLogEntry | null>(null);
+  const [llmLogLoading, setLlmLogLoading] = useState(false);
+  const [llmLogError, setLlmLogError] = useState<string | null>(null);
+  const [legacyReport, setLegacyReport] = useState<SpecRuntimeEvaluationReportSummary | null>(null);
+  const [legacyReportLoading, setLegacyReportLoading] = useState(false);
+  const [legacyReportError, setLegacyReportError] = useState<string | null>(null);
 
   const loadReports = useCallback(async (nextPeriod: SpecRuntimeReportPeriod, preferredReportId?: string | null) => {
     if (!token) return;
@@ -137,7 +227,9 @@ function SpecReportsPage() {
   }, [token]);
 
   useEffect(() => {
-    void loadReports(periodType);
+    const preferredReportId = preferredReportIdRef.current;
+    preferredReportIdRef.current = null;
+    void loadReports(periodType, preferredReportId);
   }, [loadReports, periodType]);
 
   const loadTaskRuns = useCallback(async () => {
@@ -212,6 +304,55 @@ function SpecReportsPage() {
       setLoading(false);
     }
   }, [selectedReportId, token]);
+
+  const updateReportUrl = useCallback((nextPeriod: string, reportId: string) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('periodType', nextPeriod);
+    params.set('reportId', reportId);
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+  }, []);
+
+  const handleOpenScheduledReport = useCallback(async (item: ScheduledReportDetail) => {
+    if (!token || !item.reportId) return;
+    const detailPeriod = normalizePeriod(item.periodType ?? null);
+    const detailType = item.reportType ?? (item.deploymentId != null ? 'evaluation' : 'period');
+    if (detailType === 'period') {
+      updateReportUrl(detailPeriod, item.reportId);
+      if (detailPeriod !== periodType) {
+        preferredReportIdRef.current = item.reportId;
+        setPeriodType(detailPeriod);
+        return;
+      }
+      await loadReports(detailPeriod, item.reportId);
+      return;
+    }
+    setLegacyReport(null);
+    setLegacyReportError(null);
+    setLegacyReportLoading(true);
+    try {
+      setLegacyReport(await fetchSpecRuntimeEvaluationReport(token, item.reportId));
+    } catch (nextError) {
+      setLegacyReportError(nextError instanceof Error ? nextError.message : '加载 report 失败');
+    } finally {
+      setLegacyReportLoading(false);
+    }
+  }, [loadReports, periodType, token, updateReportUrl]);
+
+  const handleOpenLlmLog = useCallback(async (logId: string) => {
+    if (!token) return;
+    setSelectedLlmLogId(logId);
+    setLlmLog(null);
+    setLlmLogError(null);
+    setLlmLogLoading(true);
+    try {
+      setLlmLog(await fetchLlmLog(token, logId));
+    } catch (nextError) {
+      setLlmLogError(nextError instanceof Error ? nextError.message : '加载 LLM log 失败');
+    } finally {
+      setLlmLogLoading(false);
+    }
+  }, [token]);
 
   const handleGenerate = useCallback(async (includeLlm: boolean) => {
     if (!token) return;
@@ -668,6 +809,7 @@ function SpecReportsPage() {
                   <th>Status</th>
                   <th>Started</th>
                   <th>Completed</th>
+                  <th>Reports</th>
                   <th>Generated</th>
                   <th>Skipped</th>
                   <th>Errors</th>
@@ -675,27 +817,53 @@ function SpecReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {taskRuns.map((item) => (
-                  <tr key={item.runId}>
-                    <td>
-                      <strong>{item.runId}</strong>
-                      <span>{item.triggerType}</span>
-                    </td>
-                    <td>{item.status}</td>
-                    <td>{formatTime(item.startedAt)}</td>
-                    <td>{formatTime(item.completedAt)}</td>
-                    <td>{item.generatedCount || detailCount(item.details, 'reports')}</td>
-                    <td>{item.skippedCount || detailCount(item.details, 'skipped')}</td>
-                    <td>{item.errorCount || detailCount(item.details, 'errors')}</td>
-                    <td>
-                      {item.llmLogIds.length ? (
-                        <div className={styles.logIdList}>
-                          {item.llmLogIds.map((logId) => <span key={logId}>{logId}</span>)}
-                        </div>
-                      ) : '—'}
-                    </td>
-                  </tr>
-                ))}
+                {taskRuns.map((item) => {
+                  const reportDetails = asScheduledReportDetails(item.details);
+                  return (
+                    <tr key={item.runId}>
+                      <td>
+                        <strong>{item.runId}</strong>
+                        <span>{item.triggerType}</span>
+                      </td>
+                      <td>{item.status}</td>
+                      <td>{formatTime(item.startedAt)}</td>
+                      <td>{formatTime(item.completedAt)}</td>
+                      <td>
+                        {reportDetails.length ? (
+                          <div className={styles.reportLinkList}>
+                            {reportDetails.map((detail, index) => (
+                              <button
+                                key={`${detail.reportId ?? index}-${detail.periodType ?? 'period'}`}
+                                type="button"
+                                className={styles.inlineLinkButton}
+                                onClick={() => void handleOpenScheduledReport(detail)}
+                              >
+                                <strong>{asText(detail.periodType, 'report')} {detail.reportType ?? (detail.deploymentId != null ? 'evaluation' : 'period')}</strong>
+                                <span>{detail.periodLabel ?? detail.reportId ?? detail.reportPath ?? 'Open report'}</span>
+                                <span>{reportLlmLabel(detail.llmStatus)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : '—'}
+                      </td>
+                      <td>{item.generatedCount || detailCount(item.details, 'reports')}</td>
+                      <td>{item.skippedCount || detailCount(item.details, 'skipped')}</td>
+                      <td>{item.errorCount || detailCount(item.details, 'errors')}</td>
+                      <td>
+                        {item.llmLogIds.length ? (
+                          <div className={styles.logIdList}>
+                            {item.llmLogIds.map((logId) => (
+                              <button key={logId} type="button" className={styles.logIdButton} onClick={() => void handleOpenLlmLog(logId)}>
+                                <strong>LLM evaluated</strong>
+                                <span>{logId}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -703,6 +871,141 @@ function SpecReportsPage() {
           <div className={styles.emptyState}>{taskRunsLoading ? 'Loading scheduled runs...' : 'No scheduled report runs yet.'}</div>
         )}
       </section>
+
+      <Modal open={Boolean(selectedLlmLogId)} onClose={() => setSelectedLlmLogId(null)} title="LLM Log" size="lg">
+        <div className={styles.modalStack}>
+          <div className={styles.modalMeta}>
+            <span>{selectedLlmLogId ?? '—'}</span>
+            <span>{llmLog?.status ?? '—'} · {llmLog?.model ?? '—'} · {formatTime(llmLog?.timestamp)}</span>
+          </div>
+          {llmLogLoading ? <div className={styles.emptyInline}>Loading LLM log...</div> : null}
+          {llmLogError ? <div className={styles.errorBox}>{llmLogError}</div> : null}
+          {llmLog ? (
+            <>
+              <h4 className={styles.modalSectionTitle}>Request</h4>
+              <pre className={styles.preBlock}>{formatJson(llmLog.request_payload ?? {})}</pre>
+              <h4 className={styles.modalSectionTitle}>Response</h4>
+              <pre className={styles.preBlock}>{formatJson(llmLog.response_payload ?? {})}</pre>
+              {llmLog.error ? (
+                <>
+                  <h4 className={styles.modalSectionTitle}>Error</h4>
+                  <pre className={styles.preBlock}>{llmLog.error}</pre>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(legacyReport) || legacyReportLoading || Boolean(legacyReportError)}
+        onClose={() => {
+          setLegacyReport(null);
+          setLegacyReportError(null);
+        }}
+        title="Evaluation Report"
+        size="lg"
+      >
+        <div className={styles.modalStack}>
+          {legacyReportLoading ? <div className={styles.emptyInline}>Loading report...</div> : null}
+          {legacyReportError ? <div className={styles.errorBox}>{legacyReportError}</div> : null}
+          {legacyReport ? (
+            <>
+              <div className={styles.modalMeta}>
+                <span>{legacyReport.periodType} · {legacyReport.reportId}</span>
+                <span>{legacyReport.recommendation} · {reportLlmLabel(reportLlmStatus(legacyReport))} · {formatTime(legacyReport.createdAt)}</span>
+              </div>
+              <section className={styles.legacySummary}>
+                <div>
+                  <span>Summary</span>
+                  <p>{asText(reportData(legacyReport).summary, 'No summary available.')}</p>
+                </div>
+                <div>
+                  <span>Drift</span>
+                  <p>{asText(reportDrift(legacyReport).summary, asText(legacyReport.driftType, 'No drift summary.'))}</p>
+                </div>
+              </section>
+
+              <div className={styles.metricGridModal}>
+                <MetricCard label="Net PnL" value={formatMoney(reportPerformance(legacyReport).netPnl)} tone={metricTone(reportPerformance(legacyReport).netPnl)} />
+                <MetricCard label="Trades" value={formatNumber(reportPerformance(legacyReport).tradeCount)} />
+                <MetricCard label="Win Rate" value={formatPct(reportPerformance(legacyReport).winRate)} />
+                <MetricCard label="Profit Factor" value={formatNumber(reportPerformance(legacyReport).profitFactor)} />
+                <MetricCard label="Max DD" value={formatMoney(reportPerformance(legacyReport).maxDrawdown)} tone={metricTone(reportPerformance(legacyReport).maxDrawdown)} />
+                <MetricCard label="Commission" value={formatMoney(reportPerformance(legacyReport).commission)} />
+              </div>
+
+              <section className={styles.panelSubsection}>
+                <div className={styles.panelHeader}>
+                  <h3>LLM Evaluation</h3>
+                  {legacyReport.llmLogId ? (
+                    <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
+                      Open LLM log
+                    </button>
+                  ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+                </div>
+                <p className={styles.summaryText}>
+                  {asText(reportLlmEvaluation(legacyReport).summary, asText(reportData(legacyReport).llmError, 'No LLM evaluation summary.'))}
+                </p>
+              </section>
+
+              <section className={styles.panelSubsection}>
+                <div className={styles.panelHeader}>
+                  <h3>Suggested Actions</h3>
+                  <span>{asList(reportData(legacyReport).manualActionSuggestions).length || (Array.isArray(reportData(legacyReport).manualActionSuggestions) ? (reportData(legacyReport).manualActionSuggestions as unknown[]).length : 0)} items</span>
+                </div>
+                <div className={styles.actionPlan}>
+                  {(Array.isArray(reportData(legacyReport).manualActionSuggestions) ? reportData(legacyReport).manualActionSuggestions as unknown[] : []).map((item, index) => (
+                    <div key={`legacy-action-${index}`} className={styles.actionItem}>
+                      <span>{String(item)}</span>
+                    </div>
+                  ))}
+                  {!Array.isArray(reportData(legacyReport).manualActionSuggestions) || !(reportData(legacyReport).manualActionSuggestions as unknown[]).length ? (
+                    <div className={styles.emptyInline}>No manual action suggestions.</div>
+                  ) : null}
+                </div>
+              </section>
+
+              <section className={styles.panelSubsection}>
+                <div className={styles.panelHeader}>
+                  <h3>Recent Orders</h3>
+                  <span>{recentOrders(legacyReport).length} shown</span>
+                </div>
+                <div className={styles.tableWrapper}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Order</th>
+                        <th>Symbol</th>
+                        <th>Side</th>
+                        <th>Status</th>
+                        <th>Qty</th>
+                        <th>Avg Fill</th>
+                        <th>PnL</th>
+                        <th>Executed</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentOrders(legacyReport).slice(0, 12).map((order, index) => (
+                        <tr key={String(order.orderId ?? order.correlationId ?? index)}>
+                          <td>{formatNumber(order.orderId)}</td>
+                          <td>{asText(order.symbol)}</td>
+                          <td>{asText(order.side)}</td>
+                          <td>{asText(order.status)}</td>
+                          <td>{formatNumber(order.filledQuantity ?? order.quantity)}</td>
+                          <td>{formatNumber(order.avgFillPrice)}</td>
+                          <td className={metricTone(order.realizedPnl)}>{formatMoney(order.realizedPnl)}</td>
+                          <td>{formatTime(typeof order.executedAt === 'string' ? order.executedAt : null)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          ) : null}
+        </div>
+      </Modal>
     </div>
   );
 }

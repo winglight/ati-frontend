@@ -6,9 +6,11 @@ import type {
   MarketConnectionStatus,
   MarketSubscriptionState,
   MarketTickerSnapshot,
+  OrderItem,
   PositionItem,
   RiskRuleItem,
   SymbolInfo,
+  TradeMarker,
   TimeframeOption
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
@@ -28,6 +30,7 @@ interface MarketMonitorPanelProps {
   timeframes: TimeframeOption[];
   selectedTimeframe: string;
   bars: MarketBar[];
+  orders?: OrderItem[];
   intervalSeconds?: number | null;
   ticker: MarketTickerSnapshot | null;
   availability: MarketAvailability | null;
@@ -62,6 +65,22 @@ const DURATION_OPTIONS: Array<{ value: DurationKey; label: string }> = [
 ];
 
 const DEBUG_MARKET_MONITOR = import.meta.env?.VITE_DEBUG_MARKET_MONITOR === 'true';
+const TIMESTAMP_TIMEZONE_SUFFIX = /(Z|z|[+-]\d{2}:?\d{2})$/;
+
+const parseUtcStoredTimestampMs = (value: string | null | undefined): number | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const normalized = TIMESTAMP_TIMEZONE_SUFFIX.test(trimmed)
+    ? trimmed
+    : `${trimmed.replace(' ', 'T')}Z`;
+  const parsed = new Date(normalized).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+};
 
 const numberFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
@@ -534,6 +553,7 @@ const computeDistribution = (
   timeframes,
   selectedTimeframe,
   bars,
+  orders = [],
   intervalSeconds = null,
   ticker,
   availability,
@@ -581,6 +601,92 @@ const computeDistribution = (
     () => buildRenderableBars(bars, tickerBestPrice, ticker?.updatedAt, intervalSeconds),
     [bars, intervalSeconds, ticker?.updatedAt, tickerBestPrice]
   );
+  const orderTradeMarkers = useMemo<TradeMarker[]>(() => {
+    if (!orders.length || !renderableBars.length) {
+      return [];
+    }
+
+    const timestamps = renderableBars
+      .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    if (!timestamps.length) {
+      return [];
+    }
+
+    const start = Math.min(...timestamps);
+    const end = Math.max(...timestamps) + (intervalSeconds && Number.isFinite(intervalSeconds) ? intervalSeconds * 1000 : 0);
+    const targetSymbol = selectedSymbol.trim().toUpperCase();
+
+    const resolvePositionEffect = (order: OrderItem): 'open' | 'close' | null => {
+      const raw = order.raw ?? {};
+      const candidates = [
+        order.positionEffect,
+        order.ibOpenClose,
+        raw.position_effect,
+        raw.positionEffect,
+        raw.ib_open_close,
+        raw.ibOpenClose,
+        raw.openClose
+      ];
+      for (const candidate of candidates) {
+        if (typeof candidate !== 'string') {
+          continue;
+        }
+        const normalized = candidate.trim().toLowerCase().replace(/[\s_]+/g, '-');
+        if (normalized === 'open' || normalized === 'entry' || normalized === 'o') {
+          return 'open';
+        }
+        if (
+          normalized === 'close' ||
+          normalized === 'closed' ||
+          normalized === 'exit' ||
+          normalized === 'reduce' ||
+          normalized === 'reverse' ||
+          normalized === 'c'
+        ) {
+          return 'close';
+        }
+      }
+      return null;
+    };
+
+    return orders
+      .map((order) => {
+        const orderSymbol = order.symbol?.trim().toUpperCase() ?? '';
+        if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) {
+          return null;
+        }
+        if (order.status !== 'filled') {
+          return null;
+        }
+        const side = order.side?.toLowerCase();
+        if (side !== 'buy' && side !== 'sell') {
+          return null;
+        }
+        const rawTimestamp = order.executedAt ?? order.updatedAt ?? order.createdAt ?? null;
+        const timestampMs = parseUtcStoredTimestampMs(rawTimestamp);
+        if (timestampMs === null || timestampMs < start || timestampMs > end) {
+          return null;
+        }
+        const price = order.fillPrice ?? order.price ?? null;
+        if (typeof price !== 'number' || !Number.isFinite(price)) {
+          return null;
+        }
+        const quantity =
+          typeof order.filled === 'number' && Number.isFinite(order.filled) && order.filled > 0
+            ? order.filled
+            : order.quantity;
+        return {
+          id: order.id,
+          timestamp: rawTimestamp,
+          side,
+          price,
+          quantity,
+          positionEffect: resolvePositionEffect(order)
+        } as TradeMarker;
+      })
+      .filter((marker): marker is TradeMarker => Boolean(marker));
+  }, [intervalSeconds, orders, renderableBars, selectedSymbol]);
   const latestBar = renderableBars.length > 0 ? renderableBars[renderableBars.length - 1] : undefined;
   const previousBar = renderableBars.length > 1 ? renderableBars[renderableBars.length - 2] : undefined;
   const referencePrice = ticker?.close ?? previousBar?.close ?? latestBar?.open ?? null;
@@ -1404,7 +1510,12 @@ const computeDistribution = (
               ) : null}
             </div>
           </div>
-          <CandlestickChart bars={renderableBars} overlays={overlays} intervalSeconds={intervalSeconds ?? null} />
+          <CandlestickChart
+            bars={renderableBars}
+            overlays={overlays}
+            tradeMarkers={orderTradeMarkers}
+            intervalSeconds={intervalSeconds ?? null}
+          />
           <div className={styles.availability}>{formatTimeRange(availability)}</div>
           <div className={styles.chartFooter}>
             <div className={styles.footerCard}>
