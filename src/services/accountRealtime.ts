@@ -6,7 +6,7 @@ import {
   setPositions,
   updatePositionPricingBatch
 } from '@store/slices/accountSlice';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import {
   mapAccountSummary,
   mapAccountPositions,
@@ -44,6 +44,7 @@ export const accountRealtimeDependencies: AccountRealtimeDependencies = {
 
 const ACCOUNT_TOPICS = ['account.snapshot', 'positions.update', 'positions.pricing'] as const;
 const POSITION_PRICING_DISPATCH_INTERVAL_MS = 500;
+const HEARTBEAT_DISPATCH_INTERVAL_MS = 1000;
 
 export class AccountRealtimeClient {
   private readonly dispatch: AppDispatch;
@@ -56,6 +57,7 @@ export class AccountRealtimeClient {
   >();
   private pricingDispatchTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPricingDispatchedAt = 0;
+  private lastHeartbeatDispatchedAt = 0;
 
   constructor(options: AccountRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -74,6 +76,7 @@ export class AccountRealtimeClient {
     this.started = false;
     this.clearPricingDispatchTimer();
     this.pendingPricingUpdates.clear();
+    this.lastHeartbeatDispatchedAt = 0;
     this.socketHandle?.send({
       action: 'unsubscribe',
       topics: [...ACCOUNT_TOPICS]
@@ -108,7 +111,7 @@ export class AccountRealtimeClient {
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          this.dispatch(logout());
+          recoverStoredSessionOrLogout(this.dispatch);
           return;
         }
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'disconnected' }));
@@ -144,12 +147,7 @@ export class AccountRealtimeClient {
           this.handleEvent(payload);
           break;
         case 'pong':
-          this.dispatch(
-            setHeartbeat({
-              channel: 'account',
-              timestamp: new Date().toISOString()
-            })
-          );
+          this.markHeartbeat();
           break;
         default:
           break;
@@ -168,13 +166,7 @@ export class AccountRealtimeClient {
       const eventTime = Date.parse(payload.timestamp);
       if (!Number.isNaN(eventTime)) {
         const latency = Math.max(0, Date.now() - eventTime);
-        this.dispatch(
-          setHeartbeat({
-            channel: 'account',
-            timestamp: new Date().toISOString(),
-            latencyMs: latency
-          })
-        );
+        this.markHeartbeat(latency);
       }
     }
 
@@ -286,6 +278,21 @@ export class AccountRealtimeClient {
     this.pendingPricingUpdates.clear();
     this.lastPricingDispatchedAt = Date.now();
     this.dispatch(updatePositionPricingBatch(updates));
+  }
+
+  private markHeartbeat(latencyMs?: number) {
+    const now = Date.now();
+    if (now - this.lastHeartbeatDispatchedAt < HEARTBEAT_DISPATCH_INTERVAL_MS) {
+      return;
+    }
+    this.lastHeartbeatDispatchedAt = now;
+    this.dispatch(
+      setHeartbeat({
+        channel: 'account',
+        timestamp: new Date(now).toISOString(),
+        latencyMs
+      })
+    );
   }
 
   private send(message: Record<string, unknown>) {

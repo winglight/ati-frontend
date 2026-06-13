@@ -13,6 +13,7 @@ import type {
   MarketSubscriptionMetadata,
   MarketSubscriptionState,
   MarketTickerSnapshot,
+  OrderItem,
   PositionItem,
   RiskRuleItem,
   SymbolInfo,
@@ -107,6 +108,21 @@ const baseSubscription: MarketSubscriptionState = {
 
 const basePosition: PositionItem | null = null;
 const baseRiskRule: RiskRuleItem | null = null;
+const baseFilledOrder: OrderItem = {
+  id: 'order-marker-1',
+  symbol: 'ES',
+  side: 'buy',
+  type: 'market',
+  quantity: 1,
+  filled: 1,
+  price: 4206.25,
+  fillPrice: 4206.25,
+  status: 'filled',
+  source: 'test',
+  updatedAt: '2024-05-01T00:01:20Z',
+  executedAt: '2024-05-01T00:01:20Z',
+  positionEffect: 'OPEN'
+};
 
 const renderPanel = (
   connectionStatus: MarketConnectionStatus,
@@ -220,6 +236,40 @@ const renderPanel = (
 (() => {
   const markup = renderPanel('connected', { status: 'ready', error: null });
   assert(markup.includes('风控'), 'panel should render risk control dropdown button');
+})();
+
+(() => {
+  const markup = renderToString(
+    <MarketMonitorPanel
+      symbols={baseSymbols}
+      selectedSymbol="ES"
+      timeframes={baseTimeframes}
+      selectedTimeframe="1m"
+      bars={baseBars}
+      orders={[baseFilledOrder]}
+      intervalSeconds={60}
+      ticker={baseTicker}
+      availability={baseAvailability}
+      subscription={baseSubscription}
+      connectionStatus="connected"
+      subscriptionNotice={null}
+      monitorActive
+      selectedDuration="6H"
+      position={basePosition}
+      riskRule={baseRiskRule}
+      riskRuleSaving={false}
+      onSymbolChange={noop}
+      onTimeframeChange={noop}
+      onToggleMonitor={noop}
+      onRefresh={noop}
+      onDurationChange={noop}
+      onSaveRiskRule={noop}
+      onToggleRiskRule={noop}
+      onRetryConnection={noop}
+    />
+  );
+  assert(markup.includes('>O</text>'), 'dashboard kline chart should render filled order marker labels');
+  assert(!markup.includes('@4,206.25'), 'dashboard kline chart should not render quantity@price marker text');
 })();
 
 (() => {

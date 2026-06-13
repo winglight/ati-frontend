@@ -63,10 +63,6 @@ const decorateStrategyLabel = (order: OrderItem, value: string | null): string |
 };
 
 export const resolveOrderSourceLabel = (order: OrderItem): string => {
-  const explicit = decorateStrategyLabel(order, normaliseOrderTag(order.displaySourceLabel));
-  if (explicit) {
-    return explicit;
-  }
   const candidates = [order.orderSource, order.source];
   for (const candidate of candidates) {
     const label = normaliseOrderTag(candidate);
@@ -78,10 +74,6 @@ export const resolveOrderSourceLabel = (order: OrderItem): string => {
 };
 
 export const resolveOrderStrategyLabel = (order: OrderItem): string => {
-  const explicit = normaliseOrderTag(order.displayActionLabel);
-  if (explicit) {
-    return explicit;
-  }
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
   const notes = (order.notes ?? '').toLowerCase();
@@ -159,10 +151,6 @@ const resolveAutoStopReasonLabel = (notes: OrderItem['notes']): string | null =>
 };
 
 export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
-  const explicit = decorateStrategyLabel(order, normaliseOrderTag(order.displaySourceLabel));
-  if (explicit) {
-    return explicit;
-  }
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
   const notes = (order.notes ?? '').toLowerCase();
@@ -209,10 +197,6 @@ export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
 };
 
 export const resolveOrderActionStatus = (order: OrderItem): string => {
-  const explicit = normaliseOrderTag(order.displayActionLabel);
-  if (explicit) {
-    return explicit;
-  }
   const normalizeTag = (value: unknown): string | null => {
     if (typeof value !== 'string') {
       return null;
@@ -256,14 +240,29 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   const notes = (order.notes ?? '').toLowerCase();
   const ruleId = (order.ruleId ?? '').toLowerCase();
 
-  const labelOpen = i18n.language === 'zh' ? '开仓' : 'Entry';
-  const labelClose = i18n.language === 'zh' ? '平仓' : 'Exit';
-  const labelExit = i18n.language === 'zh' ? '退出' : 'Exit';
-  const labelTakeProfit = i18n.language === 'zh' ? '止盈' : 'Take Profit';
-  const labelStopLoss = i18n.language === 'zh' ? '止损' : 'Stop Loss';
-  const labelTimeout = i18n.language === 'zh' ? '超时' : 'Timeout';
+  const labelOpen = i18n.t('dashboard.orders.card.position_effect.open', 'Entry');
+  const labelClose = i18n.t('dashboard.orders.card.position_effect.close', 'Exit');
+  const labelExit = i18n.t('dashboard.orders.card.position_effect.exit', 'Exit');
+  const labelTakeProfit = i18n.t('dashboard.orders.card.position_effect.take_profit', 'Take Profit');
+  const labelStopLoss = i18n.t('dashboard.orders.card.position_effect.stop_loss', 'Stop Loss');
+  const labelTimeout = i18n.t('dashboard.orders.card.position_effect.timeout', 'Timeout');
   const labelRiskPrefix = i18n.t('dashboard.orders.card.origin.risk_prefix');
   const executionKind = (order.executionKind ?? '').trim().toLowerCase();
+
+  const explicitEffect = normalizeTag(order.positionEffect);
+  if (explicitEffect === 'open' || explicitEffect === 'entry') {
+    return labelOpen;
+  }
+  if (explicitEffect === 'close' || explicitEffect === 'reduce' || explicitEffect === 'reverse' || explicitEffect === 'exit') {
+    return labelClose;
+  }
+  const ibOpenClose = normalizeTag(order.ibOpenClose);
+  if (ibOpenClose === 'o' || ibOpenClose === 'open') {
+    return labelOpen;
+  }
+  if (ibOpenClose === 'c' || ibOpenClose === 'close' || ibOpenClose === 'closed') {
+    return labelClose;
+  }
 
   if (executionKind === 'exit') {
     return labelClose;
@@ -273,22 +272,36 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   }
 
   const effectTags = [
+    order.positionEffect,
+    order.ibOpenClose,
     raw?.position_effect,
+    raw?.positionEffect,
+    raw?.ib_open_close,
+    raw?.ibOpenClose,
+    raw?.openClose,
     raw?.offset,
     raw?.intent,
-    raw?.action,
     rawPayload?.position_effect,
+    rawPayload?.positionEffect,
+    rawPayload?.ib_open_close,
+    rawPayload?.ibOpenClose,
+    rawPayload?.openClose,
     rawPayload?.offset,
     rawPayload?.intent,
-    rawPayload?.action,
     rawMetadata?.position_effect,
+    rawMetadata?.positionEffect,
+    rawMetadata?.ib_open_close,
+    rawMetadata?.ibOpenClose,
+    rawMetadata?.openClose,
     rawMetadata?.offset,
     rawMetadata?.intent,
-    rawMetadata?.action,
     rawPayloadMetadata?.position_effect,
+    rawPayloadMetadata?.positionEffect,
+    rawPayloadMetadata?.ib_open_close,
+    rawPayloadMetadata?.ibOpenClose,
+    rawPayloadMetadata?.openClose,
     rawPayloadMetadata?.offset,
     rawPayloadMetadata?.intent,
-    rawPayloadMetadata?.action
   ]
     .map(normalizeTag)
     .filter((value): value is string => Boolean(value));

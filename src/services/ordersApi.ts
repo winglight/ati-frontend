@@ -35,8 +35,8 @@ export interface OrderRecordPayload {
   strategy?: string | null;
   strategy_name?: string | null;
   rule_id?: string | null;
-  display_source_label?: string | null;
-  display_action_label?: string | null;
+  ib_open_close?: string | null;
+  position_effect?: string | null;
   decision_trace_id?: string | null;
   sim_run_id?: string | null;
   exec_plan_id?: string | null;
@@ -628,8 +628,8 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     ruleId: payload.rule_id ?? null,
     notes,
     orderSource: toNullableString(payload.order_source),
-    displaySourceLabel: toNullableString(payload.display_source_label),
-    displayActionLabel: toNullableString(payload.display_action_label),
+    ibOpenClose: toNullableString(recordMap.ib_open_close ?? recordMap.ibOpenClose),
+    positionEffect: toNullableString(recordMap.position_effect ?? recordMap.positionEffect),
     decisionTraceId: toNullableString(payload.decision_trace_id),
     simRunId: toNullableString(payload.sim_run_id),
     execPlanId: toNullableString(payload.exec_plan_id),
@@ -715,11 +715,11 @@ export const mapOrderEventToChanges = (
   if (payload.rule_id !== undefined) {
     changes.ruleId = toNullableString(payload.rule_id);
   }
-  if (payload.display_source_label !== undefined) {
-    changes.displaySourceLabel = toNullableString(payload.display_source_label);
+  if (payload.ib_open_close !== undefined || recordMap.ibOpenClose !== undefined) {
+    changes.ibOpenClose = toNullableString(payload.ib_open_close ?? recordMap.ibOpenClose);
   }
-  if (payload.display_action_label !== undefined) {
-    changes.displayActionLabel = toNullableString(payload.display_action_label);
+  if (payload.position_effect !== undefined || recordMap.positionEffect !== undefined) {
+    changes.positionEffect = toNullableString(payload.position_effect ?? recordMap.positionEffect);
   }
   if (payload.decision_trace_id !== undefined) {
     changes.decisionTraceId = toNullableString(payload.decision_trace_id);

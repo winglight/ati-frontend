@@ -23,7 +23,7 @@ import {
   upsertMarketBar
 } from '@store/slices/marketSlice';
 import { updatePositionPricingBatch } from '@store/slices/accountSlice';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { normalizeTimestampToUtc } from '@utils/timezone';
 import {
   normalizeBarEventPayload,
@@ -726,7 +726,7 @@ export class MarketRealtimeClient {
           code: typeof event?.code === 'number' ? event.code : null
         });
         if (isAuthenticationFailureCloseEvent(event)) {
-          this.dispatch(logout());
+          recoverStoredSessionOrLogout(this.dispatch);
           return;
         }
         this.scheduleReconnect({ reason: 'socket-close' });

@@ -221,18 +221,16 @@ assert(
   'Strategy orders with take profit notes should display 平仓-止盈'
 );
 
-const explicitCloseActionOrder = makeOrder({
+const explicitCloseEffectOrder = makeOrder({
   source: 'strategy',
   orderSource: 'strategy',
   notes: null,
-  raw: {
-    action: 'CLOSE'
-  }
+  positionEffect: 'CLOSE'
 });
-const explicitCloseActionRender = renderOrder(explicitCloseActionOrder);
+const explicitCloseEffectRender = renderOrder(explicitCloseEffectOrder);
 assert(
-  explicitCloseActionRender.includes('平仓'),
-  'Orders with explicit CLOSE action should display 平仓'
+  explicitCloseEffectRender.includes('平仓'),
+  'Orders with explicit CLOSE positionEffect should display 平仓'
 );
 
 const positionEffectCloseOrder = makeOrder({

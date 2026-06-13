@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import clsx from 'clsx';
 import { useStore } from 'react-redux';
@@ -264,14 +264,28 @@ const resolveRuntimeLog = (state: RootState, strategy: StrategyItem): string => 
 };
 
 const inferOpenClose = (order: OrderItem): 'O' | 'C' | '' => {
+  const positionEffect = String(order.positionEffect ?? order.raw?.position_effect ?? order.raw?.positionEffect ?? '')
+    .trim()
+    .toLowerCase();
+  if (positionEffect === 'open' || positionEffect === 'entry') {
+    return 'O';
+  }
+  if (positionEffect === 'close' || positionEffect === 'reduce' || positionEffect === 'reverse' || positionEffect === 'exit') {
+    return 'C';
+  }
+  const ibOpenClose = String(order.ibOpenClose ?? order.raw?.ib_open_close ?? order.raw?.ibOpenClose ?? order.raw?.openClose ?? '')
+    .trim()
+    .toLowerCase();
+  if (ibOpenClose === 'o' || ibOpenClose === 'open') {
+    return 'O';
+  }
+  if (ibOpenClose === 'c' || ibOpenClose === 'close' || ibOpenClose === 'closed') {
+    return 'C';
+  }
   const text = [
-    order.displayActionLabel,
     order.notes,
     order.orderSource,
-    order.executionKind,
-    order.raw?.position_effect,
-    order.raw?.positionEffect,
-    order.raw?.action
+    order.executionKind
   ]
     .filter(Boolean)
     .join(' ')
@@ -666,7 +680,6 @@ function MobileMonitorPage() {
   const severeNotifications = notificationsState.items.filter((item) => item.severity === 'error');
   const activeOrders = orders.filter((order) => order.status === 'working' || order.status === 'pending');
   const rejectedOrders = orders.filter((order) => order.status === 'rejected' || order.status === 'inactive');
-  const filledOrders = orders.filter((order) => order.status === 'filled');
   const scopedOrders =
     orderScope === 'active'
       ? orders.filter((order) => order.status !== 'cancelled' && order.status !== 'inactive' && order.status !== 'rejected')
@@ -692,8 +705,6 @@ function MobileMonitorPage() {
   const specStrategyRows = buildSpecStrategyRows(specDeployments, store.getState());
   const strategyRowsAll = [...specStrategyRows, ...legacyStrategyRows];
   const activeStrategies = strategyRowsAll.filter((row) => row.strategy.status === 'running');
-  const errorStrategies = strategyRowsAll.filter((row) => row.strategy.status === 'error');
-
   const visibleStrategyRows = strategyRowsAll.filter((row) => {
     if (row.group !== strategyGroup) {
       return false;
@@ -1301,7 +1312,7 @@ function SheetView({
           </div>
           <div className={styles.notesBox}>
             <div className={styles.metricLabel}>策略 / 规则</div>
-            <strong>{order.strategyName ?? order.displaySourceLabel ?? order.source ?? '--'}</strong>
+            <strong>{order.strategyName ?? order.strategy ?? order.source ?? '--'}</strong>
             <div className={styles.metricLabel} style={{ marginTop: 10 }}>notes</div>
             <div>{order.notes ?? '--'}</div>
           </div>

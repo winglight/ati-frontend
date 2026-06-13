@@ -210,7 +210,7 @@ const summarizeEeSpec = (spec?: Record<string, unknown> | null): string[] => {
     `hard stop ${hardStopValue}`,
     `take profit RR ${formatRuleValue(takeProfitParams.rr)}`,
     `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)}`,
-    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)}`,
+    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} (requires TP; trails SL/TP after activation)`,
     `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)}`
   ];
 };

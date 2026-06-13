@@ -1093,6 +1093,14 @@ export const fetchSpecRuntimeEvaluationReports = async (
   );
 };
 
+export const fetchSpecRuntimeEvaluationReport = async (
+  token: string,
+  reportId: string
+): Promise<SpecRuntimeEvaluationReportSummary> =>
+  requestJson<SpecRuntimeEvaluationReportSummary>(`/spec/runtime/evaluation/reports/${encodeURIComponent(reportId)}`, token, {
+    method: 'GET'
+  });
+
 export const generateSpecRuntimePeriodReport = async (
   token: string,
   payload: SpecRuntimePeriodReportGeneratePayload

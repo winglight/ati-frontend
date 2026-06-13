@@ -859,7 +859,17 @@ function DashboardPage() {
         }
         next[key] = { sl: item.sl, tp: item.tp };
       }
-      setExitOverlayTargets(next);
+      setExitOverlayTargets((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(next);
+        if (
+          currentKeys.length === nextKeys.length &&
+          nextKeys.every((key) => current[key]?.sl === next[key]?.sl && current[key]?.tp === next[key]?.tp)
+        ) {
+          return current;
+        }
+        return next;
+      });
     },
     []
   );
@@ -1387,6 +1397,7 @@ function DashboardPage() {
                 timeframes={timeframes}
                 selectedTimeframe={chartTimeframe}
                 bars={kline?.bars ?? []}
+                orders={orders}
                 intervalSeconds={kline?.intervalSeconds ?? null}
                 ticker={ticker ?? null}
                 availability={availability ?? null}

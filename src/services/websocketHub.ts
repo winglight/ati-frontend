@@ -412,7 +412,7 @@ class ManagedWebSocket {
     }
   }
 
-  private resolveMessageRoute(raw: string): { eventName: string | null; payloadTopic: string | null } | null {
+  private resolveMessageRoute(raw: string): { isEvent: boolean; eventName: string | null; payloadTopic: string | null } | null {
     let envelope: WebSocketEnvelope;
     try {
       envelope = JSON.parse(raw) as WebSocketEnvelope;
@@ -420,7 +420,7 @@ class ManagedWebSocket {
       return null;
     }
     if (envelope.type !== 'event') {
-      return null;
+      return { isEvent: false, eventName: null, payloadTopic: null };
     }
 
     const payloadRecord = this.coerceRecord(envelope.payload) ?? this.coerceRecord(envelope.data);
@@ -432,14 +432,17 @@ class ManagedWebSocket {
       this.normalizeString(payloadRecord?.topic) ??
       this.normalizeString(payloadRecord?.event) ??
       this.normalizeString(payloadRecord?.channel);
-    return { eventName, payloadTopic };
+    return { isEvent: true, eventName, payloadTopic };
   }
 
   private shouldDeliverToSubscriber(
-    route: { eventName: string | null; payloadTopic: string | null } | null,
+    route: { isEvent: boolean; eventName: string | null; payloadTopic: string | null } | null,
     subscriber: ManagedSubscriber
   ): boolean {
-    if (!route || !subscriber.topics.size) {
+    if (!subscriber.topics.size) {
+      return true;
+    }
+    if (!route || !route.isEvent) {
       return true;
     }
     return this.routeMatchesSubscribedTopics(route.eventName, subscriber.topics) ||

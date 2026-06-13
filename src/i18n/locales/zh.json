@@ -384,6 +384,14 @@
           "inactive": "已失效"
         },
         "side": { "buy": "买入", "sell": "卖出" },
+        "position_effect": {
+          "open": "开仓",
+          "close": "平仓",
+          "exit": "退出",
+          "take_profit": "止盈",
+          "stop_loss": "止损",
+          "timeout": "超时"
+        },
         "order_type": { "market": "市价" },
         "pnl_prefix": "PnL ",
         "commission_prefix": "手续费 ",

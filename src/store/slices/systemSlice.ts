@@ -29,22 +29,67 @@ const initialState: SystemState = {
   servicesStatus: 'idle'
 };
 
+const systemInfoEqual = (left: SystemInfo | null, right: SystemInfo | null): boolean => {
+  if (left === right) {
+    return true;
+  }
+  if (!left || !right) {
+    return false;
+  }
+  return (
+    left.name === right.name &&
+    left.version === right.version &&
+    left.displayVersion === right.displayVersion &&
+    left.debug === right.debug &&
+    left.docsUrl === right.docsUrl &&
+    left.redocUrl === right.redocUrl &&
+    left.openapiUrl === right.openapiUrl &&
+    left.requestId === right.requestId &&
+    left.timestamp === right.timestamp
+  );
+};
+
+const serviceStatusesEqual = (left: ServiceStatusEntry[], right: ServiceStatusEntry[]): boolean => {
+  if (left === right) {
+    return true;
+  }
+  if (left.length !== right.length) {
+    return false;
+  }
+  return left.every((service, index) => {
+    const other = right[index];
+    return Boolean(
+      other &&
+        service.name === other.name &&
+        service.url === other.url &&
+        service.status === other.status &&
+        service.error === other.error &&
+        service.kind === other.kind &&
+        service.fetchedAt === other.fetchedAt
+    );
+  });
+};
+
 const systemSlice = createSlice({
   name: 'system',
   initialState,
   reducers: {
     hydrateSystemInfo(state, action: PayloadAction<SystemInfoResponse>) {
-      state.info = mapSystemInfo(action.payload);
+      const nextInfo = mapSystemInfo(action.payload);
+      const changed = !systemInfoEqual(state.info, nextInfo);
+      if (changed) {
+        state.info = nextInfo;
+        state.infoUpdatedAt = new Date().toISOString();
+      }
       state.infoStatus = 'succeeded';
       state.infoError = undefined;
-      state.infoUpdatedAt = new Date().toISOString();
     },
     hydrateManagedServiceStatuses(
       state,
       action: PayloadAction<ManagedServiceStatusListResponse | null | undefined>
     ) {
       const result = mapManagedServiceStatusResult(action.payload);
-      state.services = result.services.map((service) => ({
+      const nextServices: ServiceStatusEntry[] = result.services.map((service) => ({
         name: service.name,
         url: service.healthUrl,
         status: service.status === 'offline' ? 'error' : service.status === 'online' ? 'online' : 'unknown',
@@ -52,9 +97,13 @@ const systemSlice = createSlice({
         kind: 'service',
         fetchedAt: service.lastChecked
       }));
+      const changed = !serviceStatusesEqual(state.services, nextServices);
+      if (changed) {
+        state.services = nextServices;
+        state.servicesUpdatedAt = new Date().toISOString();
+      }
       state.servicesStatus = 'succeeded';
       state.servicesError = undefined;
-      state.servicesUpdatedAt = new Date().toISOString();
     }
   },
   extraReducers: (builder) => {

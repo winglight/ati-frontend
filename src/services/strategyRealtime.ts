@@ -8,7 +8,7 @@ import {
   setMarketDataSubscriptions,
   setMarketDataSubscriptionsStatus
 } from '@store/slices/strategiesSlice';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import type {
   StrategyItem,
   StrategyParameterConfig,
@@ -222,7 +222,7 @@ export class StrategyRealtimeClient {
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          this.dispatch(logout());
+          recoverStoredSessionOrLogout(this.dispatch);
           return;
         }
         this.dispatch(setStrategyFallbackMode('http-polling'));

@@ -386,7 +386,8 @@
   color: var(--color-text-tertiary);
 }
 
-.logIdList {
+.logIdList,
+.reportLinkList {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -398,6 +399,131 @@
   color: var(--color-text-tertiary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 0.78rem;
+}
+
+.logIdList strong {
+  display: block;
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  margin-bottom: 2px;
+}
+
+.reportLinkList {
+  max-width: 320px;
+  gap: 8px;
+}
+
+.inlineLinkButton,
+.logIdButton {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-primary);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.inlineLinkButton {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inlineLinkButton strong {
+  color: var(--color-primary);
+  font-size: 0.86rem;
+}
+
+.inlineLinkButton span,
+.logIdButton {
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+.inlineLinkButton:hover,
+.logIdButton:hover {
+  text-decoration: underline;
+}
+
+.modalStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.modalMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  color: var(--color-text-tertiary);
+  font-size: 0.85rem;
+}
+
+.modalMeta span {
+  overflow-wrap: anywhere;
+}
+
+.modalSectionTitle {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.92rem;
+}
+
+.legacySummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--spacing-md);
+}
+
+.legacySummary > div,
+.panelSubsection {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--spacing-md);
+}
+
+.legacySummary span {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.legacySummary p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.metricGridModal {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.panelSubsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.preBlock {
+  max-height: 340px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .emptyState,
@@ -423,7 +549,8 @@
     justify-content: flex-start;
   }
 
-  .metricGrid {
+  .metricGrid,
+  .metricGridModal {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -440,6 +567,8 @@
   }
 
   .metricGrid,
+  .metricGridModal,
+  .legacySummary,
   .compareGrid,
   .listGrid {
     grid-template-columns: 1fr;

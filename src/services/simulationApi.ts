@@ -112,6 +112,43 @@ export interface SimulationAuditRow {
   created_at?: string;
 }
 
+export interface StrategyRuntimeSimulationRun {
+  id: string;
+  scope: 'strategy_runtime';
+  assetScope?: string;
+  simRunId?: string | null;
+  execPlanId?: string | null;
+  decisionTraceId?: string | null;
+  workflowId?: string | null;
+  specHash?: string | null;
+  strategy?: string | null;
+  strategyName?: string | null;
+  symbol?: string | null;
+  side?: string | null;
+  quantity?: number | string | null;
+  orderType?: string | null;
+  orderStatus?: string | null;
+  status?: string | null;
+  action?: string | null;
+  reason?: string | null;
+  enforcementMode?: string | null;
+  createdAt?: string | null;
+  evaluatedAt?: string | null;
+  summary?: Record<string, unknown>;
+  recommendations?: Record<string, unknown>;
+  breaches?: Array<Record<string, unknown>>;
+  logs?: Array<Record<string, unknown>>;
+  trace?: Record<string, unknown>;
+}
+
+export interface StrategyRuntimeSimulationRunsResponse {
+  scope: 'strategy_runtime';
+  items: StrategyRuntimeSimulationRun[];
+  total: number;
+  ordersScanned: number;
+  source: string;
+}
+
 export interface CounterfactualJobCreateRequest {
   from?: string;
   to?: string;
@@ -302,6 +339,29 @@ export const listSimulationRunDetails = async (
     { method: 'GET' }
   );
   return Array.isArray(payload) ? payload : [];
+};
+
+export const listStrategyRuntimeSimulationRuns = async (
+  token: string,
+  query: { limit?: number; symbol?: string; strategy?: string; status?: string } = {}
+): Promise<StrategyRuntimeSimulationRunsResponse> => {
+  const params = new URLSearchParams();
+  params.set('limit', String(query.limit ?? 50));
+  if (query.symbol) params.set('symbol', query.symbol);
+  if (query.strategy) params.set('strategy', query.strategy);
+  if (query.status) params.set('status', query.status);
+  const payload = await requestJson<StrategyRuntimeSimulationRunsResponse>(
+    `/sim/strategy-runtime/runs?${params.toString()}`,
+    token,
+    { method: 'GET' }
+  );
+  return {
+    scope: 'strategy_runtime',
+    items: Array.isArray(payload.items) ? payload.items : [],
+    total: Number.isFinite(payload.total) ? payload.total : 0,
+    ordersScanned: Number.isFinite(payload.ordersScanned) ? payload.ordersScanned : 0,
+    source: payload.source || 'orders.pricing_trace_json'
+  };
 };
 
 export const fetchSimulationRunResult = async (

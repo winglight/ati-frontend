@@ -384,6 +384,14 @@
           "inactive": "Inactive"
         },
         "side": { "buy": "Buy", "sell": "Sell" },
+        "position_effect": {
+          "open": "Entry",
+          "close": "Exit",
+          "exit": "Exit",
+          "take_profit": "Take Profit",
+          "stop_loss": "Stop Loss",
+          "timeout": "Timeout"
+        },
         "order_type": { "market": "Market" },
         "pnl_prefix": "PnL ",
         "commission_prefix": "Commission ",

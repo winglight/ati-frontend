@@ -716,9 +716,9 @@ const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
     range: '> 0'
   },
   trailingOffset: {
-    label: 'Trailing Offset',
+    label: 'Trailing ATR Offset',
     defaultValue: '模板继承',
-    range: '>= 0'
+    range: '>= 0；依赖 TP 配置，激活后动态维护 SL/TP'
   },
   breakEvenTriggerR: {
     label: '保本触发 R',
@@ -2064,10 +2064,11 @@ function ExitEnginePage() {
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))}
                       disabled={templateForceTrailing}
                     />
-                    {templateForceTrailing ? '追踪止损（已锁定）' : '追踪止损'}
+                    {templateForceTrailing ? '追踪 ATR SL/TP（已锁定）' : '追踪 ATR SL/TP'}
                   </label>
                   <input
-                    placeholder="Trailing Offset"
+                    placeholder="Trailing ATR Offset"
+                    title="Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。"
                     value={templateForm.trailingOffset}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingOffset: event.target.value }))}
                     disabled={!templateForm.trailingEnabled}
@@ -2523,10 +2524,11 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))
                       }
                     />
-                    追踪止损
+                    追踪 ATR SL/TP
                   </label>
                   <input
-                    placeholder={withAssetFieldHint('trailingOffset', 'Trailing Offset')}
+                    placeholder={withAssetFieldHint('trailingOffset', 'Trailing ATR Offset')}
+                    title="Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。"
                     value={assetForm.trailingOffset}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, trailingOffset: event.target.value }))

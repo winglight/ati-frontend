@@ -20,8 +20,8 @@ export interface PnLCalendarTrade {
   PositionSide?: 'Long' | 'Short' | null;
   AttributedStrategyIds?: string[];
   AttributedStrategyNames?: string[];
-  DisplaySourceLabel?: string | null;
-  DisplayActionLabel?: string | null;
+  IBOpenClose?: string | null;
+  PositionEffect?: string | null;
 }
 
 export interface PnLCalendarGroup {
@@ -189,8 +189,8 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
     PositionSide: record.PositionSide === 'Short' ? 'Short' : record.PositionSide === 'Long' ? 'Long' : null,
     AttributedStrategyIds: normalizeStringList(record.AttributedStrategyIds),
     AttributedStrategyNames: normalizeStringList(record.AttributedStrategyNames),
-    DisplaySourceLabel: typeof record.DisplaySourceLabel === 'string' ? record.DisplaySourceLabel : null,
-    DisplayActionLabel: typeof record.DisplayActionLabel === 'string' ? record.DisplayActionLabel : null
+    IBOpenClose: typeof record.IBOpenClose === 'string' ? record.IBOpenClose : null,
+    PositionEffect: typeof record.PositionEffect === 'string' ? record.PositionEffect : null
   };
 };
 

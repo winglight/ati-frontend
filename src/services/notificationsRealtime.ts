@@ -1,6 +1,6 @@
 import type { AppDispatch } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
-import { logout } from '@store/slices/authSlice';
+import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { mergeNotificationsSnapshot, pushNotification } from '@store/slices/notificationsSlice';
 import { mapNotificationRecord, type NotificationRecordPayload } from './notificationsApi';
 import {
@@ -76,7 +76,7 @@ export class NotificationsRealtimeClient {
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          this.dispatch(logout());
+          recoverStoredSessionOrLogout(this.dispatch);
           return;
         }
         this.dispatch(setConnectionStatus({ channel: 'notifications', status: 'disconnected' }));

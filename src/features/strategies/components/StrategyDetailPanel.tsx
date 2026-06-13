@@ -41,6 +41,7 @@ import {
 import type { RequestStatus } from '@store/slices/strategiesSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { startMarketSubscription, type MarketSubscriptionStartPayload } from '@services/marketApi';
+import { fetchStrategyPerformanceOrders, mapStrategyPerformance } from '@services/strategyApi';
 import { formatTimestamp } from './formatTimestamp';
 import styles from './StrategyDetailPanel.module.css';
 import { useTranslation } from '@i18n';
@@ -379,6 +380,21 @@ const CANDLE_INTERVAL_OPTIONS: Array<{ label: string; value: string }> = [
 ];
 
 const ORDERS_PAGE_SIZE = 10;
+const CANDLE_ORDER_MARKER_PAGE_SIZE = 200;
+const CANDLE_ORDER_MARKER_MAX_PAGES = 5;
+const UTC_TIMESTAMP_TIMEZONE_SUFFIX = /(Z|z|[+-]\d{2}:?\d{2})$/;
+
+const parseUtcStoredTimestampMs = (value: string | number | Date | null | undefined): number | null => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const normalized =
+    typeof value === 'string' && !UTC_TIMESTAMP_TIMEZONE_SUFFIX.test(value.trim())
+      ? `${value.trim().replace(' ', 'T')}Z`
+      : value;
+  const parsed = new Date(normalized).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+};
 
 const STRATEGY_FILE_BASE = 'src/strategies';
 
@@ -2389,8 +2405,10 @@ function StrategyDetailPanel({
   const [resubscribeConId, setResubscribeConId] = useState<string>('');
   const [resubscribeConIdDirty, setResubscribeConIdDirty] = useState<boolean>(false);
   const [ordersPage, setOrdersPage] = useState<number>(1);
+  const [candleMarkerOrders, setCandleMarkerOrders] = useState<StrategyOrderItem[]>([]);
   const [runtimeNowMs, setRuntimeNowMs] = useState<number>(() => Date.now());
   const lastLoadedOrdersPageRef = useRef<number | null>(null);
+  const candleMarkerOrdersRequestKeyRef = useRef<string | null>(null);
   const resubscribeStrategyIdRef = useRef<string | null>(null);
   const [loadedRisk, setLoadedRisk] = useState<boolean>(false);
   const [loadedRuntime, setLoadedRuntime] = useState<boolean>(false);
@@ -2593,8 +2611,8 @@ function StrategyDetailPanel({
       return null;
     }
     const timestamps = candlestickBars
-      .map((bar) => new Date(bar.timestamp).getTime())
-      .filter((value) => Number.isFinite(value));
+      .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
 
     if (!timestamps.length) {
       return null;
@@ -3029,6 +3047,8 @@ function StrategyDetailPanel({
     setActiveTab('summary');
     setCandlesInterval('5m');
     lastLoadedOrdersPageRef.current = null;
+    candleMarkerOrdersRequestKeyRef.current = null;
+    setCandleMarkerOrders([]);
     setOrdersPage(1);
     setLoadedRisk(false);
     setLoadedRuntime(false);
@@ -3042,6 +3062,8 @@ function StrategyDetailPanel({
     setSectionLoading({});
     setSectionErrors({});
     lastLoadedOrdersPageRef.current = null;
+    candleMarkerOrdersRequestKeyRef.current = null;
+    setCandleMarkerOrders([]);
     setOrdersPage(1);
   }, [selectedPeriod]);
 
@@ -3811,20 +3833,124 @@ function StrategyDetailPanel({
     () => getLocalTimezone(performanceMarketTimezone ?? null),
     [performanceMarketTimezone]
   );
+  useEffect(() => {
+    if (!active || !authToken || !strategy?.id || !candleTimeBounds) {
+      candleMarkerOrdersRequestKeyRef.current = null;
+      setCandleMarkerOrders([]);
+      return;
+    }
+
+    const startDate = new Date(candleTimeBounds.start).toISOString();
+    const endDate = new Date(candleTimeBounds.end).toISOString();
+    const requestKey = `${strategy.id}:${selectedPeriod}:${startDate}:${endDate}`;
+    if (candleMarkerOrdersRequestKeyRef.current === requestKey) {
+      return;
+    }
+
+    candleMarkerOrdersRequestKeyRef.current = requestKey;
+    let cancelled = false;
+
+    const loadMarkerOrders = async () => {
+      const collected: StrategyOrderItem[] = [];
+      for (let page = 1; page <= CANDLE_ORDER_MARKER_MAX_PAGES; page += 1) {
+        const response = await fetchStrategyPerformanceOrders(authToken, {
+          strategyId: strategy.id,
+          period: selectedPeriod,
+          page,
+          pageSize: CANDLE_ORDER_MARKER_PAGE_SIZE,
+          startDate,
+          endDate
+        });
+        const mapped = mapStrategyPerformance(String(strategy.id), response, selectedPeriod, undefined, ['orders']);
+        collected.push(...(mapped.orders ?? []));
+        if (!mapped.hasNext) {
+          break;
+        }
+      }
+      if (!cancelled) {
+        setCandleMarkerOrders(collected);
+      }
+    };
+
+    void loadMarkerOrders().catch(() => {
+      if (!cancelled) {
+        setCandleMarkerOrders([]);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, authToken, candleTimeBounds, selectedPeriod, strategy?.id]);
+
+  const normalizeOrderMarkerSymbol = useCallback((value: string | null | undefined) => {
+    return typeof value === 'string' ? value.trim().toUpperCase() : '';
+  }, []);
+  const resolveOrderMarkerPositionEffect = useCallback((order: StrategyOrderItem): 'open' | 'close' | null => {
+    const metadata = order.metadata ?? {};
+    const candidates = [
+      order.positionEffect,
+      order.ibOpenClose,
+      metadata.position_effect,
+      metadata.positionEffect,
+      metadata.ib_open_close,
+      metadata.ibOpenClose,
+      metadata.openClose
+    ];
+
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string') {
+        continue;
+      }
+      const normalized = candidate.trim().toLowerCase().replace(/[\s_]+/g, '-');
+      if (normalized === 'open' || normalized === 'entry' || normalized === 'o') {
+        return 'open';
+      }
+      if (
+        normalized === 'close' ||
+        normalized === 'closed' ||
+        normalized === 'exit' ||
+        normalized === 'reduce' ||
+        normalized === 'reverse' ||
+        normalized === 'c'
+      ) {
+        return 'close';
+      }
+    }
+
+    return null;
+  }, []);
+  const candleMarkerOrderItems = useMemo(() => {
+    const merged = new Map<string, StrategyOrderItem>();
+    for (const order of candleMarkerOrders) {
+      merged.set(order.id, order);
+    }
+    for (const order of ordersSnapshot?.orders ?? performance?.orders ?? []) {
+      merged.set(order.id, order);
+    }
+    return Array.from(merged.values());
+  }, [candleMarkerOrders, ordersSnapshot?.orders, performance?.orders]);
+
   const candleTradeMarkers = useMemo<TradeMarker[]>(() => {
     if (!candleTimeBounds) {
       return [];
     }
-    const orders = ordersSnapshot?.orders ?? performance?.orders ?? [];
+    const orders = candleMarkerOrderItems;
     if (!orders.length) {
       return [];
     }
 
+    const targetSymbol = normalizeOrderMarkerSymbol(candlesSymbol);
     return orders
       .map((order) => {
+        const orderSymbol = normalizeOrderMarkerSymbol(order.symbol);
+        if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) {
+          return null;
+        }
+
         const rawTimestamp = order.executedAt ?? order.timestamp ?? null;
-        const parsedTimestamp = rawTimestamp ? new Date(rawTimestamp).getTime() : NaN;
-        if (!Number.isFinite(parsedTimestamp)) {
+        const parsedTimestamp = parseUtcStoredTimestampMs(rawTimestamp);
+        if (parsedTimestamp === null) {
           return null;
         }
 
@@ -3839,18 +3965,32 @@ function StrategyDetailPanel({
 
         const rawPrice = order.averagePrice ?? order.price ?? null;
         const resolvedPrice =
-          typeof rawPrice === 'number' && Number.isFinite(rawPrice) ? rawPrice : undefined;
+          typeof rawPrice === 'number' && Number.isFinite(rawPrice) ? rawPrice : null;
+        if (resolvedPrice === null) {
+          return null;
+        }
+        const rawQuantity = order.filledQuantity ?? order.quantity ?? null;
+        const resolvedQuantity =
+          typeof rawQuantity === 'number' && Number.isFinite(rawQuantity) ? rawQuantity : null;
 
         return {
           id: order.id ?? `${parsedTimestamp}-${side}`,
           timestamp: rawTimestamp,
           side,
-          price: resolvedPrice
+          price: resolvedPrice,
+          quantity: resolvedQuantity,
+          positionEffect: resolveOrderMarkerPositionEffect(order)
         } as TradeMarker;
       })
       .filter((marker): marker is TradeMarker => Boolean(marker))
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  }, [candleTimeBounds, ordersSnapshot?.orders, performance?.orders]);
+      .sort((a, b) => (parseUtcStoredTimestampMs(a.timestamp) ?? 0) - (parseUtcStoredTimestampMs(b.timestamp) ?? 0));
+  }, [
+    candleTimeBounds,
+    candlesSymbol,
+    candleMarkerOrderItems,
+    normalizeOrderMarkerSymbol,
+    resolveOrderMarkerPositionEffect
+  ]);
   const ordersTimezoneRef = useRef<string>(localTimezone);
   const goToPreviousOrdersPage = useCallback(() => {
     if (!hasPreviousOrdersPage || ordersSectionLoading) {
