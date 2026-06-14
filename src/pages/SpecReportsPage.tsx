@@ -13,8 +13,11 @@ import {
   fetchSpecRuntimeEvaluationSettings,
   fetchSpecRuntimeReportTaskRuns,
   generateSpecRuntimePeriodReport,
+  saveSpecRuntimeEvaluationReportManualLlmEvaluation,
   saveSpecRuntimeEvaluationSettings,
+  saveSpecRuntimePeriodReportManualLlmEvaluation,
   type SpecRuntimeEvaluationReportSummary,
+  type SpecRuntimeManualLlmEvaluationPayload,
   type SpecRuntimePeriodReportListItem,
   type SpecRuntimePeriodReportSummary,
   type SpecRuntimeEvaluationSettings,
@@ -37,6 +40,10 @@ type ScheduledReportDetail = {
   llmLogId?: string | null;
   llmStatus?: string | null;
 };
+
+type ManualEvaluationTarget =
+  | { type: 'period'; reportId: string; periodType: string }
+  | { type: 'evaluation'; reportId: string; periodType: string };
 
 const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
   enabled: true,
@@ -152,6 +159,15 @@ const reportDrift = (item: SpecRuntimeEvaluationReportSummary | null): Record<st
 const reportLlmEvaluation = (item: SpecRuntimeEvaluationReportSummary | null): Record<string, unknown> =>
   asRecord(reportData(item).llmEvaluation);
 
+const reportManualActionSuggestions = (item: SpecRuntimeEvaluationReportSummary | null): unknown[] => {
+  const llmActions = reportLlmEvaluation(item).manualActionSuggestions;
+  if (Array.isArray(llmActions) && llmActions.length) {
+    return llmActions;
+  }
+  const localActions = reportData(item).manualActionSuggestions;
+  return Array.isArray(localActions) ? localActions : [];
+};
+
 const reportLlmStatus = (item: SpecRuntimeEvaluationReportSummary | null): string => {
   const status = item ? reportData(item).llmStatus : null;
   return typeof status === 'string' && status.trim() ? status : item?.llmLogId ? 'evaluated' : 'not_requested';
@@ -166,8 +182,67 @@ const reportLlmLabel = (statusValue: unknown): string => {
   return `LLM ${statusText}`;
 };
 
+const isLlmFailureStatus = (statusValue: unknown): boolean => {
+  const statusText = String(statusValue ?? '').trim().toLowerCase();
+  return statusText.includes('failed') || statusText.includes('error') || statusText.includes('parse');
+};
+
 const recentOrders = (item: SpecRuntimeEvaluationReportSummary | null): Array<Record<string, unknown>> =>
   asList(reportPerformance(item).recentOrders);
+
+const manualEvaluationTemplate = (periodType: string): string => JSON.stringify(
+  {
+    summary: '',
+    ...(periodType === 'weekly' || periodType === 'monthly' ? { periodicPattern: '' } : {}),
+    driftExplanation: '',
+    riskWarnings: [],
+    manualActionSuggestions: [],
+    recommendation: 'observe',
+    confidenceScore: 0.5
+  },
+  null,
+  2
+);
+
+const parseManualEvaluation = (raw: string): SpecRuntimeManualLlmEvaluationPayload => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : 'JSON 格式无效');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('请输入 JSON object。');
+  }
+  const payload = parsed as Record<string, unknown>;
+  const recommendations = new Set(['keep', 'pause', 'optimize', 'retire', 'observe']);
+  if (typeof payload.summary !== 'string' || !payload.summary.trim()) {
+    throw new Error('summary 必须是非空字符串。');
+  }
+  if (typeof payload.recommendation !== 'string' || !recommendations.has(payload.recommendation)) {
+    throw new Error('recommendation 必须是 keep/pause/optimize/retire/observe。');
+  }
+  if (typeof payload.confidenceScore !== 'number' || payload.confidenceScore < 0 || payload.confidenceScore > 1) {
+    throw new Error('confidenceScore 必须是 0 到 1 之间的数字。');
+  }
+  const riskWarnings = payload.riskWarnings;
+  const manualActionSuggestions = payload.manualActionSuggestions;
+  if (!Array.isArray(riskWarnings) || !riskWarnings.every((item) => typeof item === 'string')) {
+    throw new Error('riskWarnings 必须是字符串数组。');
+  }
+  if (!Array.isArray(manualActionSuggestions) || !manualActionSuggestions.every((item) => typeof item === 'string')) {
+    throw new Error('manualActionSuggestions 必须是字符串数组。');
+  }
+  return {
+    summary: payload.summary.trim(),
+    driftExplanation: typeof payload.driftExplanation === 'string' ? payload.driftExplanation : null,
+    periodicPattern: typeof payload.periodicPattern === 'string' ? payload.periodicPattern : null,
+    riskWarnings,
+    manualActionSuggestions,
+    recommendation: payload.recommendation as SpecRuntimeManualLlmEvaluationPayload['recommendation'],
+    confidenceScore: payload.confidenceScore
+  };
+};
 
 function MetricCard({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
@@ -202,6 +277,10 @@ function SpecReportsPage() {
   const [legacyReport, setLegacyReport] = useState<SpecRuntimeEvaluationReportSummary | null>(null);
   const [legacyReportLoading, setLegacyReportLoading] = useState(false);
   const [legacyReportError, setLegacyReportError] = useState<string | null>(null);
+  const [manualEvaluationTarget, setManualEvaluationTarget] = useState<ManualEvaluationTarget | null>(null);
+  const [manualEvaluationText, setManualEvaluationText] = useState('');
+  const [manualEvaluationSaving, setManualEvaluationSaving] = useState(false);
+  const [manualEvaluationError, setManualEvaluationError] = useState<string | null>(null);
 
   const loadReports = useCallback(async (nextPeriod: SpecRuntimeReportPeriod, preferredReportId?: string | null) => {
     if (!token) return;
@@ -353,6 +432,65 @@ function SpecReportsPage() {
       setLlmLogLoading(false);
     }
   }, [token]);
+
+  const handleOpenManualEvaluation = useCallback((target: ManualEvaluationTarget) => {
+    setManualEvaluationTarget(target);
+    setManualEvaluationText(manualEvaluationTemplate(target.periodType));
+    setManualEvaluationError(null);
+  }, []);
+
+  const handleCloseManualEvaluation = useCallback(() => {
+    if (manualEvaluationSaving) return;
+    setManualEvaluationTarget(null);
+    setManualEvaluationError(null);
+  }, [manualEvaluationSaving]);
+
+  const handleSaveManualEvaluation = useCallback(async () => {
+    if (!token || !manualEvaluationTarget) return;
+    let payload: SpecRuntimeManualLlmEvaluationPayload;
+    try {
+      payload = parseManualEvaluation(manualEvaluationText);
+    } catch (nextError) {
+      setManualEvaluationError(nextError instanceof Error ? nextError.message : '输入格式无效');
+      return;
+    }
+    setManualEvaluationSaving(true);
+    setManualEvaluationError(null);
+    try {
+      if (manualEvaluationTarget.type === 'period') {
+        const updated = await saveSpecRuntimePeriodReportManualLlmEvaluation(token, manualEvaluationTarget.reportId, payload);
+        setReport(updated);
+        setReports((current) =>
+          current.map((item) =>
+            item.reportId === updated.reportId
+              ? {
+                  ...item,
+                  finalRecommendation: updated.finalRecommendation,
+                  llmStatus: updated.llmStatus,
+                  llmLogId: updated.llmLogId,
+                  netPnl: updated.netPnl,
+                  tradeCount: updated.tradeCount,
+                  strategyCount: updated.strategyCount,
+                  status: updated.status,
+                  dataStatus: updated.dataStatus
+                }
+              : item
+          )
+        );
+      } else {
+        const updated = await saveSpecRuntimeEvaluationReportManualLlmEvaluation(token, manualEvaluationTarget.reportId, payload);
+        setLegacyReport(updated);
+      }
+      setManualEvaluationTarget(null);
+      dispatch(addToast({ message: 'Manual LLM evaluation saved.', variant: 'success' }));
+    } catch (nextError) {
+      const message = nextError instanceof Error ? nextError.message : '保存手动 LLM evaluation 失败';
+      setManualEvaluationError(message);
+      dispatch(addToast({ message, variant: 'error' }));
+    } finally {
+      setManualEvaluationSaving(false);
+    }
+  }, [dispatch, manualEvaluationTarget, manualEvaluationText, token]);
 
   const handleGenerate = useCallback(async (includeLlm: boolean) => {
     if (!token) return;
@@ -647,7 +785,18 @@ function SpecReportsPage() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <h3>LLM Evaluation</h3>
-                <span>{asText(llmEvaluation.status, 'not_requested')}</span>
+                <div className={styles.headerActions}>
+                  <span>{asText(llmEvaluation.status, 'not_requested')}</span>
+                  {report?.reportId && isLlmFailureStatus(report.llmStatus ?? llmEvaluation.status) ? (
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => handleOpenManualEvaluation({ type: 'period', reportId: report.reportId ?? '', periodType: report.periodType })}
+                    >
+                      Manual entry
+                    </button>
+                  ) : null}
+                </div>
               </div>
               <p className={styles.summaryText}>{asText(llmEvaluation.summary, 'No LLM evaluation summary.')}</p>
               <div className={styles.listGrid}>
@@ -938,11 +1087,22 @@ function SpecReportsPage() {
               <section className={styles.panelSubsection}>
                 <div className={styles.panelHeader}>
                   <h3>LLM Evaluation</h3>
-                  {legacyReport.llmLogId ? (
-                    <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
-                      Open LLM log
-                    </button>
-                  ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+                  <div className={styles.headerActions}>
+                    {legacyReport.llmLogId ? (
+                      <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
+                        Open LLM log
+                      </button>
+                    ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+                    {isLlmFailureStatus(reportLlmStatus(legacyReport)) ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() => handleOpenManualEvaluation({ type: 'evaluation', reportId: legacyReport.reportId, periodType: legacyReport.periodType })}
+                      >
+                        Manual entry
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
                 <p className={styles.summaryText}>
                   {asText(reportLlmEvaluation(legacyReport).summary, asText(reportData(legacyReport).llmError, 'No LLM evaluation summary.'))}
@@ -952,15 +1112,15 @@ function SpecReportsPage() {
               <section className={styles.panelSubsection}>
                 <div className={styles.panelHeader}>
                   <h3>Suggested Actions</h3>
-                  <span>{asList(reportData(legacyReport).manualActionSuggestions).length || (Array.isArray(reportData(legacyReport).manualActionSuggestions) ? (reportData(legacyReport).manualActionSuggestions as unknown[]).length : 0)} items</span>
+                  <span>{reportManualActionSuggestions(legacyReport).length} items</span>
                 </div>
                 <div className={styles.actionPlan}>
-                  {(Array.isArray(reportData(legacyReport).manualActionSuggestions) ? reportData(legacyReport).manualActionSuggestions as unknown[] : []).map((item, index) => (
+                  {reportManualActionSuggestions(legacyReport).map((item, index) => (
                     <div key={`legacy-action-${index}`} className={styles.actionItem}>
                       <span>{String(item)}</span>
                     </div>
                   ))}
-                  {!Array.isArray(reportData(legacyReport).manualActionSuggestions) || !(reportData(legacyReport).manualActionSuggestions as unknown[]).length ? (
+                  {!reportManualActionSuggestions(legacyReport).length ? (
                     <div className={styles.emptyInline}>No manual action suggestions.</div>
                   ) : null}
                 </div>
@@ -1004,6 +1164,38 @@ function SpecReportsPage() {
               </section>
             </>
           ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(manualEvaluationTarget)}
+        onClose={handleCloseManualEvaluation}
+        title="Manual LLM Evaluation"
+        size="lg"
+      >
+        <div className={styles.modalStack}>
+          <div className={styles.modalMeta}>
+            <span>{manualEvaluationTarget?.type ?? '—'} · {manualEvaluationTarget?.reportId ?? '—'}</span>
+            <span>{manualEvaluationTarget?.periodType ?? '—'}</span>
+          </div>
+          {manualEvaluationError ? <div className={styles.errorBox}>{manualEvaluationError}</div> : null}
+          <label className={styles.manualEditor}>
+            <span>AI evaluation JSON</span>
+            <textarea
+              value={manualEvaluationText}
+              onChange={(event) => setManualEvaluationText(event.target.value)}
+              spellCheck={false}
+              disabled={manualEvaluationSaving}
+            />
+          </label>
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.secondaryButton} onClick={handleCloseManualEvaluation} disabled={manualEvaluationSaving}>
+              Cancel
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleSaveManualEvaluation()} disabled={manualEvaluationSaving}>
+              {manualEvaluationSaving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
         </div>
       </Modal>
     </div>

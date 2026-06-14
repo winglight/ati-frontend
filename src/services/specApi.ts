@@ -354,6 +354,16 @@ export interface SpecRuntimePeriodReportPreview {
   availableDeploymentIds: number[];
 }
 
+export interface SpecRuntimeManualLlmEvaluationPayload {
+  summary: string;
+  driftExplanation?: string | null;
+  periodicPattern?: string | null;
+  riskWarnings: string[];
+  manualActionSuggestions: string[];
+  recommendation: 'keep' | 'pause' | 'optimize' | 'retire' | 'observe';
+  confidenceScore: number;
+}
+
 export interface SpecRuntimeReportTaskRun {
   runId: string;
   triggerType: string;
@@ -1101,6 +1111,20 @@ export const fetchSpecRuntimeEvaluationReport = async (
     method: 'GET'
   });
 
+export const saveSpecRuntimeEvaluationReportManualLlmEvaluation = async (
+  token: string,
+  reportId: string,
+  payload: SpecRuntimeManualLlmEvaluationPayload
+): Promise<SpecRuntimeEvaluationReportSummary> =>
+  requestJson<SpecRuntimeEvaluationReportSummary>(
+    `/spec/runtime/evaluation/reports/${encodeURIComponent(reportId)}/manual-llm-evaluation`,
+    token,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }
+  );
+
 export const generateSpecRuntimePeriodReport = async (
   token: string,
   payload: SpecRuntimePeriodReportGeneratePayload
@@ -1141,6 +1165,20 @@ export const fetchSpecRuntimePeriodReport = async (
   requestJson<SpecRuntimePeriodReportSummary>(`/spec/runtime/reports/${encodeURIComponent(reportId)}`, token, {
     method: 'GET'
   });
+
+export const saveSpecRuntimePeriodReportManualLlmEvaluation = async (
+  token: string,
+  reportId: string,
+  payload: SpecRuntimeManualLlmEvaluationPayload
+): Promise<SpecRuntimePeriodReportSummary> =>
+  requestJson<SpecRuntimePeriodReportSummary>(
+    `/spec/runtime/reports/${encodeURIComponent(reportId)}/manual-llm-evaluation`,
+    token,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }
+  );
 
 export const fetchSpecRuntimeReportTaskRuns = async (
   token: string,
