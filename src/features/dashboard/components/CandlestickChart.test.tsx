@@ -305,6 +305,47 @@ const assert = (condition: unknown, message: string): void => {
       renderedClusteredCandleHeights.some((height) => height > 3),
       'visible candle bodies should scale from the visible price range instead of the full historical range'
     );
+
+    const markerCompressedBars: MarketBar[] = Array.from({ length: 30 }, (_, index) => {
+      const open = 30500 + index * 1.5;
+      return {
+        timestamp: new Date(baseTime + index * 5 * 60 * 1000).toISOString(),
+        open,
+        high: open + 8,
+        low: open - 8,
+        close: open + (index % 2 === 0 ? 5 : -5),
+        volume: 1000
+      };
+    });
+    const markerCompressedMarkers: TradeMarker[] = [
+      {
+        id: 'low-marker',
+        timestamp: markerCompressedBars[markerCompressedBars.length - 1]!.timestamp,
+        side: 'buy',
+        price: 30150,
+        quantity: 1,
+        positionEffect: 'open'
+      }
+    ];
+    view.rerender(
+      <CandlestickChart
+        bars={markerCompressedBars}
+        tradeMarkers={markerCompressedMarkers}
+        height={320}
+        intervalSeconds={300}
+      />
+    );
+    const markerCompressedPlotSvg = view.container.querySelectorAll('svg')[1];
+    const markerCompressedCandles = Array.from(markerCompressedPlotSvg.querySelectorAll('rect')).filter((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
+    const markerCompressedHeights = markerCompressedCandles.map((node) =>
+      Number.parseFloat(node.getAttribute('height') ?? '0')
+    );
+    assert(
+      markerCompressedHeights.some((height) => height > 8),
+      'distant trade marker prices should not compress visible candle bodies'
+    );
   } finally {
     cleanup();
     if (originalClientWidth) {

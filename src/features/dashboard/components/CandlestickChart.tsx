@@ -201,8 +201,7 @@ type VisibleTradeMarker = {
 
 const calculateVisibleChartStats = (
   visibleEntries: Array<{ bar: MarketBar; index: number }>,
-  overlays: PriceOverlay[],
-  visibleTradeMarkers: VisibleTradeMarker[]
+  overlays: PriceOverlay[]
 ): { maxPrice: number; minPrice: number; maxVolume: number } => {
   let maxPrice = Number.NEGATIVE_INFINITY;
   let minPrice = Number.POSITIVE_INFINITY;
@@ -248,19 +247,6 @@ const calculateVisibleChartStats = (
     }
     if (overlay.price < minPrice) {
       minPrice = overlay.price;
-    }
-  }
-
-  for (const marker of visibleTradeMarkers) {
-    const isVisibleMarker = visibleEntries.some(({ index }) => index === marker.barIndex);
-    if (!isVisibleMarker) {
-      continue;
-    }
-    if (marker.price > maxPrice) {
-      maxPrice = marker.price;
-    }
-    if (marker.price < minPrice) {
-      minPrice = marker.price;
     }
   }
 
@@ -700,8 +686,7 @@ function CandlestickChart({
   }
   const { maxPrice, maxVolume, minPrice } = calculateVisibleChartStats(
     domainEntries.length ? domainEntries : visibleEntries,
-    overlays,
-    visibleTradeMarkers
+    overlays
   );
 
   const effectiveMax = maxPrice === minPrice ? maxPrice + 1 : maxPrice;
