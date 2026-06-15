@@ -233,12 +233,11 @@ export const buildRenderableBars = (
 
   const lastBucketMs = Date.parse(lastBucket);
   const liveBucketMs = Date.parse(liveBucket);
-  const intervalMs = intervalSeconds * 1000;
   if (!Number.isFinite(lastBucketMs) || !Number.isFinite(liveBucketMs)) {
     return bars;
   }
 
-  if (liveBucketMs < lastBucketMs || liveBucketMs > lastBucketMs + intervalMs) {
+  if (liveBucketMs < lastBucketMs) {
     return bars;
   }
 

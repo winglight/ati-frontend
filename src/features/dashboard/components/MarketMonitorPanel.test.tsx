@@ -214,6 +214,25 @@ const renderPanel = (
 })();
 
 (() => {
+  const next = buildRenderableBars(
+    baseBars,
+    4218,
+    '2024-05-01T00:08:10Z',
+    60
+  );
+  assert(
+    next.length === baseBars.length + 1,
+    'live update should append the current provisional bar even when historical bars lag multiple intervals'
+  );
+  assert(
+    next[next.length - 1]?.timestamp === '2024-05-01T00:08:00.000Z',
+    'lagging historical data should append the live bucket, not wait for every missing interval'
+  );
+  assert(next[next.length - 1]?.open === 4210, 'lagging provisional bar should open from the previous close');
+  assert(next[next.length - 1]?.close === 4218, 'lagging provisional bar should use latest price as close');
+})();
+
+(() => {
   const price = selectBestTickerPrice({
     symbol: 'ES',
     bid: 4_321.75,

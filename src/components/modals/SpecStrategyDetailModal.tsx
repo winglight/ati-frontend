@@ -476,6 +476,9 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   }
   if (event.eventType === 'risk') {
     const skipped = isRiskEventSkipped(event, payload);
+    const preEntryDirection = readString(preEntryRisk?.direction)?.toLowerCase();
+    const preEntryAction =
+      preEntryDirection === 'long' ? 'BUY' : preEntryDirection === 'short' ? 'SELL' : null;
     const rawDecision =
       describePayloadValue(payload.riskDecision) ||
       describePayloadValue(payload.status) ||
@@ -491,7 +494,16 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
           ? 'Blocked'
           : rawDecision;
     const symbol = describePayloadValue(payload.symbol ?? decisionPayload?.symbol ?? summary?.symbol);
-    const side = describePayloadValue(payload.side ?? decisionPayload?.side ?? decisionPayload?.action ?? summary?.action);
+    const side = describePayloadValue(
+      payload.side ??
+        decisionPayload?.blockedSide ??
+        decisionPayload?.blockedAction ??
+        decisionPayload?.intendedSide ??
+        decisionPayload?.intendedAction ??
+        decisionPayload?.side ??
+        (decisionPayload?.action === 'HOLD' ? preEntryAction : decisionPayload?.action) ??
+        summary?.action
+    );
     const reason = summarizeEventReasons(event, 2);
     return [decision, symbol, side, reason].filter(Boolean).join(' · ');
   }
