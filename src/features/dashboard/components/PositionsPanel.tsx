@@ -355,6 +355,10 @@ const PositionCard = memo(function PositionCard({
   const pnlPercent = notional ? (position.pnl / notional) * 100 : null;
   const formattedPnlPercent = formatPercent(pnlPercent);
   const pnlPercentLabel = formattedPnlPercent === '—' ? '—' : `(${formattedPnlPercent})`;
+  const localSymbolLabel =
+    position.localSymbol && position.localSymbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase()
+      ? position.localSymbol.trim().toUpperCase()
+      : null;
 
   return (
     <article className={styles.positionCard}>
@@ -369,6 +373,7 @@ const PositionCard = memo(function PositionCard({
           >
             {position.symbol}
           </button>
+          {localSymbolLabel ? <span className={styles.localSymbolBadge}>{localSymbolLabel}</span> : null}
           <div className={styles.inlineSummary}>
             <span className={styles.inlineQuantity}>{position.quantity.toLocaleString()}</span>
             <span
@@ -960,6 +965,23 @@ function PositionsPanel({
     const quickClosingLabel = t('dashboard.positions.quick.closing', '平仓中…');
     const quickReverseLabel = t('dashboard.positions.quick.reverse', '反手');
     const quickReversingLabel = t('dashboard.positions.quick.reversing', '反手中…');
+    const symbolCounts = sortedPositions.reduce<Record<string, number>>((acc, position) => {
+      const key = position.symbol.trim().toUpperCase();
+      if (key) {
+        acc[key] = (acc[key] ?? 0) + 1;
+      }
+      return acc;
+    }, {});
+    const resolvePositionTarget = (position: PositionItem) => {
+      const contractKey = position.contractId != null ? `CONTRACT:${position.contractId}` : '';
+      const localKey = position.localSymbol?.trim().toUpperCase() ?? '';
+      const symbolKey = position.symbol.trim().toUpperCase();
+      return (
+        (contractKey ? exitTargets[contractKey] : null) ??
+        (localKey ? exitTargets[localKey] : null) ??
+        (symbolCounts[symbolKey] === 1 ? (exitTargets[symbolKey] ?? null) : null)
+      );
+    };
 
     return (
       <div className={styles.cardsList}>
@@ -970,7 +992,7 @@ function PositionsPanel({
               position={position}
               index={index}
               symbols={symbols}
-              target={exitTargets[position.symbol.trim().toUpperCase()] ?? null}
+              target={resolvePositionTarget(position)}
               onSelectSymbol={onSelectSymbol}
               onConfigureRiskRule={onConfigureRiskRule}
               onQuickClosePosition={onQuickClosePosition}

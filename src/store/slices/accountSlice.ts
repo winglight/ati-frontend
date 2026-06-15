@@ -8,9 +8,23 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const normalizeSymbol = (value: string) => value.trim().toUpperCase();
 
+const normalizeOptionalSymbol = (value: string | null | undefined) => (value ?? '').trim().toUpperCase();
+
+interface PositionPricingUpdate {
+  symbol: string;
+  contractId?: number | null;
+  localSymbol?: string | null;
+  price?: number | null;
+  pnl?: number | null;
+  updatedAt?: string | null;
+}
+
 const positionsEqual = (left: PositionItem, right: PositionItem) =>
   left.id === right.id &&
+  (left.contractId ?? null) === (right.contractId ?? null) &&
   left.symbol === right.symbol &&
+  (left.localSymbol ?? null) === (right.localSymbol ?? null) &&
+  (left.secType ?? null) === (right.secType ?? null) &&
   left.direction === right.direction &&
   left.quantity === right.quantity &&
   left.avgPrice === right.avgPrice &&
@@ -126,6 +140,43 @@ const computeFloatingPnl = (position: PositionItem, rawMarkPrice: number) => {
   return Number(raw.toFixed(2));
 };
 
+const matchesContractSelector = (position: PositionItem, update: PositionPricingUpdate): boolean => {
+  if (update.contractId != null) {
+    return position.contractId === update.contractId;
+  }
+  const localSymbol = normalizeOptionalSymbol(update.localSymbol);
+  if (localSymbol) {
+    return normalizeOptionalSymbol(position.localSymbol) === localSymbol;
+  }
+  return false;
+};
+
+const resolvePricingTargets = (
+  positions: PositionItem[],
+  update: PositionPricingUpdate
+): PositionItem[] => {
+  if (update.contractId != null || normalizeOptionalSymbol(update.localSymbol)) {
+    return positions.filter((position) => matchesContractSelector(position, update));
+  }
+
+  const normalized = normalizeSymbol(update.symbol);
+  const normalizedRoot = extractRootSymbol(normalized);
+  const matches = positions.filter((position) => {
+    const positionSymbol = normalizeSymbol(position.symbol);
+    const positionLocalSymbol = normalizeOptionalSymbol(position.localSymbol);
+    if (positionSymbol === normalized || positionLocalSymbol === normalized) {
+      return true;
+    }
+    if (!normalizedRoot) {
+      return false;
+    }
+    const positionRoot = extractRootSymbol(positionSymbol);
+    return Boolean(positionRoot && positionRoot === normalizedRoot);
+  });
+
+  return matches.length === 1 ? matches : [];
+};
+
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
 interface AccountState {
@@ -175,7 +226,7 @@ const accountSlice = createSlice({
     },
     updatePositionPricing(
       state,
-      action: PayloadAction<{ symbol: string; price?: number | null; updatedAt?: string | null }>
+      action: PayloadAction<PositionPricingUpdate>
     ) {
       const { symbol, price, updatedAt } = action.payload;
       if (!symbol) {
@@ -184,48 +235,22 @@ const accountSlice = createSlice({
       if (!isFiniteNumber(price)) {
         return;
       }
-      const normalized = normalizeSymbol(symbol);
-      const normalizedRoot = extractRootSymbol(normalized);
-      for (const position of state.positions) {
-        const positionSymbol = normalizeSymbol(position.symbol);
-        if (positionSymbol === normalized) {
-          position.markPrice = price;
-          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
-          position.pnl = computeFloatingPnl(position, price);
-          continue;
-        }
-        if (!normalizedRoot) {
-          continue;
-        }
-        const positionRoot = extractRootSymbol(positionSymbol);
-        if (positionRoot && positionRoot === normalizedRoot) {
-          position.markPrice = price;
-          position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
-          position.pnl = computeFloatingPnl(position, price);
-        }
+      for (const position of resolvePricingTargets(state.positions, action.payload)) {
+        position.markPrice = price;
+        position.marketPriceUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
+        position.pnl = computeFloatingPnl(position, price);
       }
     },
     updatePositionPricingBatch(
       state,
-      action: PayloadAction<
-        Array<{ symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }>
-      >
+      action: PayloadAction<PositionPricingUpdate[]>
     ) {
       for (const entry of action.payload) {
         const { symbol, price, pnl, updatedAt } = entry;
         if (!symbol || !isFiniteNumber(price)) {
           continue;
         }
-        const normalized = normalizeSymbol(symbol);
-        const normalizedRoot = extractRootSymbol(normalized);
-        for (const position of state.positions) {
-          const positionSymbol = normalizeSymbol(position.symbol);
-          const matchesExact = positionSymbol === normalized;
-          const positionRoot = extractRootSymbol(positionSymbol);
-          const matchesRoot = Boolean(normalizedRoot && positionRoot && positionRoot === normalizedRoot);
-          if (!matchesExact && !matchesRoot) {
-            continue;
-          }
+        for (const position of resolvePricingTargets(state.positions, entry)) {
           const nextUpdatedAt = updatedAt ?? position.marketPriceUpdatedAt ?? null;
           const nextPnl = isFiniteNumber(pnl) ? pnl : computeFloatingPnl(position, price);
           if (

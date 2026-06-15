@@ -390,6 +390,12 @@
   font-size: 17px;
 }
 
+.localSymbolBadge {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 760;
+}
+
 .positionPrices {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

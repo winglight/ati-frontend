@@ -41,10 +41,14 @@ export interface CreateOrderArgs extends CreateOrderRequest {}
 
 export interface ClosePositionArgs {
   symbol: string;
+  contractId?: number | null;
+  localSymbol?: string | null;
 }
 
 export interface ReversePositionArgs {
   symbol: string;
+  contractId?: number | null;
+  localSymbol?: string | null;
 }
 
 export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs | undefined, { state: RootState }>(
@@ -182,12 +186,12 @@ export const submitOrder = createAsyncThunk<OrderItem, CreateOrderArgs, { state:
 
 export const closePosition = createAsyncThunk<OrderItem, ClosePositionArgs, { state: RootState }>(
   'orders/closePosition',
-  async ({ symbol }: ClosePositionArgs, thunkAPI) => {
+  async ({ symbol, contractId, localSymbol }: ClosePositionArgs, thunkAPI) => {
     const state = thunkAPI.getState();
     const token = requireToken(state);
 
     try {
-      const result = await closePositionRequest(token, symbol);
+      const result = await closePositionRequest(token, { symbol, contractId, localSymbol });
       thunkAPI.dispatch(addToast({ message: `平仓指令已提交 (${symbol})`, variant: 'success' }));
       return result;
     } catch (error) {
@@ -203,12 +207,12 @@ export const closePosition = createAsyncThunk<OrderItem, ClosePositionArgs, { st
 
 export const reversePosition = createAsyncThunk<OrderItem, ReversePositionArgs, { state: RootState }>(
   'orders/reversePosition',
-  async ({ symbol }: ReversePositionArgs, thunkAPI) => {
+  async ({ symbol, contractId, localSymbol }: ReversePositionArgs, thunkAPI) => {
     const state = thunkAPI.getState();
     const token = requireToken(state);
 
     try {
-      const result = await reversePositionRequest(token, symbol);
+      const result = await reversePositionRequest(token, { symbol, contractId, localSymbol });
       thunkAPI.dispatch(addToast({ message: `反手指令已提交 (${symbol})`, variant: 'success' }));
       return result;
     } catch (error) {

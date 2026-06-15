@@ -796,18 +796,28 @@ function MobileMonitorPage() {
     void dispatch(refreshAccountPositions());
   };
 
-  const handleClosePosition = (symbol: string) => {
+  const handleClosePosition = (position: PositionItem) => {
+    const symbol = position.symbol;
     if (!window.confirm(`确认提交 ${symbol} 平仓指令？`)) {
       return;
     }
-    void dispatch(closePosition({ symbol }));
+    void dispatch(closePosition({
+      symbol,
+      contractId: position.contractId ?? null,
+      localSymbol: position.localSymbol ?? null
+    }));
   };
 
-  const handleReversePosition = (symbol: string) => {
+  const handleReversePosition = (position: PositionItem) => {
+    const symbol = position.symbol;
     if (!window.confirm(`确认提交 ${symbol} 反手指令？`)) {
       return;
     }
-    void dispatch(reversePosition({ symbol }));
+    void dispatch(reversePosition({
+      symbol,
+      contractId: position.contractId ?? null,
+      localSymbol: position.localSymbol ?? null
+    }));
   };
 
   const handleOpenRisk = (symbol: string) => {
@@ -945,6 +955,9 @@ function MobileMonitorPage() {
                   <div className={styles.positionMain}>
                     <div className={styles.positionSymbolLine}>
                       <button type="button" className={styles.symbolButton} onClick={() => setSheet({ type: 'kline', symbol: position.symbol })}>{position.symbol}</button>
+                      {position.localSymbol && position.localSymbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ? (
+                        <span className={styles.localSymbolBadge}>{position.localSymbol.trim().toUpperCase()}</span>
+                      ) : null}
                       <span className={position.direction === 'long' ? styles.sidePill : styles.sidePillSell}>{position.direction === 'long' ? '多' : '空'} {Math.abs(position.quantity)}</span>
                     </div>
                     <div className={styles.positionPrices}>
@@ -952,8 +965,8 @@ function MobileMonitorPage() {
                       <span>市价</span><strong>{position.markPrice == null ? '--' : formatNumber(position.markPrice)}</strong>
                     </div>
                     <div className={styles.quickActions}>
-                      <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position.symbol)}>平仓</button>
-                      <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position.symbol)}>反手</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>平仓</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position)}>反手</button>
                       <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}>Risk</button>
                     </div>
                   </div>

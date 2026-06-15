@@ -53,7 +53,14 @@ export class AccountRealtimeClient {
   private started = false;
   private pendingPricingUpdates = new Map<
     string,
-    { symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }
+    {
+      symbol: string;
+      contractId?: number | null;
+      localSymbol?: string | null;
+      price?: number | null;
+      pnl?: number | null;
+      updatedAt?: string | null;
+    }
   >();
   private pricingDispatchTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPricingDispatchedAt = 0;
@@ -220,6 +227,8 @@ export class AccountRealtimeClient {
       const updates = Array.isArray(payload.prices)
         ? payload.prices.map((entry) => ({
             symbol: entry.symbol,
+            contractId: entry.contract_id ?? entry.contractId ?? null,
+            localSymbol: entry.local_symbol ?? entry.localSymbol ?? null,
             price: entry.mark_price ?? entry.market_price ?? null,
             updatedAt: payload.updated_at,
             pnl:
@@ -246,13 +255,23 @@ export class AccountRealtimeClient {
   }
 
   private queuePositionPricingUpdates(
-    updates: Array<{ symbol: string; price?: number | null; pnl?: number | null; updatedAt?: string | null }>
+    updates: Array<{
+      symbol: string;
+      contractId?: number | null;
+      localSymbol?: string | null;
+      price?: number | null;
+      pnl?: number | null;
+      updatedAt?: string | null;
+    }>
   ) {
     for (const update of updates) {
       if (!update.symbol) {
         continue;
       }
-      this.pendingPricingUpdates.set(update.symbol.trim().toUpperCase(), update);
+      const contractKey = update.contractId != null ? `contract:${update.contractId}` : '';
+      const localSymbolKey = update.localSymbol ? `local:${update.localSymbol.trim().toUpperCase()}` : '';
+      const symbolKey = update.symbol.trim().toUpperCase();
+      this.pendingPricingUpdates.set(contractKey || localSymbolKey || symbolKey, update);
     }
 
     const now = Date.now();

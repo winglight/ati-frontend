@@ -24,6 +24,10 @@ export interface AccountPositionsPayload {
     contract_id: number | null;
     symbol: string | null;
     sec_type: string | null;
+    local_symbol?: string | null;
+    localSymbol?: string | null;
+    trading_class?: string | null;
+    tradingClass?: string | null;
     exchange: string | null;
     currency: string | null;
     position: number;
@@ -64,6 +68,10 @@ export interface AccountPositionPricesPayload {
   updated_at: string;
   prices: Array<{
     symbol: string;
+    contract_id?: number | null;
+    contractId?: number | null;
+    local_symbol?: string | null;
+    localSymbol?: string | null;
     market_price?: number | null;
     mark_price?: number | null;
     unrealized_pnl?: number | null;
@@ -314,6 +322,14 @@ const normalizeKeySegment = (value: unknown): string => {
 
 const normalizePositionSymbol = (value: unknown): string => normalizeKeySegment(value) || '—';
 
+const parseOptionalString = (value: unknown): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+};
+
 const buildPositionIdentity = (
   position: AccountPositionsPayload['positions'][number]
 ): { id: string; key: string } => {
@@ -328,9 +344,10 @@ const buildPositionIdentity = (
   if (contractId != null) {
     const normalizedContract = normalizeKeySegment(contractId);
     if (normalizedContract) {
+      const contractKey = `contract:${normalizedContract}:${syntheticKey}`;
       return {
-        id: syntheticKey,
-        key: `contract:${normalizedContract}:${syntheticKey}`
+        id: contractKey,
+        key: contractKey
       };
     }
   }
@@ -413,7 +430,10 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
 
     deduplicated.push({
       id: identity.id,
+      contractId: position.contract_id ?? null,
       symbol: normalizePositionSymbol(position.symbol),
+      localSymbol: parseOptionalString(position.local_symbol ?? position.localSymbol),
+      secType: parseOptionalString(position.sec_type),
       direction,
       quantity,
       avgPrice: effectiveAvg,

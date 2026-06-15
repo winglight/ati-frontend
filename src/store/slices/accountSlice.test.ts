@@ -93,6 +93,69 @@ assert(
   'M2K pricing should compute floating PnL correctly for long positions'
 );
 
+const multiContractPricingState = reducer(
+  createBaseState(),
+  setPositions([
+    {
+      id: 'contract:770561201:synthetic:DU9956252:MNQ:FUT:CME:USD',
+      contractId: 770561201,
+      symbol: 'MNQ',
+      localSymbol: 'MNQM6',
+      direction: 'long' as const,
+      quantity: 2,
+      avgPrice: 30180.5,
+      markPrice: 30216.25,
+      pnl: 143.26,
+      multiplier: 2
+    },
+    {
+      id: 'contract:793356225:synthetic:DU9956252:MNQ:FUT:CME:USD',
+      contractId: 793356225,
+      symbol: 'MNQ',
+      localSymbol: 'MNQU6',
+      direction: 'short' as const,
+      quantity: -6,
+      avgPrice: 30490.5,
+      markPrice: null,
+      pnl: 0,
+      multiplier: 2
+    }
+  ])
+);
+
+const ambiguousRootPricingState = reducer(
+  multiContractPricingState,
+  updatePositionPricing({ symbol: 'MNQ', price: 30223 })
+);
+
+assert(
+  ambiguousRootPricingState.positions[0]?.markPrice === 30216.25 &&
+    ambiguousRootPricingState.positions[1]?.markPrice === null,
+  'Root MNQ pricing should not update multiple contract-specific positions'
+);
+
+const localSymbolPricingState = reducer(
+  multiContractPricingState,
+  updatePositionPricing({ symbol: 'MNQ', localSymbol: 'MNQU6', price: 30500 })
+);
+
+assert(
+  localSymbolPricingState.positions[0]?.markPrice === 30216.25 &&
+    localSymbolPricingState.positions[1]?.markPrice === 30500,
+  'Local symbol pricing should update only the matching futures contract'
+);
+
+const contractPricingState = reducer(
+  multiContractPricingState,
+  updatePositionPricing({ symbol: 'MNQ', contractId: 770561201, price: 30230 })
+);
+
+assert(
+  contractPricingState.positions[0]?.markPrice === 30230 &&
+    contractPricingState.positions[1]?.markPrice === null,
+  'Contract id pricing should update only the matching futures contract'
+);
+
 const stablePositionA = {
   id: 'stable-a',
   symbol: 'MES',

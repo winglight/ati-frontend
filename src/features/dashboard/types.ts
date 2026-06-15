@@ -26,7 +26,10 @@ export type AccountAnalyticsSeriesMap = Partial<Record<AccountAnalyticsRange, Ac
 
 export interface PositionItem {
   id: string;
+  contractId?: number | null;
   symbol: string;
+  localSymbol?: string | null;
+  secType?: string | null;
   direction: 'long' | 'short';
   quantity: number;
   avgPrice: number;
