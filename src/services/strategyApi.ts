@@ -235,6 +235,8 @@ export interface StrategyMetricsParams {
 export interface StrategyCandlesParams {
   strategyId: number | string;
   interval?: string;
+  offset?: number;
+  limit?: number;
 }
 
 export interface StrategyConfigResponsePayload {
@@ -325,6 +327,9 @@ export interface StrategyCandlesPayloadGroup {
   interval?: string | null;
   interval_seconds?: number | string | null;
   duration_seconds?: number | string | null;
+  offset?: number | string | null;
+  limit?: number | string | null;
+  total?: number | string | null;
   refreshed_at?: string | null;
 }
 
@@ -333,6 +338,9 @@ export interface StrategyCandlesResponse {
   interval?: string | null;
   interval_seconds?: number | string | null;
   duration_seconds?: number | string | null;
+  offset?: number | string | null;
+  limit?: number | string | null;
+  total?: number | string | null;
   refreshed_at?: string | null;
   candles?: Array<Record<string, unknown>> | StrategyCandlesPayloadGroup | null;
   signals?: Array<Record<string, unknown>> | null;
@@ -1235,6 +1243,9 @@ const mapCandlesSnapshot = (payload: StrategyCandlesResponse): StrategyCandlesSn
   const symbol = typeof payload.symbol === 'string' ? payload.symbol : null;
   const intervalSeconds = toNumber(candlesContainer?.interval_seconds ?? payload.interval_seconds);
   const durationSeconds = toNumber(candlesContainer?.duration_seconds ?? payload.duration_seconds);
+  const offset = toNumber(candlesContainer?.offset ?? payload.offset);
+  const limit = toNumber(candlesContainer?.limit ?? payload.limit);
+  const total = toNumber(candlesContainer?.total ?? payload.total);
   const refreshedAtSource = candlesContainer?.refreshed_at ?? payload.refreshed_at;
   const refreshedAtRaw = typeof refreshedAtSource === 'string' ? refreshedAtSource : null;
   const refreshedAt = refreshedAtRaw ? normalizeTimestampToUtc(refreshedAtRaw) : null;
@@ -1244,6 +1255,9 @@ const mapCandlesSnapshot = (payload: StrategyCandlesResponse): StrategyCandlesSn
     interval,
     intervalSeconds: intervalSeconds ?? null,
     durationSeconds: durationSeconds ?? null,
+    offset: offset ?? null,
+    limit: limit ?? null,
+    total: total ?? null,
     refreshedAt,
     candles,
     signals
@@ -2872,6 +2886,12 @@ export const fetchStrategyCandles = async (
   const searchParams = new URLSearchParams();
   if (params.interval) {
     searchParams.set('interval', params.interval);
+  }
+  if (params.offset !== undefined) {
+    searchParams.set('offset', String(Math.max(0, params.offset)));
+  }
+  if (params.limit !== undefined) {
+    searchParams.set('limit', String(Math.max(1, params.limit)));
   }
   const query = searchParams.toString();
   const endpoint = `/strategies/${strategyKey}/candles${query ? `?${query}` : ''}`;

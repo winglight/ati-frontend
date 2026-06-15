@@ -953,9 +953,22 @@ export const fetchStrategyStudioArtifactPage = async (
 
 export const fetchStrategyStudioArtifactChart = async (
   token: string,
-  artifactId: string
-): Promise<StrategyStudioArtifactChartResponse> =>
-  requestJson(`/strategy-studio/artifacts/${encodeURIComponent(artifactId)}/chart`, token);
+  artifactId: string,
+  params: { offset?: number; limit?: number } = {}
+): Promise<StrategyStudioArtifactChartResponse> => {
+  const query = new URLSearchParams();
+  if (params.offset !== undefined) {
+    query.set('offset', String(Math.max(0, params.offset)));
+  }
+  if (params.limit !== undefined) {
+    query.set('limit', String(Math.max(1, params.limit)));
+  }
+  const suffix = query.toString();
+  return requestJson(
+    `/strategy-studio/artifacts/${encodeURIComponent(artifactId)}/chart${suffix ? `?${suffix}` : ''}`,
+    token
+  );
+};
 
 export const fetchStrategyStudioWorkflowRun = async (
   token: string,

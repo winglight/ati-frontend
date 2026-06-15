@@ -347,6 +347,9 @@ export interface StrategyCandlesSnapshot {
   interval: string;
   intervalSeconds?: number | null;
   durationSeconds?: number | null;
+  offset?: number | null;
+  limit?: number | null;
+  total?: number | null;
   refreshedAt?: string | null;
   candles: StrategyCandlePoint[];
   signals: StrategyCandleSignal[];

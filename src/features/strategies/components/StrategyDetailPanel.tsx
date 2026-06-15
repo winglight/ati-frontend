@@ -94,6 +94,7 @@ interface DistributionBin {
 
 const DEFAULT_DISTRIBUTION_BIN_COUNT = 12;
 const RUNTIME_PHASE_LOG_LIMIT = 3;
+const CANDLE_CHART_WINDOW_SIZE = 500;
 
 const extractNumericValues = (label: string): number[] => {
   if (!label) {
@@ -2401,6 +2402,7 @@ function StrategyDetailPanel({
   const [activeTab, setActiveTab] = useState<DetailTab>(initialTab);
   const [selectedPeriodState, setSelectedPeriodState] = useState<string>('day');
   const [candlesInterval, setCandlesInterval] = useState<string>('5m');
+  const [candlesOffset, setCandlesOffset] = useState<number>(0);
   const [resubscribePending, setResubscribePending] = useState<boolean>(false);
   const [resubscribeConId, setResubscribeConId] = useState<string>('');
   const [resubscribeConIdDirty, setResubscribeConIdDirty] = useState<boolean>(false);
@@ -2418,6 +2420,10 @@ function StrategyDetailPanel({
   const [sectionLoading, setSectionLoading] = useState<
     Partial<Record<StrategyPerformanceSection, boolean>>
   >({});
+
+  useEffect(() => {
+    setCandlesOffset(0);
+  }, [strategy?.id]);
   const [sectionErrors, setSectionErrors] = useState<
     Partial<Record<StrategyPerformanceSection, string | null>>
   >({});
@@ -2597,6 +2603,11 @@ function StrategyDetailPanel({
 
   const candlesIntervalSeconds =
     candlesSnapshot?.intervalSeconds ?? candlesRequestState?.intervalSeconds ?? null;
+  const candlesWindowOffset = candlesSnapshot?.offset ?? candlesRequestState?.offset ?? candlesOffset;
+  const candlesWindowTotal = candlesSnapshot?.total ?? null;
+  const canLoadEarlierCandles = candlesWindowOffset > 0;
+  const canLoadLaterCandles =
+    candlesWindowTotal == null || candlesWindowOffset + candlestickBars.length < candlesWindowTotal;
   const candlesSymbol = candlesSnapshot?.symbol ?? detail?.primarySymbol ?? strategy?.symbol ?? null;
   const candlesRefreshedAt = useMemo(() => {
     if (!candlesSnapshot?.refreshedAt) {
@@ -3341,7 +3352,9 @@ function StrategyDetailPanel({
     void dispatch(
       loadStrategyCandles({
         strategyId: strategy.id,
-        interval: candlesInterval
+        interval: candlesInterval,
+        offset: candlesOffset,
+        limit: CANDLE_CHART_WINDOW_SIZE
       })
     );
   }, [
@@ -3349,6 +3362,7 @@ function StrategyDetailPanel({
     strategy?.id,
     activeTab,
     candlesInterval,
+    candlesOffset,
     active
   ]);
 
@@ -8039,7 +8053,10 @@ function StrategyDetailPanel({
               <select
                 id="candles-interval"
                 value={candlesInterval}
-                onChange={(event) => setCandlesInterval(event.target.value)}
+                onChange={(event) => {
+                  setCandlesInterval(event.target.value);
+                  setCandlesOffset(0);
+                }}
                 disabled={!strategy?.id}
               >
                 {CANDLE_INTERVAL_OPTIONS.map((option) => (
@@ -8067,7 +8084,22 @@ function StrategyDetailPanel({
               <div className={styles.chartPlaceholderLarge}>暂无蜡烛数据。</div>
             ) : (
               <>
-                <CandlestickChart bars={candlestickBars} tradeMarkers={candleTradeMarkers} />
+                <CandlestickChart
+                  bars={candlestickBars}
+                  tradeMarkers={candleTradeMarkers}
+                  loadingMore={candlesLoading}
+                  intervalSeconds={candlesIntervalSeconds}
+                  onLoadEarlier={
+                    canLoadEarlierCandles
+                      ? () => setCandlesOffset(Math.max(0, candlesWindowOffset - CANDLE_CHART_WINDOW_SIZE))
+                      : undefined
+                  }
+                  onLoadLater={
+                    canLoadLaterCandles
+                      ? () => setCandlesOffset(candlesWindowOffset + Math.max(candlestickBars.length, CANDLE_CHART_WINDOW_SIZE))
+                      : undefined
+                  }
+                />
                 {candlesSnapshot?.signals?.length ? (
                   <div className={styles.candleSignals}>
                     <div className={styles.sectionHeader}>Latest Signals</div>

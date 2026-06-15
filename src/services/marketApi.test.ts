@@ -115,6 +115,70 @@ try {
   globalContext.fetch = originalFetch;
 }
 
+const fallbackDiagnosticsRequestedUrls: string[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  fallbackDiagnosticsRequestedUrls.push(url);
+  if (url.includes('/market/subscription/active')) {
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify([
+          {
+            subscription_id: 'MNQ|bar_5m',
+            symbol: 'MNQ',
+            timeframe: 'bar_5m',
+            enable_bars: true,
+            bar_subscribers: [
+              {
+                owner_id: 'spec-deployment:8',
+                source: 'strategy_spec_runtime',
+                name: 'spec-deployment:8',
+                subscribed_at: '2026-06-15T01:52:44Z',
+                pushed_at: '2026-06-15T02:41:21Z'
+              }
+            ],
+            stream_diagnostics: {
+              bars: {
+                active: true,
+                running_for_seconds: 1412.334,
+                last_pushed_at: '2026-06-15T02:41:21Z',
+                restart_count: 0,
+                pending_restart_attempts: 0
+              }
+            }
+          }
+        ]),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
+}) as typeof fetch;
+
+try {
+  const subscriptions = await listActiveSubscriptions('test-token');
+  const bars = subscriptions[0]?.streams.find((entry) => entry.streamType === 'bars');
+
+  assert(
+    fallbackDiagnosticsRequestedUrls.some((url) => url.includes('/market/subscription/active')),
+    'listActiveSubscriptions should request active subscriptions for fallback diagnostics'
+  );
+  assert(bars?.diagnostics?.active === true, 'top-level stream diagnostics should be preserved');
+  assert(
+    bars?.diagnostics?.lastPushedAt === '2026-06-15T02:41:21.000Z',
+    'top-level stream diagnostics last push should normalize timestamps'
+  );
+  assert(
+    bars?.subscribers[0]?.pushedAt === '2026-06-15T02:41:21.000Z',
+    'bar subscriber pushed_at should normalize timestamps'
+  );
+
+  console.log('marketApi fallback stream diagnostics tests passed');
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
 const tickerRequestedUrls: string[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);

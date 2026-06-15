@@ -21,6 +21,9 @@ interface CandlestickChartProps {
   overlays?: PriceOverlay[];
   tradeMarkers?: TradeMarker[];
   intervalSeconds?: number | null;
+  loadingMore?: boolean;
+  onLoadEarlier?: () => void;
+  onLoadLater?: () => void;
 }
 
 const mapRange = (value: number, minValue: number, maxValue: number, size: number): number => {
@@ -273,12 +276,16 @@ function CandlestickChart({
   height = 400,
   overlays = [],
   tradeMarkers = [],
-  intervalSeconds = null
+  intervalSeconds = null,
+  loadingMore = false,
+  onLoadEarlier,
+  onLoadLater
 }: CandlestickChartProps) { // 恢复合理的默认高度
   const svgRef = useRef<SVGSVGElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const autoFollowReadyRef = useRef(false);
+  const edgeLoadRef = useRef<{ left: number; right: number }>({ left: 0, right: 0 });
   const chartInstanceId = useId().replace(/:/g, '');
   const priceClipId = `candlestick-price-clip-${chartInstanceId}`;
   const volumeClipId = `candlestick-volume-clip-${chartInstanceId}`;
@@ -1000,9 +1007,25 @@ function CandlestickChart({
         onPointerDown={handlePointerDown}
         onPointerLeave={clearHoverState}
         onScroll={(event) => {
-          const nextScrollLeft = event.currentTarget.scrollLeft;
+          const node = event.currentTarget;
+          const nextScrollLeft = node.scrollLeft;
           if (autoFollowReadyRef.current && nextScrollLeft < maxScrollLeft - 1) {
             setAutoFollowLatest(false);
+          }
+          if (!loadingMore) {
+            const now = Date.now();
+            if (nextScrollLeft <= 80 && onLoadEarlier && now - edgeLoadRef.current.left > 800) {
+              edgeLoadRef.current.left = now;
+              onLoadEarlier();
+            }
+            if (
+              node.scrollWidth - node.clientWidth - nextScrollLeft <= 80 &&
+              onLoadLater &&
+              now - edgeLoadRef.current.right > 800
+            ) {
+              edgeLoadRef.current.right = now;
+              onLoadLater();
+            }
           }
           setViewportScrollLeft(nextScrollLeft);
           clearHoverState();

@@ -45,6 +45,8 @@ export type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 interface StrategyCandlesRequestState {
   interval: string;
   intervalSeconds?: number | null;
+  offset?: number | null;
+  limit?: number | null;
 }
 
 interface StrategiesState {
@@ -359,7 +361,9 @@ const strategiesSlice = createSlice({
         state.candlesRequest[action.payload.id] = {
           interval: action.payload.candles.interval ?? existing?.interval ?? '5m',
           intervalSeconds:
-            action.payload.candles.intervalSeconds ?? existing?.intervalSeconds ?? null
+            action.payload.candles.intervalSeconds ?? existing?.intervalSeconds ?? null,
+          offset: action.payload.candles.offset ?? existing?.offset ?? 0,
+          limit: action.payload.candles.limit ?? existing?.limit ?? 500
         };
       }
     },
@@ -736,7 +740,9 @@ const strategiesSlice = createSlice({
         const previous = state.candlesRequest[id];
         state.candlesRequest[id] = {
           interval: action.meta.arg.interval ?? previous?.interval ?? '5m',
-          intervalSeconds: previous?.intervalSeconds ?? null
+          intervalSeconds: previous?.intervalSeconds ?? null,
+          offset: action.meta.arg.offset ?? previous?.offset ?? 0,
+          limit: action.meta.arg.limit ?? previous?.limit ?? 500
         };
       })
       .addCase(loadStrategyCandles.fulfilled, (state, action) => {
@@ -747,7 +753,9 @@ const strategiesSlice = createSlice({
         const request = action.meta.arg;
         state.candlesRequest[id] = {
           interval: request.interval ?? candles.interval ?? '5m',
-          intervalSeconds: candles.intervalSeconds ?? null
+          intervalSeconds: candles.intervalSeconds ?? null,
+          offset: candles.offset ?? request.offset ?? 0,
+          limit: candles.limit ?? request.limit ?? 500
         };
       })
       .addCase(loadStrategyCandles.rejected, (state, action) => {
