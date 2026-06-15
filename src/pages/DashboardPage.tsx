@@ -1147,23 +1147,29 @@ function DashboardPage() {
   );
 
   const handleQuickClosePosition = useCallback(
-    (symbol: string, _target: PositionItem) => {
-      void _target;
+    (symbol: string, target: PositionItem) => {
       if (!symbol) {
         return;
       }
-      void dispatch(closePosition({ symbol }));
+      void dispatch(closePosition({
+        symbol,
+        contractId: target.contractId ?? null,
+        localSymbol: target.localSymbol ?? null
+      }));
     },
     [dispatch]
   );
 
   const handleQuickReversePosition = useCallback(
-    (symbol: string, _target: PositionItem) => {
-      void _target;
+    (symbol: string, target: PositionItem) => {
       if (!symbol) {
         return;
       }
-      void dispatch(reversePosition({ symbol }));
+      void dispatch(reversePosition({
+        symbol,
+        contractId: target.contractId ?? null,
+        localSymbol: target.localSymbol ?? null
+      }));
     },
     [dispatch]
   );

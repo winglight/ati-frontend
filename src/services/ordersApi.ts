@@ -1097,13 +1097,33 @@ const ensureOrderResponse = (response: OrderResponsePayload | null | undefined):
   return mapOrderRecord(response.order);
 };
 
-export const closePosition = async (token: string, symbol: string): Promise<OrderItem> => {
+export interface PositionOrderSelector {
+  symbol: string;
+  contractId?: number | null;
+  localSymbol?: string | null;
+}
+
+const buildPositionOrderPayload = (selector: PositionOrderSelector): Record<string, unknown> => {
+  const payload: Record<string, unknown> = { symbol: selector.symbol };
+  if (selector.contractId != null) {
+    payload.contract_id = selector.contractId;
+  }
+  if (selector.localSymbol) {
+    payload.local_symbol = selector.localSymbol;
+  }
+  return payload;
+};
+
+export const closePosition = async (
+  token: string,
+  selector: PositionOrderSelector
+): Promise<OrderItem> => {
   const response = await requestJson<OrderResponsePayload>(
     '/orders/close_position',
     token,
     {
       method: 'POST',
-      body: JSON.stringify({ symbol })
+      body: JSON.stringify(buildPositionOrderPayload(selector))
     },
     { errorMessage: '平仓失败' }
   );
@@ -1111,13 +1131,16 @@ export const closePosition = async (token: string, symbol: string): Promise<Orde
   return ensureOrderResponse(response);
 };
 
-export const reversePosition = async (token: string, symbol: string): Promise<OrderItem> => {
+export const reversePosition = async (
+  token: string,
+  selector: PositionOrderSelector
+): Promise<OrderItem> => {
   const response = await requestJson<OrderResponsePayload>(
     '/orders/reverse_position',
     token,
     {
       method: 'POST',
-      body: JSON.stringify({ symbol })
+      body: JSON.stringify(buildPositionOrderPayload(selector))
     },
     { errorMessage: '反向下单失败' }
   );

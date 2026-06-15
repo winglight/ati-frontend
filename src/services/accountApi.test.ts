@@ -134,8 +134,8 @@ const m2k = mappedPositions.find((item) => item.symbol === 'M2KZ4');
 assert(m2k, 'Mapped positions should contain the original M2K contract');
 assert(m2k?.quantity === 3, 'The first occurrence of a duplicate contract should be retained');
 assert(
-  m2k?.id === 'synthetic:DU123456:M2KZ4:FUT:CME:USD',
-  'Position identifiers should stay stable even when contract ids are intermittently present'
+  m2k?.id === 'contract:101:synthetic:DU123456:M2KZ4:FUT:CME:USD',
+  'Position identifiers should include contract ids when available'
 );
 
 const mes = mappedPositions.find((item) => item.symbol === 'MESZ4');
@@ -242,8 +242,55 @@ const contractFlipFirst = mapAccountPositions(contractFlipPayloads[0])[0];
 const contractFlipSecond = mapAccountPositions(contractFlipPayloads[1])[0];
 
 assert(
-  contractFlipFirst?.id === contractFlipSecond?.id,
-  'Position ids should remain stable when the backend alternates between contract ids and synthetic rows'
+  contractFlipFirst?.id !== contractFlipSecond?.id,
+  'Position ids should not collapse contract-specific rows into synthetic rows'
+);
+
+const multiContractPayload = {
+  account: 'DU123456',
+  currency: 'USD',
+  updated_at: '2026-06-15T04:00:00Z',
+  count: 2,
+  positions: [
+    {
+      account: 'DU123456',
+      contract_id: 770561201,
+      symbol: 'MNQ',
+      sec_type: 'FUT',
+      local_symbol: 'MNQM6',
+      exchange: 'CME',
+      currency: 'USD',
+      position: 2,
+      avg_cost: 30180.5,
+      mark_price: 30214.5,
+      unrealized_pnl: 10
+    },
+    {
+      account: 'DU123456',
+      contract_id: 793356225,
+      symbol: 'MNQ',
+      sec_type: 'FUT',
+      local_symbol: 'MNQU6',
+      exchange: 'CME',
+      currency: 'USD',
+      position: -6,
+      avg_cost: 30490.5,
+      mark_price: 30214.5,
+      unrealized_pnl: 136
+    }
+  ]
+} as const satisfies Parameters<typeof mapAccountPositions>[0];
+
+const multiContractPositions = mapAccountPositions(multiContractPayload);
+
+assert(multiContractPositions.length === 2, 'Different MNQ futures contracts should remain separate positions');
+assert(
+  new Set(multiContractPositions.map((position) => position.id)).size === 2,
+  'Different MNQ futures contracts should have distinct UI ids'
+);
+assert(
+  multiContractPositions.every((position) => position.localSymbol === 'MNQM6' || position.localSymbol === 'MNQU6'),
+  'Mapped positions should preserve local symbols for order selectors'
 );
 
 console.log('accountApi positions mapping deduplication tests passed');
