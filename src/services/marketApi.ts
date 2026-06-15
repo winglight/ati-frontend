@@ -1028,6 +1028,7 @@ interface ActiveSubscriptionResponseItem {
   sources?: unknown[] | null;
   features?: Record<string, unknown> | null;
   streams?: ActiveSubscriptionResponseStreamItem[] | null;
+  stream_diagnostics?: Record<string, unknown> | null;
   symbol_state?: Record<string, unknown> | null;
   stop_allowed?: boolean | null;
 }
@@ -1309,6 +1310,18 @@ export const listActiveSubscriptions = async (
     return [];
   };
 
+  const parseItemStreamDiagnostics = (
+    item: ActiveSubscriptionResponseItem,
+    streamType: 'dom' | 'ticker' | 'latest_price' | 'bars'
+  ): MarketSubscriptionStreamDiagnosticsPayload | null => {
+    const diagnostics = item.stream_diagnostics;
+    if (!isRecord(diagnostics)) {
+      return null;
+    }
+    const streamDiagnostics = diagnostics[streamType];
+    return parseStreamDiagnostics(streamDiagnostics);
+  };
+
   const parseSymbolState = (
     value: unknown
   ): MarketSubscriptionSymbolStatePayload | null => {
@@ -1496,7 +1509,9 @@ export const listActiveSubscriptions = async (
           def.subscribers,
           def.flag,
           def.requestId,
-          def.timeframe
+          def.timeframe,
+          null,
+          parseItemStreamDiagnostics(item, def.type)
         );
         if (payload) {
           streams.push(payload);

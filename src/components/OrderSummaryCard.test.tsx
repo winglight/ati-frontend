@@ -195,8 +195,12 @@ assert(
   'Filled orders should not render cancel button'
 );
 assert(
-  filledTodayRender.includes('今天') || filledTodayRender.includes('Today'),
-  'Filled orders should render executed-day tag (today)'
+  filledTodayRender.includes('order-1'),
+  'Filled orders should render the order ID tag'
+);
+assert(
+  !filledTodayRender.includes('今天') && !filledTodayRender.includes('Today'),
+  'Filled orders should no longer render executed-day tags'
 );
 
 const strategyStopLossOrder = makeOrder({

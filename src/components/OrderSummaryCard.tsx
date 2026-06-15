@@ -196,26 +196,7 @@ function OrderSummaryCard({
 
   const actionStatusText = resolveOrderActionStatus(order);
 
-  const getExecutedDayTag = (ts: string | null | undefined): string | null => {
-    if (!ts) return null;
-    const normalizedIso = normalizeToIsoString(ts);
-    if (!normalizedIso) return null;
-    const executed = new Date(normalizedIso);
-    const now = new Date();
-    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const diffDays = Math.floor((startOf(now).getTime() - startOf(executed).getTime()) / 86400000);
-    if (diffDays <= 0) return t('dashboard.orders.card.executed_tag.today');
-    if (diffDays === 1) return t('dashboard.orders.card.executed_tag.yesterday');
-    
-    if (i18n.language === 'en' && diffDays >= 2) {
-      return executed.toLocaleDateString('en-US', { weekday: 'short' });
-    }
-    
-    if (diffDays === 2) return t('dashboard.orders.card.executed_tag.day_before_yesterday');
-    return t('dashboard.orders.card.executed_tag.earlier');
-  };
-
-  const executedDayTag = isFilled ? getExecutedDayTag(ensureUtc(order.executedAt ?? order.createdAt)) : null;
+  const orderIdLabel = order.id.trim() || '—';
 
   const handleCardClick = () => {
     if (onViewDetail) {
@@ -256,7 +237,9 @@ function OrderSummaryCard({
         <div className={styles.actionGroup}>
           <span className={clsx(styles.bottomRight, timeIntensityClass)}>{relativeLabel}</span>
           {isFilled ? (
-            <span className={styles.dateTag}>{executedDayTag}</span>
+            <span className={styles.dateTag} title={`订单ID ${orderIdLabel}`}>
+              {orderIdLabel}
+            </span>
           ) : onCancel ? (
             <button
               type="button"

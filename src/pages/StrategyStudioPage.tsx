@@ -188,6 +188,7 @@ const STUDIO_MODULES = new Set(Object.values(STAGE_META).map((item) => item.modu
 const STRATEGY_STUDIO_RUNTIME_TEMPLATE_ID = 'stage_graph_spec';
 const CODED_SIGNAL_NODE_TYPE = 'decision.coded_signal';
 const CODED_SIGNAL_TEMPLATE_MODULE = 'strategy_studio_coded_signal_codegen';
+const ARTIFACT_CHART_WINDOW_SIZE = 500;
 const STUDIO_TEMPLATE_MODULES = new Set([...STUDIO_MODULES, CODED_SIGNAL_TEMPLATE_MODULE]);
 const NODE_CATEGORY_LABELS: Record<string, string> = {
   source: 'Data Source',
@@ -1387,6 +1388,7 @@ function StrategyStudioPage() {
   const [debugNodeRun, setDebugNodeRun] = useState<StrategyStudioWorkflowNodeRun | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string>('');
   const [artifactPageIndex, setArtifactPageIndex] = useState<number>(1);
+  const [artifactChartOffset, setArtifactChartOffset] = useState<number>(0);
   const [artifactPreview, setArtifactPreview] = useState<Record<string, unknown> | null>(null);
   const [artifactPage, setArtifactPage] = useState<{ columns: string[]; rows: Array<Record<string, unknown>>; total: number; page: number; pageSize: number } | null>(null);
   const [artifactChart, setArtifactChart] = useState<Record<string, unknown> | null>(null);
@@ -1961,6 +1963,7 @@ function StrategyStudioPage() {
     setDebugNodeRun(null);
     setSelectedArtifactId('');
     setArtifactPageIndex(1);
+    setArtifactChartOffset(0);
     setArtifactPreview(null);
     setArtifactPage(null);
     setArtifactChart(null);
@@ -2053,6 +2056,7 @@ function StrategyStudioPage() {
       setDebugNodeRun(null);
       setSelectedArtifactId('');
       setArtifactPageIndex(1);
+      setArtifactChartOffset(0);
       setArtifactPreview(null);
       setArtifactPage(null);
       setArtifactChart(null);
@@ -2068,12 +2072,14 @@ function StrategyStudioPage() {
         const artifactId = buildArtifactId(selectedWorkflowRunId, selectedRunNodeId, 'output');
         setSelectedArtifactId(artifactId);
         setArtifactPageIndex(1);
+        setArtifactChartOffset(0);
       } catch {
         if (cancelled) return;
         setSelectedRunNodeDetail(null);
         setDebugNodeRun(null);
         setSelectedArtifactId('');
         setArtifactPageIndex(1);
+        setArtifactChartOffset(0);
         setArtifactPreview(null);
         setArtifactPage(null);
         setArtifactChart(null);
@@ -2162,7 +2168,10 @@ function StrategyStudioPage() {
         const [previewResponse, pageResponse, chartResponse] = await Promise.all([
           fetchStrategyStudioArtifactPreview(token, selectedArtifactId),
           fetchStrategyStudioArtifactPage(token, selectedArtifactId, artifactPageIndex, 20),
-          fetchStrategyStudioArtifactChart(token, selectedArtifactId)
+          fetchStrategyStudioArtifactChart(token, selectedArtifactId, {
+            offset: artifactChartOffset,
+            limit: ARTIFACT_CHART_WINDOW_SIZE
+          })
         ]);
         if (cancelled) return;
         setArtifactPreview(previewResponse.preview ?? null);
@@ -2184,7 +2193,7 @@ function StrategyStudioPage() {
     return () => {
       cancelled = true;
     };
-  }, [artifactPageIndex, selectedArtifactId, token]);
+  }, [artifactChartOffset, artifactPageIndex, selectedArtifactId, token]);
 
   useEffect(() => {
     if (!token || !activeWorkflow || activeTab !== 'editor') {
@@ -3607,6 +3616,7 @@ function StrategyStudioPage() {
       setDebugNodeRun(null);
       setSelectedArtifactId('');
       setArtifactPageIndex(1);
+      setArtifactChartOffset(0);
       setArtifactPreview(null);
       setArtifactPage(null);
       setArtifactChart(null);
@@ -6185,9 +6195,22 @@ function StrategyStudioPage() {
                           <pre className={styles.preInline}>{formatJson(artifactPreview)}</pre>
                           {artifactChart && artifactChart.chartType === 'candles_with_markers' ? (
                             <CandlestickChart
-                              bars={Array.isArray(artifactChart.bars) ? (artifactChart.bars as MarketBar[]) : []}
+                              bars={artifactChartBars}
                               tradeMarkers={Array.isArray(artifactChart.markers) ? (artifactChart.markers as TradeMarker[]) : []}
                               height={320}
+                              onLoadEarlier={
+                                canLoadEarlierArtifactChart
+                                  ? () => setArtifactChartOffset(Math.max(0, artifactChartWindowOffset - ARTIFACT_CHART_WINDOW_SIZE))
+                                  : undefined
+                              }
+                              onLoadLater={
+                                canLoadLaterArtifactChart
+                                  ? () =>
+                                      setArtifactChartOffset(
+                                        artifactChartWindowOffset + Math.max(artifactChartBars.length, ARTIFACT_CHART_WINDOW_SIZE)
+                                      )
+                                  : undefined
+                              }
                             />
                           ) : null}
                           {artifactPage && !isSignalArtifactPreview ? renderArtifactPageTable() : null}
@@ -6976,6 +6999,15 @@ function StrategyStudioPage() {
       </Modal>
     );
   };
+
+  const artifactChartBars = Array.isArray(artifactChart?.bars) ? (artifactChart.bars as MarketBar[]) : [];
+  const artifactChartWindowOffsetRaw = Number(artifactChart?.offset ?? artifactChartOffset);
+  const artifactChartWindowOffset = Number.isFinite(artifactChartWindowOffsetRaw) ? artifactChartWindowOffsetRaw : artifactChartOffset;
+  const artifactChartTotalRaw = Number(artifactChart?.total ?? 0);
+  const artifactChartTotal = Number.isFinite(artifactChartTotalRaw) ? artifactChartTotalRaw : 0;
+  const canLoadEarlierArtifactChart = artifactChartWindowOffset > 0;
+  const canLoadLaterArtifactChart =
+    artifactChartTotal <= 0 || artifactChartWindowOffset + artifactChartBars.length < artifactChartTotal;
 
   return (
     <div className={layoutStyles.page}>

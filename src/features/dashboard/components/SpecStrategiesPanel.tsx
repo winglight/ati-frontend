@@ -352,6 +352,9 @@ function SpecStrategiesPanel() {
               <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
                 Specs
               </button>
+              <button type="button" className={styles.actionButton} onClick={() => navigate('/reports')}>
+                Reports
+              </button>
               <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
                 绩效
               </button>
