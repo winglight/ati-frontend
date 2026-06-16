@@ -918,6 +918,8 @@ export interface ExitSymbolSummaryItem {
     aggregated_target_position?: number | null;
     target_gap?: number | null;
     avg_cost?: number | null;
+    local_symbol?: string | null;
+    contract_id?: number | null;
     market_price?: number | null;
     atr_value?: number | null;
     atr_timeframe?: string | null;

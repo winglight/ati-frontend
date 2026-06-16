@@ -138,7 +138,8 @@ function ExitEngineCompactPanel({
   }, [summary]);
 
   const items = useMemo(() => {
-    return summary.items.slice(0, 4).map((item) => {
+    const sourceItems = hidden ? summary.items : summary.items.slice(0, 4);
+    return sourceItems.map((item) => {
       const activeRuleId = item.settings.active_rule_id ?? item.settings.rule_id ?? null;
       const rules = Array.isArray(item.settings.rules) ? item.settings.rules : [];
       const activeRule =
@@ -148,19 +149,39 @@ function ExitEngineCompactPanel({
       const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
       const sl = toNumberOrNull(item.runtime.stop_loss_price);
       const tp = toNumberOrNull(item.runtime.take_profit_price);
+      const symbol = item.symbol.trim().toUpperCase();
+      const localSymbol =
+        typeof item.runtime.local_symbol === 'string'
+          ? item.runtime.local_symbol.trim().toUpperCase()
+          : '';
+      const contractId = toNumberOrNull(item.runtime.contract_id);
+      const aliases = Array.from(
+        new Set(
+          [
+            symbol,
+            localSymbol,
+            contractId != null ? `CONTRACT:${Math.trunc(contractId)}` : ''
+          ].filter(Boolean)
+        )
+      );
 
       return {
         symbol: item.symbol,
+        aliases,
         ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : '未绑定 EE 规则',
         exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
         sl,
         tp
       };
     });
-  }, [summary.items]);
+  }, [hidden, summary.items]);
 
   useEffect(() => {
-    onItemsChange?.(items.map((item) => ({ symbol: item.symbol, sl: item.sl, tp: item.tp })));
+    onItemsChange?.(
+      items.flatMap((item) =>
+        item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp }))
+      )
+    );
   }, [items, onItemsChange]);
 
   const applySummary = useCallback((summaryPayload: ExitEngineSummaryResponse) => {

@@ -40,7 +40,11 @@ import {
 } from '@store/thunks/strategies';
 import type { RequestStatus } from '@store/slices/strategiesSlice';
 import { addToast } from '@store/slices/toastSlice';
-import { startMarketSubscription, type MarketSubscriptionStartPayload } from '@services/marketApi';
+import {
+  startMarketSubscription,
+  stopMarketSubscription,
+  type MarketSubscriptionStartPayload
+} from '@services/marketApi';
 import { fetchStrategyPerformanceOrders, mapStrategyPerformance } from '@services/strategyApi';
 import { formatTimestamp } from './formatTimestamp';
 import styles from './StrategyDetailPanel.module.css';
@@ -95,6 +99,7 @@ interface DistributionBin {
 const DEFAULT_DISTRIBUTION_BIN_COUNT = 12;
 const RUNTIME_PHASE_LOG_LIMIT = 3;
 const CANDLE_CHART_WINDOW_SIZE = 500;
+const STRATEGY_DETAIL_LATEST_PRICE_SOURCE = 'strategy-detail-latest-price';
 
 const extractNumericValues = (label: string): number[] => {
   if (!label) {
@@ -5103,14 +5108,9 @@ function StrategyDetailPanel({
     if (isScreenerStrategy) return;
     const symbol = candlesSymbol ?? detail?.primarySymbol ?? strategy?.symbol ?? null;
     if (!symbol) return;
-    const payload: MarketSubscriptionStartPayload = {
-      symbol,
-      enableTicker: false,
-      enableLatestPrice: true,
-      enableBars: false
-    };
-    if (clientId) payload.ownerId = `ws:${clientId}`;
-    void startMarketSubscription(authToken, payload).catch(() => {});
+    const ownerId = `strategy-detail:${strategy.id}:latest-price`;
+    const source = STRATEGY_DETAIL_LATEST_PRICE_SOURCE;
+    const symbols = new Set<string>([symbol.trim()].filter(Boolean));
     const { symbol: secondarySymbol, hasIntervals } = getSecondarySubscription();
     if (
       secondarySymbol &&
@@ -5118,20 +5118,46 @@ function StrategyDetailPanel({
       secondarySymbol.trim() &&
       secondarySymbol.trim() !== symbol
     ) {
-      const secondaryPayload: MarketSubscriptionStartPayload = {
-        symbol: secondarySymbol.trim(),
+      symbols.add(secondarySymbol.trim());
+    }
+
+    let cancelled = false;
+    const stopLatestPrice = (targetSymbol: string) =>
+      stopMarketSubscription(authToken, {
+        symbol: targetSymbol,
+        ownerId,
+        source,
+        streams: ['latest_price']
+      }).catch(() => {});
+
+    for (const targetSymbol of symbols) {
+      const payload: MarketSubscriptionStartPayload = {
+        symbol: targetSymbol,
         enableTicker: false,
         enableLatestPrice: true,
-        enableBars: false
+        enableBars: false,
+        ownerId,
+        source
       };
-      if (clientId) secondaryPayload.ownerId = `ws:${clientId}`;
-      void startMarketSubscription(authToken, secondaryPayload).catch(() => {});
+      void startMarketSubscription(authToken, payload)
+        .then(() => {
+          if (cancelled) {
+            void stopLatestPrice(targetSymbol);
+          }
+        })
+        .catch(() => {});
     }
+
+    return () => {
+      cancelled = true;
+      for (const targetSymbol of symbols) {
+        void stopLatestPrice(targetSymbol);
+      }
+    };
   }, [
     strategy?.id,
     exitModeString,
     authToken,
-    clientId,
     candlesSymbol,
     detail?.primarySymbol,
     strategy?.symbol,

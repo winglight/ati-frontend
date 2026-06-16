@@ -218,6 +218,9 @@ function DashboardPage() {
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
   const [watchlistSaving, setWatchlistSaving] = useState(false);
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  const [exitOverlayTargets, setExitOverlayTargets] = useState<
+    Record<string, { sl: number | null; tp: number | null }>
+  >({});
 
   useEffect(() => {
     const available = new Set(timeframes.map((item) => item.value));
@@ -298,6 +301,29 @@ function DashboardPage() {
     () => positions.find((item) => item.symbol === effectiveSymbol) ?? null,
     [positions, effectiveSymbol]
   );
+  const resolveExitTarget = useCallback(
+    (position: PositionItem | null, symbol: string) => {
+      if (position) {
+        const contractKey = position.contractId != null ? `CONTRACT:${position.contractId}` : '';
+        const localKey = position.localSymbol?.trim().toUpperCase() ?? '';
+        const symbolKey = position.symbol.trim().toUpperCase();
+        const target =
+          (contractKey ? exitOverlayTargets[contractKey] : null) ??
+          (localKey ? exitOverlayTargets[localKey] : null) ??
+          (symbolKey ? exitOverlayTargets[symbolKey] : null);
+        if (target) {
+          return target;
+        }
+      }
+      const fallbackKey = symbol.trim().toUpperCase();
+      return fallbackKey ? (exitOverlayTargets[fallbackKey] ?? null) : null;
+    },
+    [exitOverlayTargets]
+  );
+  const selectedExitTarget = useMemo(
+    () => resolveExitTarget(selectedPosition, effectiveSymbol),
+    [effectiveSymbol, resolveExitTarget, selectedPosition]
+  );
   const inlineRiskRule = useMemo(() => {
     const matched = riskRules.find((rule) => rule.symbol === effectiveSymbol);
     if (matched) {
@@ -339,9 +365,6 @@ function DashboardPage() {
   const orderEntrySubmissionRef = useRef(false);
   const [accountAnalyticsOpen, setAccountAnalyticsOpen] = useState(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
-  const [exitOverlayTargets, setExitOverlayTargets] = useState<
-    Record<string, { sl: number | null; tp: number | null }>
-  >({});
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
@@ -1424,7 +1447,7 @@ function DashboardPage() {
                 onSaveRiskRule={handleSubmitRiskRule}
                 onToggleRiskRule={handleToggleInlineRiskRule}
                 onRetryConnection={handleRetryRealtimeConnection}
-                exitTarget={exitOverlayTargets[effectiveSymbol.trim().toUpperCase()] ?? null}
+                exitTarget={selectedExitTarget}
               />
             </div>
           ) : null}
