@@ -360,17 +360,28 @@ function SpecRuntimePage() {
     runtimeOverride: '{}'
   });
 
-  const refreshOverview = useCallback(async (authToken: string) => {
+  const refreshPerformanceSummary = useCallback(async (authToken: string) => {
+    const nextPerformanceSummary = await fetchSpecPerformanceSummary(authToken);
+    setPerformanceSummary(nextPerformanceSummary);
+  }, []);
+
+  const refreshOverview = useCallback(async (
+    authToken: string,
+    options: { includePerformance?: boolean } = {}
+  ) => {
+    const includePerformance = options.includePerformance ?? true;
     const [nextPackages, nextDeployments, nextRuntimeSummary, nextPerformanceSummary] = await Promise.all([
       fetchSpecPackages(authToken),
       fetchSpecDeployments(authToken),
       fetchSpecRuntimeSummary(authToken),
-      fetchSpecPerformanceSummary(authToken)
+      includePerformance ? fetchSpecPerformanceSummary(authToken) : Promise.resolve(null)
     ]);
     setPackages(nextPackages);
     setDeployments(nextDeployments);
     setRuntimeSummary(nextRuntimeSummary);
-    setPerformanceSummary(nextPerformanceSummary);
+    if (nextPerformanceSummary) {
+      setPerformanceSummary(nextPerformanceSummary);
+    }
     setSelectedPackageId((current) => {
       if (current && nextPackages.some((item) => item.id === current)) {
         return current;
@@ -699,9 +710,15 @@ function SpecRuntimePage() {
       setUpdateFeedbackKind('success');
       setUpdateFeedback(`更新成功，已导入 ${response.version.versionLabel}。`);
       setImportResult(response.importResult);
-      await refreshOverview(token);
-      const detail = await fetchSpecPackageDetail(token, selectedPackageId);
-      setPackageDetail(detail);
+      await refreshOverview(token, { includePerformance: false });
+      void refreshPerformanceSummary(token).catch((nextError) => {
+        setError(nextError instanceof Error ? nextError.message : '刷新 SPEC Runtime performance 失败');
+      });
+      void fetchSpecPackageDetail(token, selectedPackageId)
+        .then(setPackageDetail)
+        .catch((nextError) => {
+          setError(nextError instanceof Error ? nextError.message : '刷新 SPEC package 详情失败');
+        });
     } catch (nextError) {
       setUpdateFeedbackKind('error');
       setUpdateFeedback(nextError instanceof Error ? nextError.message : '更新失败');
@@ -989,11 +1006,22 @@ function SpecRuntimePage() {
       });
       setDeploymentDetail(updated);
       setSelectedDeploymentId(updated.deploymentId);
-      const runtimeRules = await fetchSpecRiskEESummary(token, updated.deploymentId);
-      setRiskEESummary(runtimeRules);
-      setRiskEEValidation(runtimeRules.validation);
       setFeedback(`已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}。`);
-      await refreshOverview(token);
+      setDeployments((current) => current.map((item) => (
+        item.deploymentId === updated.deploymentId ? updated : item
+      )));
+      await refreshOverview(token, { includePerformance: false });
+      void fetchSpecRiskEESummary(token, updated.deploymentId)
+        .then((runtimeRules) => {
+          setRiskEESummary(runtimeRules);
+          setRiskEEValidation(runtimeRules.validation);
+        })
+        .catch((nextError) => {
+          setError(nextError instanceof Error ? nextError.message : '刷新 Risk/EE 摘要失败');
+        });
+      void refreshPerformanceSummary(token).catch((nextError) => {
+        setError(nextError instanceof Error ? nextError.message : '刷新 SPEC Runtime performance 失败');
+      });
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '更新 deployment 失败');
     } finally {
