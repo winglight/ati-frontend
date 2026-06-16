@@ -9,7 +9,9 @@ import {
   fetchLatestTicker,
   listActiveSubscriptions,
   loadMarketSnapshot,
-  resolveKlineSourceTimeframe
+  resolveKlineSourceTimeframe,
+  startMarketSubscription,
+  stopMarketSubscription
 } from './marketApi.js';
 
 const globalContext = globalThis as typeof globalThis & {
@@ -438,6 +440,83 @@ try {
   );
 
   console.log('marketApi active subscription diagnostics tests passed');
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
+const subscriptionLifecycleBodies: Array<Record<string, unknown>> = [];
+globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  if (url.endsWith('/market/subscription/start')) {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    subscriptionLifecycleBodies.push(body);
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          subscription_id: 'MNQ',
+          symbol: 'MNQ',
+          enable_latest_price: true
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  if (url.endsWith('/market/subscription/stop')) {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    subscriptionLifecycleBodies.push(body);
+    return {
+      ok: true,
+      status: 202,
+      text: async () =>
+        JSON.stringify({
+          subscription_id: 'MNQ',
+          symbol: 'MNQ',
+          enable_latest_price: false
+        }),
+      json: async () => ({})
+    } as Response;
+  }
+  throw new Error(`Unexpected request: ${url}`);
+}) as typeof fetch;
+
+try {
+  await startMarketSubscription('test-token', {
+    symbol: 'MNQ',
+    enableLatestPrice: true,
+    ownerId: 'strategy-detail:42:latest-price',
+    source: 'strategy-detail-latest-price'
+  });
+  await stopMarketSubscription('test-token', {
+    symbol: 'MNQ',
+    ownerId: 'strategy-detail:42:latest-price',
+    source: 'strategy-detail-latest-price',
+    streams: ['latest_price']
+  });
+
+  const startBody = subscriptionLifecycleBodies[0];
+  const stopBody = subscriptionLifecycleBodies[1];
+  assert(
+    startBody?.owner_id === 'strategy-detail:42:latest-price' &&
+      startBody?.source === 'strategy-detail-latest-price' &&
+      startBody?.enable_latest_price === true,
+    'startMarketSubscription should preserve stable latest-price owner/source'
+  );
+  assert(
+    stopBody?.owner_id === 'strategy-detail:42:latest-price' &&
+      stopBody?.source === 'strategy-detail-latest-price' &&
+      stopBody?.enable_latest_price === false,
+    'stopMarketSubscription should release the stable latest-price owner/source'
+  );
+  assert(
+    Boolean(stopBody) &&
+      !('enable_dom' in stopBody!) &&
+      !('enable_bars' in stopBody!) &&
+      !('enable_ticker' in stopBody!),
+    'latest-price cleanup should not disable unrelated streams'
+  );
+
+  console.log('marketApi stable latest-price subscription lifecycle tests passed');
 } finally {
   globalContext.fetch = originalFetch;
 }

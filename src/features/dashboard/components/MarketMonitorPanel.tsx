@@ -939,19 +939,11 @@ const computeDistribution = (
     exitTarget?.sl != null && Number.isFinite(exitTarget.sl) ? exitTarget.sl : null;
   const exitTakeProfitPrice =
     exitTarget?.tp != null && Number.isFinite(exitTarget.tp) ? exitTarget.tp : null;
-  // Keep chart overlays consistent with the position card by preferring Exit Engine targets.
+  // Keep chart overlays consistent with the position card by using Exit Engine targets only.
   const overlayStopLossPrice =
-    hasPosition && exitStopLossPrice != null
-      ? exitStopLossPrice
-      : hasPosition && riskRuleActive && stopLossPrice != null && Number.isFinite(stopLossPrice)
-        ? stopLossPrice
-        : null;
+    hasPosition && exitStopLossPrice != null ? exitStopLossPrice : null;
   const overlayTakeProfitPrice =
-    hasPosition && exitTakeProfitPrice != null
-      ? exitTakeProfitPrice
-      : hasPosition && riskRuleActive && takeProfitPrice != null && Number.isFinite(takeProfitPrice)
-        ? takeProfitPrice
-        : null;
+    hasPosition && exitTakeProfitPrice != null ? exitTakeProfitPrice : null;
 
   const overlays = useMemo<PriceOverlay[]>(() => {
     const next: PriceOverlay[] = [];
