@@ -107,6 +107,15 @@ const formatRuleValue = (value: unknown, suffix = ''): string => {
   return `${String(value)}${suffix}`;
 };
 
+const formatEeTrigger = (params: Record<string, unknown>, fallbackTimeframe?: unknown): string => {
+  const mode = String(params.triggerMode ?? params.trigger_mode ?? 'realtime_price');
+  if (mode === 'realtime_price' || mode === 'realtime' || mode === 'real_time_price') {
+    return 'real-time';
+  }
+  const timeframe = String(params.monitorTimeframe ?? params.monitor_timeframe ?? params.timeframe ?? fallbackTimeframe ?? '-');
+  return timeframe && timeframe !== '-' ? `${mode} @ ${timeframe}` : mode;
+};
+
 const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
   const dailyTradeParams = findRuleParams(current, 'preEntry', 'daily_trade_limit');
@@ -128,6 +137,7 @@ const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
 const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
   const strategy = isRecord(current.strategyEESpec) ? current.strategyEESpec : {};
+  const runtime = isRecord(strategy.runtime) ? strategy.runtime : {};
   const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
   const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
   const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
@@ -144,11 +154,11 @@ const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
     `schema ${String(current.schemaVersion ?? 'missing')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
     `template ${String(strategy.templateId ?? '-')}`,
-    `hard stop ${hardStopValue}`,
-    `take profit RR ${formatRuleValue(takeProfitParams.rr)}`,
-    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)}`,
-    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} (requires TP; trails SL/TP after activation)`,
-    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)}`
+    `hard stop ${hardStopValue} · ${formatEeTrigger(fixedStopParams.value != null ? fixedStopParams : atrStopParams, runtime.timeframe)}`,
+    `take profit RR ${formatRuleValue(takeProfitParams.rr)} · ${formatEeTrigger(takeProfitParams, runtime.timeframe)}`,
+    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)} · ${formatEeTrigger(breakEvenParams, runtime.timeframe)}`,
+    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} · update ${formatEeTrigger(trailingParams, runtime.timeframe)}; stop real-time`,
+    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)} · ${formatEeTrigger(timeStopParams, runtime.timeframe)}`
   ];
 };
 

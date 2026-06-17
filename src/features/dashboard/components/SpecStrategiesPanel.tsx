@@ -6,9 +6,11 @@ import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
+  fetchSpecRuntimeLogGroups,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
+  type SpecRuntimeEventSummary,
   type SpecDeploymentSummary
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
@@ -23,6 +25,17 @@ type SpecStrategyCardView = {
   symbol: string;
   status: 'running' | 'stopped' | 'starting' | 'error';
   orderKeys: string[];
+};
+
+type SpecRuntimeLogGroups = Awaited<ReturnType<typeof fetchSpecRuntimeLogGroups>>;
+
+type CardLogTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
+
+type CardLogSummary = {
+  label: string;
+  message?: string | null;
+  timestamp?: string | null;
+  tone: CardLogTone;
 };
 
 const formatDailyPnl = (value: number | null): string => {
@@ -75,7 +88,12 @@ const formatTimestamp = (value?: string | null): string => {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString('zh-CN', { hour12: false });
+  return date.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
 };
 
 const hasFreshHeartbeat = (value?: string | null, maxAgeMs = 90_000): boolean => {
@@ -97,32 +115,169 @@ const normalizeOrderKey = (value: string | null | undefined): string | null => {
   return normalized || null;
 };
 
-const resolveNumericValue = (source: Record<string, unknown> | null | undefined, keys: string[]): number | null => {
-  if (!source) {
-    return null;
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const asString = (value: unknown): string | null => {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || null;
   }
-  for (const key of keys) {
-    const candidate = source[key];
-    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
-      return candidate;
-    }
-    if (typeof candidate === 'string') {
-      const parsed = Number(candidate.trim());
-      if (Number.isFinite(parsed)) {
-        return parsed;
-      }
-    }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
   }
   return null;
 };
 
-const formatPrice = (value: number | null): string => {
-  if (value === null || Number.isNaN(value)) {
-    return '—';
+const formatDurationCompact = (value: number | null | undefined): string | null => {
+  if (value == null || !Number.isFinite(value)) {
+    return null;
   }
-  const abs = Math.abs(value);
-  const maximumFractionDigits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
-  return value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits });
+  const seconds = Math.max(0, Math.round(value));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainderSeconds = seconds % 60;
+  if (minutes < 60) {
+    return remainderSeconds > 0 ? `${minutes}m ${remainderSeconds}s` : `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const remainderMinutes = minutes % 60;
+  return remainderMinutes > 0 ? `${hours}h ${remainderMinutes}m` : `${hours}h`;
+};
+
+const calcStalenessSeconds = (value: string | null): number | null => {
+  if (!value) {
+    return null;
+  }
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  return Math.max(0, Math.round((Date.now() - parsed) / 1000));
+};
+
+const normalizeTimeframe = (value: unknown): string | null => {
+  const text = asString(value)?.toLowerCase().replace(/^bar_/, '') ?? null;
+  if (!text) {
+    return null;
+  }
+  const match = text.match(/^(\d+)\s*([smhdw])$/);
+  return match ? `${Number(match[1])}${match[2]}` : text;
+};
+
+const pickLatestTimestamp = (...values: Array<string | null | undefined>): string | null => {
+  return values
+    .filter((value): value is string => Boolean(value))
+    .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
+};
+
+const eventToneForLabel = (label: string | null | undefined): CardLogTone => {
+  const normalized = (label ?? '').trim().toLowerCase();
+  if (!normalized) return 'neutral';
+  if (/(blocked|reject|denied|fail|error|stop)/.test(normalized)) return 'error';
+  if (/(hold|warn|guard|skip|pending)/.test(normalized)) return 'warning';
+  if (/(permit|allow|pass|buy|sell|long|short|ok|success)/.test(normalized)) return 'success';
+  return 'info';
+};
+
+const stripLeadingLabel = (message: string | null, label: string): string | null => {
+  if (!message) {
+    return null;
+  }
+  const pattern = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[:\\s-]*`, 'i');
+  const stripped = message.trim().replace(pattern, '').trim();
+  return stripped || message;
+};
+
+const summarizeRuntimeEvent = (
+  event: SpecRuntimeEventSummary | null | undefined,
+  kind: 'risk' | 'signal'
+): CardLogSummary | null => {
+  if (!event) {
+    return null;
+  }
+  const payload = asRecord(event.payload) ?? {};
+  const decision = asRecord(payload.decision) ?? {};
+  const summary = asRecord(payload.summary) ?? {};
+  const label =
+    asString(
+      payload.status ??
+        payload.result ??
+        payload.action ??
+        payload.signalAction ??
+        payload.signal_action ??
+        payload.side ??
+        decision.action ??
+        decision.status ??
+        summary.status
+    ) ??
+    (kind === 'risk' ? event.severity : event.eventName);
+  const message =
+    asString(
+      payload.reason ??
+        payload.statusReason ??
+        payload.status_reason ??
+        payload.message ??
+        decision.reason ??
+        summary.reason ??
+        summary.message
+    ) ??
+    (kind === 'signal' ? stripLeadingLabel(event.eventName, label) : null);
+  return {
+    label: label.toUpperCase(),
+    message,
+    timestamp: event.occurredAt ?? null,
+    tone: eventToneForLabel(label)
+  };
+};
+
+const resolveSubscriptionStalenessText = (
+  deployment: SpecDeploymentSummary,
+  groups: SpecRuntimeLogGroups | null | undefined
+): string | null => {
+  const bindings = Array.isArray(deployment.subscriptionBindings) ? deployment.subscriptionBindings : [];
+  const primaryBinding =
+    bindings.find((binding) => asString(binding.stream)?.toLowerCase() === 'bars') ??
+    bindings[0] ??
+    null;
+  const primaryTimeframe = normalizeTimeframe(
+    primaryBinding?.timeframe ?? primaryBinding?.interval ?? primaryBinding?.barTimeframe
+  );
+  const primaryStream = asString(primaryBinding?.stream)?.toLowerCase() ?? null;
+  const events = groups?.subscription ?? [];
+  const matchingEvent =
+    events.find((event) => {
+      const payload = asRecord(event.payload) ?? {};
+      const eventTimeframe = normalizeTimeframe(payload.timeframe ?? payload.interval);
+      const eventStream = asString(payload.stream)?.toLowerCase() ?? null;
+      return (
+        (!primaryTimeframe || !eventTimeframe || eventTimeframe === primaryTimeframe) &&
+        (!primaryStream || !eventStream || eventStream === primaryStream)
+      );
+    }) ??
+    events[0] ??
+    null;
+  if (!matchingEvent) {
+    return null;
+  }
+  const payload = asRecord(matchingEvent.payload) ?? {};
+  const timeframe = normalizeTimeframe(payload.timeframe ?? payload.interval) ?? primaryTimeframe;
+  const latestPush = pickLatestTimestamp(
+    asString(payload.lastPushedAt),
+    asString(payload.last_pushed_at),
+    asString(payload.pushedAt),
+    asString(payload.pushed_at),
+    asString(payload.refreshedAt),
+    asString(payload.refreshed_at),
+    asString(payload.subscribedAt),
+    asString(payload.subscribed_at)
+  );
+  const staleness = formatDurationCompact(calcStalenessSeconds(latestPush));
+  return timeframe && staleness ? `${timeframe} ${staleness}` : null;
 };
 
 function SpecStrategiesPanel() {
@@ -136,6 +291,8 @@ function SpecStrategiesPanel() {
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
+  const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
+  const [runtimeLogGroupStatusByDeploymentId, setRuntimeLogGroupStatusByDeploymentId] = useState<Record<number, 'idle' | 'loading' | 'succeeded' | 'failed'>>({});
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -200,6 +357,10 @@ function SpecStrategiesPanel() {
           next[index] = updated;
           return next;
         });
+        setRuntimeLogGroupStatusByDeploymentId((current) => ({
+          ...current,
+          [updated.deploymentId]: 'idle'
+        }));
       }
     });
     return () => {
@@ -307,6 +468,10 @@ function SpecStrategiesPanel() {
         setDeployments((current) =>
           current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
         );
+        setRuntimeLogGroupStatusByDeploymentId((current) => ({
+          ...current,
+          [updated.deploymentId]: 'idle'
+        }));
       } catch (nextError) {
         setError(nextError instanceof Error ? nextError.message : '更新 SPEC 运行状态失败');
       } finally {
@@ -324,6 +489,40 @@ function SpecStrategiesPanel() {
       (item) => item.deployment.status === 'running' || item.deployment.status === 'starting'
     );
   }, [specStrategies, statusScope]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    visibleStrategies.forEach((item) => {
+      const deploymentId = item.deployment.deploymentId;
+      const status = runtimeLogGroupStatusByDeploymentId[deploymentId] ?? 'idle';
+      if (status !== 'idle') {
+        return;
+      }
+      setRuntimeLogGroupStatusByDeploymentId((current) => ({
+        ...current,
+        [deploymentId]: 'loading'
+      }));
+      void fetchSpecRuntimeLogGroups(token, deploymentId, 1)
+        .then((groups) => {
+          setRuntimeLogGroupsByDeploymentId((current) => ({
+            ...current,
+            [deploymentId]: groups
+          }));
+          setRuntimeLogGroupStatusByDeploymentId((current) => ({
+            ...current,
+            [deploymentId]: 'succeeded'
+          }));
+        })
+        .catch(() => {
+          setRuntimeLogGroupStatusByDeploymentId((current) => ({
+            ...current,
+            [deploymentId]: 'failed'
+          }));
+        });
+    });
+  }, [runtimeLogGroupStatusByDeploymentId, token, visibleStrategies]);
 
   return (
     <>
@@ -393,8 +592,6 @@ function SpecStrategiesPanel() {
                   : styles.statusStopped;
               const statusLabel =
                 item.status === 'running' ? '运行中' : item.status === 'error' ? '异常' : '已停止';
-              const runtimeOverride = deployment.runtimeOverride ?? null;
-              const validation = deployment.deploymentValidation ?? null;
               const subscriptionBindings = Array.isArray(deployment.subscriptionBindings)
                 ? deployment.subscriptionBindings
                 : [];
@@ -417,10 +614,23 @@ function SpecStrategiesPanel() {
                   : receivingStatus === 'Off'
                     ? styles.runtimeStatusOff
                     : styles.runtimeStatusLinking;
-              const takeProfit = resolveNumericValue(runtimeOverride, ['takeProfit', 'take_profit', 'tp', 'tp1']) ??
-                resolveNumericValue(validation, ['takeProfit', 'take_profit', 'tp', 'tp1']);
-              const stopLoss = resolveNumericValue(runtimeOverride, ['stopLoss', 'stop_loss', 'sl']) ??
-                resolveNumericValue(validation, ['stopLoss', 'stop_loss', 'sl']);
+              const runtimeLogGroups = runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? null;
+              const subscriptionStalenessText = resolveSubscriptionStalenessText(deployment, runtimeLogGroups);
+              const riskLogSummary = summarizeRuntimeEvent(runtimeLogGroups?.risk?.[0], 'risk');
+              const signalLogSummary = summarizeRuntimeEvent(runtimeLogGroups?.signal?.[0], 'signal');
+              const signalLogTimeText = formatTimestamp(signalLogSummary?.timestamp ?? null);
+              const signalLogMessageText =
+                signalLogSummary
+                  ? [signalLogSummary.message ?? '—', signalLogSummary.timestamp ? signalLogTimeText : null]
+                      .filter(Boolean)
+                      .join(' ')
+                  : null;
+              const signalLogTitle =
+                signalLogSummary
+                  ? [signalLogSummary.label, signalLogSummary.message, signalLogSummary.timestamp ? signalLogTimeText : null]
+                      .filter(Boolean)
+                      .join(' ')
+                  : undefined;
 
               const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -466,15 +676,46 @@ function SpecStrategiesPanel() {
                     </div>
                   </div>
                   <div className={styles.runtimeRow}>
-                    <span className={`${styles.runtimeLabel} ${receivingStatusClass}`}>
-                      {streamLabel}: {receivingStatus}
-                    </span>
-                    <span className={styles.runtimeTime}>@ {formatTimestamp(deployment.lastHeartbeatAt)}</span>
+                    <div className={styles.runtimeStatusGroup}>
+                      <span className={`${styles.runtimeLabel} ${receivingStatusClass}`}>
+                        {streamLabel}: {receivingStatus}
+                      </span>
+                      <span className={styles.runtimeTime}>@ {formatTimestamp(deployment.lastHeartbeatAt)}</span>
+                    </div>
+                    {subscriptionStalenessText ? (
+                      <span className={styles.runtimeStaleness}>{subscriptionStalenessText}</span>
+                    ) : null}
                   </div>
                   <div className={styles.actionsRow}>
-                    <div className={styles.exitColumn}>
-                      <span>TP：<span className={`${styles.metricValue} ${styles.valuePositive}`}>{formatPrice(takeProfit)}</span></span>
-                      <span>SL：<span className={`${styles.metricValue} ${styles.valueNegative}`}>{formatPrice(stopLoss)}</span></span>
+                    <div className={styles.logSummaryGroup}>
+                      <div className={styles.logSummaryLine}>
+                        {riskLogSummary ? (
+                          <>
+                            <span className={`${styles.logStatusChip} ${styles[`logTone${riskLogSummary.tone.charAt(0).toUpperCase()}${riskLogSummary.tone.slice(1)}`]}`}>
+                              {riskLogSummary.label}
+                            </span>
+                            {riskLogSummary.timestamp ? (
+                              <span className={styles.logSummaryText}>{formatTimestamp(riskLogSummary.timestamp)}</span>
+                            ) : null}
+                          </>
+                        ) : (
+                          <span className={styles.logSummaryEmpty}>风控 —</span>
+                        )}
+                      </div>
+                      <div className={styles.logSummaryLine}>
+                        {signalLogSummary ? (
+                        <>
+                          <span className={`${styles.logStatusChip} ${styles[`logTone${signalLogSummary.tone.charAt(0).toUpperCase()}${signalLogSummary.tone.slice(1)}`]}`}>
+                            {signalLogSummary.label}
+                          </span>
+                            <span className={styles.logSummaryText} title={signalLogTitle}>
+                              {signalLogMessageText ?? '—'}
+                            </span>
+                        </>
+                      ) : (
+                          <span className={styles.logSummaryEmpty}>信号 —</span>
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"

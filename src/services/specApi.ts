@@ -318,7 +318,31 @@ export interface SpecRuntimePeriodReportListItem {
   llmStatus?: string | null;
   llmLogId?: string | null;
   period: Record<string, unknown>;
+  strategies?: Array<Record<string, unknown>>;
+  executionQuality?: Record<string, unknown>;
   createdAt?: string | null;
+}
+
+export interface SpecRuntimeReportCatalogItem {
+  id: string;
+  reportId: string;
+  category: 'spec_runtime' | 'spec_evaluation' | 'daily_execution_quality' | 'weekly_execution_trend' | string;
+  detailType: 'period' | 'evaluation' | string;
+  periodType: SpecRuntimeReportPeriod | string;
+  periodLabel?: string | null;
+  title: string;
+  subtitle?: string | null;
+  metric?: string | null;
+  createdAt?: string | null;
+  strategyNames: string[];
+}
+
+export interface SpecRuntimeReportCatalogResponse {
+  items: SpecRuntimeReportCatalogItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  strategies: string[];
 }
 
 export interface SpecRuntimePeriodReportSummary {
@@ -1153,6 +1177,39 @@ export const fetchSpecRuntimePeriodReports = async (
   }
   return requestJson<{ items: SpecRuntimePeriodReportListItem[]; total: number }>(
     params.size > 0 ? `/spec/runtime/reports?${params.toString()}` : '/spec/runtime/reports',
+    token,
+    { method: 'GET' }
+  );
+};
+
+export const fetchSpecRuntimeReportCatalog = async (
+  token: string,
+  options: {
+    category?: string | null;
+    periodType?: string | null;
+    strategy?: string | null;
+    limit?: number | null;
+    offset?: number | null;
+  } = {}
+): Promise<SpecRuntimeReportCatalogResponse> => {
+  const params = new URLSearchParams();
+  if (options.category && options.category !== 'all') {
+    params.set('category', options.category);
+  }
+  if (options.periodType && options.periodType !== 'all') {
+    params.set('period_type', options.periodType);
+  }
+  if (options.strategy && options.strategy !== 'all') {
+    params.set('strategy', options.strategy);
+  }
+  if (options.limit != null) {
+    params.set('limit', String(options.limit));
+  }
+  if (options.offset != null) {
+    params.set('offset', String(options.offset));
+  }
+  return requestJson<SpecRuntimeReportCatalogResponse>(
+    params.size > 0 ? `/spec/runtime/report-catalog?${params.toString()}` : '/spec/runtime/report-catalog',
     token,
     { method: 'GET' }
   );

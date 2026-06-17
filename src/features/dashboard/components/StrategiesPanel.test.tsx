@@ -37,6 +37,7 @@ const baseStrategy: StrategyItem = {
   dataSource: 'market-data:push',
   filePath: null,
   strategyOrigin: 'internal',
+  isKlineStrategy: false,
   templateId: null,
   schedule: null,
   parameters: null,
@@ -72,6 +73,20 @@ const runtimeDetail: StrategyRuntimeDetail = {
       symbol: 'ES',
       last_data_timestamp: '2024-06-01T00:00:00Z'
     },
+    subscriptions: [
+      {
+        symbol: 'ES',
+        timeframe: '5m',
+        staleness_seconds: 50
+      }
+    ],
+    risk_logs: [
+      {
+        timestamp: '2026-06-17T14:50:13Z',
+        status: 'blocked',
+        action: 'risk_evaluate'
+      }
+    ],
     logs: [
       {
         id: 'warn-1',
@@ -83,6 +98,63 @@ const runtimeDetail: StrategyRuntimeDetail = {
       }
     ],
     refreshedAt: '2024-06-01T00:00:00Z'
+  },
+  triggerCount: 0,
+  lastTriggeredAt: null
+};
+
+const barStrategy: StrategyItem = {
+  ...baseStrategy,
+  id: 'bar-demo',
+  name: 'Bar Demo',
+  isKlineStrategy: true
+};
+
+const barRuntimeDetail: StrategyRuntimeDetail = {
+  strategyId: barStrategy.id,
+  status: { active: true, enabled: true },
+  snapshot: {
+    summary: {
+      interval: '5m'
+    },
+    subscriptions: [
+      {
+        symbol: 'ES',
+        timeframe: '5m',
+        staleness_seconds: 50
+      }
+    ],
+    phases: [
+      {
+        key: 'subscription',
+        status: 'active'
+      },
+      {
+        key: 'batch_aggregation',
+        status: 'active'
+      },
+      {
+        key: 'signal_generation',
+        status: 'active',
+        logs: [
+          {
+            id: 'signal-1',
+            level: 'INFO',
+            timestamp: '2026-06-17T14:50:14Z',
+            message: 'HOLD trend_guardrails blocked entry',
+            details: {
+              action: 'HOLD',
+              reason: 'trend_guardrails blocked entry'
+            }
+          }
+        ]
+      },
+      {
+        key: 'order_execution',
+        status: 'active'
+      }
+    ],
+    refreshedAt: '2026-06-17T14:50:14Z'
   },
   triggerCount: 0,
   lastTriggeredAt: null
@@ -207,6 +279,25 @@ function renderPanel(store: TestStore) {
   );
 }
 
+function renderPanelWithStrategies(
+  store: TestStore,
+  items: StrategyItem[],
+  runtimeById: Record<string, StrategyRuntimeDetail>
+) {
+  return render(
+    <Provider store={store}>
+      <StrategiesPanel
+        strategies={items}
+        onInspect={() => undefined}
+        onEdit={() => undefined}
+        onToggle={() => undefined}
+        onCreate={() => undefined}
+        runtimeById={runtimeById}
+      />
+    </Provider>
+  );
+}
+
 (async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 
@@ -244,10 +335,13 @@ function renderPanel(store: TestStore) {
       try {
         await waitFor(() => {
           const button = screen.getByRole('button', {
-            name: /Coordinator refresh pending/i
-          });
+            name: /Dom: Off/i
+          }) as HTMLButtonElement;
           assert(button instanceof HTMLButtonElement, 'Runtime status should render as a button when data feed is off');
           assert(!button.disabled, 'Idle resync control should be enabled');
+          assert(Boolean(screen.getByText('5m 50s')), 'Primary subscription staleness should render');
+          assert(Boolean(screen.getByText('BLOCKED')), 'Latest risk status should render');
+          assert(Boolean(screen.getByText('10:50:13')), 'Latest risk timestamp should render without date');
         });
       } finally {
         view.unmount();
@@ -264,7 +358,7 @@ function renderPanel(store: TestStore) {
       try {
         const user = userEvent.setup();
         const button = await waitFor(() =>
-          screen.getByRole('button', { name: /Coordinator refresh pending/i })
+          screen.getByRole('button', { name: /Dom: Off/i })
         );
         await user.click(button);
         await waitFor(() => {
@@ -287,11 +381,32 @@ function renderPanel(store: TestStore) {
     }
 
     {
+      const store = createStore();
+      const view = renderPanelWithStrategies(
+        store,
+        [barStrategy],
+        { [barStrategy.id]: barRuntimeDetail }
+      );
+      try {
+        await waitFor(() => {
+          assert(Boolean(screen.getByText('HOLD')), 'Latest signal action should render');
+          assert(
+            Boolean(screen.getByText('trend_guardrails blocked entry')),
+            'Latest signal reason should render'
+          );
+        });
+      } finally {
+        view.unmount();
+        cleanup();
+      }
+    }
+
+    {
       const store = createStore({ resyncStatus: 'loading' });
       const view = renderPanel(store);
       try {
         await waitFor(() => {
-          const button = screen.getByRole('button', { name: '刷新中…' });
+          const button = screen.getByRole('button', { name: '刷新中…' }) as HTMLButtonElement;
           assert(button instanceof HTMLButtonElement, 'Pending state should still render the button element');
           assert(button.disabled, 'Pending resync should disable the runtime button');
         });
@@ -310,7 +425,7 @@ function renderPanel(store: TestStore) {
       try {
         const user = userEvent.setup();
         const button = await waitFor(() =>
-          screen.getByRole('button', { name: /Coordinator refresh pending/i })
+          screen.getByRole('button', { name: /Dom: Off/i })
         );
         await user.click(button);
         await waitFor(() => {

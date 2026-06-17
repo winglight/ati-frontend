@@ -297,12 +297,17 @@
   flex-direction: column;
   gap: 0.25rem;
   align-items: flex-end;
+  align-self: flex-end;
+  flex: 0 0 auto;
 }
 
 .actionButtonsColumn .actionButton {
-  padding: 0.12rem 0.9rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.95rem;
   font-size: 0.74rem;
-  line-height: 1.15;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .runtimeRow {
@@ -314,6 +319,13 @@
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-sm);
   background: rgba(226, 232, 240, 0.35);
+}
+
+.runtimeStatusGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .runtimeLabel {
@@ -353,9 +365,95 @@
   color: var(--color-text-tertiary);
 }
 
+.runtimeStaleness {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
 .runtimeNextOpen {
   font-size: 0.76rem;
   color: var(--color-text-secondary);
+}
+
+.logSummaryGroup {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-right: auto;
+}
+
+.logSummaryLine {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.45rem;
+  min-width: 0;
+}
+
+.logStatusChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0.18rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(148, 163, 184, 0.16);
+  color: #475569;
+  white-space: nowrap;
+}
+
+.logToneError {
+  background: rgba(248, 113, 113, 0.16);
+  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.logToneWarning {
+  background: rgba(251, 191, 36, 0.18);
+  color: #b45309;
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+.logToneSuccess {
+  background: rgba(34, 197, 94, 0.16);
+  color: #047857;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.logToneInfo {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.28);
+}
+
+.logToneNeutral {
+  background: rgba(148, 163, 184, 0.16);
+  color: #475569;
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.logSummaryText,
+.logSummaryEmpty {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+}
+
+.logSummaryEmpty {
+  color: var(--color-text-tertiary);
 }
 
 /* Receiving status colors */
@@ -373,11 +471,15 @@
 
 .actionButton {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.5rem 1.1rem;
   border-radius: 999px;
   border: 1px solid transparent;
   font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
 }

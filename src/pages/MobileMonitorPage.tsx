@@ -118,6 +118,7 @@ const marketDateFormatter = new Intl.DateTimeFormat('en-CA', {
 });
 
 const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
+const KLINE_INTERVAL_MS = 5 * 60 * 1000;
 
 const formatMoney = (value?: number | null): string => currency.format(value ?? 0);
 const formatNumber = (value?: number | null): string => numberFormatter.format(value ?? 0);
@@ -161,6 +162,42 @@ const resolveOrderPrice = (order: OrderItem): number | null =>
 
 const resolveOrderPnl = (order: OrderItem): number | null =>
   order.realizedPnl ?? order.pnl ?? order.unrealizedPnl ?? null;
+
+const parseTimestampMs = (value?: string | number | null): number | null => {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const findExecutionBarAudit = (
+  order: OrderItem,
+  bars: MarketBar[],
+  intervalMs = KLINE_INTERVAL_MS
+): { note: string; warning: TradeMarker['warning'] } | null => {
+  const price = resolveOrderPrice(order);
+  const orderTimestamp = parseTimestampMs(resolveOrderTime(order));
+  if (price === null || orderTimestamp === null || !bars.length) {
+    return null;
+  }
+
+  for (const bar of bars) {
+    const barStart = parseTimestampMs(bar.timestamp);
+    if (barStart === null || orderTimestamp < barStart || orderTimestamp >= barStart + intervalMs) {
+      continue;
+    }
+    if (price >= bar.low && price <= bar.high) {
+      return null;
+    }
+    return {
+      warning: 'execution_outside_bar_range',
+      note: `execution outside IB bar range: fill ${formatNumber(price)} is outside 5m bar high/low ${formatNumber(bar.low)}-${formatNumber(bar.high)} at ${formatTime(bar.timestamp)}`
+    };
+  }
+
+  return null;
+};
 
 const resolvePositionPnlPct = (position: PositionItem): number => {
   const basis = Math.abs(position.avgPrice * position.quantity * (position.multiplier ?? 1));
@@ -1303,6 +1340,8 @@ function SheetView({
 }) {
   if (sheet.type === 'order') {
     const order = sheet.order;
+    const executionBarAudit = findExecutionBarAudit(order, klineBars);
+    const notesText = [order.notes, executionBarAudit?.note].filter(Boolean).join('\n') || '--';
     return (
       <>
         <button type="button" className={styles.sheetBackdrop} aria-label="关闭详情" onClick={onClose} />
@@ -1327,7 +1366,7 @@ function SheetView({
             <div className={styles.metricLabel}>策略 / 规则</div>
             <strong>{order.strategyName ?? order.strategy ?? order.source ?? '--'}</strong>
             <div className={styles.metricLabel} style={{ marginTop: 10 }}>notes</div>
-            <div>{order.notes ?? '--'}</div>
+            <div className={styles.noteText}>{notesText}</div>
           </div>
           {(order.status === 'working' || order.status === 'pending') ? (
             <div className={styles.sheetActions}>
@@ -1434,7 +1473,7 @@ function SheetView({
     );
   }
 
-  const markers = buildOrderTradeMarkers(orders, formatMarketDate(new Date()));
+  const markers = buildOrderTradeMarkers(orders, formatMarketDate(new Date()), klineBars);
   return (
     <>
       <button type="button" className={styles.sheetBackdrop} aria-label="关闭 K 线" onClick={onClose} />
@@ -1452,7 +1491,7 @@ function SheetView({
           )}
         </div>
         <div className={styles.smallText} style={{ marginTop: 10 }}>
-          三角形方向和颜色表示交易方向，垂直高度对应成交价格，O 表示开仓，C 表示平仓。
+          三角形方向和颜色表示交易方向，垂直高度对应成交价格，O 表示开仓，C 表示平仓，黄色 ? 表示成交价超出对应 K 线 high/low。
         </div>
       </aside>
     </>
@@ -1468,7 +1507,7 @@ function Field({ label, value, tone }: { label: string; value: string; tone?: 'p
   );
 }
 
-const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string): TradeMarker[] =>
+const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string, bars: MarketBar[]): TradeMarker[] =>
   orders
     .map((order): TradeMarker | null => {
       const timestamp = resolveOrderTime(order);
@@ -1484,7 +1523,8 @@ const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string): TradeM
         timestamp,
         side: order.side,
         price: resolveOrderPrice(order),
-        label: inferOpenClose(order) || null
+        label: inferOpenClose(order) || null,
+        warning: findExecutionBarAudit(order, bars)?.warning ?? null
       };
     })
     .filter((marker): marker is TradeMarker => marker !== null);

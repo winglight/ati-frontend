@@ -809,7 +809,6 @@ const computeDistribution = (
   }, [monitorActive, onToggleMonitor]);
 
   const hasPosition = Boolean(position && Number.isFinite(position.quantity) && position.quantity !== 0);
-  const riskRuleActive = Boolean(riskRule?.enabled);
 
   const stopLossPrice = fixedRule ? parsePrice(stopLossInput) : resolvedStopLoss;
   const takeProfitPrice = fixedRule ? parsePrice(takeProfitInput) : resolvedTakeProfit;
@@ -1226,15 +1225,6 @@ const computeDistribution = (
         </div>
         <div className={styles.toolbarActions}>
           <div className={styles.riskDropdown}>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={() => setRiskDropdownOpen((v) => !v)}
-              aria-expanded={riskDropdownOpen}
-              aria-haspopup="menu"
-            >
-              {t('dashboard.kline.controls.risk')}
-            </button>
             <button
               type="button"
               className={styles.actionButton}
