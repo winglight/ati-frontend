@@ -354,9 +354,70 @@ const cardToneForLabel = (label: string | null | undefined): CardLogTone => {
   const normalized = (label ?? '').trim().toLowerCase();
   if (!normalized) return 'neutral';
   if (/(blocked|reject|denied|fail|error|stop)/.test(normalized)) return 'error';
-  if (/(hold|warn|guard|skip|pending)/.test(normalized)) return 'warning';
+  if (/(degrad|hold|warn|guard|skip|pending)/.test(normalized)) return 'warning';
   if (/(permit|allow|pass|buy|sell|long|short|ok|success)/.test(normalized)) return 'success';
   return 'info';
+};
+
+const RISK_DECISION_KEYS = [
+  'decision',
+  'risk_decision',
+  'riskDecision',
+  'risk_status',
+  'riskStatus',
+  'status',
+  'result',
+  'outcome'
+] as const;
+
+const normalizeRiskDecisionLabel = (value: unknown): string | null => {
+  const raw = toStringValue(value);
+  if (!raw) {
+    return null;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized || normalized === 'unknown') {
+    return null;
+  }
+  if (normalized === 'buy' || normalized === 'sell' || normalized === 'long' || normalized === 'short') {
+    return null;
+  }
+  if (normalized === 'degrade' || normalized === 'degraded') {
+    return 'DEGRADE';
+  }
+  return raw.toUpperCase();
+};
+
+const extractRiskDecisionLabelFromRecord = (
+  record: Record<string, unknown> | null | undefined,
+  depth = 0
+): string | null => {
+  if (!record || depth > 3) {
+    return null;
+  }
+  for (const key of RISK_DECISION_KEYS) {
+    const label = normalizeRiskDecisionLabel(record[key]);
+    if (label) {
+      return label;
+    }
+  }
+  const nestedCandidates = [
+    record.context,
+    record.payload,
+    record.detail,
+    record.details,
+    record.risk,
+    record.risk_log,
+    record.riskLog
+  ];
+  for (const candidate of nestedCandidates) {
+    const nestedRecord = toRecord(candidate);
+    const label = extractRiskDecisionLabelFromRecord(nestedRecord, depth + 1);
+    if (label) {
+      return label;
+    }
+  }
+  return null;
 };
 
 const pickLatestRecord = (values: unknown[]): Record<string, unknown> | null => {
@@ -411,11 +472,12 @@ const extractRiskLogSummary = (
     return null;
   }
   const label =
-    toStringValue(latest.status ?? latest.result ?? latest.action ?? latest.risk_status ?? latest.level) ??
+    extractRiskDecisionLabelFromRecord(latest) ??
+    normalizeRiskDecisionLabel(latest.level) ??
     'RISK';
   const timestamp = toStringValue(latest.timestamp ?? latest.time ?? latest.created_at ?? latest.logged_at);
   return {
-    label: label.toUpperCase(),
+    label,
     timestamp,
     tone: cardToneForLabel(label)
   };
@@ -425,9 +487,13 @@ const summarizeRiskLogEntry = (entry: StrategyRiskLogEntry | null | undefined): 
   if (!entry) {
     return null;
   }
-  const label = entry.status ?? entry.action ?? entry.level ?? 'RISK';
+  const entryRecord = entry as unknown as Record<string, unknown>;
+  const label =
+    extractRiskDecisionLabelFromRecord(entryRecord) ??
+    normalizeRiskDecisionLabel(entry.level) ??
+    'RISK';
   return {
-    label: label.toUpperCase(),
+    label,
     timestamp: entry.timestamp,
     tone: cardToneForLabel(label)
   };

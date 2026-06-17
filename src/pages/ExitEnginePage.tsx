@@ -508,7 +508,7 @@ function resolveStops(
   const positionQty = Number(runtime.position_qty ?? 0) || 0;
   const direction = positionQty > 0 ? 1 : positionQty < 0 ? -1 : 1;
   const basePrice = Number(runtime.avg_cost ?? runtime.market_price ?? 0) || null;
-  const atrValue = Number(runtime.atr_value ?? runtime.daily_atr ?? 0) || null;
+  const atrValue = Number(runtime.atr_value ?? 0) || null;
 
   const stopOffsetSource =
     rawStopMode === 'inherit' || !rawStopMode ? templateSettings.stop_loss_offset : settings.stop_loss_offset;
@@ -1187,8 +1187,8 @@ function ExitEnginePage() {
         exitMode: modeLabel(toText(item.settings.exit_mode || template?.settings.exit_mode || item.settings.rule_type || 'strategy_exit')),
         positionQty: item.runtime.position_qty ?? 0,
         marketPrice: item.runtime.market_price ?? null,
-        atr: Number.isFinite(Number(item.runtime.atr_value ?? item.runtime.daily_atr))
-          ? Number(item.runtime.atr_value ?? item.runtime.daily_atr)
+        atr: Number.isFinite(Number(item.runtime.atr_value))
+          ? Number(item.runtime.atr_value)
           : null,
         atrTimeframe: formatAtrTimeframe(item.runtime.atr_timeframe ?? item.settings.atr_timeframe),
         stopLoss: item.runtime.stop_loss_price ?? resolved.stopLoss,
@@ -1466,8 +1466,8 @@ function ExitEnginePage() {
       resolvedTp: resolved.takeProfit,
       marketPrice: selectedRuntime.runtime.market_price ?? null,
       atr:
-        Number.isFinite(Number(selectedRuntime.runtime.atr_value ?? selectedRuntime.runtime.daily_atr))
-          ? Number(selectedRuntime.runtime.atr_value ?? selectedRuntime.runtime.daily_atr)
+        Number.isFinite(Number(selectedRuntime.runtime.atr_value))
+          ? Number(selectedRuntime.runtime.atr_value)
           : null
     };
   }, [assetForm, selectedRuntime, selectedTemplate, selectedTemplateSettings]);

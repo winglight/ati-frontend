@@ -151,7 +151,7 @@ function ExitEngineCompactPanel({
       const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
       const sl = toNumberOrNull(item.runtime.stop_loss_price);
       const tp = toNumberOrNull(item.runtime.take_profit_price);
-      const atr = toNumberOrNull(item.runtime.atr_value ?? item.runtime.daily_atr);
+      const atr = toNumberOrNull(item.runtime.atr_value);
       const symbol = item.symbol.trim().toUpperCase();
       const localSymbol =
         typeof item.runtime.local_symbol === 'string'
