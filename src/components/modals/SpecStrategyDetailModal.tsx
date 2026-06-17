@@ -152,6 +152,57 @@ const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
   ];
 };
 
+const summarizeOrderSpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = isRecord(spec) ? spec : {};
+  const entry = isRecord(current.entry) ? current.entry : {};
+  const exit = isRecord(current.exit) ? current.exit : {};
+  const defaults = isRecord(current.defaults) ? current.defaults : {};
+  const capabilities = isRecord(current.capabilities) ? current.capabilities : {};
+  const riskGuards = isRecord(current.riskGuards) ? current.riskGuards : {};
+  const exitProtection = isRecord(current.exitProtection) ? current.exitProtection : {};
+  const exitProtectionTrigger = isRecord(exitProtection.trigger) ? exitProtection.trigger : {};
+  const exitProtectionExecution = isRecord(exitProtection.execution) ? exitProtection.execution : {};
+  const allowedOrderTypes = Array.isArray(capabilities.allowedOrderTypes)
+    ? capabilities.allowedOrderTypes.join('/')
+    : formatRuleValue(defaults.orderType ?? current.orderType);
+  return [
+    `schema ${String(current.schemaVersion ?? 'order.v1')}`,
+    `id ${String(current.id ?? current.orderSpecId ?? '-')}`,
+    `entry ${formatRuleValue(entry.mode ?? defaults.entryMode)}`,
+    `exit ${formatRuleValue(exit.mode ?? defaults.exitMode ?? defaults.orderType)}`,
+    `allowed ${allowedOrderTypes || '-'}`,
+    `exit protection ${formatRuleValue(exitProtection.enabled ?? false)}`,
+    `pre-exit ticks ${formatRuleValue(exitProtectionTrigger.preExitTicks)}`,
+    `initial slippage ticks ${formatRuleValue(exitProtectionExecution.maxInitialSlippageTicks)}`,
+    `max slippage ticks ${formatRuleValue(riskGuards.maxSlippageTicks)}`
+  ];
+};
+
+const summarizeSimulationSpec = (spec?: Record<string, unknown> | null): string[] => {
+  const current = isRecord(spec) ? spec : {};
+  const profiles = asArray(current.profiles);
+  const defaultProfileId = String(current.defaultProfileId ?? '');
+  const firstProfile =
+    profiles.find((item) => String(item.profileId ?? '') === defaultProfileId) ?? profiles[0] ?? {};
+  const dataSource = isRecord(firstProfile.dataSource) ? firstProfile.dataSource : {};
+  const executionModel = isRecord(firstProfile.executionModel) ? firstProfile.executionModel : {};
+  const riskModel = isRecord(firstProfile.riskModel) ? firstProfile.riskModel : {};
+  const exitModel = isRecord(firstProfile.exitModel) ? firstProfile.exitModel : {};
+  const orderModel = isRecord(firstProfile.orderModel) ? firstProfile.orderModel : {};
+  return [
+    `enabled ${formatRuleValue(current.enabled ?? false)}`,
+    `default profile ${formatRuleValue(current.defaultProfileId)}`,
+    `profile ${formatRuleValue(firstProfile.name ?? firstProfile.profileId)}`,
+    `type ${formatRuleValue(firstProfile.simulationType)}`,
+    `data ${formatRuleValue(dataSource.type)}`,
+    `fill ${formatRuleValue(executionModel.fillModel)}`,
+    `slippage ${formatRuleValue(executionModel.slippageModel)}`,
+    `risk ${formatRuleValue(riskModel.useRiskSpec ?? false)}`,
+    `EE ${formatRuleValue(exitModel.useEESpec ?? false)}`,
+    `order ${formatRuleValue(orderModel.useOrderSpec ?? false)}`
+  ];
+};
+
 const formatNumber = (value?: number | null, digits = 2): string => {
   if (value == null || Number.isNaN(value)) {
     return '—';
@@ -1598,6 +1649,28 @@ function SpecStrategyDetailModal({
                 </div>
                 <div className={styles.riskEeList}>
                   {summarizeEESpec(riskEESummary?.effective.exitEngineSpec).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              </article>
+              <article className={styles.riskEeCard}>
+                <div className={styles.riskEeHeader}>
+                  <strong>Order Spec</strong>
+                  <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>
+                </div>
+                <div className={styles.riskEeList}>
+                  {summarizeOrderSpec(riskEESummary?.effective.orderSpec).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              </article>
+              <article className={styles.riskEeCard}>
+                <div className={styles.riskEeHeader}>
+                  <strong>Simulation Spec</strong>
+                  <span>{riskEESummary?.effective.simulationSpec ? 'configured' : 'missing'}</span>
+                </div>
+                <div className={styles.riskEeList}>
+                  {summarizeSimulationSpec(riskEESummary?.effective.simulationSpec).map((line) => (
                     <span key={line}>{line}</span>
                   ))}
                 </div>
