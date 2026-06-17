@@ -8,7 +8,7 @@ import StrategiesPanel from './StrategiesPanel';
 import strategiesReducer from '@store/slices/strategiesSlice';
 import toastReducer from '@store/slices/toastSlice';
 import { resyncStrategySubscription } from '@store/thunks/strategies';
-import type { StrategyItem, StrategyRuntimeDetail } from '../types';
+import type { StrategyItem, StrategyRiskLogEntry, StrategyRuntimeDetail } from '../types';
 
 type StrategiesState = ReturnType<typeof strategiesReducer>;
 type ToastState = ReturnType<typeof toastReducer>;
@@ -163,10 +163,20 @@ const barRuntimeDetail: StrategyRuntimeDetail = {
 const baseStrategiesState: StrategiesState = strategiesReducer(undefined, { type: '@@INIT' } as never);
 const baseToastState: ToastState = toastReducer(undefined, { type: '@@INIT' } as never);
 
-function createStore(config?: { resyncStatus?: StrategiesState['subscriptionResyncStatus'][string]; resyncError?: string | undefined }) {
+function createStore(config?: {
+  resyncStatus?: StrategiesState['subscriptionResyncStatus'][string];
+  resyncError?: string | undefined;
+  riskLogs?: StrategyRiskLogEntry[] | null;
+}) {
   const strategiesState: StrategiesState = {
     ...baseStrategiesState,
     items: [baseStrategy],
+    riskLogs: config?.riskLogs === undefined
+      ? baseStrategiesState.riskLogs
+      : { ...baseStrategiesState.riskLogs, [baseStrategy.id]: config.riskLogs },
+    riskLogsStatus: config?.riskLogs === undefined
+      ? baseStrategiesState.riskLogsStatus
+      : { ...baseStrategiesState.riskLogsStatus, [baseStrategy.id]: 'succeeded' },
     subscriptionResyncStatus: {
       ...baseStrategiesState.subscriptionResyncStatus,
       [baseStrategy.id]: config?.resyncStatus ?? 'idle'
@@ -342,6 +352,40 @@ function renderPanelWithStrategies(
           assert(Boolean(screen.getByText('5m 50s')), 'Primary subscription staleness should render');
           assert(Boolean(screen.getByText('BLOCKED')), 'Latest risk status should render');
           assert(Boolean(screen.getByText('10:50:13')), 'Latest risk timestamp should render without date');
+        });
+      } finally {
+        view.unmount();
+        cleanup();
+      }
+    }
+
+    {
+      const store = createStore({
+        riskLogs: [
+          {
+            timestamp: '2026-06-17T12:35:22Z',
+            level: 'DEGRADED',
+            action: 'BUY',
+            status: null,
+            message: 'trend_guardrails degraded entry',
+            context: {
+              decision: 'degrade',
+              node: 'trend_guardrails',
+              symbol: 'MNQ'
+            }
+          }
+        ]
+      });
+      const view = renderPanel(store);
+      try {
+        await waitFor(() => {
+          assert(Boolean(screen.getByText('DEGRADE')), 'Risk summary should prefer decision over trade action');
+          assert(
+            !Array.from(document.querySelectorAll('[class*="logStatusChip"]')).some(
+              (element) => element.textContent === 'BUY'
+            ),
+            'Risk summary should not render BUY for a degraded risk decision'
+          );
         });
       } finally {
         view.unmount();
