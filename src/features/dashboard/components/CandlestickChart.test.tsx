@@ -346,6 +346,14 @@ const assert = (condition: unknown, message: string): void => {
       markerCompressedHeights.some((height) => height > 8),
       'distant trade marker prices should not compress visible candle bodies'
     );
+    const warningMarker = Array.from(markerCompressedPlotSvg.querySelectorAll('polygon')).find((node) =>
+      node.getAttribute('fill') === '#f59e0b'
+    );
+    assert(Boolean(warningMarker), 'out-of-range execution marker should render with amber warning color');
+    assert(
+      markerCompressedPlotSvg.textContent?.includes('?'),
+      'out-of-range execution marker should render a question mark label'
+    );
   } finally {
     cleanup();
     if (originalClientWidth) {

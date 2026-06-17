@@ -221,6 +221,7 @@ function DashboardPage() {
   const [exitOverlayTargets, setExitOverlayTargets] = useState<
     Record<string, { sl: number | null; tp: number | null }>
   >({});
+  const [exitAtrValues, setExitAtrValues] = useState<Record<string, number | null>>({});
 
   useEffect(() => {
     const available = new Set(timeframes.map((item) => item.value));
@@ -873,14 +874,16 @@ function DashboardPage() {
   }, []);
 
   const handleExitItemsChange = useCallback(
-    (items: Array<{ symbol: string; sl: number | null; tp: number | null }>) => {
+    (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
       const next: Record<string, { sl: number | null; tp: number | null }> = {};
+      const nextAtr: Record<string, number | null> = {};
       for (const item of items) {
         const key = item.symbol.trim().toUpperCase();
         if (!key) {
           continue;
         }
         next[key] = { sl: item.sl, tp: item.tp };
+        nextAtr[key] = item.atr;
       }
       setExitOverlayTargets((current) => {
         const currentKeys = Object.keys(current);
@@ -892,6 +895,17 @@ function DashboardPage() {
           return current;
         }
         return next;
+      });
+      setExitAtrValues((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(nextAtr);
+        if (
+          currentKeys.length === nextKeys.length &&
+          nextKeys.every((key) => current[key] === nextAtr[key])
+        ) {
+          return current;
+        }
+        return nextAtr;
       });
     },
     []
@@ -1373,6 +1387,7 @@ function DashboardPage() {
               positions={positions}
               symbols={symbols}
               exitTargets={exitOverlayTargets}
+              exitAtrValues={exitAtrValues}
               onSelectSymbol={handleSelectSymbol}
               onOpenExitEngineDetails={handleOpenExitEngineDetails}
               onConfigureRiskRule={handleConfigureRiskRule}
@@ -1477,7 +1492,6 @@ function DashboardPage() {
               metricsById={strategyMetricsMap}
               performanceById={strategyPerformanceSnapshots}
               runtimeById={strategyRuntimeMap}
-              exitTargets={exitOverlayTargets}
               onSelectSymbol={handleSelectSymbol}
             />
           </div>

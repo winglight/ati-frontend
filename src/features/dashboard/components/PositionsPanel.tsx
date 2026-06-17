@@ -183,6 +183,7 @@ interface PositionsPanelProps {
   positions: PositionItem[];
   symbols?: SymbolInfo[];
   exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
+  exitAtrValues?: Record<string, number | null>;
   onSelectSymbol: (symbol: string) => void;
   onOpenExitEngineDetails?: () => void;
   onConfigureRiskRule: (position: PositionItem) => void;
@@ -308,6 +309,7 @@ interface PositionCardProps {
   index: number;
   symbols?: SymbolInfo[];
   target: { sl: number | null; tp: number | null } | null;
+  atrValue: number | null;
   onSelectSymbol: (symbol: string) => void;
   onConfigureRiskRule: (position: PositionItem) => void;
   onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
@@ -329,6 +331,7 @@ const PositionCard = memo(function PositionCard({
   index,
   symbols,
   target,
+  atrValue,
   onSelectSymbol,
   onConfigureRiskRule,
   onQuickClosePosition,
@@ -464,13 +467,16 @@ const PositionCard = memo(function PositionCard({
             {quickActionError}
           </div>
         ) : null}
-        <button
-          type="button"
-          className={styles.riskButton}
-          onClick={() => onConfigureRiskRule(position)}
-        >
-          {configureRiskLabel}
-        </button>
+        <div className={styles.atrValuePill}>
+          <span className={styles.atrLabel}>ATR</span>
+          <span>
+            {formatPriceWithTick(atrValue, position.symbol, {
+              tickSize: resolveTickSize(position.symbol, symbols),
+              reference: position.markPrice ?? undefined,
+              allowDownscale: true
+            })}
+          </span>
+        </div>
       </div>
     </article>
   );
@@ -480,6 +486,7 @@ function PositionsPanel({
   positions,
   symbols,
   exitTargets = {},
+  exitAtrValues = {},
   onSelectSymbol,
   onOpenExitEngineDetails,
   onConfigureRiskRule,
@@ -982,6 +989,16 @@ function PositionsPanel({
         (symbolCounts[symbolKey] === 1 ? (exitTargets[symbolKey] ?? null) : null)
       );
     };
+    const resolvePositionAtr = (position: PositionItem) => {
+      const contractKey = position.contractId != null ? `CONTRACT:${position.contractId}` : '';
+      const localKey = position.localSymbol?.trim().toUpperCase() ?? '';
+      const symbolKey = position.symbol.trim().toUpperCase();
+      return (
+        (contractKey ? exitAtrValues[contractKey] : null) ??
+        (localKey ? exitAtrValues[localKey] : null) ??
+        (symbolCounts[symbolKey] === 1 ? (exitAtrValues[symbolKey] ?? null) : null)
+      );
+    };
 
     return (
       <div className={styles.cardsList}>
@@ -993,6 +1010,7 @@ function PositionsPanel({
               index={index}
               symbols={symbols}
               target={resolvePositionTarget(position)}
+              atrValue={resolvePositionAtr(position)}
               onSelectSymbol={onSelectSymbol}
               onConfigureRiskRule={onConfigureRiskRule}
               onQuickClosePosition={onQuickClosePosition}

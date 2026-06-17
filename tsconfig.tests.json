@@ -75,6 +75,7 @@
     "src/features/dashboard/components/CandlestickChart.test.tsx",
     "src/features/dashboard/components/MarketMonitorPanel.test.tsx",
     "src/features/dashboard/components/OrdersPanel.test.tsx",
+    "src/features/dashboard/components/StrategiesPanel.test.tsx",
     "src/features/strategies/components/runtimeMetrics.test.ts",
     "src/features/strategies/components/visualUtils.test.ts",
     "src/pages/__tests__/DashboardPage.test.tsx",

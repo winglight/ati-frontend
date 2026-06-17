@@ -304,6 +304,7 @@ export interface TradeMarker {
   quantity?: number | null;
   positionEffect?: 'open' | 'close' | null;
   label?: string | null;
+  warning?: 'execution_outside_bar_range' | null;
 }
 
 export interface StrategyPerformanceCharts {

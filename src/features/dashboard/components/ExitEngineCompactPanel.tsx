@@ -14,7 +14,7 @@ interface ExitEngineCompactPanelProps {
   token: string | null;
   onOpenDetails: () => void;
   onSelectSymbol?: (symbol: string) => void;
-  onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null }>) => void;
+  onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => void;
   hidden?: boolean;
 }
 
@@ -80,6 +80,8 @@ function hasSameSummarySignature(left: ExitEngineSummaryResponse, right: ExitEng
         item.symbol === other.symbol &&
         item.runtime.stop_loss_price === other.runtime.stop_loss_price &&
         item.runtime.take_profit_price === other.runtime.take_profit_price &&
+        item.runtime.atr_value === other.runtime.atr_value &&
+        item.runtime.daily_atr === other.runtime.daily_atr &&
         item.stats.strategy_signals_processed === other.stats.strategy_signals_processed &&
         item.stats.exit_price_updates === other.stats.exit_price_updates &&
         item.stats.triggered_orders === other.stats.triggered_orders &&
@@ -149,6 +151,7 @@ function ExitEngineCompactPanel({
       const templateId = (activeRule?.template_id ?? item.settings.template_id ?? '').trim();
       const sl = toNumberOrNull(item.runtime.stop_loss_price);
       const tp = toNumberOrNull(item.runtime.take_profit_price);
+      const atr = toNumberOrNull(item.runtime.atr_value ?? item.runtime.daily_atr);
       const symbol = item.symbol.trim().toUpperCase();
       const localSymbol =
         typeof item.runtime.local_symbol === 'string'
@@ -171,7 +174,8 @@ function ExitEngineCompactPanel({
         ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : '未绑定 EE 规则',
         exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
         sl,
-        tp
+        tp,
+        atr
       };
     });
   }, [hidden, summary.items]);
@@ -179,7 +183,7 @@ function ExitEngineCompactPanel({
   useEffect(() => {
     onItemsChange?.(
       items.flatMap((item) =>
-        item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp }))
+        item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp, atr: item.atr }))
       )
     );
   }, [items, onItemsChange]);

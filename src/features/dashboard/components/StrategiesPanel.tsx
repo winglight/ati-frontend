@@ -9,6 +9,7 @@ import type {
   StrategyItem,
   StrategyMetricsSnapshot,
   StrategyPerformanceSnapshot,
+  StrategyRiskLogEntry,
   StrategyRuntimeDetail
 } from '../types';
 import { resolveStrategyKind, isScreenerStrategy } from '../../strategies/utils/strategyKind';
@@ -20,10 +21,21 @@ import {
   resolveRuntimeNextOpenAt
 } from '@features/strategies/utils/nextOpen';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { resyncStrategySubscription } from '@store/thunks/strategies';
+import { loadStrategyRiskLogs, resyncStrategySubscription } from '@store/thunks/strategies';
 import { addToast } from '@store/slices/toastSlice';
  
 import type { RequestStatus } from '@store/slices/strategiesSlice';
+
+const DISPLAY_LOCALE = 'zh-CN';
+
+type CardLogTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
+
+interface CardLogSummary {
+  label: string;
+  message?: string | null;
+  timestamp?: string | null;
+  tone: CardLogTone;
+}
 
 interface StrategiesPanelResyncController {
   statusById: Record<string, RequestStatus>;
@@ -102,7 +114,6 @@ interface StrategiesPanelProps {
   metricsById?: Record<string, StrategyMetricsSnapshot | null | undefined>;
   performanceById?: Record<string, StrategyPerformanceSnapshot | null | undefined>;
   runtimeById?: Record<string, StrategyRuntimeDetail | null | undefined>;
-  exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
   onSelectSymbol?: (symbol: string) => void;
 }
 
@@ -220,6 +231,252 @@ const extractIntervalsFromSubscriptions = (value: unknown): string[] => {
   return normalizeIntervalList(intervals);
 };
 
+const toRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const toStringValue = (value: unknown): string | null => {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+};
+
+const toNumberValue = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+const formatClockTime = (value: string | null | undefined): string | null => {
+  if (!value) {
+    return null;
+  }
+  const clockMatch = value.match(/(\d{1,2}:\d{2}:\d{2})/);
+  if (clockMatch?.[1]) {
+    return clockMatch[1].padStart(8, '0');
+  }
+  const timestamp = Date.parse(value);
+  if (!Number.isNaN(timestamp)) {
+    return new Date(timestamp).toLocaleTimeString(DISPLAY_LOCALE, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: DEFAULT_MARKET_TIMEZONE
+    });
+  }
+  return value;
+};
+
+const formatDurationCompact = (value: number | null | undefined): string | null => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return null;
+  }
+  const seconds = Math.max(0, Math.round(value));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainderSeconds = seconds % 60;
+  if (minutes < 60) {
+    return remainderSeconds > 0 ? `${minutes}m ${remainderSeconds}s` : `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const remainderMinutes = minutes % 60;
+  return remainderMinutes > 0 ? `${hours}h ${remainderMinutes}m` : `${hours}h`;
+};
+
+const resolvePrimarySubscriptionStaleness = (
+  runtimeSnapshot: Record<string, unknown> | null | undefined,
+  primaryInterval: string | null
+): string | null => {
+  const subscriptions = Array.isArray(runtimeSnapshot?.subscriptions)
+    ? runtimeSnapshot.subscriptions
+    : [];
+  if (!subscriptions.length) {
+    return null;
+  }
+  const normalizedPrimary = normalizeIntervalText(primaryInterval) ?? primaryInterval;
+  const subscriptionRecords = subscriptions
+    .map(toRecord)
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry));
+  const matchingRecord =
+    subscriptionRecords.find((entry) => {
+      if (!normalizedPrimary) {
+        return false;
+      }
+      const candidate = normalizeIntervalText(
+        entry.timeframe ??
+          entry.interval ??
+          entry.interval_label ??
+          entry.subscription_interval
+      );
+      return candidate === normalizedPrimary;
+    }) ??
+    subscriptionRecords[0] ??
+    null;
+  if (!matchingRecord) {
+    return null;
+  }
+  const timeframe =
+    normalizeIntervalText(
+      matchingRecord.timeframe ??
+        matchingRecord.interval ??
+        matchingRecord.interval_label ??
+        matchingRecord.subscription_interval
+    ) ??
+    normalizedPrimary ??
+    null;
+  const staleness = formatDurationCompact(
+    toNumberValue(
+      matchingRecord.staleness_seconds ??
+        matchingRecord.stalenessSeconds ??
+        matchingRecord.staleness ??
+        matchingRecord.age_seconds ??
+        matchingRecord.ageSeconds
+    )
+  );
+  return timeframe && staleness ? `${timeframe} ${staleness}` : null;
+};
+
+const cardToneForLabel = (label: string | null | undefined): CardLogTone => {
+  const normalized = (label ?? '').trim().toLowerCase();
+  if (!normalized) return 'neutral';
+  if (/(blocked|reject|denied|fail|error|stop)/.test(normalized)) return 'error';
+  if (/(hold|warn|guard|skip|pending)/.test(normalized)) return 'warning';
+  if (/(permit|allow|pass|buy|sell|long|short|ok|success)/.test(normalized)) return 'success';
+  return 'info';
+};
+
+const pickLatestRecord = (values: unknown[]): Record<string, unknown> | null => {
+  const records = values
+    .flatMap((value) => (Array.isArray(value) ? value : value ? [value] : []))
+    .map(toRecord)
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry))
+    .map((entry, index) => {
+      const timestamp = toStringValue(entry.timestamp ?? entry.time ?? entry.created_at ?? entry.logged_at);
+      const parsed = timestamp ? Date.parse(timestamp) : Number.NaN;
+      return { entry, index, parsed: Number.isNaN(parsed) ? null : parsed };
+    });
+  if (!records.length) {
+    return null;
+  }
+  records.sort((left, right) => {
+    if (left.parsed !== null && right.parsed !== null && left.parsed !== right.parsed) {
+      return right.parsed - left.parsed;
+    }
+    if (left.parsed !== null) return -1;
+    if (right.parsed !== null) return 1;
+    return right.index - left.index;
+  });
+  return records[0]?.entry ?? null;
+};
+
+const extractRiskLogSummary = (
+  runtimeSnapshot: Record<string, unknown> | null | undefined
+): CardLogSummary | null => {
+  if (!runtimeSnapshot) {
+    return null;
+  }
+  const riskRecord = toRecord(runtimeSnapshot.risk) ?? toRecord(runtimeSnapshot.risk_pipeline);
+  const riskPipelineRecord = toRecord(runtimeSnapshot.riskPipeline) ?? toRecord(runtimeSnapshot.risk_phase);
+  const latest = pickLatestRecord([
+    runtimeSnapshot.risk_logs,
+    runtimeSnapshot.riskLogs,
+    runtimeSnapshot.risk_events,
+    riskRecord?.logs,
+    riskRecord?.events,
+    riskPipelineRecord?.logs,
+    riskPipelineRecord?.events,
+    Array.isArray(runtimeSnapshot.logs)
+      ? runtimeSnapshot.logs.filter((item) => {
+          const record = toRecord(item);
+          const event = toStringValue(record?.event ?? record?.kind ?? record?.message)?.toLowerCase() ?? '';
+          return event.includes('risk') || event.includes('blocked') || event.includes('permitted');
+        })
+      : null
+  ]);
+  if (!latest) {
+    return null;
+  }
+  const label =
+    toStringValue(latest.status ?? latest.result ?? latest.action ?? latest.risk_status ?? latest.level) ??
+    'RISK';
+  const timestamp = toStringValue(latest.timestamp ?? latest.time ?? latest.created_at ?? latest.logged_at);
+  return {
+    label: label.toUpperCase(),
+    timestamp,
+    tone: cardToneForLabel(label)
+  };
+};
+
+const summarizeRiskLogEntry = (entry: StrategyRiskLogEntry | null | undefined): CardLogSummary | null => {
+  if (!entry) {
+    return null;
+  }
+  const label = entry.status ?? entry.action ?? entry.level ?? 'RISK';
+  return {
+    label: label.toUpperCase(),
+    timestamp: entry.timestamp,
+    tone: cardToneForLabel(label)
+  };
+};
+
+const extractMessageWithoutLabel = (message: string | null, label: string): string | null => {
+  if (!message) {
+    return null;
+  }
+  const trimmed = message.trim();
+  const pattern = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[:\\s-]*`, 'i');
+  const stripped = trimmed.replace(pattern, '').trim();
+  return stripped || trimmed;
+};
+
+const extractSignalLogSummary = (
+  klineMetrics: ReturnType<typeof buildKlineRuntimeMetrics> | null
+): CardLogSummary | null => {
+  const signalPhase = klineMetrics?.phases.find((phase) => phase.key === 'signal_generation') ?? null;
+  const latest = signalPhase?.stageSignals[0] ?? signalPhase?.logs[0] ?? null;
+  if (!latest) {
+    return null;
+  }
+  const raw = latest.raw ?? {};
+  const label =
+    toStringValue(
+      raw.action ??
+        raw.signal_action ??
+        raw.signalAction ??
+        raw.side ??
+        raw.signal_side ??
+        raw.signalSide ??
+        raw.status
+    ) ??
+    (() => {
+      const firstToken = latest.message.trim().match(/^([A-Z][A-Z0-9_-]{1,})\b/);
+      return firstToken?.[1] ?? latest.level;
+    })();
+  const message =
+    toStringValue(raw.reason ?? raw.status_reason ?? raw.message_detail ?? raw.detail) ??
+    extractMessageWithoutLabel(latest.message, label);
+  return {
+    label: label.toUpperCase(),
+    message,
+    timestamp: latest.timestamp,
+    tone: cardToneForLabel(label)
+  };
+};
+
 const resolveIntervalList = (options: {
   parameters?: StrategyItem['parameters'];
   runtimeSnapshot?: Record<string, unknown> | null | undefined;
@@ -267,7 +524,6 @@ function StrategiesPanel({
   metricsById,
   performanceById,
   runtimeById,
-  exitTargets,
   onSelectSymbol
 }: StrategiesPanelProps) {
   const { t } = useTranslation();
@@ -276,6 +532,10 @@ function StrategiesPanel({
   const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
+  const dispatch = useAppDispatch();
+  const authToken = useAppSelector((state) => (state as { auth?: { token?: string | null } }).auth?.token ?? null);
+  const riskLogsById = useAppSelector((state) => state.strategies.riskLogs);
+  const riskLogsStatusById = useAppSelector((state) => state.strategies.riskLogsStatus);
   const statusLabelMap = buildStatusLabelMap(t);
   const modeLabelMap = buildModeLabelMap(t);
 
@@ -320,7 +580,20 @@ function StrategiesPanel({
     };
   }, [shouldUpdateRuntimeCountdown]);
 
-  const DISPLAY_LOCALE = 'zh-CN';
+  useEffect(() => {
+    if (!authToken) {
+      return;
+    }
+    visibleStrategies.forEach((strategy) => {
+      const id = strategy.id;
+      const status = riskLogsStatusById[id] ?? 'idle';
+      const cachedLogs = riskLogsById[id];
+      if (status === 'idle' && !cachedLogs) {
+        void dispatch(loadStrategyRiskLogs({ strategyId: id, limit: 1 }));
+      }
+    });
+  }, [authToken, dispatch, riskLogsById, riskLogsStatusById, visibleStrategies]);
+
   const formatTimestamp = (value: string | null | undefined): string => {
     if (!value) {
       return '—';
@@ -337,13 +610,6 @@ function StrategiesPanel({
     );
     return formatted ?? value;
   };
-  const formatPrice = (value: number | null | undefined): string => {
-    if (value === null || value === undefined || Number.isNaN(value)) return '—';
-    const abs = Math.abs(value);
-    const maximumFractionDigits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
-    return value.toLocaleString(DISPLAY_LOCALE, { minimumFractionDigits: 0, maximumFractionDigits });
-  };
-
   return (
     <>
       <PanelCard
@@ -439,8 +705,40 @@ function StrategiesPanel({
               strategyKind === 'Bar'
                 ? buildKlineRuntimeMetrics(runtime, normalizedTemplateId)
                 : null;
-            const symbolKey = (strategy.symbol ?? '').trim().toUpperCase();
-            const exitTarget = symbolKey ? (exitTargets?.[symbolKey] ?? null) : null;
+            const runtimeSnapshot = runtime?.snapshot as Record<string, unknown> | null | undefined;
+            const metricsRecord = metricsById?.[strategy.id]?.metrics as Record<string, unknown> | undefined;
+            const metricsFromItem = strategy.metricsSnapshot?.metrics as Record<string, unknown> | undefined;
+            const intervalListForCard = resolveIntervalList({
+              parameters: strategy.parameters,
+              runtimeSnapshot,
+              klineMetrics,
+              metricsRecord,
+              metricsFromItem
+            });
+            const primaryIntervalForCard =
+              intervalListForCard[0] ??
+              klineMetrics?.intervalLabel ??
+              klineMetrics?.interval ??
+              null;
+            const subscriptionStalenessText = resolvePrimarySubscriptionStaleness(
+              runtimeSnapshot,
+              primaryIntervalForCard
+            );
+            const riskLogSummary =
+              summarizeRiskLogEntry(riskLogsById[strategy.id]?.[0]) ??
+              extractRiskLogSummary(runtimeSnapshot);
+            const signalLogSummary = extractSignalLogSummary(klineMetrics);
+            const signalLogTimeText = formatClockTime(signalLogSummary?.timestamp ?? null);
+            const signalLogMessageText =
+              signalLogSummary
+                ? [signalLogSummary.message ?? '—', signalLogTimeText].filter(Boolean).join(' ')
+                : null;
+            const signalLogTitle =
+              signalLogSummary
+                ? [signalLogSummary.label, signalLogSummary.message, signalLogTimeText]
+                    .filter(Boolean)
+                    .join(' ')
+                : undefined;
             const hasSubscriptionData = !!(domMetrics || klineMetrics);
             const receivingInfo = (() => {
               // Desired format: "Dom/Bar: On/Off/Linking"
@@ -758,8 +1056,9 @@ function StrategiesPanel({
                   </div>
                 </div>
                 <div className={styles.runtimeRow}>
-                  {hasSubscriptionData && (
-                    receivingInfo.status === 'Off' ? (
+                  <div className={styles.runtimeStatusGroup}>
+                    {hasSubscriptionData && (
+                      receivingInfo.status === 'Off' ? (
                       <button
                         type="button"
                         className={`${styles.runtimeLabel} ${styles.runtimeStatusButton} ${receivingStatusClass}`}
@@ -772,9 +1071,13 @@ function StrategiesPanel({
                       <span className={`${styles.runtimeLabel} ${receivingStatusClass}`}>
                         {receivingStatusText}
                       </span>
-                    )
-                  )}
-                  <span className={styles.runtimeTime}>@ {formatTimestamp(runtimeRefreshedAt)}</span>
+                      )
+                    )}
+                    <span className={styles.runtimeTime}>@ {formatTimestamp(runtimeRefreshedAt)}</span>
+                  </div>
+                  {subscriptionStalenessText ? (
+                    <span className={styles.runtimeStaleness}>{subscriptionStalenessText}</span>
+                  ) : null}
                   {showNextOpen ? (
                     <span className={styles.runtimeNextOpen}>
                       下次开盘 {nextOpenText} ({nextOpenCountdown})
@@ -782,21 +1085,35 @@ function StrategiesPanel({
                   ) : null}
                 </div>
                 <div className={styles.actionsRow}>
-                  <div style={{ display: 'flex', flexDirection: 'column', marginRight: 'auto' }}>
-                    {(() => {
-                      const tp = exitTarget?.tp ?? null;
-                      const sl = exitTarget?.sl ?? null;
-                      return (
+                  <div className={styles.logSummaryGroup}>
+                    <div className={styles.logSummaryLine}>
+                      {riskLogSummary ? (
                         <>
-                          <span>
-                            TP：<span className={`${styles.metricValue} ${styles.valuePositive}`}>{formatPrice(tp)}</span>
+                          <span className={`${styles.logStatusChip} ${styles[`logTone${riskLogSummary.tone.charAt(0).toUpperCase()}${riskLogSummary.tone.slice(1)}`]}`}>
+                            {riskLogSummary.label}
                           </span>
-                          <span>
-                            SL：<span className={`${styles.metricValue} ${styles.valueNegative}`}>{formatPrice(sl)}</span>
+                          {riskLogSummary.timestamp ? (
+                            <span className={styles.logSummaryText}>{formatClockTime(riskLogSummary.timestamp)}</span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className={styles.logSummaryEmpty}>风控 —</span>
+                      )}
+                    </div>
+                    <div className={styles.logSummaryLine}>
+                      {signalLogSummary ? (
+                        <>
+                          <span className={`${styles.logStatusChip} ${styles[`logTone${signalLogSummary.tone.charAt(0).toUpperCase()}${signalLogSummary.tone.slice(1)}`]}`}>
+                            {signalLogSummary.label}
+                          </span>
+                          <span className={styles.logSummaryText} title={signalLogTitle}>
+                            {signalLogMessageText ?? '—'}
                           </span>
                         </>
-                      );
-                    })()}
+                      ) : (
+                        <span className={styles.logSummaryEmpty}>信号 —</span>
+                      )}
+                    </div>
                   </div>
                   <div className={styles.actionButtonsColumn}>
                     <button

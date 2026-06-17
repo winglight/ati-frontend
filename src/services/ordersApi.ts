@@ -35,6 +35,7 @@ export interface OrderRecordPayload {
   strategy?: string | null;
   strategy_name?: string | null;
   rule_id?: string | null;
+  notes?: string | null;
   ib_open_close?: string | null;
   position_effect?: string | null;
   decision_trace_id?: string | null;

@@ -9,7 +9,7 @@
 
 .toolbarPanel {
   display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) auto;
+  grid-template-columns: minmax(220px, 1fr) auto;
   align-items: center;
   gap: var(--spacing-lg);
   padding: var(--spacing-lg);
@@ -58,6 +58,47 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--spacing-md);
+}
+
+.reportWorkspace {
+  display: grid;
+  grid-template-columns: minmax(560px, 640px) minmax(0, 1fr);
+  gap: var(--spacing-lg);
+  align-items: start;
+}
+
+.reportListPanel {
+  position: sticky;
+  top: var(--spacing-lg);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.reportDetailColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.reportFilters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.filterField {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.filterField span {
+  color: var(--color-text-tertiary);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
 .checkboxLabel,
@@ -336,6 +377,12 @@
   gap: var(--spacing-sm);
 }
 
+.historyList {
+  max-height: calc(100vh - 360px);
+  overflow: auto;
+  padding-right: 2px;
+}
+
 .findingItem,
 .compactRow,
 .actionItem,
@@ -392,6 +439,11 @@
 .historyItemActive {
   border-color: rgba(59, 130, 246, 0.65);
   background: rgba(59, 130, 246, 0.12);
+}
+
+.reportListPanel .historyItem,
+.reportListPanel .historyItemActive {
+  grid-template-columns: 1fr;
 }
 
 .historyItem span,
@@ -576,6 +628,14 @@
   flex-wrap: wrap;
 }
 
+.paginationBar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--color-text-tertiary);
+}
+
 .emptyState,
 .emptyInline {
   border: 1px dashed var(--color-border-subtle);
@@ -591,8 +651,14 @@
 
 @media (max-width: 1180px) {
   .toolbarPanel,
+  .reportWorkspace,
   .twoColumn {
     grid-template-columns: 1fr;
+  }
+
+  .reportListPanel {
+    position: static;
+    max-height: none;
   }
 
   .actions {
@@ -618,6 +684,7 @@
 
   .metricGrid,
   .metricGridModal,
+  .reportFilters,
   .legacySummary,
   .compareGrid,
   .listGrid {

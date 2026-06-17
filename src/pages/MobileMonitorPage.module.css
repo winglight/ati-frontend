@@ -941,6 +941,11 @@
   font-weight: 650;
 }
 
+.noteText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .sheetActions {
   display: flex;
   justify-content: flex-end;

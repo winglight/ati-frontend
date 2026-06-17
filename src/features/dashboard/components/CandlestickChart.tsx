@@ -197,6 +197,7 @@ type VisibleTradeMarker = {
   quantity: number | null;
   positionEffect: 'open' | 'close' | null;
   label: string | null;
+  warning: 'execution_outside_bar_range' | null;
 };
 
 const calculateVisibleChartStats = (
@@ -421,6 +422,10 @@ function CandlestickChart({
         if (price === null) {
           return null;
         }
+        const barHigh = typeof bar.high === 'number' && Number.isFinite(bar.high) ? bar.high : null;
+        const barLow = typeof bar.low === 'number' && Number.isFinite(bar.low) ? bar.low : null;
+        const outsideBarRange =
+          barHigh !== null && barLow !== null && (price > barHigh || price < barLow);
 
         return {
           id: marker.id ?? `${markerTimestamp}-${markerIndex}`,
@@ -433,7 +438,8 @@ function CandlestickChart({
               ? marker.quantity
               : null,
           positionEffect: marker.positionEffect ?? null,
-          label: marker.label ?? null
+          label: marker.label ?? null,
+          warning: marker.warning ?? (outsideBarRange ? 'execution_outside_bar_range' : null)
         };
       })
       .filter(
@@ -823,6 +829,9 @@ function CandlestickChart({
     return centerXForBar(marker.barIndex) + offsetRatio * barStep;
   };
   const labelForTradeMarker = (marker: VisibleTradeMarker) => {
+    if (marker.warning === 'execution_outside_bar_range') {
+      return '?';
+    }
     if (marker.label) {
       return marker.label;
     }
@@ -1195,8 +1204,9 @@ function CandlestickChart({
           const x = xForMarkerTimestamp(marker);
           const size = clamp(candleWidth * 0.6, 5, 12);
           const isBuy = marker.side === 'buy';
-          const markerColor = isBuy ? '#16a34a' : '#dc2626';
-          const markerStroke = isBuy ? '#064e3b' : '#7f1d1d';
+          const hasBarRangeWarning = marker.warning === 'execution_outside_bar_range';
+          const markerColor = hasBarRangeWarning ? '#f59e0b' : isBuy ? '#16a34a' : '#dc2626';
+          const markerStroke = hasBarRangeWarning ? '#92400e' : isBuy ? '#064e3b' : '#7f1d1d';
           const anchorY = yForPrice(marker.price);
           const points = isBuy
             ? `${x},${anchorY} ${x - size},${anchorY + size * 1.65} ${x + size},${anchorY + size * 1.65}`
@@ -1210,6 +1220,9 @@ function CandlestickChart({
 
           return (
             <g key={marker.id}>
+              {hasBarRangeWarning ? (
+                <title>execution outside IB bar range</title>
+              ) : null}
               <polygon
                 points={points}
                 fill={markerColor}

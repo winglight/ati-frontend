@@ -68,6 +68,7 @@ import {
   type StrategyStudioPresetSummary,
   type StrategyStudioWorkflowDefinition,
   type StrategyStudioWorkflowBindingResolutionResponse,
+  type StrategyStudioWorkflowEdge,
   type StrategyStudioWorkflowRunEvent,
   type StrategyStudioWorkflowNodeRun,
   type StrategyStudioWorkflowRunState,
@@ -499,6 +500,33 @@ const resolveNodePrimaryFromPath = (definition?: StrategyStudioNodeDefinition | 
     ? outputContract.primaryFromPath.trim()
     : '';
   return primary || '$';
+};
+
+const inputContractAllowsMultiple = (definition: StrategyStudioNodeDefinition | undefined, inputKey: string): boolean => {
+  const contract = definition?.inputContracts?.[inputKey];
+  if (!contract) {
+    return false;
+  }
+  if (contract.allowMultiple === true) {
+    return true;
+  }
+  const maxConnections = Number(contract.maxConnections);
+  return Number.isFinite(maxConnections) && maxConnections > 1;
+};
+
+const resolveConnectInputKey = (
+  definition: StrategyStudioNodeDefinition | undefined,
+  existingEdges: StrategyStudioWorkflowEdge[],
+  toNodeId: string
+): string => {
+  const occupied = new Set(existingEdges.filter((edge) => edge.toNodeId === toNodeId).map((edge) => edge.toInputKey));
+  const candidates = Array.from(new Set([...(definition?.inputKeys ?? []), ...(definition?.optionalInputKeys ?? [])]));
+  return (
+    candidates.find((key) => !occupied.has(key) || inputContractAllowsMultiple(definition, key)) ??
+    definition?.inputKeys[0] ??
+    definition?.optionalInputKeys?.[0] ??
+    'input'
+  );
 };
 
 function InputCombobox({
@@ -3065,12 +3093,7 @@ function StrategyStudioPage() {
     }
     const sourceDefinition = sourceNode ? nodeRegistry.find((item) => item.nodeType === sourceNode.type) : undefined;
     const definition = nodeRegistry.find((item) => item.nodeType === targetNode.type);
-    const occupied = new Set(
-      activeWorkflow.edges
-        .filter((edge) => edge.toNodeId === toNodeId)
-        .map((edge) => edge.toInputKey)
-    );
-    const inputKey = definition?.inputKeys.find((item) => !occupied.has(item)) ?? definition?.inputKeys[0] ?? 'input';
+    const inputKey = resolveConnectInputKey(definition, activeWorkflow.edges, toNodeId);
     const duplicate = activeWorkflow.edges.some(
       (edge) => edge.fromNodeId === fromNodeId && edge.toNodeId === toNodeId && edge.toInputKey === inputKey
     );

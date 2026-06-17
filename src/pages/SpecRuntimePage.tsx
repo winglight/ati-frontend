@@ -148,6 +148,15 @@ const formatRuleValue = (value: unknown, suffix = ''): string => {
   return `${String(value)}${suffix}`;
 };
 
+const formatEeTrigger = (params: Record<string, unknown>, fallbackTimeframe?: unknown): string => {
+  const mode = String(params.triggerMode ?? params.trigger_mode ?? 'realtime_price');
+  if (mode === 'realtime_price' || mode === 'realtime' || mode === 'real_time_price') {
+    return 'real-time';
+  }
+  const timeframe = String(params.monitorTimeframe ?? params.monitor_timeframe ?? params.timeframe ?? fallbackTimeframe ?? '-');
+  return timeframe && timeframe !== '-' ? `${mode} @ ${timeframe}` : mode;
+};
+
 const updateEeRuleParams = (
   spec: Record<string, unknown>,
   layer: 'risk' | 'profit' | 'state',
@@ -191,6 +200,7 @@ const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
 const summarizeEeSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = asRecord(spec);
   const strategy = asRecord(current.strategyEESpec);
+  const runtime = asRecord(strategy.runtime);
   const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
   const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
   const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
@@ -207,11 +217,11 @@ const summarizeEeSpec = (spec?: Record<string, unknown> | null): string[] => {
     `schema ${String(current.schemaVersion ?? 'missing')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
     `template ${String(strategy.templateId ?? '-')}`,
-    `hard stop ${hardStopValue}`,
-    `take profit RR ${formatRuleValue(takeProfitParams.rr)}`,
-    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)}`,
-    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} (requires TP; trails SL/TP after activation)`,
-    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)}`
+    `hard stop ${hardStopValue} · ${formatEeTrigger(fixedStopParams.value != null ? fixedStopParams : atrStopParams, runtime.timeframe)}`,
+    `take profit RR ${formatRuleValue(takeProfitParams.rr)} · ${formatEeTrigger(takeProfitParams, runtime.timeframe)}`,
+    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)} · ${formatEeTrigger(breakEvenParams, runtime.timeframe)}`,
+    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} · update ${formatEeTrigger(trailingParams, runtime.timeframe)}; stop real-time`,
+    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)} · ${formatEeTrigger(timeStopParams, runtime.timeframe)}`
   ];
 };
 
@@ -1955,6 +1965,32 @@ function SpecRuntimePage() {
                   setRiskEEEditorDraft((current) => updateEeRuleParams(current, 'profit', 'take_profit.rr', { rr: Number(event.target.value || 0) }))
                 }
                 placeholder="take profit RR"
+              />
+              <input
+                className={styles.input}
+                value={String(findEeRuleParams(riskEEEditorDraft, 'profit', 'break_even.after_rr').monitorTimeframe ?? '')}
+                onChange={(event) =>
+                  setRiskEEEditorDraft((current) =>
+                    updateEeRuleParams(current, 'profit', 'break_even.after_rr', {
+                      triggerMode: 'bar_close_confirmed',
+                      monitorTimeframe: event.target.value
+                    })
+                  )
+                }
+                placeholder="break-even monitor timeframe"
+              />
+              <input
+                className={styles.input}
+                value={String(findEeRuleParams(riskEEEditorDraft, 'profit', 'trailing_stop.atr').monitorTimeframe ?? '')}
+                onChange={(event) =>
+                  setRiskEEEditorDraft((current) =>
+                    updateEeRuleParams(current, 'profit', 'trailing_stop.atr', {
+                      triggerMode: 'bar_close_confirmed',
+                      monitorTimeframe: event.target.value
+                    })
+                  )
+                }
+                placeholder="trailing monitor timeframe"
               />
             </div>
           )}
