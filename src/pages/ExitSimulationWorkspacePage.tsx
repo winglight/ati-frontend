@@ -18,7 +18,7 @@ import {
   type ExitTemplateRecord
 } from '@services/riskApi';
 import { fetchAccountPositions, mapAccountPositions } from '@services/accountApi';
-import { fetchLatestTicker } from '@services/marketApi';
+import { fetchLatestPrice } from '@services/marketApi';
 import {
   dryRunOrderFlowConfig,
   fetchOrderFlowReport,
@@ -797,7 +797,7 @@ function ExitSimulationWorkspacePage() {
     }
     dispatch(setConnectionStatus({ channel: 'workspace', status: 'connecting' }));
     const activeSymbol = (activeTab === 'simulation' ? simulationForm.symbol : intentForm.symbol).trim().toUpperCase();
-    const marketTopic = activeSymbol ? `market.ticker-${activeSymbol}` : null;
+    const marketTopic = activeSymbol ? `market.price.latest-${activeSymbol}` : null;
     const topics = [
       'risk.exit.summary',
       'risk.status',
@@ -864,22 +864,24 @@ function ExitSimulationWorkspacePage() {
             }
             return;
           }
-          if (eventName.startsWith('market.ticker-')) {
+          if (eventName.startsWith('market.price.latest-')) {
             setMarketConnectionState('connected');
             if (!marketTopic || eventName !== marketTopic) {
               return;
             }
-            const ticker = payload.payload as Record<string, unknown> | undefined;
+            const pricePayload = payload.payload as Record<string, unknown> | undefined;
             const marketPrice =
-              toFiniteNumber(ticker?.last) ??
-              toFiniteNumber(ticker?.mid_price) ??
-              toFiniteNumber(ticker?.midPrice) ??
-              toFiniteNumber(ticker?.ask) ??
-              toFiniteNumber(ticker?.bid);
+              toFiniteNumber(pricePayload?.price) ??
+              toFiniteNumber(pricePayload?.last) ??
+              toFiniteNumber(pricePayload?.close) ??
+              toFiniteNumber(pricePayload?.mid_price) ??
+              toFiniteNumber(pricePayload?.midPrice) ??
+              toFiniteNumber(pricePayload?.ask) ??
+              toFiniteNumber(pricePayload?.bid);
             if (marketPrice == null) {
               return;
             }
-            setMarketPriceSource('market_data.ws');
+          setMarketPriceSource('market_data.latest_price_ws');
             setMarketPriceUpdatedAt(new Date().toISOString());
             setSimulationForm((prev) =>
               prev.symbol.trim().toUpperCase() === activeSymbol
@@ -927,14 +929,15 @@ function ExitSimulationWorkspacePage() {
     let cancelled = false;
     const probeMarket = async () => {
       try {
-        const ticker = await fetchLatestTicker(token, symbol);
+        const priceSnapshot = await fetchLatestPrice(token, symbol);
         if (cancelled) {
           return;
         }
-        const marketPrice = ticker?.last ?? ticker?.midPrice ?? ticker?.ask ?? ticker?.bid ?? null;
+        const marketPrice =
+          priceSnapshot?.last ?? priceSnapshot?.midPrice ?? priceSnapshot?.ask ?? priceSnapshot?.bid ?? null;
         if (marketPrice != null) {
           setMarketConnectionState('connected');
-          setMarketPriceSource('market_data.ticker');
+          setMarketPriceSource('market_data.latest_price');
           setMarketPriceUpdatedAt(new Date().toISOString());
           return;
         }
@@ -2150,15 +2153,16 @@ function ExitSimulationWorkspacePage() {
       return;
     }
     try {
-      const ticker = await fetchLatestTicker(token, symbol);
-      const marketPrice = ticker?.last ?? ticker?.midPrice ?? ticker?.ask ?? ticker?.bid ?? null;
+      const priceSnapshot = await fetchLatestPrice(token, symbol);
+      const marketPrice =
+        priceSnapshot?.last ?? priceSnapshot?.midPrice ?? priceSnapshot?.ask ?? priceSnapshot?.bid ?? null;
       if (marketPrice != null) {
         setSimulationForm((prev) => ({
           ...prev,
           symbol,
           markPrice: String(marketPrice)
         }));
-        setMarketPriceSource('market_data.ticker');
+        setMarketPriceSource('market_data.latest_price');
         setMarketPriceUpdatedAt(new Date().toISOString());
         setMarketConnectionState('connected');
         return;

@@ -173,7 +173,6 @@ const extractFinitePrice = (candidateList: Array<number | null | undefined>): nu
 export default function useOrderPreviewMarketData(symbol: string, open: boolean) {
   const store = useStore<RootState>();
   const token = useAppSelector((state) => state.auth.token);
-  const clientId = useAppSelector((state) => state.realtime.clientId);
   const [state, setState] = useState<OrderPreviewMarketDataState>({
     currentPrice: null,
     bars: [],
@@ -230,8 +229,7 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
       symbol: trimmedSymbol,
       timeframe: SNAPSHOT_TIMEFRAME,
       intervalSeconds: SNAPSHOT_INTERVAL_SECONDS,
-      durationSeconds: SNAPSHOT_DURATION_SECONDS,
-      ownerId: clientId ? `ws:${clientId}` : undefined
+      durationSeconds: SNAPSHOT_DURATION_SECONDS
     })
       .then((snapshot) => {
         if (cancelled) {
@@ -267,7 +265,7 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
     return () => {
       cancelled = true;
     };
-  }, [clearSubscription, open, resetState, symbol, token, clientId]);
+  }, [clearSubscription, open, resetState, symbol, token]);
 
   useEffect(() => {
     if (!open) {

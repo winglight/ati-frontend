@@ -71,6 +71,7 @@ export type MarketSubscriptionStreamType = 'dom' | 'ticker' | 'latest_price' | '
 export interface MarketSubscriptionStopPayload {
   subscriptionId?: string | null;
   symbol: string;
+  timeframe?: string | null;
   ownerId?: string | null;
   source?: string | null;
   streams?: MarketSubscriptionStreamType[];
@@ -198,13 +199,6 @@ const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Pr
   return execute();
 };
 
-const coerceRecordArray = (value: unknown): Record<string, unknown>[] | null => {
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  return value as Record<string, unknown>[];
-};
-
 const DEFAULT_MARKET_SUBSCRIPTION_SOURCE = 'frontend';
 
 const normalizeSnapshotTimeframe = (
@@ -241,27 +235,6 @@ const formatBarDuration = (durationSeconds: number | null | undefined): string |
     return null;
   }
   return `${Math.max(1, Math.round(durationSeconds))} S`;
-};
-
-const extractHistoricalBarsFromSubscription = (
-  payload: MarketSubscriptionResponsePayload | null | undefined
-): Record<string, unknown>[] | null => {
-  if (!payload) {
-    return null;
-  }
-  const snapshots = payload.snapshots;
-  if (!snapshots || typeof snapshots !== 'object') {
-    return null;
-  }
-  const historical = (snapshots as Record<string, unknown>)['historical'];
-  if (!historical || typeof historical !== 'object') {
-    return null;
-  }
-  const historicalEntry = historical as Record<string, unknown>;
-  return (
-    coerceRecordArray(historicalEntry['bars'] ?? null) ??
-    coerceRecordArray(historicalEntry['payload'] ?? null)
-  );
 };
 
 export const fetchMarketHistorical = async (
@@ -399,48 +372,6 @@ export const resubscribeMarketSubscriptions = async (
     method: 'POST',
     body: JSON.stringify(body)
   });
-};
-
-const bootstrapSubscriptionTasks = new Map<string, Promise<MarketSubscriptionResponsePayload | null>>();
-
-const buildSubscriptionCacheKey = (
-  symbol: string,
-  timeframe: string | null,
-  durationSeconds?: number | null
-): string =>
-  `${symbol}::${timeframe ?? ''}::${durationSeconds ?? ''}`;
-
-const ensureInitialMarketSubscription = (
-  token: string,
-  params: { symbol: string; timeframe: string | null; durationSeconds?: number | null; ownerId?: string | null }
-): Promise<MarketSubscriptionResponsePayload | null> => {
-  const key = buildSubscriptionCacheKey(params.symbol, params.timeframe, params.durationSeconds ?? null);
-  const existingTask = bootstrapSubscriptionTasks.get(key);
-  if (existingTask) {
-    return existingTask;
-  }
-  const task = (async () => {
-    try {
-      return await startMarketSubscription(token, {
-        symbol: params.symbol,
-        enableDom: false,
-        enableTicker: false,
-        enableLatestPrice: true,
-        enableBars: true,
-        timeframe: params.timeframe,
-        durationSeconds: params.durationSeconds ?? null,
-        ownerId: params.ownerId ?? undefined
-      });
-    } catch (error) {
-      bootstrapSubscriptionTasks.delete(key);
-      if (error instanceof MarketApiError && error.status === 503) {
-        return null;
-      }
-      throw error;
-    }
-  })();
-  bootstrapSubscriptionTasks.set(key, task);
-  return task;
 };
 
 export const dedupeMarketBars = (bars: MarketBar[]): MarketBar[] => {
@@ -666,7 +597,6 @@ export const loadMarketSnapshot = async (
     durationSeconds?: number;
     refreshAvailability?: boolean;
     requireRealtime?: boolean;
-    ownerId?: string | null;
   }
 ): Promise<MarketSnapshotResult> => {
   const cacheKey = buildSnapshotKey(params);
@@ -754,40 +684,37 @@ export const loadMarketSnapshot = async (
       }
     }
 
-    let subscriptionPayload: MarketSubscriptionResponsePayload | null = null;
-    let realtimeTicker: MarketTickerSnapshot | null = null;
-
-    if (params.requireRealtime) {
+    if (!kline) {
       try {
-        subscriptionPayload = await ensureInitialMarketSubscription(token, {
+        const klinePayload = await fetchMarketKline(token, {
           symbol: params.symbol,
-          timeframe,
+          intervalSeconds,
           durationSeconds,
-          ownerId: params.ownerId ?? null
+          timeframe: sourceTimeframe,
+          end: endAt.toISOString()
         });
+        const mappedKline = mapMarketKline({
+          ...klinePayload,
+          symbol: params.symbol,
+          timeframe: timeframe ?? klinePayload.timeframe,
+          interval_seconds: intervalSeconds,
+          duration_seconds: durationSeconds
+        });
+        if (mappedKline.bars.length) {
+          kline = mappedKline;
+        }
       } catch (error) {
         if (error instanceof MarketApiError) {
-          console.warn('启动行情订阅失败：', error.message);
+          if (error.status !== 404 && error.status !== 503) {
+            throw error;
+          }
         } else {
-          console.warn('启动行情订阅失败：', error);
+          throw error;
         }
-        throw error;
       }
     }
 
-    const subscriptionHistoricalBars = extractHistoricalBarsFromSubscription(
-      subscriptionPayload
-    );
-
-    if (!kline && subscriptionHistoricalBars) {
-      kline = buildKlineFromHistoricalBars(
-        params.symbol,
-        timeframe,
-        intervalSeconds,
-        durationSeconds,
-        subscriptionHistoricalBars
-      );
-    }
+    let realtimeTicker: MarketTickerSnapshot | null = null;
 
     if (params.requireRealtime) {
       try {
@@ -1634,6 +1561,11 @@ export const stopMarketSubscription = async (
     body.subscription_id = subscriptionId;
   }
 
+  const timeframe = normalizeTrimmedString(payload.timeframe ?? null);
+  if (timeframe && selectedStreams.includes('bars')) {
+    body.bar_timeframe = timeframe;
+  }
+
   if (ownerId) {
     body.owner_id = ownerId;
   }
@@ -1710,6 +1642,54 @@ export const fetchLatestTicker = async (
     spread: asFinite(raw.spread),
     change,
     changePercent,
+    updatedAt:
+      typeof raw.timestamp === 'string' ? normalizeTrimmedString(raw.timestamp) ?? undefined : undefined
+  };
+};
+
+export const fetchLatestPrice = async (
+  token: string,
+  symbol: string
+): Promise<MarketTickerSnapshot | null> => {
+  const normalizedSymbol = normalizeTrimmedString(symbol);
+  if (!normalizedSymbol) {
+    return null;
+  }
+  const asFinite = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  };
+  const raw = await fetchJson<Record<string, unknown>>(
+    `/market/price?${new URLSearchParams({ symbol: normalizedSymbol }).toString()}`,
+    token,
+    { method: 'GET' }
+  );
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const price =
+    asFinite(raw.price) ??
+    asFinite(raw.last) ??
+    asFinite(raw.close) ??
+    asFinite(raw.mid_price) ??
+    asFinite(raw.midPrice);
+  return {
+    symbol: String(raw.symbol ?? normalizedSymbol),
+    bid: asFinite(raw.bid),
+    ask: asFinite(raw.ask),
+    last: price,
+    lastSize: null,
+    close: asFinite(raw.close),
+    midPrice: asFinite(raw.mid_price) ?? asFinite(raw.midPrice),
+    spread: null,
+    change: null,
+    changePercent: null,
     updatedAt:
       typeof raw.timestamp === 'string' ? normalizeTrimmedString(raw.timestamp) ?? undefined : undefined
   };
