@@ -266,8 +266,8 @@ try {
 }
 
 const realtimeFallbackUrls: string[] = [];
-const realtimeFallbackBodies: unknown[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  void init;
   const url = String(input);
   realtimeFallbackUrls.push(url);
   if (url.includes('/market/availability?')) {
@@ -286,16 +286,38 @@ globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     } as Response;
   }
   if (url.endsWith('/market/subscription/start')) {
-    realtimeFallbackBodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+    throw new Error('loadMarketSnapshot must not start market-data subscriptions directly');
+  }
+  if (url.includes('/market/kline?')) {
     return {
       ok: true,
       status: 200,
       text: async () =>
         JSON.stringify({
-          subscription_id: 'SPY',
           symbol: 'SPY',
-          enable_latest_price: true,
-          enable_bars: true
+          timeframe: 'bar_5m',
+          interval_seconds: 300,
+          duration_seconds: 86400,
+          count: 2,
+          items: [
+            {
+              timestamp: '2026-03-11T01:20:00Z',
+              open: 579.9,
+              high: 580.2,
+              low: 579.7,
+              close: 580.1,
+              volume: 900
+            },
+            {
+              timestamp: '2026-03-11T01:25:00Z',
+              open: 580.1,
+              high: 580.4,
+              low: 579.9,
+              close: 580.3,
+              volume: 1000
+            }
+          ],
+          end: '2026-03-11T01:25:00Z'
         }),
       json: async () => ({})
     } as Response;
@@ -345,24 +367,24 @@ try {
   });
 
   assert(snapshot.ticker?.last === 580.35, 'loadMarketSnapshot should use realtime ticker fallback when history is missing');
-  assert(snapshot.kline?.bars.length === 1, 'loadMarketSnapshot should seed chart bars from the latest realtime bar');
-  assert(snapshot.kline?.bars[0]?.close === 580.3, 'seeded realtime bar should preserve latest close');
+  assert(snapshot.kline?.bars.length === 2, 'loadMarketSnapshot should use /market/kline to preserve intermediate bars');
+  assert(snapshot.kline?.bars[0]?.timestamp === '2026-03-11T01:20:00.000Z', 'kline fallback should keep the first intermediate bar');
+  assert(snapshot.kline?.bars[1]?.close === 580.3, 'kline fallback should preserve latest close');
   assert(
     realtimeFallbackUrls.some((url) => url.includes('/market/ticker/latest?symbol=SPY')),
     'loadMarketSnapshot should request realtime ticker fallback'
   );
-  const subscriptionBody = realtimeFallbackBodies[0] as Record<string, unknown> | undefined;
   assert(
-    subscriptionBody?.bar_duration === '86400 S',
-    'realtime bootstrap subscription should request a rolling 24h bar history window'
+    !realtimeFallbackUrls.some((url) => url.endsWith('/market/subscription/start')),
+    'loadMarketSnapshot should leave realtime subscription lifecycle to the WebSocket coordinator'
   );
   assert(
-    subscriptionBody?.enable_latest_price === true && subscriptionBody?.enable_ticker === false && subscriptionBody?.enable_dom === false,
-    'realtime bootstrap subscription should use latest price without ticker or DOM'
+    realtimeFallbackUrls.some((url) => url.includes('/market/kline?') && url.includes('timeframe=bar_5m')),
+    'loadMarketSnapshot should request the side-effect-free /market/kline fallback'
   );
   assert(
-    realtimeFallbackUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),
-    'loadMarketSnapshot should request latest bar fallback'
+    !realtimeFallbackUrls.some((url) => url.includes('/market/bar/latest?symbol=SPY&timeframe=bar_5m')),
+    'loadMarketSnapshot should not collapse to latest bar when /market/kline returns window bars'
   );
 
   console.log('marketApi realtime fallback snapshot tests passed');
@@ -489,6 +511,7 @@ try {
   });
   await stopMarketSubscription('test-token', {
     symbol: 'MNQ',
+    timeframe: '5m',
     ownerId: 'strategy-detail:42:latest-price',
     source: 'strategy-detail-latest-price',
     streams: ['latest_price']
@@ -514,6 +537,22 @@ try {
       !('enable_bars' in stopBody!) &&
       !('enable_ticker' in stopBody!),
     'latest-price cleanup should not disable unrelated streams'
+  );
+
+  await stopMarketSubscription('test-token', {
+    symbol: 'MNQ',
+    timeframe: 'bar_5m',
+    ownerId: 'ws:client-1',
+    source: 'ws:client-1',
+    streams: ['bars']
+  });
+  const barStopBody = subscriptionLifecycleBodies[2] as Record<string, unknown> | undefined;
+  assert(
+    barStopBody?.owner_id === 'ws:client-1' &&
+      barStopBody?.source === 'ws:client-1' &&
+      barStopBody?.bar_timeframe === 'bar_5m' &&
+      barStopBody?.enable_bars === false,
+    'bar cleanup should include timeframe to release the exact WebSocket owner attachment'
   );
 
   console.log('marketApi stable latest-price subscription lifecycle tests passed');
