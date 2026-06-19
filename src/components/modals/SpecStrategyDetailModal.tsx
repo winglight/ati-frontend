@@ -134,27 +134,36 @@ const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
   ];
 };
 
+const formatHardStopSummary = (...candidates: Record<string, unknown>[]): { value: string; params: Record<string, unknown> } => {
+  const params = candidates.find((candidate) => candidate.value != null || candidate.atrMultiplier != null || candidate.atrMultiple != null) ?? {};
+  const mode = String(params.mode ?? '').trim();
+  const unit = String(params.unit ?? '').trim();
+  if (mode === 'atr_multiple' || unit === 'atr') {
+    return { value: `${formatRuleValue(params.value ?? params.atrMultiplier ?? params.atrMultiple)} ATR`, params };
+  }
+  if (mode === 'percent' || unit === 'percent' || unit === 'pct') {
+    return { value: `${formatRuleValue(params.value ?? params.percent ?? params.pct)} percent`, params };
+  }
+  return { value: params.value != null ? `${formatRuleValue(params.value)} ${String(params.unit ?? 'points')}` : '-', params };
+};
+
 const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
   const strategy = isRecord(current.strategyEESpec) ? current.strategyEESpec : {};
   const runtime = isRecord(strategy.runtime) ? strategy.runtime : {};
   const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
+  const percentStopParams = findEeRuleParams(current, 'risk', 'hard_stop.percent');
   const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
   const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
   const takeProfitParams = findEeRuleParams(current, 'profit', 'take_profit.rr');
   const breakEvenParams = findEeRuleParams(current, 'profit', 'break_even.after_rr');
   const trailingParams = findEeRuleParams(current, 'profit', 'trailing_stop.atr');
-  const hardStopValue =
-    fixedStopParams.value != null
-      ? `${formatRuleValue(fixedStopParams.value)} ${String(fixedStopParams.unit ?? 'points')}`
-      : atrStopParams.value != null
-        ? `${formatRuleValue(atrStopParams.value)} ATR`
-        : '-';
+  const hardStop = formatHardStopSummary(fixedStopParams, percentStopParams, atrStopParams);
   return [
     `schema ${String(current.schemaVersion ?? 'missing')}`,
     `mode ${String(current.mode ?? 'unspecified')}`,
     `template ${String(strategy.templateId ?? '-')}`,
-    `hard stop ${hardStopValue} · ${formatEeTrigger(fixedStopParams.value != null ? fixedStopParams : atrStopParams, runtime.timeframe)}`,
+    `hard stop ${hardStop.value} · ${formatEeTrigger(hardStop.params, runtime.timeframe)}`,
     `take profit RR ${formatRuleValue(takeProfitParams.rr)} · ${formatEeTrigger(takeProfitParams, runtime.timeframe)}`,
     `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)} · ${formatEeTrigger(breakEvenParams, runtime.timeframe)}`,
     `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} · update ${formatEeTrigger(trailingParams, runtime.timeframe)}; stop real-time`,
