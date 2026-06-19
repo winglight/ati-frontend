@@ -248,6 +248,17 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   const labelTimeout = i18n.t('dashboard.orders.card.position_effect.timeout', 'Timeout');
   const labelRiskPrefix = i18n.t('dashboard.orders.card.origin.risk_prefix');
   const executionKind = (order.executionKind ?? '').trim().toLowerCase();
+  const exitReasonSemantic = normalizeTag(order.exitReasonSemantic);
+
+  if (exitReasonSemantic === 'take-profit' || exitReasonSemantic === 'take_profit') {
+    return `${labelExit}-${labelTakeProfit}`;
+  }
+  if (exitReasonSemantic === 'stop-loss' || exitReasonSemantic === 'stop_loss') {
+    return `${labelExit}-${labelStopLoss}`;
+  }
+  if (exitReasonSemantic === 'timeout' || exitReasonSemantic === 'time') {
+    return `${labelExit}-${labelTimeout}`;
+  }
 
   const explicitEffect = normalizeTag(order.positionEffect);
   if (explicitEffect === 'open' || explicitEffect === 'entry') {
