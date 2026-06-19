@@ -123,6 +123,23 @@ assert(
   'Exit-engine take-profit orders should display 退出-止盈 action label'
 );
 
+const exitEngineProfitableStopOrder = makeOrder({
+  source: 'risk',
+  orderSource: 'risk',
+  ruleId: 'Exit Rule: Strategy EE',
+  side: 'sell',
+  fillPrice: 30693,
+  positionEffect: 'CLOSE',
+  exitReasonSemantic: 'take_profit',
+  notes:
+    'Strategy EE strategy_ee requested EXIT_POSITION: current_stop_crossed. LONG market price 30694.25 <= target threshold 30695.75'
+});
+const exitEngineProfitableStopRender = renderOrder(exitEngineProfitableStopOrder);
+assert(
+  exitEngineProfitableStopRender.includes('退出-止盈'),
+  'Exit-engine stop-triggered exits above cost should display as take-profit orders'
+);
+
 const exitEngineNetLimitOrder = makeOrder({
   source: 'risk',
   orderSource: 'risk',

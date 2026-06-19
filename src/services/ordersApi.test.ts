@@ -63,12 +63,17 @@ const avgPreferredRecord = mapOrderRecord({
   id: 43,
   avg_fill_price: 29107.5,
   fill_price: 29093,
-  last_fill_price: 29093
+  last_fill_price: 29093,
+  exit_reason_semantic: 'take_profit'
 });
 
 assert(
   avgPreferredRecord.fillPrice === 29107.5,
   'mapOrderRecord should prefer avg_fill_price over fill_price for order-level execution display'
+);
+assert(
+  avgPreferredRecord.exitReasonSemantic === 'take_profit',
+  'mapOrderRecord should expose backend exit reason semantics'
 );
 
 const event = {
@@ -97,13 +102,18 @@ const fillPriceEvent = mapOrderEventToChanges({
   order_id: 'A2',
   avg_fill_price: 29107.5,
   fill_price: 29093,
-  last_fill_price: 29093
+  last_fill_price: 29093,
+  exit_reason_semantic: 'stop_loss'
 });
 
 assert(fillPriceEvent, 'mapOrderEventToChanges should return changes for fill price updates');
 assert(
   fillPriceEvent?.changes.fillPrice === 29107.5,
   'mapOrderEventToChanges should prefer avg_fill_price over fill_price for order-level execution display'
+);
+assert(
+  fillPriceEvent?.changes.exitReasonSemantic === 'stop_loss',
+  'mapOrderEventToChanges should propagate backend exit reason semantics'
 );
 
 const missingIdentifier = mapOrderEventToChanges({ status: 'pending' });

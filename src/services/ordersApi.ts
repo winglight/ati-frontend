@@ -42,6 +42,7 @@ export interface OrderRecordPayload {
   sim_run_id?: string | null;
   exec_plan_id?: string | null;
   execution_kind?: string | null;
+  exit_reason_semantic?: string | null;
   intent_id?: string | null;
   exit_id?: string | null;
   pnl_estimated?: boolean | null;
@@ -645,6 +646,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     correlationId: toNullableString(recordMap.correlation_id),
     pricingPolicy: toNullableString(recordMap.pricing_policy),
     executionKind: resolveExecutionKind(payload),
+    exitReasonSemantic: toNullableString(recordMap.exit_reason_semantic ?? recordMap.exitReasonSemantic),
     intentId: toNullableString(payload.intent_id),
     exitId: toNullableString(payload.exit_id),
     pnlEstimated: resolvePnlEstimated(payload),
@@ -733,6 +735,9 @@ export const mapOrderEventToChanges = (
   }
   if (payload.execution_kind !== undefined || recordMap.executionKind !== undefined || payload.raw_payload !== undefined) {
     changes.executionKind = resolveExecutionKind(payload);
+  }
+  if (recordMap.exit_reason_semantic !== undefined || recordMap.exitReasonSemantic !== undefined) {
+    changes.exitReasonSemantic = toNullableString(recordMap.exit_reason_semantic ?? recordMap.exitReasonSemantic);
   }
   if (payload.intent_id !== undefined) {
     changes.intentId = toNullableString(payload.intent_id);
