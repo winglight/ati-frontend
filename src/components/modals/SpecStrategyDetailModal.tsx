@@ -52,6 +52,7 @@ type RuntimeLogGroups = Record<LogGroupKey, SpecRuntimeEventSummary[]>;
 type SpecSubscriptionStatusView = {
   subscribedAt: string | null;
   refreshedAt: string | null;
+  processedAt: string | null;
   stalenessSeconds: number | null;
   missingLabel: string | null;
   failureReason: string | null;
@@ -510,16 +511,17 @@ const formatStaleness = (value: number | null): string => {
   if (value == null) {
     return '—';
   }
-  if (value < 60) {
-    return `${value}s`;
+  const seconds = Math.max(0, Math.round(value));
+  if (seconds < 60) {
+    return `${seconds}s`;
   }
-  if (value < 3600) {
-    return `${Math.round(value / 60)}m`;
+  if (seconds < 3600) {
+    return `${Math.round(seconds / 60)}m`;
   }
-  if (value < 86400) {
-    return `${Math.round(value / 3600)}h`;
+  if (seconds < 86400) {
+    return `${Math.round(seconds / 3600)}h`;
   }
-  return `${Math.round(value / 86400)}d`;
+  return `${Math.round(seconds / 86400)}d`;
 };
 
 const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
@@ -957,6 +959,7 @@ function SpecStrategyDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [selectedRange, setSelectedRange] = useState<PerformanceRange>('day');
   const [ordersPage, setOrdersPage] = useState(1);
+  const [specConfigsExpanded, setSpecConfigsExpanded] = useState(false);
   const strategyDeploymentId = strategy?.deployment.deploymentId ?? null;
   const strategyVersionId = strategy?.deployment.versionId ?? null;
   const activeDeploymentDetail =
@@ -996,6 +999,7 @@ function SpecStrategyDetailModal({
     setPerformance(null);
     setByDayPerformance(null);
     setError(null);
+    setSpecConfigsExpanded(false);
     loadedDetailKeyRef.current = null;
     loadedPerformanceKeyRef.current = null;
   }, [open, strategyDeploymentId]);
@@ -1460,6 +1464,16 @@ function SpecStrategyDetailModal({
         ),
         subscriberTimestamps.pushedAt
       );
+      const processedAt = readTimestampString(
+        payload.lastProcessedBarAt ?? payload.last_processed_bar_at
+      );
+      const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
+      const stalenessRaw = typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
+        ? Number(stalenessValue)
+        : null;
+      const stalenessSeconds = typeof stalenessRaw === 'number' && Number.isFinite(stalenessRaw)
+        ? stalenessRaw
+        : calcStalenessSeconds(processedAt ?? refreshedAt ?? subscribedAt);
       const status = readString(payload.status)?.toLowerCase() ?? '';
       const reason = readString(payload.reason) ?? readString(payload.message);
       const keys = [
@@ -1473,7 +1487,8 @@ function SpecStrategyDetailModal({
       const item: SpecSubscriptionStatusView = {
         subscribedAt,
         refreshedAt,
-        stalenessSeconds: calcStalenessSeconds(refreshedAt ?? subscribedAt),
+        processedAt,
+        stalenessSeconds,
         missingLabel:
           status === 'active' || refreshedAt
             ? null
@@ -1533,6 +1548,40 @@ function SpecStrategyDetailModal({
       }
     ];
   }, [runtimeLogGroups]);
+
+  const specConfigSections = useMemo(
+    () => [
+      {
+        key: 'risk' as const,
+        title: 'Risk',
+        meta: (
+          <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>
+            Open in /spec-runtime
+          </a>
+        ),
+        lines: summarizeRiskSpec(riskEESummary?.effective.riskManagementSpec)
+      },
+      {
+        key: 'exitEngine' as const,
+        title: 'Exit Engine',
+        meta: <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>,
+        lines: summarizeEESpec(riskEESummary?.effective.exitEngineSpec)
+      },
+      {
+        key: 'orderSpec' as const,
+        title: 'Order Spec',
+        meta: <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>,
+        lines: summarizeOrderSpec(riskEESummary?.effective.orderSpec)
+      },
+      {
+        key: 'simulationSpec' as const,
+        title: 'Simulation Spec',
+        meta: <span>{riskEESummary?.effective.simulationSpec ? 'configured' : 'missing'}</span>,
+        lines: summarizeSimulationSpec(riskEESummary?.effective.simulationSpec)
+      }
+    ],
+    [deployment, riskEESummary]
+  );
 
   return (
     <Modal
@@ -1649,52 +1698,41 @@ function SpecStrategyDetailModal({
               <span>信号节点：{runtimeMeta.signalNodeCount}</span>
               <span>风控规则：{runtimeMeta.riskRuleCount ?? '—'}</span>
             </div>
-            <div className={styles.riskEeGrid}>
-              <article className={styles.riskEeCard}>
-                <div className={styles.riskEeHeader}>
-                  <strong>Risk</strong>
-                  <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>Open in /spec-runtime</a>
+            <section className={styles.specConfigPanel}>
+              <div className={styles.specConfigPanelHeader}>
+                <div>
+                  <strong>Spec 配置</strong>
+                  <span>Risk / Exit Engine / Order Spec / Simulation Spec</span>
                 </div>
-                <div className={styles.riskEeList}>
-                  {summarizeRiskSpec(riskEESummary?.effective.riskManagementSpec).map((line) => (
-                    <span key={line}>{line}</span>
+                <button
+                  type="button"
+                  className={styles.riskEeToggleButton}
+                  aria-expanded={specConfigsExpanded}
+                  aria-label={specConfigsExpanded ? '折叠 Spec 配置' : '展开 Spec 配置'}
+                  title={specConfigsExpanded ? '折叠' : '展开'}
+                  onClick={() => setSpecConfigsExpanded((current) => !current)}
+                >
+                  {specConfigsExpanded ? '⌄' : '^'}
+                </button>
+              </div>
+              {specConfigsExpanded ? (
+                <div className={styles.riskEeGrid}>
+                  {specConfigSections.map((section) => (
+                    <article key={section.key} className={styles.riskEeCard}>
+                      <div className={styles.riskEeHeader}>
+                        <strong>{section.title}</strong>
+                        <div className={styles.riskEeHeaderActions}>{section.meta}</div>
+                      </div>
+                      <div className={`${styles.riskEeList} ${styles.riskEeContent}`}>
+                        {section.lines.map((line) => (
+                          <span key={line}>{line}</span>
+                        ))}
+                      </div>
+                    </article>
                   ))}
                 </div>
-              </article>
-              <article className={styles.riskEeCard}>
-                <div className={styles.riskEeHeader}>
-                  <strong>Exit Engine</strong>
-                  <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>
-                </div>
-                <div className={styles.riskEeList}>
-                  {summarizeEESpec(riskEESummary?.effective.exitEngineSpec).map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </div>
-              </article>
-              <article className={styles.riskEeCard}>
-                <div className={styles.riskEeHeader}>
-                  <strong>Order Spec</strong>
-                  <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>
-                </div>
-                <div className={styles.riskEeList}>
-                  {summarizeOrderSpec(riskEESummary?.effective.orderSpec).map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </div>
-              </article>
-              <article className={styles.riskEeCard}>
-                <div className={styles.riskEeHeader}>
-                  <strong>Simulation Spec</strong>
-                  <span>{riskEESummary?.effective.simulationSpec ? 'configured' : 'missing'}</span>
-                </div>
-                <div className={styles.riskEeList}>
-                  {summarizeSimulationSpec(riskEESummary?.effective.simulationSpec).map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </div>
-              </article>
-            </div>
+              ) : null}
+            </section>
           </section>
 
           <section className={styles.section}>
