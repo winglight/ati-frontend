@@ -718,7 +718,7 @@ export const loadMarketSnapshot = async (
 
     if (params.requireRealtime) {
       try {
-        realtimeTicker = await fetchLatestTicker(token, params.symbol);
+        realtimeTicker = await fetchLatestPrice(token, params.symbol);
       } catch (error) {
         if (!(error instanceof MarketApiError) || (error.status !== 404 && error.status !== 503)) {
           throw error;
@@ -1597,56 +1597,6 @@ export const stopMarketSubscription = async (
   return { subscriptionId: acknowledged ?? String(fallback) };
 };
 
-export const fetchLatestTicker = async (
-  token: string,
-  symbol: string
-): Promise<MarketTickerSnapshot | null> => {
-  const normalizedSymbol = normalizeTrimmedString(symbol);
-  if (!normalizedSymbol) {
-    return null;
-  }
-  const buildTickerPath = (): string =>
-    `/market/ticker/latest?${new URLSearchParams({ symbol: normalizedSymbol }).toString()}`;
-  const asFinite = (value: unknown): number | null => {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
-    if (typeof value === 'string' && value.trim()) {
-      const parsed = Number(value);
-      return Number.isFinite(parsed) ? parsed : null;
-    }
-    return null;
-  };
-  const raw = await fetchJson<Record<string, unknown>>(buildTickerPath(), token, {
-    method: 'GET'
-  });
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const last =
-    asFinite(raw.last) ??
-    asFinite(raw.mid_price) ??
-    asFinite(raw.midPrice) ??
-    asFinite(raw.close);
-  const close = asFinite(raw.close);
-  const change = last != null && close != null ? last - close : null;
-  const changePercent = change != null && close ? (change / close) * 100 : null;
-  return {
-    symbol: String(raw.symbol ?? normalizedSymbol),
-    bid: asFinite(raw.bid),
-    ask: asFinite(raw.ask),
-    last,
-    lastSize: asFinite(raw.last_size) ?? asFinite(raw.lastSize),
-    close,
-    midPrice: asFinite(raw.mid_price) ?? asFinite(raw.midPrice),
-    spread: asFinite(raw.spread),
-    change,
-    changePercent,
-    updatedAt:
-      typeof raw.timestamp === 'string' ? normalizeTrimmedString(raw.timestamp) ?? undefined : undefined
-  };
-};
-
 export const fetchLatestPrice = async (
   token: string,
   symbol: string
@@ -1666,7 +1616,7 @@ export const fetchLatestPrice = async (
     return null;
   };
   const raw = await fetchJson<Record<string, unknown>>(
-    `/market/price?${new URLSearchParams({ symbol: normalizedSymbol }).toString()}`,
+    `/market/price/latest?${new URLSearchParams({ symbol: normalizedSymbol }).toString()}`,
     token,
     { method: 'GET' }
   );

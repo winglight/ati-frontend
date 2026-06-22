@@ -6,7 +6,7 @@ const assert = (condition: unknown, message: string): void => {
 
 import {
   fetchLatestBar,
-  fetchLatestTicker,
+  fetchLatestPrice,
   listActiveSubscriptions,
   loadMarketSnapshot,
   resolveKlineSourceTimeframe,
@@ -181,22 +181,20 @@ try {
   globalContext.fetch = originalFetch;
 }
 
-const tickerRequestedUrls: string[] = [];
+const latestPriceRequestedUrls: string[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
-  tickerRequestedUrls.push(url);
-  if (url.includes('/market/ticker/latest?symbol=MNQ')) {
+  latestPriceRequestedUrls.push(url);
+  if (url.includes('/market/price/latest?symbol=MNQ')) {
     return {
       ok: true,
       status: 200,
       text: async () =>
         JSON.stringify({
           symbol: 'MNQ',
-          last: 24123.5,
-          bid: 24123.25,
-          ask: 24123.75,
+          price: 24124.5,
           close: 24100,
-          timestamp: '2026-03-11T01:23:45Z'
+          timestamp: '2026-03-11T01:23:46Z'
         }),
       json: async () => ({})
     } as Response;
@@ -205,23 +203,20 @@ globalContext.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 
 try {
-  const ticker = await fetchLatestTicker('test-token', 'MNQ');
+  const price = await fetchLatestPrice('test-token', 'MNQ');
 
-  assert(ticker?.symbol === 'MNQ', 'fetchLatestTicker should return the fetched ticker payload');
+  assert(price?.symbol === 'MNQ', 'fetchLatestPrice should return the fetched price payload');
+  assert(price?.last === 24124.5, 'fetchLatestPrice should map price to the display last value');
   assert(
-    ticker?.last === 24123.5,
-    'fetchLatestTicker should preserve the fetched ticker last price'
+    latestPriceRequestedUrls.some((url) => url.includes('/market/price/latest?symbol=MNQ')),
+    'fetchLatestPrice should request the latest price endpoint'
   );
   assert(
-    tickerRequestedUrls.some((url) => url.includes('/market/ticker/latest?symbol=MNQ')),
-    'fetchLatestTicker should request the latest ticker by symbol'
-  );
-  assert(
-    tickerRequestedUrls.every((url) => !url.includes('subscription_id=')),
-    'fetchLatestTicker should not use deprecated subscription_id query parameters'
+    latestPriceRequestedUrls.every((url) => !url.includes('/market/ticker/latest')),
+    'fetchLatestPrice should not request ticker snapshots'
   );
 
-console.log('marketApi latest ticker symbol lookup tests passed');
+  console.log('marketApi latest price symbol lookup tests passed');
 } finally {
   globalContext.fetch = originalFetch;
 }
@@ -322,17 +317,15 @@ globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       json: async () => ({})
     } as Response;
   }
-  if (url.includes('/market/ticker/latest?symbol=SPY')) {
+  if (url.includes('/market/price/latest?symbol=SPY')) {
     return {
       ok: true,
       status: 200,
       text: async () =>
         JSON.stringify({
           symbol: 'SPY',
-          last: 580.35,
+          price: 580.35,
           close: 579.8,
-          bid: 580.34,
-          ask: 580.36,
           timestamp: '2026-03-11T01:25:02Z'
         }),
       json: async () => ({})
@@ -366,13 +359,17 @@ try {
     requireRealtime: true
   });
 
-  assert(snapshot.ticker?.last === 580.35, 'loadMarketSnapshot should use realtime ticker fallback when history is missing');
+  assert(snapshot.ticker?.last === 580.35, 'loadMarketSnapshot should use latest price when history is missing');
   assert(snapshot.kline?.bars.length === 2, 'loadMarketSnapshot should use /market/kline to preserve intermediate bars');
   assert(snapshot.kline?.bars[0]?.timestamp === '2026-03-11T01:20:00.000Z', 'kline fallback should keep the first intermediate bar');
   assert(snapshot.kline?.bars[1]?.close === 580.3, 'kline fallback should preserve latest close');
   assert(
-    realtimeFallbackUrls.some((url) => url.includes('/market/ticker/latest?symbol=SPY')),
-    'loadMarketSnapshot should request realtime ticker fallback'
+    realtimeFallbackUrls.some((url) => url.includes('/market/price/latest?symbol=SPY')),
+    'loadMarketSnapshot should request latest price fallback'
+  );
+  assert(
+    realtimeFallbackUrls.every((url) => !url.includes('/market/ticker/latest')),
+    'loadMarketSnapshot should not request ticker snapshots'
   );
   assert(
     !realtimeFallbackUrls.some((url) => url.endsWith('/market/subscription/start')),
