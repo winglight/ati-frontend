@@ -266,7 +266,18 @@ const resolveSubscriptionStalenessText = (
   }
   const payload = asRecord(matchingEvent.payload) ?? {};
   const timeframe = normalizeTimeframe(payload.timeframe ?? payload.interval) ?? primaryTimeframe;
+  const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
+  const explicitStaleness =
+    typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
+      ? Number(stalenessValue)
+      : null;
+  if (typeof explicitStaleness === 'number' && Number.isFinite(explicitStaleness)) {
+    const staleness = formatDurationCompact(explicitStaleness);
+    return timeframe && staleness ? `${timeframe} ${staleness}` : null;
+  }
   const latestPush = pickLatestTimestamp(
+    asString(payload.lastProcessedBarAt),
+    asString(payload.last_processed_bar_at),
     asString(payload.lastPushedAt),
     asString(payload.last_pushed_at),
     asString(payload.pushedAt),
