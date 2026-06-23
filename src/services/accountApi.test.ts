@@ -4,7 +4,7 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-import { mapAccountSummary, mapAccountPositions } from './accountApi.js';
+import { fetchAccountSummary, mapAccountSummary, mapAccountPositions } from './accountApi.js';
 
 type SummaryPayload = Parameters<typeof mapAccountSummary>[0];
 
@@ -294,3 +294,25 @@ assert(
 );
 
 console.log('accountApi positions mapping deduplication tests passed');
+
+const originalFetch = globalThis.fetch;
+let requestedUrl: string | null = null;
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  requestedUrl = input instanceof URL ? input.toString() : String(input);
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}) as typeof fetch;
+
+try {
+  await fetchAccountSummary('token-1', { refresh: true });
+  assert(
+    requestedUrl === '/account/summary?refresh=true',
+    'Manual account summary refresh should request refresh=true'
+  );
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
+console.log('accountApi refresh request tests passed');

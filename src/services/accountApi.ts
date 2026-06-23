@@ -455,9 +455,11 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
 };
 
 export const fetchAccountSummary = async (
-  token: string
+  token: string,
+  options: { refresh?: boolean } = {}
 ): Promise<FetchJsonResult<AccountSummaryPayload>> => {
-  return fetchJson<AccountSummaryPayload>('/account/summary', token, { method: 'GET' });
+  const path = options.refresh ? '/account/summary?refresh=true' : '/account/summary';
+  return fetchJson<AccountSummaryPayload>(path, token, { method: 'GET' });
 };
 
 export const fetchAccountPositions = async (

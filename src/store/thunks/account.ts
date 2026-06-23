@@ -23,7 +23,7 @@ export const refreshAccountSummary = createAsyncThunk<void, void, { state: RootS
   'account/refreshSummary',
   async (_, thunkAPI) => {
     const token = requireToken(thunkAPI.getState());
-    const result = await fetchAccountSummary(token);
+    const result = await fetchAccountSummary(token, { refresh: true });
     if (isAccountServiceUnavailable(result.serviceStatus)) {
       thunkAPI.dispatch(
         setAccountServiceWarning(result.serviceStatus?.trim() || ACCOUNT_SERVICE_OFFLINE_MESSAGE)
