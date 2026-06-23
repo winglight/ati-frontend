@@ -47,7 +47,7 @@ type ManualEvaluationTarget =
   | { type: 'period'; reportId: string; periodType: string }
   | { type: 'evaluation'; reportId: string; periodType: string };
 
-type ReportCatalogCategory = 'all' | 'spec_runtime' | 'spec_evaluation' | 'daily_execution_quality' | 'weekly_execution_trend';
+type ReportCatalogCategory = 'all' | 'spec_runtime' | 'spec_evaluation' | 'daily_execution_quality' | 'weekly_execution_trend' | 'monthly_execution_trend';
 
 const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
   enabled: true,
@@ -164,6 +164,7 @@ const executionReportSection = (
   const quality = executionQualityFromReport(item);
   if (category === 'daily_execution_quality') return asRecord(quality.dailyReport);
   if (category === 'weekly_execution_trend') return asRecord(quality.weeklyTrendReport);
+  if (category === 'monthly_execution_trend') return asRecord(quality.weeklyTrendReport);
   return {};
 };
 
@@ -470,6 +471,7 @@ function SpecReportsPage() {
       if (!token) return;
       setSelectedReportId(item.reportId);
       setLegacyReport(null);
+      setReport(null);
       setLegacyReportError(null);
       setLegacyReportLoading(true);
       try {
@@ -484,6 +486,8 @@ function SpecReportsPage() {
     if (item.reportId === selectedReportId) {
       return;
     }
+    setLegacyReport(null);
+    setLegacyReportError(null);
     await handleSelectReport(item.reportId);
   }, [handleSelectReport, selectedReportId, token]);
 
@@ -502,10 +506,13 @@ function SpecReportsPage() {
     if (detailType === 'period') {
       updateReportUrl(detailPeriod, item.reportId);
       setPeriodType(detailPeriod);
+      setLegacyReport(null);
+      setLegacyReportError(null);
       await loadReports(item.reportId);
       return;
     }
     setLegacyReport(null);
+    setReport(null);
     setLegacyReportError(null);
     setLegacyReportLoading(true);
     try {
@@ -615,7 +622,7 @@ function SpecReportsPage() {
   }, [catalogItems, selectedCatalogCategory, selectedReportId]);
   const selectedExecutionSection = executionReportSection(report, selectedCatalogCategory);
   const selectedExecutionSummary = executionSummary(selectedExecutionSection);
-  const showingExecutionReport = selectedCatalogCategory === 'daily_execution_quality' || selectedCatalogCategory === 'weekly_execution_trend';
+  const showingExecutionReport = selectedCatalogCategory === 'daily_execution_quality' || selectedCatalogCategory === 'weekly_execution_trend' || selectedCatalogCategory === 'monthly_execution_trend';
   const taskRunsPageSize = 8;
   const taskRunsTotalPages = Math.max(1, Math.ceil(taskRuns.length / taskRunsPageSize));
   const taskRunsPageItems = taskRuns.slice((taskRunsPage - 1) * taskRunsPageSize, taskRunsPage * taskRunsPageSize);
@@ -673,6 +680,7 @@ function SpecReportsPage() {
               <option value="spec_evaluation">SPEC Evaluation Report</option>
               <option value="daily_execution_quality">Daily Execution Quality</option>
               <option value="weekly_execution_trend">Weekly Slippage Trend</option>
+              <option value="monthly_execution_trend">Monthly Slippage Trend</option>
             </select>
           </label>
           <label className={styles.filterField}>
@@ -719,16 +727,123 @@ function SpecReportsPage() {
           <span className={styles.eyebrow}>{selectedCatalogItem?.category ?? report?.periodType ?? periodType}</span>
           <h2>{selectedCatalogItem ? `${selectedCatalogItem.title} · ${selectedCatalogItem.periodLabel}` : asText(report?.periodLabel ?? report?.period?.label, 'No report selected')}</h2>
           <p>
-            {report
+            {selectedCatalogCategory === 'spec_evaluation' && legacyReport
+              ? `${legacyReport.recommendation} · ${reportLlmLabel(reportLlmStatus(legacyReport))} · deployment ${legacyReport.deploymentId ?? '—'}`
+              : report
               ? `${report.status} · ${report.dataStatus} · ${report.tradeCount} trades · ${report.strategyCount} strategies`
               : 'Generate or select a report to view details.'}
           </p>
         </div>
         <div className={styles.headerStatus}>
-          <strong>{asText(report?.finalRecommendation ?? llmEvaluation.finalRecommendation, '—')}</strong>
-          <span>{asText(report?.llmStatus ?? llmEvaluation.status, 'not_requested')}</span>
+          <strong>{selectedCatalogCategory === 'spec_evaluation' ? asText(legacyReport?.recommendation, '—') : asText(report?.finalRecommendation ?? llmEvaluation.finalRecommendation, '—')}</strong>
+          <span>{selectedCatalogCategory === 'spec_evaluation' ? reportLlmLabel(reportLlmStatus(legacyReport)) : asText(report?.llmStatus ?? llmEvaluation.status, 'not_requested')}</span>
         </div>
       </section>
+
+      {legacyReportLoading ? <div className={styles.emptyInline}>Loading report...</div> : null}
+      {legacyReportError ? <div className={styles.errorBox}>{legacyReportError}</div> : null}
+      {selectedCatalogCategory === 'spec_evaluation' && legacyReport ? (
+        <>
+          <section className={styles.legacySummary}>
+            <div>
+              <span>Summary</span>
+              <p>{asText(reportData(legacyReport).summary, 'No summary available.')}</p>
+            </div>
+            <div>
+              <span>Drift</span>
+              <p>{asText(reportDrift(legacyReport).summary, asText(legacyReport.driftType, 'No drift summary.'))}</p>
+            </div>
+          </section>
+
+          <section className={styles.metricGrid}>
+            <MetricCard label="Net PnL" value={formatMoney(reportPerformance(legacyReport).netPnl)} tone={metricTone(reportPerformance(legacyReport).netPnl)} />
+            <MetricCard label="Trades" value={formatNumber(reportPerformance(legacyReport).tradeCount)} />
+            <MetricCard label="Win Rate" value={formatPct(reportPerformance(legacyReport).winRate)} />
+            <MetricCard label="Profit Factor" value={formatNumber(reportPerformance(legacyReport).profitFactor)} />
+            <MetricCard label="Max DD" value={formatMoney(reportPerformance(legacyReport).maxDrawdown)} tone={metricTone(reportPerformance(legacyReport).maxDrawdown)} />
+            <MetricCard label="Commission" value={formatMoney(reportPerformance(legacyReport).commission)} />
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <h3>LLM Evaluation</h3>
+              <div className={styles.headerActions}>
+                {legacyReport.llmLogId ? (
+                  <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
+                    Open LLM log
+                  </button>
+                ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+                {isLlmFailureStatus(reportLlmStatus(legacyReport)) ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => handleOpenManualEvaluation({ type: 'evaluation', reportId: legacyReport.reportId, periodType: legacyReport.periodType })}
+                  >
+                    Manual entry
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <p className={styles.summaryText}>
+              {asText(reportLlmEvaluation(legacyReport).summary, asText(reportData(legacyReport).llmError, 'No LLM evaluation summary.'))}
+            </p>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <h3>Suggested Actions</h3>
+              <span>{reportManualActionSuggestions(legacyReport).length} items</span>
+            </div>
+            <div className={styles.actionPlan}>
+              {reportManualActionSuggestions(legacyReport).map((item, index) => (
+                <div key={`legacy-action-${index}`} className={styles.actionItem}>
+                  <span>{String(item)}</span>
+                </div>
+              ))}
+              {!reportManualActionSuggestions(legacyReport).length ? (
+                <div className={styles.emptyInline}>No manual action suggestions.</div>
+              ) : null}
+            </div>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <h3>Recent Orders</h3>
+              <span>{recentOrders(legacyReport).length} shown</span>
+            </div>
+            <div className={styles.tableWrapper}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Symbol</th>
+                    <th>Side</th>
+                    <th>Status</th>
+                    <th>Qty</th>
+                    <th>Avg Fill</th>
+                    <th>PnL</th>
+                    <th>Executed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentOrders(legacyReport).slice(0, 12).map((order, index) => (
+                    <tr key={String(order.orderId ?? order.correlationId ?? index)}>
+                      <td>{formatNumber(order.orderId)}</td>
+                      <td>{asText(order.symbol)}</td>
+                      <td>{asText(order.side)}</td>
+                      <td>{asText(order.status)}</td>
+                      <td>{formatNumber(order.filledQuantity ?? order.quantity)}</td>
+                      <td>{formatNumber(order.avgFillPrice)}</td>
+                      <td className={metricTone(order.realizedPnl)}>{formatMoney(order.realizedPnl)}</td>
+                      <td>{formatTime(typeof order.executedAt === 'string' ? order.executedAt : null)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : null}
 
       {report?.status === 'skipped' ? (
         <div className={styles.emptyState}>{report.skipReason ?? 'No trades in this period. Report skipped.'}</div>
@@ -772,8 +887,8 @@ function SpecReportsPage() {
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <h3>{selectedCatalogCategory === 'weekly_execution_trend' ? 'Daily Trend' : 'Strategy Breakdown'}</h3>
-              <span>{selectedCatalogCategory === 'weekly_execution_trend' ? executionRows(selectedExecutionSection, 'byDay').length : executionRows(selectedExecutionSection, 'byStrategy').length} rows</span>
+              <h3>{selectedCatalogCategory === 'daily_execution_quality' ? 'Strategy Breakdown' : 'Daily Trend'}</h3>
+              <span>{selectedCatalogCategory === 'daily_execution_quality' ? executionRows(selectedExecutionSection, 'byStrategy').length : executionRows(selectedExecutionSection, 'byDay').length} rows</span>
             </div>
             <div className={styles.tableWrapper}>
               <table className={styles.table}>
@@ -790,7 +905,7 @@ function SpecReportsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(selectedCatalogCategory === 'weekly_execution_trend' ? executionRows(selectedExecutionSection, 'byDay') : executionRows(selectedExecutionSection, 'byStrategy')).map((item) => (
+                  {(selectedCatalogCategory === 'daily_execution_quality' ? executionRows(selectedExecutionSection, 'byStrategy') : executionRows(selectedExecutionSection, 'byDay')).map((item) => (
                     <tr key={String(item.key)}>
                       <td>{asText(item.key)}</td>
                       <td>{formatNumber(item.exitOrderCount)}</td>
@@ -810,11 +925,11 @@ function SpecReportsPage() {
           <div className={styles.twoColumn}>
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
-                <h3>{selectedCatalogCategory === 'weekly_execution_trend' ? 'Trigger Timeframe' : 'Order Spec Breakdown'}</h3>
+                <h3>{selectedCatalogCategory === 'daily_execution_quality' ? 'Order Spec Breakdown' : 'Trigger Timeframe'}</h3>
                 <span>Runner configuration attribution</span>
               </div>
               <div className={styles.compactRows}>
-                {(selectedCatalogCategory === 'weekly_execution_trend' ? executionRows(selectedExecutionSection, 'byTriggerTimeframe') : executionRows(selectedExecutionSection, 'byOrderSpec')).map((item) => (
+                {(selectedCatalogCategory === 'daily_execution_quality' ? executionRows(selectedExecutionSection, 'byOrderSpec') : executionRows(selectedExecutionSection, 'byTriggerTimeframe')).map((item) => (
                   <div key={String(item.key)} className={styles.compactRow}>
                     <span>{asText(item.key)}</span>
                     <strong>{formatNumber(item.exitOrderCount)} exits</strong>
@@ -1210,127 +1325,6 @@ function SpecReportsPage() {
                   <pre className={styles.preBlock}>{llmLog.error}</pre>
                 </>
               ) : null}
-            </>
-          ) : null}
-        </div>
-      </Modal>
-
-      <Modal
-        open={Boolean(legacyReport) || legacyReportLoading || Boolean(legacyReportError)}
-        onClose={() => {
-          setLegacyReport(null);
-          setLegacyReportError(null);
-        }}
-        title="Evaluation Report"
-        size="lg"
-      >
-        <div className={styles.modalStack}>
-          {legacyReportLoading ? <div className={styles.emptyInline}>Loading report...</div> : null}
-          {legacyReportError ? <div className={styles.errorBox}>{legacyReportError}</div> : null}
-          {legacyReport ? (
-            <>
-              <div className={styles.modalMeta}>
-                <span>{legacyReport.periodType} · {legacyReport.reportId}</span>
-                <span>{legacyReport.recommendation} · {reportLlmLabel(reportLlmStatus(legacyReport))} · {formatTime(legacyReport.createdAt)}</span>
-              </div>
-              <section className={styles.legacySummary}>
-                <div>
-                  <span>Summary</span>
-                  <p>{asText(reportData(legacyReport).summary, 'No summary available.')}</p>
-                </div>
-                <div>
-                  <span>Drift</span>
-                  <p>{asText(reportDrift(legacyReport).summary, asText(legacyReport.driftType, 'No drift summary.'))}</p>
-                </div>
-              </section>
-
-              <div className={styles.metricGridModal}>
-                <MetricCard label="Net PnL" value={formatMoney(reportPerformance(legacyReport).netPnl)} tone={metricTone(reportPerformance(legacyReport).netPnl)} />
-                <MetricCard label="Trades" value={formatNumber(reportPerformance(legacyReport).tradeCount)} />
-                <MetricCard label="Win Rate" value={formatPct(reportPerformance(legacyReport).winRate)} />
-                <MetricCard label="Profit Factor" value={formatNumber(reportPerformance(legacyReport).profitFactor)} />
-                <MetricCard label="Max DD" value={formatMoney(reportPerformance(legacyReport).maxDrawdown)} tone={metricTone(reportPerformance(legacyReport).maxDrawdown)} />
-                <MetricCard label="Commission" value={formatMoney(reportPerformance(legacyReport).commission)} />
-              </div>
-
-              <section className={styles.panelSubsection}>
-                <div className={styles.panelHeader}>
-                  <h3>LLM Evaluation</h3>
-                  <div className={styles.headerActions}>
-                    {legacyReport.llmLogId ? (
-                      <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
-                        Open LLM log
-                      </button>
-                    ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
-                    {isLlmFailureStatus(reportLlmStatus(legacyReport)) ? (
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        onClick={() => handleOpenManualEvaluation({ type: 'evaluation', reportId: legacyReport.reportId, periodType: legacyReport.periodType })}
-                      >
-                        Manual entry
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-                <p className={styles.summaryText}>
-                  {asText(reportLlmEvaluation(legacyReport).summary, asText(reportData(legacyReport).llmError, 'No LLM evaluation summary.'))}
-                </p>
-              </section>
-
-              <section className={styles.panelSubsection}>
-                <div className={styles.panelHeader}>
-                  <h3>Suggested Actions</h3>
-                  <span>{reportManualActionSuggestions(legacyReport).length} items</span>
-                </div>
-                <div className={styles.actionPlan}>
-                  {reportManualActionSuggestions(legacyReport).map((item, index) => (
-                    <div key={`legacy-action-${index}`} className={styles.actionItem}>
-                      <span>{String(item)}</span>
-                    </div>
-                  ))}
-                  {!reportManualActionSuggestions(legacyReport).length ? (
-                    <div className={styles.emptyInline}>No manual action suggestions.</div>
-                  ) : null}
-                </div>
-              </section>
-
-              <section className={styles.panelSubsection}>
-                <div className={styles.panelHeader}>
-                  <h3>Recent Orders</h3>
-                  <span>{recentOrders(legacyReport).length} shown</span>
-                </div>
-                <div className={styles.tableWrapper}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Order</th>
-                        <th>Symbol</th>
-                        <th>Side</th>
-                        <th>Status</th>
-                        <th>Qty</th>
-                        <th>Avg Fill</th>
-                        <th>PnL</th>
-                        <th>Executed</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentOrders(legacyReport).slice(0, 12).map((order, index) => (
-                        <tr key={String(order.orderId ?? order.correlationId ?? index)}>
-                          <td>{formatNumber(order.orderId)}</td>
-                          <td>{asText(order.symbol)}</td>
-                          <td>{asText(order.side)}</td>
-                          <td>{asText(order.status)}</td>
-                          <td>{formatNumber(order.filledQuantity ?? order.quantity)}</td>
-                          <td>{formatNumber(order.avgFillPrice)}</td>
-                          <td className={metricTone(order.realizedPnl)}>{formatMoney(order.realizedPnl)}</td>
-                          <td>{formatTime(typeof order.executedAt === 'string' ? order.executedAt : null)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
             </>
           ) : null}
         </div>

@@ -62,7 +62,7 @@
 
 .reportWorkspace {
   display: grid;
-  grid-template-columns: minmax(560px, 640px) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
   gap: var(--spacing-lg);
   align-items: start;
 }
@@ -72,6 +72,10 @@
   top: var(--spacing-lg);
   max-height: calc(100vh - 32px);
   overflow: auto;
+}
+
+.reportListPanel .reportFilters {
+  grid-template-columns: 1fr;
 }
 
 .reportDetailColumn {
