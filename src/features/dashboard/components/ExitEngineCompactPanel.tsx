@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchExitEngineSummary,
+  normalizeExitEngineSummary,
   type ExitEngineSummaryResponse
 } from '@services/riskApi';
 import {
@@ -189,9 +190,10 @@ function ExitEngineCompactPanel({
     );
   }, [items, onItemsChange]);
 
-  const applySummary = useCallback((summaryPayload: ExitEngineSummaryResponse) => {
+  const applySummary = useCallback((summaryPayload: unknown) => {
     lastSummaryMessageAtRef.current = Date.now();
-    setSummary((current) => (hasSameSummarySignature(current, summaryPayload) ? current : summaryPayload));
+    const normalizedSummary = normalizeExitEngineSummary(summaryPayload);
+    setSummary((current) => (hasSameSummarySignature(current, normalizedSummary) ? current : normalizedSummary));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -239,7 +241,7 @@ function ExitEngineCompactPanel({
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
-            applySummary(envelope.payload as ExitEngineSummaryResponse);
+            applySummary(envelope.payload);
             return;
           }
           if (envelope.type === 'event' && envelope.event === 'risk.status') {

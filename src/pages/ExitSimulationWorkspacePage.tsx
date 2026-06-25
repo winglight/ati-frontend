@@ -10,6 +10,7 @@ import {
   fetchRiskSimSettings,
   fetchExitEngineSummary,
   fetchExitTemplates,
+  normalizeExitEngineSummary,
   updateRiskSimSettings,
   publishExitIntent,
   type ExitEngineSummaryResponse,
@@ -855,7 +856,7 @@ function ExitSimulationWorkspacePage() {
             return;
           }
           if (eventName === 'risk.exit.summary' && payload.payload && typeof payload.payload === 'object') {
-            setSummary(payload.payload as ExitEngineSummaryResponse);
+            setSummary(normalizeExitEngineSummary(payload.payload));
           }
           if (eventName.startsWith('risk.') || eventName.startsWith('orders.')) {
             setSimConnectionState('connected');
