@@ -52,11 +52,6 @@ const CHAT_ACTION_OPTIONS = [
     id: 'generate_preset_yaml',
     label: 'Generate Preset YAML',
     description: '生成 preset YAML，并交给后续校验/导入链路。'
-  },
-  {
-    id: 'create_workflow_from_preset',
-    label: 'Create Workflow From Preset',
-    description: '把当前 preset 转换成 Strategy Studio workflow 实例。'
   }
 ] as const;
 
@@ -561,11 +556,7 @@ function AgentsPage() {
         content: command
       });
       setSelectedSession(session);
-      setMessage(
-        selectedActionId === 'create_workflow_from_preset'
-          ? '已发送写入确认请求，请在对话中继续确认。'
-          : `已发送命令：${command}。`
-      );
+      setMessage(`已发送命令：${command}。`);
       await refreshCore();
     } catch (actionError) {
       setError(extractErrorMessage(actionError, '触发 Agent action 失败'));

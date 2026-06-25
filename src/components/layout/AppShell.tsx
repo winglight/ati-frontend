@@ -99,7 +99,6 @@ function AppShell({ children }: AppShellProps) {
         {allowedServices.has('agents') && agentsOpen ? (
           <div className={styles.floatingPanel}>
             <EmbeddedAgentsPanel
-              preferredAgentId="strategy_studio_agent"
               defaultSessionTitle="Floating Agents Chat"
               introText="全局 Agents 浮动聊天框。可直接输入需求或使用 `/` 命令，写入类操作会先确认。"
               compact

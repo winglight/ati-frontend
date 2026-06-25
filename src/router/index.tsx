@@ -23,7 +23,6 @@ const NewsLlmTradeConfigPage = lazy(() => import('@pages/NewsLlmTrade/ConfigPage
 const NewsLlmTradeNewsPage = lazy(() => import('@pages/NewsLlmTrade/NewsListPage'));
 const NewsLlmTradeLogsPage = lazy(() => import('@pages/NewsLlmTrade/LlmLogsPage'));
 const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSignalsPage'));
-const StrategyStudioPage = lazy(() => import('@pages/StrategyStudioPage'));
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
 const AgentsPage = lazy(() => import('@pages/AgentsPage'));
@@ -71,7 +70,7 @@ function FeatureGate({
   service,
   children
 }: {
-  service: 'audit' | 'agents' | 'strategy_studio';
+  service: 'audit' | 'agents';
   children: ReactElement;
 }) {
   const snapshot = useAppSelector((state) => state.license.snapshot);
@@ -149,15 +148,6 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/news-llm-trade/signals',
     element: <NewsLlmTradeSignalsPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/strategy-studio',
-    element: (
-      <FeatureGate service="strategy_studio">
-        <StrategyStudioPage />
-      </FeatureGate>
-    ),
     errorElement: <RouteError />
   },
   {
