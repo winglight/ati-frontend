@@ -56,8 +56,6 @@ function App() {
         return 'ATI - News LLM Logs';
       case '/news-llm-trade/signals':
         return 'ATI - News LLM Signals';
-      case '/strategy-studio':
-        return i18n.language === 'en' ? 'ATI - Strategy Studio' : 'ATI - 策略工作台';
       case '/agents':
         return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
       case '/login':

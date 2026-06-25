@@ -9,8 +9,7 @@ const spaNavigationRoutes = [
   /^\/audit$/,
   /^\/orders$/,
   /^\/risk-rules$/,
-  /^\/strategies$/,
-  /^\/strategy-studio$/
+  /^\/strategies$/
 ];
 
 function spaNavigationFallback(): Plugin {
@@ -141,10 +140,6 @@ export default defineConfig({
         changeOrigin: true
       },
       '/audit': {
-        target: devProxyTarget,
-        changeOrigin: true
-      },
-      '/strategy-studio': {
         target: devProxyTarget,
         changeOrigin: true
       },

@@ -176,11 +176,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               Audit
             </button>
           ) : null}
-          {allowedServices.has('strategy_studio') ? (
-            <button type="button" className={styles.iconButton} onClick={() => navigate('/strategy-studio')}>
-              Studio
-            </button>
-          ) : null}
           {allowedServices.has('agents') ? (
             <button type="button" className={styles.iconButton} onClick={() => navigate('/agents')}>
               Agents
@@ -249,18 +244,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   }}
                 >
                   Audit
-                </button>
-              ) : null}
-              {allowedServices.has('strategy_studio') ? (
-                <button
-                  type="button"
-                  className={styles.mobileMenuItem}
-                  onClick={() => {
-                    navigate('/strategy-studio');
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  Studio
                 </button>
               ) : null}
               {allowedServices.has('agents') ? (

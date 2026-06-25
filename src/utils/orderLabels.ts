@@ -38,10 +38,6 @@ const inferSpecFlavor = (order: OrderItem): 'v1' | 'v2' | null => {
   if (order.packageId != null || order.deploymentId != null) {
     return 'v2';
   }
-  const strategy = (order.strategy ?? '').trim();
-  if (strategy.startsWith('strategy-studio-')) {
-    return 'v1';
-  }
   return null;
 };
 
