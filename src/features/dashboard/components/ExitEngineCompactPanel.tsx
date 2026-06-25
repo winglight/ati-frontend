@@ -26,7 +26,8 @@ const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
   timestamp: null
 };
 
-const STATUS_REFRESH_COOLDOWN_MS = 3000;
+const SUMMARY_RESUBSCRIBE_CHECK_MS = 15000;
+const SUMMARY_STALE_AFTER_MS = 45000;
 
 const EXIT_MODE_LABEL: Record<string, string> = {
   fixed_rr: '固定 RR',
@@ -117,8 +118,8 @@ function ExitEngineCompactPanel({
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
-  const lastRefreshStartedAtRef = useRef(0);
-  const delayedRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSummaryMessageAtRef = useRef(0);
+  const resubscribeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const aggregate = useMemo(() => {
     const base = summary.items.reduce(
@@ -189,6 +190,7 @@ function ExitEngineCompactPanel({
   }, [items, onItemsChange]);
 
   const applySummary = useCallback((summaryPayload: ExitEngineSummaryResponse) => {
+    lastSummaryMessageAtRef.current = Date.now();
     setSummary((current) => (hasSameSummarySignature(current, summaryPayload) ? current : summaryPayload));
   }, []);
 
@@ -200,7 +202,6 @@ function ExitEngineCompactPanel({
       return;
     }
     refreshInFlightRef.current = true;
-    lastRefreshStartedAtRef.current = Date.now();
     setLoading(true);
     setError(null);
     try {
@@ -214,46 +215,25 @@ function ExitEngineCompactPanel({
     }
   }, [applySummary, token]);
 
-  const scheduleStatusRefresh = useCallback(() => {
-    const elapsed = Date.now() - lastRefreshStartedAtRef.current;
-    const delay = Math.max(0, STATUS_REFRESH_COOLDOWN_MS - elapsed);
-    if (delay === 0) {
-      void refresh();
-      return;
-    }
-    if (delayedRefreshTimerRef.current !== null) {
-      return;
-    }
-    delayedRefreshTimerRef.current = setTimeout(() => {
-      delayedRefreshTimerRef.current = null;
-      void refresh();
-    }, delay);
-  }, [refresh]);
-
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  useEffect(() => {
-    return () => {
-      if (delayedRefreshTimerRef.current !== null) {
-        clearTimeout(delayedRefreshTimerRef.current);
-        delayedRefreshTimerRef.current = null;
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!token) {
       return;
     }
     let handle: WebSocketSubscription | null = null;
+    const sendSummarySubscription = () => {
+      handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
+    };
     handle = subscribeWebSocket({
       name: 'ws',
       tokenProvider: () => token,
       onOpen: () => {
         setWsConnected(true);
-        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
+        lastSummaryMessageAtRef.current = 0;
+        sendSummarySubscription();
       },
       onMessage: (raw) => {
         try {
@@ -263,7 +243,7 @@ function ExitEngineCompactPanel({
             return;
           }
           if (envelope.type === 'event' && envelope.event === 'risk.status') {
-            scheduleStatusRefresh();
+            sendSummarySubscription();
           }
         } catch (_error) {
           return;
@@ -280,10 +260,24 @@ function ExitEngineCompactPanel({
       }
     });
 
+    resubscribeTimerRef.current = setInterval(() => {
+      if (!handle?.isOpen()) {
+        return;
+      }
+      const lastSeen = lastSummaryMessageAtRef.current;
+      if (lastSeen === 0 || Date.now() - lastSeen >= SUMMARY_STALE_AFTER_MS) {
+        sendSummarySubscription();
+      }
+    }, SUMMARY_RESUBSCRIBE_CHECK_MS);
+
     return () => {
+      if (resubscribeTimerRef.current !== null) {
+        clearInterval(resubscribeTimerRef.current);
+        resubscribeTimerRef.current = null;
+      }
       handle?.dispose();
     };
-  }, [applySummary, scheduleStatusRefresh, token]);
+  }, [applySummary, token]);
 
   if (hidden) {
     return null;
