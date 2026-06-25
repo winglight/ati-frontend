@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
 import styles from './ToastCenter.module.css';
@@ -100,13 +100,13 @@ const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
   const dispatch = useAppDispatch();
   const toasts = useAppSelector((state) => state.toast.items);
 
+  const handleDismiss = useCallback((id: string) => {
+    dispatch(removeToast(id));
+  }, [dispatch]);
+
   if (!toasts.length) {
     return null;
   }
-
-  const handleDismiss = (id: string) => {
-    dispatch(removeToast(id));
-  };
 
   return (
     <div className={`${styles.toastContainer} ${styles[position]}`}>
