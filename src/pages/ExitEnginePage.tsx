@@ -12,6 +12,7 @@ import {
   fetchExitEngineSummary,
   fetchExitTemplates,
   fetchRiskSpecSummary,
+  normalizeExitEngineSummary,
   saveExitSettings,
   saveExitTemplate,
   type ExitEngineSummaryResponse,
@@ -1057,8 +1058,7 @@ function ExitEnginePage() {
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
-            const payload = envelope.payload as ExitEngineSummaryResponse;
-            setSummary(payload);
+            setSummary(normalizeExitEngineSummary(envelope.payload));
             return;
           }
         } catch (_error) {

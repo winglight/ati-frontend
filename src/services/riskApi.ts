@@ -964,6 +964,20 @@ export interface ExitEngineSummaryResponse {
   timestamp?: string | null;
 }
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+export const normalizeExitEngineSummary = (payload: unknown): ExitEngineSummaryResponse => {
+  const record = asRecord(payload);
+  return {
+    items: Array.isArray(record.items) ? (record.items as ExitSymbolSummaryItem[]) : [],
+    logs: Array.isArray(record.logs) ? (record.logs as ExitEngineSummaryResponse['logs']) : [],
+    orders: Array.isArray(record.orders) ? (record.orders as ExitEngineSummaryResponse['orders']) : [],
+    intents: Array.isArray(record.intents) ? (record.intents as ExitEngineSummaryResponse['intents']) : [],
+    timestamp: typeof record.timestamp === 'string' ? record.timestamp : null
+  };
+};
+
 export interface ExitTemplateRecord {
   id: string;
   name: string;
@@ -1051,7 +1065,8 @@ export const fetchExitEngineSummary = async (
   }
   const query = searchParams.toString();
   const endpoint = query ? `/risk/exit/summary?${query}` : '/risk/exit/summary';
-  return fetchJson<ExitEngineSummaryResponse>(endpoint, token, { method: 'GET' });
+  const payload = await fetchJson<unknown>(endpoint, token, { method: 'GET' });
+  return normalizeExitEngineSummary(payload);
 };
 
 export const saveExitSettings = async (
