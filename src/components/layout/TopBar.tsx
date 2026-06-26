@@ -176,11 +176,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               Audit
             </button>
           ) : null}
-          {allowedServices.has('agents') ? (
-            <button type="button" className={styles.iconButton} onClick={() => navigate('/agents')}>
-              Agents
-            </button>
-          ) : null}
           <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
             {t('topbar.buttons.config')}
           </button>
@@ -244,18 +239,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   }}
                 >
                   Audit
-                </button>
-              ) : null}
-              {allowedServices.has('agents') ? (
-                <button
-                  type="button"
-                  className={styles.mobileMenuItem}
-                  onClick={() => {
-                    navigate('/agents');
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  Agents
                 </button>
               ) : null}
               <button

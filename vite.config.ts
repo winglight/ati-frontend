@@ -5,7 +5,6 @@ import path from 'node:path';
 
 const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000';
 const spaNavigationRoutes = [
-  /^\/agents(?:\/.*)?$/,
   /^\/audit$/,
   /^\/orders$/,
   /^\/risk-rules$/,
@@ -72,10 +71,6 @@ export default defineConfig({
         changeOrigin: true
       },
       '/api': {
-        target: devProxyTarget,
-        changeOrigin: true
-      },
-      '/agents': {
         target: devProxyTarget,
         changeOrigin: true
       },
