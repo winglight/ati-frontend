@@ -56,6 +56,8 @@ type SpecSubscriptionStatusView = {
   stalenessSeconds: number | null;
   missingLabel: string | null;
   failureReason: string | null;
+  status: string;
+  eventScore: number;
 };
 
 type OverviewRow = {
@@ -505,6 +507,37 @@ const isSubscriptionStale = (
     return expectedSeconds != null ? stalenessSeconds > expectedSeconds : stalenessSeconds > 120;
   }
   return stalenessSeconds > 120;
+};
+
+const subscriptionStatusRank = (status: string | null | undefined): number => {
+  switch (String(status ?? '').trim().toLowerCase()) {
+    case 'active':
+      return 4;
+    case 'idle':
+      return 3;
+    case 'unknown':
+      return 2;
+    case 'stale':
+      return 1;
+    case 'missing':
+      return 0;
+    default:
+      return 2;
+  }
+};
+
+const timestampScore = (...values: Array<string | null | undefined>): number => {
+  let score = 0;
+  values.forEach((value) => {
+    if (!value) {
+      return;
+    }
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed > score) {
+      score = parsed;
+    }
+  });
+  return score;
 };
 
 const formatStaleness = (value: number | null): string => {
@@ -1499,11 +1532,16 @@ function SpecStrategyDetailModal({
           status === 'active' && refreshedAt
             ? null
             : reason,
+        status,
+        eventScore: timestampScore(refreshedAt, processedAt, subscribedAt, event.occurredAt),
       };
       keys.forEach((key) => {
         const existing = statuses.get(key);
         if (
           !existing ||
+          item.eventScore > existing.eventScore ||
+          (item.eventScore === existing.eventScore &&
+            subscriptionStatusRank(item.status) > subscriptionStatusRank(existing.status)) ||
           (!existing.refreshedAt && Boolean(item.refreshedAt)) ||
           (!existing.subscribedAt && Boolean(item.subscribedAt))
         ) {
