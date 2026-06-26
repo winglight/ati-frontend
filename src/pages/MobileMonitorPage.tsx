@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from 'react';
 import clsx from 'clsx';
 import { useStore } from 'react-redux';
 import type { RootState } from '@store/index';
@@ -459,7 +459,7 @@ const buildSpecStrategyRows = (
   deployments: SpecDeploymentSummary[],
   rootState: RootState
 ): StrategyRow[] =>
-  deployments.map((deployment) => {
+  deployments.filter((deployment): deployment is SpecDeploymentSummary => Boolean(deployment)).map((deployment) => {
     const name =
       deployment.packageName?.trim() ||
       deployment.packageKey?.trim() ||
@@ -535,12 +535,15 @@ function MobileMonitorPage() {
   const accountRealtimeRef = useRef<AccountRealtimeClient | null>(null);
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
   const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
+  const specStatusRef = useRef(specStatus);
+  const specLoadRequestRef = useRef(0);
 
   const accountLoaded = loadedModules.has('account');
   const ordersLoaded = loadedModules.has('orders');
   const strategiesLoaded = loadedModules.has('strategies');
   const chartsLoaded = loadedModules.has('charts');
   const moreLoaded = loadedModules.has('more');
+  const legacyStrategiesNeeded = strategiesLoaded && (strategyGroup === 'legacy' || sheet?.type === 'strategyPerformance');
 
   useEffect(() => {
     setLoadedModules((previous) => {
@@ -574,7 +577,7 @@ function MobileMonitorPage() {
     if (ordersLoaded && ordersState.status === 'idle') {
       void dispatch(fetchOrders({ page: 1, pageSize: 40 }));
     }
-    if (strategiesLoaded && strategiesState.status === 'idle') {
+    if (legacyStrategiesNeeded && strategiesState.status === 'idle') {
       void dispatch(loadStrategies({ period: 'day' }));
     }
     if (moreLoaded && notificationsState.status === 'idle') {
@@ -582,31 +585,36 @@ function MobileMonitorPage() {
     }
   }, [
     dispatch,
+    legacyStrategiesNeeded,
     moreLoaded,
     notificationsState.status,
     ordersLoaded,
     ordersState.status,
-    strategiesLoaded,
     strategiesState.status,
     token
   ]);
 
   useEffect(() => {
-    if (!token || !strategiesLoaded || specStatus !== 'idle') {
+    specStatusRef.current = specStatus;
+  }, [specStatus]);
+
+  useEffect(() => {
+    if (!token || !strategiesLoaded || specStatusRef.current !== 'idle') {
       return;
     }
-    let cancelled = false;
+    const requestId = specLoadRequestRef.current + 1;
+    specLoadRequestRef.current = requestId;
     const loadSpecStrategies = async () => {
       setSpecStatus('loading');
       try {
         const deployments = await fetchSpecDeployments(token);
-        if (cancelled) {
+        if (specLoadRequestRef.current !== requestId) {
           return;
         }
         setSpecDeployments(deployments);
         setSpecStatus('succeeded');
       } catch (error) {
-        if (!cancelled) {
+        if (specLoadRequestRef.current === requestId) {
           setSpecStatus('failed');
           dispatch(addToast({ message: error instanceof Error ? error.message : '加载 Spec 策略失败', variant: 'error' }));
         }
@@ -614,9 +622,11 @@ function MobileMonitorPage() {
     };
     void loadSpecStrategies();
     return () => {
-      cancelled = true;
+      if (specLoadRequestRef.current === requestId) {
+        specLoadRequestRef.current += 1;
+      }
     };
-  }, [dispatch, specStatus, strategiesLoaded, token]);
+  }, [dispatch, strategiesLoaded, token]);
 
   useEffect(() => {
     if (!token || !strategiesLoaded) {
@@ -702,7 +712,7 @@ function MobileMonitorPage() {
   }, [dispatch, moreLoaded, notificationsState.status, store, token]);
 
   useEffect(() => {
-    if (!token || !strategiesLoaded || strategiesState.status === 'idle') {
+    if (!token || !legacyStrategiesNeeded || strategiesState.status !== 'succeeded') {
       return;
     }
     const strategyClient = new StrategyRealtimeClient({
@@ -716,7 +726,7 @@ function MobileMonitorPage() {
       strategyRealtimeRef.current = null;
       void strategyClient.disconnect();
     };
-  }, [dispatch, store, strategiesLoaded, strategiesState.status, token]);
+  }, [dispatch, legacyStrategiesNeeded, store, strategiesState.status, token]);
 
   useEffect(() => {
     if (!token || !chartsLoaded || overviewStatus !== 'idle') {
@@ -785,44 +795,89 @@ function MobileMonitorPage() {
         : orders;
   const displayedOrders = scopedOrders.slice(0, 12);
 
-  const legacyStrategyRows: StrategyRow[] = strategies.map((strategy) => {
-    const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
-    return {
-      strategy,
-      group: 'legacy',
-      performance,
-      pnl: resolveStrategyPnl(strategy, performance),
-      winRate: resolveStrategyWinRate(strategy, performance),
-      drawdown: resolveStrategyDrawdown(strategy, performance),
-      trades: resolveStrategyTrades(strategy, performance),
-      staleness: resolveStaleness(store.getState(), strategy),
-      log: resolveRuntimeLog(store.getState(), strategy)
-    };
-  });
-  const specStrategyRows = buildSpecStrategyRows(specDeployments, store.getState());
-  const strategyRowsAll = [...specStrategyRows, ...legacyStrategyRows];
-  const activeStrategies = strategyRowsAll.filter((row) => row.strategy.status === 'running');
-  const visibleStrategyRows = strategyRowsAll.filter((row) => {
-    if (row.group !== strategyGroup) {
-      return false;
+  const strategyRuntimeState = strategiesState.runtime;
+  const specStrategyRows = useMemo(
+    () => {
+      const currentState = store.getState();
+      const rootState =
+        currentState.strategies.runtime === strategyRuntimeState
+          ? currentState
+          : {
+              ...currentState,
+              strategies: {
+                ...currentState.strategies,
+                runtime: strategyRuntimeState
+              }
+            };
+      return buildSpecStrategyRows(specDeployments, rootState);
+    },
+    [specDeployments, store, strategyRuntimeState]
+  );
+  const shouldBuildLegacyRows = strategyGroup === 'legacy' || sheet?.type === 'strategyPerformance';
+  const legacyStrategyRows = useMemo<StrategyRow[]>(() => {
+    if (!shouldBuildLegacyRows) {
+      return [];
     }
-    if (strategyScope === 'running') {
-      return row.strategy.status === 'running';
-    }
-    if (strategyScope === 'stopped') {
-      return row.strategy.status === 'stopped';
-    }
-    return true;
-  });
+    const currentState = store.getState();
+    const rootState =
+      currentState.strategies.runtime === strategyRuntimeState
+        ? currentState
+        : {
+            ...currentState,
+            strategies: {
+              ...currentState.strategies,
+              runtime: strategyRuntimeState
+            }
+          };
+    return strategies.map((strategy) => {
+      const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
+      return {
+        strategy,
+        group: 'legacy',
+        performance,
+        pnl: resolveStrategyPnl(strategy, performance),
+        winRate: resolveStrategyWinRate(strategy, performance),
+        drawdown: resolveStrategyDrawdown(strategy, performance),
+        trades: resolveStrategyTrades(strategy, performance),
+        staleness: resolveStaleness(rootState, strategy),
+        log: resolveRuntimeLog(rootState, strategy)
+      };
+    });
+  }, [shouldBuildLegacyRows, store, strategies, strategiesState.performance, strategyRuntimeState]);
+  const strategyRowsAll = useMemo(
+    () => (legacyStrategyRows.length ? [...specStrategyRows, ...legacyStrategyRows] : specStrategyRows),
+    [legacyStrategyRows, specStrategyRows]
+  );
+  const visibleStrategyRows = useMemo(
+    () =>
+      (strategyGroup === 'legacy' ? legacyStrategyRows : specStrategyRows).filter((row) => {
+        if (strategyScope === 'running') {
+          return row.strategy.status === 'running';
+        }
+        if (strategyScope === 'stopped') {
+          return row.strategy.status === 'stopped';
+        }
+        return true;
+      }),
+    [legacyStrategyRows, specStrategyRows, strategyGroup, strategyScope]
+  );
+  const activeStrategies = useMemo(
+    () => specStrategyRows.filter((row) => row.strategy.status === 'running'),
+    [specStrategyRows]
+  );
 
-  const strategyTotals = strategyRowsAll.reduce(
-    (acc, row) => ({
-      pnl: acc.pnl + row.pnl,
-      trades: acc.trades + row.trades,
-      winRate: acc.winRate + row.winRate,
-      count: acc.count + 1
-    }),
-    { pnl: 0, trades: 0, winRate: 0, count: 0 }
+  const strategyTotals = useMemo(
+    () =>
+      specStrategyRows.reduce(
+        (acc, row) => ({
+          pnl: acc.pnl + row.pnl,
+          trades: acc.trades + row.trades,
+          winRate: acc.winRate + row.winRate,
+          count: acc.count + 1
+        }),
+        { pnl: 0, trades: 0, winRate: 0, count: 0 }
+      ),
+    [specStrategyRows]
   );
 
   const selectedKlineSymbol = sheet?.type === 'kline' ? sheet.symbol : (selectedSymbol ?? positions[0]?.symbol ?? orders[0]?.symbol ?? '');
@@ -1002,7 +1057,15 @@ function MobileMonitorPage() {
 
   const openStrategySheet = (strategy: StrategyItem) => {
     const index = visibleStrategyRows.findIndex((row) => row.strategy.id === strategy.id);
-    setSheet({ type: 'strategy', strategy, index: index >= 0 ? index + 1 : 1, total: strategies.length });
+    setSheet({ type: 'strategy', strategy, index: index >= 0 ? index + 1 : 1, total: visibleStrategyRows.length });
+  };
+
+  const handleStrategyRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, strategy: StrategyItem) => {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+    event.preventDefault();
+    openStrategySheet(strategy);
   };
 
   return (
@@ -1144,7 +1207,9 @@ function MobileMonitorPage() {
                   className={styles.iconButton}
                   onClick={() => {
                     setSpecStatus('idle');
-                    void dispatch(loadStrategies({ refresh: true, period: 'day' }));
+                    if (strategyGroup === 'legacy') {
+                      void dispatch(loadStrategies({ refresh: true, period: 'day' }));
+                    }
                   }}
                 >
                   ↻
@@ -1176,7 +1241,14 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.listStack}>
               {visibleStrategyRows.length ? visibleStrategyRows.map((row) => (
-                <button key={row.strategy.id} type="button" className={styles.strategyRow} onClick={() => openStrategySheet(row.strategy)}>
+                <div
+                  key={row.strategy.id}
+                  role="button"
+                  tabIndex={0}
+                  className={styles.strategyRow}
+                  onClick={() => openStrategySheet(row.strategy)}
+                  onKeyDown={(event) => handleStrategyRowKeyDown(event, row.strategy)}
+                >
                   <span>
                     <strong>{row.strategy.name}</strong>
                     <button type="button" className={styles.symbolButton} onClick={(event) => { event.stopPropagation(); setSheet({ type: 'kline', symbol: row.strategy.symbol }); }}>{row.strategy.symbol}</button>
@@ -1189,7 +1261,7 @@ function MobileMonitorPage() {
                     <small>{formatPct(row.drawdown)}</small>
                   </span>
                   <span>{formatPct(row.winRate)} ›</span>
-                </button>
+                </div>
               )) : <div className={styles.emptyState}>{strategyGroup === 'spec' && specStatus === 'loading' ? 'Spec 策略加载中。' : '暂无策略记录。'}</div>}
             </div>
           </section>
