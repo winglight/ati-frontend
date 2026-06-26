@@ -38,6 +38,11 @@ type CardLogSummary = {
   tone: CardLogTone;
 };
 
+type SubscriptionStalenessSummary = {
+  text: string | null;
+  healthy: boolean | null;
+};
+
 const formatDailyPnl = (value: number | null): string => {
   if (value === null || Number.isNaN(value)) {
     return '—';
@@ -160,6 +165,32 @@ const calcStalenessSeconds = (value: string | null): number | null => {
   return Math.max(0, Math.round((Date.now() - parsed) / 1000));
 };
 
+const timeframeSeconds = (value: string | null | undefined): number | null => {
+  const token = String(value ?? '').trim().toLowerCase().replace(/^bar_/, '');
+  const match = token.match(/^(\d+)([smhdw])$/);
+  if (!match) {
+    return null;
+  }
+  const amount = Number.parseInt(match[1], 10);
+  const factor = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[match[2] as 's' | 'm' | 'h' | 'd' | 'w'];
+  return Number.isFinite(amount) && amount > 0 ? amount * factor : null;
+};
+
+const isSubscriptionStale = (
+  stream: string | null | undefined,
+  timeframe: string | null | undefined,
+  stalenessSeconds: number | null | undefined
+): boolean => {
+  if (typeof stalenessSeconds !== 'number' || !Number.isFinite(stalenessSeconds)) {
+    return false;
+  }
+  if (stream === 'bars') {
+    const expectedSeconds = timeframeSeconds(timeframe);
+    return expectedSeconds != null ? stalenessSeconds > expectedSeconds : stalenessSeconds > 120;
+  }
+  return stalenessSeconds > 120;
+};
+
 const normalizeTimeframe = (value: unknown): string | null => {
   const text = asString(value)?.toLowerCase().replace(/^bar_/, '') ?? null;
   if (!text) {
@@ -238,7 +269,7 @@ const summarizeRuntimeEvent = (
 const resolveSubscriptionStalenessText = (
   deployment: SpecDeploymentSummary,
   groups: SpecRuntimeLogGroups | null | undefined
-): string | null => {
+): SubscriptionStalenessSummary => {
   const bindings = Array.isArray(deployment.subscriptionBindings) ? deployment.subscriptionBindings : [];
   const primaryBinding =
     bindings.find((binding) => asString(binding.stream)?.toLowerCase() === 'bars') ??
@@ -262,33 +293,42 @@ const resolveSubscriptionStalenessText = (
     events[0] ??
     null;
   if (!matchingEvent) {
-    return null;
+    return { text: null, healthy: null };
   }
   const payload = asRecord(matchingEvent.payload) ?? {};
   const timeframe = normalizeTimeframe(payload.timeframe ?? payload.interval) ?? primaryTimeframe;
+  const stream = asString(payload.stream)?.toLowerCase() ?? primaryStream;
   const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
   const explicitStaleness =
     typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
       ? Number(stalenessValue)
       : null;
+  let stalenessSeconds: number | null = null;
   if (typeof explicitStaleness === 'number' && Number.isFinite(explicitStaleness)) {
-    const staleness = formatDurationCompact(explicitStaleness);
-    return timeframe && staleness ? `${timeframe} ${staleness}` : null;
+    stalenessSeconds = explicitStaleness;
+  } else {
+    const latestPush = pickLatestTimestamp(
+      asString(payload.lastProcessedBarAt),
+      asString(payload.last_processed_bar_at),
+      asString(payload.lastPushedAt),
+      asString(payload.last_pushed_at),
+      asString(payload.pushedAt),
+      asString(payload.pushed_at),
+      asString(payload.refreshedAt),
+      asString(payload.refreshed_at),
+      asString(payload.subscribedAt),
+      asString(payload.subscribed_at)
+    );
+    stalenessSeconds = calcStalenessSeconds(latestPush);
   }
-  const latestPush = pickLatestTimestamp(
-    asString(payload.lastProcessedBarAt),
-    asString(payload.last_processed_bar_at),
-    asString(payload.lastPushedAt),
-    asString(payload.last_pushed_at),
-    asString(payload.pushedAt),
-    asString(payload.pushed_at),
-    asString(payload.refreshedAt),
-    asString(payload.refreshed_at),
-    asString(payload.subscribedAt),
-    asString(payload.subscribed_at)
-  );
-  const staleness = formatDurationCompact(calcStalenessSeconds(latestPush));
-  return timeframe && staleness ? `${timeframe} ${staleness}` : null;
+  const staleness = formatDurationCompact(stalenessSeconds);
+  return {
+    text: timeframe && staleness ? `${timeframe} ${staleness}` : null,
+    healthy:
+      typeof stalenessSeconds === 'number' && Number.isFinite(stalenessSeconds)
+        ? !isSubscriptionStale(stream, timeframe, stalenessSeconds)
+        : null
+  };
 };
 
 function SpecStrategiesPanel() {
@@ -362,7 +402,7 @@ function SpecStrategiesPanel() {
         setDeployments((current) => {
           const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
           if (index < 0) {
-            return current;
+            return [...current, updated];
           }
           const next = [...current];
           next[index] = updated;
@@ -613,20 +653,30 @@ function SpecStrategiesPanel() {
                   : subscriptionBindings.length
                     ? String(subscriptionBindings[0]?.stream ?? 'Data')
                     : 'Data';
+              const runtimeLogGroups = runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? null;
+              const subscriptionStaleness = resolveSubscriptionStalenessText(deployment, runtimeLogGroups);
               const receivingStatus =
                 deployment.status !== 'running'
                   ? 'Off'
-                  : hasFreshHeartbeat(deployment.lastHeartbeatAt)
+                  : subscriptionStaleness.healthy === true
                     ? 'On'
-                    : 'Linking';
+                    : subscriptionStaleness.healthy === false
+                      ? 'Linking'
+                      : hasFreshHeartbeat(deployment.lastHeartbeatAt)
+                        ? 'On'
+                        : 'Linking';
               const receivingStatusClass =
                 receivingStatus === 'On'
                   ? styles.runtimeStatusOn
                   : receivingStatus === 'Off'
                     ? styles.runtimeStatusOff
                     : styles.runtimeStatusLinking;
-              const runtimeLogGroups = runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? null;
-              const subscriptionStalenessText = resolveSubscriptionStalenessText(deployment, runtimeLogGroups);
+              const subscriptionStalenessClass =
+                subscriptionStaleness.healthy === true
+                  ? styles.runtimeStalenessHealthy
+                  : subscriptionStaleness.healthy === false
+                    ? styles.runtimeStalenessStale
+                    : '';
               const riskLogSummary = summarizeRuntimeEvent(runtimeLogGroups?.risk?.[0], 'risk');
               const signalLogSummary = summarizeRuntimeEvent(runtimeLogGroups?.signal?.[0], 'signal');
               const signalLogTimeText = formatTimestamp(signalLogSummary?.timestamp ?? null);
@@ -693,8 +743,10 @@ function SpecStrategiesPanel() {
                       </span>
                       <span className={styles.runtimeTime}>@ {formatTimestamp(deployment.lastHeartbeatAt)}</span>
                     </div>
-                    {subscriptionStalenessText ? (
-                      <span className={styles.runtimeStaleness}>{subscriptionStalenessText}</span>
+                    {subscriptionStaleness.text ? (
+                      <span className={`${styles.runtimeStaleness} ${subscriptionStalenessClass}`}>
+                        {subscriptionStaleness.text}
+                      </span>
                     ) : null}
                   </div>
                   <div className={styles.actionsRow}>
