@@ -280,6 +280,14 @@
   white-space: nowrap;
 }
 
+.runtimeStalenessHealthy {
+  color: #047857;
+}
+
+.runtimeStalenessStale {
+  color: #b91c1c;
+}
+
 .runtimeStatusOn {
   color: #047857;
 }

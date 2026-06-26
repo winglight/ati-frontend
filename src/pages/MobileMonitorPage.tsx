@@ -26,8 +26,10 @@ import { addToast } from '@store/slices/toastSlice';
 import { listOrders } from '@services/ordersApi';
 import {
   fetchSpecDeployments,
+  mapSpecDeploymentSummary,
   type SpecDeploymentSummary
 } from '@services/specApi';
+import { subscribeWebSocket } from '@services/websocketHub';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
@@ -614,6 +616,63 @@ function MobileMonitorPage() {
       cancelled = true;
     };
   }, [dispatch, specStatus, strategiesLoaded, token]);
+
+  useEffect(() => {
+    if (!token || !strategiesLoaded) {
+      return;
+    }
+    const topic = 'strategy_spec.runtime';
+    let active = true;
+    let subscribed = false;
+    const subscription = subscribeWebSocket({
+      name: 'mobile-spec-runtime',
+      path: '/ws/events',
+      tokenProvider: () => token,
+      onOpen: () => {
+        subscribed = subscription.send({ action: 'subscribe', topics: [topic] });
+      },
+      onMessage: (raw) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return;
+        }
+        const envelope = parsed as Record<string, unknown>;
+        if (envelope.type !== 'event' || envelope.event !== topic) {
+          return;
+        }
+        const payload =
+          envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
+            ? (envelope.payload as Record<string, unknown>)
+            : null;
+        const updated = mapSpecDeploymentSummary(payload?.deployment);
+        if (!active || !updated) {
+          return;
+        }
+        setSpecDeployments((current) => {
+          const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
+          if (index < 0) {
+            return [...current, updated];
+          }
+          const next = [...current];
+          next[index] = updated;
+          return next;
+        });
+        setSpecStatus((current) => (current === 'idle' || current === 'loading' ? 'succeeded' : current));
+      }
+    });
+    return () => {
+      active = false;
+      if (subscribed) {
+        subscription.send({ action: 'unsubscribe', topics: [topic] });
+      }
+      subscription.dispose();
+    };
+  }, [strategiesLoaded, token]);
 
   useEffect(() => {
     if (!token || !accountLoaded) {
