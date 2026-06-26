@@ -832,7 +832,9 @@ export const installSpecPackageUpdate = async (
 
 export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymentSummary[]> => {
   const payload = await requestJson<SpecDeploymentListResponse>('/specs/deployments', token, { method: 'GET' });
-  return payload.items;
+  return (Array.isArray(payload.items) ? payload.items : [])
+    .map(mapSpecDeploymentSummary)
+    .filter((item): item is SpecDeploymentSummary => item !== null);
 };
 
 export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
