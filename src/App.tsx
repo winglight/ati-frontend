@@ -56,16 +56,11 @@ function App() {
         return 'ATI - News LLM Logs';
       case '/news-llm-trade/signals':
         return 'ATI - News LLM Signals';
-      case '/agents':
-        return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
       case '/login':
         return 'ATI - Login';
       case '/onboarding':
         return 'ATI - Onboarding';
       default:
-        if (pathname.startsWith('/agents')) {
-          return i18n.language === 'en' ? 'ATI - Agents' : 'ATI - Agents 服务';
-        }
         return 'ATI';
     }
   }, [i18n.language, location.pathname]);

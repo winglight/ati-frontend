@@ -25,7 +25,6 @@ const NewsLlmTradeLogsPage = lazy(() => import('@pages/NewsLlmTrade/LlmLogsPage'
 const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSignalsPage'));
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
-const AgentsPage = lazy(() => import('@pages/AgentsPage'));
 const MobileMonitorPage = lazy(() => import('@pages/MobileMonitorPage'));
 
 const enableTestRoutes = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === 'true';
@@ -70,7 +69,7 @@ function FeatureGate({
   service,
   children
 }: {
-  service: 'audit' | 'agents';
+  service: 'audit';
   children: ReactElement;
 }) {
   const snapshot = useAppSelector((state) => state.license.snapshot);
@@ -158,78 +157,6 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/reports',
     element: <SpecReportsPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/chat',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/chat/:sessionId',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/llm/providers',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/prompts',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/runs',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/audit',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
-    errorElement: <RouteError />
-  },
-  {
-    path: '/agents/:agentId',
-    element: (
-      <FeatureGate service="agents">
-        <AgentsPage />
-      </FeatureGate>
-    ),
     errorElement: <RouteError />
   },
   {

@@ -29,8 +29,7 @@ const LEFT_NAV: NavGroup[] = [
       { label: '新闻情绪工作台', to: '/news-workbench' },
       { label: 'News LLM Trade', to: '/news-llm-trade/config' },
       { label: 'SPEC Runtime', to: '/spec-runtime' },
-      { label: 'Reports', to: '/reports' },
-      { label: 'Agents', to: '/agents' }
+      { label: 'Reports', to: '/reports' }
     ]
   },
   {
@@ -70,9 +69,6 @@ function SideNavigation({ variant }: SideNavigationProps) {
       (variant === 'left' ? LEFT_NAV : RIGHT_NAV).map((group) => ({
         ...group,
         links: group.links.filter((link) => {
-          if (link.to === '/agents') {
-            return allowedServices.has('agents');
-          }
           if (link.to === '/audit') {
             return allowedServices.has('audit');
           }
@@ -129,8 +125,6 @@ function SideNavigation({ variant }: SideNavigationProps) {
                                       ? 'SPEC Runtime'
                                     : link.to === '/reports'
                                       ? 'Reports'
-                                    : link.to === '/agents'
-                                      ? 'Agents'
                                     : link.to === '/risk-rules'
                                       ? 'Risk Rules'
                                       : link.to === '/exit-engine'
