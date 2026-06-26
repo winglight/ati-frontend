@@ -131,6 +131,7 @@ export interface SpecDeploymentSummary {
   status: string;
   runId?: string | null;
   symbolOverride?: string | null;
+  symbol?: string | null;
   runtimeOverride?: Record<string, unknown>;
   runtimeState: Record<string, unknown>;
   subscriptionBindings: Array<Record<string, unknown>>;
@@ -177,6 +178,7 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     status: asString(value.status),
     runId: typeof value.runId === 'string' ? value.runId : null,
     symbolOverride: typeof value.symbolOverride === 'string' ? value.symbolOverride : null,
+    symbol: typeof value.symbol === 'string' ? value.symbol : null,
     runtimeOverride: isRecord(value.runtimeOverride) ? value.runtimeOverride : {},
     runtimeState: isRecord(value.runtimeState) ? value.runtimeState : {},
     subscriptionBindings: Array.isArray(value.subscriptionBindings)

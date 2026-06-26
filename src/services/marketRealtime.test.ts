@@ -380,6 +380,69 @@ await (async () => {
     return action;
   }) as AppDispatch;
 
+  const sentPayloads: Record<string, unknown>[] = [];
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'ES',
+    timeframeProvider: () => '1m'
+  });
+  const internal = client as unknown as Record<string, unknown>;
+  const now = Date.now();
+  internal['socketHandle'] = {
+    isOpen: () => true,
+    send: (payload: Record<string, unknown>) => {
+      sentPayloads.push(payload);
+      return true;
+    },
+    dispose: () => {
+      /* noop */
+    }
+  };
+  internal['started'] = true;
+  internal['lastActivityAt'] = now;
+  internal['lastBarActivityAt'] = now - 240000;
+  internal['lastSubscribedSymbol'] = 'ES';
+  internal['lastSubscribedTimeframe'] = '1m';
+  internal['lastRequestedSymbol'] = 'ES';
+  internal['lastRequestedTimeframe'] = '1m';
+  internal['lastSubscribedTopics'] = ['market.price.latest-ES', 'market.bar-ES'];
+
+  const events: MarketRealtimeMetricEvent[] = [];
+  const unsubscribe = subscribeMarketRealtimeMetrics((event) => {
+    events.push(event);
+  });
+
+  try {
+    const heartbeat = client as unknown as { checkHeartbeat: () => Promise<void> };
+    await heartbeat.checkHeartbeat();
+
+    assert(sentPayloads.length === 1, 'bar stall recovery should resend the market subscription');
+    assert(sentPayloads[0]?.action === 'subscribe', 'bar stall recovery should use a subscribe payload');
+    assert(
+      Array.isArray(sentPayloads[0]?.topics) &&
+        (sentPayloads[0]?.topics as string[]).includes('market.bar-ES'),
+      'bar stall recovery should keep the bar topic in the subscription payload'
+    );
+    assert(
+      events.some((event) => event.type === 'market.realtime.bar_stall'),
+      'bar stall recovery should emit telemetry'
+    );
+  } finally {
+    unsubscribe();
+  }
+})();
+
+await (async () => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+
   const sendPayloads: Record<string, unknown>[] = [];
   const client = new MarketRealtimeClient({
     dispatch,

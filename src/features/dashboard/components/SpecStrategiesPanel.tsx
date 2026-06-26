@@ -428,6 +428,7 @@ function SpecStrategiesPanel() {
       const displayName =
         deployment.packageName?.trim() || deployment.packageKey || `SPEC #${deployment.deploymentId}`;
       const symbol =
+        deployment.symbol?.trim() ||
         deployment.symbolOverride?.trim() ||
         (typeof deployment.deploymentValidation?.symbolOverride === 'string'
           ? deployment.deploymentValidation.symbolOverride.trim()

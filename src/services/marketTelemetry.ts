@@ -39,6 +39,13 @@ export type MarketRealtimeMetricEvent =
       topics: string[];
     }
   | {
+      type: 'market.realtime.bar_stall';
+      inactivityMs: number;
+      symbol: string | null;
+      timeframe: string | null;
+      attempt: number;
+    }
+  | {
       type: 'market.realtime.socket.opened';
       attempt: number;
       latencyMs: number | null;

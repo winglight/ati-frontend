@@ -431,6 +431,7 @@ const resolveSpecSymbol = (deployment: SpecDeploymentSummary): string => {
   const runtime = deployment.runtimeOverride ?? {};
   const bindings = deployment.subscriptionBindings ?? [];
   const candidates = [
+    deployment.symbol,
     deployment.symbolOverride,
     typeof validation.symbolOverride === 'string' ? validation.symbolOverride : null,
     typeof runtime.symbol === 'string' ? runtime.symbol : null,

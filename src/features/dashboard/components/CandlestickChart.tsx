@@ -139,6 +139,9 @@ const VOLUME_AREA_GAP = 10;
 const MIN_TIME_LABEL_SPACING = 88;
 const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
+const RIGHT_SCROLL_PADDING = 180;
+const OVERLAY_LABEL_HORIZONTAL_PADDING = 8;
+const OVERLAY_LABEL_RIGHT_MARGIN = 8;
 const PRICE_RANGE_PADDING_RATIO = 0.08;
 const OVERLAY_PRICE_DOMAIN_MARGIN_RATIO = 0.35;
 const INITIAL_VIEWPORT_MEASURE_FRAMES = 12;
@@ -179,6 +182,19 @@ const formatVolumeCompact = (value: number | null | undefined, locale: string): 
     })}K`;
   }
   return value.toLocaleString(locale, { maximumFractionDigits: 2 });
+};
+
+const estimateOverlayLabelWidth = (label: string): number => {
+  const latin = label.match(/[A-Za-z0-9.,:+\-/% ]/g)?.length ?? 0;
+  const wide = Math.max(0, label.length - latin);
+  return Math.ceil(latin * 6.4 + wide * 12 + OVERLAY_LABEL_HORIZONTAL_PADDING * 2 + 2);
+};
+
+const calculateSeriesOffsetX = (chartWidth: number, rawChartWidth: number, rightScrollPadding: number): number => {
+  if (chartWidth > rawChartWidth + rightScrollPadding) {
+    return Math.max(0, chartWidth - rawChartWidth);
+  }
+  return Math.max(0, chartWidth - rightScrollPadding - rawChartWidth);
 };
 
 interface HoverState {
@@ -530,6 +546,37 @@ function CandlestickChart({
     autoFollowReadyRef.current = true;
   }, [autoFollowLatest, candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
 
+  const volumeHeight = clamp(height * 0.24, 48, 110);
+  const priceAreaHeight = Math.max(72, height - volumeHeight - X_AXIS_HEIGHT - VOLUME_AREA_GAP);
+  const priceHeight = Math.max(40, priceAreaHeight - PRICE_AREA_PADDING * 2);
+  const volumeTop = priceAreaHeight + VOLUME_AREA_GAP;
+  const xAxisTop = volumeTop + volumeHeight;
+  const gap = 2;
+  const barStep = candleWidth + gap;
+  const liveViewportWidth = Math.round(Math.max(
+    viewportWidth,
+    containerRef.current?.clientWidth ?? 0,
+    containerRef.current?.offsetWidth ?? 0,
+    containerRef.current?.getBoundingClientRect().width ?? 0
+  ));
+  const widestOverlayLabelWidth = overlays.reduce(
+    (widest, overlay) => Math.max(widest, estimateOverlayLabelWidth(overlay.label)),
+    0
+  );
+  const rightScrollPadding = Math.max(RIGHT_SCROLL_PADDING, widestOverlayLabelWidth + OVERLAY_LABEL_RIGHT_MARGIN * 2);
+  const rawChartWidth = data.length * (candleWidth + gap) + gap;
+  const chartWidth = Math.max(rawChartWidth + rightScrollPadding, liveViewportWidth);
+  const seriesOffsetX = calculateSeriesOffsetX(chartWidth, rawChartWidth, rightScrollPadding);
+  const maxScrollLeft = Math.max(0, chartWidth - Math.max(liveViewportWidth, 1));
+  const liveScrollLeft = containerRef.current?.scrollLeft ?? viewportScrollLeft;
+  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(liveScrollLeft, 0, maxScrollLeft);
+  const effectiveViewportWidth = Math.max(liveViewportWidth, 1);
+  const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
+  const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
+  const visibleSeriesRight = Math.max(0, effectiveViewportRight - seriesOffsetX);
+  const xForBar = (index: number) => seriesOffsetX + index * barStep + gap;
+  const centerXForBar = (index: number) => xForBar(index) + candleWidth / 2;
+
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
     const container = containerRef.current;
@@ -537,14 +584,38 @@ function CandlestickChart({
       return;
     }
 
-    if (event.ctrlKey || event.metaKey) {
+    if (Math.abs(event.deltaY) > 0 && Math.abs(event.deltaX) < Math.abs(event.deltaY) && !event.shiftKey) {
       if (event.cancelable) {
         event.preventDefault();
       }
-      // 缩放功能
+      const rect = container.getBoundingClientRect();
+      const viewportX = clamp(event.clientX - rect.left, 0, Math.max(container.clientWidth, 1));
+      const previousSeriesX = Math.max(0, container.scrollLeft + viewportX - seriesOffsetX);
       const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
-      const newWidth = clamp(candleWidth * zoomFactor, MIN_CANDLE_WIDTH, MAX_CANDLE_WIDTH);
-      setCandleWidth(newWidth);
+      const nextWidth = clamp(candleWidth * zoomFactor, MIN_CANDLE_WIDTH, MAX_CANDLE_WIDTH);
+      if (nextWidth === candleWidth) {
+        return;
+      }
+      const nextStep = nextWidth + gap;
+      const nextRawChartWidth = data.length * nextStep + gap;
+      const nextChartWidth = Math.max(nextRawChartWidth + rightScrollPadding, Math.max(liveViewportWidth, 1));
+      const nextSeriesOffsetX = calculateSeriesOffsetX(nextChartWidth, nextRawChartWidth, rightScrollPadding);
+      const scaledSeriesX = barStep > 0 ? previousSeriesX * (nextStep / barStep) : previousSeriesX;
+      const nextScrollLeft = clamp(
+        nextSeriesOffsetX + scaledSeriesX - viewportX,
+        0,
+        Math.max(0, nextChartWidth - Math.max(container.clientWidth, 1))
+      );
+      setAutoFollowLatest(false);
+      setCandleWidth(nextWidth);
+      window.requestAnimationFrame(() => {
+        const current = containerRef.current;
+        if (!current) {
+          return;
+        }
+        current.scrollLeft = nextScrollLeft;
+        setViewportScrollLeft(nextScrollLeft);
+      });
       return;
     }
 
@@ -557,7 +628,7 @@ function CandlestickChart({
       container.scrollLeft += horizontalDelta;
       setViewportScrollLeft(container.scrollLeft);
     }
-  }, [candleWidth]);
+  }, [barStep, candleWidth, data.length, gap, liveViewportWidth, rightScrollPadding, seriesOffsetX]);
 
   // 拖拽滚动处理
   const handlePointerDown = useCallback((event: ReactPointerEvent) => {
@@ -631,31 +702,6 @@ function CandlestickChart({
     );
   }
 
-  const volumeHeight = clamp(height * 0.24, 48, 110);
-  const priceAreaHeight = Math.max(72, height - volumeHeight - X_AXIS_HEIGHT - VOLUME_AREA_GAP);
-  const priceHeight = Math.max(40, priceAreaHeight - PRICE_AREA_PADDING * 2);
-  const volumeTop = priceAreaHeight + VOLUME_AREA_GAP;
-  const xAxisTop = volumeTop + volumeHeight;
-  const gap = 2;
-  const barStep = candleWidth + gap;
-  const liveViewportWidth = Math.round(Math.max(
-    viewportWidth,
-    containerRef.current?.clientWidth ?? 0,
-    containerRef.current?.offsetWidth ?? 0,
-    containerRef.current?.getBoundingClientRect().width ?? 0
-  ));
-  const rawChartWidth = data.length * (candleWidth + gap) + gap;
-  const chartWidth = Math.max(rawChartWidth, liveViewportWidth);
-  const seriesOffsetX = Math.max(0, chartWidth - rawChartWidth);
-  const maxScrollLeft = Math.max(0, chartWidth - Math.max(liveViewportWidth, 1));
-  const liveScrollLeft = containerRef.current?.scrollLeft ?? viewportScrollLeft;
-  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(liveScrollLeft, 0, maxScrollLeft);
-  const effectiveViewportWidth = Math.max(liveViewportWidth, 1);
-  const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
-  const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
-  const visibleSeriesRight = Math.max(0, effectiveViewportRight - seriesOffsetX);
-  const xForBar = (index: number) => seriesOffsetX + index * barStep + gap;
-  const centerXForBar = (index: number) => xForBar(index) + candleWidth / 2;
   const visibleStartIndex = clamp(
     Math.floor(Math.max(0, visibleSeriesLeft - gap - candleWidth) / barStep) - 3,
     0,
@@ -874,13 +920,9 @@ function CandlestickChart({
   const normalizedOverlayLabelLayouts = overlayLabelLayouts.map((entry) => ({
     overlay: entry.overlay,
     y: entry.y,
-    top: clamp(entry.desiredTop - overflowTop, 0, maxOverlayTop)
+    top: clamp(entry.desiredTop - overflowTop, 0, maxOverlayTop),
+    width: estimateOverlayLabelWidth(entry.overlay.label)
   }));
-  const widestOverlayLabel =
-    normalizedOverlayLabelLayouts.reduce<string>(
-      (widest, entry) => (entry.overlay.label.length > widest.length ? entry.overlay.label : widest),
-      ''
-    ) || null;
 
   return (
     <div
@@ -1307,7 +1349,7 @@ function CandlestickChart({
         ) : null}
 
         {/* 覆盖层（水平线等） */}
-        {overlayLabelLayouts.map(({ overlay, y }) => (
+        {normalizedOverlayLabelLayouts.map(({ overlay, y }) => (
           <g key={overlay.id}>
             <line
               x1={0}
@@ -1337,16 +1379,14 @@ function CandlestickChart({
       </div>
       {normalizedOverlayLabelLayouts.length ? (
         <div className={styles.overlayLabels} aria-hidden="true">
-          {widestOverlayLabel ? (
-            <div className={styles.overlayLabelSizer}>{widestOverlayLabel}</div>
-          ) : null}
-          {normalizedOverlayLabelLayouts.map(({ overlay, top }) => (
+          {normalizedOverlayLabelLayouts.map(({ overlay, top, width }) => (
             <div
               key={`overlay-label-${overlay.id}`}
               className={styles.overlayLabel}
               style={
                 {
                   top: `${top}px`,
+                  width: `${width}px`,
                   color: overlay.color,
                   borderColor: overlay.color
                 } as CSSProperties

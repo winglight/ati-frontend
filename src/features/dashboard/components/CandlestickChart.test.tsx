@@ -116,7 +116,7 @@ const assert = (condition: unknown, message: string): void => {
     if (!(plotSvg instanceof SVGElement)) {
       throw new Error('plot svg should render');
     }
-    assert(plotSvg.style.width === '282px', 'plot width should follow the full bar series width');
+    assert(plotSvg.style.width === '462px', 'plot width should include right-side scroll room for chart labels');
     const initialVolumeBars = Array.from(plotSvg.querySelectorAll('rect')).filter((node) => {
       const fill = node.getAttribute('fill') ?? '';
       return fill.includes('59, 130, 246') || fill.includes('236, 72, 153');
@@ -158,11 +158,15 @@ const assert = (condition: unknown, message: string): void => {
     const overlayLabels = Array.from(view.container.querySelectorAll('div')).filter((node) =>
       expectedOverlayLabels.includes(node.textContent ?? '') && node.style.top !== ''
     ) as HTMLDivElement[];
-    assert(overlayLabels.length === 4, 'all positioned overlay labels should render');
+    assert(overlayLabels.length === 4, 'all overlay labels should render as fixed labels over the chart');
     const overlayTops = overlayLabels.map((label) => Number.parseFloat(label.style.top));
     assert(
       overlayTops.every((top, index) => index === 0 || top > overlayTops[index - 1]!),
       'overlay labels should stack from top to bottom without overlap'
+    );
+    assert(
+      overlayLabels.every((label) => label.style.width.endsWith('px')),
+      'fixed overlay labels should have stable measured widths'
     );
 
     const chartViewport = plotSvg.parentElement as HTMLDivElement | null;
@@ -191,6 +195,15 @@ const assert = (condition: unknown, message: string): void => {
     );
     assert(view.container.textContent?.includes('Vol'), 'hover OHLC bar should render volume label');
     assert(view.container.textContent?.includes('+1.00'), 'hover OHLC bar should render close-open delta');
+
+    const widthBeforeWheel = Number.parseFloat(plotSvg.style.width);
+    if (!chartViewport) {
+      throw new Error('chart viewport should render before wheel zoom test');
+    }
+    fireEvent.wheel(chartViewport, { deltaY: -120, clientX: 120, clientY: 80 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const widthAfterWheel = Number.parseFloat((view.container.querySelectorAll('svg')[1] as SVGElement).style.width);
+    assert(widthAfterWheel > widthBeforeWheel, 'plain mouse wheel should zoom candle width');
 
     const sparseBars = bars.slice(0, 4);
     view.rerender(<CandlestickChart bars={sparseBars} height={320} intervalSeconds={300} />);

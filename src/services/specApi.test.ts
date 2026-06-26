@@ -17,6 +17,7 @@ const mapped = mapSpecDeploymentSummary({
   versionLabel: 'v7',
   runtimeProfileKey: 'strategy-spec-service-default',
   status: 'running',
+  symbol: 'MNQ',
   runtimeOverride: { quantity: 1 },
   runtimeState: { symbol: 'MNQ' },
   subscriptionBindings: [{ topic: 'market.bar-MNQ-5m' }],
@@ -27,6 +28,7 @@ const mapped = mapSpecDeploymentSummary({
 
 assert(mapped !== null, 'valid deployment payload should be mapped');
 assert(mapped?.deploymentId === 4, 'deployment id should be preserved');
+assert(mapped?.symbol === 'MNQ', 'deployment list symbol should be preserved');
 assert(mapped?.runtimeState.symbol === 'MNQ', 'runtime state payload should be preserved');
 assert(Array.isArray(mapped?.subscriptionBindings), 'subscription bindings should stay as arrays');
 assert(mapSpecDeploymentSummary({ deploymentId: 'bad' }) === null, 'invalid payloads should be rejected');
