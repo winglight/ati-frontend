@@ -18,6 +18,8 @@ interface ToastMessageProps {
   onDismiss: (id: string) => void;
 }
 
+const ERROR_AUTO_DISMISS_MS = 5000;
+
 const toDebugText = (debug: ToastDebugPayload | undefined): string => {
   if (!debug) {
     return '';
@@ -49,12 +51,17 @@ const ToastMessage = ({
 }: ToastMessageProps) => {
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [autoDismissEnabled, setAutoDismissEnabled] = useState(true);
   const debugText = useMemo(() => toDebugText(debug), [debug]);
+  const effectiveDuration = variant === 'error' ? ERROR_AUTO_DISMISS_MS : duration ?? ERROR_AUTO_DISMISS_MS;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => onDismiss(id), duration ?? 4000);
+    if (!autoDismissEnabled) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => onDismiss(id), effectiveDuration);
     return () => window.clearTimeout(timer);
-  }, [duration, id, onDismiss]);
+  }, [autoDismissEnabled, effectiveDuration, id, onDismiss]);
 
   const handleCopy = async () => {
     if (!debugText) {
@@ -70,7 +77,14 @@ const ToastMessage = ({
   };
 
   return (
-    <div className={`${styles.toast} ${styles[variant]}`}>
+    <div
+      className={`${styles.toast} ${styles[variant]}`}
+      onClickCapture={() => {
+        if (variant === 'error') {
+          setAutoDismissEnabled(false);
+        }
+      }}
+    >
       <div className={styles.content}>
         {title ? <div className={styles.title}>{title}</div> : null}
         <div className={styles.message}>
