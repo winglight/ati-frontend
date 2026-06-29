@@ -116,7 +116,7 @@ const assert = (condition: unknown, message: string): void => {
     if (!(plotSvg instanceof SVGElement)) {
       throw new Error('plot svg should render');
     }
-    assert(plotSvg.style.width === '462px', 'plot width should include right-side scroll room for chart labels');
+    assert(plotSvg.style.width === '642px', 'plot width should include both-side scroll room for chart labels');
     const initialVolumeBars = Array.from(plotSvg.querySelectorAll('rect')).filter((node) => {
       const fill = node.getAttribute('fill') ?? '';
       return fill.includes('59, 130, 246') || fill.includes('236, 72, 153');
@@ -230,8 +230,8 @@ const assert = (condition: unknown, message: string): void => {
     );
     const sparseCandleX = sparseCandles.map((node) => Number.parseFloat(node.getAttribute('x') ?? '0'));
     assert(
-      sparseCandleX.every((x) => x > 180),
-      'short candle series should be right-aligned instead of leaving the latest bars off the visible right side'
+      sparseCandleX.every((x) => x > 180 && x < 240),
+      'short candle series should render inside the scrollable plot with left-side room instead of sticking to an edge'
     );
     fireEvent(
       sparsePlotSvg,
@@ -296,9 +296,9 @@ const assert = (condition: unknown, message: string): void => {
     );
     assert(
       postInitialScrollCandles.length < clusteredBars.length &&
-        Math.min(...postInitialScrollCandleX) < 20 &&
-        Math.max(...postInitialScrollCandleX) < 360,
-      'scrolling left should render the left-side window instead of showing an empty plot area'
+        Math.min(...postInitialScrollCandleX) > 180 &&
+        Math.max(...postInitialScrollCandleX) < 540,
+      'scrolling left should render the left-side window with scroll room instead of pinning bars to the edge'
     );
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
