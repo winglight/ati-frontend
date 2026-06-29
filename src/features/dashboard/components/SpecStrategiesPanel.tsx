@@ -280,17 +280,33 @@ const resolveSubscriptionStalenessText = (
   );
   const primaryStream = asString(primaryBinding?.stream)?.toLowerCase() ?? null;
   const events = groups?.subscription ?? [];
+  const subscriptionStateEvents = events.filter((event) => {
+    const traceType = asString(event.traceType ?? event.trace_type)?.toLowerCase();
+    const eventName = asString(event.eventName ?? event.event_name)?.toLowerCase();
+    const payload = asRecord(event.payload) ?? {};
+    return (
+      traceType === 'subscription_state' ||
+      eventName?.startsWith('subscription.') ||
+      Boolean(payload.subscriptionId ?? payload.subscription_id)
+    );
+  });
   const matchingEvent =
-    events.find((event) => {
+    subscriptionStateEvents.find((event) => {
       const payload = asRecord(event.payload) ?? {};
       const eventTimeframe = normalizeTimeframe(payload.timeframe ?? payload.interval);
       const eventStream = asString(payload.stream)?.toLowerCase() ?? null;
+      if (primaryTimeframe && eventTimeframe && eventTimeframe !== primaryTimeframe) {
+        return false;
+      }
+      if (primaryStream && eventStream && eventStream !== primaryStream) {
+        return false;
+      }
       return (
-        (!primaryTimeframe || !eventTimeframe || eventTimeframe === primaryTimeframe) &&
-        (!primaryStream || !eventStream || eventStream === primaryStream)
+        (!primaryTimeframe || Boolean(eventTimeframe)) &&
+        (!primaryStream || Boolean(eventStream))
       );
     }) ??
-    events[0] ??
+    subscriptionStateEvents[0] ??
     null;
   if (!matchingEvent) {
     return { text: null, healthy: null };
@@ -298,6 +314,9 @@ const resolveSubscriptionStalenessText = (
   const payload = asRecord(matchingEvent.payload) ?? {};
   const timeframe = normalizeTimeframe(payload.timeframe ?? payload.interval) ?? primaryTimeframe;
   const stream = asString(payload.stream)?.toLowerCase() ?? primaryStream;
+  const status = asString(payload.status)?.toLowerCase() ?? null;
+  const processedUpdateDue = payload.processedUpdateDue ?? payload.processed_update_due;
+  const historyUpdateDue = payload.historyUpdateDue ?? payload.history_update_due;
   const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
   const explicitStaleness =
     typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
@@ -321,12 +340,17 @@ const resolveSubscriptionStalenessText = (
     );
     stalenessSeconds = calcStalenessSeconds(latestPush);
   }
-  const staleness = formatDurationCompact(stalenessSeconds);
+  const explicitlyCurrent =
+    status === 'active' ||
+    (processedUpdateDue === false && historyUpdateDue === false);
+  const displayStalenessSeconds = explicitlyCurrent ? 0 : stalenessSeconds;
+  const staleness = formatDurationCompact(displayStalenessSeconds);
   return {
     text: timeframe && staleness ? `${timeframe} ${staleness}` : null,
     healthy:
-      typeof stalenessSeconds === 'number' && Number.isFinite(stalenessSeconds)
-        ? !isSubscriptionStale(stream, timeframe, stalenessSeconds)
+      explicitlyCurrent ? true :
+      typeof displayStalenessSeconds === 'number' && Number.isFinite(displayStalenessSeconds)
+        ? !isSubscriptionStale(stream, timeframe, displayStalenessSeconds)
         : null
   };
 };
