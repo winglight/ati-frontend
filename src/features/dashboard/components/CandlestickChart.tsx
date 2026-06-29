@@ -139,6 +139,7 @@ const VOLUME_AREA_GAP = 10;
 const MIN_TIME_LABEL_SPACING = 88;
 const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
+const LEFT_SCROLL_PADDING = 180;
 const RIGHT_SCROLL_PADDING = 180;
 const OVERLAY_LABEL_HORIZONTAL_PADDING = 8;
 const OVERLAY_LABEL_RIGHT_MARGIN = 8;
@@ -190,12 +191,16 @@ const estimateOverlayLabelWidth = (label: string): number => {
   return Math.ceil(latin * 6.4 + wide * 12 + OVERLAY_LABEL_HORIZONTAL_PADDING * 2 + 2);
 };
 
-const calculateSeriesOffsetX = (chartWidth: number, rawChartWidth: number, rightScrollPadding: number): number => {
-  if (chartWidth > rawChartWidth + rightScrollPadding) {
-    return Math.max(0, chartWidth - rawChartWidth);
-  }
-  return Math.max(0, chartWidth - rightScrollPadding - rawChartWidth);
-};
+const calculateLatestScrollLeft = (
+  rawChartWidth: number,
+  viewportWidth: number,
+  rightScrollPadding: number,
+  maxScrollLeft: number
+): number => clamp(
+  LEFT_SCROLL_PADDING + rawChartWidth - Math.max(viewportWidth - rightScrollPadding, 1),
+  0,
+  maxScrollLeft
+);
 
 interface HoverState {
   index: number;
@@ -535,17 +540,6 @@ function CandlestickChart({
     autoFollowReadyRef.current = false;
   }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
 
-  useLayoutEffect(() => {
-    if (!autoFollowLatest || !containerRef.current) {
-      return;
-    }
-    const container = containerRef.current;
-    const nextScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-    container.scrollLeft = nextScrollLeft;
-    setViewportScrollLeft(nextScrollLeft);
-    autoFollowReadyRef.current = true;
-  }, [autoFollowLatest, candleWidth, earliestTimestamp, latestTimestamp, data.length, viewportWidth]);
-
   const volumeHeight = clamp(height * 0.24, 48, 110);
   const priceAreaHeight = Math.max(72, height - volumeHeight - X_AXIS_HEIGHT - VOLUME_AREA_GAP);
   const priceHeight = Math.max(40, priceAreaHeight - PRICE_AREA_PADDING * 2);
@@ -565,17 +559,36 @@ function CandlestickChart({
   );
   const rightScrollPadding = Math.max(RIGHT_SCROLL_PADDING, widestOverlayLabelWidth + OVERLAY_LABEL_RIGHT_MARGIN * 2);
   const rawChartWidth = data.length * (candleWidth + gap) + gap;
-  const chartWidth = Math.max(rawChartWidth + rightScrollPadding, liveViewportWidth);
-  const seriesOffsetX = calculateSeriesOffsetX(chartWidth, rawChartWidth, rightScrollPadding);
+  const chartWidth = Math.max(
+    rawChartWidth + LEFT_SCROLL_PADDING + rightScrollPadding,
+    liveViewportWidth + LEFT_SCROLL_PADDING + rightScrollPadding
+  );
+  const seriesOffsetX = LEFT_SCROLL_PADDING;
   const maxScrollLeft = Math.max(0, chartWidth - Math.max(liveViewportWidth, 1));
   const liveScrollLeft = containerRef.current?.scrollLeft ?? viewportScrollLeft;
-  const effectiveViewportLeft = autoFollowLatest ? maxScrollLeft : clamp(liveScrollLeft, 0, maxScrollLeft);
   const effectiveViewportWidth = Math.max(liveViewportWidth, 1);
+  const latestScrollLeft = calculateLatestScrollLeft(
+    rawChartWidth,
+    effectiveViewportWidth,
+    rightScrollPadding,
+    maxScrollLeft
+  );
+  const effectiveViewportLeft = autoFollowLatest ? latestScrollLeft : clamp(liveScrollLeft, 0, maxScrollLeft);
   const effectiveViewportRight = effectiveViewportLeft + effectiveViewportWidth;
   const visibleSeriesLeft = Math.max(0, effectiveViewportLeft - seriesOffsetX);
   const visibleSeriesRight = Math.max(0, effectiveViewportRight - seriesOffsetX);
   const xForBar = (index: number) => seriesOffsetX + index * barStep + gap;
   const centerXForBar = (index: number) => xForBar(index) + candleWidth / 2;
+
+  useLayoutEffect(() => {
+    if (!autoFollowLatest || !containerRef.current) {
+      return;
+    }
+    const container = containerRef.current;
+    container.scrollLeft = latestScrollLeft;
+    setViewportScrollLeft(latestScrollLeft);
+    autoFollowReadyRef.current = true;
+  }, [autoFollowLatest, candleWidth, earliestTimestamp, latestScrollLeft, latestTimestamp, data.length, rawChartWidth, rightScrollPadding, viewportWidth]);
 
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
@@ -598,8 +611,11 @@ function CandlestickChart({
       }
       const nextStep = nextWidth + gap;
       const nextRawChartWidth = data.length * nextStep + gap;
-      const nextChartWidth = Math.max(nextRawChartWidth + rightScrollPadding, Math.max(liveViewportWidth, 1));
-      const nextSeriesOffsetX = calculateSeriesOffsetX(nextChartWidth, nextRawChartWidth, rightScrollPadding);
+      const nextChartWidth = Math.max(
+        nextRawChartWidth + LEFT_SCROLL_PADDING + rightScrollPadding,
+        Math.max(liveViewportWidth, 1) + LEFT_SCROLL_PADDING + rightScrollPadding
+      );
+      const nextSeriesOffsetX = LEFT_SCROLL_PADDING;
       const scaledSeriesX = barStep > 0 ? previousSeriesX * (nextStep / barStep) : previousSeriesX;
       const nextScrollLeft = clamp(
         nextSeriesOffsetX + scaledSeriesX - viewportX,
