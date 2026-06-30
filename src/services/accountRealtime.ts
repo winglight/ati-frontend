@@ -43,7 +43,7 @@ export const accountRealtimeDependencies: AccountRealtimeDependencies = {
 };
 
 const ACCOUNT_TOPICS = ['account.snapshot', 'positions.update', 'positions.pricing'] as const;
-const POSITION_PRICING_DISPATCH_INTERVAL_MS = 500;
+const POSITION_PRICING_DISPATCH_INTERVAL_MS = 10000;
 const HEARTBEAT_DISPATCH_INTERVAL_MS = 1000;
 
 export class AccountRealtimeClient {
