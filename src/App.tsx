@@ -13,7 +13,7 @@ import { useLocation } from 'react-router-dom';
 
 function App() {
   const element = useAppRoutes();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const location = useLocation();
 
@@ -63,7 +63,7 @@ function App() {
       default:
         return 'ATI';
     }
-  }, [i18n.language, location.pathname]);
+  }, [location.pathname]);
 
   useEffect(() => {
     initGA();

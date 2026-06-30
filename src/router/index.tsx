@@ -1,13 +1,13 @@
 import { lazy, type ReactElement } from 'react';
 import { useRoutes, RouteObject, Navigate, Outlet, useLocation } from 'react-router-dom';
 import RouteError from '@components/layout/RouteError';
-import DashboardPage from '@pages/DashboardPage';
-import LoginPage from '@pages/LoginPage';
-import OnboardingPage from '@pages/OnboardingPage';
 import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 
+const DashboardPage = lazy(() => import('@pages/DashboardPage'));
+const LoginPage = lazy(() => import('@pages/LoginPage'));
+const OnboardingPage = lazy(() => import('@pages/OnboardingPage'));
 const OrdersPage = lazy(() => import('@pages/OrdersPage'));
 const RiskRulesPage = lazy(() => import('@pages/RiskRulesPage'));
 const ExitSimulationWorkspacePage = lazy(() => import('@pages/ExitSimulationWorkspacePage'));

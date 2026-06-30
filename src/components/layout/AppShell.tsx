@@ -1,9 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
-import NotificationCenterModal from '../modals/NotificationCenterModal';
-import LogsModal from '../modals/LogsModal';
-import ConfigurationModal from '../modals/ConfigurationModal';
-import MarketDataModal from '../modals/MarketDataModal';
 import ToastCenter from '../ToastCenter';
 import NotificationWatcher from '../NotificationWatcher';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
@@ -12,6 +8,11 @@ import type { RootState } from '@store/index';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
+
+const NotificationCenterModal = lazy(() => import('../modals/NotificationCenterModal'));
+const LogsModal = lazy(() => import('../modals/LogsModal'));
+const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
+const MarketDataModal = lazy(() => import('../modals/MarketDataModal'));
 
 interface AppShellProps {
   children: ReactNode;
@@ -91,10 +92,16 @@ function AppShell({ children }: AppShellProps) {
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>
-        <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
-        <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
-        <ConfigurationModal open={configurationOpen} onClose={() => setConfigurationOpen(false)} />
-        <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} />
+        <Suspense fallback={null}>
+          {notificationsOpen ? (
+            <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+          ) : null}
+          {logsOpen ? <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} /> : null}
+          {configurationOpen ? (
+            <ConfigurationModal open={configurationOpen} onClose={() => setConfigurationOpen(false)} />
+          ) : null}
+          {dataOpen ? <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
+        </Suspense>
       </div>
       <ToastCenter position="top-right" />
       <NotificationWatcher />

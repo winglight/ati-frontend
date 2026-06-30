@@ -135,6 +135,7 @@ export interface SpecDeploymentSummary {
   runtimeOverride?: Record<string, unknown>;
   runtimeState: Record<string, unknown>;
   subscriptionBindings: Array<Record<string, unknown>>;
+  runtimeLogGroups?: SpecRuntimeLogGroupsResponse | null;
   compatibilitySnapshot: Record<string, unknown>;
   deploymentValidation: Record<string, unknown>;
   createdAt?: string | null;
@@ -184,6 +185,9 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     subscriptionBindings: Array.isArray(value.subscriptionBindings)
       ? value.subscriptionBindings.filter(isRecord)
       : [],
+    runtimeLogGroups: isRecord(value.runtimeLogGroups)
+      ? (value.runtimeLogGroups as unknown as SpecRuntimeLogGroupsResponse)
+      : null,
     compatibilitySnapshot: isRecord(value.compatibilitySnapshot) ? value.compatibilitySnapshot : {},
     deploymentValidation: isRecord(value.deploymentValidation) ? value.deploymentValidation : {},
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : null,
@@ -583,7 +587,7 @@ interface SpecRuntimeEventListResponse {
   items: SpecRuntimeEventSummary[];
 }
 
-interface SpecRuntimeLogGroupsResponse {
+export interface SpecRuntimeLogGroupsResponse {
   subscription: SpecRuntimeEventSummary[];
   processing: SpecRuntimeEventSummary[];
   signal: SpecRuntimeEventSummary[];
