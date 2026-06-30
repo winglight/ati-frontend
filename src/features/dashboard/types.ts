@@ -76,6 +76,7 @@ export interface OrderItem {
   executedAt?: string | null;
   exchange?: string | null;
   secType?: string | null;
+  account?: string | null;
   commission?: number | null;
   pnl?: number | null;
   realizedPnl?: number | null;

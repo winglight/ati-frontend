@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -14,21 +14,11 @@ import type {
   WatchlistGroup
 } from '@features/dashboard/types';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
-import ExitEngineCompactPanel from '@features/dashboard/components/ExitEngineCompactPanel';
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
 import RiskRulesPanel from '@features/dashboard/components/RiskRulesPanel';
-import StrategiesPanel from '@features/dashboard/components/StrategiesPanel';
-import SpecStrategiesPanel from '@features/dashboard/components/SpecStrategiesPanel';
-import MarketMonitorPanel from '@features/dashboard/components/MarketMonitorPanel';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
-import StrategyDetailModal from '@components/modals/StrategyDetailModal';
-import StrategyEditorModal from '@components/modals/StrategyEditorModal';
-import OrderDetailModal from '@components/modals/OrderDetailModal';
-import OrderEntryModal from '@components/modals/OrderEntryModal';
-import RiskRuleDetailModal from '@components/modals/RiskRuleDetailModal';
-import RiskRuleEditorModal, { type RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
-import AccountAnalyticsModal from '@components/modals/AccountAnalyticsModal';
+import type { RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
 import { resolveDurationSeconds } from '@services/marketApi';
@@ -92,6 +82,19 @@ import { toUpsertInputFromRule } from '../utils/riskRules';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import DashboardOverview from '@pages/Dashboard';
 import { useTranslation } from 'react-i18next';
+
+const StrategyDetailModal = lazy(() => import('@components/modals/StrategyDetailModal'));
+const StrategyEditorModal = lazy(() => import('@components/modals/StrategyEditorModal'));
+const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
+const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
+const RiskRuleDetailModal = lazy(() => import('@components/modals/RiskRuleDetailModal'));
+const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
+const AccountAnalyticsModal = lazy(() => import('@components/modals/AccountAnalyticsModal'));
+const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
+const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
+const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
+const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
+
 const ANALYTICS_RANGE_DAYS: Record<AccountAnalyticsRange, number> = {
   '1m': 30,
   '3m': 90,
@@ -150,6 +153,48 @@ const buildAccountAnalyticsSeries = (account: AccountSummary | null): AccountAna
     '1y': sliceLast(ANALYTICS_RANGE_DAYS['1y'])
   };
 };
+
+function LazyOnVisible({
+  children,
+  minHeight = 240
+}: {
+  children: ReactNode;
+  minHeight?: number;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      return;
+    }
+    const node = rootRef.current;
+    if (!node) {
+      return;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div ref={rootRef} style={visible ? undefined : { minHeight }}>
+      {visible ? children : null}
+    </div>
+  );
+}
 
 function DashboardPage() {
   const { t } = useTranslation();
@@ -366,6 +411,7 @@ function DashboardPage() {
   const orderEntrySubmissionRef = useRef(false);
   const [accountAnalyticsOpen, setAccountAnalyticsOpen] = useState(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
+  const [exitEngineSyncReady, setExitEngineSyncReady] = useState(false);
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
@@ -375,6 +421,15 @@ function DashboardPage() {
   const positionReverseError = ordersState.positionReverseError ?? null;
   const riskRuleSaveStatus = riskState.saveStatus;
   const riskRuleSaveError = riskState.saveError ?? null;
+
+  useEffect(() => {
+    if (!token) {
+      setExitEngineSyncReady(false);
+      return;
+    }
+    const handle = window.setTimeout(() => setExitEngineSyncReady(true), 10_000);
+    return () => window.clearTimeout(handle);
+  }, [token]);
 
   useEffect(() => {
     chartTimeframeRef.current = chartTimeframe || null;
@@ -1435,35 +1490,39 @@ function DashboardPage() {
         <section className={clsx(styles.panelSlide, styles.rightColumn)}>
           {monitorActive ? (
             <div className={styles.panelSlot}>
-              <MarketMonitorPanel
-                symbols={symbols}
-                selectedSymbol={effectiveSymbol}
-                timeframes={timeframes}
-                selectedTimeframe={chartTimeframe}
-                bars={kline?.bars ?? []}
-                orders={orders}
-                intervalSeconds={kline?.intervalSeconds ?? null}
-                ticker={ticker ?? null}
-                availability={availability ?? null}
-                subscription={marketSubscription}
-                connectionStatus={marketSubscription.connectionStatus}
-                subscriptionNotice={subscriptionNotice}
-                monitorActive={monitorActive}
-                selectedDuration={chartDuration}
-                position={selectedPosition}
-                riskRule={inlineRiskRule}
-                riskRuleSaving={riskRuleSaveStatus === 'loading'}
-                lastSavedRuleId={riskState.lastSavedRuleId}
-                onSymbolChange={handleSelectSymbol}
-                onTimeframeChange={handleTimeframeChange}
-                onToggleMonitor={handleToggleMonitor}
-                onRefresh={handleRefreshMonitor}
-                onDurationChange={handleDurationChange}
-                onSaveRiskRule={handleSubmitRiskRule}
-                onToggleRiskRule={handleToggleInlineRiskRule}
-                onRetryConnection={handleRetryRealtimeConnection}
-                exitTarget={selectedExitTarget}
-              />
+              <LazyOnVisible minHeight={360}>
+                <Suspense fallback={null}>
+                  <MarketMonitorPanel
+                    symbols={symbols}
+                    selectedSymbol={effectiveSymbol}
+                    timeframes={timeframes}
+                    selectedTimeframe={chartTimeframe}
+                    bars={kline?.bars ?? []}
+                    orders={orders}
+                    intervalSeconds={kline?.intervalSeconds ?? null}
+                    ticker={ticker ?? null}
+                    availability={availability ?? null}
+                    subscription={marketSubscription}
+                    connectionStatus={marketSubscription.connectionStatus}
+                    subscriptionNotice={subscriptionNotice}
+                    monitorActive={monitorActive}
+                    selectedDuration={chartDuration}
+                    position={selectedPosition}
+                    riskRule={inlineRiskRule}
+                    riskRuleSaving={riskRuleSaveStatus === 'loading'}
+                    lastSavedRuleId={riskState.lastSavedRuleId}
+                    onSymbolChange={handleSelectSymbol}
+                    onTimeframeChange={handleTimeframeChange}
+                    onToggleMonitor={handleToggleMonitor}
+                    onRefresh={handleRefreshMonitor}
+                    onDurationChange={handleDurationChange}
+                    onSaveRiskRule={handleSubmitRiskRule}
+                    onToggleRiskRule={handleToggleInlineRiskRule}
+                    onRetryConnection={handleRetryRealtimeConnection}
+                    exitTarget={selectedExitTarget}
+                  />
+                </Suspense>
+              </LazyOnVisible>
             </div>
           ) : null}
           <div className={styles.panelSlot}>
@@ -1479,90 +1538,118 @@ function DashboardPage() {
             />
           </div>
           <div className={styles.panelSlot}>
-            <SpecStrategiesPanel />
+            <LazyOnVisible minHeight={260}>
+              <Suspense fallback={null}>
+                <SpecStrategiesPanel />
+              </Suspense>
+            </LazyOnVisible>
           </div>
           <div className={styles.panelSlot}>
-            <StrategiesPanel
-              strategies={strategies}
-              onInspect={handleInspectStrategy}
-              onEdit={handleEditStrategy}
-              onToggle={handleToggleStrategy}
-              onCreate={handleCreateStrategy}
-              onRefresh={handleRefreshStrategies}
-              metricsById={strategyMetricsMap}
-              performanceById={strategyPerformanceSnapshots}
-              runtimeById={strategyRuntimeMap}
-              onSelectSymbol={handleSelectSymbol}
-            />
+            <LazyOnVisible minHeight={320}>
+              <Suspense fallback={null}>
+                <StrategiesPanel
+                  strategies={strategies}
+                  onInspect={handleInspectStrategy}
+                  onEdit={handleEditStrategy}
+                  onToggle={handleToggleStrategy}
+                  onCreate={handleCreateStrategy}
+                  onRefresh={handleRefreshStrategies}
+                  metricsById={strategyMetricsMap}
+                  performanceById={strategyPerformanceSnapshots}
+                  runtimeById={strategyRuntimeMap}
+                  onSelectSymbol={handleSelectSymbol}
+                />
+              </Suspense>
+            </LazyOnVisible>
           </div>
         </section>
       </div>
-      <ExitEngineCompactPanel
-        hidden
-        token={token}
-        onOpenDetails={handleOpenExitEngineDetails}
-        onSelectSymbol={handleSelectSymbol}
-        onItemsChange={handleExitItemsChange}
-      />
-      <AccountAnalyticsModal
-        open={accountAnalyticsOpen}
-        onClose={handleCloseAccountAnalytics}
-        data={accountAnalyticsData}
-        currency={accountSummary?.currency}
-      />
-      <OrderEntryModal
-        open={orderEntryOpen}
-        symbols={orderEntrySymbols}
-        defaultSymbol={orderEntrySymbol || selectedSymbol || orderEntrySymbols[0]?.symbol}
-        submitting={orderCreationStatus === 'loading'}
-        error={orderCreationError}
-        onSubmit={handleSubmitOrder}
-        onClose={handleCloseOrderEntry}
-      />
-      <OrderDetailModal
-        open={orderDetailOpen}
-        order={selectedOrder}
-        loading={orderDetailLoading}
-        error={orderDetailError}
-        onClose={handleCloseOrderDetail}
-      />
-      <RiskRuleDetailModal open={Boolean(selectedRiskRule)} rule={selectedRiskRule} onClose={() => setSelectedRiskRule(null)} />
-      <RiskRuleEditorModal
-        open={riskRuleEditorOpen}
-        rule={editingRiskRule}
-        defaults={riskRuleDraft}
-        context={riskRuleContext}
-        submitting={riskRuleSaveStatus === 'loading'}
-        error={riskRuleSaveError}
-        onSubmit={handleSubmitRiskRule}
-        onClose={handleCloseRiskRuleEditor}
-      />
-      <StrategyEditorModal
-        open={strategyEditorOpen}
-        strategy={editingStrategy}
-        templates={strategyTemplates}
-        templatesLoading={strategyTemplatesStatus === 'loading'}
-        files={strategyFiles}
-        filesLoading={strategyFilesStatus === 'loading'}
-        submitting={strategySaveStatus === 'loading'}
-        error={strategySaveError}
-        onRefreshTemplates={handleRefreshStrategyTemplates}
-        onRefreshFiles={handleRefreshStrategyFiles}
-        onSubmit={handleSubmitStrategy}
-        onClose={handleCloseStrategyEditor}
-      />
-      <StrategyDetailModal
-        open={strategyModalOpen}
-        strategy={selectedStrategy}
-        metrics={strategyMetrics}
-        performance={strategyPerformance}
-        fallbackMode={strategiesFallbackMode}
-        onDelete={handleDeleteStrategy}
-        onClose={() => {
-          setStrategyModalOpen(false);
-          setStrategyDetailId(null);
-        }}
-      />
+      {exitEngineSyncReady ? (
+        <Suspense fallback={null}>
+          <ExitEngineCompactPanel
+            hidden
+            token={token}
+            onOpenDetails={handleOpenExitEngineDetails}
+            onSelectSymbol={handleSelectSymbol}
+            onItemsChange={handleExitItemsChange}
+          />
+        </Suspense>
+      ) : null}
+      <Suspense fallback={null}>
+        {accountAnalyticsOpen ? (
+          <AccountAnalyticsModal
+            open={accountAnalyticsOpen}
+            onClose={handleCloseAccountAnalytics}
+            data={accountAnalyticsData}
+            currency={accountSummary?.currency}
+          />
+        ) : null}
+        {orderEntryOpen ? (
+          <OrderEntryModal
+            open={orderEntryOpen}
+            symbols={orderEntrySymbols}
+            defaultSymbol={orderEntrySymbol || selectedSymbol || orderEntrySymbols[0]?.symbol}
+            submitting={orderCreationStatus === 'loading'}
+            error={orderCreationError}
+            onSubmit={handleSubmitOrder}
+            onClose={handleCloseOrderEntry}
+          />
+        ) : null}
+        {orderDetailOpen ? (
+          <OrderDetailModal
+            open={orderDetailOpen}
+            order={selectedOrder}
+            loading={orderDetailLoading}
+            error={orderDetailError}
+            onClose={handleCloseOrderDetail}
+          />
+        ) : null}
+        {selectedRiskRule ? (
+          <RiskRuleDetailModal open={Boolean(selectedRiskRule)} rule={selectedRiskRule} onClose={() => setSelectedRiskRule(null)} />
+        ) : null}
+        {riskRuleEditorOpen ? (
+          <RiskRuleEditorModal
+            open={riskRuleEditorOpen}
+            rule={editingRiskRule}
+            defaults={riskRuleDraft}
+            context={riskRuleContext}
+            submitting={riskRuleSaveStatus === 'loading'}
+            error={riskRuleSaveError}
+            onSubmit={handleSubmitRiskRule}
+            onClose={handleCloseRiskRuleEditor}
+          />
+        ) : null}
+        {strategyEditorOpen ? (
+          <StrategyEditorModal
+            open={strategyEditorOpen}
+            strategy={editingStrategy}
+            templates={strategyTemplates}
+            templatesLoading={strategyTemplatesStatus === 'loading'}
+            files={strategyFiles}
+            filesLoading={strategyFilesStatus === 'loading'}
+            submitting={strategySaveStatus === 'loading'}
+            error={strategySaveError}
+            onRefreshTemplates={handleRefreshStrategyTemplates}
+            onRefreshFiles={handleRefreshStrategyFiles}
+            onSubmit={handleSubmitStrategy}
+            onClose={handleCloseStrategyEditor}
+          />
+        ) : null}
+        {strategyModalOpen ? (
+          <StrategyDetailModal
+            open={strategyModalOpen}
+            strategy={selectedStrategy}
+            metrics={strategyMetrics}
+            performance={strategyPerformance}
+            fallbackMode={strategiesFallbackMode}
+            onDelete={handleDeleteStrategy}
+            onClose={() => {
+              setStrategyModalOpen(false);
+              setStrategyDetailId(null);
+            }}
+          />
+        ) : null}
+      </Suspense>
     </div>
   );
 }

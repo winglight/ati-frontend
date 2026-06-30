@@ -22,6 +22,8 @@ export interface OrderRecordPayload {
   price?: number | string | null;
   limit_price?: number | string | null;
   stop_price?: number | string | null;
+  account?: string | null;
+  account_id?: string | null;
   commission?: number | string | null;
   pnl?: number | string | null;
   realized_pnl?: number | string | null;
@@ -577,6 +579,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
   const rejectionCandidate = recordMap.rejection_reason;
   const exchangeCandidate = recordMap.exchange;
   const secTypeCandidate = recordMap.sec_type;
+  const accountCandidate = recordMap.account ?? recordMap.account_id ?? recordMap.accountId;
   const notesCandidate = recordMap.notes;
 
   const createdAt = typeof payload.created_at === 'string' ? payload.created_at : null;
@@ -613,6 +616,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     executedAt,
     exchange: toNullableString(exchangeCandidate),
     secType: toNullableString(secTypeCandidate),
+    account: toNullableString(accountCandidate),
     commission: (() => {
       const v = toNullableNumber(commissionCandidate);
       return v === null || v === undefined ? v : -Math.abs(v);

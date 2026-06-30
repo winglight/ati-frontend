@@ -1,22 +1,23 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
 import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
-  fetchSpecRuntimeLogGroups,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
   type SpecRuntimeEventSummary,
+  type SpecRuntimeLogGroupsResponse,
   type SpecDeploymentSummary
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
-import SpecStrategyDetailModal from '@components/modals/SpecStrategyDetailModal';
-import SpecPerformanceModal from './SpecPerformanceModal';
 import styles from './SpecStrategiesPanel.module.css';
+
+const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
+const SpecPerformanceModal = lazy(() => import('./SpecPerformanceModal'));
 
 type SpecStrategyCardView = {
   deployment: SpecDeploymentSummary;
@@ -27,7 +28,7 @@ type SpecStrategyCardView = {
   orderKeys: string[];
 };
 
-type SpecRuntimeLogGroups = Awaited<ReturnType<typeof fetchSpecRuntimeLogGroups>>;
+type SpecRuntimeLogGroups = SpecRuntimeLogGroupsResponse;
 
 type CardLogTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
 
@@ -58,6 +59,22 @@ const formatDailyTrades = (value: number | null): string => {
     return '—';
   }
   return String(value);
+};
+
+const mapRuntimeLogGroups = (value: unknown): SpecRuntimeLogGroups | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const readGroup = (key: keyof SpecRuntimeLogGroups): SpecRuntimeEventSummary[] =>
+    Array.isArray(record[key]) ? (record[key] as SpecRuntimeEventSummary[]) : [];
+  return {
+    subscription: readGroup('subscription'),
+    processing: readGroup('processing'),
+    signal: readGroup('signal'),
+    risk: readGroup('risk'),
+    order: readGroup('order')
+  };
 };
 
 const startOfToday = (): number => {
@@ -281,8 +298,8 @@ const resolveSubscriptionStalenessText = (
   const primaryStream = asString(primaryBinding?.stream)?.toLowerCase() ?? null;
   const events = groups?.subscription ?? [];
   const subscriptionStateEvents = events.filter((event) => {
-    const traceType = asString(event.traceType ?? event.trace_type)?.toLowerCase();
-    const eventName = asString(event.eventName ?? event.event_name)?.toLowerCase();
+    const traceType = asString(event.traceType)?.toLowerCase();
+    const eventName = asString(event.eventName)?.toLowerCase();
     const payload = asRecord(event.payload) ?? {};
     return (
       traceType === 'subscription_state' ||
@@ -367,7 +384,6 @@ function SpecStrategiesPanel() {
   const [modalOpen, setModalOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
-  const [runtimeLogGroupStatusByDeploymentId, setRuntimeLogGroupStatusByDeploymentId] = useState<Record<number, 'idle' | 'loading' | 'succeeded' | 'failed'>>({});
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -375,6 +391,16 @@ function SpecStrategiesPanel() {
     }
     const nextDeployments = await fetchSpecDeployments(token);
     setDeployments(nextDeployments);
+    setRuntimeLogGroupsByDeploymentId((current) => {
+      const next = { ...current };
+      nextDeployments.forEach((deployment) => {
+        const runtimeLogGroups = mapRuntimeLogGroups(deployment.runtimeLogGroups);
+        if (runtimeLogGroups) {
+          next[deployment.deploymentId] = runtimeLogGroups;
+        }
+      });
+      return next;
+    });
     setError(null);
   }, [token]);
 
@@ -423,6 +449,7 @@ function SpecStrategiesPanel() {
         if (!active || !updated) {
           return;
         }
+        const runtimeLogGroups = mapRuntimeLogGroups(payload?.runtimeLogGroups);
         setDeployments((current) => {
           const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
           if (index < 0) {
@@ -432,10 +459,12 @@ function SpecStrategiesPanel() {
           next[index] = updated;
           return next;
         });
-        setRuntimeLogGroupStatusByDeploymentId((current) => ({
-          ...current,
-          [updated.deploymentId]: 'idle'
-        }));
+        if (runtimeLogGroups) {
+          setRuntimeLogGroupsByDeploymentId((current) => ({
+            ...current,
+            [updated.deploymentId]: runtimeLogGroups
+          }));
+        }
       }
     });
     return () => {
@@ -544,10 +573,6 @@ function SpecStrategiesPanel() {
         setDeployments((current) =>
           current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
         );
-        setRuntimeLogGroupStatusByDeploymentId((current) => ({
-          ...current,
-          [updated.deploymentId]: 'idle'
-        }));
       } catch (nextError) {
         setError(nextError instanceof Error ? nextError.message : '更新 SPEC 运行状态失败');
       } finally {
@@ -565,40 +590,6 @@ function SpecStrategiesPanel() {
       (item) => item.deployment.status === 'running' || item.deployment.status === 'starting'
     );
   }, [specStrategies, statusScope]);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    visibleStrategies.forEach((item) => {
-      const deploymentId = item.deployment.deploymentId;
-      const status = runtimeLogGroupStatusByDeploymentId[deploymentId] ?? 'idle';
-      if (status !== 'idle') {
-        return;
-      }
-      setRuntimeLogGroupStatusByDeploymentId((current) => ({
-        ...current,
-        [deploymentId]: 'loading'
-      }));
-      void fetchSpecRuntimeLogGroups(token, deploymentId, 1)
-        .then((groups) => {
-          setRuntimeLogGroupsByDeploymentId((current) => ({
-            ...current,
-            [deploymentId]: groups
-          }));
-          setRuntimeLogGroupStatusByDeploymentId((current) => ({
-            ...current,
-            [deploymentId]: 'succeeded'
-          }));
-        })
-        .catch(() => {
-          setRuntimeLogGroupStatusByDeploymentId((current) => ({
-            ...current,
-            [deploymentId]: 'failed'
-          }));
-        });
-    });
-  }, [runtimeLogGroupStatusByDeploymentId, token, visibleStrategies]);
 
   return (
     <>
@@ -820,18 +811,22 @@ function SpecStrategiesPanel() {
           </div>
         )}
       </PanelCard>
-      <SpecStrategyDetailModal
-        open={modalOpen}
-        strategy={selectedStrategy}
-        onClose={() => setModalOpen(false)}
-        onRefresh={refresh}
-        onDeploymentUpdated={(updated) => {
-          setDeployments((current) =>
-            current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
-          );
-        }}
-      />
-      <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} />
+      <Suspense fallback={null}>
+        {modalOpen ? (
+          <SpecStrategyDetailModal
+            open={modalOpen}
+            strategy={selectedStrategy}
+            onClose={() => setModalOpen(false)}
+            onRefresh={refresh}
+            onDeploymentUpdated={(updated) => {
+              setDeployments((current) =>
+                current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
+              );
+            }}
+          />
+        ) : null}
+        {performanceOpen ? <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} /> : null}
+      </Suspense>
     </>
   );
 }

@@ -1,9 +1,8 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDailyPnl, formatDailyTrades, getStrategyDailyStats } from '@features/strategies/utils/dailyStats';
 import { useTranslation } from '@i18n';
 import PanelCard from './PanelCard';
-import StrategyPerformanceModal from '@features/strategies/components/StrategyPerformanceModal';
 import styles from './StrategiesPanel.module.css';
 import type {
   StrategyItem,
@@ -25,6 +24,8 @@ import { loadStrategyRiskLogs, resyncStrategySubscription } from '@store/thunks/
 import { addToast } from '@store/slices/toastSlice';
  
 import type { RequestStatus } from '@store/slices/strategiesSlice';
+
+const StrategyPerformanceModal = lazy(() => import('@features/strategies/components/StrategyPerformanceModal'));
 
 const DISPLAY_LOCALE = 'zh-CN';
 
@@ -1204,7 +1205,11 @@ function StrategiesPanel({
         </div>
       )}
       </PanelCard>
-      <StrategyPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} />
+      {performanceOpen ? (
+        <Suspense fallback={null}>
+          <StrategyPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
