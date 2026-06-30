@@ -74,7 +74,6 @@ export interface OrderItem {
   updatedAt: string;
   createdAt?: string | null;
   executedAt?: string | null;
-  account?: string | null;
   exchange?: string | null;
   secType?: string | null;
   commission?: number | null;

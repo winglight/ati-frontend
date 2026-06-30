@@ -81,7 +81,6 @@ export interface OrderListParams {
   status?: string[];
   strategy?: string;
   source?: string;
-  account?: string;
   start?: string;
   end?: string;
   includeDeleted?: boolean;
@@ -576,7 +575,6 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
   const realizedCandidate = recordMap.realized_pnl;
   const unrealizedCandidate = recordMap.unrealized_pnl;
   const rejectionCandidate = recordMap.rejection_reason;
-  const accountCandidate = recordMap.account;
   const exchangeCandidate = recordMap.exchange;
   const secTypeCandidate = recordMap.sec_type;
   const notesCandidate = recordMap.notes;
@@ -613,7 +611,6 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     updatedAt: resolveTimestamp(payload),
     createdAt,
     executedAt,
-    account: toNullableString(accountCandidate),
     exchange: toNullableString(exchangeCandidate),
     secType: toNullableString(secTypeCandidate),
     commission: (() => {
@@ -805,9 +802,6 @@ export const mapOrderEventToChanges = (
   if (payload.parent_order_id !== undefined) {
     changes.parentOrderId = toNullableString(payload.parent_order_id);
   }
-  if (recordMap.account !== undefined) {
-    changes.account = toNullableString(recordMap.account);
-  }
   if (recordMap.exchange !== undefined) {
     changes.exchange = toNullableString(recordMap.exchange);
   }
@@ -916,9 +910,6 @@ export const listOrders = async (
   }
   if (params.source) {
     searchParams.set('source', params.source);
-  }
-  if (params.account) {
-    searchParams.set('account', params.account);
   }
   if (params.start) {
     searchParams.set('start', params.start);
