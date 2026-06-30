@@ -44,13 +44,12 @@ function RequireAuthLayout() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
-  const licenseStatus = useAppSelector((state) => state.license.status);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const activationRequired = Boolean(licenseSnapshot?.activation_required);
 
-  if (authStatus === 'loading' || licenseStatus === 'loading') {
+  if (authStatus === 'loading') {
     return <LoadingIndicator message="正在检查登录状态..." />;
   }
 
@@ -73,11 +72,10 @@ function FeatureGate({
   children: ReactElement;
 }) {
   const snapshot = useAppSelector((state) => state.license.snapshot);
-  const allowed = new Set(snapshot?.allowed_services ?? []);
   if (snapshot?.activation_required) {
     return <Navigate to="/onboarding" replace />;
   }
-  if (!allowed.has(service)) {
+  if (snapshot && !new Set(snapshot.allowed_services ?? []).has(service)) {
     return <Navigate to="/" replace />;
   }
   return children;

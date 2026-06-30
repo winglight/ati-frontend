@@ -23,7 +23,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     (state) => state.strategies.marketDataSubscriptions
   );
   const systemInfo = useAppSelector((state) => state.system.info);
-  const allowedServiceList = useAppSelector((state) => state.license.snapshot?.allowed_services);
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
+  const allowedServiceList = licenseSnapshot?.allowed_services;
   const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -171,7 +172,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
             PnL
           </button>
-          {allowedServices.has('audit') ? (
+          {!licenseSnapshot || allowedServices.has('audit') ? (
             <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
               Audit
             </button>
@@ -229,7 +230,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               >
                 PnL Calendar
               </button>
-              {allowedServices.has('audit') ? (
+              {!licenseSnapshot || allowedServices.has('audit') ? (
                 <button
                   type="button"
                   className={styles.mobileMenuItem}

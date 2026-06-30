@@ -62,7 +62,8 @@ const RIGHT_NAV: NavGroup[] = [
 function SideNavigation({ variant }: SideNavigationProps) {
   const { i18n } = useTranslation();
   const isEnglish = i18n.language === 'en';
-  const allowedServiceList = useAppSelector((state) => state.license.snapshot?.allowed_services);
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
+  const allowedServiceList = licenseSnapshot?.allowed_services;
   const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
   const groups = useMemo(
     () =>
@@ -70,7 +71,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
         ...group,
         links: group.links.filter((link) => {
           if (link.to === '/audit') {
-            return allowedServices.has('audit');
+            return !licenseSnapshot || allowedServices.has('audit');
           }
           if (link.to === '/model-ops' || link.to === '/news-workbench' || link.to === '/news-llm-trade/config') {
             return false;
@@ -78,7 +79,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
           return true;
         })
       })),
-    [allowedServices, variant]
+    [allowedServices, licenseSnapshot, variant]
   );
 
   return (
