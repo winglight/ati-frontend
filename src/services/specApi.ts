@@ -965,7 +965,7 @@ export const fetchSpecRuntimeLogGroups = async (
   limit = 4
 ): Promise<SpecRuntimeLogGroupsResponse> =>
   requestJson<SpecRuntimeLogGroupsResponse>(
-    `/specs/deployments/${deploymentId}/runtime-log-groups?limit=${encodeURIComponent(String(limit))}`,
+    `/specs/deployments/${deploymentId}/runtime-log-groups?limit=${encodeURIComponent(String(limit))}&recover_market_data=true`,
     token,
     { method: 'GET' }
   );
