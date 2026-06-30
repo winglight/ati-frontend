@@ -27,9 +27,6 @@ const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
   timestamp: null
 };
 
-const SUMMARY_RESUBSCRIBE_CHECK_MS = 15000;
-const SUMMARY_STALE_AFTER_MS = 45000;
-
 const EXIT_MODE_LABEL: Record<string, string> = {
   fixed_rr: '固定 RR',
   atr: 'ATR',
@@ -119,8 +116,6 @@ function ExitEngineCompactPanel({
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
-  const lastSummaryMessageAtRef = useRef(0);
-  const resubscribeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const aggregate = useMemo(() => {
     const base = summary.items.reduce(
@@ -191,7 +186,6 @@ function ExitEngineCompactPanel({
   }, [items, onItemsChange]);
 
   const applySummary = useCallback((summaryPayload: unknown) => {
-    lastSummaryMessageAtRef.current = Date.now();
     const normalizedSummary = normalizeExitEngineSummary(summaryPayload);
     setSummary((current) => (hasSameSummarySignature(current, normalizedSummary) ? current : normalizedSummary));
   }, []);
@@ -218,34 +212,23 @@ function ExitEngineCompactPanel({
   }, [applySummary, token]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  useEffect(() => {
     if (!token) {
+      setWsConnected(false);
       return;
     }
     let handle: WebSocketSubscription | null = null;
-    const sendSummarySubscription = () => {
-      handle?.send({ action: 'subscribe', topics: ['risk.exit.summary', 'risk.status'] });
-    };
     handle = subscribeWebSocket({
       name: 'ws',
       tokenProvider: () => token,
       onOpen: () => {
         setWsConnected(true);
-        lastSummaryMessageAtRef.current = 0;
-        sendSummarySubscription();
+        handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
       },
       onMessage: (raw) => {
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
             applySummary(envelope.payload);
-            return;
-          }
-          if (envelope.type === 'event' && envelope.event === 'risk.status') {
-            sendSummarySubscription();
           }
         } catch (_error) {
           return;
@@ -262,21 +245,8 @@ function ExitEngineCompactPanel({
       }
     });
 
-    resubscribeTimerRef.current = setInterval(() => {
-      if (!handle?.isOpen()) {
-        return;
-      }
-      const lastSeen = lastSummaryMessageAtRef.current;
-      if (lastSeen === 0 || Date.now() - lastSeen >= SUMMARY_STALE_AFTER_MS) {
-        sendSummarySubscription();
-      }
-    }, SUMMARY_RESUBSCRIBE_CHECK_MS);
-
     return () => {
-      if (resubscribeTimerRef.current !== null) {
-        clearInterval(resubscribeTimerRef.current);
-        resubscribeTimerRef.current = null;
-      }
+      handle?.send({ action: 'unsubscribe', topics: ['risk.exit.summary'] });
       handle?.dispose();
     };
   }, [applySummary, token]);
