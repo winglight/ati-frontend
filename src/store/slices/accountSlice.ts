@@ -174,7 +174,7 @@ const resolvePricingTargets = (
     return Boolean(positionRoot && positionRoot === normalizedRoot);
   });
 
-  return matches.length === 1 ? matches : [];
+  return matches;
 };
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
