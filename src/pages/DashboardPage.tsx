@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import type {
@@ -15,7 +14,6 @@ import type {
 } from '@features/dashboard/types';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
-import RiskRulesPanel from '@features/dashboard/components/RiskRulesPanel';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
 import type { RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
@@ -55,7 +53,6 @@ import {
 } from '@store/thunks/orders';
 import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
 import type { CreateOrderArgs } from '@store/thunks/orders';
-import { loadRiskOverview } from '@store/thunks/loadRiskOverview';
 import {
   saveRiskRule,
   type SaveRiskRuleArgs
@@ -78,7 +75,6 @@ import { resetStrategySave, selectStrategy } from '@store/slices/strategiesSlice
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
-import { toUpsertInputFromRule } from '../utils/riskRules';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import DashboardOverview from '@pages/Dashboard';
 import { useTranslation } from 'react-i18next';
@@ -87,7 +83,6 @@ const StrategyDetailModal = lazy(() => import('@components/modals/StrategyDetail
 const StrategyEditorModal = lazy(() => import('@components/modals/StrategyEditorModal'));
 const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
 const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
-const RiskRuleDetailModal = lazy(() => import('@components/modals/RiskRuleDetailModal'));
 const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
 const AccountAnalyticsModal = lazy(() => import('@components/modals/AccountAnalyticsModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
@@ -200,7 +195,6 @@ function DashboardPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
-  const navigate = useNavigate();
 
   const accountSummary = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
@@ -397,7 +391,6 @@ function DashboardPage() {
   const [orderDetailLoading, setOrderDetailLoading] = useState(false);
   const [orderDetailError, setOrderDetailError] = useState<string | null>(null);
   const orderDetailRequestRef = useRef(0);
-  const [selectedRiskRule, setSelectedRiskRule] = useState<typeof riskRules[number] | null>(null);
   const [riskRuleEditorOpen, setRiskRuleEditorOpen] = useState(false);
   const [editingRiskRule, setEditingRiskRule] = useState<typeof riskRules[number] | null>(null);
   const [riskRuleDraft, setRiskRuleDraft] = useState<Partial<UpsertRiskRuleInput> | null>(null);
@@ -1048,46 +1041,6 @@ function DashboardPage() {
     setSelectedOrder(null);
   }, []);
 
-  const handleRefreshRiskRules = useCallback(() => {
-    void dispatch(loadRiskOverview());
-  }, [dispatch]);
-
-  const buildRiskContext = useCallback(
-    (symbol: string | null | undefined): RiskRuleEditorContext | null => {
-      if (!symbol) {
-        return null;
-      }
-      const position = positions.find((item) => item.symbol === symbol);
-      if (!position) {
-        return null;
-      }
-      const computed = computeRiskTargets({
-        symbol: position.symbol,
-        avgPrice: position.avgPrice,
-        direction: position.direction
-      });
-      return {
-        symbol: position.symbol,
-        basePrice: position.avgPrice,
-        quantity: position.quantity,
-        direction: position.direction,
-        multiplier: position.multiplier ?? null,
-        leverage: computed?.leverage ?? null,
-        recommended: computed
-          ? {
-              stopLossPrice: computed.stopLossPrice,
-              takeProfitPrice: computed.takeProfitPrice,
-              stopLossOffset: computed.stopLossOffset,
-              takeProfitOffset: computed.takeProfitOffset,
-              stopLossRatio: computed.stopLossRatio,
-              takeProfitRatio: computed.takeProfitRatio
-            }
-          : null
-      };
-    },
-    [positions]
-  );
-
   const handleConfigureRiskRule = useCallback(
     (position: typeof positions[number]) => {
       const latestPosition = positions.find((item) => item.symbol === position.symbol) ?? position;
@@ -1140,42 +1093,6 @@ function DashboardPage() {
     [dispatch, positions, riskRules]
   );
 
-  const parseExitConfig = useCallback((notes?: string | null): Record<string, unknown> | null => {
-    if (!notes) {
-      return null;
-    }
-    const text = notes.trim();
-    if (!text.startsWith('exit_config:')) {
-      return null;
-    }
-    const payload = text.slice('exit_config:'.length).trim();
-    if (!payload) {
-      return null;
-    }
-    try {
-      const parsed = JSON.parse(payload);
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const handleEditRiskRule = useCallback(
-    (rule: typeof riskRules[number]) => {
-      const exitConfig = parseExitConfig(rule.notes);
-      if (exitConfig && rule.symbol) {
-        navigate(`/exit-engine?symbol=${encodeURIComponent(rule.symbol)}`);
-        return;
-      }
-      dispatch(resetRiskRuleSave());
-      setEditingRiskRule(rule);
-      setRiskRuleDraft(null);
-      setRiskRuleContext(buildRiskContext(rule.symbol ?? null));
-      setRiskRuleEditorOpen(true);
-    },
-    [buildRiskContext, dispatch, navigate, parseExitConfig]
-  );
-
   const handleCloseRiskRuleEditor = useCallback(() => {
     setRiskRuleEditorOpen(false);
     setEditingRiskRule(null);
@@ -1183,15 +1100,6 @@ function DashboardPage() {
     setRiskRuleContext(null);
     dispatch(resetRiskRuleSave());
   }, [dispatch]);
-
-  const handleToggleRiskRule = useCallback(
-    (rule: typeof riskRules[number]) => {
-      dispatch(resetRiskRuleSave());
-      const payload = toUpsertInputFromRule(rule, { enabled: !rule.enabled });
-      void dispatch(saveRiskRule(payload));
-    },
-    [dispatch]
-  );
 
   const handleSubmitRiskRule = useCallback(
     (payload: SaveRiskRuleArgs) => {
@@ -1470,21 +1378,6 @@ function DashboardPage() {
               watchlistTokenProvider={provideWatchlistToken}
             />
           </div>
-          <div className={styles.panelSlot}>
-            <RiskRulesPanel
-              rules={riskRules}
-              onViewRule={(rule) => {
-                if (rule.symbol) {
-                  handleSelectSymbol(rule.symbol);
-                } else {
-                  setSelectedRiskRule(rule);
-                }
-              }}
-              onEditRule={handleEditRiskRule}
-              onToggleRule={handleToggleRiskRule}
-              onRefresh={handleRefreshRiskRules}
-            />
-          </div>
         </section>
         <section className={clsx(styles.panelSlide, styles.rightColumn)}>
           {monitorActive ? (
@@ -1602,9 +1495,6 @@ function DashboardPage() {
             error={orderDetailError}
             onClose={handleCloseOrderDetail}
           />
-        ) : null}
-        {selectedRiskRule ? (
-          <RiskRuleDetailModal open={Boolean(selectedRiskRule)} rule={selectedRiskRule} onClose={() => setSelectedRiskRule(null)} />
         ) : null}
         {riskRuleEditorOpen ? (
           <RiskRuleEditorModal

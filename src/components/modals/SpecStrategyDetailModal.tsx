@@ -205,6 +205,7 @@ const summarizeOrderSpec = (spec?: Record<string, unknown> | null): string[] => 
 
 const summarizeSimulationSpec = (spec?: Record<string, unknown> | null): string[] => {
   const current = isRecord(spec) ? spec : {};
+  const mode = current.mode ?? current.enforcementMode ?? 'shadow';
   const profiles = asArray(current.profiles);
   const defaultProfileId = String(current.defaultProfileId ?? '');
   const firstProfile =
@@ -216,6 +217,7 @@ const summarizeSimulationSpec = (spec?: Record<string, unknown> | null): string[
   const orderModel = isRecord(firstProfile.orderModel) ? firstProfile.orderModel : {};
   return [
     `enabled ${formatRuleValue(current.enabled ?? false)}`,
+    `mode ${formatRuleValue(mode)}`,
     `default profile ${formatRuleValue(current.defaultProfileId)}`,
     `profile ${formatRuleValue(firstProfile.name ?? firstProfile.profileId)}`,
     `type ${formatRuleValue(firstProfile.simulationType)}`,
