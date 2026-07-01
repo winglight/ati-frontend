@@ -477,6 +477,9 @@ export class StrategyRealtimeClient {
         updatePayload.error = normalized.error;
       }
       this.dispatch(setMarketDataSubscriptions(updatePayload));
+      if (telemetry && typeof telemetry === 'object') {
+        this.handleTelemetrySnapshot(telemetry as Record<string, unknown>, updatedAt);
+      }
       return;
     }
 

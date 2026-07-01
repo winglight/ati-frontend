@@ -92,6 +92,7 @@ interface AckSnapshotResult {
   tickerApplied: boolean;
   barApplied: boolean;
   historyApplied: boolean;
+  snapshotPresent: boolean;
 }
 
 interface HistoricalBarsContext {
@@ -988,14 +989,20 @@ export class MarketRealtimeClient {
 
     const expectsDepth = this.shouldExpectDepthSnapshot(resolvedTopics, capabilities);
     const expectsBars = this.shouldExpectBarSnapshot(resolvedTopics, capabilities);
-    if (expectsDepth && !ackResult.depthApplied && effectiveSymbol) {
+    if (ackResult.snapshotPresent && expectsDepth && !ackResult.depthApplied && effectiveSymbol) {
       this.warn('订阅 ACK 缺少 DOM 快照，等待后续推送恢复', {
         capabilities,
         topics: resolvedTopics,
         symbol: effectiveSymbol
       });
     }
-    if (expectsBars && !ackResult.historyApplied && !ackResult.barApplied && effectiveSymbol) {
+    if (
+      ackResult.snapshotPresent &&
+      expectsBars &&
+      !ackResult.historyApplied &&
+      !ackResult.barApplied &&
+      effectiveSymbol
+    ) {
       this.warn('订阅 ACK 缺少 K 线快照，等待后续推送恢复', {
         capabilities,
         topics: resolvedTopics,
@@ -1023,7 +1030,10 @@ export class MarketRealtimeClient {
     } else {
       this.log('ACK snapshot missing');
     }
-    return this.applyAckSnapshot(snapshot);
+    return {
+      ...this.applyAckSnapshot(snapshot),
+      snapshotPresent: snapshot !== null
+    };
   }
 
   private normalizeTopics(topics: unknown): string[] {
@@ -1236,7 +1246,8 @@ export class MarketRealtimeClient {
       depthApplied: false,
       tickerApplied: false,
       barApplied: false,
-      historyApplied: false
+      historyApplied: false,
+      snapshotPresent: false
     };
     if (!snapshot) {
       return result;

@@ -212,6 +212,10 @@ function ExitEngineCompactPanel({
   }, [applySummary, token]);
 
   useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
     if (!token) {
       setWsConnected(false);
       return;
