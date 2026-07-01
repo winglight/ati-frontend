@@ -1221,6 +1221,48 @@ await (async () => {
   assert(requestEvents.length === 1, 'subscription request telemetry should only fire once before ACK');
 })();
 
+await (async () => {
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') {
+      throw new Error('Thunk actions are not supported in this test harness');
+    }
+    return action;
+  }) as AppDispatch;
+
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ',
+    timeframeProvider: () => '1m'
+  });
+
+  const internal = client as unknown as Record<string, unknown>;
+  internal['lastSubscribedSymbol'] = 'MNQ';
+  internal['lastSubscribedTimeframe'] = '1m';
+
+  const ackHandler = client as unknown as {
+    handleSubscribeAck: (payload: unknown) => Promise<void>;
+  };
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  try {
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    await ackHandler.handleSubscribeAck({
+      type: 'ack',
+      action: 'subscribe',
+      topics: ['market.price.latest-MNQ', 'market.bar-MNQ']
+    });
+    assert(
+      !warnings.some((entry) => String(entry[0] ?? '').includes('订阅 ACK 缺少 K 线快照')),
+      'plain subscription ACK without snapshots should not warn about missing K line snapshot'
+    );
+  } finally {
+    console.warn = originalWarn;
+  }
+})();
+
 (() => {
   const dispatched: AnyAction[] = [];
   const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {

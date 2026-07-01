@@ -797,6 +797,49 @@ const runMarketDataSubscriptionScenario = async () => {
     'error payload should rely on event timestamp when updatedAt missing'
   );
 
+  subscription.onMessage?.(
+    JSON.stringify({
+      type: 'event',
+      event: 'strategy.market_data',
+      timestamp: '2024-05-01T00:17:00Z',
+      payload: {
+        status: 'updating',
+        telemetry: {
+          'alpha-id': {
+            summary: { is_receiving_data: true, awaiting_data: false, data_label: 'bar' },
+            data_push: {
+              symbol: 'MES',
+              interval: '5m',
+              last_data_timestamp: '2024-05-01T00:16:55Z',
+              last_event_timestamp: '2024-05-01T00:17:00Z',
+              data_label: 'bar'
+            },
+            logs: [
+              {
+                id: '1',
+                level: 'INFO',
+                tone: 'neutral',
+                timestamp: '2024-05-01T00:17:00Z',
+                message: 'Bar processed'
+              }
+            ]
+          }
+        }
+      }
+    })
+  );
+
+  const runtimeSnapshot = state.strategies.runtime['alpha-id']?.snapshot;
+  assert(runtimeSnapshot !== undefined, 'telemetry-only market data pushes should update runtime snapshot');
+  assert(
+    runtimeSnapshot?.data_push?.last_data_timestamp === '2024-05-01T00:16:55Z',
+    'runtime data timestamp should update from telemetry-only push'
+  );
+  assert(
+    runtimeSnapshot?.refreshedAt === '2024-05-01T00:17:00Z',
+    'runtime snapshot should retain websocket event timestamp'
+  );
+
   await client.disconnect();
 };
 

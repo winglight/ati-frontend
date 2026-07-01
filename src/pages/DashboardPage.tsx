@@ -427,8 +427,7 @@ function DashboardPage() {
       setExitEngineSyncReady(false);
       return;
     }
-    const handle = window.setTimeout(() => setExitEngineSyncReady(true), 10_000);
-    return () => window.clearTimeout(handle);
+    setExitEngineSyncReady(true);
   }, [token]);
 
   useEffect(() => {
