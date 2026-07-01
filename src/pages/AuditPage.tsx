@@ -2,30 +2,20 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Chang
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import Modal from '@components/modals/Modal';
-import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
 import layoutStyles from './PageLayout.module.css';
 import styles from './AuditPage.module.css';
 import {
-  analyzeAudit,
-  fetchAuditAiLogs,
-  fetchAuditAiTemplates,
   fetchAuditToolboxTools,
   fetchAuditEvents,
   fetchAuditCollectorStats,
   fetchAuditFunnel,
   fetchAuditFunnelExplain,
   fetchAuditIssues,
-  fetchAuditReports,
-  deleteAuditReport,
   fetchAuditSignalMonitorStatus,
-  runAuditMonitorAiAnalyze,
   startAuditSignalMonitor,
   stopAuditSignalMonitor,
   resolveAllAuditIssues,
   resolveAuditIssue,
-  saveAuditAiTemplates,
-  type AuditAiReport,
-  type AuditAiPromptTemplate,
   type AuditCollectorStats,
   type AuditEventItem,
   type AuditFunnelExplainResult,
@@ -238,12 +228,6 @@ interface StrategySignalMonitorState {
   details: MonitorDetailItem[];
 }
 
-interface MonitorAiResult {
-  summary: string;
-  suggestions: string[];
-  raw: Record<string, unknown> | null;
-}
-
 type SignalMonitorStrategyFilter = 'active' | 'enabled';
 
 interface ToolboxIssueView {
@@ -324,21 +308,12 @@ function AuditPage() {
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
   const [funnelExplain, setFunnelExplain] = useState<AuditFunnelExplainResult | null>(null);
   const [issues, setIssues] = useState<AuditIssue[]>([]);
-  const [reports, setReports] = useState<AuditAiReport[]>([]);
   const [collectorStats, setCollectorStats] = useState<AuditCollectorStats | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>(() => buildTodayRange());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
-  const [aiAnalyzeError, setAiAnalyzeError] = useState<string | null>(null);
-  const [aiTemplates, setAiTemplates] = useState<AuditAiPromptTemplate[]>([]);
-  const [aiTemplatesUpdatedAt, setAiTemplatesUpdatedAt] = useState<string | null>(null);
-  const [aiTemplateError, setAiTemplateError] = useState<string | null>(null);
-  const [aiTemplateSaving, setAiTemplateSaving] = useState(false);
-  const [selectedPromptId, setSelectedPromptId] = useState<string>('');
-  const [aiLogModalOpen, setAiLogModalOpen] = useState(false);
   const [collectorFailureModalOpen, setCollectorFailureModalOpen] = useState(false);
   const [stageDetailModalStage, setStageDetailModalStage] = useState<string | null>(null);
   const [issueSort, setIssueSort] = useState<{ key: IssueSortKey; direction: SortDirection }>({
@@ -360,7 +335,6 @@ function AuditPage() {
   const [toolboxParamsRaw, setToolboxParamsRaw] = useState<Record<string, string>>({});
   const [toolboxRunning, setToolboxRunning] = useState(false);
   const [toolboxRunResult, setToolboxRunResult] = useState<AuditToolRunResult | null>(null);
-  const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
   const [signalMonitorRunning, setSignalMonitorRunning] = useState(false);
   const [signalMonitorBusy, setSignalMonitorBusy] = useState(false);
   const [signalMonitorError, setSignalMonitorError] = useState<string | null>(null);
@@ -368,9 +342,6 @@ function AuditPage() {
   const [signalMonitorLastPolledAt, setSignalMonitorLastPolledAt] = useState<string | null>(null);
   const [signalMonitorPollCount, setSignalMonitorPollCount] = useState(0);
   const [signalMonitorStrategies, setSignalMonitorStrategies] = useState<Record<string, StrategySignalMonitorState>>({});
-  const [signalMonitorAiResult, setSignalMonitorAiResult] = useState<MonitorAiResult | null>(null);
-  const [signalMonitorAiRunning, setSignalMonitorAiRunning] = useState(false);
-  const [signalMonitorAiError, setSignalMonitorAiError] = useState<string | null>(null);
   const [signalMonitorStrategyFilter, setSignalMonitorStrategyFilter] = useState<SignalMonitorStrategyFilter>('active');
   const signalMonitorSocketRef = useRef<WebSocketSubscription | null>(null);
 
@@ -385,17 +356,15 @@ function AuditPage() {
     setRefreshing(true);
     setError(null);
     try {
-      const [funnelResult, explainResult, issueItems, reportItems, collectorResult] = await Promise.all([
+      const [funnelResult, explainResult, issueItems, collectorResult] = await Promise.all([
         fetchAuditFunnel(token, rangeQuery),
         fetchAuditFunnelExplain(token, rangeQuery),
         fetchAuditIssues(token),
-        fetchAuditReports(token),
         fetchAuditCollectorStats(token)
       ]);
       setFunnel(funnelResult);
       setFunnelExplain(explainResult);
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
-      setReports(reportItems);
       setCollectorStats(collectorResult);
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : '加载审计数据失败';
@@ -403,17 +372,6 @@ function AuditPage() {
     } finally {
       setLoading(false);
       setRefreshing(false);
-    }
-
-    try {
-      const aiTemplatesResponse = await fetchAuditAiTemplates(token);
-      setAiTemplates(aiTemplatesResponse.templates);
-      setAiTemplatesUpdatedAt(aiTemplatesResponse.updatedAt ?? null);
-      setAiTemplateError(null);
-    } catch (templateError) {
-      setAiTemplates([]);
-      setAiTemplatesUpdatedAt(null);
-      setAiTemplateError(templateError instanceof Error ? templateError.message : '加载 AI 模板失败');
     }
   }, [dateRange, rangeQuery, token]);
 
@@ -459,20 +417,6 @@ function AuditPage() {
     };
   }, [token]);
 
-  useEffect(() => {
-    if (aiTemplates.length === 0) {
-      if (selectedPromptId) {
-        setSelectedPromptId('');
-      }
-      return;
-    }
-    if (selectedPromptId && aiTemplates.some((item) => item.id === selectedPromptId)) {
-      return;
-    }
-    const firstEnabled = aiTemplates.find((item) => item.enabled);
-    setSelectedPromptId(firstEnabled?.id ?? aiTemplates[0].id);
-  }, [aiTemplates, selectedPromptId]);
-
   const selectedTool = useMemo(
     () => toolboxTools.find((item) => item.id === selectedToolId) ?? null,
     [selectedToolId, toolboxTools]
@@ -496,91 +440,6 @@ function AuditPage() {
     [issues]
   );
 
-  const updateAiTemplate = useCallback((index: number, updates: Partial<AuditAiPromptTemplate>) => {
-    setAiTemplates((previous) => {
-      const next = [...previous];
-      const current = next[index];
-      if (!current) {
-        return previous;
-      }
-      next[index] = { ...current, ...updates, updatedAt: new Date().toISOString() };
-      return next;
-    });
-  }, []);
-
-  const addAiTemplate = useCallback(() => {
-    const suffix = Math.random().toString(16).slice(2, 8);
-    const nextTemplate: AuditAiPromptTemplate = {
-      id: `audit-prompt-${Date.now()}-${suffix}`,
-      name: '新模板',
-      template: '请根据审计统计数据输出 JSON：{"summary":"","suggestions":["",""]}',
-      enabled: true,
-      updatedAt: new Date().toISOString()
-    };
-    setAiTemplates((previous) => [...previous, nextTemplate]);
-    setSelectedPromptId((previous) => previous || nextTemplate.id);
-  }, []);
-
-  const removeAiTemplate = useCallback((templateId: string) => {
-    setAiTemplates((previous) => previous.filter((item) => item.id !== templateId));
-  }, []);
-
-  const handleSaveAiTemplates = useCallback(async () => {
-    if (!token) {
-      setAiTemplateError('当前会话未认证，请重新登录');
-      return;
-    }
-    setAiTemplateSaving(true);
-    setAiTemplateError(null);
-    try {
-      const response = await saveAuditAiTemplates(token, aiTemplates);
-      setAiTemplates(response.templates);
-      setAiTemplatesUpdatedAt(response.updatedAt ?? null);
-    } catch (saveError) {
-      setAiTemplateError(saveError instanceof Error ? saveError.message : '保存 AI 模板失败');
-    } finally {
-      setAiTemplateSaving(false);
-    }
-  }, [aiTemplates, token]);
-
-  const selectedTemplateIndex = useMemo(
-    () => aiTemplates.findIndex((item) => item.id === selectedPromptId),
-    [aiTemplates, selectedPromptId]
-  );
-
-  const selectedTemplate = selectedTemplateIndex >= 0 ? aiTemplates[selectedTemplateIndex] : null;
-
-  const handleTemplateNameInput = useCallback(
-    (value: string) => {
-      const trimmed = value.trim();
-      if (!trimmed) {
-        if (selectedTemplateIndex >= 0) {
-          updateAiTemplate(selectedTemplateIndex, { name: value });
-        }
-        return;
-      }
-      const matched = aiTemplates.find((item) => item.name === trimmed);
-      if (matched) {
-        setSelectedPromptId(matched.id);
-        return;
-      }
-      if (selectedTemplateIndex >= 0) {
-        updateAiTemplate(selectedTemplateIndex, { name: trimmed });
-        return;
-      }
-      const suffix = Math.random().toString(16).slice(2, 8);
-      const nextTemplate: AuditAiPromptTemplate = {
-        id: `audit-prompt-${Date.now()}-${suffix}`,
-        name: trimmed,
-        template: '',
-        enabled: true,
-        updatedAt: new Date().toISOString()
-      };
-      setAiTemplates((previous) => [...previous, nextTemplate]);
-      setSelectedPromptId(nextTemplate.id);
-    },
-    [aiTemplates, selectedTemplateIndex, updateAiTemplate]
-  );
   const stageDetail = useMemo(() => {
     if (!stageDetailModalStage) {
       return null;
@@ -817,51 +676,6 @@ function AuditPage() {
     };
   }, [rangeQuery.from, rangeQuery.to, selectedIssue, token]);
 
-  const triggerAiAnalyze = useCallback(async () => {
-    if (!token) {
-      setAiAnalyzeError('当前会话未认证，请重新登录');
-      return;
-    }
-    if (!selectedTemplate) {
-      setAiAnalyzeError('请选择 AI 模板');
-      return;
-    }
-    if (!selectedTemplate.enabled) {
-      setAiAnalyzeError('当前模板未启用');
-      return;
-    }
-    setAnalyzing(true);
-    setAiAnalyzeError(null);
-    try {
-      const report = await analyzeAudit(token, {
-        ...rangeQuery,
-        promptId: selectedTemplate.id
-      });
-      setReports((previous) => [report, ...previous]);
-    } catch (analyzeError) {
-      setAiAnalyzeError(analyzeError instanceof Error ? analyzeError.message : '触发 AI 分析失败');
-    } finally {
-      setAnalyzing(false);
-    }
-  }, [rangeQuery, selectedTemplate, token]);
-
-  const handleDeleteReport = useCallback(async (reportId: string) => {
-    if (!token) {
-      setIssueActionError('当前会话未认证，请重新登录');
-      return;
-    }
-    setDeletingReportId(reportId);
-    setIssueActionError(null);
-    try {
-      await deleteAuditReport(token, reportId);
-      setReports((previous) => previous.filter((item) => item.id !== reportId));
-    } catch (deleteError) {
-      setIssueActionError(deleteError instanceof Error ? deleteError.message : '删除 AI 报告失败');
-    } finally {
-      setDeletingReportId(null);
-    }
-  }, [token]);
-
   const handleResolveIssue = useCallback(async (issueId: string) => {
     if (!token) {
       setIssueActionError('当前会话未认证，请重新登录');
@@ -1070,8 +884,6 @@ function AuditPage() {
     }
     setSignalMonitorBusy(true);
     setSignalMonitorError(null);
-    setSignalMonitorAiResult(null);
-    setSignalMonitorAiError(null);
     const status = await startAuditSignalMonitor(token, signalMonitorStrategyFilter);
     applySignalMonitorStatus(status);
     signalMonitorSocketRef.current?.dispose();
@@ -1249,75 +1061,6 @@ function AuditPage() {
     [toolboxTools]
   );
 
-  const buildSignalMonitorPayload = useCallback(() => {
-    return {
-      monitor_started_at: signalMonitorStartedAt,
-      monitor_last_polled_at: signalMonitorLastPolledAt,
-      monitor_push_count: signalMonitorPollCount,
-      strategy_stats: signalMonitorStrategyRows.map((item) => ({
-        strategy_id: item.strategyId,
-        strategy_name: item.strategyName,
-        strategy_type: item.strategyType,
-        active: item.active,
-        enabled: item.enabled,
-        poll_count: item.pollCount,
-        subscription_healthy_count: item.subscriptionHealthyCount,
-        signal_count: item.signalCount,
-        risk_count: item.riskCount,
-        order_count: item.orderCount,
-        last_subscription_at: item.lastSubscriptionAt,
-        last_signal_at: item.lastSignalAt,
-        last_risk_at: item.lastRiskAt,
-        last_order_at: item.lastOrderAt,
-        latest_status: item.latestStatus
-      }))
-    };
-  }, [signalMonitorLastPolledAt, signalMonitorPollCount, signalMonitorStartedAt, signalMonitorStrategyRows]);
-
-  const handleCopyAndSendSignalMonitorAi = useCallback(async () => {
-    if (!token) {
-      setSignalMonitorAiError('当前会话未认证，请重新登录');
-      return;
-    }
-    const payload = buildSignalMonitorPayload();
-    const payloadText = JSON.stringify(payload, null, 2);
-    try {
-      await navigator.clipboard.writeText(payloadText);
-    } catch {
-      setSignalMonitorAiError('复制监控记录失败，请检查浏览器剪贴板权限');
-      return;
-    }
-    setSignalMonitorAiRunning(true);
-    setSignalMonitorAiError(null);
-    setSignalMonitorAiResult(null);
-    try {
-      const result = await runAuditMonitorAiAnalyze(token, {
-        promptId: selectedTemplate?.id || 'audit-signal-monitor-default',
-        variables: payload
-      });
-      if (!result.ok) {
-        setSignalMonitorAiError(result.error || 'AI 分析失败');
-        return;
-      }
-      const jsonPayload = asObj(result.json);
-      const summaryRaw = jsonPayload?.summary ?? result.text ?? '';
-      const summary = typeof summaryRaw === 'string' ? summaryRaw : JSON.stringify(summaryRaw);
-      const globalActions = jsonPayload?.global_actions;
-      const suggestions = Array.isArray(globalActions)
-        ? globalActions.map((item) => String(item))
-        : [];
-      setSignalMonitorAiResult({
-        summary,
-        suggestions,
-        raw: jsonPayload
-      });
-    } catch (aiError) {
-      setSignalMonitorAiError(aiError instanceof Error ? aiError.message : 'AI 分析失败');
-    } finally {
-      setSignalMonitorAiRunning(false);
-    }
-  }, [buildSignalMonitorPayload, selectedTemplate?.id, token]);
-
   if (loading) {
     return <LoadingIndicator message="加载审计面板中..." />;
   }
@@ -1326,7 +1069,7 @@ function AuditPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="Audit 分析"
-        description="按漏斗阶段追踪事件转化、识别异常并生成 AI 诊断建议。"
+        description="按漏斗阶段追踪事件转化并识别异常。"
         actions={[
           {
             label: refreshing ? '刷新中...' : '刷新数据',
@@ -1381,10 +1124,6 @@ function AuditPage() {
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>高优先级问题</span>
             <span className={styles.summaryValue}>{criticalIssueCount}</span>
-          </article>
-          <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>AI 报告</span>
-            <span className={styles.summaryValue}>{reports.length}</span>
           </article>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>采集接口调用数</span>
@@ -1615,144 +1354,6 @@ function AuditPage() {
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <h2>AI 模板管理</h2>
-            <div className={styles.panelHeaderActions}>
-              <button type="button" className={styles.inlineButton} onClick={addAiTemplate}>
-                新增模板
-              </button>
-              <button
-                type="button"
-                className={styles.inlineButton}
-                onClick={() => void handleSaveAiTemplates()}
-                disabled={aiTemplateSaving}
-              >
-                {aiTemplateSaving ? '保存中...' : '保存模板'}
-              </button>
-              <button type="button" className={styles.inlineButton} onClick={() => setAiLogModalOpen(true)}>
-                AI 日志
-              </button>
-            </div>
-          </div>
-          <div className={styles.panelMeta}>
-            支持占位符：&#123;&#123;from&#125;&#125;、&#123;&#123;to&#125;&#125;、&#123;&#123;strategy_id&#125;&#125;、
-            &#123;&#123;total_events&#125;&#125;、&#123;&#123;total_errors&#125;&#125;、&#123;&#123;open_issues&#125;&#125;、
-            &#123;&#123;stage_summary&#125;&#125;、&#123;&#123;top_error_events&#125;&#125;、&#123;&#123;issue_samples&#125;&#125;
-          </div>
-          {aiTemplatesUpdatedAt ? (
-            <div className={styles.panelMeta}>最近更新：{formatTimestamp(aiTemplatesUpdatedAt)}</div>
-          ) : null}
-          {aiTemplateError ? <div className={styles.warningBanner}>{aiTemplateError}</div> : null}
-          {aiTemplates.length === 0 || !selectedTemplate ? (
-            <div className={styles.emptyReport}>暂无模板</div>
-          ) : (
-            <div className={styles.templateCard}>
-              <div className={styles.templateHeader}>
-                <div className={styles.templateNameGroup}>
-                  <input
-                    className={styles.templateInput}
-                    list="audit-template-options"
-                    value={selectedTemplate.name}
-                    placeholder="输入或选择模板"
-                    onChange={(event) => handleTemplateNameInput(event.target.value)}
-                  />
-                  <datalist id="audit-template-options">
-                    {aiTemplates.map((template) => (
-                      <option key={template.id} value={template.name} />
-                    ))}
-                  </datalist>
-                </div>
-                <div className={styles.templateActions}>
-                  <label className={styles.templateToggle}>
-                    <input
-                      type="checkbox"
-                      checked={selectedTemplate.enabled}
-                      onChange={(event) =>
-                        updateAiTemplate(selectedTemplateIndex, { enabled: event.target.checked })
-                      }
-                    />
-                    启用
-                  </label>
-                  <button
-                    type="button"
-                    className={styles.inlineButton}
-                    onClick={() => removeAiTemplate(selectedTemplate.id)}
-                  >
-                    删除
-                  </button>
-                </div>
-              </div>
-              <textarea
-                className={styles.templateTextarea}
-                value={selectedTemplate.template}
-                onChange={(event) =>
-                  updateAiTemplate(selectedTemplateIndex, { template: event.target.value })
-                }
-              />
-              <div className={styles.templateFooter}>
-                {aiAnalyzeError ? <span className={styles.inlineWarning}>{aiAnalyzeError}</span> : null}
-                <button
-                  type="button"
-                  className={styles.inlineButton}
-                  onClick={() => {
-                    void triggerAiAnalyze();
-                  }}
-                  disabled={analyzing}
-                >
-                  {analyzing ? '分析中...' : '发送到 AI'}
-                </button>
-              </div>
-              <div className={styles.templateMeta}>
-                <span>ID: {selectedTemplate.id}</span>
-                <span>更新时间: {formatTimestamp(selectedTemplate.updatedAt)}</span>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <h2>AI 报告</h2>
-            <div className={styles.panelHeaderActions}>
-              <span className={styles.panelMeta}>
-                当前模板：{selectedTemplate?.name || '默认模板'}
-              </span>
-              <span className={styles.panelMeta}>最新 {reports.length} 条</span>
-            </div>
-          </div>
-          <div className={styles.reportList}>
-            {reports.length === 0 ? <div className={styles.emptyReport}>暂无 AI 报告</div> : null}
-            {reports.map((report) => (
-              <article key={report.id} className={styles.reportCard}>
-                <header className={styles.reportHeader}>
-                  <strong>{report.id}</strong>
-                  <div className={styles.reportActions}>
-                    <span>{formatTimestamp(report.createdAt)}</span>
-                    <button
-                      type="button"
-                      className={styles.inlineButton}
-                      onClick={() => {
-                        void handleDeleteReport(report.id);
-                      }}
-                      disabled={deletingReportId === report.id}
-                    >
-                      {deletingReportId === report.id ? '删除中...' : '删除'}
-                    </button>
-                  </div>
-                </header>
-                <p className={styles.reportSummary}>{report.summary || '—'}</p>
-                <ul className={styles.reportSuggestions}>
-                  {report.suggestions.length === 0 ? <li>暂无建议</li> : null}
-                  {report.suggestions.map((item, index) => (
-                    <li key={`${report.id}-${index}`}>{item}</li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
             <h2>排障工具箱</h2>
             <span className={styles.panelMeta}>执行排查/修复脚本并查看输出</span>
           </div>
@@ -1816,16 +1417,6 @@ function AuditPage() {
                         >
                           停止监控
                         </button>
-                        <button
-                          type="button"
-                          className={styles.inlineButton}
-                          disabled={signalMonitorBusy || signalMonitorStrategyRows.length === 0 || signalMonitorAiRunning}
-                          onClick={() => {
-                            void handleCopyAndSendSignalMonitorAi();
-                          }}
-                        >
-                          {signalMonitorAiRunning ? 'AI 分析中...' : '复制监控信息并发送给AI'}
-                        </button>
                       </div>
                       <div className={styles.toolboxStats}>
                         <span>状态：{signalMonitorRunning ? '监控中' : '已停止'}</span>
@@ -1875,9 +1466,6 @@ function AuditPage() {
                   {signalMonitorError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
                     <div className={styles.warningBanner}>{signalMonitorError}</div>
                   ) : null}
-                  {signalMonitorAiError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
-                    <div className={styles.warningBanner}>{signalMonitorAiError}</div>
-                  ) : null}
                 </section>
 
                 <section className={styles.toolboxOutput}>
@@ -1917,14 +1505,6 @@ function AuditPage() {
                       ) : (
                         <div className={styles.emptyReport}>尚未产生监控样本。</div>
                       )}
-                      {signalMonitorAiResult ? (
-                        <div className={styles.toolboxConclusionList}>
-                          <article className={styles.toolboxConclusionItem}>
-                            <strong>AI 结论</strong>
-                            <p>{signalMonitorAiResult.summary || '—'}</p>
-                          </article>
-                        </div>
-                      ) : null}
                       <div className={styles.failureReason}>输出日志</div>
                       <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
                         {signalMonitorLogLines.join('\n') || '(暂无日志)'}
@@ -2364,18 +1944,6 @@ function AuditPage() {
           <div className={styles.emptyReport}>暂无详情</div>
         )}
       </Modal>
-      <LlmLogViewerModal
-        open={aiLogModalOpen}
-        module="audit"
-        title="审计 AI 日志"
-        onClose={() => setAiLogModalOpen(false)}
-        fetchLogs={({ limit }) => {
-          if (!token) {
-            throw new Error('当前会话未认证，请重新登录');
-          }
-          return fetchAuditAiLogs(token, { limit });
-        }}
-      />
     </div>
   );
 }
