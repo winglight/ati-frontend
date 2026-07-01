@@ -54,6 +54,7 @@ type SpecSubscriptionStatusView = {
   refreshedAt: string | null;
   processedAt: string | null;
   stalenessSeconds: number | null;
+  processingLagSeconds: number | null;
   processedUpdateDue: boolean | null;
   historyUpdateDue: boolean | null;
   missingLabel: string | null;
@@ -1514,12 +1515,23 @@ function SpecStrategyDetailModal({
       const stalenessSeconds = typeof stalenessRaw === 'number' && Number.isFinite(stalenessRaw)
         ? stalenessRaw
         : calcStalenessSeconds(processedAt ?? refreshedAt ?? subscribedAt);
+      const processingLagValue = payload.processingLagSeconds ?? payload.processing_lag_seconds;
+      const processingLagRaw = typeof processingLagValue === 'number' || typeof processingLagValue === 'string'
+        ? Number(processingLagValue)
+        : null;
+      const processingLagSeconds = typeof processingLagRaw === 'number' && Number.isFinite(processingLagRaw)
+        ? processingLagRaw
+        : calcStalenessSeconds(processedAt);
       const status = readString(payload.status)?.toLowerCase() ?? '';
       const processedUpdateDueRaw = payload.processedUpdateDue ?? payload.processed_update_due;
       const historyUpdateDueRaw = payload.historyUpdateDue ?? payload.history_update_due;
       const explicitlyCurrent =
         status === 'active' ||
         (processedUpdateDueRaw === false && historyUpdateDueRaw === false);
+      const displayStalenessSeconds = Math.max(
+        stalenessSeconds ?? 0,
+        processingLagSeconds ?? 0
+      );
       const reason = readString(payload.reason) ?? readString(payload.message);
       const keys = [
         subscriptionId ? `id:${subscriptionId}` : null,
@@ -1533,7 +1545,10 @@ function SpecStrategyDetailModal({
         subscribedAt,
         refreshedAt,
         processedAt,
-        stalenessSeconds: explicitlyCurrent ? 0 : stalenessSeconds,
+        stalenessSeconds: explicitlyCurrent && displayStalenessSeconds === 0
+          ? 0
+          : displayStalenessSeconds,
+        processingLagSeconds,
         processedUpdateDue: typeof processedUpdateDueRaw === 'boolean' ? processedUpdateDueRaw : null,
         historyUpdateDue: typeof historyUpdateDueRaw === 'boolean' ? historyUpdateDueRaw : null,
         missingLabel:
@@ -1818,12 +1833,7 @@ function SpecStrategyDetailModal({
                       const status =
                         subscriptionStatusMap.get(`id:${subscriptionId}`) ??
                         subscriptionStatusMap.get(`target:${symbol}::${stream}::${timeframe}`);
-                      const explicitlyCurrent =
-                        status?.status === 'active' ||
-                        (status?.processedUpdateDue === false && status?.historyUpdateDue === false);
-                      const stale = explicitlyCurrent
-                        ? false
-                        : isSubscriptionStale(stream, timeframe, status?.stalenessSeconds);
+                      const stale = isSubscriptionStale(stream, timeframe, status?.stalenessSeconds);
                       return (
                         <tr key={`${String(binding.subscriptionId ?? index)}`}>
                           <td>{String(binding.subscriptionId ?? '—')}</td>
