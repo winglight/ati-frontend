@@ -707,7 +707,7 @@ function SpecReportsPage() {
               onClick={() => void handleSelectCatalogItem(item)}
             >
               <strong>{item.title}</strong>
-              <span>{item.periodType} · {item.periodLabel} · {formatTime(item.createdAt)}</span>
+              <span>{item.periodType} · {item.periodLabel}</span>
               <span>{item.metric}</span>
             </button>
           ))}
