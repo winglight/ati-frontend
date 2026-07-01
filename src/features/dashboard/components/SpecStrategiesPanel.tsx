@@ -339,6 +339,11 @@ const resolveSubscriptionStalenessText = (
     typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
       ? Number(stalenessValue)
       : null;
+  const processingLagValue = payload.processingLagSeconds ?? payload.processing_lag_seconds;
+  const explicitProcessingLag =
+    typeof processingLagValue === 'number' || typeof processingLagValue === 'string'
+      ? Number(processingLagValue)
+      : null;
   let stalenessSeconds: number | null = null;
   if (typeof explicitStaleness === 'number' && Number.isFinite(explicitStaleness)) {
     stalenessSeconds = explicitStaleness;
@@ -357,18 +362,28 @@ const resolveSubscriptionStalenessText = (
     );
     stalenessSeconds = calcStalenessSeconds(latestPush);
   }
+  const processingLagSeconds =
+    typeof explicitProcessingLag === 'number' && Number.isFinite(explicitProcessingLag)
+      ? explicitProcessingLag
+      : null;
   const explicitlyCurrent =
     status === 'active' ||
     (processedUpdateDue === false && historyUpdateDue === false);
-  const displayStalenessSeconds = explicitlyCurrent ? 0 : stalenessSeconds;
+  const displayStalenessSeconds =
+    processingLagSeconds != null || stalenessSeconds != null
+      ? Math.max(stalenessSeconds ?? 0, processingLagSeconds ?? 0)
+      : explicitlyCurrent
+        ? 0
+        : null;
   const staleness = formatDurationCompact(displayStalenessSeconds);
   return {
     text: timeframe && staleness ? `${timeframe} ${staleness}` : null,
     healthy:
-      explicitlyCurrent ? true :
       typeof displayStalenessSeconds === 'number' && Number.isFinite(displayStalenessSeconds)
         ? !isSubscriptionStale(stream, timeframe, displayStalenessSeconds)
-        : null
+        : explicitlyCurrent
+          ? true
+          : null
   };
 };
 
@@ -417,7 +432,9 @@ function SpecStrategiesPanel() {
     if (!token) {
       return;
     }
-    const topic = 'strategy_spec.runtime';
+    const runtimeTopic = 'strategy_spec.runtime';
+    const subscriptionStatusTopic = 'strategy_spec.subscription_status';
+    const topics = [runtimeTopic, subscriptionStatusTopic];
     let active = true;
     let subscribed = false;
     const subscription = subscribeWebSocket({
@@ -425,7 +442,7 @@ function SpecStrategiesPanel() {
       path: '/ws/events',
       tokenProvider: () => token,
       onOpen: () => {
-        subscribed = subscription.send({ action: 'subscribe', topics: [topic] });
+        subscribed = subscription.send({ action: 'subscribe', topics });
       },
       onMessage: (raw) => {
         let parsed: unknown;
@@ -438,13 +455,33 @@ function SpecStrategiesPanel() {
           return;
         }
         const envelope = parsed as Record<string, unknown>;
-        if (envelope.type !== 'event' || envelope.event !== topic) {
+        if (envelope.type !== 'event' || !topics.includes(String(envelope.event ?? ''))) {
           return;
         }
         const payload =
           envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
             ? (envelope.payload as Record<string, unknown>)
             : null;
+        if (!active || !payload) {
+          return;
+        }
+        if (envelope.event === subscriptionStatusTopic) {
+          const deploymentIdRaw = payload.deploymentId ?? payload.deployment_id;
+          const deploymentId =
+            typeof deploymentIdRaw === 'number'
+              ? deploymentIdRaw
+              : typeof deploymentIdRaw === 'string' && deploymentIdRaw.trim()
+                ? Number(deploymentIdRaw)
+                : NaN;
+          const runtimeLogGroups = mapRuntimeLogGroups(payload.runtimeLogGroups);
+          if (Number.isFinite(deploymentId) && runtimeLogGroups) {
+            setRuntimeLogGroupsByDeploymentId((current) => ({
+              ...current,
+              [deploymentId]: runtimeLogGroups
+            }));
+          }
+          return;
+        }
         const updated = mapSpecDeploymentSummary(payload?.deployment);
         if (!active || !updated) {
           return;
@@ -470,7 +507,7 @@ function SpecStrategiesPanel() {
     return () => {
       active = false;
       if (subscribed) {
-        subscription.send({ action: 'unsubscribe', topics: [topic] });
+        subscription.send({ action: 'unsubscribe', topics });
       }
       subscription.dispose();
     };
