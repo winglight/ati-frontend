@@ -31,6 +31,7 @@ function OnboardingPage() {
   const error = useAppSelector((state) => state.license.error);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
+  const bindingGraceExpired = Boolean(license?.activation_required && license.license_state === 'unbound');
 
   const [planCode, setPlanCode] = useState<'starter' | 'pro'>('pro');
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
@@ -189,6 +190,11 @@ function OnboardingPage() {
         <p className={styles.lead}>
           完成初始安装后，需要先登录云端账号，再选择试用或订阅并激活当前本地环境。
         </p>
+        {bindingGraceExpired ? (
+          <div className={styles.error}>
+            新安装 24 小时绑定宽限期已结束，系统无法继续使用。请绑定云端平台用户后继续。
+          </div>
+        ) : null}
         <div className={styles.notice}>
           ATI 仅允许运行在 IB Paper 账号下，严禁连接或使用 IB Live。系统中的策略、信号和交易流程仅用于教育与研究，不构成任何投资建议。
         </div>

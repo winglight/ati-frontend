@@ -76,6 +76,8 @@ export interface LicenseSnapshot {
   license_state: string;
   environment_id: string | null;
   install_id: string | null;
+  installed_at?: string | null;
+  binding_grace_expires_at?: string | null;
   machine_fingerprint_hash: string | null;
   activation_required: boolean;
   activation_session_id: string | null;
@@ -83,7 +85,20 @@ export interface LicenseSnapshot {
   service_policies: Record<string, { enabled?: boolean; nav_visible?: boolean }>;
   subscription: SubscriptionSnapshot;
   available_plans: AvailablePlan[];
+  cloud_authorization?: {
+    enabled?: boolean;
+    gateway_url?: string | null;
+    environment_id?: string | null;
+    runtime_lease_id?: string | null;
+    session_token_present?: boolean;
+    last_sync_at?: string | null;
+    last_heartbeat_at?: string | null;
+    last_error?: string | null;
+  } | null;
   runtime_lease?: {
+    user_id?: string | null;
+    tenant_id?: string | null;
+    plan_code?: string | null;
     expires_at?: string | null;
     offline_hard_deadline_at?: string | null;
   } | null;

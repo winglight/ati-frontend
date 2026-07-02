@@ -6,8 +6,11 @@ import {
   hydrateManagedServiceStatuses,
   hydrateSystemInfo
 } from '@store/slices/systemSlice';
+import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
+import { loadLicenseSnapshot } from '@store/thunks/license';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
+import type { LicenseSnapshot } from '@services/licenseApi';
 
 interface RealtimeEnvelope {
   type?: string;
@@ -20,6 +23,7 @@ function AppRealtimeBootstrap() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const authStatus = useAppSelector((state) => state.auth.status);
+  const licenseStatus = useAppSelector((state) => state.license.status);
   const tokenRef = useRef<string | null>(token);
   const allowAnonymous = isAnonymousAccessAllowed();
   const canConnect = allowAnonymous || (authStatus === 'authenticated' && Boolean(token));
@@ -27,6 +31,12 @@ function AppRealtimeBootstrap() {
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
+
+  useEffect(() => {
+    if (canConnect && licenseStatus === 'idle') {
+      void dispatch(loadLicenseSnapshot());
+    }
+  }, [canConnect, dispatch, licenseStatus]);
 
   useEffect(() => {
     if (!canConnect) {
@@ -55,6 +65,11 @@ function AppRealtimeBootstrap() {
 
       if (envelope.event === 'services.status') {
         dispatch(hydrateManagedServiceStatuses(envelope.payload as ManagedServiceStatusListResponse));
+        return;
+      }
+
+      if (envelope.event === 'license.snapshot') {
+        dispatch(hydrateLicenseSnapshot(envelope.payload as LicenseSnapshot));
       }
     };
 
@@ -67,7 +82,7 @@ function AppRealtimeBootstrap() {
         }
         handle?.send({
           action: 'subscribe',
-          topics: ['system.info', 'services.status']
+          topics: ['system.info', 'services.status', 'license.snapshot']
         });
       },
       onMessage: handleMessage,

@@ -286,7 +286,8 @@
   position: absolute;
   right: 0;
   top: calc(100% + 0.5rem);
-  min-width: 200px;
+  width: min(360px, calc(100vw - 1rem));
+  min-width: 280px;
   padding: 0.4rem;
   border-radius: 12px;
   border: 1px solid var(--color-border-subtle);
@@ -311,6 +312,157 @@
 .userMenuSubtitle {
   font-size: 0.75rem;
   color: var(--color-text-secondary);
+}
+
+.userMenuDivider {
+  height: 1px;
+  margin: 0.25rem 0.4rem;
+  background: var(--color-border-subtle);
+}
+
+.subscriptionPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 10px;
+}
+
+.subscriptionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.subscriptionBadgeOk,
+.subscriptionBadgeWarn {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.12rem 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.subscriptionBadgeOk {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+.subscriptionBadgeWarn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.subscriptionRows {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.subscriptionRows > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: baseline;
+}
+
+.subscriptionLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.subscriptionValue {
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.subscriptionUnbound {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.subscriptionUnbound p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.bindButton,
+.bindPrimaryButton,
+.bindSecondaryButton {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.42rem 0.65rem;
+}
+
+.bindButton,
+.bindPrimaryButton {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+
+.bindButton:hover,
+.bindPrimaryButton:hover {
+  background: #1d4ed8;
+}
+
+.bindPrimaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.bindSecondaryButton {
+  background: var(--color-surface);
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+.bindForm {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+}
+
+.bindForm label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.bindForm input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.42rem 0.5rem;
+}
+
+.bindActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.bindError {
+  color: #b91c1c;
+  font-size: 0.72rem;
+  line-height: 1.35;
 }
 
 .authButton {
