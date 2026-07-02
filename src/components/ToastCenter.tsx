@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
+import { issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
 import styles from './ToastCenter.module.css';
 
 interface ToastCenterProps {
@@ -16,6 +17,7 @@ interface ToastMessageProps {
   debug?: ToastDebugPayload;
   duration?: number;
   onDismiss: (id: string) => void;
+  token: string | null;
 }
 
 const ERROR_AUTO_DISMISS_MS = 5000;
@@ -47,10 +49,14 @@ const ToastMessage = ({
   statusCode,
   debug,
   duration,
-  onDismiss
+  onDismiss,
+  token
 }: ToastMessageProps) => {
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+  const [issueSubmitted, setIssueSubmitted] = useState(false);
+  const [issueError, setIssueError] = useState<string | null>(null);
   const [autoDismissEnabled, setAutoDismissEnabled] = useState(true);
   const debugText = useMemo(() => toDebugText(debug), [debug]);
   const effectiveDuration = duration ?? ERROR_AUTO_DISMISS_MS;
@@ -73,6 +79,23 @@ const ToastMessage = ({
       window.setTimeout(() => setCopied(false), 1200);
     } catch (_error) {
       setCopied(false);
+    }
+  };
+
+  const handleSubmitIssue = async () => {
+    if (!token || submittingIssue) {
+      return;
+    }
+    setAutoDismissEnabled(false);
+    setSubmittingIssue(true);
+    setIssueError(null);
+    try {
+      await submitCloudIssue(token, issuePayloadFromToast(message, debug));
+      setIssueSubmitted(true);
+    } catch (error) {
+      setIssueError(error instanceof Error ? error.message : '提交 issue 失败');
+    } finally {
+      setSubmittingIssue(false);
     }
   };
 
@@ -101,6 +124,14 @@ const ToastMessage = ({
             </button>
           </div>
         ) : null}
+        {variant === 'error' && token ? (
+          <div className={styles.actions}>
+            <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
+              {issueSubmitted ? 'Issue 已提交' : submittingIssue ? '提交中...' : '提交 issue'}
+            </button>
+          </div>
+        ) : null}
+        {issueError ? <div className={styles.issueError}>{issueError}</div> : null}
         {expanded && debugText ? <pre className={styles.debug}>{debugText}</pre> : null}
       </div>
       <button type="button" className={styles.close} onClick={() => onDismiss(id)}>
@@ -113,6 +144,7 @@ const ToastMessage = ({
 const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
   const dispatch = useAppDispatch();
   const toasts = useAppSelector((state) => state.toast.items);
+  const token = useAppSelector((state) => state.auth.token);
 
   const handleDismiss = useCallback((id: string) => {
     dispatch(removeToast(id));
@@ -135,6 +167,7 @@ const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
           debug={toast.debug}
           duration={toast.duration}
           onDismiss={handleDismiss}
+          token={token}
         />
       ))}
     </div>
