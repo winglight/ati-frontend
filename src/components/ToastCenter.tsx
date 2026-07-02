@@ -53,7 +53,7 @@ const ToastMessage = ({
   const [copied, setCopied] = useState(false);
   const [autoDismissEnabled, setAutoDismissEnabled] = useState(true);
   const debugText = useMemo(() => toDebugText(debug), [debug]);
-  const effectiveDuration = variant === 'error' ? ERROR_AUTO_DISMISS_MS : duration ?? ERROR_AUTO_DISMISS_MS;
+  const effectiveDuration = duration ?? ERROR_AUTO_DISMISS_MS;
 
   useEffect(() => {
     if (!autoDismissEnabled) {
