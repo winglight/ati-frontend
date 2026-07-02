@@ -82,6 +82,14 @@ const formatDetailValue = (key: string, value: unknown, t: TFunction): string =>
   }
 };
 
+const formatJsonBlock = (value: Record<string, unknown>): string => {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+};
+
 const formatExecutionKind = (value: OrderItem['executionKind'], t: TFunction): string => {
   if (value === 'exit') {
     return t('common.labels.exit', 'Exit');
@@ -206,7 +214,9 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
 
   const rawEntries =
     order && order.raw
-      ? Object.entries(order.raw).sort(([a], [b]) => a.localeCompare(b))
+      ? Object.entries(order.raw)
+          .filter(([key]) => key !== 'pricing_trace_json' && key !== 'pricingTraceJson')
+          .sort(([a], [b]) => a.localeCompare(b))
       : [];
 
   return (
@@ -243,6 +253,13 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
               </div>
             ))}
           </div>
+
+          {order.pricingTraceJson ? (
+            <>
+              <h4 className={styles.sectionTitle}>{t('modals.order_detail.pricing_trace_title')}</h4>
+              <pre className={styles.jsonBlock}>{formatJsonBlock(order.pricingTraceJson)}</pre>
+            </>
+          ) : null}
 
           {rawEntries.length ? (
             <>

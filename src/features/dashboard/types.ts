@@ -104,6 +104,7 @@ export interface OrderItem {
   intentId?: string | null;
   correlationId?: string | null;
   pricingPolicy?: string | null;
+  pricingTraceJson?: Record<string, unknown> | null;
   executionKind?: 'intent' | 'exit' | null;
   exitReasonSemantic?: 'take_profit' | 'stop_loss' | 'timeout' | string | null;
   exitId?: string | null;

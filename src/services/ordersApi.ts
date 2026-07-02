@@ -50,6 +50,7 @@ export interface OrderRecordPayload {
   pnl_estimated?: boolean | null;
   metadata?: Record<string, unknown> | null;
   raw_payload?: Record<string, unknown> | null;
+  pricing_trace_json?: Record<string, unknown> | string | null;
   [key: string]: unknown;
 }
 
@@ -541,6 +542,30 @@ const normalisePayload = (payload: OrderRecordPayload | OrderEventPayload | unde
   return { ...payload };
 };
 
+const toRecordOrNull = (value: unknown): Record<string, unknown> | null => {
+  if (!value) {
+    return null;
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
 const mapOrderSideToPayload = (side: CreateOrderRequest['side']): 'BUY' | 'SELL' => {
   return side === 'sell' ? 'SELL' : 'BUY';
 };
@@ -646,6 +671,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     intentType: toNullableString(recordMap.intent_type),
     correlationId: toNullableString(recordMap.correlation_id),
     pricingPolicy: toNullableString(recordMap.pricing_policy),
+    pricingTraceJson: toRecordOrNull(payload.pricing_trace_json ?? recordMap.pricingTraceJson),
     executionKind: resolveExecutionKind(payload),
     exitReasonSemantic: toNullableString(recordMap.exit_reason_semantic ?? recordMap.exitReasonSemantic),
     intentId: toNullableString(payload.intent_id),
