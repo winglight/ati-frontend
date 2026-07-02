@@ -5,6 +5,7 @@ import { Provider } from 'react-redux';
 import App from './App';
 import { store } from './store';
 import { installGlobalFetchGuard } from '@services/fetchGuard';
+import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import '@styles/global.css';
 import './i18n';
 
@@ -28,7 +29,9 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <BrowserRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <App />
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
       </BrowserRouter>
     </Provider>
   </React.StrictMode>

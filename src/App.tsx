@@ -10,6 +10,7 @@ import { initGA } from './utils/analytics';
 import { useAppDispatch } from '@store/hooks';
 import { loadStoredSession } from '@store/thunks/auth';
 import { useLocation } from 'react-router-dom';
+import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 
 function App() {
   const element = useAppRoutes();
@@ -86,9 +87,11 @@ function App() {
       <>
         <AnalyticsTracker />
         <AppRealtimeBootstrap />
-        <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
-          {element}
-        </Suspense>
+        <AppErrorBoundary resetKeys={[location.pathname]}>
+          <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
+            {element}
+          </Suspense>
+        </AppErrorBoundary>
         <ToastCenter position="top-right" />
       </>
     );
@@ -98,9 +101,11 @@ function App() {
     <AppShell>
       <AnalyticsTracker />
       <AppRealtimeBootstrap />
-      <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
-        {element}
-      </Suspense>
+      <AppErrorBoundary resetKeys={[location.pathname]}>
+        <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
+          {element}
+        </Suspense>
+      </AppErrorBoundary>
     </AppShell>
   );
 }
