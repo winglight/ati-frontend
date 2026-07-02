@@ -197,6 +197,10 @@ const assert = (condition: unknown, message: string): void => {
     assert(view.container.textContent?.includes('+1.00'), 'hover OHLC bar should render close-open delta');
 
     const widthBeforeWheel = Number.parseFloat(plotSvg.style.width);
+    const initialCandle = Array.from(plotSvg.querySelectorAll('rect')).find((node) =>
+      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+    );
+    const initialCandleWidth = Number.parseFloat(initialCandle?.getAttribute('width') ?? '0');
     if (!chartViewport) {
       throw new Error('chart viewport should render before wheel zoom test');
     }
@@ -204,6 +208,17 @@ const assert = (condition: unknown, message: string): void => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     const widthAfterWheel = Number.parseFloat((view.container.querySelectorAll('svg')[1] as SVGElement).style.width);
     assert(widthAfterWheel > widthBeforeWheel, 'plain mouse wheel should zoom candle width');
+    for (let index = 0; index < 16; index += 1) {
+      fireEvent.wheel(chartViewport, { deltaY: -120, clientX: 120, clientY: 80 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const widthAfterRepeatedZoom = Number.parseFloat(
+      (view.container.querySelectorAll('svg')[1] as SVGElement).style.width
+    );
+    assert(
+      widthAfterRepeatedZoom === widthBeforeWheel + bars.length * initialCandleWidth,
+      'mouse wheel zoom should cap candle width at twice the default size'
+    );
 
     const sparseBars = bars.slice(0, 4);
     view.rerender(<CandlestickChart bars={sparseBars} height={320} intervalSeconds={300} />);

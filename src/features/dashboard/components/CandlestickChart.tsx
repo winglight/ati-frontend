@@ -131,8 +131,8 @@ const getBarPriceValues = (bar: MarketBar): number[] => {
 const PRICE_AREA_PADDING = 12;
 const SKELETON_COLUMN_COUNT = 8;
 const DEFAULT_CANDLE_WIDTH = 12;
-const MIN_CANDLE_WIDTH = 4;
-const MAX_CANDLE_WIDTH = 40;
+const MIN_CANDLE_WIDTH = DEFAULT_CANDLE_WIDTH / 4;
+const MAX_CANDLE_WIDTH = DEFAULT_CANDLE_WIDTH * 2;
 const Y_AXIS_WIDTH = 80; // Y轴区域宽度
 const X_AXIS_HEIGHT = 30; // X轴区域高度
 const VOLUME_AREA_GAP = 10;
