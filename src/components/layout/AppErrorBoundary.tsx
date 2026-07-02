@@ -39,6 +39,43 @@ function resetKeysChanged(previous: readonly unknown[] = [], next: readonly unkn
   return previous.some((value, index) => !Object.is(value, next[index]));
 }
 
+export async function copyTextToClipboard(text: string) {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_error) {
+      // Fall through to the textarea fallback. Clipboard API can fail on localhost
+      // variants, unfocused windows, or browser permission changes.
+    }
+  }
+
+  if (typeof document === 'undefined') {
+    return false;
+  }
+
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.width = '1px';
+  textarea.style.height = '1px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+
+  try {
+    return document.execCommand('copy');
+  } catch (_error) {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}
+
 class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   state: AppErrorBoundaryState = {
     error: null,
@@ -91,13 +128,22 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
     if (!error) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(buildDebugText(error, errorInfo, Boolean(this.props.compact)));
+    const copied = await copyTextToClipboard(buildDebugText(error, errorInfo, Boolean(this.props.compact)));
+    if (copied) {
       this.setState({ copied: true });
       window.setTimeout(() => this.setState({ copied: false }), 1200);
-    } catch (_error) {
-      this.setState({ copied: false });
+      return;
     }
+    this.setState({ copied: false });
+    store.dispatch(
+      addToast({
+        title: '复制失败',
+        message: '浏览器阻止了自动复制，请手动选中调试信息复制。',
+        variant: 'error',
+        duration: 3000,
+        preventDuplicates: true
+      })
+    );
   };
 
   render() {

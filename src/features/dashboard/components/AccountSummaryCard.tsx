@@ -4,31 +4,13 @@ import clsx from 'clsx';
 import PanelCard, { PanelAction } from './PanelCard';
 import styles from './AccountSummaryCard.module.css';
 import { AccountSummary } from '../types';
+import { formatDashboardCurrency, formatDashboardCurrencyTitle } from '../utils/currencyFormatting';
 
 interface AccountSummaryCardProps {
   account: AccountSummary;
   onRefresh?: () => void;
   onViewDetails?: () => void;
   onViewAnalytics?: () => void;
-}
-
-function formatCurrency(value: number, currency: string | null | undefined) {
-  const symbol = currency && currency.trim() ? currency.trim().toUpperCase() : 'USD';
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: symbol,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatCurrencyTitle(value: number, currency: string | null | undefined) {
-  const symbol = currency && currency.trim() ? currency.trim().toUpperCase() : 'USD';
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: symbol,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 6
-  });
 }
 
 function formatUpdatedTime(value: string, locale: string) {
@@ -73,41 +55,41 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics
     {
       key: 'equity',
       label: t('dashboard.account.metrics.equity'),
-      value: formatCurrency(account.equity, account.currency),
-      title: formatCurrencyTitle(account.equity, account.currency),
+      value: formatDashboardCurrency(account.equity, account.currency),
+      title: formatDashboardCurrencyTitle(account.equity, account.currency),
       variant: 'strong'
     },
     {
       key: 'balance',
       label: t('dashboard.account.metrics.balance'),
-      value: formatCurrency(account.balance, account.currency),
-      title: formatCurrencyTitle(account.balance, account.currency)
+      value: formatDashboardCurrency(account.balance, account.currency),
+      title: formatDashboardCurrencyTitle(account.balance, account.currency)
     },
     {
       key: 'available',
       label: t('dashboard.account.metrics.available'),
-      value: formatCurrency(account.available, account.currency),
-      title: formatCurrencyTitle(account.available, account.currency)
+      value: formatDashboardCurrency(account.available, account.currency),
+      title: formatDashboardCurrencyTitle(account.available, account.currency)
     },
     {
       key: 'marginUsed',
       label: t('dashboard.account.metrics.margin_used'),
-      value: formatCurrency(account.marginUsed, account.currency),
-      title: formatCurrencyTitle(account.marginUsed, account.currency)
+      value: formatDashboardCurrency(account.marginUsed, account.currency),
+      title: formatDashboardCurrencyTitle(account.marginUsed, account.currency)
     },
     {
       key: 'pnlRealized',
       label: t('dashboard.account.metrics.realized_pnl'),
-      value: formatCurrency(account.pnlRealized, account.currency),
-      title: formatCurrencyTitle(account.pnlRealized, account.currency),
+      value: formatDashboardCurrency(account.pnlRealized, account.currency),
+      title: formatDashboardCurrencyTitle(account.pnlRealized, account.currency),
       variant: 'pnl',
       positive: account.pnlRealized >= 0
     },
     {
       key: 'pnlUnrealized',
       label: t('dashboard.account.metrics.unrealized_pnl'),
-      value: formatCurrency(account.pnlUnrealized, account.currency),
-      title: formatCurrencyTitle(account.pnlUnrealized, account.currency),
+      value: formatDashboardCurrency(account.pnlUnrealized, account.currency),
+      title: formatDashboardCurrencyTitle(account.pnlUnrealized, account.currency),
       variant: 'pnl',
       positive: account.pnlUnrealized >= 0
     }
