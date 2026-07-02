@@ -971,6 +971,7 @@
         "executed_at": "执行时间",
         "updated_at": "更新时间"
       },
+      "pricing_trace_title": "定价执行轨迹",
       "raw_section_title": "数据库字段",
       "market_label": "市价"
     },

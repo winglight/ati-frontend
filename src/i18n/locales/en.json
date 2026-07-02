@@ -972,6 +972,7 @@
         "executed_at": "Executed At",
         "updated_at": "Updated At"
       },
+      "pricing_trace_title": "Pricing Trace",
       "raw_section_title": "Database Fields",
       "market_label": "Market"
     },
