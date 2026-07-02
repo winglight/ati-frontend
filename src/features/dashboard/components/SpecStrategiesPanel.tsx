@@ -261,6 +261,7 @@ const summarizeRuntimeEvent = (
         payload.side ??
         decision.action ??
         decision.status ??
+        summary.action ??
         summary.status
     ) ??
     (kind === 'risk' ? event.severity : event.eventName);
