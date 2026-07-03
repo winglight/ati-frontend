@@ -1296,14 +1296,14 @@ function SpecRuntimePage() {
                           <div className={styles.runtimeRuleHeader}>
                             <div>
                               <h3 className={styles.sectionTitle}>Risk</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display.risk?.status ?? 'base spec'}</p>
+                              <p className={styles.sectionHint}>{riskEESummary?.display?.risk?.status ?? 'base spec'}</p>
                             </div>
                             <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('risk')} disabled={!riskEESummary}>
                               Edit Risk
                             </button>
                           </div>
                           <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display.risk?.lines ?? []).map((line) => (
+                            {(riskEESummary?.display?.risk?.lines ?? []).map((line) => (
                               <span key={line}>{line}</span>
                             ))}
                           </div>
@@ -1312,14 +1312,14 @@ function SpecRuntimePage() {
                           <div className={styles.runtimeRuleHeader}>
                             <div>
                               <h3 className={styles.sectionTitle}>Exit Engine</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display.exitEngine?.status ?? 'missing'}</p>
+                              <p className={styles.sectionHint}>{riskEESummary?.display?.exitEngine?.status ?? 'missing'}</p>
                             </div>
                             <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('ee')} disabled={!riskEESummary}>
                               Edit EE
                             </button>
                           </div>
                           <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display.exitEngine?.lines ?? []).map((line) => (
+                            {(riskEESummary?.display?.exitEngine?.lines ?? []).map((line) => (
                               <span key={line}>{line}</span>
                             ))}
                           </div>
@@ -1328,11 +1328,11 @@ function SpecRuntimePage() {
                           <div className={styles.runtimeRuleHeader}>
                             <div>
                               <h3 className={styles.sectionTitle}>Order Spec</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display.orderSpec?.status ?? 'base spec'}</p>
+                              <p className={styles.sectionHint}>{riskEESummary?.display?.orderSpec?.status ?? 'base spec'}</p>
                             </div>
                           </div>
                           <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display.orderSpec?.lines ?? []).map((line) => (
+                            {(riskEESummary?.display?.orderSpec?.lines ?? []).map((line) => (
                               <span key={line}>{line}</span>
                             ))}
                           </div>
@@ -1341,11 +1341,11 @@ function SpecRuntimePage() {
                           <div className={styles.runtimeRuleHeader}>
                             <div>
                               <h3 className={styles.sectionTitle}>Simulation Spec</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display.simulationSpec?.status ?? 'missing'}</p>
+                              <p className={styles.sectionHint}>{riskEESummary?.display?.simulationSpec?.status ?? 'missing'}</p>
                             </div>
                           </div>
                           <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display.simulationSpec?.lines ?? []).map((line) => (
+                            {(riskEESummary?.display?.simulationSpec?.lines ?? []).map((line) => (
                               <span key={line}>{line}</span>
                             ))}
                           </div>

@@ -2,6 +2,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
+import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
@@ -851,17 +852,19 @@ function SpecStrategiesPanel() {
       </PanelCard>
       <Suspense fallback={null}>
         {modalOpen ? (
-          <SpecStrategyDetailModal
-            open={modalOpen}
-            strategy={selectedStrategy}
-            onClose={() => setModalOpen(false)}
-            onRefresh={refresh}
-            onDeploymentUpdated={(updated) => {
-              setDeployments((current) =>
-                current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
-              );
-            }}
-          />
+          <AppErrorBoundary compact onDismiss={() => setModalOpen(false)} resetKeys={[selectedStrategy?.deployment.deploymentId]}>
+            <SpecStrategyDetailModal
+              open={modalOpen}
+              strategy={selectedStrategy}
+              onClose={() => setModalOpen(false)}
+              onRefresh={refresh}
+              onDeploymentUpdated={(updated) => {
+                setDeployments((current) =>
+                  current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
+                );
+              }}
+            />
+          </AppErrorBoundary>
         ) : null}
         {performanceOpen ? <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} /> : null}
       </Suspense>
