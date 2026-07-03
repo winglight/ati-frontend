@@ -2,6 +2,7 @@ import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
 import NotificationWatcher from '../NotificationWatcher';
+import NotificationCenterModal from '../modals/NotificationCenterModal';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
@@ -10,7 +11,6 @@ import TopBar from './TopBar';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
 
-const NotificationCenterModal = lazy(() => import('../modals/NotificationCenterModal'));
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
 const MarketDataModal = lazy(() => import('../modals/MarketDataModal'));
