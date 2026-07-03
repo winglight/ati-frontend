@@ -424,7 +424,33 @@ export interface SpecRiskEESpecPayload {
 export interface SpecRiskEEValidationResponse {
   ok: boolean;
   issues: SpecRuntimeRuleIssue[];
-  normalized: SpecRiskEESpecPayload;
+}
+
+export interface SpecRuntimeRuleDisplaySection {
+  title: string;
+  status: string;
+  lines: string[];
+}
+
+export interface SpecRiskEditableFields {
+  riskSpecId?: string | null;
+  mode?: string | null;
+  maxRiskPerTrade?: number | null;
+  dailyMaxLoss?: number | null;
+}
+
+export interface SpecEEEditableFields {
+  eeSpecId?: string | null;
+  timeframe?: string | null;
+  hardStopValue?: number | null;
+  takeProfitRR?: number | null;
+  breakEvenMonitorTimeframe?: string | null;
+  trailingMonitorTimeframe?: string | null;
+}
+
+export interface SpecRiskEEEditablePayload {
+  risk: SpecRiskEditableFields;
+  ee: SpecEEEditableFields;
 }
 
 export interface SpecRiskEESummaryResponse {
@@ -435,9 +461,8 @@ export interface SpecRiskEESummaryResponse {
   source: 'base_spec' | 'deployment_overlay';
   supportsHotReload: boolean;
   requiresDeploymentUpdate: boolean;
-  base: SpecRiskEESpecPayload;
-  overlay?: SpecRiskEESpecPayload | null;
-  effective: SpecRiskEESpecPayload;
+  display: Record<string, SpecRuntimeRuleDisplaySection>;
+  editable: SpecRiskEEEditablePayload;
   validation: SpecRiskEEValidationResponse;
 }
 
@@ -940,6 +965,16 @@ export const applySpecRiskEEOverlay = async (
   payload: SpecRiskEESpecPayload & { note?: string | null }
 ): Promise<SpecRiskEEApplyResponse> =>
   requestJson<SpecRiskEEApplyResponse>(`/specs/deployments/${deploymentId}/risk-ee/apply`, token, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const applySpecRiskEEEditable = async (
+  token: string,
+  deploymentId: number,
+  payload: { kind: 'risk' | 'ee'; editable: SpecRiskEEEditablePayload; note?: string | null }
+): Promise<SpecRiskEEApplyResponse> =>
+  requestJson<SpecRiskEEApplyResponse>(`/specs/deployments/${deploymentId}/risk-ee/editable/apply`, token, {
     method: 'POST',
     body: JSON.stringify(payload)
   });
