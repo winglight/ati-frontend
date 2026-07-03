@@ -1256,7 +1256,7 @@ function PnLCalendarPage() {
   };
 
   return (
-    <div className={layoutStyles.page}>
+    <div className={clsx(layoutStyles.page, styles.page)}>
       <section className={styles.filterToolbar}>
         <div className={styles.filterToolbarHeader}>
           <button
@@ -1271,13 +1271,6 @@ function PnLCalendarPage() {
             <span className={styles.filterToggleLabel}>{t('pnl_calendar.filters.toggle')}</span>
           </button>
           <div className={styles.filterHeaderActions}>
-            <button
-              type="button"
-              className={styles.langToggleButton}
-              onClick={() => i18n.changeLanguage(i18n.language === 'en' ? 'zh' : 'en')}
-            >
-              {i18n.language === 'en' ? '中' : 'En'}
-            </button>
             <button
               type="button"
               className={clsx(styles.iconToolbarButton, {

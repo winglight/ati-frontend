@@ -1,3 +1,7 @@
+.page {
+  gap: 12px;
+}
+
 .summaryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -134,12 +138,12 @@
   background: var(--panel-bg);
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .filterToolbarHeader {
@@ -153,7 +157,7 @@
 .filterHeaderActions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .filterToggleButton {
@@ -237,21 +241,6 @@
 }
 
 .iconToolbarButton:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.langToggleButton {
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
-  background: var(--panel-bg);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.langToggleButton:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
@@ -399,6 +388,30 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.navButton {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  min-height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-muted);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 0.2s ease, transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.navButton:hover {
+  background: var(--color-primary-soft);
+  border-color: #c4d4f8;
+  color: var(--color-primary-dark);
+  transform: translateY(-1px);
 }
 
 .monthLabel {
@@ -1126,10 +1139,14 @@
 }
 
 @media (max-width: 960px) {
+  .page {
+    gap: 10px;
+  }
+
   .filterToolbar {
     padding: 8px 12px;
     gap: 6px;
-    margin-bottom: 8px;
+    margin-bottom: 0;
   }
 
   .filterToolbarHeader {
@@ -1158,10 +1175,6 @@
   .iconToolbarButton svg {
     width: 16px;
     height: 16px;
-  }
-
-  .langToggleButton {
-    padding: 4px 8px;
   }
 
   .filterRow {
@@ -1230,7 +1243,8 @@
   }
 
   .navButton {
-    padding: 6px 10px;
+    min-height: 32px;
+    padding: 0 10px;
     font-size: 12px;
   }
 
