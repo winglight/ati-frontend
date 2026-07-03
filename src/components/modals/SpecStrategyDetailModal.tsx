@@ -92,144 +92,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const asArray = (value: unknown): Array<Record<string, unknown>> =>
   Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => isRecord(item)) : [];
 
-const findRuleParams = (spec: Record<string, unknown>, group: string, type: string): Record<string, unknown> => {
-  const rule = asArray(isRecord(spec.rules) ? spec.rules[group] : null).find(
-    (item) => item.enabled !== false && (item.type === type || String(item.ruleId ?? '').startsWith(type))
-  );
-  return isRecord(rule?.params) ? rule.params : {};
-};
-
-const findEeRuleParams = (spec: Record<string, unknown>, layer: 'risk' | 'profit' | 'state', ruleId: string): Record<string, unknown> => {
-  const strategy = isRecord(spec.strategyEESpec) ? spec.strategyEESpec : {};
-  const layers = isRecord(strategy.layers) ? strategy.layers : {};
-  const rule = asArray(layers[layer]).find((item) => item.ruleId === ruleId);
-  return isRecord(rule?.params) ? rule.params : {};
-};
-
-const formatRuleValue = (value: unknown, suffix = ''): string => {
-  if (value == null || value === '') {
-    return '-';
-  }
-  return `${String(value)}${suffix}`;
-};
-
-const formatEeTrigger = (params: Record<string, unknown>, fallbackTimeframe?: unknown): string => {
-  const mode = String(params.triggerMode ?? params.trigger_mode ?? 'realtime_price');
-  if (mode === 'realtime_price' || mode === 'realtime' || mode === 'real_time_price') {
-    return 'real-time';
-  }
-  const timeframe = String(params.monitorTimeframe ?? params.monitor_timeframe ?? params.timeframe ?? fallbackTimeframe ?? '-');
-  return timeframe && timeframe !== '-' ? `${mode} @ ${timeframe}` : mode;
-};
-
-const summarizeRiskSpec = (spec?: Record<string, unknown> | null): string[] => {
-  const current = isRecord(spec) ? spec : {};
-  const dailyTradeParams = findRuleParams(current, 'preEntry', 'daily_trade_limit');
-  const orderQuantityParams = findRuleParams(current, 'order', 'max_order_quantity');
-  const openPositionParams = findRuleParams(current, 'position', 'max_open_positions');
-  const riskPerTradeParams = findRuleParams(current, 'order', 'max_risk_per_trade');
-  const dailyLossParams = findRuleParams(current, 'account', 'daily_max_loss');
-  return [
-    `schema ${String(current.schemaVersion ?? 'legacy')}`,
-    `mode ${String(current.mode ?? 'unspecified')}`,
-    `max order qty ${formatRuleValue(orderQuantityParams.maxQuantity)}`,
-    `max open positions ${formatRuleValue(openPositionParams.maxOpenPositions)}`,
-    `max trades/day ${formatRuleValue(dailyTradeParams.maxTradesPerDay)}`,
-    `max risk/trade ${formatRuleValue(riskPerTradeParams.maxRiskPerTrade)}`,
-    `daily max loss ${formatRuleValue(dailyLossParams.maxDailyLoss)}`
-  ];
-};
-
-const formatHardStopSummary = (...candidates: Record<string, unknown>[]): { value: string; params: Record<string, unknown> } => {
-  const params = candidates.find((candidate) => candidate.value != null || candidate.atrMultiplier != null || candidate.atrMultiple != null) ?? {};
-  const mode = String(params.mode ?? '').trim();
-  const unit = String(params.unit ?? '').trim();
-  if (mode === 'atr_multiple' || unit === 'atr') {
-    return { value: `${formatRuleValue(params.value ?? params.atrMultiplier ?? params.atrMultiple)} ATR`, params };
-  }
-  if (mode === 'percent' || unit === 'percent' || unit === 'pct') {
-    return { value: `${formatRuleValue(params.value ?? params.percent ?? params.pct)} percent`, params };
-  }
-  return { value: params.value != null ? `${formatRuleValue(params.value)} ${String(params.unit ?? 'points')}` : '-', params };
-};
-
-const summarizeEESpec = (spec?: Record<string, unknown> | null): string[] => {
-  const current = isRecord(spec) ? spec : {};
-  const strategy = isRecord(current.strategyEESpec) ? current.strategyEESpec : {};
-  const runtime = isRecord(strategy.runtime) ? strategy.runtime : {};
-  const fixedStopParams = findEeRuleParams(current, 'risk', 'hard_stop.fixed_points');
-  const percentStopParams = findEeRuleParams(current, 'risk', 'hard_stop.percent');
-  const atrStopParams = findEeRuleParams(current, 'risk', 'hard_stop.atr_multiple');
-  const timeStopParams = findEeRuleParams(current, 'risk', 'time_stop.not_profitable');
-  const takeProfitParams = findEeRuleParams(current, 'profit', 'take_profit.rr');
-  const breakEvenParams = findEeRuleParams(current, 'profit', 'break_even.after_rr');
-  const trailingParams = findEeRuleParams(current, 'profit', 'trailing_stop.atr');
-  const hardStop = formatHardStopSummary(fixedStopParams, percentStopParams, atrStopParams);
-  return [
-    `schema ${String(current.schemaVersion ?? 'missing')}`,
-    `mode ${String(current.mode ?? 'unspecified')}`,
-    `template ${String(strategy.templateId ?? '-')}`,
-    `hard stop ${hardStop.value} · ${formatEeTrigger(hardStop.params, runtime.timeframe)}`,
-    `take profit RR ${formatRuleValue(takeProfitParams.rr)} · ${formatEeTrigger(takeProfitParams, runtime.timeframe)}`,
-    `break even RR ${formatRuleValue(breakEvenParams.activateAtRR)} · ${formatEeTrigger(breakEvenParams, runtime.timeframe)}`,
-    `trailing ATR ${formatRuleValue(trailingParams.atrMultiple)} · update ${formatEeTrigger(trailingParams, runtime.timeframe)}; stop real-time`,
-    `time stop bars ${formatRuleValue(timeStopParams.maxHoldingBars)} · ${formatEeTrigger(timeStopParams, runtime.timeframe)}`
-  ];
-};
-
-const summarizeOrderSpec = (spec?: Record<string, unknown> | null): string[] => {
-  const current = isRecord(spec) ? spec : {};
-  const entry = isRecord(current.entry) ? current.entry : {};
-  const exit = isRecord(current.exit) ? current.exit : {};
-  const defaults = isRecord(current.defaults) ? current.defaults : {};
-  const capabilities = isRecord(current.capabilities) ? current.capabilities : {};
-  const riskGuards = isRecord(current.riskGuards) ? current.riskGuards : {};
-  const exitProtection = isRecord(current.exitProtection) ? current.exitProtection : {};
-  const exitProtectionTrigger = isRecord(exitProtection.trigger) ? exitProtection.trigger : {};
-  const exitProtectionExecution = isRecord(exitProtection.execution) ? exitProtection.execution : {};
-  const allowedOrderTypes = Array.isArray(capabilities.allowedOrderTypes)
-    ? capabilities.allowedOrderTypes.join('/')
-    : formatRuleValue(defaults.orderType ?? current.orderType);
-  return [
-    `schema ${String(current.schemaVersion ?? 'order.v1')}`,
-    `id ${String(current.id ?? current.orderSpecId ?? '-')}`,
-    `entry ${formatRuleValue(entry.mode ?? defaults.entryMode)}`,
-    `exit ${formatRuleValue(exit.mode ?? defaults.exitMode ?? defaults.orderType)}`,
-    `allowed ${allowedOrderTypes || '-'}`,
-    `exit protection ${formatRuleValue(exitProtection.enabled ?? false)}`,
-    `pre-exit ticks ${formatRuleValue(exitProtectionTrigger.preExitTicks)}`,
-    `initial slippage ticks ${formatRuleValue(exitProtectionExecution.maxInitialSlippageTicks)}`,
-    `max slippage ticks ${formatRuleValue(riskGuards.maxSlippageTicks)}`
-  ];
-};
-
-const summarizeSimulationSpec = (spec?: Record<string, unknown> | null): string[] => {
-  const current = isRecord(spec) ? spec : {};
-  const mode = current.mode ?? current.enforcementMode ?? 'shadow';
-  const profiles = asArray(current.profiles);
-  const defaultProfileId = String(current.defaultProfileId ?? '');
-  const firstProfile =
-    profiles.find((item) => String(item.profileId ?? '') === defaultProfileId) ?? profiles[0] ?? {};
-  const dataSource = isRecord(firstProfile.dataSource) ? firstProfile.dataSource : {};
-  const executionModel = isRecord(firstProfile.executionModel) ? firstProfile.executionModel : {};
-  const riskModel = isRecord(firstProfile.riskModel) ? firstProfile.riskModel : {};
-  const exitModel = isRecord(firstProfile.exitModel) ? firstProfile.exitModel : {};
-  const orderModel = isRecord(firstProfile.orderModel) ? firstProfile.orderModel : {};
-  return [
-    `enabled ${formatRuleValue(current.enabled ?? false)}`,
-    `mode ${formatRuleValue(mode)}`,
-    `default profile ${formatRuleValue(current.defaultProfileId)}`,
-    `profile ${formatRuleValue(firstProfile.name ?? firstProfile.profileId)}`,
-    `type ${formatRuleValue(firstProfile.simulationType)}`,
-    `data ${formatRuleValue(dataSource.type)}`,
-    `fill ${formatRuleValue(executionModel.fillModel)}`,
-    `slippage ${formatRuleValue(executionModel.slippageModel)}`,
-    `risk ${formatRuleValue(riskModel.useRiskSpec ?? false)}`,
-    `EE ${formatRuleValue(exitModel.useEESpec ?? false)}`,
-    `order ${formatRuleValue(orderModel.useOrderSpec ?? false)}`
-  ];
-};
-
 const formatNumber = (value?: number | null, digits = 2): string => {
   if (value == null || Number.isNaN(value)) {
     return '—';
@@ -1622,31 +1484,31 @@ function SpecStrategyDetailModal({
     () => [
       {
         key: 'risk' as const,
-        title: 'Risk',
+        title: riskEESummary?.display.risk?.title ?? 'Risk',
         meta: (
           <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>
             Open in /spec-runtime
           </a>
         ),
-        lines: summarizeRiskSpec(riskEESummary?.effective.riskManagementSpec)
+        lines: riskEESummary?.display.risk?.lines ?? []
       },
       {
         key: 'exitEngine' as const,
-        title: 'Exit Engine',
-        meta: <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>,
-        lines: summarizeEESpec(riskEESummary?.effective.exitEngineSpec)
+        title: riskEESummary?.display.exitEngine?.title ?? 'Exit Engine',
+        meta: <span>{riskEESummary?.display.exitEngine?.status ?? 'missing'}</span>,
+        lines: riskEESummary?.display.exitEngine?.lines ?? []
       },
       {
         key: 'orderSpec' as const,
-        title: 'Order Spec',
-        meta: <span>{riskEESummary?.source === 'deployment_overlay' ? 'overlay' : 'base spec'}</span>,
-        lines: summarizeOrderSpec(riskEESummary?.effective.orderSpec)
+        title: riskEESummary?.display.orderSpec?.title ?? 'Order Spec',
+        meta: <span>{riskEESummary?.display.orderSpec?.status ?? 'base spec'}</span>,
+        lines: riskEESummary?.display.orderSpec?.lines ?? []
       },
       {
         key: 'simulationSpec' as const,
-        title: 'Simulation Spec',
-        meta: <span>{riskEESummary?.effective.simulationSpec ? 'configured' : 'missing'}</span>,
-        lines: summarizeSimulationSpec(riskEESummary?.effective.simulationSpec)
+        title: riskEESummary?.display.simulationSpec?.title ?? 'Simulation Spec',
+        meta: <span>{riskEESummary?.display.simulationSpec?.status ?? 'missing'}</span>,
+        lines: riskEESummary?.display.simulationSpec?.lines ?? []
       }
     ],
     [deployment, riskEESummary]
