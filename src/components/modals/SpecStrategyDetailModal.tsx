@@ -1484,31 +1484,31 @@ function SpecStrategyDetailModal({
     () => [
       {
         key: 'risk' as const,
-        title: riskEESummary?.display.risk?.title ?? 'Risk',
+        title: riskEESummary?.display?.risk?.title ?? 'Risk',
         meta: (
           <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>
             Open in /spec-runtime
           </a>
         ),
-        lines: riskEESummary?.display.risk?.lines ?? []
+        lines: riskEESummary?.display?.risk?.lines ?? []
       },
       {
         key: 'exitEngine' as const,
-        title: riskEESummary?.display.exitEngine?.title ?? 'Exit Engine',
-        meta: <span>{riskEESummary?.display.exitEngine?.status ?? 'missing'}</span>,
-        lines: riskEESummary?.display.exitEngine?.lines ?? []
+        title: riskEESummary?.display?.exitEngine?.title ?? 'Exit Engine',
+        meta: <span>{riskEESummary?.display?.exitEngine?.status ?? 'missing'}</span>,
+        lines: riskEESummary?.display?.exitEngine?.lines ?? []
       },
       {
         key: 'orderSpec' as const,
-        title: riskEESummary?.display.orderSpec?.title ?? 'Order Spec',
-        meta: <span>{riskEESummary?.display.orderSpec?.status ?? 'base spec'}</span>,
-        lines: riskEESummary?.display.orderSpec?.lines ?? []
+        title: riskEESummary?.display?.orderSpec?.title ?? 'Order Spec',
+        meta: <span>{riskEESummary?.display?.orderSpec?.status ?? 'base spec'}</span>,
+        lines: riskEESummary?.display?.orderSpec?.lines ?? []
       },
       {
         key: 'simulationSpec' as const,
-        title: riskEESummary?.display.simulationSpec?.title ?? 'Simulation Spec',
-        meta: <span>{riskEESummary?.display.simulationSpec?.status ?? 'missing'}</span>,
-        lines: riskEESummary?.display.simulationSpec?.lines ?? []
+        title: riskEESummary?.display?.simulationSpec?.title ?? 'Simulation Spec',
+        meta: <span>{riskEESummary?.display?.simulationSpec?.status ?? 'missing'}</span>,
+        lines: riskEESummary?.display?.simulationSpec?.lines ?? []
       }
     ],
     [deployment, riskEESummary]
