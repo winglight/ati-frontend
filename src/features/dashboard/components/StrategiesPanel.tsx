@@ -1,9 +1,11 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { formatDailyPnl, formatDailyTrades, getStrategyDailyStats } from '@features/strategies/utils/dailyStats';
 import { useTranslation } from '@i18n';
 import PanelCard from './PanelCard';
 import styles from './StrategiesPanel.module.css';
+import specStyles from './SpecStrategiesPanel.module.css';
 import type {
   StrategyItem,
   StrategyMetricsSnapshot,
@@ -594,6 +596,7 @@ function StrategiesPanel({
   onSelectSymbol
 }: StrategiesPanelProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
@@ -609,11 +612,13 @@ function StrategiesPanel({
   const actionOptions = useMemo(
     () =>
       [
+        { value: 'ee', label: 'EE', onClick: () => navigate('/exit-engine') },
+        { value: 'sim', label: 'Sim', onClick: () => navigate('/simulation') },
         { value: 'add', label: t('dashboard_strategies.actions.add'), onClick: onCreate },
         onRefresh ? { value: 'refresh', label: t('dashboard_strategies.actions.refresh'), onClick: onRefresh } : null,
         { value: 'performance', label: t('dashboard_strategies.actions.performance'), onClick: () => setPerformanceOpen(true) }
       ].filter(Boolean) as Array<{ value: string; label: string; onClick?: () => void }>,
-    [onCreate, onRefresh, t]
+    [navigate, onCreate, onRefresh, t]
   );
 
   const visibleStrategies = useMemo(() => {
@@ -682,9 +687,9 @@ function StrategiesPanel({
       <PanelCard
         title={t('dashboard_strategies.title')}
         headerMeta={
-          <div className={styles.headerControls}>
-            <div className={styles.filterGroup}>
-              <div className={styles.tagGroup}>
+          <div className={specStyles.headerControls}>
+            <div className={specStyles.filterGroup}>
+              <div className={specStyles.tagGroup}>
                 {[
                   { key: 'running', label: t('dashboard_strategies.scope.running') },
                   { key: 'all', label: t('dashboard_strategies.scope.all') }
@@ -692,20 +697,20 @@ function StrategiesPanel({
                   <button
                     key={item.key}
                     type="button"
-                    className={`${styles.tag} ${statusScope === item.key ? styles.tagSelected : ''}`}
+                    className={`${specStyles.tag} ${statusScope === item.key ? specStyles.tagSelected : ''}`}
                     onClick={() => setStatusScope(item.key as 'running' | 'all')}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
-              <div className={styles.tagGroup}>
+              <div className={specStyles.tagGroup}>
                 {[{ key: '__ALL__', label: t('strategies.filters.all') }, ...['DOM', 'Bar', 'AI', 'Screener'].map((label) => ({ key: label, label }))].map(
                   (item) => (
                     <button
                       key={item.key}
                       type="button"
-                      className={`${styles.tag} ${selectedFilter === item.key ? styles.tagSelected : ''}`}
+                      className={`${specStyles.tag} ${selectedFilter === item.key ? specStyles.tagSelected : ''}`}
                       onClick={() => setSelectedFilter(item.key as '__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener')}
                     >
                       {item.label}
@@ -714,9 +719,9 @@ function StrategiesPanel({
                 )}
               </div>
             </div>
-            <div className={styles.actionGroup}>
+            <div className={specStyles.actionGroup}>
               {actionOptions.map((action) => (
-                <button key={action.value} type="button" className={styles.actionButton} onClick={action.onClick}>
+                <button key={action.value} type="button" className={specStyles.actionButton} onClick={action.onClick}>
                   {action.label}
                 </button>
               ))}
