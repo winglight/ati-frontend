@@ -63,7 +63,6 @@ import {
   type CounterfactualJobSummary
 } from '@services/simulationApi';
 import { subscribeWebSocket } from '@services/websocketHub';
-import LegacyExitEnginePage from './ExitEnginePage';
 import styles from './ExitSimulationWorkspacePage.module.css';
 
 type WorkspaceTab =
@@ -74,8 +73,7 @@ type WorkspaceTab =
   | 'feature-flags'
   | 'sim-runs'
   | 'counterfactual'
-  | 'dry-run'
-  | 'legacy';
+  | 'dry-run';
 
 type FlowStageKey =
   | 'intent_ingest'
@@ -86,12 +84,11 @@ type FlowStageKey =
   | 'audit_trace';
 
 const TABS: Array<{ id: WorkspaceTab; label: string; hint: string }> = [
-  { id: 'overview', label: '工作台概览', hint: '统一查看 Exit Engine 与概率仿真状态' },
+  { id: 'overview', label: '工作台概览', hint: '统一查看仿真配置、订单流与运行状态' },
   { id: 'order-flow', label: 'Order Flow Studio', hint: '统一配置参数、运行实验、查看报告与历史对比' },
   { id: 'simulation', label: '概率仿真', hint: '手动触发单次仿真估计' },
   { id: 'templates', label: 'Templates', hint: '统一查看 Exit / Simulation 模板与引用关系' },
-  { id: 'feature-flags', label: 'Feature Flags', hint: '管理 dry-run / enabled / 配置版本' },
-  { id: 'legacy', label: 'Exit Engine 现有页', hint: '保留原有页面作为兼容标签页' }
+  { id: 'feature-flags', label: 'Feature Flags', hint: '管理 dry-run / enabled / 配置版本' }
 ];
 
 const FLOW_STAGES: Array<{
@@ -181,8 +178,7 @@ function coerceTab(value: string | null, hasSymbolTarget: boolean): WorkspaceTab
     value === 'feature-flags' ||
     value === 'sim-runs' ||
     value === 'counterfactual' ||
-    value === 'dry-run' ||
-    value === 'legacy'
+    value === 'dry-run'
   ) {
     return value;
   }
@@ -455,20 +451,6 @@ function ExitSimulationWorkspacePage() {
           const labels = Array.from(new Set(partialFailures));
           setError(`部分数据暂不可用：${labels.join('、')}，页面已降级展示`);
         };
-        if (currentTab === 'legacy') {
-          const [summaryData, templateData] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
-            loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[])
-          ]);
-          if (cancelled) {
-            return;
-          }
-          setSummary(summaryData);
-          setExitTemplates(templateData);
-          flushPartialFailures();
-          return;
-        }
-
         if (currentTab === 'overview') {
           const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData] = await Promise.all([
             loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
@@ -657,7 +639,7 @@ function ExitSimulationWorkspacePage() {
         if (cancelled) {
           return;
         }
-        setError(err instanceof Error ? err.message : '加载 Exit & Simulation Workspace 失败');
+        setError(err instanceof Error ? err.message : '加载 Simulation Workspace 失败');
         setSimConnectionState('disconnected');
       } finally {
         if (!cancelled) {
@@ -2190,7 +2172,7 @@ function ExitSimulationWorkspacePage() {
     return <RouteError status={401} message="缺少登录状态" />;
   }
   if (loading) {
-    return <LoadingIndicator message="正在加载 Exit & Simulation Workspace..." />;
+    return <LoadingIndicator message="正在加载 Simulation Workspace..." />;
   }
 
   const simConnectionClass =
@@ -2209,8 +2191,8 @@ function ExitSimulationWorkspacePage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Exit & Simulation Workspace"
-        description="将 Exit Engine、订单流配置、dry-run 验证与概率仿真统一收敛在一个页面中。"
+        title="Simulation Workspace"
+        description="集中处理订单流配置、dry-run 验证、概率仿真与实验回放。"
       />
 
       <div className={styles.statusBar}>
@@ -2277,7 +2259,7 @@ function ExitSimulationWorkspacePage() {
             <section className={styles.panel}>
               <h3>统一页面布局与真实状态</h3>
               <ul className={styles.flatList}>
-                <li>统一入口承载 Order Flow Studio、概率仿真、实验回放与旧版 Exit Engine。</li>
+                <li>统一入口承载 Order Flow Studio、概率仿真、实验回放与 dry-run 验证。</li>
                 <li>当前模式由真实后端开关驱动，不再显示静态“开发中”占位。</li>
                 <li>切到 live 前，可先在实验列表查看同一意图的仿真建议与真实路径差异。</li>
               </ul>
@@ -4187,14 +4169,6 @@ function ExitSimulationWorkspacePage() {
         </section>
       ) : null}
 
-      {activeTab === 'legacy' ? (
-        <section className={styles.section}>
-          <div className={styles.legacyHint}>
-            当前标签页保留原有 Exit Engine 页面，用于兼容现有操作流；新的统一工作台入口仍然是本页。
-          </div>
-          <LegacyExitEnginePage />
-        </section>
-      ) : null}
     </div>
   );
 }

@@ -63,3 +63,51 @@
   color: var(--color-text-secondary, #5b6880);
   font-size: 0.92rem;
 }
+
+.strategySection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.strategyHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--color-border, #d6dce8);
+  border-radius: 18px;
+  background: var(--color-surface-hover, #eef2ff);
+}
+
+.strategyTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.strategyHeaderMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.strategyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+@media (max-width: 960px) {
+  .strategyHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .strategyActions {
+    justify-content: flex-start;
+  }
+}
