@@ -335,90 +335,87 @@ function StrategiesPage() {
           </div>
         ) : null}
       </section>
-      <section className={specStyles.strategySection}>
-        <div className={specStyles.strategyHeader}>
-          <div className={specStyles.strategyTitleBlock}>
-            <h2 className={specStyles.specTitle}>{t('strategies.page.title')}</h2>
+      <div className={styles.gridTwoColumn}>
+        <StrategyListCard
+          strategies={visibleStrategies}
+          selectedId={selectedId}
+          operations={operations}
+          operationErrors={operationErrors}
+          metricsById={metricsMap}
+          performanceById={performanceMap}
+          headerMeta={
             <div className={specStyles.strategyHeaderMeta}>
-              <button
-                type="button"
-                className={`${headerStyles.tag} ${selectedFilter === '__ALL__' ? headerStyles.tagSelected : ''}`}
-                onClick={() => setSelectedFilter('__ALL__')}
-              >
-                {t('strategies.filters.all')}
-              </button>
-              {(['DOM', 'Bar', 'AI', 'Screener'] as const).map((label) => (
+              <div className={specStyles.strategyFilters}>
                 <button
-                  key={label}
                   type="button"
-                  className={`${headerStyles.tag} ${selectedFilter === label ? headerStyles.tagSelected : ''}`}
-                  onClick={() => setSelectedFilter(label)}
+                  className={`${headerStyles.tag} ${selectedFilter === '__ALL__' ? headerStyles.tagSelected : ''}`}
+                  onClick={() => setSelectedFilter('__ALL__')}
                 >
-                  {label}
+                  {t('strategies.filters.all')}
                 </button>
-              ))}
+                {(['DOM', 'Bar', 'AI', 'Screener'] as const).map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`${headerStyles.tag} ${selectedFilter === label ? headerStyles.tagSelected : ''}`}
+                    onClick={() => setSelectedFilter(label)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className={specStyles.strategyActions}>
+                <button type="button" className={headerStyles.outline} onClick={() => navigate('/exit-engine')}>
+                  EE
+                </button>
+                <button type="button" className={headerStyles.outline} onClick={() => navigate('/simulation')}>
+                  Sim
+                </button>
+                <button type="button" className={headerStyles.primary} onClick={handleOpenCreate}>
+                  {t('strategies.actions.add')}
+                </button>
+                <button
+                  type="button"
+                  className={headerStyles.outline}
+                  onClick={() => {
+                    void dispatch(loadStrategies());
+                  }}
+                >
+                  {t('strategies.actions.refresh_list')}
+                </button>
+                <button
+                  type="button"
+                  className={headerStyles.outline}
+                  disabled={!selectedId || isScreenerStrategy(selectedStrategy)}
+                  onClick={() => {
+                    if (!selectedId || isScreenerStrategy(selectedStrategy)) {
+                      return;
+                    }
+                    void dispatch(loadStrategyPerformanceSummary({ strategyId: selectedId, period: 'day', page: 1, pageSize: 10 }));
+                  }}
+                >
+                  {t('strategies.actions.reload_metrics')}
+                </button>
+              </div>
             </div>
-          </div>
-          <div className={specStyles.strategyActions}>
-            <button type="button" className={headerStyles.outline} onClick={() => navigate('/exit-engine')}>
-              EE
-            </button>
-            <button type="button" className={headerStyles.outline} onClick={() => navigate('/simulation')}>
-              Sim
-            </button>
-            <button type="button" className={headerStyles.primary} onClick={handleOpenCreate}>
-              {t('strategies.actions.add')}
-            </button>
-            <button
-              type="button"
-              className={headerStyles.outline}
-              onClick={() => {
-                void dispatch(loadStrategies());
-              }}
-            >
-              {t('strategies.actions.refresh_list')}
-            </button>
-            <button
-              type="button"
-              className={headerStyles.outline}
-              disabled={!selectedId || isScreenerStrategy(selectedStrategy)}
-              onClick={() => {
-                if (!selectedId || isScreenerStrategy(selectedStrategy)) {
-                  return;
-                }
-                void dispatch(loadStrategyPerformanceSummary({ strategyId: selectedId, period: 'day', page: 1, pageSize: 10 }));
-              }}
-            >
-              {t('strategies.actions.reload_metrics')}
-            </button>
-          </div>
-        </div>
-        <div className={styles.gridTwoColumn}>
-          <StrategyListCard
-            strategies={visibleStrategies}
-            selectedId={selectedId}
-            operations={operations}
-            operationErrors={operationErrors}
-            metricsById={metricsMap}
-            performanceById={performanceMap}
-            onSelect={(id) => dispatch(selectStrategy(id))}
-            onStart={(id) => {
-              void dispatch(startStrategy({ strategyId: id }));
-            }}
-            onStop={(id) => {
-              void dispatch(stopStrategy({ strategyId: id }));
-            }}
-            onEdit={handleOpenEdit}
-          />
-          <StrategyDetailPanel
-            strategy={selectedStrategy}
-            metrics={selectedMetrics}
-            performance={selectedPerformance}
-            fallbackMode={fallbackMode}
-            active={false}
-          />
-        </div>
-      </section>
+          }
+          onSelect={(id) => dispatch(selectStrategy(id))}
+          onStart={(id) => {
+            void dispatch(startStrategy({ strategyId: id }));
+          }}
+          onStop={(id) => {
+            void dispatch(stopStrategy({ strategyId: id }));
+          }}
+          onEdit={handleOpenEdit}
+        />
+        <StrategyDetailPanel
+          strategy={selectedStrategy}
+          metrics={selectedMetrics}
+          performance={selectedPerformance}
+          fallbackMode={fallbackMode}
+          active={false}
+        />
+      </div>
       <StrategyEditorModal
         open={editorOpen}
         strategy={editorStrategy}
