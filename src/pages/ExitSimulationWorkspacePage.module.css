@@ -544,14 +544,6 @@
   gap: 8px;
 }
 
-.legacyHint {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(14, 116, 144, 0.12);
-  background: rgba(240, 249, 255, 0.9);
-  color: #155e75;
-}
-
 @media (max-width: 960px) {
   .quarterSplit {
     grid-template-columns: 1fr;

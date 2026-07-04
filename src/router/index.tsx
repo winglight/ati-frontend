@@ -10,6 +10,7 @@ const LoginPage = lazy(() => import('@pages/LoginPage'));
 const OnboardingPage = lazy(() => import('@pages/OnboardingPage'));
 const OrdersPage = lazy(() => import('@pages/OrdersPage'));
 const RiskRulesPage = lazy(() => import('@pages/RiskRulesPage'));
+const ExitEnginePage = lazy(() => import('@pages/ExitEnginePage'));
 const ExitSimulationWorkspacePage = lazy(() => import('@pages/ExitSimulationWorkspacePage'));
 const StrategiesPage = lazy(() => import('@pages/StrategiesPage'));
 const SettingsPage = lazy(() => import('@pages/SettingsPage'));
@@ -104,6 +105,11 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/exit-engine',
+    element: <ExitEnginePage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/simulation',
     element: <ExitSimulationWorkspacePage />,
     errorElement: <RouteError />
   },
