@@ -1,4 +1,4 @@
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import PanelCard from '@features/dashboard/components/PanelCard';
 import type {
   StrategyItem,
@@ -21,6 +21,7 @@ interface StrategyListCardProps {
   operationErrors?: Record<string, string | undefined>;
   metricsById?: Record<string, StrategyMetricsSnapshot | null>;
   performanceById?: Record<string, StrategyPerformanceSnapshot | null>;
+  headerMeta?: ReactNode;
   onSelect: (strategyId: string) => void;
   onStart: (strategyId: string) => void;
   onStop: (strategyId: string) => void;
@@ -87,13 +88,14 @@ function StrategyListCard({
   operationErrors = {},
   metricsById = {},
   performanceById = {},
+  headerMeta,
   onSelect,
   onStart,
   onStop,
   onEdit
 }: StrategyListCardProps) {
   return (
-    <PanelCard title="策略列表">
+    <PanelCard title="策略列表" headerMeta={headerMeta}>
       <div className={styles.list}>
         {strategies.length === 0 ? (
           <div className={styles.empty}>暂无策略，等待创建或注册。</div>
