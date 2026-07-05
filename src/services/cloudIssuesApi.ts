@@ -3,6 +3,8 @@ import type { ToastDebugPayload } from '@store/slices/toastSlice';
 
 export interface CloudIssuePayload {
   source: string;
+  ticketType?: 'issue' | 'feedback' | string;
+  feedbackTopic?: 'system_error' | 'usage_problem' | 'membership_problem' | string | null;
   origin?: 'user_submitted' | 'system_captured' | string;
   categorySystem?: string | null;
   categoryModule?: string | null;
