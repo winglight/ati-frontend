@@ -479,6 +479,12 @@
   gap: 0.45rem;
 }
 
+.cloudActionRow {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
 .bindError {
   color: #b91c1c;
   font-size: 0.72rem;
