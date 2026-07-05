@@ -114,21 +114,23 @@ const ToastMessage = ({
           {typeof statusCode === 'number' ? <span className={styles.statusCode}>{statusCode}</span> : null}
           <span>{message}</span>
         </div>
-        {debugText ? (
+        {variant === 'error' ? (
           <div className={styles.actions}>
-            <button type="button" onClick={() => setExpanded((value) => !value)}>
-              {expanded ? '隐藏调试信息' : '显示调试信息'}
-            </button>
-            <button type="button" onClick={() => void handleCopy()}>
-              {copied ? '已复制' : '复制调试信息'}
-            </button>
-          </div>
-        ) : null}
-        {variant === 'error' && token ? (
-          <div className={styles.actions}>
-            <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
-              {issueSubmitted ? 'Issue 已提交' : submittingIssue ? '提交中...' : '提交 issue'}
-            </button>
+            {debugText ? (
+              <>
+                <button type="button" onClick={() => setExpanded((value) => !value)}>
+                  {expanded ? '隐藏调试信息' : '显示调试信息'}
+                </button>
+                <button type="button" onClick={() => void handleCopy()}>
+                  {copied ? '已复制' : '复制调试信息'}
+                </button>
+              </>
+            ) : null}
+            {token ? (
+              <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
+                {issueSubmitted ? '已提交' : submittingIssue ? '提交中...' : '提交 issue'}
+              </button>
+            ) : null}
           </div>
         ) : null}
         {issueError ? <div className={styles.issueError}>{issueError}</div> : null}
