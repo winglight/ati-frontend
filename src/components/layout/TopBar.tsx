@@ -26,10 +26,12 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
+const CLOUD_PLATFORM_URL = 'https://ati-cloud.broyustudio.com';
+const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
 const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
 const CLOUD_STUDIO_URL = `${CLOUD_GATEWAY_URL}/studio/workspace`;
-const CLOUD_BILLING_URL = `${CLOUD_GATEWAY_URL}/?page=billing`;
+const CLOUD_BILLING_URL = `${CLOUD_PLATFORM_URL}/?page=billing`;
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error', label: '系统报错' },
   { value: 'usage_problem', label: '使用问题' },
@@ -220,7 +222,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       dispatch(addToast({ message: '当前本地环境编号缺失，无法发起绑定', variant: 'error' }));
       return;
     }
-    const targetUrl = new URL(`${CLOUD_GATEWAY_URL}/`);
+    const targetUrl = new URL(`${CLOUD_PLATFORM_URL}/`);
     targetUrl.searchParams.set('page', 'local-license');
     targetUrl.searchParams.set('bind_local', '1');
     targetUrl.searchParams.set('fingerprint', fingerprint);
@@ -326,7 +328,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 
   useEffect(() => {
     const handleCloudBindMessage = (event: MessageEvent) => {
-      if (event.origin !== CLOUD_GATEWAY_ORIGIN) {
+      if (event.origin !== CLOUD_PLATFORM_ORIGIN && event.origin !== CLOUD_GATEWAY_ORIGIN) {
         return;
       }
       const payload = event.data as {
@@ -340,7 +342,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       void dispatch(
         syncCloudLicenseFromCallback({
           cloudSessionToken: payload.sessionToken,
-          cloudGatewayUrl: CLOUD_GATEWAY_URL,
+          cloudGatewayUrl: payload.gatewayUrl || CLOUD_GATEWAY_URL,
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
