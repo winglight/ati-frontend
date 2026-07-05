@@ -9,6 +9,12 @@ import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../../i18n';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { addToast } from '@store/slices/toastSlice';
+import { logout as logoutAction } from '@store/slices/authSlice';
+import {
+  persistAccessToken,
+  persistAutoLoginPreference,
+  persistStoredCredentials
+} from '@store/thunks/auth';
 
 interface TopBarProps {
   onOpenData: () => void;
@@ -112,6 +118,17 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const toggleLanguage = () => {
     const next = i18n.language === 'zh' ? 'en' : 'zh';
     setLanguage(next as 'zh' | 'en');
+  };
+
+  const handleLogout = () => {
+    persistAccessToken(null);
+    persistAutoLoginPreference(false);
+    persistStoredCredentials(null);
+    dispatch(logoutAction());
+    setUserMenuOpen(false);
+    setBindFormOpen(false);
+    navigate('/');
+    dispatch(addToast({ message: '已退出登录', variant: 'success' }));
   };
 
   useEffect(() => {
@@ -467,6 +484,14 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   <span className={styles.userMenuSubtitle}>{t('topbar.user.version')}</span>
                 </div>
               ) : null}
+              <div className={styles.userMenuDivider} />
+              <button
+                type="button"
+                className={styles.userMenuActionButton}
+                onClick={handleLogout}
+              >
+                Logout
+              </button>
             </div>
           ) : null}
         </div>
