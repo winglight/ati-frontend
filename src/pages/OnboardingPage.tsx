@@ -31,7 +31,7 @@ function OnboardingPage() {
   const error = useAppSelector((state) => state.license.error);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
-  const bindingGraceExpired = Boolean(license?.activation_required && license.license_state === 'unbound');
+  const bindingGraceExpired = Boolean(license?.activation_required);
 
   const [planCode, setPlanCode] = useState<'starter' | 'pro'>('pro');
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
@@ -192,7 +192,7 @@ function OnboardingPage() {
         </p>
         {bindingGraceExpired ? (
           <div className={styles.error}>
-            新安装 24 小时绑定宽限期已结束，系统无法继续使用。请绑定云端平台用户后继续。
+            新安装 24 小时绑定宽限期已结束，系统基础功能和后台服务已禁用。当前仅保留主程序与云端绑定能力，请先完成绑定。
           </div>
         ) : null}
         <div className={styles.notice}>
