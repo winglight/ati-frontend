@@ -340,6 +340,26 @@
   border-color: rgba(239, 68, 68, 0.26);
 }
 
+.userMenuSecondaryActionButton {
+  width: calc(100% - 0.8rem);
+  margin: 0.2rem 0.4rem 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.userMenuSecondaryActionButton:hover {
+  background: var(--color-primary-soft);
+  border-color: #c4d4f8;
+}
+
 .subscriptionPanel {
   display: flex;
   flex-direction: column;
@@ -505,6 +525,48 @@
 .authButton:hover {
   background: #1d4ed8;
   border-color: #bfdbfe;
+}
+
+.feedbackForm {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.feedbackForm label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}
+
+.feedbackForm select,
+.feedbackForm textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--color-text-primary);
+  font: inherit;
+  padding: 0.65rem 0.75rem;
+}
+
+.feedbackForm textarea {
+  resize: vertical;
+  min-height: 8rem;
+}
+
+.feedbackHint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+.feedbackActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 @media (max-width: 960px) {

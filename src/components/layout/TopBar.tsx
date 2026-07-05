@@ -8,9 +8,11 @@ import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../../i18n';
 import { fetchCloudAccountSummary, type CloudAccountSummary } from '@services/licenseApi';
+import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { addToast } from '@store/slices/toastSlice';
 import { logout as logoutAction } from '@store/slices/authSlice';
+import Modal from '@components/modals/Modal';
 import {
   persistAccessToken,
   persistAutoLoginPreference,
@@ -28,6 +30,11 @@ const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
 const CLOUD_STUDIO_URL = `${CLOUD_GATEWAY_URL}/studio/workspace`;
 const CLOUD_BILLING_URL = `${CLOUD_GATEWAY_URL}/?page=billing`;
+const FEEDBACK_TOPIC_OPTIONS = [
+  { value: 'system_error', label: '系统报错' },
+  { value: 'usage_problem', label: '使用问题' },
+  { value: 'membership_problem', label: '会员问题' }
+] as const;
 
 function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
   const dispatch = useAppDispatch();
@@ -51,6 +58,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackTopic, setFeedbackTopic] = useState<(typeof FEEDBACK_TOPIC_OPTIONS)[number]['value']>('usage_problem');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   // 节流订阅数据以减少顶部按钮文本频繁刷新造成的闪烁
   const throttledSubscriptions = useThrottledValue(subscriptions, 1000);
@@ -138,6 +149,63 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     setUserMenuOpen(false);
     navigate('/');
     dispatch(addToast({ message: '已退出登录', variant: 'success' }));
+  };
+
+  const openFeedbackModal = () => {
+    if (!authToken || !cloudBound) {
+      dispatch(addToast({ message: '请先绑定云端用户后再提交反馈', variant: 'error' }));
+      return;
+    }
+    setUserMenuOpen(false);
+    setFeedbackOpen(true);
+  };
+
+  const closeFeedbackModal = () => {
+    if (feedbackSubmitting) {
+      return;
+    }
+    setFeedbackOpen(false);
+  };
+
+  const handleSubmitFeedback = async () => {
+    if (!authToken || !cloudBound) {
+      dispatch(addToast({ message: '当前未绑定云端用户，无法提交反馈', variant: 'error' }));
+      return;
+    }
+    const message = feedbackMessage.trim();
+    if (!message) {
+      dispatch(addToast({ message: '请填写反馈内容', variant: 'error' }));
+      return;
+    }
+    setFeedbackSubmitting(true);
+    try {
+      await submitCloudIssue(authToken, {
+        source: 'local-main',
+        ticketType: 'feedback',
+        feedbackTopic,
+        origin: 'user_submitted',
+        categorySystem: 'local-main',
+        categoryModule: 'user-feedback',
+        categoryPage: typeof window !== 'undefined' ? window.location.pathname : '/',
+        priority: 'normal',
+        page: typeof window !== 'undefined' ? window.location.href : 'local-main',
+        action: 'Submit feedback',
+        message,
+        context: {
+          localUser: user?.username ?? null,
+          version: versionLabel || null,
+          cloudBound,
+        }
+      });
+      setFeedbackMessage('');
+      setFeedbackTopic('usage_problem');
+      setFeedbackOpen(false);
+      dispatch(addToast({ message: '反馈已提交到云平台', variant: 'success' }));
+    } catch (error) {
+      dispatch(addToast({ message: error instanceof Error ? error.message : '提交反馈失败', variant: 'error' }));
+    } finally {
+      setFeedbackSubmitting(false);
+    }
   };
 
   const openCloudBinding = () => {
@@ -544,6 +612,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               <div className={styles.userMenuDivider} />
               <button
                 type="button"
+                className={styles.userMenuSecondaryActionButton}
+                onClick={openFeedbackModal}
+              >
+                Feedback
+              </button>
+              <button
+                type="button"
                 className={styles.userMenuActionButton}
                 onClick={handleLogout}
               >
@@ -553,6 +628,43 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           ) : null}
         </div>
       </div>
+      <Modal open={feedbackOpen} onClose={closeFeedbackModal} title="提交反馈" size="md">
+        <div className={styles.feedbackForm}>
+          <label>
+            <span>相关主题类别</span>
+            <select
+              value={feedbackTopic}
+              onChange={(event) => setFeedbackTopic(event.target.value as (typeof FEEDBACK_TOPIC_OPTIONS)[number]['value'])}
+              disabled={feedbackSubmitting}
+            >
+              {FEEDBACK_TOPIC_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>反馈内容</span>
+            <textarea
+              value={feedbackMessage}
+              onChange={(event) => setFeedbackMessage(event.target.value)}
+              rows={6}
+              placeholder="请描述问题现象、复现步骤或你的建议。"
+              disabled={feedbackSubmitting}
+            />
+          </label>
+          <p className={styles.feedbackHint}>同一用户当前只能保留一个未关闭的反馈。</p>
+          <div className={styles.feedbackActions}>
+            <button type="button" className={styles.bindSecondaryButton} onClick={closeFeedbackModal} disabled={feedbackSubmitting}>
+              取消
+            </button>
+            <button type="button" className={styles.bindPrimaryButton} onClick={() => void handleSubmitFeedback()} disabled={feedbackSubmitting}>
+              {feedbackSubmitting ? '发送中…' : '发送'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </header>
   );
 }
