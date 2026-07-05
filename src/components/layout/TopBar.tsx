@@ -105,6 +105,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     null;
   const bindingGraceExpiresAt = licenseSnapshot?.binding_grace_expires_at ?? null;
   const bindingGraceExpired = Boolean(licenseSnapshot?.activation_required && !cloudBound);
+  const bindingOnlyMode = Boolean(licenseSnapshot?.activation_required && !cloudBound);
 
   const formatDateTime = (value?: string | null) => {
     if (!value) {
@@ -392,33 +393,37 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       </div>
       <div className={styles.rightGroup}>
         <div className={styles.desktopActions}>
-          <ServiceStatusPanel />
-          <button
-            type="button"
-            className={styles.iconButton}
-            onClick={onOpenData}
-            title={subscriptionsError ?? undefined}
-          >
-            {`D: ${domCount} K: ${klineCount} T: ${tickCount}`}
-          </button>
-          <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
-            PnL
-          </button>
-          {!licenseSnapshot || allowedServices.has('audit') ? (
-            <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
-              Audit
-            </button>
+          {!bindingOnlyMode ? (
+            <>
+              <ServiceStatusPanel />
+              <button
+                type="button"
+                className={styles.iconButton}
+                onClick={onOpenData}
+                title={subscriptionsError ?? undefined}
+              >
+                {`D: ${domCount} K: ${klineCount} T: ${tickCount}`}
+              </button>
+              <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
+                PnL
+              </button>
+              {!licenseSnapshot || allowedServices.has('audit') ? (
+                <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
+                  Audit
+                </button>
+              ) : null}
+              <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
+                {t('topbar.buttons.config')}
+              </button>
+              <button type="button" className={styles.iconButton} onClick={onOpenNotifications}>
+                {t('topbar.buttons.notifications')}
+                {unreadCount > 0 ? <span className={styles.badge}>{unreadCount}</span> : null}
+              </button>
+              <button type="button" className={styles.iconButton} onClick={onOpenLogs}>
+                {t('topbar.buttons.logs')}
+              </button>
+            </>
           ) : null}
-          <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
-            {t('topbar.buttons.config')}
-          </button>
-          <button type="button" className={styles.iconButton} onClick={onOpenNotifications}>
-            {t('topbar.buttons.notifications')}
-            {unreadCount > 0 ? <span className={styles.badge}>{unreadCount}</span> : null}
-          </button>
-          <button type="button" className={styles.iconButton} onClick={onOpenLogs}>
-            {t('topbar.buttons.logs')}
-          </button>
           <button
             type="button"
             className={styles.iconButton}
@@ -441,70 +446,74 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           </button>
           {mobileMenuOpen ? (
             <div className={styles.mobileMenuDropdown}>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  onOpenData();
-                  setMobileMenuOpen(false);
-                }}
-                title={subscriptionsError ?? undefined}
-              >
-                {`订阅 D:${domCount} K:${klineCount} T:${tickCount}`}
-              </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  navigate('/pnl-calendar');
-                  setMobileMenuOpen(false);
-                }}
-              >
-                PnL Calendar
-              </button>
-              {!licenseSnapshot || allowedServices.has('audit') ? (
-                <button
-                  type="button"
-                  className={styles.mobileMenuItem}
-                  onClick={() => {
-                    navigate('/audit');
-                    setMobileMenuOpen(false);
-                  }}
-                >
-                  Audit
-                </button>
+              {!bindingOnlyMode ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.mobileMenuItem}
+                    onClick={() => {
+                      onOpenData();
+                      setMobileMenuOpen(false);
+                    }}
+                    title={subscriptionsError ?? undefined}
+                  >
+                    {`订阅 D:${domCount} K:${klineCount} T:${tickCount}`}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.mobileMenuItem}
+                    onClick={() => {
+                      navigate('/pnl-calendar');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    PnL Calendar
+                  </button>
+                  {!licenseSnapshot || allowedServices.has('audit') ? (
+                    <button
+                      type="button"
+                      className={styles.mobileMenuItem}
+                      onClick={() => {
+                        navigate('/audit');
+                        setMobileMenuOpen(false);
+                      }}
+                    >
+                      Audit
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={styles.mobileMenuItem}
+                    onClick={() => {
+                      onOpenConfiguration();
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {t('topbar.buttons.config')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.mobileMenuItem}
+                    onClick={() => {
+                      onOpenNotifications();
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {t('topbar.buttons.notifications')}
+                    {unreadCount > 0 ? <span className={styles.inlineBadge}>{unreadCount}</span> : null}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.mobileMenuItem}
+                    onClick={() => {
+                      onOpenLogs();
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {t('topbar.buttons.logs')}
+                  </button>
+                </>
               ) : null}
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  onOpenConfiguration();
-                  setMobileMenuOpen(false);
-                }}
-              >
-                {t('topbar.buttons.config')}
-              </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  onOpenNotifications();
-                  setMobileMenuOpen(false);
-                }}
-              >
-                {t('topbar.buttons.notifications')}
-                {unreadCount > 0 ? <span className={styles.inlineBadge}>{unreadCount}</span> : null}
-              </button>
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  onOpenLogs();
-                  setMobileMenuOpen(false);
-                }}
-              >
-                {t('topbar.buttons.logs')}
-              </button>
               <button
                 type="button"
                 className={styles.mobileMenuItem}
@@ -534,7 +543,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           </button>
           {userMenuOpen ? (
             <div className={styles.userMenuDropdown} role="menu">
-              <div className={styles.userMenuItem}>
+              <div className={clsx(styles.userMenuItem, styles.userMenuIdentityRow)}>
                 <span className={styles.userMenuTitle}>{user?.username ?? t('topbar.user.guest')}</span>
                 <span className={styles.userMenuSubtitle}>{roleLabel || t('topbar.user.role_guest')}</span>
               </div>
@@ -571,7 +580,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   <div className={styles.subscriptionUnbound}>
                     <p>
                       {bindingGraceExpired
-                        ? '绑定宽限期已结束，必须绑定云端平台用户后才能继续使用系统。'
+                        ? '绑定宽限期已结束，当前已禁用系统基础功能和后台服务，仅保留主程序用于绑定云端用户。'
                         : `新安装环境可在 ${formatDateTime(bindingGraceExpiresAt)} 前完成绑定。`}
                     </p>
                     <button
@@ -610,20 +619,22 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 </div>
               ) : null}
               <div className={styles.userMenuDivider} />
-              <button
-                type="button"
-                className={styles.userMenuSecondaryActionButton}
-                onClick={openFeedbackModal}
-              >
-                Feedback
-              </button>
-              <button
-                type="button"
-                className={styles.userMenuActionButton}
-                onClick={handleLogout}
-              >
-                Logout
-              </button>
+              <div className={styles.userMenuActionRow}>
+                <button
+                  type="button"
+                  className={styles.userMenuSecondaryActionButton}
+                  onClick={openFeedbackModal}
+                >
+                  Feedback
+                </button>
+                <button
+                  type="button"
+                  className={styles.userMenuActionButton}
+                  onClick={handleLogout}
+                >
+                  Logout
+                </button>
+              </div>
             </div>
           ) : null}
         </div>

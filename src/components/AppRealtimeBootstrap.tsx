@@ -24,6 +24,7 @@ function AppRealtimeBootstrap() {
   const token = useAppSelector((state) => state.auth.token);
   const authStatus = useAppSelector((state) => state.auth.status);
   const licenseStatus = useAppSelector((state) => state.license.status);
+  const activationRequired = useAppSelector((state) => Boolean(state.license.snapshot?.activation_required));
   const tokenRef = useRef<string | null>(token);
   const allowAnonymous = isAnonymousAccessAllowed();
   const canConnect = allowAnonymous || (authStatus === 'authenticated' && Boolean(token));
@@ -39,7 +40,7 @@ function AppRealtimeBootstrap() {
   }, [canConnect, dispatch, licenseStatus]);
 
   useEffect(() => {
-    if (!canConnect) {
+    if (!canConnect || activationRequired) {
       return;
     }
 
@@ -98,7 +99,7 @@ function AppRealtimeBootstrap() {
       disposed = true;
       handle?.dispose();
     };
-  }, [allowAnonymous, authStatus, canConnect, dispatch]);
+  }, [activationRequired, allowAnonymous, authStatus, canConnect, dispatch]);
 
   return null;
 }
