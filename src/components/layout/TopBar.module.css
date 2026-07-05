@@ -320,6 +320,26 @@
   background: var(--color-border-subtle);
 }
 
+.userMenuActionButton {
+  width: calc(100% - 0.8rem);
+  margin: 0.2rem 0.4rem 0.35rem;
+  border: 1px solid rgba(239, 68, 68, 0.18);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #b91c1c;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.userMenuActionButton:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.26);
+}
+
 .subscriptionPanel {
   display: flex;
   flex-direction: column;
