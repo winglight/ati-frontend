@@ -7,6 +7,7 @@ import { useThrottledValue } from '../../hooks/useThrottledValue';
 import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../../i18n';
+import { fetchCloudAccountSummary, type CloudAccountSummary } from '@services/licenseApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { addToast } from '@store/slices/toastSlice';
 import { logout as logoutAction } from '@store/slices/authSlice';
@@ -23,6 +24,11 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
+const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
+const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
+const CLOUD_STUDIO_URL = `${CLOUD_GATEWAY_URL}/studio/workspace`;
+const CLOUD_BILLING_URL = `${CLOUD_GATEWAY_URL}/?page=billing`;
+
 function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
   const dispatch = useAppDispatch();
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
@@ -34,7 +40,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const systemInfo = useAppSelector((state) => state.system.info);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const licenseError = useAppSelector((state) => state.license.error);
-  const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
   const allowedServiceList = licenseSnapshot?.allowed_services;
   const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
   const { t, i18n } = useTranslation();
@@ -43,9 +48,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
-  const [bindFormOpen, setBindFormOpen] = useState(false);
-  const [cloudGatewayUrl, setCloudGatewayUrl] = useState('');
-  const [cloudSessionToken, setCloudSessionToken] = useState('');
+  const bindWindowRef = useRef<Window | null>(null);
+  const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
+  const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
 
   // 节流订阅数据以减少顶部按钮文本频繁刷新造成的闪烁
   const throttledSubscriptions = useThrottledValue(subscriptions, 1000);
@@ -74,6 +79,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     cloudAuthorization?.environment_id ||
     licenseSnapshot?.environment_id ||
     (cloudBound ? 'cloud user' : '');
+  const cloudDisplayName =
+    cloudAccountSummary?.user.display_name ||
+    cloudAccountSummary?.user.email ||
+    subscriptionUser;
+  const cloudCreditsBalance = cloudAccountSummary?.credits.balance ?? null;
   const subscriptionLevel =
     runtimeLease?.plan_code || subscription?.plan_code || (cloudBound ? 'active' : '未绑定');
   const subscriptionExpiry =
@@ -126,40 +136,38 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     persistStoredCredentials(null);
     dispatch(logoutAction());
     setUserMenuOpen(false);
-    setBindFormOpen(false);
     navigate('/');
     dispatch(addToast({ message: '已退出登录', variant: 'success' }));
   };
 
-  useEffect(() => {
-    if (!cloudGatewayUrl && cloudAuthorization?.gateway_url) {
-      setCloudGatewayUrl(cloudAuthorization.gateway_url);
-    }
-  }, [cloudAuthorization?.gateway_url, cloudGatewayUrl]);
-
-  const submitCloudBinding = async () => {
-    const token = cloudSessionToken.trim();
+  const openCloudBinding = () => {
     if (!authToken) {
       dispatch(addToast({ message: '请先登录本地账号后再绑定云端用户', variant: 'error' }));
       return;
     }
-    if (!token) {
-      dispatch(addToast({ message: '请输入云端 session token', variant: 'error' }));
+    const fingerprint = String(licenseSnapshot?.machine_fingerprint_hash || '').trim();
+    const installId = String(licenseSnapshot?.install_id || '').trim();
+    if (!fingerprint || !installId) {
+      dispatch(addToast({ message: '当前本地环境编号缺失，无法发起绑定', variant: 'error' }));
       return;
     }
-    const action = await dispatch(
-      syncCloudLicenseFromCallback({
-        cloudSessionToken: token,
-        cloudGatewayUrl: cloudGatewayUrl.trim() || null
-      })
+    const targetUrl = new URL(`${CLOUD_GATEWAY_URL}/`);
+    targetUrl.searchParams.set('page', 'local-license');
+    targetUrl.searchParams.set('bind_local', '1');
+    targetUrl.searchParams.set('fingerprint', fingerprint);
+    targetUrl.searchParams.set('install_id', installId);
+    targetUrl.searchParams.set('name', `Local ${installId}`);
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      targetUrl.searchParams.set('local_origin', window.location.origin);
+    }
+    bindWindowRef.current = window.open(
+      targetUrl.toString(),
+      'ati-cloud-bind',
+      'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes'
     );
-    if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
-      setCloudSessionToken('');
-      setBindFormOpen(false);
-      dispatch(addToast({ message: '云端用户绑定成功', variant: 'success' }));
-      return;
+    if (!bindWindowRef.current) {
+      dispatch(addToast({ message: '浏览器阻止了云端绑定窗口，请允许弹窗后重试', variant: 'error' }));
     }
-    dispatch(addToast({ message: action.payload ?? '云端用户绑定失败', variant: 'error' }));
   };
 
   useEffect(() => {
@@ -215,6 +223,70 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       document.removeEventListener('keydown', handleEscape);
     };
   }, [userMenuOpen]);
+
+  useEffect(() => {
+    if (!cloudBound) {
+      setCloudAccountSummary(null);
+      return;
+    }
+    if (!userMenuOpen || !authToken) {
+      return;
+    }
+    let active = true;
+    setCloudAccountLoading(true);
+    void fetchCloudAccountSummary(authToken)
+      .then((payload) => {
+        if (active) {
+          setCloudAccountSummary(payload);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          dispatch(addToast({ message: error instanceof Error ? error.message : '加载云端账号信息失败', variant: 'error' }));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setCloudAccountLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [authToken, cloudBound, dispatch, userMenuOpen]);
+
+  useEffect(() => {
+    const handleCloudBindMessage = (event: MessageEvent) => {
+      if (event.origin !== CLOUD_GATEWAY_ORIGIN) {
+        return;
+      }
+      const payload = event.data as {
+        type?: string;
+        sessionToken?: string;
+        gatewayUrl?: string;
+      } | null;
+      if (!payload || payload.type !== 'ati-cloud-local-bind-complete' || !payload.sessionToken || !authToken) {
+        return;
+      }
+      void dispatch(
+        syncCloudLicenseFromCallback({
+          cloudSessionToken: payload.sessionToken,
+          cloudGatewayUrl: CLOUD_GATEWAY_URL,
+        })
+      ).then((action) => {
+        if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
+          setCloudAccountSummary(null);
+          dispatch(addToast({ message: '云端用户绑定成功', variant: 'success' }));
+          return;
+        }
+        dispatch(addToast({ message: action.payload ?? '云端用户绑定失败', variant: 'error' }));
+      });
+    };
+    window.addEventListener('message', handleCloudBindMessage);
+    return () => {
+      window.removeEventListener('message', handleCloudBindMessage);
+    };
+  }, [authToken, dispatch]);
 
   return (
     <header className={styles.topBar}>
@@ -409,8 +481,14 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 {cloudBound ? (
                   <div className={styles.subscriptionRows}>
                     <div>
-                      <span className={styles.subscriptionLabel}>订阅用户</span>
-                      <span className={styles.subscriptionValue}>{subscriptionUser || '—'}</span>
+                      <span className={styles.subscriptionLabel}>云平台用户</span>
+                      <span className={styles.subscriptionValue}>{cloudDisplayName || '—'}</span>
+                    </div>
+                    <div>
+                      <span className={styles.subscriptionLabel}>剩余 Credits</span>
+                      <span className={styles.subscriptionValue}>
+                        {cloudAccountLoading ? '加载中…' : cloudCreditsBalance ?? '—'}
+                      </span>
                     </div>
                     <div>
                       <span className={styles.subscriptionLabel}>订阅等级</span>
@@ -431,52 +509,31 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     <button
                       type="button"
                       className={styles.bindButton}
-                      onClick={() => setBindFormOpen((previous) => !previous)}
+                      onClick={openCloudBinding}
                     >
                       绑定云端用户
                     </button>
                   </div>
                 )}
-                {bindFormOpen ? (
-                  <div className={styles.bindForm}>
-                    <label>
-                      <span>Gateway</span>
-                      <input
-                        type="url"
-                        value={cloudGatewayUrl}
-                        onChange={(event) => setCloudGatewayUrl(event.target.value)}
-                        placeholder="http://192.168.60.21:8200"
-                      />
-                    </label>
-                    <label>
-                      <span>Session Token</span>
-                      <input
-                        type="password"
-                        value={cloudSessionToken}
-                        onChange={(event) => setCloudSessionToken(event.target.value)}
-                        placeholder="ati_cloud_session"
-                      />
-                    </label>
-                    {licenseError ? <div className={styles.bindError}>{licenseError}</div> : null}
-                    <div className={styles.bindActions}>
-                      <button
-                        type="button"
-                        className={styles.bindSecondaryButton}
-                        onClick={() => setBindFormOpen(false)}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.bindPrimaryButton}
-                        disabled={onboardingStatus === 'loading'}
-                        onClick={() => void submitCloudBinding()}
-                      >
-                        {onboardingStatus === 'loading' ? '绑定中…' : '确认绑定'}
-                      </button>
-                    </div>
+                {cloudBound ? (
+                  <div className={styles.cloudActionRow}>
+                    <button
+                      type="button"
+                      className={styles.bindSecondaryButton}
+                      onClick={() => window.open(CLOUD_STUDIO_URL, '_blank', 'noopener,noreferrer')}
+                    >
+                      打开云端 Studio
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.bindSecondaryButton}
+                      onClick={() => window.open(CLOUD_BILLING_URL, '_blank', 'noopener,noreferrer')}
+                    >
+                      打开会员页面
+                    </button>
                   </div>
                 ) : null}
+                {licenseError ? <div className={styles.bindError}>{licenseError}</div> : null}
               </div>
               {versionLabel ? (
                 <div className={styles.userMenuItem}>

@@ -110,6 +110,20 @@ export interface EulaPayload {
   content: string;
 }
 
+export interface CloudAccountSummary {
+  gateway_url: string;
+  user: {
+    id: string;
+    email: string;
+    display_name: string;
+  };
+  credits: {
+    balance: number;
+    purchased: number;
+    spent: number;
+  };
+}
+
 export interface OnboardingStartResponse {
   activation_session_id: string;
   login_or_checkout_url: string;
@@ -171,6 +185,11 @@ export const syncCloudLicense = async (
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify(payload)
+  });
+
+export const fetchCloudAccountSummary = async (token: string): Promise<CloudAccountSummary> =>
+  requestJson<CloudAccountSummary>('/api/license/cloud/account-summary', {
+    headers: authHeaders(token)
   });
 
 export const changeBillingInterval = async (
