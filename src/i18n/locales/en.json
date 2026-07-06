@@ -4,6 +4,7 @@
     "loading_app": "Loading UI...",
     "on": "On",
     "off": "Off",
+    "cancel": "Cancel",
     "boolean": { "yes": "Yes", "no": "No" },
     "unconfigured": "Not configured"
   },
@@ -30,6 +31,58 @@
     "lang": {
       "switch_to_en": "Switch to English",
       "switch_to_zh": "切换为中文"
+    },
+    "cloud": {
+      "subscription": "Cloud Sub",
+      "bound": "Bound",
+      "unbound": "Unbound",
+      "bound_user": "Cloud user bound",
+      "user": "Cloud user",
+      "remaining_credits": "Credits left",
+      "plan": "Plan",
+      "valid_until": "Valid until",
+      "grace_expired": "The binding grace period has ended. Core features and backend services are disabled; only cloud binding remains available.",
+      "grace_deadline": "Bind this new environment by {{time}}.",
+      "binding": "Binding...",
+      "bind_user": "Bind cloud user",
+      "open_studio": "Open Cloud Studio",
+      "open_member_page": "Open Member Center",
+      "syncing_authorization": "Syncing cloud authorization and restoring broker runner. Please wait...",
+      "binding_window_open": "Cloud binding window opened. Confirm in the popup."
+    },
+    "feedback": {
+      "topic_label": "Topic",
+      "content_label": "Feedback",
+      "placeholder": "Describe the issue, repro steps, or suggestion.",
+      "hint": "Each user can keep only one open feedback item.",
+      "send": "Send",
+      "sending": "Sending...",
+      "topic": {
+        "system_error": "System error",
+        "usage_problem": "Usage issue",
+        "membership_problem": "Membership issue"
+      }
+    },
+    "binding_required": {
+      "title": "Cloud Binding Required",
+      "subtitle": "This local environment has been unbound for over 24 hours. Trading services stay disabled until binding is complete.",
+      "body": "Only cloud binding remains available. Open the cloud binding window, confirm in the cloud, then wait for local sync.",
+      "later": "Later"
+    },
+    "toast": {
+      "logged_out": "Logged out",
+      "bind_before_feedback": "Bind a cloud user before submitting feedback",
+      "feedback_requires_cloud": "Cloud user is not bound; feedback cannot be submitted",
+      "feedback_required": "Enter feedback first",
+      "feedback_submitted": "Feedback submitted to cloud platform",
+      "feedback_failed": "Failed to submit feedback",
+      "login_before_binding": "Log in locally before binding a cloud user",
+      "missing_local_identity": "Local environment identity is missing; binding cannot start",
+      "popup_blocked": "Browser blocked the binding popup. Allow popups and try again",
+      "cloud_account_failed": "Failed to load cloud account",
+      "binding_recovery_incomplete": "Cloud user bound, but broker runner recovery did not finish. Retry later or check notifications",
+      "binding_recovery_requested": "Cloud user bound. Broker runner recovery requested",
+      "binding_failed": "Cloud user binding failed"
     }
   },
   "logs": {
