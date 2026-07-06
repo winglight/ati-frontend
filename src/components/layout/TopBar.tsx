@@ -38,6 +38,18 @@ const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'membership_problem', label: '会员问题' }
 ] as const;
 
+const formatCloudUserLabel = (
+  summary: CloudAccountSummary | null,
+  fallback: string
+): string => {
+  const displayName = summary?.user.display_name?.trim() ?? '';
+  const email = summary?.user.email?.trim() ?? '';
+  if (displayName && email && displayName !== email) {
+    return `${displayName} · ${email}`;
+  }
+  return displayName || email || fallback;
+};
+
 function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
   const dispatch = useAppDispatch();
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
@@ -96,13 +108,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   );
   const subscriptionUser =
     runtimeLease?.user_id ||
-    cloudAuthorization?.environment_id ||
-    licenseSnapshot?.environment_id ||
-    (cloudBound ? 'cloud user' : '');
-  const cloudDisplayName =
-    cloudAccountSummary?.user.display_name ||
-    cloudAccountSummary?.user.email ||
-    subscriptionUser;
+    (cloudBound ? user?.username || '已绑定云端用户' : '');
+  const cloudDisplayName = formatCloudUserLabel(cloudAccountSummary, subscriptionUser);
   const cloudCreditsBalance = cloudAccountSummary?.credits.balance ?? null;
   const subscriptionLevel =
     runtimeLease?.plan_code || subscription?.plan_code || (cloudBound ? 'active' : '未绑定');
