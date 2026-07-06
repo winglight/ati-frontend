@@ -20,8 +20,8 @@
 
 .groupTitle {
   font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--color-text-secondary);
+  font-weight: 800;
+  color: var(--color-text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -47,13 +47,14 @@
 
 .link:hover {
   background: var(--color-surface-hover);
-  color: var(--color-text-primary);
+  color: var(--color-primary);
 }
 
 .active {
-  background: var(--color-primary-soft);
-  color: var(--color-primary-dark);
-  font-weight: 600;
+  background: linear-gradient(90deg, rgba(32, 201, 120, 0.22), rgba(201, 169, 79, 0.08));
+  color: var(--color-primary);
+  font-weight: 800;
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
 .linkDescription {
@@ -66,7 +67,7 @@
 }
 
 .left .linkLabel::before {
-  content: '• ';
+  content: '▰ ';
   color: var(--color-primary);
 }
 

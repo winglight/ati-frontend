@@ -23,48 +23,48 @@ function App() {
 
     switch (pathname) {
       case '/':
-        return 'ATI - Dashboard';
+        return 'ALGO Trader - Dashboard';
       case '/orders':
-        return 'ATI - Orders';
+        return 'ALGO Trader - Orders';
       case '/mobile':
-        return 'ATI - Mobile Monitor';
+        return 'ALGO Trader - Mobile Monitor';
       case '/strategies':
-        return 'ATI - Strategies';
+        return 'ALGO Trader - Strategies';
       case '/risk-rules':
-        return 'ATI - Risk Rules';
+        return 'ALGO Trader - Risk Rules';
       case '/exit-engine':
-        return 'ATI - Exit Engine';
+        return 'ALGO Trader - Exit Engine';
       case '/simulation':
-        return 'ATI - Simulation Workspace';
+        return 'ALGO Trader - Simulation Workspace';
       case '/pnl-calendar':
-        return 'ATI - PnL Calendar';
+        return 'ALGO Trader - PnL Calendar';
       case '/audit':
-        return 'ATI - Audit';
+        return 'ALGO Trader - Audit';
       case '/settings':
-        return 'ATI - Settings';
+        return 'ALGO Trader - Settings';
       case '/logs':
-        return 'ATI - Logs';
+        return 'ALGO Trader - Logs';
       case '/docs':
-        return 'ATI - Documentation';
+        return 'ALGO Trader - Documentation';
       case '/model-ops':
-        return 'ATI - Model Ops';
+        return 'ALGO Trader - Model Ops';
       case '/news-workbench':
-        return 'ATI - News Workbench';
+        return 'ALGO Trader - News Workbench';
       case '/news-llm-trade':
       case '/news-llm-trade/config':
-        return 'ATI - News LLM Trade';
+        return 'ALGO Trader - News LLM Trade';
       case '/news-llm-trade/news':
-        return 'ATI - News LLM News';
+        return 'ALGO Trader - News LLM News';
       case '/news-llm-trade/logs':
-        return 'ATI - News LLM Logs';
+        return 'ALGO Trader - News LLM Logs';
       case '/news-llm-trade/signals':
-        return 'ATI - News LLM Signals';
+        return 'ALGO Trader - News LLM Signals';
       case '/login':
-        return 'ATI - Login';
+        return 'ALGO Trader - Login';
       case '/onboarding':
-        return 'ATI - Onboarding';
+        return 'ALGO Trader - Onboarding';
       default:
-        return 'ATI';
+        return 'ALGO Trader';
     }
   }, [location.pathname]);
 

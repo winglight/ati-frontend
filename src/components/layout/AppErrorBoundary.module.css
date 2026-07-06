@@ -11,7 +11,7 @@
   width: min(100%, 44rem);
   border: 1px solid rgba(220, 38, 38, 0.2);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: #10251d;
   box-shadow: var(--shadow-sm);
   padding: var(--spacing-xl);
 }
@@ -63,7 +63,7 @@
 .button {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: #fff;
+  background: rgba(247, 251, 248, 0.08);
   color: var(--color-text-primary);
   cursor: pointer;
   font-weight: 600;
@@ -73,6 +73,5 @@
 .primaryButton {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
+  color: #06110d;
 }
-
