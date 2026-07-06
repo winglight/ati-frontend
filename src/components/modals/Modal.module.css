@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 6, 12, 0.7);
+  background: rgba(7, 17, 31, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -13,9 +13,9 @@
   width: min(1040px, 100%);
   max-height: min(90vh, 1040px);
   background: #ffffff;
-  border-radius: 16px;
-  border: none;
-  box-shadow: 0 22px 45px rgba(15, 23, 42, 0.18);
+  border-radius: 8px;
+  border: 1px solid #dce4ee;
+  box-shadow: 0 24px 52px rgba(15, 23, 42, 0.16);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -46,7 +46,7 @@
 .header {
   padding: 0.75rem 1.25rem;
   border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
+  background: #ffffff;
   color: #111827;
   display: flex;
   align-items: center;
@@ -106,9 +106,9 @@
 }
 
 .closeButton {
-  border: none;
-  background: transparent;
-  color: #4b5563;
+  border: 1px solid #dce4ee;
+  background: #ffffff;
+  color: #334155;
   border-radius: 8px;
   width: 32px;
   height: 32px;
@@ -119,6 +119,7 @@
 }
 
 .closeButton:hover {
+  background: #f8fafc;
   color: #111827;
   transform: scale(1.05);
 }
@@ -160,7 +161,7 @@
 .footer {
   padding: 1rem 1.25rem 1.25rem;
   border-top: 1px solid #e5e7eb;
-  background: #f9fafb;
+  background: #ffffff;
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
@@ -169,17 +170,17 @@
 .actionButton {
   padding: 0.5rem 1rem;
   border-radius: 8px;
-  border: 1px solid #cbd5f5;
-  background: #e0e7ff;
-  color: #1d4ed8;
+  border: 1px solid #059669;
+  background: #059669;
+  color: #ffffff;
   cursor: pointer;
   font-size: 0.9rem;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .actionButton:hover {
-  background: #c7d2fe;
-  border-color: #94a3b8;
+  background: #047857;
+  border-color: #047857;
 }
 
 @media (max-width: 720px) {
