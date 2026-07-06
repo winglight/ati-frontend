@@ -8,7 +8,7 @@
     "unconfigured": "Not configured"
   },
   "topbar": {
-    "brand": { "title": "ATI" },
+    "brand": { "title": "ALGO Trader" },
     "status": {
       "connected": "WebSocket Connected",
       "connecting": "Connecting",
