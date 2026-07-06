@@ -862,7 +862,7 @@
     "empty": "暂无策略，点击“新增”快速创建。",
     "card": {
       "status": { "running": "运行中", "stopped": "已停止", "error": "异常", "starting": "启动中" },
-      "mode": { "live": "实盘", "paper": "模拟盘", "backtest": "回测" },
+      "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
       "metrics": { "daily_pnl": "日内 PnL", "daily_commission": "日内佣金", "daily_trades": "日内交易次数" },
       "actions": { "edit": "编辑", "start": "启动", "stop": "停止" }
     }
@@ -1065,7 +1065,7 @@
         },
         "day": { "label": "日期", "placeholder": "1 - 31" }
       },
-      "mode": { "live": "实盘", "paper": "模拟盘", "backtest": "回测" },
+      "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
       "template": { "manual": "手动配置" },
       "actions": { "refresh": "刷新", "add_window": "新增时段", "remove": "移除", "add_parameter": "新增参数", "add_filter": "新增筛选条件", "save": "保存", "saving": "保存中…" },
       "status": { "loading_templates": "加载模板中...", "loading_files": "加载文件中..." },

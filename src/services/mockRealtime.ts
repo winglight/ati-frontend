@@ -161,8 +161,8 @@ export class MockRealtimeClient {
       const notification: NotificationItem = {
         id: `ord-${target.id}-${Date.now()}`,
         severity: 'info',
-        title: '订单成交',
-        message: `${target.symbol} ${target.side === 'buy' ? '买入' : '卖出'} ${target.quantity} 手已成交。`,
+        title: 'paper/sim 订单事件',
+        message: `${target.symbol} ${target.side === 'buy' ? '买入' : '卖出'} ${target.quantity} 手 paper/sim 成交事件已记录。`,
         timestamp: new Date().toISOString(),
         read: false
       };

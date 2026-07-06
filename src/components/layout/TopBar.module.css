@@ -41,6 +41,30 @@
   border-radius: 12px;
 }
 
+.adapterBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  max-width: min(26rem, 34vw);
+  padding: 0.32rem 0.55rem;
+  border: 1px solid rgba(126, 159, 141, 0.36);
+  border-radius: 6px;
+  background: rgba(18, 39, 29, 0.74);
+  color: #e7f6ee;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.adapterBadgeSim {
+  border-color: rgba(53, 229, 141, 0.34);
+}
+
+.adapterBadgeIb {
+  border-color: rgba(99, 179, 237, 0.42);
+}
+
 .logoImage {
   display: block;
   height: 42px;
@@ -633,6 +657,16 @@
   .topBar {
     flex-wrap: nowrap;
     gap: 0.45rem;
+  }
+
+  .leftGroup {
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .adapterBadge {
+    max-width: 11rem;
+    font-size: 0.68rem;
   }
 
   .centerGroup {

@@ -154,6 +154,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         : t('topbar.status.offline');
   const statusToneClass =
     status === 'connected' ? styles.statusIconOk : status === 'connecting' ? styles.statusIconPending : styles.statusIconError;
+  const brokerAdapter = systemInfo?.brokerAdapter ?? {
+    kind: 'sim' as const,
+    label: 'Sim Adapter(Random data)',
+    description: '市场数据和交易都是模拟数据和操作,重启系统后会还原'
+  };
   const heartbeatLabel = lastHeartbeat
     ? new Date(lastHeartbeat).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : status === 'connecting'
@@ -431,6 +436,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             className={styles.brandLockup}
           />
         </button>
+        <span
+          className={clsx(styles.adapterBadge, brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim)}
+          title={brokerAdapter.description}
+          aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
+        >
+          {brokerAdapter.label}
+        </span>
       </div>
       <div className={styles.centerGroup}>
         <div className={styles.statusIcons}>

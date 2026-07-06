@@ -45,6 +45,19 @@ export interface SystemInfoResponse {
   openapi_url?: string | null;
   request_id?: string | null;
   timestamp?: string | null;
+  broker_adapter?: BrokerAdapterInfoResponse | null;
+}
+
+export interface BrokerAdapterInfoResponse {
+  kind?: string | null;
+  label?: string | null;
+  description?: string | null;
+}
+
+export interface BrokerAdapterInfo {
+  kind: 'sim' | 'ib';
+  label: string;
+  description: string;
 }
 
 export interface SystemInfo {
@@ -57,6 +70,7 @@ export interface SystemInfo {
   openapiUrl: string | null;
   requestId: string | null;
   timestamp: string;
+  brokerAdapter: BrokerAdapterInfo;
 }
 
 const normalizeString = (value: unknown, fallback: string | null = null): string | null => {
@@ -95,6 +109,30 @@ const toNumberOrNull = (value: unknown): number | null => {
   return null;
 };
 
+const mapBrokerAdapterInfo = (payload: BrokerAdapterInfoResponse | null | undefined): BrokerAdapterInfo => {
+  const kind = normalizeString(payload?.kind)?.toLowerCase() === 'ib' ? 'ib' : 'sim';
+  if (kind === 'ib') {
+    return {
+      kind,
+      label: normalizeString(payload?.label, 'IB Adapter(Only for paper account)') ?? 'IB Adapter(Only for paper account)',
+      description:
+        normalizeString(
+          payload?.description,
+          '市场数据来自于IB,交易基于IB的paper账户,交易数据会保留在数据库'
+        ) ?? '市场数据来自于IB,交易基于IB的paper账户,交易数据会保留在数据库'
+    };
+  }
+  return {
+    kind,
+    label: normalizeString(payload?.label, 'Sim Adapter(Random data)') ?? 'Sim Adapter(Random data)',
+    description:
+      normalizeString(
+        payload?.description,
+        '市场数据和交易都是模拟数据和操作,重启系统后会还原'
+      ) ?? '市场数据和交易都是模拟数据和操作,重启系统后会还原'
+  };
+};
+
 export const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
   const name = normalizeString(payload.name, 'Algo Trading Platform') ?? 'Algo Trading Platform';
   const version = normalizeString(payload.version, 'unknown') ?? 'unknown';
@@ -110,7 +148,8 @@ export const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
     redocUrl: normalizeString(payload.redoc_url),
     openapiUrl: normalizeString(payload.openapi_url),
     requestId: normalizeString(payload.request_id),
-    timestamp
+    timestamp,
+    brokerAdapter: mapBrokerAdapterInfo(payload.broker_adapter)
   };
 };
 
