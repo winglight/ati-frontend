@@ -41,6 +41,21 @@
   border-radius: 12px;
 }
 
+.logoImage {
+  display: block;
+  height: 42px;
+  width: 42px;
+  object-fit: contain;
+}
+
+.brandLockup {
+  display: block;
+  height: 36px;
+  max-width: 240px;
+  object-fit: contain;
+  width: auto;
+}
+
 .logo {
   width: 38px;
   height: 38px;
@@ -666,4 +681,106 @@
     width: 32px;
     height: 32px;
   }
+
+  .logoImage {
+    height: 34px;
+    width: 34px;
+  }
+
+  .brandLockup {
+    height: 32px;
+    max-width: 210px;
+  }
+}
+
+/* ATI clean navigation skin. */
+.topBar {
+  background: #07111f;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: none;
+  color: #f7fbf8;
+}
+
+.brandingButton {
+  gap: 0.85rem;
+}
+
+.title {
+  color: #f8fafc;
+  font-size: 1.18rem;
+  font-weight: 900;
+}
+
+.logo {
+  background: #07111f;
+  box-shadow: 0 0 0 1px rgba(53, 229, 141, 0.24);
+}
+
+.statusIcon,
+.iconButton,
+.mobileMenuButton,
+.userMenuButton {
+  border-color: rgba(213, 222, 231, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d5dee7;
+}
+
+.iconButton:hover,
+.mobileMenuItem:hover,
+.userMenuSecondaryActionButton:hover {
+  background: rgba(32, 201, 120, 0.12);
+  border-color: rgba(53, 229, 141, 0.48);
+  color: #35e58d;
+}
+
+.userMenuVersion,
+.userMenuCaret {
+  color: #d5dee7;
+}
+
+.mobileMenuDropdown,
+.userMenuDropdown {
+  background: #ffffff;
+  border-color: #dce4ee;
+  border-radius: 8px;
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.14);
+  color: #111827;
+}
+
+.mobileMenuItem,
+.userMenuTitle,
+.userMenuSecondaryActionButton,
+.subscriptionValue,
+.bindSecondaryButton {
+  color: #111827;
+}
+
+.userMenuSubtitle,
+.subscriptionLabel,
+.subscriptionUnbound p,
+.bindingRequiredDialog p,
+.feedbackHint,
+.feedbackForm label,
+.bindForm label {
+  color: #536274;
+}
+
+.userMenuSecondaryActionButton,
+.bindSecondaryButton {
+  background: #ffffff;
+  border-color: #dce4ee;
+}
+
+.bindButton,
+.bindPrimaryButton,
+.authButton {
+  background: #059669;
+  border-color: #059669;
+}
+
+.bindButton:hover,
+.bindPrimaryButton:hover,
+.authButton:hover {
+  background: #047857;
+  border-color: #047857;
 }

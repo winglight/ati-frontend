@@ -1,18 +1,20 @@
 :root {
-  --color-primary: #20c978;
-  --color-primary-dark: #17a765;
-  --color-primary-soft: rgba(32, 201, 120, 0.14);
+  --color-primary: #059669;
+  --color-primary-dark: #047857;
+  --color-primary-soft: #e7f6ef;
   --color-accent: #c9a94f;
-  --color-background: #07110e;
-  --color-surface: #0f2018;
-  --color-surface-raised: #12271d;
-  --color-surface-elevated: #163426;
-  --color-surface-hover: rgba(32, 201, 120, 0.12);
-  --color-border-subtle: rgba(126, 159, 141, 0.3);
-  --color-border-strong: rgba(201, 169, 79, 0.42);
-  --color-text-primary: #f7fbf8;
-  --color-text-secondary: #c3d4ca;
-  --color-text-tertiary: #8da195;
+  --color-background: #f6f8fb;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-hover: #f4f8f6;
+  --color-border-subtle: #dce4ee;
+  --color-border-strong: #c9d5e4;
+  --color-text-primary: #111827;
+  --color-text-secondary: #536274;
+  --color-text-tertiary: #7b8798;
+  --ati-dark: #07111f;
+  --ati-panel-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
   --spacing-xs: 0.25rem;
   --spacing-sm: 0.5rem;
   --spacing-md: 0.75rem;
@@ -47,6 +49,7 @@ a {
 
 button {
   font-family: inherit;
+  letter-spacing: 0;
 }
 
 button:focus-visible,
@@ -60,4 +63,129 @@ select:focus-visible {
 
 #root {
   min-height: 100vh;
+}
+
+input,
+textarea,
+select {
+  color: var(--color-text-primary);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+:where([role="dialog"]) :where(
+  button,
+  input,
+  select,
+  textarea,
+  [class*="panel"],
+  [class*="card"],
+  [class*="field"],
+  [class*="row"],
+  [class*="grid"]
+) {
+  max-width: 100%;
+}
+
+:where([role="dialog"]) :where(
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select
+) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  background: #ffffff !important;
+  border: 1px solid var(--color-border-subtle) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--color-text-primary) !important;
+  box-shadow: none !important;
+}
+
+:where([role="dialog"]) :where(
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select
+):focus {
+  border-color: rgba(5, 150, 105, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12) !important;
+  outline: none;
+}
+
+:where([role="dialog"]) :where(input::placeholder, textarea::placeholder) {
+  color: var(--color-text-tertiary) !important;
+}
+
+:where([role="dialog"]) :where(button:not([class*="danger"]):not([class*="delete"])) {
+  border-radius: var(--radius-sm);
+}
+
+:where(main) :where(
+  section[class*="panel"],
+  div[class*="panel"],
+  section[class*="card"],
+  div[class*="card"],
+  div[class*="table"],
+  div[class*="content"],
+  div[class*="workspace"],
+  div[class*="grid"]
+) {
+  min-width: 0;
+}
+
+:where(main) :where(
+  section[class*="panel"],
+  div[class*="panel"],
+  section[class*="card"],
+  div[class*="card"],
+  div[class*="summary"],
+  aside[class*="sidebar"]
+) {
+  background-color: #ffffff;
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+:where(main) :where(
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select
+) {
+  background: #ffffff;
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+:where(main) :where(
+  button[class*="primary"],
+  a[class*="primary"]
+) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+:where(main) :where(
+  button[class*="secondary"],
+  button[class*="outline"],
+  button[class*="ghost"],
+  a[class*="secondary"],
+  a[class*="outline"]
+) {
+  background: #ffffff;
+  border-color: var(--color-border-subtle);
+  color: #334155;
+}
+
+:where(main) :where(
+  button[class*="danger"],
+  button[class*="delete"],
+  a[class*="danger"]
+) {
+  background: #ef858b;
+  border-color: #ef858b;
+  color: #ffffff;
 }

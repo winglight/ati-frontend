@@ -8,13 +8,11 @@
 
 .main {
   flex: 1;
-  padding: clamp(0.3rem, 0.5vw, 0.6rem) clamp(1rem, 1.5vw + 1rem, 2.5rem) clamp(1.5rem, 1.8vw + 1rem, 3rem);
+  padding: 18px clamp(20px, 2vw, 34px) 34px;
   overflow-y: auto;
   display: flex;
   justify-content: center;
-  background:
-    linear-gradient(135deg, rgba(32, 201, 120, 0.08), transparent 30%),
-    linear-gradient(180deg, #07110e 0%, #0d1d16 100%);
+  background: #f6f8fb;
 }
 
 .specRuntimeMain {
@@ -43,7 +41,7 @@
 
 @media (max-width: 768px) {
   .main {
-    padding: 0.25rem 0.5rem 1rem;
+    padding: 14px 12px 24px;
   }
 
 }

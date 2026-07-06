@@ -425,12 +425,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     <header className={styles.topBar}>
       <div className={styles.leftGroup}>
         <button type="button" className={styles.brandingButton} onClick={() => navigate('/')}>
-          <div className={styles.logo}>
-            <img src="/favicon.svg" alt="Algo Trader" style={{ width: '100%', height: '100%' }} />
-          </div>
-          <div className={styles.brandText}>
-            <div className={styles.title}>{t('topbar.brand.title')}</div>
-          </div>
+          <img
+            src="/brand/ATI_primary_horizontal_mono_white.svg"
+            alt={t('topbar.brand.title')}
+            className={styles.brandLockup}
+          />
         </button>
       </div>
       <div className={styles.centerGroup}>
