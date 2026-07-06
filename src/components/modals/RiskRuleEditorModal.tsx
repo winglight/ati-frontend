@@ -897,7 +897,7 @@ function RiskRuleEditorModal({
                     负值表示亏损金额
                     {recommendedStopLossPrice != null ? (
                       <>
-                        {' · '}建议：{formatPriceValue(recommendedStopLossPrice, effectiveSymbol)}
+                        {' · '}参考：{formatPriceValue(recommendedStopLossPrice, effectiveSymbol)}
                         {recommendedStopLossOffset != null
                           ? ` (${formatSignedOffset(recommendedStopLossOffset)})`
                           : null}
@@ -926,7 +926,7 @@ function RiskRuleEditorModal({
                     正值表示盈利目标
                     {recommendedTakeProfitPrice != null ? (
                       <>
-                        {' · '}建议：{formatPriceValue(recommendedTakeProfitPrice, effectiveSymbol)}
+                        {' · '}参考：{formatPriceValue(recommendedTakeProfitPrice, effectiveSymbol)}
                         {recommendedTakeProfitOffset != null
                           ? ` (${formatSignedOffset(recommendedTakeProfitOffset)})`
                           : null}
@@ -1139,24 +1139,24 @@ function RiskRuleEditorModal({
               <div className={styles.protectiveHeader}>
                 <span className={styles.protectiveBadge}>保护性止损</span>
                 <p className={styles.protectiveText}>
-                  跟踪规则需要配合保护性止损阈值；系统会根据基准价、方向与仓位规模给出建议，
+                  跟踪规则需要配合保护性止损阈值；系统会根据基准价、方向与仓位规模给出参考值，
                   也可根据策略自行调整。
                 </p>
               </div>
               <div className={styles.protectiveMetrics}>
                 {recommendedLossAmountText ? (
                   <span className={styles.protectiveMetric}>
-                    建议金额阈值：<strong>{recommendedLossAmountText}</strong>
+                    参考金额阈值：<strong>{recommendedLossAmountText}</strong>
                   </span>
                 ) : null}
                 {recommendedLossPercentText ? (
                   <span className={styles.protectiveMetric}>
-                    建议比例阈值：<strong>{recommendedLossPercentText}</strong>
+                    参考比例阈值：<strong>{recommendedLossPercentText}</strong>
                   </span>
                 ) : null}
                 {!recommendedLossAmountText && !recommendedLossPercentText ? (
                   <span className={styles.protectiveMetricMuted}>
-                    暂无法计算建议值，请补充基准价、仓位手数或回撤参数。
+                    暂无法计算参考值，请补充基准价、仓位手数或回撤参数。
                   </span>
                 ) : null}
               </div>
@@ -1168,11 +1168,11 @@ function RiskRuleEditorModal({
                   disabled={!canApplyRecommendedLossLimit}
                   title={
                     canApplyRecommendedLossLimit
-                      ? '使用系统建议的保护性止损阈值'
-                      : '补充行情上下文后可计算建议阈值'
+                      ? '使用系统参考的保护性止损阈值'
+                      : '补充行情上下文后可计算参考阈值'
                   }
                 >
-                  使用建议值
+                  使用参考值
                 </button>
                 <label className={styles.protectiveCheckbox}>
                   <input
@@ -1285,8 +1285,8 @@ function RiskRuleEditorModal({
             </div>
             <span className={styles.hint}>
               {lossLimitModeHint}
-              {recommendedLossAmountText ? ` · 建议金额：${recommendedLossAmountText}` : null}
-              {recommendedLossPercentText ? ` · 建议比例：${recommendedLossPercentText}` : null}
+              {recommendedLossAmountText ? ` · 参考金额：${recommendedLossAmountText}` : null}
+              {recommendedLossPercentText ? ` · 参考比例：${recommendedLossPercentText}` : null}
               {lossLimitPerUnitText
                 ? ` · 最高亏损金额（每合约/股）：${lossLimitPerUnitText}`
                 : null}
@@ -1334,4 +1334,3 @@ function RiskRuleEditorModal({
 }
 
 export default RiskRuleEditorModal;
-

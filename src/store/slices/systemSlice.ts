@@ -45,7 +45,10 @@ const systemInfoEqual = (left: SystemInfo | null, right: SystemInfo | null): boo
     left.redocUrl === right.redocUrl &&
     left.openapiUrl === right.openapiUrl &&
     left.requestId === right.requestId &&
-    left.timestamp === right.timestamp
+    left.timestamp === right.timestamp &&
+    left.brokerAdapter.kind === right.brokerAdapter.kind &&
+    left.brokerAdapter.label === right.brokerAdapter.label &&
+    left.brokerAdapter.description === right.brokerAdapter.description
   );
 };
 

@@ -129,7 +129,7 @@ export const dashboardMockData: DashboardData = {
       name: 'TrendAlpha',
       symbol: 'AAPL',
       status: 'running',
-      mode: 'live',
+      mode: 'paper',
       returnRate: 0.124,
       lastSignal: 'BUY @ 174.20'
     },
@@ -157,7 +157,7 @@ export const dashboardMockData: DashboardData = {
       id: 'ntf-1',
       severity: 'warning',
       title: '风险告警',
-      message: 'TSLA 空头头寸接近风险上限，建议减仓。',
+      message: 'TSLA 空头头寸接近风险上限，请检查 paper/sim 风险暴露。',
       timestamp: '2024-04-29T09:27:10Z'
     },
     {

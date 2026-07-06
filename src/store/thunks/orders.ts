@@ -105,14 +105,14 @@ export const cancelOrderById = createAsyncThunk<OrderItem, CancelOrderArgs, { st
         ibOrderId: ibOrderId ?? null,
         clientOrderId: clientOrderId ?? null
       });
-      thunkAPI.dispatch(addToast({ message: '撤单请求已提交', variant: 'success' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户撤单请求已提交', variant: 'success' }));
       return record;
     } catch (error) {
       if (error instanceof OrdersApiError) {
-        thunkAPI.dispatch(addToast({ message: `撤单失败：${error.message}`, variant: 'error' }));
+        thunkAPI.dispatch(addToast({ message: `paper/sim 账户撤单失败：${error.message}`, variant: 'error' }));
         throw new Error(error.message);
       }
-      thunkAPI.dispatch(addToast({ message: '撤单失败', variant: 'error' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户撤单失败', variant: 'error' }));
       throw error;
     }
   }
@@ -126,14 +126,14 @@ export const cancelAllOrders = createAsyncThunk<CancelAllOrdersResponse, string 
 
     try {
       const result: CancelAllOrdersResponse = await cancelAllOrdersRequest(token, reason ? { reason } : {});
-      thunkAPI.dispatch(addToast({ message: '批量撤单请求已提交', variant: 'success' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户批量撤单请求已提交', variant: 'success' }));
       return result;
     } catch (error) {
       if (error instanceof OrdersApiError) {
-        thunkAPI.dispatch(addToast({ message: `批量撤单失败：${error.message}`, variant: 'error' }));
+        thunkAPI.dispatch(addToast({ message: `paper/sim 账户批量撤单失败：${error.message}`, variant: 'error' }));
         throw new Error(error.message);
       }
-      thunkAPI.dispatch(addToast({ message: '批量撤单失败', variant: 'error' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户批量撤单失败', variant: 'error' }));
       throw error;
     }
   }
@@ -148,7 +148,7 @@ export const syncOrdersWithBroker = createAsyncThunk<SyncOrdersResult, void, { s
     try {
       const result = await syncOrdersRequest(token);
       const message = result.started
-        ? '已提交后台同步，完成后将通过实时消息通知'
+        ? '已提交 paper/sim 账户同步，完成后将通过实时消息通知'
         : '已有后台同步任务正在执行';
       thunkAPI.dispatch(addToast({ message, variant: 'success' }));
       return result;
@@ -171,14 +171,14 @@ export const submitOrder = createAsyncThunk<OrderItem, CreateOrderArgs, { state:
 
     try {
       const result = await createOrderRequest(token, payload);
-      thunkAPI.dispatch(addToast({ message: '下单请求已提交', variant: 'success' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户下单请求已提交', variant: 'success' }));
       return result;
     } catch (error) {
       if (error instanceof OrdersApiError) {
-        thunkAPI.dispatch(addToast({ message: `下单失败：${error.message}`, variant: 'error' }));
+        thunkAPI.dispatch(addToast({ message: `paper/sim 账户下单失败：${error.message}`, variant: 'error' }));
         throw new Error(error.message);
       }
-      thunkAPI.dispatch(addToast({ message: '下单失败', variant: 'error' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户下单失败', variant: 'error' }));
       throw error;
     }
   }
@@ -192,14 +192,14 @@ export const closePosition = createAsyncThunk<OrderItem, ClosePositionArgs, { st
 
     try {
       const result = await closePositionRequest(token, { symbol, contractId, localSymbol });
-      thunkAPI.dispatch(addToast({ message: `平仓指令已提交 (${symbol})`, variant: 'success' }));
+      thunkAPI.dispatch(addToast({ message: `paper/sim 账户平仓请求已提交 (${symbol})`, variant: 'success' }));
       return result;
     } catch (error) {
       if (error instanceof OrdersApiError) {
-        thunkAPI.dispatch(addToast({ message: `平仓失败：${error.message}`, variant: 'error' }));
+        thunkAPI.dispatch(addToast({ message: `paper/sim 账户平仓失败：${error.message}`, variant: 'error' }));
         throw new Error(error.message);
       }
-      thunkAPI.dispatch(addToast({ message: '平仓失败', variant: 'error' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户平仓失败', variant: 'error' }));
       throw error;
     }
   }
@@ -213,14 +213,14 @@ export const reversePosition = createAsyncThunk<OrderItem, ReversePositionArgs, 
 
     try {
       const result = await reversePositionRequest(token, { symbol, contractId, localSymbol });
-      thunkAPI.dispatch(addToast({ message: `反手指令已提交 (${symbol})`, variant: 'success' }));
+      thunkAPI.dispatch(addToast({ message: `paper/sim 账户反向持仓请求已提交 (${symbol})`, variant: 'success' }));
       return result;
     } catch (error) {
       if (error instanceof OrdersApiError) {
-        thunkAPI.dispatch(addToast({ message: `反手失败：${error.message}`, variant: 'error' }));
+        thunkAPI.dispatch(addToast({ message: `paper/sim 账户反向持仓失败：${error.message}`, variant: 'error' }));
         throw new Error(error.message);
       }
-      thunkAPI.dispatch(addToast({ message: '反手失败', variant: 'error' }));
+      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户反向持仓失败', variant: 'error' }));
       throw error;
     }
   }
