@@ -108,11 +108,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   );
   const subscriptionUser =
     runtimeLease?.user_id ||
-    (cloudBound ? user?.username || '已绑定云端用户' : '');
+    (cloudBound ? user?.username || t('topbar.cloud.bound_user') : '');
   const cloudDisplayName = formatCloudUserLabel(cloudAccountSummary, subscriptionUser);
   const cloudCreditsBalance = cloudAccountSummary?.credits.balance ?? null;
   const subscriptionLevel =
-    runtimeLease?.plan_code || subscription?.plan_code || (cloudBound ? 'active' : '未绑定');
+    runtimeLease?.plan_code || subscription?.plan_code || (cloudBound ? 'active' : t('topbar.cloud.unbound'));
   const subscriptionExpiry =
     runtimeLease?.expires_at ||
     subscription?.current_period_end ||
@@ -125,9 +125,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudBindBusy = cloudBindStatus !== 'idle';
   const cloudBindMessage =
     cloudBindStatus === 'syncing'
-      ? '正在同步云端授权并恢复 broker runner，请稍候...'
+      ? t('topbar.cloud.syncing_authorization')
       : cloudBindStatus === 'waiting'
-        ? '已打开云端绑定窗口，请在弹窗中完成确认。'
+        ? t('topbar.cloud.binding_window_open')
         : null;
 
   const formatDateTime = (value?: string | null) => {
@@ -177,12 +177,12 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     dispatch(logoutAction());
     setUserMenuOpen(false);
     navigate('/');
-    dispatch(addToast({ message: '已退出登录', variant: 'success' }));
+    dispatch(addToast({ message: t('topbar.toast.logged_out'), variant: 'success' }));
   };
 
   const openFeedbackModal = () => {
     if (!authToken || !cloudBound) {
-      dispatch(addToast({ message: '请先绑定云端用户后再提交反馈', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.bind_before_feedback'), variant: 'error' }));
       return;
     }
     setUserMenuOpen(false);
@@ -198,12 +198,12 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 
   const handleSubmitFeedback = async () => {
     if (!authToken || !cloudBound) {
-      dispatch(addToast({ message: '当前未绑定云端用户，无法提交反馈', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.feedback_requires_cloud'), variant: 'error' }));
       return;
     }
     const message = feedbackMessage.trim();
     if (!message) {
-      dispatch(addToast({ message: '请填写反馈内容', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.feedback_required'), variant: 'error' }));
       return;
     }
     setFeedbackSubmitting(true);
@@ -229,9 +229,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       setFeedbackMessage('');
       setFeedbackTopic('usage_problem');
       setFeedbackOpen(false);
-      dispatch(addToast({ message: '反馈已提交到云平台', variant: 'success' }));
+      dispatch(addToast({ message: t('topbar.toast.feedback_submitted'), variant: 'success' }));
     } catch (error) {
-      dispatch(addToast({ message: error instanceof Error ? error.message : '提交反馈失败', variant: 'error' }));
+      dispatch(addToast({ message: error instanceof Error ? error.message : t('topbar.toast.feedback_failed'), variant: 'error' }));
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -239,13 +239,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 
   const openCloudBinding = () => {
     if (!authToken) {
-      dispatch(addToast({ message: '请先登录本地账号后再绑定云端用户', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.login_before_binding'), variant: 'error' }));
       return;
     }
     const fingerprint = String(licenseSnapshot?.machine_fingerprint_hash || '').trim();
     const installId = String(licenseSnapshot?.install_id || '').trim();
     if (!fingerprint || !installId) {
-      dispatch(addToast({ message: '当前本地环境编号缺失，无法发起绑定', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.missing_local_identity'), variant: 'error' }));
       return;
     }
     const targetUrl = new URL(`${CLOUD_PLATFORM_URL}/`);
@@ -264,7 +264,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     );
     if (!bindWindowRef.current) {
       setCloudBindStatus('idle');
-      dispatch(addToast({ message: '浏览器阻止了云端绑定窗口，请允许弹窗后重试', variant: 'error' }));
+      dispatch(addToast({ message: t('topbar.toast.popup_blocked'), variant: 'error' }));
       return;
     }
     setCloudBindStatus('waiting');
@@ -345,7 +345,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       })
       .catch((error) => {
         if (active) {
-          dispatch(addToast({ message: error instanceof Error ? error.message : '加载云端账号信息失败', variant: 'error' }));
+          dispatch(addToast({ message: error instanceof Error ? error.message : t('topbar.toast.cloud_account_failed'), variant: 'error' }));
         }
       })
       .finally(() => {
@@ -397,8 +397,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           const recovery = action.payload.runtime_recovery;
           const successMessage =
             recovery?.attempted && recovery.succeeded === false
-              ? '云端用户绑定成功，broker runner 自动恢复未完成，请稍后重试或查看通知'
-              : '云端用户绑定成功，已请求恢复 broker runner';
+              ? t('topbar.toast.binding_recovery_incomplete')
+              : t('topbar.toast.binding_recovery_requested');
           if (bindWindowRef.current && !bindWindowRef.current.closed) {
             bindWindowRef.current.close();
           }
@@ -417,7 +417,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           return;
         }
         setCloudBindStatus('idle');
-        dispatch(addToast({ message: action.payload ?? '云端用户绑定失败', variant: 'error' }));
+        dispatch(addToast({ message: action.payload ?? t('topbar.toast.binding_failed'), variant: 'error' }));
       });
     };
     window.addEventListener('message', handleCloudBindMessage);
@@ -625,29 +625,29 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               <div className={styles.userMenuDivider} />
               <div className={styles.subscriptionPanel}>
                 <div className={styles.subscriptionHeader}>
-                  <span>云端订阅</span>
+                  <span>{t('topbar.cloud.subscription')}</span>
                   <span className={cloudBound ? styles.subscriptionBadgeOk : styles.subscriptionBadgeWarn}>
-                    {cloudBound ? '已绑定' : '未绑定'}
+                    {cloudBound ? t('topbar.cloud.bound') : t('topbar.cloud.unbound')}
                   </span>
                 </div>
                 {cloudBound ? (
                   <div className={styles.subscriptionRows}>
                     <div>
-                      <span className={styles.subscriptionLabel}>云平台用户</span>
+                      <span className={styles.subscriptionLabel}>{t('topbar.cloud.user')}</span>
                       <span className={styles.subscriptionValue}>{cloudDisplayName || '—'}</span>
                     </div>
                     <div>
-                      <span className={styles.subscriptionLabel}>剩余 Credits</span>
+                      <span className={styles.subscriptionLabel}>{t('topbar.cloud.remaining_credits')}</span>
                       <span className={styles.subscriptionValue}>
-                        {cloudAccountFetchable ? (cloudAccountLoading ? '加载中…' : cloudCreditsBalance ?? '—') : '—'}
+                        {cloudAccountFetchable ? (cloudAccountLoading ? t('common.loading') : cloudCreditsBalance ?? '—') : '—'}
                       </span>
                     </div>
                     <div>
-                      <span className={styles.subscriptionLabel}>订阅等级</span>
+                      <span className={styles.subscriptionLabel}>{t('topbar.cloud.plan')}</span>
                       <span className={styles.subscriptionValue}>{subscriptionLevel}</span>
                     </div>
                     <div>
-                      <span className={styles.subscriptionLabel}>有效截止</span>
+                      <span className={styles.subscriptionLabel}>{t('topbar.cloud.valid_until')}</span>
                       <span className={styles.subscriptionValue}>{formatDateTime(subscriptionExpiry)}</span>
                     </div>
                   </div>
@@ -655,8 +655,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   <div className={styles.subscriptionUnbound}>
                     <p>
                       {bindingGraceExpired
-                        ? '绑定宽限期已结束，当前已禁用系统基础功能和后台服务，仅保留主程序用于绑定云端用户。'
-                        : `新安装环境可在 ${formatDateTime(bindingGraceExpiresAt)} 前完成绑定。`}
+                        ? t('topbar.cloud.grace_expired')
+                        : t('topbar.cloud.grace_deadline', { time: formatDateTime(bindingGraceExpiresAt) })}
                     </p>
                     <button
                       type="button"
@@ -664,7 +664,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       onClick={openCloudBinding}
                       disabled={cloudBindBusy}
                     >
-                      {cloudBindStatus === 'syncing' ? '正在绑定...' : '绑定云端用户'}
+                      {cloudBindStatus === 'syncing' ? t('topbar.cloud.binding') : t('topbar.cloud.bind_user')}
                     </button>
                     {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
                   </div>
@@ -676,14 +676,14 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       className={styles.bindSecondaryButton}
                       onClick={() => window.open(CLOUD_STUDIO_URL, '_blank', 'noopener,noreferrer')}
                     >
-                      打开云端 Studio
+                      {t('topbar.cloud.open_studio')}
                     </button>
                     <button
                       type="button"
                       className={styles.bindSecondaryButton}
                       onClick={() => window.open(CLOUD_BILLING_URL, '_blank', 'noopener,noreferrer')}
                     >
-                      打开会员页面
+                      {t('topbar.cloud.open_member_page')}
                     </button>
                   </div>
                 ) : null}
@@ -719,7 +719,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       <Modal open={feedbackOpen} onClose={closeFeedbackModal} title="提交反馈" size="md">
         <div className={styles.feedbackForm}>
           <label>
-            <span>相关主题类别</span>
+            <span>{t('topbar.feedback.topic_label')}</span>
             <select
               value={feedbackTopic}
               onChange={(event) => setFeedbackTopic(event.target.value as (typeof FEEDBACK_TOPIC_OPTIONS)[number]['value'])}
@@ -727,28 +727,28 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             >
               {FEEDBACK_TOPIC_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(`topbar.feedback.topic.${option.value}`)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            <span>反馈内容</span>
+            <span>{t('topbar.feedback.content_label')}</span>
             <textarea
               value={feedbackMessage}
               onChange={(event) => setFeedbackMessage(event.target.value)}
               rows={6}
-              placeholder="请描述问题现象、复现步骤或你的建议。"
+              placeholder={t('topbar.feedback.placeholder')}
               disabled={feedbackSubmitting}
             />
           </label>
-          <p className={styles.feedbackHint}>同一用户当前只能保留一个未关闭的反馈。</p>
+          <p className={styles.feedbackHint}>{t('topbar.feedback.hint')}</p>
           <div className={styles.feedbackActions}>
             <button type="button" className={styles.bindSecondaryButton} onClick={closeFeedbackModal} disabled={feedbackSubmitting}>
-              取消
+              {t('common.cancel')}
             </button>
             <button type="button" className={styles.bindPrimaryButton} onClick={() => void handleSubmitFeedback()} disabled={feedbackSubmitting}>
-              {feedbackSubmitting ? '发送中…' : '发送'}
+              {feedbackSubmitting ? t('topbar.feedback.sending') : t('topbar.feedback.send')}
             </button>
           </div>
         </div>
@@ -756,13 +756,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       <Modal
         open={bindingRequiredModalOpen && bindingGraceExpired}
         onClose={() => setBindingRequiredModalOpen(false)}
-        title="需要绑定云端用户"
-        subtitle="本地运行环境已超过 24 小时未绑定，后台交易服务会保持停用，完成绑定后将自动恢复可用功能。"
+        title={t('topbar.binding_required.title')}
+        subtitle={t('topbar.binding_required.subtitle')}
         size="md"
       >
         <div className={styles.bindingRequiredDialog}>
           <p>
-            当前只保留主程序用于绑定云端用户。请点击下方按钮打开云端绑定窗口，并在云端确认后等待本地同步完成。
+            {t('topbar.binding_required.body')}
           </p>
           {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
           <div className={styles.feedbackActions}>
@@ -772,7 +772,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               onClick={() => setBindingRequiredModalOpen(false)}
               disabled={cloudBindStatus === 'syncing'}
             >
-              稍后处理
+              {t('topbar.binding_required.later')}
             </button>
             <button
               type="button"
@@ -780,7 +780,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               onClick={openCloudBinding}
               disabled={cloudBindBusy}
             >
-              {cloudBindStatus === 'syncing' ? '正在绑定...' : '绑定云端用户'}
+              {cloudBindStatus === 'syncing' ? t('topbar.cloud.binding') : t('topbar.cloud.bind_user')}
             </button>
           </div>
         </div>
