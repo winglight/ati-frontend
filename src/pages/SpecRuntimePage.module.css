@@ -563,3 +563,428 @@
     flex-direction: column;
   }
 }
+
+/* ATI clean system skin for the SPEC Runtime workspace. */
+.runtimeRoot {
+  --color-primary: #059669;
+  --color-primary-dark: #047857;
+  --color-primary-soft: #e7f6ef;
+  --color-background: #f6f8fb;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-hover: #f4f8f6;
+  --color-border: #dce4ee;
+  --color-border-subtle: #dce4ee;
+  --color-text-primary: #111827;
+  --color-text-secondary: #5f6f84;
+  --color-text-tertiary: #8492a6;
+  color: #111827;
+  gap: 18px;
+}
+
+.runtimeRoot,
+.runtimeRoot * {
+  box-sizing: border-box;
+}
+
+.runtimeRoot :global(h1) {
+  color: #111827;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.runtimeRoot :global(p) {
+  color: #4b5b70;
+}
+
+.page {
+  gap: 18px;
+}
+
+.layout {
+  align-items: stretch;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.sidebar,
+.main,
+.stack,
+.detailColumn,
+.metaList {
+  min-width: 0;
+}
+
+.panel {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+  color: #111827;
+  padding: 18px;
+}
+
+.panelTight {
+  gap: 16px;
+  padding: 16px;
+}
+
+.subPanel,
+.runtimeRuleCard,
+.diagnosticsDetails,
+.cloudCard,
+.metaCard {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  box-shadow: none;
+  color: #111827;
+}
+
+.subPanel {
+  padding: 16px;
+}
+
+.statsRow {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.statItem {
+  border-bottom: 2px solid #cdd7e4;
+  min-height: 58px;
+  padding: 0 4px 12px;
+  position: relative;
+}
+
+.statItem::after {
+  background: #059669;
+  bottom: -2px;
+  content: "";
+  height: 2px;
+  left: 0;
+  position: absolute;
+  width: 48px;
+}
+
+.statLabel {
+  color: #5f6f84;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.statValue {
+  color: #111827;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sectionHeader {
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.sectionTitle {
+  color: #111827;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.sectionHint,
+.listDescription,
+.detailDescription,
+.listMeta,
+.inlineMeta,
+.versionMeta,
+.eventMeta,
+.metaKey {
+  color: #5f6f84;
+}
+
+.sectionHint {
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.segmentedBar,
+.tabBar {
+  background: transparent;
+  gap: 8px;
+}
+
+.segmentedButton,
+.tabButton {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 40px;
+  padding: 9px 13px;
+}
+
+.segmentedButtonActive,
+.tabButtonActive {
+  background: #eff8f3;
+  border-color: rgba(5, 150, 105, 0.38);
+  color: #047857;
+  box-shadow: inset 3px 0 0 #059669;
+}
+
+.list {
+  gap: 12px;
+  max-height: none;
+  overflow: visible;
+}
+
+.listButton,
+.versionCard {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  color: #111827;
+  min-width: 0;
+  padding: 16px;
+}
+
+.listButton:hover,
+.versionCard:hover {
+  border-color: rgba(5, 150, 105, 0.45);
+}
+
+.listButtonActive,
+.versionCardActive {
+  background: #eff8f3;
+  border-color: #059669;
+  box-shadow: inset 3px 0 0 #059669;
+}
+
+.listTitle,
+.detailTitle {
+  color: #111827;
+  font-size: 15px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.detailTitle {
+  font-size: 16px;
+  margin: 0;
+}
+
+.detailHero {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.heroMeta {
+  gap: 7px;
+}
+
+.metaList {
+  gap: 8px;
+}
+
+.metaRow {
+  color: #111827;
+  font-size: 13px;
+  grid-template-columns: 128px minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.metaRow span:last-child {
+  min-width: 0;
+}
+
+.toolbar,
+.buttonRow {
+  gap: 9px;
+}
+
+.primaryButton,
+.secondaryButton,
+.iconActionButton {
+  align-items: center;
+  border-radius: 8px;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 800;
+  justify-content: center;
+  line-height: 1;
+  min-height: 38px;
+  min-width: 0;
+  padding: 0 15px;
+  white-space: nowrap;
+}
+
+.primaryButton {
+  background: linear-gradient(135deg, #059669, #0fbea4);
+  border-color: transparent;
+  box-shadow: 0 8px 18px rgba(5, 150, 105, 0.18);
+  color: #ffffff;
+}
+
+.secondaryButton,
+.iconActionButton {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  color: #334155;
+}
+
+.dangerButton {
+  background: #ffffff;
+  border-color: #f3c6c6;
+  color: #b42318;
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: #fff5f5;
+  border-color: #ef9a9a;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.iconActionButton:disabled {
+  background: #f8fafc;
+  border-color: #dce4ee;
+  box-shadow: none;
+  color: #94a3b8;
+  opacity: 1;
+}
+
+.iconActionButton {
+  border-radius: 999px;
+  height: 36px;
+  width: 36px;
+}
+
+.statusPill {
+  background: #e6f7ee;
+  color: #047857;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+}
+
+.runtimeRulesGrid {
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.runtimeRuleCard {
+  gap: 12px;
+  min-height: 128px;
+  padding: 16px;
+}
+
+.runtimeRuleHeader {
+  align-items: flex-start;
+}
+
+.runtimeRuleList {
+  gap: 7px;
+}
+
+.runtimeRuleList span {
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+
+.baselineGrid {
+  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1fr);
+}
+
+.input,
+.select,
+.textarea,
+.modalTextarea {
+  background: #ffffff;
+  border: 1px solid #cfd8e6;
+  border-radius: 8px;
+  color: #111827;
+  font-size: 13px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus,
+.modalTextarea:focus {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.13);
+  outline: none;
+}
+
+.textarea {
+  min-height: 96px;
+}
+
+.fieldHint,
+.empty {
+  background: #f8fafc;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  color: #64748b;
+}
+
+.diagnosticsDetails {
+  padding: 13px 14px;
+}
+
+.diagnosticsDetails summary {
+  color: #111827;
+}
+
+.pre {
+  background: #f8fafc;
+  border: 1px solid #dce4ee;
+  color: #334155;
+}
+
+.detailGrid {
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.72fr);
+}
+
+@media (max-width: 1200px) {
+  .runtimeRoot .layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .runtimeRoot .layout,
+  .runtimeRoot .detailGrid,
+  .runtimeRoot .runtimeRulesGrid,
+  .runtimeRoot .baselineGrid,
+  .runtimeRoot .statsRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 960px) {
+  .runtimeRoot .detailGrid,
+  .runtimeRoot .baselineGrid,
+  .runtimeRoot .runtimeRulesGrid,
+  .runtimeRoot .fieldRow,
+  .runtimeRoot .settingsGrid,
+  .runtimeRoot .reportActionGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100%;
+  }
+}
