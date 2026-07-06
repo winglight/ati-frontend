@@ -10,6 +10,7 @@ import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
+import { useLocation } from 'react-router-dom';
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
@@ -22,6 +23,7 @@ interface AppShellProps {
 function AppShell({ children }: AppShellProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+  const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
   const activationRequired = useAppSelector((state) => Boolean(state.license.snapshot?.activation_required));
@@ -31,6 +33,7 @@ function AppShell({ children }: AppShellProps) {
   const [dataOpen, setDataOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
+  const isSpecRuntime = location.pathname === '/spec-runtime';
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -97,7 +100,7 @@ function AppShell({ children }: AppShellProps) {
         onOpenLogs={() => setLogsOpen(true)}
         onOpenConfiguration={() => setConfigurationOpen(true)}
       />
-      <main className={styles.main}>
+      <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>

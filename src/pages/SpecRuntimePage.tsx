@@ -948,10 +948,10 @@ function SpecRuntimePage() {
   }
 
   return (
-    <div className={pageStyles.page}>
+    <div className={`${pageStyles.page} ${styles.runtimeRoot}`}>
       <PageHeader
         title="SPEC Runtime"
-        description="本地 SPEC package、deployment，以及云端 workflow 导入的统一工作台。"
+        description="Manage SPEC packages, deployments, and workflow execution across cloud and local environments."
         actions={[
           { label: 'Import', variant: 'outline', onClick: () => setActiveModal('import') },
           { label: 'Refresh', variant: 'outline', onClick: () => void refreshAll(), disabled: loading }
