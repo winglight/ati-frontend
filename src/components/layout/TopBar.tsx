@@ -30,7 +30,7 @@ const CLOUD_PLATFORM_URL = 'https://ati-cloud.broyustudio.com';
 const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
 const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
-const CLOUD_STUDIO_URL = `${CLOUD_GATEWAY_URL}/studio/workspace`;
+const CLOUD_STUDIO_URL = CLOUD_PLATFORM_URL;
 const CLOUD_BILLING_URL = `${CLOUD_PLATFORM_URL}/?page=billing`;
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error', label: '系统报错' },
@@ -60,6 +60,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
+  const [cloudBindStatus, setCloudBindStatus] = useState<'idle' | 'waiting' | 'syncing'>('idle');
+  const [bindingRequiredModalOpen, setBindingRequiredModalOpen] = useState(false);
+  const bindingPromptKeyRef = useRef<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackTopic, setFeedbackTopic] = useState<(typeof FEEDBACK_TOPIC_OPTIONS)[number]['value']>('usage_problem');
   const [feedbackMessage, setFeedbackMessage] = useState('');
@@ -86,7 +89,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
-  const cloudBound = Boolean(cloudAuthorization?.enabled && (licenseSnapshot?.environment_id || runtimeLease));
+  const cloudAccountFetchable = Boolean(cloudAuthorization?.enabled && cloudAuthorization?.session_token_present);
+  const cloudBound = Boolean(
+    !licenseSnapshot?.activation_required &&
+      (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
+  );
   const subscriptionUser =
     runtimeLease?.user_id ||
     cloudAuthorization?.environment_id ||
@@ -108,6 +115,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const bindingGraceExpiresAt = licenseSnapshot?.binding_grace_expires_at ?? null;
   const bindingGraceExpired = Boolean(licenseSnapshot?.activation_required && !cloudBound);
   const bindingOnlyMode = Boolean(licenseSnapshot?.activation_required && !cloudBound);
+  const cloudBindBusy = cloudBindStatus !== 'idle';
+  const cloudBindMessage =
+    cloudBindStatus === 'syncing'
+      ? '正在同步云端授权并恢复 broker runner，请稍候...'
+      : cloudBindStatus === 'waiting'
+        ? '已打开云端绑定窗口，请在弹窗中完成确认。'
+        : null;
 
   const formatDateTime = (value?: string | null) => {
     if (!value) {
@@ -237,8 +251,12 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes'
     );
     if (!bindWindowRef.current) {
+      setCloudBindStatus('idle');
       dispatch(addToast({ message: '浏览器阻止了云端绑定窗口，请允许弹窗后重试', variant: 'error' }));
+      return;
     }
+    setCloudBindStatus('waiting');
+    setBindingRequiredModalOpen(false);
   };
 
   useEffect(() => {
@@ -300,7 +318,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       setCloudAccountSummary(null);
       return;
     }
-    if (!userMenuOpen || !authToken) {
+    setCloudBindStatus('idle');
+    setBindingRequiredModalOpen(false);
+    if (!userMenuOpen || !authToken || !cloudAccountFetchable) {
       return;
     }
     let active = true;
@@ -324,7 +344,22 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       active = false;
     };
-  }, [authToken, cloudBound, dispatch, userMenuOpen]);
+  }, [authToken, cloudAccountFetchable, cloudBound, dispatch, userMenuOpen]);
+
+  useEffect(() => {
+    if (!bindingGraceExpired) {
+      return;
+    }
+    const promptKey =
+      licenseSnapshot?.install_id ||
+      licenseSnapshot?.machine_fingerprint_hash ||
+      'activation-required';
+    if (bindingPromptKeyRef.current === promptKey) {
+      return;
+    }
+    bindingPromptKeyRef.current = promptKey;
+    setBindingRequiredModalOpen(true);
+  }, [bindingGraceExpired, licenseSnapshot?.install_id, licenseSnapshot?.machine_fingerprint_hash]);
 
   useEffect(() => {
     const handleCloudBindMessage = (event: MessageEvent) => {
@@ -339,6 +374,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       if (!payload || payload.type !== 'ati-cloud-local-bind-complete' || !payload.sessionToken || !authToken) {
         return;
       }
+      setCloudBindStatus('syncing');
       void dispatch(
         syncCloudLicenseFromCallback({
           cloudSessionToken: payload.sessionToken,
@@ -346,10 +382,29 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
-          setCloudAccountSummary(null);
-          dispatch(addToast({ message: '云端用户绑定成功', variant: 'success' }));
+          const recovery = action.payload.runtime_recovery;
+          const successMessage =
+            recovery?.attempted && recovery.succeeded === false
+              ? '云端用户绑定成功，broker runner 自动恢复未完成，请稍后重试或查看通知'
+              : '云端用户绑定成功，已请求恢复 broker runner';
+          if (bindWindowRef.current && !bindWindowRef.current.closed) {
+            bindWindowRef.current.close();
+          }
+          void fetchCloudAccountSummary(authToken)
+            .then((summary) => {
+              setCloudAccountSummary(summary);
+            })
+            .catch(() => {
+              setCloudAccountSummary(null);
+            })
+            .finally(() => {
+              setCloudBindStatus('idle');
+              setUserMenuOpen(true);
+              dispatch(addToast({ message: successMessage, variant: recovery?.succeeded === false ? 'warning' : 'success' }));
+            });
           return;
         }
+        setCloudBindStatus('idle');
         dispatch(addToast({ message: action.payload ?? '云端用户绑定失败', variant: 'error' }));
       });
     };
@@ -566,7 +621,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     <div>
                       <span className={styles.subscriptionLabel}>剩余 Credits</span>
                       <span className={styles.subscriptionValue}>
-                        {cloudAccountLoading ? '加载中…' : cloudCreditsBalance ?? '—'}
+                        {cloudAccountFetchable ? (cloudAccountLoading ? '加载中…' : cloudCreditsBalance ?? '—') : '—'}
                       </span>
                     </div>
                     <div>
@@ -589,9 +644,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       type="button"
                       className={styles.bindButton}
                       onClick={openCloudBinding}
+                      disabled={cloudBindBusy}
                     >
-                      绑定云端用户
+                      {cloudBindStatus === 'syncing' ? '正在绑定...' : '绑定云端用户'}
                     </button>
+                    {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
                   </div>
                 )}
                 {cloudBound ? (
@@ -674,6 +731,38 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             </button>
             <button type="button" className={styles.bindPrimaryButton} onClick={() => void handleSubmitFeedback()} disabled={feedbackSubmitting}>
               {feedbackSubmitting ? '发送中…' : '发送'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={bindingRequiredModalOpen && bindingGraceExpired}
+        onClose={() => setBindingRequiredModalOpen(false)}
+        title="需要绑定云端用户"
+        subtitle="本地运行环境已超过 24 小时未绑定，后台交易服务会保持停用，完成绑定后将自动恢复可用功能。"
+        size="md"
+      >
+        <div className={styles.bindingRequiredDialog}>
+          <p>
+            当前只保留主程序用于绑定云端用户。请点击下方按钮打开云端绑定窗口，并在云端确认后等待本地同步完成。
+          </p>
+          {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
+          <div className={styles.feedbackActions}>
+            <button
+              type="button"
+              className={styles.bindSecondaryButton}
+              onClick={() => setBindingRequiredModalOpen(false)}
+              disabled={cloudBindStatus === 'syncing'}
+            >
+              稍后处理
+            </button>
+            <button
+              type="button"
+              className={styles.bindPrimaryButton}
+              onClick={openCloudBinding}
+              disabled={cloudBindBusy}
+            >
+              {cloudBindStatus === 'syncing' ? '正在绑定...' : '绑定云端用户'}
             </button>
           </div>
         </div>

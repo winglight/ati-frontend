@@ -102,6 +102,15 @@ export interface LicenseSnapshot {
     expires_at?: string | null;
     offline_hard_deadline_at?: string | null;
   } | null;
+  runtime_recovery?: {
+    service?: string;
+    attempted?: boolean;
+    succeeded?: boolean;
+    reason?: string;
+    detail?: string;
+    status_code?: number;
+    watchdog?: Record<string, unknown>;
+  } | null;
 }
 
 export interface EulaPayload {
