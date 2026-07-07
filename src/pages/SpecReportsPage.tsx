@@ -215,6 +215,15 @@ const isLlmFailureStatus = (statusValue: unknown): boolean => {
   return statusText.includes('failed') || statusText.includes('error') || statusText.includes('parse');
 };
 
+function LlmCostMark() {
+  const title = '调用 LLM 的操作可能消耗模型调用额度或产生服务成本。';
+  return (
+    <span className={styles.llmCostMark} title={title} aria-label={title}>
+      $
+    </span>
+  );
+}
+
 const recentOrders = (item: SpecRuntimeEvaluationReportSummary | null): Array<Record<string, unknown>> =>
   asList(reportPerformance(item).recentOrders);
 
@@ -676,7 +685,7 @@ function SpecReportsPage() {
             {generating === 'local' ? 'Generating...' : 'Generate'}
           </button>
           <button type="button" className={styles.primaryButton} onClick={() => void handleGenerate(true)} disabled={loading || Boolean(generating)}>
-            {generating === 'llm' ? 'Generating...' : 'Generate with LLM'}
+            {generating === 'llm' ? 'Generating...' : 'Generate with LLM'} <LlmCostMark />
           </button>
         </div>
       </section>
