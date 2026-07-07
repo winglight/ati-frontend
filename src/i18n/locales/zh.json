@@ -46,6 +46,8 @@
       "grace_deadline": "新安装环境可在 {{time}} 前完成绑定。",
       "binding": "正在绑定...",
       "bind_user": "绑定云端用户",
+      "runtime_credential_missing": "当前本地环境已绑定云端账号，但缺少云端专用凭证。请在云平台确认一次绑定以获取凭证。",
+      "acquire_runtime_credential": "获取专用凭证",
       "open_studio": "打开云端 Studio",
       "open_member_page": "打开会员页面",
       "syncing_authorization": "正在同步云端授权并恢复 broker runner，请稍候...",
