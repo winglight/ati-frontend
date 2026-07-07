@@ -109,6 +109,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     cloudAuthorization?.enabled &&
       (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
   );
+  const cloudRuntimeCredentialMissing = Boolean(
+    cloudAuthorization?.enabled && !cloudAuthorization?.runtime_access_token_present
+  );
   const cloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
@@ -767,6 +770,22 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
                   </div>
                 )}
+                {cloudBound && cloudRuntimeCredentialMissing ? (
+                  <div className={styles.subscriptionUnbound}>
+                    <p>{t('topbar.cloud.runtime_credential_missing')}</p>
+                    <button
+                      type="button"
+                      className={styles.bindButton}
+                      onClick={openCloudBinding}
+                      disabled={cloudBindBusy}
+                    >
+                      {cloudBindStatus === 'syncing'
+                        ? t('topbar.cloud.binding')
+                        : t('topbar.cloud.acquire_runtime_credential')}
+                    </button>
+                    {cloudBindMessage ? <div className={styles.bindProgress}>{cloudBindMessage}</div> : null}
+                  </div>
+                ) : null}
                 {cloudBound ? (
                   <div className={styles.cloudActionRow}>
                     <button
