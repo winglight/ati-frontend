@@ -84,16 +84,16 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   // 节流订阅数据以减少顶部按钮文本频繁刷新造成的闪烁
   const throttledSubscriptions = useThrottledValue(subscriptions, 1000);
 
-  const domCount = useMemo(
-    () => throttledSubscriptions.filter((subscription) => subscription.enableDom).length,
-    [throttledSubscriptions]
-  );
-  const klineCount = useMemo(
-    () => throttledSubscriptions.filter((subscription) => subscription.enableBars).length,
+  const latestPriceCount = useMemo(
+    () => throttledSubscriptions.filter((subscription) => subscription.enableLatestPrice).length,
     [throttledSubscriptions]
   );
   const tickCount = useMemo(
     () => throttledSubscriptions.filter((subscription) => subscription.enableTicker).length,
+    [throttledSubscriptions]
+  );
+  const barsCount = useMemo(
+    () => throttledSubscriptions.filter((subscription) => subscription.enableBars).length,
     [throttledSubscriptions]
   );
 
@@ -155,11 +155,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         : t('topbar.status.offline');
   const statusToneClass =
     status === 'connected' ? styles.statusIconOk : status === 'connecting' ? styles.statusIconPending : styles.statusIconError;
-  const brokerAdapter = systemInfo?.brokerAdapter ?? {
-    kind: 'sim' as const,
-    label: 'Sim Adapter(Random data)',
-    description: '市场数据和交易都是模拟数据和操作,重启系统后会还原'
-  };
+  const brokerAdapter = systemInfo?.brokerAdapter ?? null;
   const demoMode = Boolean(systemInfo?.demoMode);
   const heartbeatLabel = lastHeartbeat
     ? new Date(lastHeartbeat).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -382,7 +378,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       active = false;
     };
-  }, [authToken, cloudAccountFetchable, cloudBound, dispatch, userMenuOpen]);
+  }, [authToken, cloudAccountFetchable, cloudBound, dispatch, t, userMenuOpen]);
 
   useEffect(() => {
     if (!bindingGraceExpired) {
@@ -450,7 +446,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       window.removeEventListener('message', handleCloudBindMessage);
     };
-  }, [authToken, dispatch]);
+  }, [authToken, dispatch, t]);
 
   return (
     <header className={styles.topBar}>
@@ -462,13 +458,15 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             className={styles.brandLockup}
           />
         </button>
-        <span
-          className={clsx(styles.adapterBadge, brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim)}
-          title={brokerAdapter.description}
-          aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
-        >
-          {brokerAdapter.label}
-        </span>
+        {brokerAdapter ? (
+          <span
+            className={clsx(styles.adapterBadge, brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim)}
+            title={brokerAdapter.description}
+            aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
+          >
+            {brokerAdapter.label}
+          </span>
+        ) : null}
       </div>
       <div className={styles.centerGroup}>
         <div className={styles.statusIcons}>
@@ -503,7 +501,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 onClick={onOpenData}
                 title={subscriptionsError ?? undefined}
               >
-                {`D: ${domCount} K: ${klineCount} T: ${tickCount}`}
+                {`L: ${latestPriceCount} T: ${tickCount} B: ${barsCount}`}
               </button>
               <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
                 PnL
@@ -558,7 +556,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     }}
                     title={subscriptionsError ?? undefined}
                   >
-                    {`订阅 D:${domCount} K:${klineCount} T:${tickCount}`}
+                    {`订阅 L:${latestPriceCount} T:${tickCount} B:${barsCount}`}
                   </button>
                   <button
                     type="button"

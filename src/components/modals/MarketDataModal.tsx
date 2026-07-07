@@ -105,7 +105,7 @@ const STOCK_TYPES = new Set(['STK', 'ETF', 'CFD']);
 const FUTURES_TYPES = new Set(['FUT', 'FOP', 'FWD', 'CMDTY']);
 const BAR_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M', '1y'];
 const BACKFILL_TIMEFRAME_OPTIONS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '1d', '1w'];
-const DKT_DATA_COVERAGE_MODAL_LABEL = 'DKT coverage modal data coverage';
+const LTB_DATA_COVERAGE_MODAL_LABEL = 'LTB coverage modal data coverage';
 const MARKET_CACHE_COVERAGE_TOPIC = 'market_data.cache_coverage';
 const MARKET_CACHE_SCAN_TOPIC = 'market_data.cache_scan';
 const MARKET_BACKFILL_LOG_TOPIC = 'market_data.backfill_log';
@@ -522,7 +522,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
-  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history'>('cache');
+  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history'>('subscriptions');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
   const [coverageSelection, setCoverageSelection] = useState<CoverageSelection | null>(null);
@@ -568,6 +568,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     updatedAt: subscriptionUpdatedAt,
     telemetry: subscriptionTelemetry
   } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
+  const showCacheTab = !demoMode;
+
+  useEffect(() => {
+    if (!showCacheTab && activeTab === 'cache') {
+      setActiveTab('subscriptions');
+    }
+  }, [activeTab, showCacheTab]);
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [resubscribingKey, setResubscribingKey] = useState<string | null>(null);
   const subscriptionsInitialRefreshKeyRef = useRef<string>('');
@@ -619,6 +626,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const requestCacheScan = useCallback(
     async (params: { refresh?: boolean; symbol?: string | null; timeframe?: string | null; year?: number | null } = {}) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       if (!token) {
         setError('当前会话缺少认证信息');
         return;
@@ -645,7 +656,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         setCacheLoading(false);
       }
     },
-    [cacheScanKeyFor, token]
+    [cacheScanKeyFor, demoMode, dispatch, token]
   );
 
   const applyCacheScanEvent = useCallback((event: MarketDataCacheScanEvent) => {
@@ -2159,6 +2170,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, [refreshDirectory]);
 
   const handleCacheRefresh = useCallback(() => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     cacheCompletenessRequestedRef.current.clear();
     cacheScanRequestedRef.current.clear();
     if (activeCacheSymbolItem?.symbol && activeCacheTimeframeItem?.timeframe) {
@@ -2180,6 +2195,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     activeCacheTimeframeItem?.timeframe,
     activeCacheYear,
     activeCacheYearItem?.year,
+    demoMode,
+    dispatch,
     requestCacheScan
   ]);
 
@@ -2236,6 +2253,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, [backfilling]);
 
   const handleBackfillConfirm = useCallback(() => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (backfillStatus === 'completed') {
       setConfirmOpen(false);
       return;
@@ -2322,6 +2343,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     activeTab,
     canRunCacheBackfill,
     canRunBackfill,
+    demoMode,
     dispatch,
     futureHistoryLimit.min,
     ibClientId,
@@ -2329,6 +2351,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   ]);
 
   const handleBackfillOpen = useCallback(() => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     const canRun = activeTab === 'cache' ? canRunCacheBackfill : canRunBackfill;
     const targetSymbol = activeTab === 'cache' ? cacheBackfillSymbol : coverageSelection?.symbol ?? selectedSymbol;
     if (!token || !targetSymbol || !canRun) {
@@ -2356,11 +2382,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     canRunCacheBackfill,
     canRunBackfill,
     coverageSelection,
+    demoMode,
+    dispatch,
     selectedSymbol,
     token
   ]);
 
-  void DKT_DATA_COVERAGE_MODAL_LABEL;
+  void LTB_DATA_COVERAGE_MODAL_LABEL;
   void formatFileSize;
   void formatDomEntryLabel;
   void coverageLoading;
@@ -2392,18 +2420,19 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       open={open}
       onClose={onClose}
       title="行情数据"
-      subtitle="管理缓存与查看实时订阅"
       size="lg"
     >
       <div className={styles.container}>
         <div className={styles.tabs}>
-          <button
-            type="button"
-            className={activeTab === 'cache' ? styles.tabButtonActive : styles.tabButton}
-            onClick={() => setActiveTab('cache')}
-          >
-            缓存管理
-          </button>
+          {showCacheTab ? (
+            <button
+              type="button"
+              className={activeTab === 'cache' ? styles.tabButtonActive : styles.tabButton}
+              onClick={() => setActiveTab('cache')}
+            >
+              缓存管理
+            </button>
+          ) : null}
           <button
             type="button"
             className={activeTab === 'subscriptions' ? styles.tabButtonActive : styles.tabButton}
@@ -2419,7 +2448,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             历史缓存
           </button>
         </div>
-        {activeTab === 'cache' ? (
+        {showCacheTab && activeTab === 'cache' ? (
           <div className={styles.controls}>
             <div className={styles.coverageIntro}>
               <div className={styles.coverageIntroTitle}>缓存数据</div>
@@ -2505,7 +2534,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             </div>
           </div>
         )}
-        {activeTab === 'cache' ? (
+        {showCacheTab && activeTab === 'cache' ? (
           <>
             {error ? <div className={styles.errorBanner}>{error}</div> : null}
             <div className={styles.refreshRow}>

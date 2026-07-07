@@ -151,20 +151,14 @@
 
 .statusIconOk {
   color: #35e58d;
-  border-color: rgba(53, 229, 141, 0.44);
-  background: rgba(32, 201, 120, 0.12);
 }
 
 .statusIconPending {
   color: #c9a94f;
-  border-color: rgba(201, 169, 79, 0.48);
-  background: rgba(201, 169, 79, 0.12);
 }
 
 .statusIconError {
   color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.1);
 }
 
 .rightGroup {
@@ -757,6 +751,18 @@
   border-color: rgba(213, 222, 231, 0.3);
   background: rgba(255, 255, 255, 0.06);
   color: #d5dee7;
+}
+
+.statusIcon.statusIconOk {
+  color: #35e58d;
+}
+
+.statusIcon.statusIconPending {
+  color: #f6c453;
+}
+
+.statusIcon.statusIconError {
+  color: #ef4444;
 }
 
 .iconButton:hover,
