@@ -1,4 +1,5 @@
 import { buildGetRequestCoalesceKey, coalesceGetJsonRequest, resolveRequestUrl } from './config.js';
+import { normalizeLanguage, type Language } from '../i18n';
 
 export interface LoginResponse {
   accessToken: string;
@@ -9,6 +10,7 @@ export interface SessionUser {
   username: string;
   roles: string[];
   expiresAt: string;
+  language?: Language | null;
 }
 
 const toCamel = (value: string): string => value.replace(/_([a-z])/g, (_, char) => char.toUpperCase());
@@ -77,13 +79,46 @@ export const fetchCurrentUser = async (token: string): Promise<SessionUser> => {
     }
 
     const data = await withJson<Record<string, unknown>>(response);
-    const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string }>(data);
+    const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string; language?: string | null }>(data);
     return {
       username: normalized.username,
       roles: Array.isArray(normalized.roles) ? normalized.roles : [],
-      expiresAt: normalized.expiresAt ?? new Date().toISOString()
+      expiresAt: normalized.expiresAt ?? new Date().toISOString(),
+      language: normalized.language === 'zh' || normalized.language === 'en' ? normalizeLanguage(normalized.language) : null
     };
   };
 
   return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
+};
+
+export const updateUserPreferences = async (
+  token: string,
+  preferences: { language: Language }
+): Promise<SessionUser> => {
+  const url = resolveRequestUrl('/api/auth/preferences');
+  const response = await fetch(url, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(preferences)
+  });
+
+  if (response.status === 401) {
+    throw new AuthApiError('登录状态已过期，请重新登录');
+  }
+  if (!response.ok) {
+    throw new AuthApiError('保存语言设置失败');
+  }
+
+  const data = await withJson<Record<string, unknown>>(response);
+  const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string; language?: string | null }>(data);
+  return {
+    username: normalized.username,
+    roles: Array.isArray(normalized.roles) ? normalized.roles : [],
+    expiresAt: normalized.expiresAt ?? new Date().toISOString(),
+    language: normalized.language === 'zh' || normalized.language === 'en' ? normalizeLanguage(normalized.language) : null
+  };
 };

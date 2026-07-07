@@ -9,6 +9,7 @@ import {
   readStoredCredentials
 } from '@store/thunks/auth';
 import { createPublicSession, isAnonymousAccessAllowed } from '@store/publicSession';
+import type { Language } from '../../i18n';
 
 type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -81,6 +82,11 @@ const authSlice = createSlice({
     setToken(state, action: PayloadAction<string | null>) {
       state.token = action.payload;
     },
+    setUserLanguage(state, action: PayloadAction<Language>) {
+      if (state.user) {
+        state.user.language = action.payload;
+      }
+    },
     logout(state) {
       resetToDefaultState(state);
       state.error = undefined;
@@ -131,6 +137,6 @@ const authSlice = createSlice({
   }
 });
 
-export const { setToken, logout } = authSlice.actions;
+export const { setToken, setUserLanguage, logout } = authSlice.actions;
 
 export default authSlice.reducer;
