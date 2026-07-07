@@ -91,6 +91,8 @@ export interface LicenseSnapshot {
     environment_id?: string | null;
     runtime_lease_id?: string | null;
     session_token_present?: boolean;
+    runtime_access_token_present?: boolean;
+    runtime_access_token_expires_at?: string | null;
     last_sync_at?: string | null;
     last_heartbeat_at?: string | null;
     last_error?: string | null;
@@ -188,6 +190,8 @@ export const syncCloudLicense = async (
   payload: {
     cloud_session_token: string;
     cloud_gateway_url?: string | null;
+    cloud_runtime_token?: string | null;
+    cloud_runtime_token_expires_at?: string | null;
   }
 ): Promise<LicenseSnapshot> =>
   requestJson<LicenseSnapshot>('/api/license/cloud/sync', {

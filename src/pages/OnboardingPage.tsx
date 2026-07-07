@@ -94,6 +94,9 @@ function OnboardingPage() {
     const params = new URLSearchParams(location.search);
     const cloudSessionToken =
       params.get('cloud_session_token') ?? params.get('ati_cloud_session') ?? '';
+    const cloudRuntimeToken = params.get('cloud_runtime_token') ?? params.get('runtime_token') ?? '';
+    const cloudRuntimeTokenExpiresAt =
+      params.get('cloud_runtime_token_expires_at') ?? params.get('runtime_token_expires_at') ?? null;
     if (!cloudSessionToken.trim()) {
       return;
     }
@@ -102,7 +105,9 @@ function OnboardingPage() {
     void dispatch(
       syncCloudLicenseFromCallback({
         cloudSessionToken: cloudSessionToken.trim(),
-        cloudGatewayUrl
+        cloudGatewayUrl,
+        cloudRuntimeToken: cloudRuntimeToken.trim() || null,
+        cloudRuntimeTokenExpiresAt
       })
     ).then((action) => {
       if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
