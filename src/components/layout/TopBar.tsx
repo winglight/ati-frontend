@@ -6,12 +6,13 @@ import { useNavigate } from 'react-router-dom';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
-import { setLanguage } from '../../i18n';
+import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
+import { updateUserPreferences } from '@services/authApi';
 import { fetchCloudAccountSummary, type CloudAccountSummary } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { addToast } from '@store/slices/toastSlice';
-import { logout as logoutAction } from '@store/slices/authSlice';
+import { logout as logoutAction, setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
 import { buildDemoModeToast } from '@utils/demoMode';
 import {
@@ -65,11 +66,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const allowedServiceList = licenseSnapshot?.allowed_services;
   const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
   const { t, i18n } = useTranslation();
+  const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const languageInitKeyRef = useRef<string | null>(null);
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
@@ -163,9 +166,28 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       ? t('topbar.heartbeat.handshake')
       : t('topbar.heartbeat.waiting');
 
-  const toggleLanguage = () => {
-    const next = i18n.language === 'zh' ? 'en' : 'zh';
-    setLanguage(next as 'zh' | 'en');
+  const handleLanguageChange = (next: Language) => {
+    if (next === activeLanguage) {
+      return;
+    }
+    setLanguage(next);
+    dispatch(setUserLanguage(next));
+    if (!authToken) {
+      return;
+    }
+    void updateUserPreferences(authToken, { language: next })
+      .then((updatedUser) => {
+        if (updatedUser.language) {
+          setLanguage(updatedUser.language);
+          dispatch(setUserLanguage(updatedUser.language));
+        }
+      })
+      .catch((error) => {
+        dispatch(addToast({
+          message: error instanceof Error ? error.message : t('topbar.toast.language_save_failed'),
+          variant: 'error'
+        }));
+      });
   };
 
   const notifyDemoModeBlocked = () => {
@@ -348,6 +370,44 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   }, [userMenuOpen]);
 
   useEffect(() => {
+    if (!user) {
+      languageInitKeyRef.current = null;
+      return;
+    }
+    const initKey = `${user.username}:${authToken ?? 'anonymous'}`;
+    if (languageInitKeyRef.current === initKey) {
+      return;
+    }
+    languageInitKeyRef.current = initKey;
+
+    if (user.language === 'zh' || user.language === 'en') {
+      setLanguage(user.language);
+      return;
+    }
+
+    const initialLanguage = readBrowserLanguage();
+    setLanguage(initialLanguage);
+    dispatch(setUserLanguage(initialLanguage));
+    if (!authToken) {
+      return;
+    }
+
+    void updateUserPreferences(authToken, { language: initialLanguage })
+      .then((updatedUser) => {
+        if (updatedUser.language) {
+          setLanguage(updatedUser.language);
+          dispatch(setUserLanguage(updatedUser.language));
+        }
+      })
+      .catch((error) => {
+        dispatch(addToast({
+          message: error instanceof Error ? error.message : t('topbar.toast.language_save_failed'),
+          variant: 'error'
+        }));
+      });
+  }, [authToken, dispatch, t, user]);
+
+  useEffect(() => {
     if (!cloudBound) {
       setCloudAccountSummary(null);
       return;
@@ -523,14 +583,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               </button>
             </>
           ) : null}
-          <button
-            type="button"
-            className={styles.iconButton}
-            onClick={toggleLanguage}
-            title={i18n.language === 'zh' ? t('topbar.lang.switch_to_en') : t('topbar.lang.switch_to_zh')}
-          >
-            {i18n.language === 'zh' ? 'EN' : '中文'}
-          </button>
         </div>
         <div className={styles.mobileMenuWrap} ref={mobileMenuRef}>
           <button
@@ -613,16 +665,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   </button>
                 </>
               ) : null}
-              <button
-                type="button"
-                className={styles.mobileMenuItem}
-                onClick={() => {
-                  toggleLanguage();
-                  setMobileMenuOpen(false);
-                }}
-              >
-                {i18n.language === 'zh' ? 'English' : '中文'}
-              </button>
             </div>
           ) : null}
         </div>
@@ -645,6 +687,27 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               <div className={clsx(styles.userMenuItem, styles.userMenuIdentityRow)}>
                 <span className={styles.userMenuTitle}>{user?.username ?? t('topbar.user.guest')}</span>
                 <span className={styles.userMenuSubtitle}>{roleLabel || t('topbar.user.role_guest')}</span>
+              </div>
+              <div className={styles.userMenuLanguageRow}>
+                <span className={styles.userMenuLanguageLabel}>{t('topbar.lang.label')}</span>
+                <div className={styles.userMenuLanguageToggle} role="group" aria-label={t('topbar.lang.label')}>
+                  <button
+                    type="button"
+                    className={clsx(styles.userMenuLanguageButton, activeLanguage === 'zh' && styles.userMenuLanguageButtonActive)}
+                    onClick={() => handleLanguageChange('zh')}
+                    aria-pressed={activeLanguage === 'zh'}
+                  >
+                    {t('topbar.lang.zh')}
+                  </button>
+                  <button
+                    type="button"
+                    className={clsx(styles.userMenuLanguageButton, activeLanguage === 'en' && styles.userMenuLanguageButtonActive)}
+                    onClick={() => handleLanguageChange('en')}
+                    aria-pressed={activeLanguage === 'en'}
+                  >
+                    {t('topbar.lang.en')}
+                  </button>
+                </div>
               </div>
               <div className={styles.userMenuDivider} />
               <div className={styles.subscriptionPanel}>

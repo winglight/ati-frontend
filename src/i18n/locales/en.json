@@ -29,8 +29,9 @@
     },
     "user": { "guest": "Guest", "role_guest": "Guest Mode", "version": "Version" },
     "lang": {
-      "switch_to_en": "Switch to English",
-      "switch_to_zh": "切换为中文"
+      "label": "Language",
+      "zh": "中",
+      "en": "En"
     },
     "cloud": {
       "subscription": "Cloud Sub",
@@ -80,6 +81,7 @@
       "missing_local_identity": "Local environment identity is missing; binding cannot start",
       "popup_blocked": "Browser blocked the binding popup. Allow popups and try again",
       "cloud_account_failed": "Failed to load cloud account",
+      "language_save_failed": "Failed to save language preference",
       "binding_recovery_incomplete": "Cloud user bound, but broker runner recovery did not finish. Retry later or check notifications",
       "binding_recovery_requested": "Cloud user bound. Broker runner recovery requested",
       "binding_failed": "Cloud user binding failed"
