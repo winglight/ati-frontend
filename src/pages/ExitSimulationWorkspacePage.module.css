@@ -544,6 +544,67 @@
   gap: 8px;
 }
 
+.ruleGuide {
+  display: grid;
+  gap: 16px;
+}
+
+.ruleGuideSteps {
+  display: grid;
+  gap: 12px;
+}
+
+.ruleGuideStep {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.ruleGuideStep span {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.ruleGuideStep strong {
+  color: #0f172a;
+}
+
+.ruleGuideStep p {
+  margin: 6px 0 0;
+  color: #475569;
+  line-height: 1.55;
+  font-size: 13px;
+}
+
+.ruleGuideNote {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(14, 116, 144, 0.16);
+  background: rgba(240, 249, 255, 0.9);
+  color: #155e75;
+  line-height: 1.5;
+  font-size: 13px;
+}
+
+.ruleGuideActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 @media (max-width: 960px) {
   .quarterSplit {
     grid-template-columns: 1fr;

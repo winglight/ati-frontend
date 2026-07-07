@@ -13,6 +13,7 @@ import type {
 } from '../../services/systemApi';
 import toastReducer from '@store/slices/toastSlice';
 import authReducer from '@store/slices/authSlice';
+import { mergeExitOverlayItems } from '../dashboardExitTargets';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 
@@ -169,6 +170,12 @@ const assert: Assertion = (condition, message) => {
   }
 };
 
+const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
+  if (actual !== expected) {
+    throw new Error(`${message}: expected ${String(expected)}, received ${String(actual)}`);
+  }
+};
+
 const flushPromises = async () => {
   await Promise.resolve();
   await Promise.resolve();
@@ -217,6 +224,28 @@ const createStatusResult = (entryOverrides: Partial<ManagedServiceStatusEntry> =
     error: null
   }
 });
+
+{
+  const merged = mergeExitOverlayItems(
+    {
+      MNQ: { sl: 29_693.5, tp: 29_581 },
+      MES: { sl: 5_000, tp: 5_100 }
+    },
+    {
+      MNQ: 28,
+      MES: 12
+    },
+    [
+      { symbol: 'MNQ', sl: null, tp: null, atr: null },
+      { symbol: 'NQ', sl: 29_700, tp: 29_550, atr: 31 }
+    ]
+  );
+  assertEqual(merged.targets.MNQ?.sl, 29_693.5, 'stale-null summary should keep previous SL');
+  assertEqual(merged.targets.MNQ?.tp, 29_581, 'stale-null summary should keep previous TP');
+  assertEqual(merged.atrValues.MNQ, 28, 'stale-null summary should keep previous ATR');
+  assertEqual(merged.targets.NQ?.sl, 29_700, 'fresh summary should add new target');
+  assertEqual(merged.targets.MES, undefined, 'missing symbols should be removed from overlays');
+}
 
 (async () => {
   const fetchResponses: ManagedServiceStatusResult[] = [

@@ -518,15 +518,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             className={styles.brandLockup}
           />
         </button>
-        {brokerAdapter ? (
-          <span
-            className={clsx(styles.adapterBadge, brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim)}
-            title={brokerAdapter.description}
-            aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
-          >
-            {brokerAdapter.label}
-          </span>
-        ) : null}
       </div>
       <div className={styles.centerGroup}>
         <div className={styles.statusIcons}>
@@ -554,6 +545,19 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
+              {brokerAdapter ? (
+                <span
+                  className={clsx(
+                    styles.adapterBadge,
+                    styles.desktopAdapterBadge,
+                    brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim
+                  )}
+                  title={brokerAdapter.description}
+                  aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
+                >
+                  {brokerAdapter.label}
+                </span>
+              ) : null}
               <ServiceStatusPanel />
               <button
                 type="button"
