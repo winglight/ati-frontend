@@ -19,7 +19,9 @@ import {
   setNotificationStatus,
   setNotificationUnreadOnly
 } from '@store/slices/notificationsSlice';
+import { addToast } from '@store/slices/toastSlice';
 import { fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 interface NotificationCenterModalProps {
   open: boolean;
@@ -114,6 +116,7 @@ const resolveSnapshotReasonSummary = (
 
 function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps) {
   const dispatch = useAppDispatch();
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const token = useAppSelector((state) => state.auth.token);
   const notificationsState = useAppSelector((state) => state.notifications);
   const {
@@ -272,6 +275,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   };
 
   const handleDelete = (id: string) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     void dispatch(deleteNotificationById(id));
   };
 

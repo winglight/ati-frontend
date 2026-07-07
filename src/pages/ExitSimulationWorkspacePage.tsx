@@ -5,7 +5,9 @@ import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { addToast } from '@store/slices/toastSlice';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
+import { buildDemoModeToast } from '@utils/demoMode';
 import {
   fetchRiskSimSettings,
   fetchExitEngineSummary,
@@ -297,6 +299,7 @@ function explainSuggestion(value: string): string {
 function ExitSimulationWorkspacePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -1818,6 +1821,10 @@ function ExitSimulationWorkspacePage() {
   };
 
   const handleDeleteTemplate = async (templateId: string) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token) {
       return;
     }

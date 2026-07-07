@@ -13,6 +13,7 @@ import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { addToast } from '@store/slices/toastSlice';
 import { logout as logoutAction } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
+import { buildDemoModeToast } from '@utils/demoMode';
 import {
   persistAccessToken,
   persistAutoLoginPreference,
@@ -26,7 +27,7 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
-const CLOUD_PLATFORM_URL = 'https://ati-cloud.broyustudio.com';
+const CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
 const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
 const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
@@ -159,6 +160,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     label: 'Sim Adapter(Random data)',
     description: '市场数据和交易都是模拟数据和操作,重启系统后会还原'
   };
+  const demoMode = Boolean(systemInfo?.demoMode);
   const heartbeatLabel = lastHeartbeat
     ? new Date(lastHeartbeat).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : status === 'connecting'
@@ -170,7 +172,23 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     setLanguage(next as 'zh' | 'en');
   };
 
+  const notifyDemoModeBlocked = () => {
+    dispatch(addToast(buildDemoModeToast()));
+  };
+
+  const handleOpenConfiguration = () => {
+    if (demoMode) {
+      notifyDemoModeBlocked();
+      return;
+    }
+    onOpenConfiguration();
+  };
+
   const handleLogout = () => {
+    if (demoMode) {
+      notifyDemoModeBlocked();
+      return;
+    }
     persistAccessToken(null);
     persistAutoLoginPreference(false);
     persistStoredCredentials(null);
@@ -181,6 +199,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   };
 
   const openFeedbackModal = () => {
+    if (demoMode) {
+      notifyDemoModeBlocked();
+      return;
+    }
     if (!authToken || !cloudBound) {
       dispatch(addToast({ message: t('topbar.toast.bind_before_feedback'), variant: 'error' }));
       return;
@@ -238,6 +260,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   };
 
   const openCloudBinding = () => {
+    if (demoMode) {
+      notifyDemoModeBlocked();
+      return;
+    }
     if (!authToken) {
       dispatch(addToast({ message: t('topbar.toast.login_before_binding'), variant: 'error' }));
       return;
@@ -487,7 +513,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   Audit
                 </button>
               ) : null}
-              <button type="button" className={styles.iconButton} onClick={onOpenConfiguration}>
+              <button type="button" className={styles.iconButton} onClick={handleOpenConfiguration}>
                 {t('topbar.buttons.config')}
               </button>
               <button type="button" className={styles.iconButton} onClick={onOpenNotifications}>
@@ -560,7 +586,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     type="button"
                     className={styles.mobileMenuItem}
                     onClick={() => {
-                      onOpenConfiguration();
+                      handleOpenConfiguration();
                       setMobileMenuOpen(false);
                     }}
                   >
@@ -674,14 +700,26 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     <button
                       type="button"
                       className={styles.bindSecondaryButton}
-                      onClick={() => window.open(CLOUD_STUDIO_URL, '_blank', 'noopener,noreferrer')}
+                      onClick={() => {
+                        if (demoMode) {
+                          notifyDemoModeBlocked();
+                          return;
+                        }
+                        window.open(CLOUD_STUDIO_URL, '_blank', 'noopener,noreferrer');
+                      }}
                     >
                       {t('topbar.cloud.open_studio')}
                     </button>
                     <button
                       type="button"
                       className={styles.bindSecondaryButton}
-                      onClick={() => window.open(CLOUD_BILLING_URL, '_blank', 'noopener,noreferrer')}
+                      onClick={() => {
+                        if (demoMode) {
+                          notifyDemoModeBlocked();
+                          return;
+                        }
+                        window.open(CLOUD_BILLING_URL, '_blank', 'noopener,noreferrer');
+                      }}
                     >
                       {t('topbar.cloud.open_member_page')}
                     </button>

@@ -39,6 +39,8 @@ const systemInfoEqual = (left: SystemInfo | null, right: SystemInfo | null): boo
   return (
     left.name === right.name &&
     left.version === right.version &&
+    left.appEnv === right.appEnv &&
+    left.demoMode === right.demoMode &&
     left.displayVersion === right.displayVersion &&
     left.debug === right.debug &&
     left.docsUrl === right.docsUrl &&

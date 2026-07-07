@@ -23,6 +23,7 @@ import {
   type SaveStrategyArgs
 } from '@store/thunks/strategies';
 import { resetStrategySave, selectStrategy } from '@store/slices/strategiesSlice';
+import { addToast } from '@store/slices/toastSlice';
 import type { StrategyItem, StrategyPerformanceSnapshot } from '@features/dashboard/types';
 import PageHeader from './components/PageHeader';
 import headerStyles from './components/PageHeader.module.css';
@@ -30,6 +31,7 @@ import { DOM_KEYWORDS, KLINE_KEYWORDS, SCREENER_KEYWORDS, includesKeyword } from
 import styles from './PageLayout.module.css';
 import specStyles from './StrategiesPage.module.css';
 import { fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 type StrategyFilter = '__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener';
 
@@ -55,6 +57,7 @@ function StrategiesPage() {
   const strategySaveStatus = useAppSelector((state) => state.strategies.saveStatus);
   const strategySaveError = useAppSelector((state) => state.strategies.saveError ?? null);
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const realtimeClientId = useAppSelector((state) => state.realtime.clientId ?? null);
 
   const realtimeRef = useRef<StrategyRealtimeClient | null>(null);
@@ -261,12 +264,20 @@ function StrategiesPage() {
   }
 
   const handleOpenCreate = () => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     dispatch(resetStrategySave());
     setEditingStrategy(null);
     setEditorOpen(true);
   };
 
   const handleOpenEdit = (strategyId?: string) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     const strategyToEdit =
       (strategyId ? strategies.find((strategy) => strategy.id === strategyId) ?? null : null) ??
       selectedStrategy;
@@ -286,6 +297,10 @@ function StrategiesPage() {
   };
 
   const handleSubmitStrategy = (payload: SaveStrategyArgs) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (payload.id) {
       void dispatch(updateStrategy(payload));
     } else {
@@ -401,9 +416,17 @@ function StrategiesPage() {
           }
           onSelect={(id) => dispatch(selectStrategy(id))}
           onStart={(id) => {
+            if (demoMode) {
+              dispatch(addToast(buildDemoModeToast()));
+              return;
+            }
             void dispatch(startStrategy({ strategyId: id }));
           }}
           onStop={(id) => {
+            if (demoMode) {
+              dispatch(addToast(buildDemoModeToast()));
+              return;
+            }
             void dispatch(stopStrategy({ strategyId: id }));
           }}
           onEdit={handleOpenEdit}

@@ -46,6 +46,7 @@ import {
   setMarketDataSubscriptionsStreamingEnabled
 } from '@store/slices/strategiesSlice';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 interface MarketDataModalProps {
   open: boolean;
@@ -520,6 +521,7 @@ const areSubscriptionsEqual = (
 function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history'>('cache');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
@@ -2192,6 +2194,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   }, []);
 
   const handleCacheDelete = useCallback(async () => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token || cacheSelectedSymbols.length === 0) {
       return;
     }
@@ -2220,7 +2226,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     } finally {
       setCacheDeleting(false);
     }
-  }, [cacheSelectedSymbols, dispatch, requestCacheScan, token]);
+  }, [cacheSelectedSymbols, demoMode, dispatch, requestCacheScan, token]);
 
   const handleConfirmModalClose = useCallback(() => {
     if (backfilling) {

@@ -20,6 +20,7 @@ import {
   saveDomGuardrailsConfig,
   type DomGuardrailsConfig
 } from '@services/guardrailsApi';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 interface ConfigurationModalProps {
   open: boolean;
@@ -131,37 +132,6 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   const infoItems = [
     { label: t('settings.info.name'), value: info?.name ?? '—' },
     { label: t('settings.info.version'), value: info?.version ?? '—' },
-    { label: t('settings.info.debug'), value: info?.debug ? t('common.on') : t('common.off') },
-    {
-      label: t('settings.info.openapi'),
-      value: info?.openapiUrl ? (
-        <a className={styles.link} href={info.openapiUrl} target="_blank" rel="noreferrer">
-          {info.openapiUrl}
-        </a>
-      ) : (
-        '—'
-      )
-    },
-    {
-      label: t('settings.info.swagger'),
-      value: info?.docsUrl ? (
-        <a className={styles.link} href={info.docsUrl} target="_blank" rel="noreferrer">
-          {info.docsUrl}
-        </a>
-      ) : (
-        '—'
-      )
-    },
-    {
-      label: t('settings.info.redoc'),
-      value: info?.redocUrl ? (
-        <a className={styles.link} href={info.redocUrl} target="_blank" rel="noreferrer">
-          {info.redocUrl}
-        </a>
-      ) : (
-        '—'
-      )
-    },
     { label: t('settings.info.last_updated'), value: formatTimestamp(infoUpdatedAt ?? info?.timestamp ?? null) }
   ];
 
@@ -169,7 +139,15 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     setGlobalRiskForm((prev) => ({ ...prev, ...patch }));
   };
 
+  const blockDemoOperation = () => {
+    dispatch(addToast(buildDemoModeToast()));
+  };
+
   const saveGlobalRisk = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) return;
     setGlobalRiskSaving(true);
     try {
@@ -185,6 +163,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   };
 
   const saveGuardrails = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) return;
     setGuardrailsSaving(true);
     try {
@@ -235,6 +217,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   };
 
   const toggleIbGateway = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
@@ -260,6 +246,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   };
 
   const handleShutdown = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
@@ -294,6 +284,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   };
 
   const handleRestartIbGateway = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
@@ -314,6 +308,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   };
 
   const handleRestartRuntime = async () => {
+    if (info?.demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (runtimeActionLoading) return;
     setRuntimeActionLoading(true);
     try {
@@ -335,6 +333,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
 
   const appRunning = runtimeStatus?.app?.running;
   const showRuntimeActions = appRunning !== false;
+  const showIbGatewayActions = info?.brokerAdapter.kind === 'ib';
   const ibGatewayRunning =
     typeof runtimeStatus?.ibGateway?.running === 'boolean'
       ? runtimeStatus.ibGateway.running
@@ -372,21 +371,28 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           </div>
           {showRuntimeActions ? (
             <div className={styles.actions}>
+              {showIbGatewayActions ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.actionButton}
+                    disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
+                    onClick={toggleIbGateway}
+                  >
+                    {ibGatewayLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.actionButton}
+                    disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
+                    onClick={handleRestartIbGateway}
+                  >
+                    {runtimeActionLoading ? '执行中…' : '重启 IB Gateway'}
+                  </button>
+                </>
+              ) : null}
               <button
-                className={styles.actionButton}
-                disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
-                onClick={toggleIbGateway}
-              >
-                {ibGatewayLabel}
-              </button>
-              <button
-                className={styles.actionButton}
-                disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
-                onClick={handleRestartIbGateway}
-              >
-                {runtimeActionLoading ? '执行中…' : '重启 IB Gateway'}
-              </button>
-              <button
+                type="button"
                 className={styles.actionButton}
                 disabled={runtimeLoading || runtimeActionLoading}
                 onClick={handleRestartRuntime}
@@ -394,6 +400,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                 {runtimeActionLoading ? '执行中…' : '重启系统'}
               </button>
               <button
+                type="button"
                 className={`${styles.actionButton} ${styles.dangerButton}`}
                 disabled={runtimeLoading || runtimeActionLoading}
                 onClick={handleShutdown}
