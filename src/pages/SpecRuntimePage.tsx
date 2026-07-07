@@ -384,14 +384,11 @@ function SpecRuntimePage() {
           return;
         }
         setPackageDetail(detail);
-        setSelectedVersionId((current) =>
-          current && detail.versions.some((item) => item.id === current) ? current : detail.versions[0]?.id ?? null
-        );
+        const latestVersionId = detail.package.latestVersionId ?? null;
+        setSelectedVersionId(latestVersionId);
         setDeploymentForm((current) => ({
           ...current,
-          versionId: detail.versions.some((item) => item.id === current.versionId)
-            ? current.versionId
-            : detail.versions[0]?.id || 0
+          versionId: latestVersionId ?? 0
         }));
       })
       .catch((nextError) => {
@@ -542,16 +539,12 @@ function SpecRuntimePage() {
     () => packages.find((item) => item.id === selectedPackageId) ?? null,
     [packages, selectedPackageId]
   );
-  const selectedVersion = useMemo(
-    () => packageDetail?.versions.find((item) => item.id === selectedVersionId) ?? null,
-    [packageDetail, selectedVersionId]
-  );
+  const selectedVersionLabel = packageDetail?.package.latestVersionLabel ?? selectedPackage?.latestVersionLabel ?? null;
   const pendingUpdateItem = useMemo(
     () => updateItems.find((item) => item.hasUpdate) ?? null,
     [updateItems]
   );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
-  const versionCount = packageDetail?.versions.length ?? performanceSummary?.versionCount ?? 0;
 
   const closeModal = () => {
     setActiveModal(null);
@@ -843,7 +836,6 @@ function SpecRuntimePage() {
     try {
       const response = await importSpecCloudWorkflow(token, {
         workflowId: workflow.workflowId,
-        sourceWorkspaceId: workflow.sourceWorkspaceId,
         overwriteExisting: false
       });
       setImportResult(response.importResult);
@@ -943,7 +935,7 @@ function SpecRuntimePage() {
     if (!token || !deploymentDetail || selectedPackageId == null) {
       return;
     }
-    const targetVersionId = selectedPackage?.latestVersionId ?? packageDetail?.versions[0]?.id ?? null;
+    const targetVersionId = selectedPackage?.latestVersionId ?? packageDetail?.package.latestVersionId ?? null;
     if (targetVersionId == null) {
       return;
     }
@@ -1058,10 +1050,6 @@ function SpecRuntimePage() {
             <div className={styles.statItem}>
               <div className={styles.statLabel}>Packages</div>
               <div className={styles.statValue}>{runtimeSummary?.packageCount ?? packages.length}</div>
-            </div>
-            <div className={styles.statItem}>
-              <div className={styles.statLabel}>Versions</div>
-              <div className={styles.statValue}>{versionCount}</div>
             </div>
             <div className={styles.statItem}>
               <div className={styles.statLabel}>Deployments</div>
@@ -1202,7 +1190,7 @@ function SpecRuntimePage() {
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
-                    {packageDetail?.versions.length ? (
+                    {packageDetail?.package.latestVersionId ? (
                       <button type="button" className={styles.primaryButton} onClick={() => openMutationModal('deployment')}>
                         Create Deployment
                       </button>
@@ -1215,7 +1203,7 @@ function SpecRuntimePage() {
                     >
                       Delete
                     </button>
-                    <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('edit')} disabled={!selectedVersion}>
+                    <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('edit')} disabled={!selectedVersionId}>
                       Edit
                     </button>
                   </div>
@@ -1236,14 +1224,7 @@ function SpecRuntimePage() {
                   </div>
 
                   <div className={styles.metaList}>
-                    <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{selectedPackage.packageKey}</span></div>
-                    <div className={styles.metaRow}><span className={styles.metaKey}>Schema</span><span>{selectedPackage.schemaVersion}</span></div>
-                    <div className={styles.metaRow}><span className={styles.metaKey}>Source</span><span>{selectedPackage.sourceType}</span></div>
                     <div className={styles.metaRow}><span className={styles.metaKey}>Updated</span><span>{formatDateTime(selectedPackage.updatedAt)}</span></div>
-                    <div className={styles.metaRow}>
-                      <span className={styles.metaKey}>Versions</span>
-                      <span>{packageDetail.versions.map((item) => formatSpecVersionLabel(item)).join(', ') || '未发布版本'}</span>
-                    </div>
                   </div>
 
                   <div className={styles.toolbar}>
@@ -1283,29 +1264,6 @@ function SpecRuntimePage() {
                       </div>
                     </section>
                   ) : null}
-                  <details className={styles.diagnosticsDetails}>
-                    <summary>Diagnostics</summary>
-                    <div className={styles.detailGrid}>
-                      <div className={styles.detailColumn}>
-                        <section className={styles.subPanel}>
-                          <h3 className={styles.sectionTitle}>Version Registry</h3>
-                          <pre className={styles.pre}>{formatJson(selectedVersion ?? packageDetail.versions[0] ?? {})}</pre>
-                        </section>
-                      </div>
-                      <div className={styles.detailColumn}>
-                        <section className={styles.subPanel}>
-                          <h3 className={styles.sectionTitle}>Import Diagnostics</h3>
-                          <pre className={styles.pre}>
-                            {selectedVersion
-                              ? formatJson(selectedVersion.importDiagnostics)
-                              : importResult
-                                ? formatJson(importResult)
-                                : '{}'}
-                          </pre>
-                        </section>
-                      </div>
-                    </div>
-                  </details>
                 </div>
               ) : (
                 <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看详情。</div>
@@ -1500,30 +1458,16 @@ function SpecRuntimePage() {
                       </section>
                       <div className={styles.detailGrid}>
                         <div className={styles.detailColumn}>
-                        <div className={styles.metaList}>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>{formatDeploymentLabel(deploymentDetail)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Package Key</span><span>{deploymentDetail.packageKey}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{formatSpecVersionLabel(deploymentDetail)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
-                          <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>
-                        </div>
-                        </div>
-                        <div className={styles.detailColumn}>
-                          <details className={styles.diagnosticsDetails}>
-                            <summary>Deployment Diagnostics</summary>
-                            <section className={styles.subPanel}>
-                              <h3 className={styles.sectionTitle}>Compatibility Snapshot</h3>
-                              <pre className={styles.pre}>{formatJson(deploymentDetail.compatibilitySnapshot)}</pre>
-                            </section>
-                            <section className={styles.subPanel}>
-                              <h3 className={styles.sectionTitle}>Deployment Validation</h3>
-                              <pre className={styles.pre}>{formatJson(deploymentDetail.deploymentValidation)}</pre>
-                            </section>
-                          </details>
+                          <div className={styles.metaList}>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Deployment</span><span>{formatDeploymentLabel(deploymentDetail)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{formatSpecVersionLabel(deploymentDetail)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1579,25 +1523,13 @@ function SpecRuntimePage() {
       >
         <div className={styles.stack}>
           <div className={styles.toolbar}>
-            <select
-              className={styles.select}
-              value={selectedVersionId ?? 0}
-              onChange={(event) => setSelectedVersionId(Number(event.target.value) || null)}
-            >
-              <option value={0}>选择 version</option>
-              {(packageDetail?.versions ?? []).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.versionLabel}
-                </option>
-              ))}
-            </select>
             <span className={styles.inlineMeta}>
-              {busyAction === 'load-bundle' ? '正在加载 bundle...' : selectedVersion ? `当前版本 ${selectedVersion.versionLabel}` : '未选择版本'}
+              {busyAction === 'load-bundle' ? '正在加载 bundle...' : selectedVersionId ? `当前版本 ${selectedVersionLabel ?? formatObjectVersion(packageDetail?.package.latestVersionNo)}` : '未选择版本'}
             </span>
           </div>
           <textarea className={styles.modalTextarea} value={editBundleText} onChange={(event) => setEditBundleText(event.target.value)} placeholder="version bundle JSON" />
           <div className={styles.buttonRow}>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleSaveVersionBundle()} disabled={!selectedVersion || !editBundleText.trim() || busyAction === 'save-bundle'}>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleSaveVersionBundle()} disabled={!selectedVersionId || !editBundleText.trim() || busyAction === 'save-bundle'}>
               Save Version
             </button>
           </div>
@@ -1649,18 +1581,7 @@ function SpecRuntimePage() {
       >
         <div className={styles.stack}>
           <div className={styles.fieldRow}>
-            <select
-              className={styles.select}
-              value={deploymentForm.versionId}
-              onChange={(event) => setDeploymentForm((current) => ({ ...current, versionId: Number(event.target.value) }))}
-            >
-              <option value={0}>选择版本</option>
-              {(packageDetail?.versions ?? []).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.versionLabel}
-                </option>
-              ))}
-            </select>
+            <div className={styles.fieldHint}>当前版本 {selectedVersionLabel ?? formatObjectVersion(packageDetail?.package.latestVersionNo)}</div>
             <div className={styles.fieldHint}>{formatRuntimeProfileLabel(deploymentForm.runtimeProfileKey)}</div>
           </div>
           <div className={styles.fieldRow}>
