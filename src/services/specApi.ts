@@ -51,7 +51,6 @@ export interface SpecStrategyMetadata {
   workflowId: string;
   name: string;
   schemaVersion: string;
-  sourceWorkspaceId?: string | null;
   owner?: string | null;
   tags: string[];
   generatedAt?: string | null;
@@ -87,7 +86,6 @@ export interface SpecBundle {
 
 export interface SpecPackageDetailResponse {
   package: SpecPackageSummary;
-  versions: SpecVersionSummary[];
 }
 
 export interface SpecUpdateCheckItem {
@@ -111,7 +109,6 @@ export interface SpecCloudWorkflowSummary {
   tags: string[];
   status?: string | null;
   publishable: boolean;
-  sourceWorkspaceId: string;
   boundStrategyId?: string | null;
   boundStrategyName?: string | null;
   online: boolean;
@@ -761,7 +758,6 @@ export const importSpecCloudWorkflow = async (
   token: string,
   request: {
     workflowId: string;
-    sourceWorkspaceId?: string | null;
     overwriteExisting?: boolean;
   }
 ): Promise<SpecBundleSaveResponse> =>

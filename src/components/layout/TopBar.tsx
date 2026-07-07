@@ -28,12 +28,11 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
-const CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
-const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
-const CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
-const CLOUD_GATEWAY_ORIGIN = new URL(CLOUD_GATEWAY_URL).origin;
-const CLOUD_STUDIO_URL = CLOUD_PLATFORM_URL;
-const CLOUD_BILLING_URL = `${CLOUD_PLATFORM_URL}/?page=billing`;
+const DEFAULT_CLOUD_PLATFORM_URL = 'http://127.0.0.1:5273';
+const DEFAULT_CLOUD_STUDIO_URL = 'http://127.0.0.1:5274';
+const DEFAULT_CLOUD_GATEWAY_URL = 'http://127.0.0.1:8200';
+const CLOUD_PLATFORM_ORIGIN = 'https://ati.broyustudio.com';
+const CLOUD_GATEWAY_ORIGIN = 'https://ati-gateway.broyustudio.com';
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error', label: '系统报错' },
   { value: 'usage_problem', label: '使用问题' },
@@ -50,6 +49,59 @@ const formatCloudUserLabel = (
     return `${displayName} · ${email}`;
   }
   return displayName || email || fallback;
+};
+
+const normalizeCloudGatewayUrl = (value?: string | null): string => {
+  const trimmed = String(value ?? '').trim();
+  return (trimmed || DEFAULT_CLOUD_GATEWAY_URL).replace(/\/+$/, '');
+};
+
+const resolveCloudPlatformUrl = (gatewayUrl: string): string => {
+  try {
+    const url = new URL(gatewayUrl);
+    const hostname = url.hostname.toLowerCase();
+    if (
+      hostname === '127.0.0.1' ||
+      hostname === 'localhost' ||
+      hostname === 'cloud-gateway'
+    ) {
+      return DEFAULT_CLOUD_PLATFORM_URL;
+    }
+    if (hostname === 'ati-gateway.broyustudio.com') {
+      return 'https://ati.broyustudio.com';
+    }
+  } catch {
+    return DEFAULT_CLOUD_PLATFORM_URL;
+  }
+  return DEFAULT_CLOUD_PLATFORM_URL;
+};
+
+const resolveCloudStudioUrl = (gatewayUrl: string): string => {
+  try {
+    const url = new URL(gatewayUrl);
+    const hostname = url.hostname.toLowerCase();
+    if (
+      hostname === '127.0.0.1' ||
+      hostname === 'localhost' ||
+      hostname === 'cloud-gateway'
+    ) {
+      return DEFAULT_CLOUD_STUDIO_URL;
+    }
+    if (hostname === 'ati-gateway.broyustudio.com') {
+      return 'https://ati-studio.broyustudio.com';
+    }
+  } catch {
+    return DEFAULT_CLOUD_STUDIO_URL;
+  }
+  return DEFAULT_CLOUD_STUDIO_URL;
+};
+
+const getUrlOrigin = (value: string): string | null => {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
 };
 
 function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
@@ -105,16 +157,21 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
-  const cloudAccountFetchable = Boolean(
-    cloudAuthorization?.enabled &&
-      (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
-  );
-  const cloudRuntimeCredentialMissing = Boolean(
-    cloudAuthorization?.enabled && !cloudAuthorization?.runtime_access_token_present
-  );
+  const cloudGatewayUrl = normalizeCloudGatewayUrl(cloudAuthorization?.gateway_url);
+  const cloudPlatformUrl = resolveCloudPlatformUrl(cloudGatewayUrl);
+  const cloudStudioUrl = resolveCloudStudioUrl(cloudGatewayUrl);
+  const cloudGatewayOrigin = getUrlOrigin(cloudGatewayUrl);
+  const cloudPlatformOrigin = getUrlOrigin(cloudPlatformUrl);
   const cloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
+  );
+  const cloudAccountFetchable = Boolean(
+    cloudBound &&
+      (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
+  );
+  const cloudRuntimeCredentialMissing = Boolean(
+    cloudBound && cloudAuthorization?.runtime_access_token_present !== true
   );
   const subscriptionUser =
     runtimeLease?.user_id ||
@@ -298,7 +355,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       dispatch(addToast({ message: t('topbar.toast.missing_local_identity'), variant: 'error' }));
       return;
     }
-    const targetUrl = new URL(`${CLOUD_PLATFORM_URL}/`);
+    const targetUrl = new URL(`${cloudPlatformUrl}/`);
     targetUrl.searchParams.set('page', 'local-license');
     targetUrl.searchParams.set('bind_local', '1');
     targetUrl.searchParams.set('fingerprint', fingerprint);
@@ -463,7 +520,12 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 
   useEffect(() => {
     const handleCloudBindMessage = (event: MessageEvent) => {
-      if (event.origin !== CLOUD_PLATFORM_ORIGIN && event.origin !== CLOUD_GATEWAY_ORIGIN) {
+      if (
+        event.origin !== cloudGatewayOrigin &&
+        event.origin !== cloudPlatformOrigin &&
+        event.origin !== CLOUD_PLATFORM_ORIGIN &&
+        event.origin !== CLOUD_GATEWAY_ORIGIN
+      ) {
         return;
       }
       const payload = event.data as {
@@ -482,7 +544,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           cloudSessionToken: payload.sessionToken,
           cloudRuntimeToken: payload.runtimeToken ?? null,
           cloudRuntimeTokenExpiresAt: payload.runtimeTokenExpiresAt ?? null,
-          cloudGatewayUrl: payload.gatewayUrl || CLOUD_GATEWAY_URL,
+          cloudGatewayUrl: payload.gatewayUrl || cloudGatewayUrl,
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
@@ -516,7 +578,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       window.removeEventListener('message', handleCloudBindMessage);
     };
-  }, [authToken, dispatch, t]);
+  }, [authToken, cloudGatewayOrigin, cloudGatewayUrl, cloudPlatformOrigin, dispatch, t]);
 
   return (
     <header className={styles.topBar}>
@@ -796,7 +858,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                           notifyDemoModeBlocked();
                           return;
                         }
-                        window.open(CLOUD_STUDIO_URL, '_blank', 'noopener,noreferrer');
+                        window.open(cloudStudioUrl, '_blank', 'noopener,noreferrer');
                       }}
                     >
                       {t('topbar.cloud.open_studio')}
@@ -809,7 +871,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                           notifyDemoModeBlocked();
                           return;
                         }
-                        window.open(CLOUD_BILLING_URL, '_blank', 'noopener,noreferrer');
+                        window.open(`${cloudPlatformUrl}/?page=billing`, '_blank', 'noopener,noreferrer');
                       }}
                     >
                       {t('topbar.cloud.open_member_page')}
