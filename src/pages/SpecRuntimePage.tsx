@@ -29,6 +29,7 @@ import {
   importSpecBundleFile,
   importSpecCloudWorkflow,
   installSpecPackageUpdate,
+  isSpecCloudAuthRequiredError,
   saveSpecRuntimeBaseline,
   saveSpecVersionBundle,
   startSpecDeployment,
@@ -56,6 +57,7 @@ const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const DEFAULT_UPDATE_CHANNEL = 'stable';
+const CLOUD_PLATFORM_LOGIN_URL = 'https://ati.broyustudio.com/login';
 
 type SidebarMode = 'local' | 'cloud';
 type CloudTab = 'private' | 'market';
@@ -206,6 +208,8 @@ function SpecRuntimePage() {
   const [cloudTab, setCloudTab] = useState<CloudTab>('private');
   const [cloudWorkflows, setCloudWorkflows] = useState<SpecCloudWorkflowSummary[]>([]);
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
+  const [cloudWorkflowsError, setCloudWorkflowsError] = useState<string | null>(null);
+  const [cloudLoginRequired, setCloudLoginRequired] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
   const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
@@ -288,8 +292,30 @@ function SpecRuntimePage() {
   }, [refreshOverview, token]);
 
   const refreshCloudWorkflows = useCallback(async (authToken: string) => {
+    setCloudWorkflowsError(null);
+    setCloudLoginRequired(false);
     const items = await fetchSpecCloudWorkflows(authToken);
     setCloudWorkflows(items);
+    setCloudWorkflowsLoaded(true);
+  }, []);
+
+  const handleOpenCloudLogin = useCallback(() => {
+    const confirmed = window.confirm('云平台登录态已失效或本地绑定凭证不可用。是否打开云平台登录页？');
+    if (!confirmed) {
+      return;
+    }
+    window.open(CLOUD_PLATFORM_LOGIN_URL, '_blank', 'noopener,noreferrer');
+  }, []);
+
+  const handleCloudWorkflowLoadError = useCallback((nextError: unknown, fallbackMessage: string) => {
+    if (isSpecCloudAuthRequiredError(nextError)) {
+      setCloudWorkflowsError('云平台登录态已失效或本地绑定凭证不可用。请登录云平台后重新绑定或刷新。');
+      setCloudLoginRequired(true);
+      setCloudWorkflowsLoaded(true);
+      return;
+    }
+    setCloudLoginRequired(false);
+    setCloudWorkflowsError(nextError instanceof Error ? nextError.message : fallbackMessage);
     setCloudWorkflowsLoaded(true);
   }, []);
 
@@ -343,9 +369,9 @@ function SpecRuntimePage() {
       return;
     }
     void refreshCloudWorkflows(token).catch((nextError) => {
-      setError(nextError instanceof Error ? nextError.message : '加载云端 workflows 失败');
+      handleCloudWorkflowLoadError(nextError, '加载云端 workflows 失败');
     });
-  }, [cloudTab, cloudWorkflowsLoaded, refreshCloudWorkflows, sidebarMode, token]);
+  }, [cloudTab, cloudWorkflowsLoaded, handleCloudWorkflowLoadError, refreshCloudWorkflows, sidebarMode, token]);
 
   useEffect(() => {
     if (!token || selectedPackageId == null) {
@@ -829,6 +855,10 @@ function SpecRuntimePage() {
       setSelectedVersionId(response.version.id);
       setSidebarMode('local');
     } catch (nextError) {
+      if (isSpecCloudAuthRequiredError(nextError)) {
+        handleCloudWorkflowLoadError(nextError, '导入云端 workflow 失败');
+        return;
+      }
       setError(nextError instanceof Error ? nextError.message : '导入云端 workflow 失败');
     } finally {
       setBusyAction(null);
@@ -1112,7 +1142,7 @@ function SpecRuntimePage() {
                         setCloudWorkflowsLoaded(false);
                         if (token) {
                           void refreshCloudWorkflows(token).catch((nextError) => {
-                            setError(nextError instanceof Error ? nextError.message : '刷新云端 workflows 失败');
+                            handleCloudWorkflowLoadError(nextError, '刷新云端 workflows 失败');
                           });
                         }
                       }}
@@ -1138,6 +1168,20 @@ function SpecRuntimePage() {
                   </div>
                   {cloudTab === 'private' ? (
                     <div className={styles.list}>
+                      {cloudWorkflowsError ? (
+                        <div className={styles.cloudAuthNotice}>
+                          <div>{cloudWorkflowsError}</div>
+                          {cloudLoginRequired ? (
+                            <button
+                              type="button"
+                              className={styles.secondaryButton}
+                              onClick={handleOpenCloudLogin}
+                            >
+                              登录云平台
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
                       {cloudWorkflows.map((item) => (
                         <div key={item.workflowId} className={styles.cloudCard}>
                           <div className={styles.cloudCardBody}>
@@ -1160,7 +1204,7 @@ function SpecRuntimePage() {
                           </button>
                         </div>
                       ))}
-                      {cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
+                      {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
                     </div>
                   ) : (
                     <div className={styles.empty}>Market Presets 暂未接入，先保留此标签页。</div>

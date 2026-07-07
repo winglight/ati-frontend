@@ -676,6 +676,26 @@ type RequestInitWithJson = RequestInit & {
   body?: BodyInit | null;
 };
 
+export class SpecApiError extends Error {
+  status: number;
+  detail?: string;
+
+  constructor(message: string, status: number, detail?: string) {
+    super(message);
+    this.name = 'SpecApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export const isSpecCloudAuthRequiredError = (error: unknown): boolean => {
+  if (error instanceof SpecApiError) {
+    return error.status === 401 || error.detail === 'cloud_auth_required';
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.includes('cloud_auth_required');
+};
+
 const buildHeaders = (token: string, contentType = true): HeadersInit => {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`
@@ -701,15 +721,17 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitWith
 
     if (!response.ok) {
       let message = `SPEC request failed: ${response.status}`;
+      let detail: string | undefined;
       try {
         const payload = (await response.json()) as { detail?: string };
         if (payload?.detail) {
-          message = payload.detail;
+          detail = payload.detail;
+          message = detail;
         }
       } catch {
         // ignore malformed error payloads
       }
-      throw new Error(message);
+      throw new SpecApiError(message, response.status, detail);
     }
 
     if (response.status === 204) {

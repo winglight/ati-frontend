@@ -503,6 +503,17 @@
   background: rgba(248, 250, 252, 0.8);
 }
 
+.cloudAuthNotice {
+  border: 1px solid #facc15;
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  color: #713f12;
+  font-size: 0.9rem;
+  background: #fefce8;
+}
+
 .feedbackSuccess {
   color: #047857;
   font-size: 0.9rem;
