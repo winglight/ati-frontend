@@ -1,5 +1,6 @@
 import { buildGetRequestCoalesceKey, coalesceGetJsonRequest, resolveRequestUrl } from './config.js';
 import { normalizeLanguage, type Language } from '../i18n';
+import { isJwtExpired } from '@utils/authToken';
 
 export interface LoginResponse {
   accessToken: string;
@@ -62,6 +63,10 @@ export const login = async (username: string, password: string): Promise<LoginRe
 };
 
 export const fetchCurrentUser = async (token: string): Promise<SessionUser> => {
+  if (isJwtExpired(token)) {
+    throw new AuthApiError('登录状态已过期，请重新登录');
+  }
+
   const url = resolveRequestUrl('/api/auth/me');
   const send = async (): Promise<SessionUser> => {
     const response = await fetch(url, {

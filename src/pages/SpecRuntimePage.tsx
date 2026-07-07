@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -58,6 +58,7 @@ const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const DEFAULT_UPDATE_CHANNEL = 'stable';
 const CLOUD_PLATFORM_LOGIN_URL = 'https://ati.broyustudio.com/login';
+const SPEC_LIST_PAGE_SIZE = 10;
 
 type SidebarMode = 'local' | 'cloud';
 type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
@@ -116,6 +117,23 @@ const formatDeploymentLabel = (deployment?: Pick<SpecDeploymentSummary, 'package
     return '未选择 deployment';
   }
   return `${deployment.packageName} - #${deployment.deploymentId}`;
+};
+
+const formatUpdateVersionLabel = (item: SpecUpdateCheckItem): string => {
+  const current = item.currentVersionLabel ?? item.localVersionLabel ?? 'local unknown';
+  const remote = item.remoteVersionLabel ?? 'no remote version';
+  return item.hasUpdate ? `${current} -> ${remote}` : current;
+};
+
+const formatUpdateDiagnostics = (item: SpecUpdateCheckItem): string => {
+  if (item.error) {
+    return item.error;
+  }
+  const current = item.currentVersionLabel ?? item.localVersionLabel ?? 'local unknown';
+  if (!item.hasUpdate) {
+    return `当前版本 ${current} 已最新。`;
+  }
+  return `可更新到 ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`;
 };
 
 const buildDefaultSpecDocument = (seed: {
@@ -208,6 +226,8 @@ function SpecRuntimePage() {
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
   const [cloudWorkflowsError, setCloudWorkflowsError] = useState<string | null>(null);
   const [cloudLoginRequired, setCloudLoginRequired] = useState(false);
+  const [visibleLocalSpecCount, setVisibleLocalSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
+  const [visibleCloudSpecCount, setVisibleCloudSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
   const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
@@ -370,6 +390,27 @@ function SpecRuntimePage() {
       handleCloudWorkflowLoadError(nextError, '加载云端 workflows 失败');
     });
   }, [cloudWorkflowsLoaded, handleCloudWorkflowLoadError, refreshCloudWorkflows, sidebarMode, token]);
+
+  useEffect(() => {
+    setVisibleLocalSpecCount((current) => Math.min(Math.max(current, SPEC_LIST_PAGE_SIZE), Math.max(packages.length, SPEC_LIST_PAGE_SIZE)));
+  }, [packages.length]);
+
+  useEffect(() => {
+    setVisibleCloudSpecCount((current) =>
+      Math.min(Math.max(current, SPEC_LIST_PAGE_SIZE), Math.max(cloudWorkflows.length, SPEC_LIST_PAGE_SIZE))
+    );
+  }, [cloudWorkflows.length]);
+
+  useEffect(() => {
+    if (selectedPackageId == null) {
+      return;
+    }
+    const selectedIndex = packages.findIndex((item) => item.id === selectedPackageId);
+    if (selectedIndex < 0) {
+      return;
+    }
+    setVisibleLocalSpecCount((current) => Math.max(current, Math.ceil((selectedIndex + 1) / SPEC_LIST_PAGE_SIZE) * SPEC_LIST_PAGE_SIZE));
+  }, [packages, selectedPackageId]);
 
   useEffect(() => {
     if (!token || selectedPackageId == null) {
@@ -545,6 +586,32 @@ function SpecRuntimePage() {
     [updateItems]
   );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
+  const visiblePackages = useMemo(
+    () => packages.slice(0, visibleLocalSpecCount),
+    [packages, visibleLocalSpecCount]
+  );
+  const visibleCloudWorkflows = useMemo(
+    () => cloudWorkflows.slice(0, visibleCloudSpecCount),
+    [cloudWorkflows, visibleCloudSpecCount]
+  );
+  const localSpecsHasMore = visibleLocalSpecCount < packages.length;
+  const cloudSpecsHasMore = visibleCloudSpecCount < cloudWorkflows.length;
+
+  const handleSpecListScroll = useCallback((
+    event: UIEvent<HTMLDivElement>,
+    mode: SidebarMode
+  ) => {
+    const target = event.currentTarget;
+    const distanceToBottom = target.scrollHeight - target.scrollTop - target.clientHeight;
+    if (distanceToBottom > 48) {
+      return;
+    }
+    if (mode === 'local') {
+      setVisibleLocalSpecCount((current) => Math.min(current + SPEC_LIST_PAGE_SIZE, packages.length));
+      return;
+    }
+    setVisibleCloudSpecCount((current) => Math.min(current + SPEC_LIST_PAGE_SIZE, cloudWorkflows.length));
+  }, [cloudWorkflows.length, packages.length]);
 
   const closeModal = () => {
     setActiveModal(null);
@@ -1064,7 +1131,7 @@ function SpecRuntimePage() {
 
         <div className={styles.layout}>
           <aside className={styles.sidebar}>
-            <section className={`${styles.panel} ${styles.panelTight}`}>
+            <section className={`${styles.panel} ${styles.panelTight} ${styles.specListPanel}`}>
               <div className={styles.segmentedBar}>
                 <button
                   type="button"
@@ -1093,8 +1160,8 @@ function SpecRuntimePage() {
                       +
                     </button>
                   </div>
-                  <div className={styles.list}>
-                    {packages.map((item) => (
+                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'local')}>
+                    {visiblePackages.map((item) => (
                       <button
                         key={item.id}
                         type="button"
@@ -1112,6 +1179,11 @@ function SpecRuntimePage() {
                       </button>
                     ))}
                     {packages.length === 0 ? <div className={styles.empty}>本地还没有导入任何 SPEC。</div> : null}
+                    {localSpecsHasMore ? (
+                      <div className={styles.listPagerHint}>已显示 {visiblePackages.length} / {packages.length}，滚动到底加载下一页。</div>
+                    ) : packages.length > SPEC_LIST_PAGE_SIZE ? (
+                      <div className={styles.listPagerHint}>已显示全部 {packages.length} 条。</div>
+                    ) : null}
                   </div>
                 </>
               ) : (
@@ -1136,7 +1208,7 @@ function SpecRuntimePage() {
                       Refresh
                     </button>
                   </div>
-                  <div className={styles.list}>
+                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'cloud')}>
                     {cloudWorkflowsError ? (
                       <div className={styles.cloudAuthNotice}>
                         <div>{cloudWorkflowsError}</div>
@@ -1151,7 +1223,7 @@ function SpecRuntimePage() {
                         ) : null}
                       </div>
                     ) : null}
-                    {cloudWorkflows.map((item) => (
+                    {visibleCloudWorkflows.map((item) => (
                       <div key={item.workflowId} className={styles.cloudCard}>
                         <div className={styles.cloudCardBody}>
                           <div className={styles.cloudTitleRow}>
@@ -1174,6 +1246,11 @@ function SpecRuntimePage() {
                       </div>
                     ))}
                     {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
+                    {!cloudWorkflowsError && cloudSpecsHasMore ? (
+                      <div className={styles.listPagerHint}>已显示 {visibleCloudWorkflows.length} / {cloudWorkflows.length}，滚动到底加载下一页。</div>
+                    ) : !cloudWorkflowsError && cloudWorkflows.length > SPEC_LIST_PAGE_SIZE ? (
+                      <div className={styles.listPagerHint}>已显示全部 {cloudWorkflows.length} 条。</div>
+                    ) : null}
                   </div>
                 </>
               )}
@@ -1253,12 +1330,10 @@ function SpecRuntimePage() {
                       <div className={styles.metaList}>
                         {updateItems.map((item) => (
                           <div key={`${item.packageId}-${item.remoteVersionLabel ?? 'none'}`} className={styles.metaRow}>
-                            <span className={styles.metaKey}>{item.remoteVersionLabel ?? 'no remote version'}</span>
-                            <span>
-                              {item.error
-                                ? item.error
-                                : `${item.hasUpdate ? '可更新' : '已最新'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`}
+                            <span className={styles.metaKey}>
+                              {formatUpdateVersionLabel(item)}
                             </span>
+                            <span>{formatUpdateDiagnostics(item)}</span>
                           </div>
                         ))}
                       </div>

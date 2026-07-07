@@ -46,6 +46,7 @@
     "src/services/websocketHub.test.ts",
     "src/utils/timezone.test.ts",
     "src/utils/specPerformanceRange.test.ts",
+    "src/utils/authToken.test.ts",
     "src/utils/dateTime.test.ts",
     "src/store/thunks/initializeDashboard.test.ts",
     "src/store/thunks/optimizer.domCoverage.test.ts",
