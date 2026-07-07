@@ -60,7 +60,6 @@ const DEFAULT_UPDATE_CHANNEL = 'stable';
 const CLOUD_PLATFORM_LOGIN_URL = 'https://ati.broyustudio.com/login';
 
 type SidebarMode = 'local' | 'cloud';
-type CloudTab = 'private' | 'market';
 type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
@@ -205,7 +204,6 @@ function SpecRuntimePage() {
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [updateFeedbackKind, setUpdateFeedbackKind] = useState<FeedbackKind>('success');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('local');
-  const [cloudTab, setCloudTab] = useState<CloudTab>('private');
   const [cloudWorkflows, setCloudWorkflows] = useState<SpecCloudWorkflowSummary[]>([]);
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
   const [cloudWorkflowsError, setCloudWorkflowsError] = useState<string | null>(null);
@@ -365,13 +363,13 @@ function SpecRuntimePage() {
   }, [deployments, searchParams]);
 
   useEffect(() => {
-    if (!token || sidebarMode !== 'cloud' || cloudTab !== 'private' || cloudWorkflowsLoaded) {
+    if (!token || sidebarMode !== 'cloud' || cloudWorkflowsLoaded) {
       return;
     }
     void refreshCloudWorkflows(token).catch((nextError) => {
       handleCloudWorkflowLoadError(nextError, '加载云端 workflows 失败');
     });
-  }, [cloudTab, cloudWorkflowsLoaded, handleCloudWorkflowLoadError, refreshCloudWorkflows, sidebarMode, token]);
+  }, [cloudWorkflowsLoaded, handleCloudWorkflowLoadError, refreshCloudWorkflows, sidebarMode, token]);
 
   useEffect(() => {
     if (!token || selectedPackageId == null) {
@@ -1150,65 +1148,45 @@ function SpecRuntimePage() {
                       Refresh
                     </button>
                   </div>
-                  <div className={styles.tabBar}>
-                    <button
-                      type="button"
-                      className={`${styles.tabButton} ${cloudTab === 'private' ? styles.tabButtonActive : ''}`}
-                      onClick={() => setCloudTab('private')}
-                    >
-                      Privates
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.tabButton} ${cloudTab === 'market' ? styles.tabButtonActive : ''}`}
-                      onClick={() => setCloudTab('market')}
-                    >
-                      Market
-                    </button>
-                  </div>
-                  {cloudTab === 'private' ? (
-                    <div className={styles.list}>
-                      {cloudWorkflowsError ? (
-                        <div className={styles.cloudAuthNotice}>
-                          <div>{cloudWorkflowsError}</div>
-                          {cloudLoginRequired ? (
-                            <button
-                              type="button"
-                              className={styles.secondaryButton}
-                              onClick={handleOpenCloudLogin}
-                            >
-                              登录云平台
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {cloudWorkflows.map((item) => (
-                        <div key={item.workflowId} className={styles.cloudCard}>
-                          <div className={styles.cloudCardBody}>
-                            <div className={styles.cloudTitleRow}>
-                              <span className={styles.listTitle}>{item.name}</span>
-                              <span className={styles.statusPill}>{item.status ?? 'draft'}</span>
-                            </div>
-                            <div className={styles.listDescription}>{item.description || '未提供 workflow 描述'}</div>
-                            <div className={styles.listMeta}>
-                              {item.boundStrategyName ?? item.boundStrategyId ?? '未绑定策略'} · {formatDateTime(item.updatedAt)}
-                            </div>
-                          </div>
+                  <div className={styles.list}>
+                    {cloudWorkflowsError ? (
+                      <div className={styles.cloudAuthNotice}>
+                        <div>{cloudWorkflowsError}</div>
+                        {cloudLoginRequired ? (
                           <button
                             type="button"
-                            className={styles.primaryButton}
-                            onClick={() => void handleImportCloudWorkflow(item)}
-                            disabled={busyAction === `import-cloud-${item.workflowId}`}
+                            className={styles.secondaryButton}
+                            onClick={handleOpenCloudLogin}
                           >
-                            Import
+                            登录云平台
                           </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {cloudWorkflows.map((item) => (
+                      <div key={item.workflowId} className={styles.cloudCard}>
+                        <div className={styles.cloudCardBody}>
+                          <div className={styles.cloudTitleRow}>
+                            <span className={styles.listTitle}>{item.name}</span>
+                            <span className={styles.statusPill}>{item.status ?? 'draft'}</span>
+                          </div>
+                          <div className={styles.listDescription}>{item.description || '未提供 workflow 描述'}</div>
+                          <div className={styles.listMeta}>
+                            {item.boundStrategyName ?? item.boundStrategyId ?? '未绑定策略'} · {formatDateTime(item.updatedAt)}
+                          </div>
                         </div>
-                      ))}
-                      {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
-                    </div>
-                  ) : (
-                    <div className={styles.empty}>Market Presets 暂未接入，先保留此标签页。</div>
-                  )}
+                        <button
+                          type="button"
+                          className={styles.primaryButton}
+                          onClick={() => void handleImportCloudWorkflow(item)}
+                          disabled={busyAction === `import-cloud-${item.workflowId}`}
+                        >
+                          Import
+                        </button>
+                      </div>
+                    ))}
+                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
+                  </div>
                 </>
               )}
             </section>
