@@ -1,4 +1,5 @@
 import { resolveWsUrl } from './config.js';
+import { isJwtExpired } from '@utils/authToken';
 
 export const MANAGED_WS_HEARTBEAT_INTERVAL_MS = 30000;
 const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_WEBSOCKET === 'true';
@@ -282,7 +283,7 @@ class ManagedWebSocket {
     this.log('resolving token from subscribers');
     for (const subscriber of this.subscribers.values()) {
       const token = subscriber.tokenProvider();
-      if (token) {
+      if (token && !isJwtExpired(token)) {
         this.log('resolved token for connection');
         return token;
       }

@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { fetchCurrentUser, login, AuthApiError, SessionUser } from '@services/authApi';
 import type { RootState } from '@store/index';
+import { isJwtExpired } from '@utils/authToken';
 
 const ACCESS_TOKEN_KEY = 'algoTrader.accessToken';
 const AUTO_LOGIN_PREF_KEY = 'algoTrader.autoLogin';
@@ -30,7 +31,14 @@ export const readPersistedToken = (): string | null => {
     return null;
   }
   const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
-  return token && token.length > 0 ? token : null;
+  if (!token || token.length === 0) {
+    return null;
+  }
+  if (isJwtExpired(token)) {
+    persistAccessToken(null);
+    return null;
+  }
+  return token;
 };
 
 export const persistAutoLoginPreference = (autoLogin: boolean) => {

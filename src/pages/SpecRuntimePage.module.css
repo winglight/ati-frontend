@@ -109,6 +109,11 @@
   overflow: auto;
 }
 
+.specListPanel {
+  height: calc(100dvh - 180px);
+  min-height: 520px;
+}
+
 .listButton,
 .versionCard {
   display: flex;
@@ -165,6 +170,18 @@
   color: var(--color-text-secondary, #5b6880);
   font-size: 0.82rem;
   line-height: 1.45;
+}
+
+.listPagerHint {
+  flex: 0 0 auto;
+  border: 1px solid rgba(214, 220, 232, 0.85);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .cloudCard {
@@ -642,6 +659,17 @@
   padding: 16px;
 }
 
+.specListPanel {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 180px);
+  max-height: calc(100dvh - 180px);
+  min-height: 520px;
+  overflow: hidden;
+  position: sticky;
+  top: 16px;
+}
+
 .subPanel,
 .runtimeRuleCard,
 .diagnosticsDetails,
@@ -749,8 +777,12 @@
 
 .list {
   gap: 12px;
+  flex: 1 1 auto;
   max-height: none;
-  overflow: visible;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
 }
 
 .listButton,
@@ -781,6 +813,13 @@
   font-size: 15px;
   font-weight: 800;
   overflow-wrap: anywhere;
+}
+
+.listPagerHint {
+  border-color: #dce4ee;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .detailTitle {
@@ -984,6 +1023,13 @@
   .primaryButton,
   .secondaryButton {
     white-space: normal;
+  }
+
+  .runtimeRoot .specListPanel {
+    height: calc(100dvh - 96px);
+    max-height: calc(100dvh - 96px);
+    min-height: 420px;
+    position: static;
   }
 }
 

@@ -92,7 +92,10 @@ export interface SpecUpdateCheckItem {
   packageId: number;
   packageKey: string;
   localVersionLabel?: string | null;
+  currentVersionLabel?: string | null;
+  currentWorkflowVersion?: number | null;
   remoteVersionLabel?: string | null;
+  remoteWorkflowVersion?: number | null;
   remoteSpecHash?: string | null;
   remotePublishedAt?: string | null;
   hasUpdate: boolean;
