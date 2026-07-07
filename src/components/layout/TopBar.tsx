@@ -105,7 +105,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
-  const cloudAccountFetchable = Boolean(cloudAuthorization?.enabled && cloudAuthorization?.session_token_present);
+  const cloudAccountFetchable = Boolean(
+    cloudAuthorization?.enabled &&
+      (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
+  );
   const cloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
@@ -463,6 +466,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       const payload = event.data as {
         type?: string;
         sessionToken?: string;
+        runtimeToken?: string;
+        runtimeTokenExpiresAt?: string | null;
         gatewayUrl?: string;
       } | null;
       if (!payload || payload.type !== 'ati-cloud-local-bind-complete' || !payload.sessionToken || !authToken) {
@@ -472,6 +477,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       void dispatch(
         syncCloudLicenseFromCallback({
           cloudSessionToken: payload.sessionToken,
+          cloudRuntimeToken: payload.runtimeToken ?? null,
+          cloudRuntimeTokenExpiresAt: payload.runtimeTokenExpiresAt ?? null,
           cloudGatewayUrl: payload.gatewayUrl || CLOUD_GATEWAY_URL,
         })
       ).then((action) => {
