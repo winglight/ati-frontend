@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import Modal from '@components/modals/Modal';
 import RouteError from '@components/layout/RouteError';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
@@ -159,6 +160,8 @@ const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
   intents: [],
   timestamp: null
 };
+
+const EXIT_ENGINE_GUIDE_STORAGE_KEY = 'exit-engine.ee-rule-guide.seen.v1';
 
 const SCENARIO_PRESET_TEXT: Record<
   'none' | 'sim_timeout' | 'p_loss_breach' | 'cooldown_hit' | 'orders_reject',
@@ -371,6 +374,7 @@ function ExitSimulationWorkspacePage() {
     direction: 'asc' | 'desc';
   }>({ key: 'updatedAt', direction: 'desc' });
   const [experimentPage, setExperimentPage] = useState(1);
+  const [ruleGuideOpen, setRuleGuideOpen] = useState(false);
 
   const [intentSubmitting, setIntentSubmitting] = useState(false);
   const [latestIntent, setLatestIntent] = useState<ExitIntentItem | null>(null);
@@ -775,6 +779,31 @@ function ExitSimulationWorkspacePage() {
     const next = new URLSearchParams(location.search);
     next.set('tab', tab);
     navigate(`${location.pathname}?${next.toString()}`, { replace: true });
+  };
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(EXIT_ENGINE_GUIDE_STORAGE_KEY) !== 'seen') {
+        setRuleGuideOpen(true);
+      }
+    } catch (_error) {
+      void _error;
+      setRuleGuideOpen(true);
+    }
+  }, []);
+
+  const closeRuleGuide = () => {
+    try {
+      window.localStorage.setItem(EXIT_ENGINE_GUIDE_STORAGE_KEY, 'seen');
+    } catch (_error) {
+      void _error;
+    }
+    setRuleGuideOpen(false);
+  };
+
+  const openTemplatesFromRuleGuide = () => {
+    closeRuleGuide();
+    setTab('templates');
   };
 
   useEffect(() => {
@@ -2197,6 +2226,51 @@ function ExitSimulationWorkspacePage() {
 
   return (
     <div className={styles.page}>
+      <Modal
+        open={ruleGuideOpen}
+        title="创建 EE Rule 的推荐顺序"
+        subtitle="首次进入 Exit Engine 时，请先按模板到资产应用的顺序配置规则。"
+        onClose={closeRuleGuide}
+        size="md"
+      >
+        <div className={styles.ruleGuide}>
+          <div className={styles.ruleGuideSteps} aria-label="EE rule creation steps">
+            <div className={styles.ruleGuideStep}>
+              <span>1</span>
+              <div>
+                <strong>先创建退出模板</strong>
+                <p>退出模板定义可复用的退出行为，是后续 EE rule 的基础。</p>
+              </div>
+            </div>
+            <div className={styles.ruleGuideStep}>
+              <span>2</span>
+              <div>
+                <strong>模板依赖 3 种退出方式</strong>
+                <p>按业务需要组合硬止损、止盈/分批止盈、移动或时间退出这三类退出方式。</p>
+              </div>
+            </div>
+            <div className={styles.ruleGuideStep}>
+              <span>3</span>
+              <div>
+                <strong>再基于资产 symbol 创建资产应用</strong>
+                <p>将模板应用到具体资产，例如 MNQ、MES 或自定义 symbol，并保存对应资产级规则。</p>
+              </div>
+            </div>
+          </div>
+          <div className={styles.ruleGuideNote}>
+            规则顺序：退出模板、选择退出方式、symbol 资产应用。资产应用负责把模板绑定到具体交易标的。
+          </div>
+          <div className={styles.ruleGuideActions}>
+            <button type="button" className={styles.secondaryButton} onClick={closeRuleGuide}>
+              稍后再看
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={openTemplatesFromRuleGuide}>
+              去 Templates
+            </button>
+          </div>
+        </div>
+      </Modal>
+
       <PageHeader
         title="Simulation Workspace"
         description="集中处理订单流配置、dry-run 验证、概率仿真与实验回放。"

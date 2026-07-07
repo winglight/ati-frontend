@@ -65,6 +65,11 @@
   border-color: rgba(99, 179, 237, 0.42);
 }
 
+.desktopAdapterBadge {
+  margin-right: 0.75rem;
+  max-width: min(24rem, 28vw);
+}
+
 .logoImage {
   display: block;
   height: 42px;

@@ -3,10 +3,6 @@ import { useStore } from 'react-redux';
 import clsx from 'clsx';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import type {
-  AccountAnalyticsPoint,
-  AccountAnalyticsRange,
-  AccountAnalyticsSeriesMap,
-  AccountSummary,
   PositionItem,
   RiskRuleItem,
   StrategyPerformanceSnapshot,
@@ -80,76 +76,21 @@ import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import DashboardOverview from '@pages/Dashboard';
 import { useTranslation } from 'react-i18next';
 import { buildDemoModeToast } from '@utils/demoMode';
+import {
+  mergeExitOverlayItems,
+  sameExitAtrValues,
+  sameExitOverlayTargets
+} from './dashboardExitTargets';
 
 const StrategyDetailModal = lazy(() => import('@components/modals/StrategyDetailModal'));
 const StrategyEditorModal = lazy(() => import('@components/modals/StrategyEditorModal'));
 const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
 const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
 const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
-const AccountAnalyticsModal = lazy(() => import('@components/modals/AccountAnalyticsModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
-
-const ANALYTICS_RANGE_DAYS: Record<AccountAnalyticsRange, number> = {
-  '1m': 30,
-  '3m': 90,
-  '1y': 365
-};
-
-const buildSyntheticAccountAnalytics = (account: AccountSummary | null): AccountAnalyticsPoint[] => {
-  const totalDays = ANALYTICS_RANGE_DAYS['1y'];
-  const targetEquity = account?.equity ?? 1_000_000;
-  const equityFloor = Math.max(targetEquity * 0.72, targetEquity - Math.max(targetEquity * 0.28, 320_000));
-
-  const targetPnl = account ? account.pnlRealized + account.pnlUnrealized : targetEquity * 0.12;
-  const pnlMagnitude = Math.max(Math.abs(targetPnl), targetEquity * 0.08);
-  const pnlStart = targetPnl - pnlMagnitude * 0.4;
-
-  const startDate = new Date();
-  startDate.setUTCHours(0, 0, 0, 0);
-  startDate.setUTCDate(startDate.getUTCDate() - (totalDays - 1));
-
-  return Array.from({ length: totalDays }, (_, index) => {
-    const progress = totalDays <= 1 ? 1 : index / (totalDays - 1);
-    const pointDate = new Date(startDate);
-    pointDate.setUTCDate(startDate.getUTCDate() + index);
-
-    const seasonal = Math.sin(progress * Math.PI * 4);
-    const wave = Math.sin(index * 0.21);
-    const swing = Math.cos(index * 0.13);
-
-    const equityTrend = equityFloor + (targetEquity - equityFloor) * progress;
-    const equityNoise = seasonal * targetEquity * 0.035 + wave * targetEquity * 0.02;
-    const equity = Math.max(0, equityTrend + equityNoise);
-
-    const pnlTrend = pnlStart + (targetPnl - pnlStart) * progress;
-    const pnlNoise = seasonal * pnlMagnitude * 0.18 + swing * pnlMagnitude * 0.12;
-    const pnl = pnlTrend + pnlNoise;
-
-    return {
-      date: pointDate.toISOString(),
-      equity,
-      pnl
-    };
-  });
-};
-
-const buildAccountAnalyticsSeries = (account: AccountSummary | null): AccountAnalyticsSeriesMap => {
-  const baseSeries = buildSyntheticAccountAnalytics(account);
-  const dailySeries = baseSeries.map((point, index) => {
-    const previous = index > 0 ? baseSeries[index - 1] : null;
-    const dailyPnl = previous ? point.pnl - previous.pnl : point.pnl;
-    return { ...point, pnl: dailyPnl };
-  });
-  const sliceLast = (days: number) => dailySeries.slice(-Math.min(days, dailySeries.length));
-  return {
-    '1m': sliceLast(ANALYTICS_RANGE_DAYS['1m']),
-    '3m': sliceLast(ANALYTICS_RANGE_DAYS['3m']),
-    '1y': sliceLast(ANALYTICS_RANGE_DAYS['1y'])
-  };
-};
 
 function LazyOnVisible({
   children,
@@ -375,11 +316,6 @@ function DashboardPage() {
     return riskRules.find((rule) => !rule.symbol) ?? null;
   }, [riskRules, effectiveSymbol]);
 
-  const accountAnalyticsData = useMemo(
-    () => buildAccountAnalyticsSeries(accountSummary),
-    [accountSummary]
-  );
-
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
   useOrdersRealtime({ enabled: ordersReady });
 
@@ -405,7 +341,6 @@ function DashboardPage() {
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [orderEntrySymbol, setOrderEntrySymbol] = useState<string>('');
   const orderEntrySubmissionRef = useRef(false);
-  const [accountAnalyticsOpen, setAccountAnalyticsOpen] = useState(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
   const [exitEngineSyncReady, setExitEngineSyncReady] = useState(false);
 
@@ -957,34 +892,16 @@ function DashboardPage() {
 
   const handleExitItemsChange = useCallback(
     (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
-      const next: Record<string, { sl: number | null; tp: number | null }> = {};
-      const nextAtr: Record<string, number | null> = {};
-      for (const item of items) {
-        const key = item.symbol.trim().toUpperCase();
-        if (!key) {
-          continue;
-        }
-        next[key] = { sl: item.sl, tp: item.tp };
-        nextAtr[key] = item.atr;
-      }
       setExitOverlayTargets((current) => {
-        const currentKeys = Object.keys(current);
-        const nextKeys = Object.keys(next);
-        if (
-          currentKeys.length === nextKeys.length &&
-          nextKeys.every((key) => current[key]?.sl === next[key]?.sl && current[key]?.tp === next[key]?.tp)
-        ) {
+        const next = mergeExitOverlayItems(current, {}, items).targets;
+        if (sameExitOverlayTargets(current, next)) {
           return current;
         }
         return next;
       });
       setExitAtrValues((current) => {
-        const currentKeys = Object.keys(current);
-        const nextKeys = Object.keys(nextAtr);
-        if (
-          currentKeys.length === nextKeys.length &&
-          nextKeys.every((key) => current[key] === nextAtr[key])
-        ) {
+        const nextAtr = mergeExitOverlayItems({}, current, items).atrValues;
+        if (sameExitAtrValues(current, nextAtr)) {
           return current;
         }
         return nextAtr;
@@ -1309,14 +1226,6 @@ function DashboardPage() {
 
   
 
-  const handleOpenAccountAnalytics = useCallback(() => {
-    setAccountAnalyticsOpen(true);
-  }, []);
-
-  const handleCloseAccountAnalytics = useCallback(() => {
-    setAccountAnalyticsOpen(false);
-  }, []);
-
   const selectedStrategy = useMemo(
     () => strategies.find((strategy) => strategy.id === strategyDetailId) ?? null,
     [strategies, strategyDetailId]
@@ -1396,7 +1305,6 @@ function DashboardPage() {
             <AccountSummaryCard
               account={accountSummary!}
               onRefresh={handleRefreshAccount}
-              onViewAnalytics={handleOpenAccountAnalytics}
             />
           </div>
           <div className={styles.panelSlot}>
@@ -1523,14 +1431,6 @@ function DashboardPage() {
         </Suspense>
       ) : null}
       <Suspense fallback={null}>
-        {accountAnalyticsOpen ? (
-          <AccountAnalyticsModal
-            open={accountAnalyticsOpen}
-            onClose={handleCloseAccountAnalytics}
-            data={accountAnalyticsData}
-            currency={accountSummary?.currency}
-          />
-        ) : null}
         {orderEntryOpen ? (
           <OrderEntryModal
             open={orderEntryOpen}

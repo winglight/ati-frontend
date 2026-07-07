@@ -10,7 +10,6 @@ interface AccountSummaryCardProps {
   account: AccountSummary;
   onRefresh?: () => void;
   onViewDetails?: () => void;
-  onViewAnalytics?: () => void;
 }
 
 function formatUpdatedTime(value: string, locale: string) {
@@ -26,7 +25,7 @@ function formatUpdatedTime(value: string, locale: string) {
   });
 }
 
-function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics }: AccountSummaryCardProps) {
+function AccountSummaryCard({ account, onRefresh, onViewDetails }: AccountSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [showAccountId, setShowAccountId] = useState(false);
 
@@ -38,7 +37,6 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails, onViewAnalytics
   }, [account.accountId]);
 
   const actions: PanelAction[] = [
-    onViewAnalytics ? { label: t('dashboard.account.actions.analytics'), onClick: onViewAnalytics } : null,
     onRefresh ? { label: t('dashboard.account.actions.refresh'), onClick: onRefresh } : null,
     onViewDetails ? { label: t('dashboard.account.actions.view_details'), onClick: onViewDetails } : null
   ].filter(Boolean) as PanelAction[];
