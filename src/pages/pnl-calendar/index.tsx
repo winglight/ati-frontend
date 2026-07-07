@@ -6,7 +6,8 @@ import {
   type PnLCalendarOverview,
   type PnLCalendarTrade
 } from '@services/pnlCalendarApi';
-import { useAppSelector } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { addToast } from '@store/slices/toastSlice';
 import { useTranslation } from '@i18n';
 import layoutStyles from '../PageLayout.module.css';
 import styles from './PnLCalendarPage.module.css';
@@ -32,6 +33,7 @@ import {
 } from '@services/tradeLogsApi';
 import { fetchLlmLogs, streamTradeLogByAiGenerate, type LlmLogEntry } from '@services/llmApi';
 import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
   'mon',
@@ -389,7 +391,9 @@ const normalizeLogResponsePayload = (entry: LlmLogEntry): Record<string, unknown
 };
 
 function PnLCalendarPage() {
+  const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const authUser = useAppSelector((state) => state.auth.user);
   const accountSummary = useAppSelector((state) => state.account.summary);
   const { t, i18n } = useTranslation();
@@ -424,6 +428,10 @@ function PnLCalendarPage() {
   const logPrefillSeqRef = useRef(0);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
+
+  const blockDemoOperation = useCallback(() => {
+    dispatch(addToast(buildDemoModeToast()));
+  }, [dispatch]);
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
 
   const formatPnlValue = (value: number): string => {
@@ -867,6 +875,10 @@ function PnLCalendarPage() {
   };
 
   const handleEditLog = (log: TradeLogRecord) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     setLogAiMessage(null);
     setLogDate(log.date);
     setActiveLog(log);
@@ -876,6 +888,10 @@ function PnLCalendarPage() {
   };
 
   const handleCreateLog = () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     setLogAiMessage(null);
     const targetDate = logDate ?? selectedDate ?? formatDateKey(new Date(), PNL_TIMEZONE);
     setLogDate(targetDate);
@@ -922,6 +938,11 @@ function PnLCalendarPage() {
     setLogModalOpen(true);
     setShowLogSidebar(true);
     const cachedLog = log ?? tradeLogs.find((entry) => entry.date === date && entry.type === logType) ?? null;
+    if (demoMode && !cachedLog) {
+      setLogModalOpen(false);
+      blockDemoOperation();
+      return;
+    }
     setActiveLog(cachedLog ?? ({ date, type: logType } as TradeLogRecord));
     setLogModalMode(cachedLog ? 'view' : 'create');
     if (cachedLog || !token) {
@@ -979,6 +1000,10 @@ function PnLCalendarPage() {
   };
 
   const handleDeleteLog = (log: TradeLogRecord) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || log.id === undefined) {
       return;
     }
@@ -1008,6 +1033,10 @@ function PnLCalendarPage() {
   };
 
   const handleSaveLog = (payload: TradeLogPayload, logId?: number) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) {
       setLogAiMessage('登录状态已失效，请重新登录后保存');
       setLogAiMessageLevel('error');
@@ -1047,6 +1076,10 @@ function PnLCalendarPage() {
     current: TradeLogPayload;
     logId?: number;
   }) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) {
       return;
     }
@@ -1848,7 +1881,13 @@ function PnLCalendarPage() {
         weeklyDefaults={weeklyDefaults}
         onClose={handleCloseLogModal}
         onSave={handleSaveLog}
-        onEdit={() => setLogModalMode('edit')}
+        onEdit={() => {
+          if (demoMode) {
+            blockDemoOperation();
+            return;
+          }
+          setLogModalMode('edit');
+        }}
         onGenerateAi={handleGenerateLogAi}
         onOpenAiLogs={() => setLogAiViewerOpen(true)}
         aiGenerating={logAiGenerating}

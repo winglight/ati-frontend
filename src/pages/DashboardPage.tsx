@@ -72,12 +72,14 @@ import styles from './DashboardPage.module.css';
 import { resetOrderCreation } from '@store/slices/ordersSlice';
 import { resetRiskRuleSave } from '@store/slices/riskSlice';
 import { resetStrategySave, selectStrategy } from '@store/slices/strategiesSlice';
+import { addToast } from '@store/slices/toastSlice';
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import DashboardOverview from '@pages/Dashboard';
 import { useTranslation } from 'react-i18next';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 const StrategyDetailModal = lazy(() => import('@components/modals/StrategyDetailModal'));
 const StrategyEditorModal = lazy(() => import('@components/modals/StrategyEditorModal'));
@@ -194,6 +196,7 @@ function LazyOnVisible({
 function DashboardPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const store = useStore<RootState>();
 
   const accountSummary = useAppSelector((state) => state.account.summary);
@@ -717,60 +720,92 @@ function DashboardPage() {
 
   const handleCreateWatchlistGroup = useCallback(
     (name: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => createWatchlistGroup(accessToken, name));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleRenameWatchlistGroup = useCallback(
     (groupId: string, name: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => renameWatchlistGroup(accessToken, groupId, name));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleDeleteWatchlistGroup = useCallback(
     (groupId: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => deleteWatchlistGroup(accessToken, groupId));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleReorderWatchlistGroups = useCallback(
     (groupIds: string[]) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => reorderWatchlistGroups(accessToken, groupIds));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleAddWatchlistItem = useCallback(
     (groupId: string, symbol: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => addWatchlistItem(accessToken, groupId, symbol));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleUpdateWatchlistItem = useCallback(
     (itemId: string, symbol: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => updateWatchlistItem(accessToken, itemId, symbol));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleDeleteWatchlistItem = useCallback(
     (itemId: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) => deleteWatchlistItem(accessToken, itemId));
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const handleMoveWatchlistItem = useCallback(
     (itemId: string, targetGroupId: string, targetIndex: number) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void runWatchlistMutation((accessToken) =>
         moveWatchlistItem(accessToken, { itemId, targetGroupId, targetIndex })
       );
     },
-    [runWatchlistMutation]
+    [demoMode, dispatch, runWatchlistMutation]
   );
 
   const provideWatchlistToken = useCallback(() => store.getState().auth.token, [store]);
@@ -1184,13 +1219,17 @@ function DashboardPage() {
 
   const handleToggleStrategy = useCallback(
     (strategy: typeof strategies[number]) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       if (strategy.status === 'running') {
         void dispatch(stopStrategy({ strategyId: strategy.id }));
       } else {
         void dispatch(startStrategy({ strategyId: strategy.id }));
       }
     },
-    [dispatch]
+    [demoMode, dispatch]
   );
 
   const handleRefreshStrategies = useCallback(() => {
@@ -1199,24 +1238,36 @@ function DashboardPage() {
 
   const handleDeleteStrategy = useCallback(
     (strategyId: string) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       void dispatch(deleteStrategy({ strategyId }));
       setStrategyModalOpen(false);
       setStrategyDetailId(null);
     },
-    [dispatch]
+    [demoMode, dispatch]
   );
 
   const handleCreateStrategy = useCallback(() => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     dispatch(resetStrategySave());
     setEditingStrategy(null);
     setStrategyEditorOpen(true);
     if (strategyTemplatesStatus === 'idle') {
       void dispatch(loadStrategyTemplates());
     }
-  }, [dispatch, strategyTemplatesStatus]);
+  }, [demoMode, dispatch, strategyTemplatesStatus]);
 
   const handleEditStrategy = useCallback(
     (strategy: typeof strategies[number]) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       dispatch(resetStrategySave());
       setEditingStrategy(strategy);
       setStrategyEditorOpen(true);
@@ -1224,7 +1275,7 @@ function DashboardPage() {
         void dispatch(loadStrategyTemplates());
       }
     },
-    [dispatch, strategyTemplatesStatus]
+    [demoMode, dispatch, strategyTemplatesStatus]
   );
 
   const handleCloseStrategyEditor = useCallback(() => {
@@ -1235,13 +1286,17 @@ function DashboardPage() {
 
   const handleSubmitStrategy = useCallback(
     (payload: SaveStrategyArgs) => {
+      if (demoMode) {
+        dispatch(addToast(buildDemoModeToast()));
+        return;
+      }
       if (payload.id) {
         void dispatch(updateStrategy(payload));
       } else {
         void dispatch(createStrategy(payload));
       }
     },
-    [dispatch]
+    [demoMode, dispatch]
   );
 
   const handleRefreshStrategyTemplates = useCallback(() => {

@@ -50,6 +50,7 @@ import {
   type SpecUpdateCheckItem
 } from '@services/specApi';
 import { resolveDeploymentDefaults } from '@utils/specRuntimeDefaults';
+import { buildDemoModeToast } from '@utils/demoMode';
 
 const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
@@ -175,6 +176,7 @@ const buildDefaultSpecDocument = (seed: {
 function SpecRuntimePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -531,6 +533,18 @@ function SpecRuntimePage() {
     setActiveModal(null);
   };
 
+  const blockDemoOperation = () => {
+    dispatch(addToast(buildDemoModeToast()));
+  };
+
+  const openMutationModal = (modal: ActiveModal) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
+    setActiveModal(modal);
+  };
+
   const formatImportIssues = (result: SpecImportResponse | null): string => {
     if (!result) {
       return '';
@@ -562,6 +576,10 @@ function SpecRuntimePage() {
   };
 
   const handleInstallUpdate = async (targetVersionLabel?: string | null) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedPackageId == null) {
       return;
     }
@@ -595,6 +613,10 @@ function SpecRuntimePage() {
   };
 
   const handleDeleteSelectedPackage = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedPackageId == null || !selectedPackage) {
       return;
     }
@@ -623,6 +645,10 @@ function SpecRuntimePage() {
   };
 
   const handleDeleteSelectedDeployment = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedDeploymentId == null || !deploymentDetail) {
       return;
     }
@@ -648,6 +674,10 @@ function SpecRuntimePage() {
   };
 
   const handleCreateDeployment = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedPackageId == null || deploymentForm.versionId <= 0) {
       return;
     }
@@ -675,6 +705,10 @@ function SpecRuntimePage() {
   };
 
   const handleCreateSpec = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) {
       return;
     }
@@ -712,6 +746,10 @@ function SpecRuntimePage() {
   };
 
   const handleSaveVersionBundle = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedVersionId == null) {
       return;
     }
@@ -735,6 +773,10 @@ function SpecRuntimePage() {
   };
 
   const handleImportBundle = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) {
       return;
     }
@@ -764,6 +806,10 @@ function SpecRuntimePage() {
   };
 
   const handleImportCloudWorkflow = async (workflow: SpecCloudWorkflowSummary) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token) {
       return;
     }
@@ -790,6 +836,10 @@ function SpecRuntimePage() {
   };
 
   const handleTransitionDeployment = async (action: 'start' | 'stop') => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || selectedDeploymentId == null) {
       return;
     }
@@ -824,6 +874,10 @@ function SpecRuntimePage() {
   };
 
   const handleSaveRuntimeBaseline = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || !deploymentDetail || baselineDraftError) {
       return;
     }
@@ -854,6 +908,10 @@ function SpecRuntimePage() {
   };
 
   const handleUpdateSelectedDeployment = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || !deploymentDetail || selectedPackageId == null) {
       return;
     }
@@ -897,6 +955,10 @@ function SpecRuntimePage() {
   };
 
   const openRiskEEEditor = (kind: RiskEEEditorKind) => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!riskEESummary) {
       return;
     }
@@ -910,6 +972,10 @@ function SpecRuntimePage() {
   };
 
   const handleApplyRiskEEEditor = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
     if (!token || !deploymentDetail || !riskEEEditorDraft) {
       return;
     }
@@ -953,7 +1019,7 @@ function SpecRuntimePage() {
         title="SPEC Runtime"
         description="Manage SPEC packages, deployments, and workflow execution across cloud and local environments."
         actions={[
-          { label: 'Import', variant: 'outline', onClick: () => setActiveModal('import') },
+          { label: 'Import', variant: 'outline', onClick: () => openMutationModal('import') },
           { label: 'Refresh', variant: 'outline', onClick: () => void refreshAll(), disabled: loading }
         ]}
       />
@@ -1007,7 +1073,7 @@ function SpecRuntimePage() {
                       <h2 className={styles.sectionTitle}>SPEC Packages</h2>
                       <p className={styles.sectionHint}>显示名称、描述和当前版本，先选中再看右侧详情。</p>
                     </div>
-                    <button type="button" className={styles.iconActionButton} onClick={() => setActiveModal('create')} aria-label="New SPEC">
+                    <button type="button" className={styles.iconActionButton} onClick={() => openMutationModal('create')} aria-label="New SPEC">
                       +
                     </button>
                   </div>
@@ -1115,7 +1181,7 @@ function SpecRuntimePage() {
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
                     {packageDetail?.versions.length ? (
-                      <button type="button" className={styles.primaryButton} onClick={() => setActiveModal('deployment')}>
+                      <button type="button" className={styles.primaryButton} onClick={() => openMutationModal('deployment')}>
                         Create Deployment
                       </button>
                     ) : null}
@@ -1127,7 +1193,7 @@ function SpecRuntimePage() {
                     >
                       Delete
                     </button>
-                    <button type="button" className={styles.secondaryButton} onClick={() => setActiveModal('edit')} disabled={!selectedVersion}>
+                    <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('edit')} disabled={!selectedVersion}>
                       Edit
                     </button>
                   </div>

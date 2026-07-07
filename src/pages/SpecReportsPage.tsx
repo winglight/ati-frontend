@@ -5,6 +5,7 @@ import layoutStyles from './PageLayout.module.css';
 import styles from './SpecReportsPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
+import { buildDemoModeToast } from '@utils/demoMode';
 import { fetchLlmLog, type LlmLogEntry } from '@services/llmApi';
 import {
   fetchSpecRuntimePeriodReport,
@@ -283,6 +284,7 @@ function MetricCard({ label, value, tone }: { label: string; value: string; tone
 function SpecReportsPage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const initialQuery = useMemo(() => initialReportQuery(), []);
   const preferredReportIdRef = useRef<string | null>(initialQuery.reportId);
   const [periodType, setPeriodType] = useState<ReportPeriodFilter>(initialQuery.periodType);
@@ -434,6 +436,10 @@ function SpecReportsPage() {
   }, [token]);
 
   const handleSaveSettings = useCallback(async () => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token) return;
     setSettingsSaving(true);
     setError(null);
@@ -449,7 +455,7 @@ function SpecReportsPage() {
     } finally {
       setSettingsSaving(false);
     }
-  }, [dispatch, settings, token]);
+  }, [demoMode, dispatch, settings, token]);
 
   const handleSelectReport = useCallback(async (reportId: string) => {
     if (!token || reportId === selectedReportId) return;
@@ -540,10 +546,14 @@ function SpecReportsPage() {
   }, [token]);
 
   const handleOpenManualEvaluation = useCallback((target: ManualEvaluationTarget) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     setManualEvaluationTarget(target);
     setManualEvaluationText(manualEvaluationTemplate(target.periodType));
     setManualEvaluationError(null);
-  }, []);
+  }, [demoMode, dispatch]);
 
   const handleCloseManualEvaluation = useCallback(() => {
     if (manualEvaluationSaving) return;
@@ -552,6 +562,10 @@ function SpecReportsPage() {
   }, [manualEvaluationSaving]);
 
   const handleSaveManualEvaluation = useCallback(async () => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token || !manualEvaluationTarget) return;
     let payload: SpecRuntimeManualLlmEvaluationPayload;
     try {
@@ -580,9 +594,13 @@ function SpecReportsPage() {
     } finally {
       setManualEvaluationSaving(false);
     }
-  }, [dispatch, loadCatalog, manualEvaluationTarget, manualEvaluationText, token]);
+  }, [demoMode, dispatch, loadCatalog, manualEvaluationTarget, manualEvaluationText, token]);
 
   const handleGenerate = useCallback(async (includeLlm: boolean) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token) return;
     setGenerating(includeLlm ? 'llm' : 'local');
     setError(null);
@@ -609,7 +627,7 @@ function SpecReportsPage() {
     } finally {
       setGenerating(null);
     }
-  }, [dispatch, loadCatalog, loadReports, loadTaskRuns, periodType, token]);
+  }, [demoMode, dispatch, loadCatalog, loadReports, loadTaskRuns, periodType, token]);
 
   const overall = report?.overall ?? {};
   const comparison = report?.comparison ?? {};

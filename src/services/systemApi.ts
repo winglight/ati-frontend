@@ -38,6 +38,8 @@ const requestJson = async <T>(path: string, init: RequestInit = {}): Promise<T> 
 export interface SystemInfoResponse {
   name?: string | null;
   version?: string | null;
+  app_env?: string | null;
+  demo_mode?: boolean | null;
   display_version?: string | null;
   debug?: boolean | null;
   docs_url?: string | null;
@@ -63,6 +65,8 @@ export interface BrokerAdapterInfo {
 export interface SystemInfo {
   name: string;
   version: string;
+  appEnv: string | null;
+  demoMode: boolean;
   displayVersion: string | null;
   debug: boolean;
   docsUrl: string | null;
@@ -136,12 +140,15 @@ const mapBrokerAdapterInfo = (payload: BrokerAdapterInfoResponse | null | undefi
 export const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
   const name = normalizeString(payload.name, 'Algo Trading Platform') ?? 'Algo Trading Platform';
   const version = normalizeString(payload.version, 'unknown') ?? 'unknown';
+  const appEnv = normalizeString(payload.app_env);
   const displayVersion = normalizeString(payload.display_version);
   const timestamp = normalizeString(payload.timestamp, new Date().toISOString()) ?? new Date().toISOString();
 
   return {
     name,
     version,
+    appEnv,
+    demoMode: parseBoolean(payload.demo_mode, appEnv?.toLowerCase() === 'demo'),
     displayVersion,
     debug: Boolean(payload.debug),
     docsUrl: normalizeString(payload.docs_url),

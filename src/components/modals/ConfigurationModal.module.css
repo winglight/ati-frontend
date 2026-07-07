@@ -127,19 +127,37 @@
 }
 
 .actionButton {
-  border: 1px solid rgba(122, 152, 255, 0.35);
-  border-radius: 10px;
-  padding: 0.45rem 0.9rem;
-  background: rgba(102, 126, 234, 0.18);
-  color: inherit;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0 var(--spacing-lg);
+  height: 40px;
+  background: transparent;
+  color: var(--color-text-secondary);
   cursor: pointer;
   font-size: 0.85rem;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.actionButton:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.actionButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .dangerButton {
-  border-color: rgba(248, 113, 113, 0.45);
-  background: rgba(248, 113, 113, 0.16);
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.08);
   color: #b91c1c;
+}
+
+.dangerButton:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: rgba(220, 38, 38, 0.14);
+  color: #991b1b;
 }
 
 .infoGrid {

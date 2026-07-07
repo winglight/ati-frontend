@@ -28,6 +28,7 @@ import {
   type WebSocketSubscription
 } from '@services/websocketHub';
 import { useTopModalDismiss } from '@utils/modalDismiss';
+import { buildDemoModeToast } from '@utils/demoMode';
 import styles from './ExitEnginePage.module.css';
 
 const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
@@ -861,6 +862,7 @@ function ActionIcon({ type }: { type: ActionIconType }) {
 function ExitEnginePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const location = useLocation();
   const navigate = useNavigate();
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
@@ -1532,6 +1534,10 @@ function ExitEnginePage() {
   };
 
   const handleDeleteTemplate = async (id: string) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token) {
       return;
     }
@@ -1800,6 +1806,10 @@ function ExitEnginePage() {
   const currentAssetRuleId = (assetForm.ruleId || assetEditingRuleId).trim();
 
   const handleDeleteAssetSettings = async (ruleId?: string | null) => {
+    if (demoMode) {
+      dispatch(addToast(buildDemoModeToast()));
+      return;
+    }
     if (!token || !ruleId) {
       return;
     }
