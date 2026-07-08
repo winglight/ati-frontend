@@ -24,14 +24,12 @@ import {
   fetchSpecRuntimeBaseline,
   fetchSpecRuntimeSummary,
   fetchSpecRiskEESummary,
-  fetchSpecVersionBundle,
   importSpecBundle,
   importSpecBundleFile,
   importSpecCloudWorkflow,
   installSpecPackageUpdate,
   isSpecCloudAuthRequiredError,
   saveSpecRuntimeBaseline,
-  saveSpecVersionBundle,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -61,7 +59,7 @@ const CLOUD_PLATFORM_LOGIN_URL = 'https://ati.broyustudio.com/login';
 const SPEC_LIST_PAGE_SIZE = 10;
 
 type SidebarMode = 'local' | 'cloud';
-type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
+type ActiveModal = 'create' | 'import' | 'deployment' | 'risk-ee' | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
 type RuntimeEditorFieldDetail = {
@@ -182,6 +180,15 @@ const formatSpecVersionLabel = (version?: { versionNo: number; versionLabel: str
     return '未发布版本';
   }
   return `v${version.versionNo} (${version.versionLabel})`;
+};
+
+const formatPackageCurrentVersionLabel = (pkg?: SpecPackageSummary | null): string => {
+  if (!pkg || !Number.isFinite(pkg.latestVersionNo ?? NaN) || (pkg.latestVersionNo ?? 0) <= 0) {
+    return '未发布版本';
+  }
+  const localLabel = `v${pkg.latestVersionNo}`;
+  const remoteLabel = typeof pkg.latestRemoteVersionLabel === 'string' ? pkg.latestRemoteVersionLabel.trim() : '';
+  return remoteLabel ? `${localLabel} (${remoteLabel})` : localLabel;
 };
 
 const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
@@ -324,7 +331,6 @@ function SpecRuntimePage() {
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
   const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
   const [importBundleText, setImportBundleText] = useState('{\n  "manifest": {},\n  "normalizedSpec": {},\n  "compiledSpec": {},\n  "uiLayout": {},\n  "compileDiagnostics": {},\n  "simulationSummary": {},\n  "releaseMetadata": {},\n  "compatibilityReports": []\n}');
-  const [editBundleText, setEditBundleText] = useState('');
   const [createForm, setCreateForm] = useState(() => {
     const initialTags = ['spec', 'local'];
     return {
@@ -615,64 +621,23 @@ function SpecRuntimePage() {
   }, [packageDeployments]);
 
   useEffect(() => {
-    if (!token || activeModal !== 'deployment' || selectedVersionId == null) {
+    if (activeModal !== 'deployment' || selectedVersionId == null) {
       return;
     }
-    let active = true;
-    void fetchSpecVersionBundle(token, selectedVersionId)
-      .then((response) => {
-        if (!active) {
-          return;
-        }
-        setDeploymentForm(resolveDeploymentDefaults(selectedVersionId, response.bundle));
-      })
-      .catch((nextError) => {
-        if (!active) {
-          return;
-        }
-        setError(nextError instanceof Error ? nextError.message : '加载 deployment 默认值失败');
-        setDeploymentForm(resolveDeploymentDefaults(selectedVersionId));
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeModal, selectedVersionId, token]);
-
-  useEffect(() => {
-    if (!token || activeModal !== 'edit' || selectedVersionId == null) {
-      return;
-    }
-    let active = true;
-    setBusyAction('load-bundle');
-    void fetchSpecVersionBundle(token, selectedVersionId)
-      .then((response) => {
-        if (!active) {
-          return;
-        }
-        setEditBundleText(formatJson(response.bundle));
-      })
-      .catch((nextError) => {
-        if (!active) {
-          return;
-        }
-        setError(nextError instanceof Error ? nextError.message : '加载 bundle 失败');
-      })
-      .finally(() => {
-        if (!active) {
-          return;
-        }
-        setBusyAction((current) => (current === 'load-bundle' ? null : current));
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeModal, selectedVersionId, token]);
+    setDeploymentForm(resolveDeploymentDefaults(selectedVersionId));
+  }, [activeModal, selectedVersionId]);
 
   const selectedPackage = useMemo(
     () => packages.find((item) => item.id === selectedPackageId) ?? null,
     [packages, selectedPackageId]
   );
   const selectedVersionLabel = packageDetail?.package.latestVersionLabel ?? selectedPackage?.latestVersionLabel ?? null;
+  const latestPackageVersionId = packageDetail?.package.latestVersionId ?? selectedPackage?.latestVersionId ?? null;
+  const deploymentNeedsUpdate = Boolean(
+    deploymentDetail
+    && latestPackageVersionId
+    && deploymentDetail.versionId !== latestPackageVersionId
+  );
   const pendingUpdateItem = useMemo(
     () => updateItems.find((item) => item.hasUpdate) ?? null,
     [updateItems]
@@ -921,33 +886,6 @@ function SpecRuntimePage() {
     }
   };
 
-  const handleSaveVersionBundle = async () => {
-    if (demoMode) {
-      blockDemoOperation();
-      return;
-    }
-    if (!token || selectedVersionId == null) {
-      return;
-    }
-    setBusyAction('save-bundle');
-    setError(null);
-    setFeedback(null);
-    try {
-      const bundle = JSON.parse(editBundleText) as SpecBundle;
-      const response = await saveSpecVersionBundle(token, selectedVersionId, bundle);
-      setImportResult(response.importResult);
-      setFeedback(`已保存 ${response.package.name} / ${response.version.versionLabel}。`);
-      await refreshOverview(token);
-      setSelectedPackageId(response.package.id);
-      setSelectedVersionId(response.version.id);
-      closeModal();
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '保存 bundle 失败');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const handleImportBundle = async () => {
     if (demoMode) {
       blockDemoOperation();
@@ -1094,8 +1032,7 @@ function SpecRuntimePage() {
     if (!token || !deploymentDetail || selectedPackageId == null) {
       return;
     }
-    const targetVersionId = selectedPackage?.latestVersionId ?? packageDetail?.package.latestVersionId ?? null;
-    if (targetVersionId == null) {
+    if (latestPackageVersionId == null) {
       return;
     }
     setBusyAction('update-deployment');
@@ -1103,7 +1040,7 @@ function SpecRuntimePage() {
     setFeedback(null);
     try {
       const updated = await updateSpecDeployment(token, deploymentDetail.deploymentId, {
-        versionId: targetVersionId,
+        versionId: latestPackageVersionId,
         runtimeProfileKey: deploymentDetail.runtimeProfileKey,
         symbolOverride: deploymentDetail.symbolOverride ?? null,
         runtimeOverride: deploymentDetail.runtimeOverride ?? {}
@@ -1360,7 +1297,11 @@ function SpecRuntimePage() {
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
                     {packageDetail?.package.latestVersionId ? (
-                      <button type="button" className={styles.primaryButton} onClick={() => openMutationModal('deployment')}>
+                      <button
+                        type="button"
+                        className={`${styles.primaryButton} ${packageDeployments.length > 0 ? styles.createDeploymentButtonExisting : ''}`}
+                        onClick={() => openMutationModal('deployment')}
+                      >
                         Create Deployment
                       </button>
                     ) : null}
@@ -1371,9 +1312,6 @@ function SpecRuntimePage() {
                       disabled={busyAction === 'delete-spec'}
                     >
                       Delete
-                    </button>
-                    <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('edit')} disabled={!selectedVersionId}>
-                      Edit
                     </button>
                   </div>
                 ) : null}
@@ -1388,7 +1326,7 @@ function SpecRuntimePage() {
                     </div>
                     <div className={styles.heroMeta}>
                       <span className={styles.statusPill}>{selectedPackage.lifecycleStatus}</span>
-                      <span className={styles.inlineMeta}>当前版本 {formatObjectVersion(selectedPackage.latestVersionNo)}</span>
+                      <span className={styles.inlineMeta}>当前版本 {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
                     </div>
                   </div>
 
@@ -1444,7 +1382,7 @@ function SpecRuntimePage() {
                   <p className={styles.sectionHint}>只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。</p>
                 </div>
                 <div className={styles.toolbar}>
-                  {deploymentDetail ? (
+                  {deploymentNeedsUpdate ? (
                     <button
                       type="button"
                       className={styles.primaryButton}
@@ -1676,28 +1614,6 @@ function SpecRuntimePage() {
           <div className={styles.buttonRow}>
             <button type="button" className={styles.primaryButton} onClick={() => void handleCreateSpec()} disabled={busyAction === 'create-spec'}>
               Create SPEC
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={activeModal === 'edit'}
-        onClose={closeModal}
-        title="Edit SPEC"
-        subtitle="编辑当前选中版本的 bundle。"
-        size="lg"
-      >
-        <div className={styles.stack}>
-          <div className={styles.toolbar}>
-            <span className={styles.inlineMeta}>
-              {busyAction === 'load-bundle' ? '正在加载 bundle...' : selectedVersionId ? `当前版本 ${selectedVersionLabel ?? formatObjectVersion(packageDetail?.package.latestVersionNo)}` : '未选择版本'}
-            </span>
-          </div>
-          <textarea className={styles.modalTextarea} value={editBundleText} onChange={(event) => setEditBundleText(event.target.value)} placeholder="version bundle JSON" />
-          <div className={styles.buttonRow}>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleSaveVersionBundle()} disabled={!selectedVersionId || !editBundleText.trim() || busyAction === 'save-bundle'}>
-              Save Version
             </button>
           </div>
         </div>
