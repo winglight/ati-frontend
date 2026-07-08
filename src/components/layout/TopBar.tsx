@@ -11,6 +11,7 @@ import { updateUserPreferences } from '@services/authApi';
 import { fetchCloudAccountSummary, type CloudAccountSummary } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
+import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { logout as logoutAction, setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
@@ -477,7 +478,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     }
     setCloudBindStatus('idle');
     setBindingRequiredModalOpen(false);
-    if (!userMenuOpen || !authToken || !cloudAccountFetchable) {
+    if (!userMenuOpen || !authToken) {
       return;
     }
     let active = true;
@@ -485,7 +486,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     void fetchCloudAccountSummary(authToken)
       .then((payload) => {
         if (active) {
-          setCloudAccountSummary(payload);
+          if (payload.license_snapshot) {
+            dispatch(hydrateLicenseSnapshot(payload.license_snapshot));
+          }
+          setCloudAccountSummary(payload.local_environment_binding?.active === false ? null : payload);
         }
       })
       .catch((error) => {
@@ -501,7 +505,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       active = false;
     };
-  }, [authToken, cloudAccountFetchable, cloudBound, dispatch, t, userMenuOpen]);
+  }, [authToken, cloudBound, dispatch, t, userMenuOpen]);
 
   useEffect(() => {
     if (!bindingGraceExpired) {
