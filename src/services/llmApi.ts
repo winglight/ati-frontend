@@ -95,6 +95,20 @@ export interface TradeLogAiGenerateResponse {
   };
 }
 
+export interface TradeLogAiCreditEstimateItem {
+  code: string;
+  label: string;
+  credits: number;
+  minCredits?: number | null;
+  maxCredits?: number | null;
+  description?: string | null;
+  source?: string | null;
+}
+
+export interface TradeLogAiCreditEstimateResponse {
+  estimate: TradeLogAiCreditEstimateItem;
+}
+
 export interface TradeLogAiProcessingEvent {
   type: 'processing';
   message?: string;
@@ -259,6 +273,11 @@ export const fetchLlmLogs = async (
 
 export const fetchLlmLog = async (token: string, logId: string): Promise<LlmLogEntry> =>
   requestJson<LlmLogEntry>(`/llm/logs/${encodeURIComponent(logId)}`, token);
+
+export const fetchTradeLogAiCreditEstimate = async (
+  token: string
+): Promise<TradeLogAiCreditEstimateResponse> =>
+  requestJson<TradeLogAiCreditEstimateResponse>('/trade_logs/ai/credit-estimate', token);
 
 export const runLlmPrompt = async (
   token: string,
