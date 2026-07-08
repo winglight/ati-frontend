@@ -22,6 +22,7 @@ const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
+let sessionRecoveryReloading = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
@@ -293,7 +294,23 @@ const handleUnauthorized = (
   responseText: string
 ): void => {
   if (canRecoverStoredSession()) {
-    void store.dispatch(loadStoredSession());
+    if (!sessionRecoveryReloading) {
+      sessionRecoveryReloading = true;
+      const recovery = store.dispatch(loadStoredSession());
+      void recovery
+        .unwrap()
+        .then(() => {
+          window.location.reload();
+        })
+        .catch(() => {
+          sessionRecoveryReloading = false;
+          persistAccessToken(null);
+          store.dispatch(logout());
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.assign('/login?reason=session_expired');
+          }
+        });
+    }
     dispatchRequestToast(store, {
       statusCode: 401,
       method,
