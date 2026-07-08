@@ -129,6 +129,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
+  const [cloudBindingActiveOverride, setCloudBindingActiveOverride] = useState<boolean | null>(null);
   const [cloudBindStatus, setCloudBindStatus] = useState<'idle' | 'waiting' | 'syncing'>('idle');
   const [bindingRequiredModalOpen, setBindingRequiredModalOpen] = useState(false);
   const bindingPromptKeyRef = useRef<string | null>(null);
@@ -163,10 +164,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudStudioUrl = resolveCloudStudioUrl(cloudGatewayUrl);
   const cloudGatewayOrigin = getUrlOrigin(cloudGatewayUrl);
   const cloudPlatformOrigin = getUrlOrigin(cloudPlatformUrl);
-  const cloudBound = Boolean(
+  const snapshotCloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
   );
+  const cloudBound = cloudBindingActiveOverride === false ? false : snapshotCloudBound;
   const cloudAccountFetchable = Boolean(
     cloudBound &&
       (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
@@ -489,6 +491,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           if (payload.license_snapshot) {
             dispatch(hydrateLicenseSnapshot(payload.license_snapshot));
           }
+          setCloudBindingActiveOverride(payload.local_environment_binding?.active ?? null);
           setCloudAccountSummary(payload.local_environment_binding?.active === false ? null : payload);
         }
       })
@@ -552,6 +555,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
+          setCloudBindingActiveOverride(null);
           const recovery = action.payload.runtime_recovery;
           const successMessage =
             recovery?.attempted && recovery.succeeded === false
@@ -562,7 +566,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           }
           void fetchCloudAccountSummary(authToken)
             .then((summary) => {
-              setCloudAccountSummary(summary);
+              if (summary.license_snapshot) {
+                dispatch(hydrateLicenseSnapshot(summary.license_snapshot));
+              }
+              setCloudBindingActiveOverride(summary.local_environment_binding?.active ?? null);
+              setCloudAccountSummary(summary.local_environment_binding?.active === false ? null : summary);
             })
             .catch(() => {
               setCloudAccountSummary(null);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -64,6 +64,98 @@ type SidebarMode = 'local' | 'cloud';
 type ActiveModal = 'create' | 'edit' | 'import' | 'deployment' | 'risk-ee' | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
+type RuntimeEditorFieldDetail = {
+  summary: string;
+  goal: string;
+  usage: string;
+  validValues: string;
+};
+
+const RISK_EE_FIELD_DETAILS: Record<string, RuntimeEditorFieldDetail> = {
+  'risk.id': {
+    summary: 'Stable identifier for this risk policy block.',
+    goal: 'Helps distinguish different risk configurations when publishing, importing, or reviewing versions.',
+    usage: 'Template value is generated from the SPEC and deployment context; review it for traceability.',
+    validValues: 'Read-only template id, for example risk.default.minimal_guardrails.'
+  },
+  'risk.mode': {
+    summary: 'Controls how strategy-level and legacy or asset-level risk rules are arbitrated.',
+    goal: 'Defines which rule source should be evaluated first when multiple rule layers exist.',
+    usage: 'Keep strategy_first for SPEC strategies so workflow-specific rules stay authoritative.',
+    validValues: 'strategy_first, legacy_first.'
+  },
+  'risk.maxRiskPerTrade': {
+    summary: 'Maximum allowed risk budget for one trade.',
+    goal: 'Caps the loss exposure of each individual entry before the order is accepted.',
+    usage: 'Use when sizing comes from stop distance or account risk controls.',
+    validValues: 'Number greater than or equal to 0; suggested 0.25%-1.0% of account risk capital, or a fixed paper-trading amount.'
+  },
+  'risk.dailyMaxLoss': {
+    summary: 'Maximum realized or account-level daily loss allowed before trading should stop.',
+    goal: 'Protects the account from continuing to trade after the daily loss budget is consumed.',
+    usage: 'Set from account risk budget, instrument volatility, and expected daily trade count.',
+    validValues: 'Number greater than or equal to 0; suggested paper small accounts 200-500 or 0.5%-1.0% of daily risk capital.'
+  },
+  'ee.id': {
+    summary: 'Stable identifier for this Exit Engine configuration.',
+    goal: 'Makes exit policy changes traceable across workflow versions and deployments.',
+    usage: 'Template value is generated from the selected Exit Engine profile; review it for traceability.',
+    validValues: 'Read-only template id, for example ee.intraday_trend_atr_trailing.'
+  },
+  'ee.timeframe': {
+    summary: 'Bar timeframe used for Exit Engine evaluation.',
+    goal: 'Controls how often stop, profit, and state rules update.',
+    usage: 'Match the primary execution timeframe or the timeframe used by trailing logic.',
+    validValues: 'Common values: 1m, 5m, 15m, 1h, 1d. Use a timeframe supported by the market data service.'
+  },
+  'ee.hardStop': {
+    summary: 'Distance or multiple used by the hard stop rule.',
+    goal: 'Defines the maximum adverse move tolerated before forcing an exit.',
+    usage: 'For fixed points, use instrument tick/volatility knowledge; for ATR, use volatility-adjusted distance.',
+    validValues: 'Number greater than 0; suggested 8-20 points for MNQ-style fixed stops, or 1.5-2.5 ATR for adaptive stops.'
+  },
+  'ee.takeProfitRR': {
+    summary: 'Reward-to-risk target for full take-profit exits.',
+    goal: 'Defines where profit exits should trigger relative to initial risk.',
+    usage: 'Set above 1.0 when the strategy relies on asymmetric payoff.',
+    validValues: 'Number greater than 0; suggested 1.2-2.0 for mean reversion, 1.5-3.0 for trend or breakout systems.'
+  },
+  'ee.breakEvenMonitorTimeframe': {
+    summary: 'Monitor timeframe used by the break-even rule.',
+    goal: 'Controls which bar cadence evaluates whether the trade has reached the break-even threshold.',
+    usage: 'Usually keep this aligned with the runtime timeframe unless break-even checks need a faster or slower cadence.',
+    validValues: 'Optional timeframe such as 1m, 5m, 15m, 1h, or empty to use the rule/runtime default.'
+  },
+  'ee.trailingMonitorTimeframe': {
+    summary: 'Monitor timeframe used by the trailing stop rule.',
+    goal: 'Controls how often the trailing stop updates from the favorable price watermark.',
+    usage: 'Use the same timeframe as ATR/trailing logic so the stop distance and update cadence stay consistent.',
+    validValues: 'Optional timeframe such as 1m, 5m, 15m, 1h, or empty to use the rule/runtime default.'
+  }
+};
+
+function RuntimeEditorField({
+  label,
+  detail,
+  children
+}: {
+  label: string;
+  detail: RuntimeEditorFieldDetail;
+  children: ReactNode;
+}) {
+  return (
+    <label className={styles.runtimeEditorField}>
+      <span className={styles.runtimeEditorLabel}>{label}</span>
+      {children}
+      <span className={styles.runtimeEditorTooltip} role="tooltip">
+        <strong>{detail.summary}</strong>
+        <span>{detail.goal}</span>
+        <span>{detail.usage}</span>
+        <span>有效值: {detail.validValues}</span>
+      </span>
+    </label>
+  );
+}
 
 let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
@@ -1717,85 +1809,100 @@ function SpecRuntimePage() {
 
           {riskEEEditorKind === 'risk' ? (
             <div className={styles.fieldRow}>
-              <input
-                className={styles.input}
-                value={riskEEEditorDraft?.risk.riskSpecId ?? ''}
-                onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, riskSpecId: event.target.value } }) : current)}
-                placeholder="riskSpecId"
-              />
-              <select
-                className={styles.select}
-                value={riskEEEditorDraft?.risk.mode ?? 'strategy_first'}
-                onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, mode: event.target.value } }) : current)}
-              >
-                <option value="strategy_first">strategy_first</option>
-                <option value="legacy_first">legacy_first</option>
-              </select>
-              <input
-                className={styles.input}
-                type="number"
-                value={riskEEEditorDraft?.risk.maxRiskPerTrade ?? ''}
-                onChange={(event) =>
-                  setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, maxRiskPerTrade: Number(event.target.value || 0) } }) : current)
-                }
-                placeholder="max risk per trade"
-              />
-              <input
-                className={styles.input}
-                type="number"
-                value={riskEEEditorDraft?.risk.dailyMaxLoss ?? ''}
-                onChange={(event) =>
-                  setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, dailyMaxLoss: Number(event.target.value || 0) } }) : current)
-                }
-                placeholder="daily max loss"
-              />
+              <RuntimeEditorField label="Risk template" detail={RISK_EE_FIELD_DETAILS['risk.id']}>
+                <span className={styles.readonlyValue}>{riskEEEditorDraft?.risk.riskSpecId || 'not configured'}</span>
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Risk mode" detail={RISK_EE_FIELD_DETAILS['risk.mode']}>
+                <select
+                  className={styles.select}
+                  value={riskEEEditorDraft?.risk.mode ?? 'strategy_first'}
+                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, mode: event.target.value } }) : current)}
+                >
+                  <option value="strategy_first">strategy_first</option>
+                  <option value="legacy_first">legacy_first</option>
+                </select>
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Max risk per trade" detail={RISK_EE_FIELD_DETAILS['risk.maxRiskPerTrade']}>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min="0"
+                  value={riskEEEditorDraft?.risk.maxRiskPerTrade ?? ''}
+                  onChange={(event) =>
+                    setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, maxRiskPerTrade: Number(event.target.value || 0) } }) : current)
+                  }
+                  placeholder="max risk per trade"
+                />
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Daily max loss" detail={RISK_EE_FIELD_DETAILS['risk.dailyMaxLoss']}>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min="0"
+                  value={riskEEEditorDraft?.risk.dailyMaxLoss ?? ''}
+                  onChange={(event) =>
+                    setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, dailyMaxLoss: Number(event.target.value || 0) } }) : current)
+                  }
+                  placeholder="daily max loss"
+                />
+              </RuntimeEditorField>
             </div>
           ) : (
             <div className={styles.fieldRow}>
-              <input
-                className={styles.input}
-                value={riskEEEditorDraft?.ee.eeSpecId ?? ''}
-                onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, eeSpecId: event.target.value } }) : current)}
-                placeholder="eeSpecId"
-              />
-              <input
-                className={styles.input}
-                value={riskEEEditorDraft?.ee.timeframe ?? ''}
-                onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, timeframe: event.target.value } }) : current)}
-                placeholder="timeframe"
-              />
-              <input
-                className={styles.input}
-                type="number"
-                value={riskEEEditorDraft?.ee.hardStopValue ?? ''}
-                onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, hardStopValue: Number(event.target.value || 0) } }) : current)}
-                placeholder="hard stop value"
-              />
-              <input
-                className={styles.input}
-                type="number"
-                value={riskEEEditorDraft?.ee.takeProfitRR ?? ''}
-                onChange={(event) =>
-                  setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, takeProfitRR: Number(event.target.value || 0) } }) : current)
-                }
-                placeholder="take profit RR"
-              />
-              <input
-                className={styles.input}
-                value={riskEEEditorDraft?.ee.breakEvenMonitorTimeframe ?? ''}
-                onChange={(event) =>
-                  setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, breakEvenMonitorTimeframe: event.target.value } }) : current)
-                }
-                placeholder="break-even monitor timeframe"
-              />
-              <input
-                className={styles.input}
-                value={riskEEEditorDraft?.ee.trailingMonitorTimeframe ?? ''}
-                onChange={(event) =>
-                  setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, trailingMonitorTimeframe: event.target.value } }) : current)
-                }
-                placeholder="trailing monitor timeframe"
-              />
+              <RuntimeEditorField label="EE template" detail={RISK_EE_FIELD_DETAILS['ee.id']}>
+                <span className={styles.readonlyValue}>{riskEEEditorDraft?.ee.eeSpecId || 'not configured'}</span>
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Runtime timeframe" detail={RISK_EE_FIELD_DETAILS['ee.timeframe']}>
+                <input
+                  className={styles.input}
+                  value={riskEEEditorDraft?.ee.timeframe ?? ''}
+                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, timeframe: event.target.value } }) : current)}
+                  placeholder="timeframe"
+                />
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Hard stop value" detail={RISK_EE_FIELD_DETAILS['ee.hardStop']}>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min="0"
+                  value={riskEEEditorDraft?.ee.hardStopValue ?? ''}
+                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, hardStopValue: Number(event.target.value || 0) } }) : current)}
+                  placeholder="hard stop value"
+                />
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Take profit RR" detail={RISK_EE_FIELD_DETAILS['ee.takeProfitRR']}>
+                <input
+                  className={styles.input}
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={riskEEEditorDraft?.ee.takeProfitRR ?? ''}
+                  onChange={(event) =>
+                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, takeProfitRR: Number(event.target.value || 0) } }) : current)
+                  }
+                  placeholder="take profit RR"
+                />
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Break-even monitor timeframe" detail={RISK_EE_FIELD_DETAILS['ee.breakEvenMonitorTimeframe']}>
+                <input
+                  className={styles.input}
+                  value={riskEEEditorDraft?.ee.breakEvenMonitorTimeframe ?? ''}
+                  onChange={(event) =>
+                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, breakEvenMonitorTimeframe: event.target.value } }) : current)
+                  }
+                  placeholder="break-even monitor timeframe"
+                />
+              </RuntimeEditorField>
+              <RuntimeEditorField label="Trailing monitor timeframe" detail={RISK_EE_FIELD_DETAILS['ee.trailingMonitorTimeframe']}>
+                <input
+                  className={styles.input}
+                  value={riskEEEditorDraft?.ee.trailingMonitorTimeframe ?? ''}
+                  onChange={(event) =>
+                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, trailingMonitorTimeframe: event.target.value } }) : current)
+                  }
+                  placeholder="trailing monitor timeframe"
+                />
+              </RuntimeEditorField>
             </div>
           )}
           {riskEEValidation ? (
