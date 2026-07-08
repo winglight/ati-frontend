@@ -1,6 +1,12 @@
-import { useRouteError } from 'react-router-dom';
+import { useNavigate, useRouteError } from 'react-router-dom';
 import styles from './RouteError.module.css';
 import { useTranslation } from 'react-i18next';
+import { useEffect } from 'react';
+import LoadingIndicator from './LoadingIndicator';
+import { useAppDispatch } from '@store/hooks';
+import { logout } from '@store/slices/authSlice';
+import { canRecoverStoredSession, loadStoredSession } from '@store/thunks/auth';
+import { isSessionExpiredError } from '@utils/authSessionError';
 
 interface RouteErrorProps {
   status?: number;
@@ -33,10 +39,42 @@ function useOptionalRouteError(): RouterError {
 
 function RouteError({ status, message }: RouteErrorProps) {
   const { t } = useTranslation();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const error = useOptionalRouteError();
   const effectiveStatus = status ?? error?.status ?? 500;
   const effectiveMessage =
     message ?? error?.statusText ?? error?.message ?? t('route_error.default_message');
+  const isSessionExpired = isSessionExpiredError({
+    status: effectiveStatus,
+    message: effectiveMessage
+  });
+
+  useEffect(() => {
+    if (!isSessionExpired) {
+      return;
+    }
+
+    if (canRecoverStoredSession()) {
+      void dispatch(loadStoredSession())
+        .unwrap()
+        .then(() => {
+          window.location.reload();
+        })
+        .catch(() => {
+          dispatch(logout());
+          navigate('/login?reason=session_expired', { replace: true });
+        });
+      return;
+    }
+
+    dispatch(logout());
+    navigate('/login?reason=session_expired', { replace: true });
+  }, [dispatch, isSessionExpired, navigate]);
+
+  if (isSessionExpired) {
+    return <LoadingIndicator message="正在恢复登录状态..." />;
+  }
 
   return (
     <div className={styles.wrapper}>
