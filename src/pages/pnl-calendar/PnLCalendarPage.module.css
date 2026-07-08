@@ -767,6 +767,10 @@
 .logActionButtonDanger,
 .logPrimaryButton,
 .logSecondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
@@ -808,6 +812,19 @@
 
 .logSecondaryButton {
   background: var(--panel-muted);
+}
+
+.llmCostMark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #20c978;
+  color: #06110d;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .logEmpty {

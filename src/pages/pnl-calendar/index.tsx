@@ -31,8 +31,7 @@ import {
   type TradeLogPayload,
   type TradeLogRecord
 } from '@services/tradeLogsApi';
-import { fetchLlmLogs, streamTradeLogByAiGenerate, type LlmLogEntry } from '@services/llmApi';
-import LlmLogViewerModal from '@components/modals/LlmLogViewerModal';
+import { fetchTradeLogAiCreditEstimate, streamTradeLogByAiGenerate } from '@services/llmApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
@@ -369,27 +368,6 @@ const hasMeaningfulAiContent = (record: TradeLogRecord): boolean => {
   return false;
 };
 
-const normalizeLogResponsePayload = (entry: LlmLogEntry): Record<string, unknown> | null => {
-  const responsePayload = entry.response_payload;
-  if (!responsePayload || typeof responsePayload !== 'object') {
-    return null;
-  }
-  const jsonPayload = responsePayload['json'];
-  if (jsonPayload && typeof jsonPayload === 'object') {
-    return jsonPayload as Record<string, unknown>;
-  }
-  const textPayload = responsePayload['text'];
-  if (typeof textPayload !== 'string' || !textPayload.trim()) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(textPayload);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-};
-
 function PnLCalendarPage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
@@ -421,17 +399,40 @@ function PnLCalendarPage() {
   const [logAiGenerating, setLogAiGenerating] = useState(false);
   const [logAiMessage, setLogAiMessage] = useState<string | null>(null);
   const [logAiMessageLevel, setLogAiMessageLevel] = useState<'info' | 'error' | 'success'>('info');
-  const [logAiViewerOpen, setLogAiViewerOpen] = useState(false);
+  const [logAiCreditEstimate, setLogAiCreditEstimate] = useState<number | null>(null);
   const [logSaving, setLogSaving] = useState(false);
   const logAiRequestSeqRef = useRef(0);
   const logAiInFlightRef = useRef(false);
-  const logPrefillSeqRef = useRef(0);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
 
   const blockDemoOperation = useCallback(() => {
     dispatch(addToast(buildDemoModeToast()));
   }, [dispatch]);
+
+  useEffect(() => {
+    if (!token) {
+      setLogAiCreditEstimate(null);
+      return;
+    }
+    let cancelled = false;
+    fetchTradeLogAiCreditEstimate(token)
+      .then((response) => {
+        if (!cancelled) {
+          const credits = Number(response.estimate?.credits);
+          setLogAiCreditEstimate(Number.isFinite(credits) ? credits : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLogAiCreditEstimate(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
 
   const formatPnlValue = (value: number): string => {
@@ -899,37 +900,6 @@ function PnLCalendarPage() {
     setLogModalMode('create');
     setLogModalOpen(true);
     setShowLogSidebar(true);
-    if (!token) {
-      return;
-    }
-    const prefillSeq = logPrefillSeqRef.current + 1;
-    logPrefillSeqRef.current = prefillSeq;
-    fetchLlmLogs(token, { module: 'pnl_review', limit: 50 })
-      .then((response) => {
-        if (prefillSeq !== logPrefillSeqRef.current) {
-          return;
-        }
-        const matched = response.items
-          .map((entry) => ({ entry, payload: normalizeLogResponsePayload(entry) }))
-          .find(({ payload }) => payload && payload.date === targetDate && (payload.type ?? 'daily') === 'daily');
-        if (!matched?.payload) {
-          return;
-        }
-        const draft = normalizeAiPayloadToLogRecord(matched.payload);
-        if (!hasMeaningfulAiContent(draft)) {
-          return;
-        }
-        setActiveLog((previous) => ({
-          ...(previous ?? {}),
-          ...draft,
-          llm_log_id: matched.entry.id
-        }));
-        setLogAiMessage('已自动加载上次 AI 生成内容，请确认后保存');
-        setLogAiMessageLevel('info');
-      })
-      .catch(() => {
-        // ignore prefill errors
-      });
   };
 
   const handleOpenLogForDate = (date: string, logType: TradeLogRecord['type'] = 'daily', log?: TradeLogRecord | null) => {
@@ -964,33 +934,6 @@ function PnLCalendarPage() {
           setLogModalMode('view');
           return;
         }
-        const prefillSeq = logPrefillSeqRef.current + 1;
-        logPrefillSeqRef.current = prefillSeq;
-        fetchLlmLogs(token, { module: 'pnl_review', limit: 50 })
-          .then((response) => {
-            if (prefillSeq !== logPrefillSeqRef.current) {
-              return;
-            }
-            const matched = response.items
-              .map((entry) => ({ entry, payload: normalizeLogResponsePayload(entry) }))
-              .find(({ payload }) => payload && payload.date === date && (payload.type ?? 'daily') === logType);
-            if (!matched?.payload) {
-              return;
-            }
-            const draft = normalizeAiPayloadToLogRecord(matched.payload);
-            if (!hasMeaningfulAiContent(draft)) {
-              return;
-            }
-            setActiveLog((previous) => ({
-              ...(previous ?? {}),
-              ...draft,
-              llm_log_id: matched.entry.id
-            }));
-            setLogAiMessage('已自动加载上次 AI 生成内容，请确认后保存');
-            setLogAiMessageLevel('info');
-          })
-          .catch(() => {
-          });
       })
       .catch(() => {
       })
@@ -1138,61 +1081,8 @@ function PnLCalendarPage() {
             return;
           }
 
-          if (!hasGeneratedFields && logIdFromEvent && token) {
-            fetchLlmLogs(token, { limit: 80, module: 'pnl_review' })
-              .then((logs) => {
-                if (requestSeq !== logAiRequestSeqRef.current) {
-                  return;
-                }
-                const matched = logs.items.find((item) => item.id === logIdFromEvent);
-                const responsePayload = matched?.response_payload ?? null;
-                const responseJson =
-                  responsePayload && typeof responsePayload === 'object'
-                    ? (responsePayload['json'] as unknown)
-                    : undefined;
-                const responseText =
-                  responsePayload && typeof responsePayload === 'object'
-                    ? (responsePayload['text'] as unknown)
-                    : undefined;
-                const fromLog = responseJson && typeof responseJson === 'object'
-                  ? normalizeAiPayloadToLogRecord(responseJson as Record<string, unknown>)
-                  : normalizeAiPayloadToLogRecord(
-                      (() => {
-                        if (typeof responseText !== 'string' || !responseText.trim()) {
-                          return {};
-                        }
-                        try {
-                          return JSON.parse(responseText) as Record<string, unknown>;
-                        } catch {
-                          return {};
-                        }
-                      })()
-                    );
-                if (hasMeaningfulAiContent(fromLog)) {
-                  setActiveLog((previous) => ({
-                    ...(previous ?? {}),
-                    ...fromLog,
-                    id: payload.logId ?? previous?.id,
-                    llm_log_id: logIdFromEvent ?? previous?.llm_log_id ?? null
-                  }));
-                  setLogAiMessage('已从 AI 日志回填结果');
-                  setLogAiMessageLevel('success');
-                  return;
-                }
-                setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
-                setLogAiMessageLevel('error');
-              })
-              .catch(() => {
-                if (requestSeq !== logAiRequestSeqRef.current) {
-                  return;
-                }
-                setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
-                setLogAiMessageLevel('error');
-              });
-          } else {
-            setLogAiMessage(event.llm?.error || 'AI 返回结果异常，请检查日志');
-            setLogAiMessageLevel('error');
-          }
+          setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
+          setLogAiMessageLevel('error');
         }
       }
     )
@@ -1889,17 +1779,11 @@ function PnLCalendarPage() {
           setLogModalMode('edit');
         }}
         onGenerateAi={handleGenerateLogAi}
-        onOpenAiLogs={() => setLogAiViewerOpen(true)}
+        aiCreditEstimate={logAiCreditEstimate}
         aiGenerating={logAiGenerating}
         saving={logSaving}
         aiMessage={logAiMessage}
         aiMessageLevel={logAiMessageLevel}
-      />
-      <LlmLogViewerModal
-        open={logAiViewerOpen}
-        module="pnl_review"
-        title="复盘 AI 日志"
-        onClose={() => setLogAiViewerOpen(false)}
       />
     </div>
   );

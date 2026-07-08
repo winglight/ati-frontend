@@ -35,7 +35,7 @@ interface LogModalProps {
   onSave: (payload: TradeLogPayload, logId?: number) => void;
   onEdit: () => void;
   onGenerateAi: (payload: { type: TradeLogType; date: string; current: TradeLogPayload; logId?: number }) => void;
-  onOpenAiLogs: () => void;
+  aiCreditEstimate?: number | null;
   aiGenerating?: boolean;
   saving?: boolean;
   aiMessage?: string | null;
@@ -185,13 +185,16 @@ function LogModal({
   onSave,
   onEdit,
   onGenerateAi,
-  onOpenAiLogs,
+  aiCreditEstimate = null,
   aiGenerating = false,
   saving = false,
   aiMessage = null,
   aiMessageLevel = 'info'
 }: LogModalProps) {
   const { t } = useTranslation();
+  const aiCostTitle = aiCreditEstimate === null
+    ? 'AI 生成将消耗 credits；当前无法获取云平台预估值，实际消耗以云平台按模型 token 用量结算为准。'
+    : `AI 生成预计消耗约 ${aiCreditEstimate} credit，实际消耗以云平台按模型 token 用量结算为准。`;
   const formRef = useRef<HTMLFormElement | null>(null);
   const [form, setForm] = useState<LogFormState>(() =>
     getInitialFormState(log, date, dailyDefaults, weeklyDefaults)
@@ -647,9 +650,6 @@ function LogModal({
               <button type="button" className={styles.logSecondaryButton} onClick={onEdit}>
                 {t('pnl_calendar.log_modal.actions.edit')}
               </button>
-              <button type="button" className={styles.logSecondaryButton} onClick={onOpenAiLogs}>
-                AI 日志
-              </button>
               <button type="button" className={styles.logPrimaryButton} onClick={onClose}>
                 {t('pnl_calendar.log_modal.actions.close')}
               </button>
@@ -661,11 +661,12 @@ function LogModal({
                 className={styles.logSecondaryButton}
                 onClick={handleGenerateAi}
                 disabled={aiGenerating}
+                title={aiCostTitle}
               >
                 {aiGenerating ? 'AI 生成中…' : 'AI 生成'}
-              </button>
-              <button type="button" className={styles.logSecondaryButton} onClick={onOpenAiLogs}>
-                AI 日志
+                <span className={styles.llmCostMark} aria-label={aiCostTitle}>
+                  $
+                </span>
               </button>
               <button
                 type="button"
