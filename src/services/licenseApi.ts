@@ -123,6 +123,12 @@ export interface EulaPayload {
 
 export interface CloudAccountSummary {
   gateway_url: string;
+  local_environment_binding?: {
+    environment_id?: string | null;
+    status: string;
+    active: boolean;
+  };
+  license_snapshot?: LicenseSnapshot;
   user: {
     id: string;
     email: string;
