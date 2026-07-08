@@ -17,6 +17,7 @@ export interface SpecPackageSummary {
   latestVersionId?: number | null;
   latestVersionNo?: number | null;
   latestVersionLabel?: string | null;
+  latestRemoteVersionLabel?: string | null;
   latestSpecHash?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -641,12 +642,6 @@ interface InstallUpdateResponse {
   importResult: SpecImportResponse;
 }
 
-interface SpecBundleResponsePayload {
-  packageId: number;
-  versionId: number;
-  bundle: SpecBundle;
-}
-
 export interface SpecBundleSaveResponse {
   ok: boolean;
   package: SpecPackageSummary;
@@ -774,22 +769,6 @@ export const fetchSpecPackageDetail = async (token: string, packageId: number): 
 
 export const deleteSpecPackage = async (token: string, packageId: number): Promise<void> =>
   requestJson<void>(`/specs/packages/${packageId}`, token, { method: 'DELETE' });
-
-export const fetchSpecVersionBundle = async (
-  token: string,
-  versionId: number
-): Promise<SpecBundleResponsePayload> =>
-  requestJson<SpecBundleResponsePayload>(`/specs/versions/${versionId}/bundle`, token, { method: 'GET' });
-
-export const saveSpecVersionBundle = async (
-  token: string,
-  versionId: number,
-  bundle: SpecBundle
-): Promise<SpecBundleSaveResponse> =>
-  requestJson<SpecBundleSaveResponse>(`/specs/versions/${versionId}/bundle`, token, {
-    method: 'PUT',
-    body: JSON.stringify({ bundle })
-  });
 
 export const createSpecPackageFromSpec = async (
   token: string,
