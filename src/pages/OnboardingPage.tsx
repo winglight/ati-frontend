@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   acceptCurrentEula,
   fetchCurrentEula,
-  joinLicenseWaitingList,
   type EulaPayload
 } from '@services/licenseApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -23,7 +22,6 @@ function OnboardingPage() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
-  const authUser = useAppSelector((state) => state.auth.user);
   const license = useAppSelector((state) => state.license.snapshot);
   const licenseStatus = useAppSelector((state) => state.license.status);
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
@@ -33,14 +31,11 @@ function OnboardingPage() {
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const bindingGraceExpired = Boolean(license?.activation_required);
 
-  const [planCode, setPlanCode] = useState<'starter' | 'pro'>('pro');
+  const [planCode, setPlanCode] = useState<string>('pro');
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
   const [eula, setEula] = useState<EulaPayload | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
   const [showEula, setShowEula] = useState(false);
-  const [waitingEmail, setWaitingEmail] = useState('');
-  const [waitingNote, setWaitingNote] = useState('');
-  const [waitingMessage, setWaitingMessage] = useState<string | null>(null);
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
 
   useEffect(() => {
@@ -72,14 +67,17 @@ function OnboardingPage() {
       return;
     }
     const currentPlanCode = license.subscription?.plan_code;
-    if (currentPlanCode === 'starter' || currentPlanCode === 'pro') {
+    const availablePlanCodes = new Set((license.available_plans ?? []).map((item) => item.code));
+    if (currentPlanCode && availablePlanCodes.has(currentPlanCode)) {
       setPlanCode(currentPlanCode);
+    } else if (!availablePlanCodes.has(planCode) && license.available_plans?.[0]?.code) {
+      setPlanCode(license.available_plans[0].code);
     }
     const interval = license.subscription?.billing_interval;
     if (interval === 'monthly' || interval === 'yearly') {
       setBillingInterval(interval);
     }
-  }, [license]);
+  }, [license, planCode]);
 
   useEffect(() => {
     if (license?.activation_required === false && license.license_state !== 'unbound') {
@@ -121,6 +119,7 @@ function OnboardingPage() {
     () => license?.available_plans?.find((item) => item.code === planCode) ?? null,
     [license?.available_plans, planCode]
   );
+  const trialDays = selectedPlan?.default_trial_days ?? license?.subscription?.trial_days ?? 0;
 
   const startFlow = async (useTrial: boolean) => {
     if (!eulaAccepted) {
@@ -169,24 +168,6 @@ function OnboardingPage() {
     }
   };
 
-  const submitWaitingList = async () => {
-    if (!waitingEmail.trim()) {
-      return;
-    }
-    try {
-      await joinLicenseWaitingList({
-        email: waitingEmail.trim(),
-        requested_plan_code: planCode,
-        note: waitingNote.trim() || undefined
-      });
-      setWaitingMessage('已加入 Waiting List，并已排入 Cloudflare 邮件通知队列。');
-      setWaitingNote('');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '加入 Waiting List 失败';
-      setWaitingMessage(message);
-    }
-  };
-
   return (
     <div className={styles.page}>
       <div className={styles.card}>
@@ -222,20 +203,19 @@ function OnboardingPage() {
         <div className={styles.controls}>
           <div className={styles.sectionTitle}>选择订阅等级</div>
           <div className={styles.planRow}>
-            <button
-              type="button"
-              className={planCode === 'starter' ? styles.planButtonActive : styles.planButton}
-              onClick={() => setPlanCode('starter')}
-            >
-              Starter
-            </button>
-            <button
-              type="button"
-              className={planCode === 'pro' ? styles.planButtonActive : styles.planButton}
-              onClick={() => setPlanCode('pro')}
-            >
-              Pro
-            </button>
+            {(license?.available_plans ?? []).map((plan) => (
+              <button
+                key={plan.code}
+                type="button"
+                className={planCode === plan.code ? styles.planButtonActive : styles.planButton}
+                onClick={() => setPlanCode(plan.code)}
+              >
+                {plan.name || plan.code}
+              </button>
+            ))}
+            {(license?.available_plans ?? []).length === 0 ? (
+              <div className={styles.emptyState}>正在读取可用订阅等级...</div>
+            ) : null}
           </div>
 
           <div className={styles.sectionTitle}>计费周期</div>
@@ -263,7 +243,10 @@ function OnboardingPage() {
                 月付 ${selectedPlan.monthly_price} / 年付 ${selectedPlan.yearly_price} / 年付优惠{' '}
                 {selectedPlan.annual_discount_percent}%
               </div>
-              <div>默认试用 {selectedPlan.default_trial_days} 天，试用结束后默认自动转月付。</div>
+              <div>
+                默认试用 {selectedPlan.default_trial_days} 天，试用结束后默认自动转
+                {billingInterval === 'yearly' ? '年付' : '月付'}。
+              </div>
             </div>
           ) : null}
         </div>
@@ -297,47 +280,25 @@ function OnboardingPage() {
           <button
             type="button"
             className={styles.primaryButton}
-            disabled={!eulaAccepted || onboardingStatus === 'loading' || checkoutStatus === 'loading'}
+            disabled={!selectedPlan || !eulaAccepted || onboardingStatus === 'loading' || checkoutStatus === 'loading'}
             onClick={() => void startFlow(true)}
           >
-            开始 7 天试用并激活
+            开始 {trialDays} 天试用并激活
           </button>
           <button
             type="button"
             className={styles.secondaryButton}
-            disabled={!isAuthenticated || !eulaAccepted || onboardingStatus === 'loading' || checkoutStatus === 'loading'}
+            disabled={
+              !selectedPlan ||
+              !isAuthenticated ||
+              !eulaAccepted ||
+              onboardingStatus === 'loading' ||
+              checkoutStatus === 'loading'
+            }
             onClick={() => void startFlow(false)}
           >
             直接订阅并激活
           </button>
-        </div>
-
-        <div className={styles.waitingSection}>
-          <div className={styles.sectionTitle}>Waiting List</div>
-          <div className={styles.waitingLead}>
-            如果你还没准备好立即开通，可以先登记邮箱；管理员开放资格或升级计划时，系统会自动通过 Cloudflare 邮件链路发送通知。
-          </div>
-          <div className={styles.waitingForm}>
-            <input
-              className={styles.textInput}
-              type="email"
-              placeholder="name@example.com"
-              value={waitingEmail}
-              onChange={(event) => setWaitingEmail(event.target.value)}
-            />
-            <input
-              className={styles.textInput}
-              type="text"
-              placeholder="备注（可选）"
-              value={waitingNote}
-              onChange={(event) => setWaitingNote(event.target.value)}
-            />
-            <button type="button" className={styles.secondaryButton} onClick={() => void submitWaitingList()}>
-              加入 Waiting List
-            </button>
-          </div>
-          {waitingMessage ? <div className={styles.waitingMessage}>{waitingMessage}</div> : null}
-          {authUser ? <div className={styles.metaLabel}>当前登录用户：{authUser.username}</div> : null}
         </div>
       </div>
     </div>
