@@ -75,7 +75,13 @@ const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
   const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
     .trim()
     .toLowerCase();
-  return isLocalBrowser && (import.meta.env.DEV || env === 'development');
+  if (!isLocalBrowser) {
+    return false;
+  }
+  if (import.meta.env.DEV || env === 'development' || env === 'local') {
+    return true;
+  }
+  return !env || env === 'dev';
 };
 
 const resolveCloudPlatformUrl = (appEnv?: string | null): string => {

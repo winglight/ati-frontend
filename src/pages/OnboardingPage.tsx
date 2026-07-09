@@ -7,14 +7,43 @@ import {
 } from '@services/licenseApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
-  completeLicenseOnboarding,
   loadLicenseSnapshot,
-  runLicenseCheckout,
   startLicenseOnboarding,
   syncCloudLicenseFromCallback
 } from '@store/thunks/license';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
+
+const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
+const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
+
+const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
+  const browserHostname =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname.toLowerCase()
+      : '';
+  const isLocalBrowser =
+    browserHostname === 'localhost' ||
+    browserHostname === '127.0.0.1' ||
+    browserHostname === '0.0.0.0';
+  const buildEnv = import.meta.env as ImportMetaEnv & {
+    APP_ENV?: string;
+    VITE_APP_ENV?: string;
+  };
+  const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
+    .trim()
+    .toLowerCase();
+  if (!isLocalBrowser) {
+    return false;
+  }
+  if (import.meta.env.DEV || env === 'development' || env === 'local') {
+    return true;
+  }
+  return !env || env === 'dev';
+};
+
+const resolveCloudPlatformUrl = (appEnv?: string | null): string =>
+  isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_PLATFORM_URL : DEFAULT_CLOUD_PLATFORM_URL;
 
 function OnboardingPage() {
   const dispatch = useAppDispatch();
@@ -22,17 +51,16 @@ function OnboardingPage() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const systemInfo = useAppSelector((state) => state.system.info);
   const license = useAppSelector((state) => state.license.snapshot);
   const licenseStatus = useAppSelector((state) => state.license.status);
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
-  const checkoutStatus = useAppSelector((state) => state.license.checkoutStatus);
   const error = useAppSelector((state) => state.license.error);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
+  const canBindLocalEnvironment = Boolean(authToken);
   const bindingGraceExpired = Boolean(license?.activation_required);
 
-  const [planCode, setPlanCode] = useState<string>('pro');
-  const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
   const [eula, setEula] = useState<EulaPayload | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
   const [showEula, setShowEula] = useState(false);
@@ -61,23 +89,6 @@ function OnboardingPage() {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!license) {
-      return;
-    }
-    const currentPlanCode = license.subscription?.plan_code;
-    const availablePlanCodes = new Set((license.available_plans ?? []).map((item) => item.code));
-    if (currentPlanCode && availablePlanCodes.has(currentPlanCode)) {
-      setPlanCode(currentPlanCode);
-    } else if (!availablePlanCodes.has(planCode) && license.available_plans?.[0]?.code) {
-      setPlanCode(license.available_plans[0].code);
-    }
-    const interval = license.subscription?.billing_interval;
-    if (interval === 'monthly' || interval === 'yearly') {
-      setBillingInterval(interval);
-    }
-  }, [license, planCode]);
 
   useEffect(() => {
     if (license?.activation_required === false && license.license_state !== 'unbound') {
@@ -115,24 +126,38 @@ function OnboardingPage() {
     });
   }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname, location.search, navigate]);
 
-  const selectedPlan = useMemo(
-    () => license?.available_plans?.find((item) => item.code === planCode) ?? null,
-    [license?.available_plans, planCode]
+  const cloudPlatformUrl = useMemo(
+    () => resolveCloudPlatformUrl(systemInfo?.appEnv),
+    [systemInfo?.appEnv]
   );
-  const trialDays = selectedPlan?.default_trial_days ?? license?.subscription?.trial_days ?? 0;
 
-  const startFlow = async (useTrial: boolean) => {
-    if (!eulaAccepted) {
-      return;
+  const productUrl = useMemo(() => `${cloudPlatformUrl}/#pricing`, [cloudPlatformUrl]);
+  const bindingUrl = useMemo(() => {
+    const fingerprint = String(license?.machine_fingerprint_hash || '').trim();
+    const installId = String(license?.install_id || '').trim();
+    const targetUrl = new URL(`${cloudPlatformUrl}/`);
+    targetUrl.searchParams.set('page', 'local-license');
+    targetUrl.searchParams.set('bind_local', '1');
+    if (fingerprint) {
+      targetUrl.searchParams.set('fingerprint', fingerprint);
     }
+    if (installId) {
+      targetUrl.searchParams.set('install_id', installId);
+      targetUrl.searchParams.set('name', `Local ${installId}`);
+    }
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      targetUrl.searchParams.set('local_origin', window.location.origin);
+    }
+    return targetUrl.toString();
+  }, [cloudPlatformUrl, license?.install_id, license?.machine_fingerprint_hash]);
+
+  const openCloudBinding = async () => {
     const returnUrl =
       typeof window !== 'undefined'
         ? `${window.location.origin}${location.pathname}`
         : '/onboarding';
     const onboardingAction = await dispatch(
       startLicenseOnboarding({
-        selectedPlanCode: planCode,
-        selectedBillingInterval: billingInterval,
         returnUrl
       })
     );
@@ -151,30 +176,16 @@ function OnboardingPage() {
     } catch {
       return;
     }
-    const checkoutAction = await dispatch(
-      runLicenseCheckout({
-        planCode,
-        billingInterval,
-        useTrial
-      })
-    );
-    if (!runLicenseCheckout.fulfilled.match(checkoutAction)) {
-      return;
-    }
-    const completeAction = await dispatch(completeLicenseOnboarding());
-    if (completeLicenseOnboarding.fulfilled.match(completeAction)) {
-      void dispatch(loadLicenseSnapshot());
-      navigate('/', { replace: true });
-    }
+    window.open(bindingUrl, 'ati-cloud-bind', 'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes');
   };
 
   return (
     <div className={styles.page}>
-      <div className={styles.card}>
-        <div className={styles.eyebrow}>ATI Local Onboarding</div>
+      <div className={styles.panel}>
+        <div className={styles.eyebrow}>ATI Local License</div>
         <h1 className={styles.title}>本地环境尚未授权</h1>
         <p className={styles.lead}>
-          完成初始安装后，需要先登录云端账号，再选择试用或订阅并激活当前本地环境。
+          当前本地运行环境需要绑定云平台账号。订阅资料和购买入口已迁移到云平台产品页，本地页面只负责 EULA 确认和本机绑定。
         </p>
         {bindingGraceExpired ? (
           <div className={styles.error}>
@@ -200,55 +211,14 @@ function OnboardingPage() {
           </div>
         </div>
 
-        <div className={styles.controls}>
-          <div className={styles.sectionTitle}>选择订阅等级</div>
-          <div className={styles.planRow}>
-            {(license?.available_plans ?? []).map((plan) => (
-              <button
-                key={plan.code}
-                type="button"
-                className={planCode === plan.code ? styles.planButtonActive : styles.planButton}
-                onClick={() => setPlanCode(plan.code)}
-              >
-                {plan.name || plan.code}
-              </button>
-            ))}
-            {(license?.available_plans ?? []).length === 0 ? (
-              <div className={styles.emptyState}>正在读取可用订阅等级...</div>
-            ) : null}
+        <div className={styles.cloudActionPanel}>
+          <div>
+            <div className={styles.sectionTitle}>云平台产品页</div>
+            <p className={styles.sectionText}>查看当前订阅等级和价格，并在云平台完成购买。</p>
           </div>
-
-          <div className={styles.sectionTitle}>计费周期</div>
-          <div className={styles.planRow}>
-            <button
-              type="button"
-              className={billingInterval === 'monthly' ? styles.planButtonActive : styles.planButton}
-              onClick={() => setBillingInterval('monthly')}
-            >
-              月付
-            </button>
-            <button
-              type="button"
-              className={billingInterval === 'yearly' ? styles.planButtonActive : styles.planButton}
-              onClick={() => setBillingInterval('yearly')}
-            >
-              年付
-            </button>
-          </div>
-
-          {selectedPlan ? (
-            <div className={styles.planSummary}>
-              <div>{selectedPlan.name}</div>
-              <div>
-                月付 ${selectedPlan.monthly_price} / 年付 ${selectedPlan.yearly_price} / 年付优惠{' '}
-                {selectedPlan.annual_discount_percent}%
-              </div>
-              <div>
-                默认试用 {selectedPlan.default_trial_days} 天，试用结束后默认自动转
-                {billingInterval === 'yearly' ? '年付' : '月付'}。
-              </div>
-            </div>
-          ) : null}
+          <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
+            打开云平台产品页
+          </a>
         </div>
 
         <div className={styles.eulaSection}>
@@ -268,36 +238,22 @@ function OnboardingPage() {
         {error ? <div className={styles.error}>{error}</div> : null}
 
         <div className={styles.actions}>
-          {!isAuthenticated ? (
+          {!canBindLocalEnvironment ? (
             <button
               type="button"
-              className={styles.primaryButton}
+              className={styles.secondaryButton}
               onClick={() => navigate('/login', { state: { from: '/onboarding' } })}
             >
-              登录云端并继续
+              登录本地账号
             </button>
           ) : null}
           <button
             type="button"
             className={styles.primaryButton}
-            disabled={!selectedPlan || !eulaAccepted || onboardingStatus === 'loading' || checkoutStatus === 'loading'}
-            onClick={() => void startFlow(true)}
+            disabled={!canBindLocalEnvironment || !eulaAccepted || onboardingStatus === 'loading'}
+            onClick={() => void openCloudBinding()}
           >
-            开始 {trialDays} 天试用并激活
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={
-              !selectedPlan ||
-              !isAuthenticated ||
-              !eulaAccepted ||
-              onboardingStatus === 'loading' ||
-              checkoutStatus === 'loading'
-            }
-            onClick={() => void startFlow(false)}
-          >
-            直接订阅并激活
+            已购买，绑定当前本机
           </button>
         </div>
       </div>
