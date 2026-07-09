@@ -118,8 +118,7 @@
   color: #b91c1c;
 }
 
-.eulaSection,
-.waitingSection {
+.eulaSection {
   margin-top: 20px;
   padding-top: 18px;
   border-top: 1px solid rgba(148, 163, 184, 0.3);
@@ -161,28 +160,10 @@
   margin-top: 24px;
 }
 
-.waitingLead {
-  color: #475569;
-  margin-bottom: 12px;
-}
-
-.waitingForm {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr auto;
-  gap: 10px;
-}
-
-.textInput {
-  width: 100%;
-  border-radius: 12px;
-  border: 1px solid #cbd5e1;
-  padding: 10px 12px;
+.emptyState {
+  color: #64748b;
   font-size: 14px;
-}
-
-.waitingMessage {
-  margin-top: 10px;
-  color: #0f766e;
+  padding: 10px 0;
 }
 
 @media (max-width: 720px) {
@@ -190,7 +171,4 @@
     grid-template-columns: 1fr;
   }
 
-  .waitingForm {
-    grid-template-columns: 1fr;
-  }
 }
