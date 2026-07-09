@@ -112,6 +112,15 @@ export interface LicenseSnapshot {
     detail?: string;
     status_code?: number;
     watchdog?: Record<string, unknown>;
+    services?: Array<{
+      service?: string;
+      attempted?: boolean;
+      succeeded?: boolean;
+      reason?: string;
+      detail?: string;
+      status_code?: number;
+      watchdog?: Record<string, unknown>;
+    }>;
   } | null;
 }
 
