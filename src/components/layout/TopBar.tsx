@@ -104,6 +104,25 @@ const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery
   if (!recovery) {
     return '';
   }
+  const failedServices = Array.isArray(recovery.services)
+    ? recovery.services.filter((service) => service.succeeded === false)
+    : [];
+  if (failedServices.length > 0) {
+    return failedServices
+      .map((service) => {
+        const watchdog = service.watchdog ?? {};
+        const detail =
+          service.detail ||
+          (typeof watchdog.detail === 'string' ? watchdog.detail : '') ||
+          (typeof watchdog.stderr === 'string' ? watchdog.stderr : '') ||
+          service.reason ||
+          (typeof watchdog.status === 'string' ? watchdog.status : '') ||
+          '';
+        const serviceName = service.service || 'service';
+        return detail.trim() ? `${serviceName}: ${detail.trim()}` : serviceName;
+      })
+      .join('; ');
+  }
   const watchdog = recovery.watchdog ?? {};
   const detail =
     recovery.detail ||
