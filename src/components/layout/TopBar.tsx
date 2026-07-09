@@ -60,6 +60,14 @@ const normalizeCloudGatewayUrl = (value?: string | null): string => {
 };
 
 const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
+  const browserHostname =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname.toLowerCase()
+      : '';
+  const isLocalBrowser =
+    browserHostname === 'localhost' ||
+    browserHostname === '127.0.0.1' ||
+    browserHostname === '0.0.0.0';
   const buildEnv = import.meta.env as ImportMetaEnv & {
     APP_ENV?: string;
     VITE_APP_ENV?: string;
@@ -67,7 +75,7 @@ const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
   const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
     .trim()
     .toLowerCase();
-  return import.meta.env.DEV || env === 'development';
+  return isLocalBrowser && (import.meta.env.DEV || env === 'development');
 };
 
 const resolveCloudPlatformUrl = (appEnv?: string | null): string => {
