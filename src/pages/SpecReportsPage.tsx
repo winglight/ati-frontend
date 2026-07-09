@@ -690,7 +690,7 @@ function SpecReportsPage() {
         </div>
       </section>
 
-      <div className={styles.reportWorkspace}>
+      <div className={styles.reportConsole}>
       <section className={`${styles.panel} ${styles.reportListPanel}`}>
         <div className={styles.panelHeader}>
           <div>

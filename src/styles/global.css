@@ -130,7 +130,7 @@ textarea::placeholder {
   div[class*="card"],
   div[class*="table"],
   div[class*="content"],
-  div[class*="workspace"],
+  div[class*="console"],
   div[class*="grid"]
 ) {
   min-width: 0;

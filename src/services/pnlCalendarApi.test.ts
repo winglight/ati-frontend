@@ -197,7 +197,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const details = await getPnLCalendarTrades('token-a', {
   date: '2026-06-08',
   symbol: 'MNQ',
-  strategy: 'workspace'
+  strategy: 'console'
 });
 
 globalThis.fetch = originalFetch;
@@ -208,7 +208,7 @@ assertEqual(
   'PnL Calendar details should request the lazy trade details endpoint'
 );
 assertEqual(
-  detailRequestUrl.includes('date=2026-06-08') && detailRequestUrl.includes('symbol=MNQ') && detailRequestUrl.includes('strategy=workspace'),
+  detailRequestUrl.includes('date=2026-06-08') && detailRequestUrl.includes('symbol=MNQ') && detailRequestUrl.includes('strategy=console'),
   true,
   'PnL Calendar details should include date, symbol and strategy query params'
 );
