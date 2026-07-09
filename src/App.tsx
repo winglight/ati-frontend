@@ -35,7 +35,7 @@ function App() {
       case '/exit-engine':
         return 'ALGO Trader - Exit Engine';
       case '/simulation':
-        return 'ALGO Trader - Simulation Workspace';
+        return 'ALGO Trader - Simulation Console';
       case '/pnl-calendar':
         return 'ALGO Trader - PnL Calendar';
       case '/audit':

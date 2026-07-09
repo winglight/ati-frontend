@@ -60,7 +60,7 @@
   gap: var(--spacing-md);
 }
 
-.reportWorkspace {
+.reportConsole {
   display: grid;
   grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
   gap: var(--spacing-lg);
@@ -676,7 +676,7 @@
 
 @media (max-width: 1180px) {
   .toolbarPanel,
-  .reportWorkspace,
+  .reportConsole,
   .twoColumn {
     grid-template-columns: 1fr;
   }

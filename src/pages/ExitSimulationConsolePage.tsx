@@ -66,9 +66,9 @@ import {
   type CounterfactualJobSummary
 } from '@services/simulationApi';
 import { subscribeWebSocket } from '@services/websocketHub';
-import styles from './ExitSimulationWorkspacePage.module.css';
+import styles from './ExitSimulationConsolePage.module.css';
 
-type WorkspaceTab =
+type ConsoleTab =
   | 'overview'
   | 'order-flow'
   | 'simulation'
@@ -86,7 +86,7 @@ type FlowStageKey =
   | 'orders_emit'
   | 'audit_trace';
 
-const TABS: Array<{ id: WorkspaceTab; label: string; hint: string }> = [
+const TABS: Array<{ id: ConsoleTab; label: string; hint: string }> = [
   { id: 'overview', label: '工作台概览', hint: '统一查看仿真配置、订单流与运行状态' },
   { id: 'order-flow', label: 'Order Flow Studio', hint: '统一配置参数、运行实验、查看报告与历史对比' },
   { id: 'simulation', label: '概率仿真', hint: '手动触发单次仿真估计' },
@@ -174,7 +174,7 @@ const SCENARIO_PRESET_TEXT: Record<
   orders_reject: '强制 orders_reject（模拟下游拒单）'
 };
 
-function coerceTab(value: string | null, hasSymbolTarget: boolean): WorkspaceTab {
+function coerceTab(value: string | null, hasSymbolTarget: boolean): ConsoleTab {
   if (
     value === 'overview' ||
     value === 'order-flow' ||
@@ -299,7 +299,7 @@ function explainSuggestion(value: string): string {
   return value;
 }
 
-function ExitSimulationWorkspacePage() {
+function ExitSimulationConsolePage() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -313,7 +313,7 @@ function ExitSimulationWorkspacePage() {
     [hasSymbolTarget, searchParams]
   );
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => routeTab);
+  const [activeTab, setActiveTab] = useState<ConsoleTab>(() => routeTab);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -353,7 +353,7 @@ function ExitSimulationWorkspacePage() {
     sliceCount: '3'
   });
   const [symbolOverridesText, setSymbolOverridesText] = useState('{\n  "MNQ": {\n    "sim_timeout_ms": 80,\n    "plan_slices": 3\n  }\n}');
-  const [strategyOverridesText, setStrategyOverridesText] = useState('{\n  "workspace": {\n    "reduce_only": true,\n    "max_slippage": 2\n  }\n}');
+  const [strategyOverridesText, setStrategyOverridesText] = useState('{\n  "console": {\n    "reduce_only": true,\n    "max_slippage": 2\n  }\n}');
   const [simRunsStatusFilter, setSimRunsStatusFilter] = useState('all');
   const [simRunsIdFilter, setSimRunsIdFilter] = useState('');
   const [simRunsDecisionTraceFilter, setSimRunsDecisionTraceFilter] = useState('');
@@ -382,8 +382,8 @@ function ExitSimulationWorkspacePage() {
     symbol: searchParams.get('symbol') || 'MNQ',
     side: 'SELL',
     quantity: '1',
-    reason: 'workspace-validation',
-    strategyId: 'workspace'
+    reason: 'console-validation',
+    strategyId: 'console'
   });
 
   const [simulationSubmitting, setSimulationSubmitting] = useState(false);
@@ -646,7 +646,7 @@ function ExitSimulationWorkspacePage() {
         if (cancelled) {
           return;
         }
-        setError(err instanceof Error ? err.message : '加载 Simulation Workspace 失败');
+        setError(err instanceof Error ? err.message : '加载 Simulation Console 失败');
         setSimConnectionState('disconnected');
       } finally {
         if (!cancelled) {
@@ -774,7 +774,7 @@ function ExitSimulationWorkspacePage() {
     setStrategyOverridesText(JSON.stringify(nextStrategyRules, null, 2));
   }, [orderFlowConfig]);
 
-  const setTab = (tab: WorkspaceTab) => {
+  const setTab = (tab: ConsoleTab) => {
     setActiveTab(tab);
     const next = new URLSearchParams(location.search);
     next.set('tab', tab);
@@ -810,7 +810,7 @@ function ExitSimulationWorkspacePage() {
     if (!token) {
       return;
     }
-    dispatch(setConnectionStatus({ channel: 'workspace', status: 'connecting' }));
+    dispatch(setConnectionStatus({ channel: 'console', status: 'connecting' }));
     const activeSymbol = (activeTab === 'simulation' ? simulationForm.symbol : intentForm.symbol).trim().toUpperCase();
     const marketTopic = activeSymbol ? `market.price.latest-${activeSymbol}` : null;
     const topics = [
@@ -827,13 +827,13 @@ function ExitSimulationWorkspacePage() {
       name: 'ws',
       tokenProvider: () => token,
       onOpen: () => {
-        dispatch(setConnectionStatus({ channel: 'workspace', status: 'connected' }));
-        dispatch(setHeartbeat({ channel: 'workspace', timestamp: new Date().toISOString() }));
+        dispatch(setConnectionStatus({ channel: 'console', status: 'connected' }));
+        dispatch(setHeartbeat({ channel: 'console', timestamp: new Date().toISOString() }));
         handle?.send({ action: 'subscribe', topics });
       },
       onMessage: (raw) => {
         try {
-          dispatch(setHeartbeat({ channel: 'workspace', timestamp: new Date().toISOString() }));
+          dispatch(setHeartbeat({ channel: 'console', timestamp: new Date().toISOString() }));
           const payload = JSON.parse(raw) as {
             type?: unknown;
             action?: unknown;
@@ -913,12 +913,12 @@ function ExitSimulationWorkspacePage() {
         }
       },
       onError: () => {
-        dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
+        dispatch(setConnectionStatus({ channel: 'console', status: 'disconnected' }));
         setSimConnectionState('disconnected');
         setMarketConnectionState('disconnected');
       },
       onClose: () => {
-        dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
+        dispatch(setConnectionStatus({ channel: 'console', status: 'disconnected' }));
         setSimConnectionState('disconnected');
         setMarketConnectionState('disconnected');
       }
@@ -927,7 +927,7 @@ function ExitSimulationWorkspacePage() {
       if (handle?.isOpen()) {
         handle.send({ action: 'unsubscribe', topics });
       }
-      dispatch(setConnectionStatus({ channel: 'workspace', status: 'disconnected' }));
+      dispatch(setConnectionStatus({ channel: 'console', status: 'disconnected' }));
       handle?.dispose();
     };
   }, [activeTab, dispatch, intentForm.symbol, simulationForm.symbol, token]);
@@ -1783,7 +1783,7 @@ function ExitSimulationWorkspacePage() {
     });
   };
 
-  const applyTemplateToWorkspace = (template: SimulationTemplate) => {
+  const applyTemplateToConsole = (template: SimulationTemplate) => {
     loadTemplateDraft(template);
     setOrderFlowConfig((prev) => {
       if (!prev) {
@@ -1990,8 +1990,8 @@ function ExitSimulationWorkspacePage() {
         symbol: intentForm.symbol.trim().toUpperCase(),
         side: intentForm.side.trim().toUpperCase(),
         quantity,
-        strategy_id: intentForm.strategyId.trim() || 'workspace',
-        reason: `${intentForm.reason.trim() || 'workspace-dry-run'}:${dryRunScenarioPreset}`,
+        strategy_id: intentForm.strategyId.trim() || 'console',
+        reason: `${intentForm.reason.trim() || 'console-dry-run'}:${dryRunScenarioPreset}`,
         scenario_preset: dryRunScenarioPreset === 'none' ? undefined : dryRunScenarioPreset,
         mark_price: markPrice,
         entry_price: entryPrice
@@ -2039,11 +2039,11 @@ function ExitSimulationWorkspacePage() {
       const entryPrice = toNumber(simulationForm.entryPrice);
       const result = await publishExitIntent(token, {
         symbol: intentForm.symbol.trim().toUpperCase(),
-        strategy_id: intentForm.strategyId.trim() || 'workspace',
+        strategy_id: intentForm.strategyId.trim() || 'console',
         action: 'exit',
         side: intentForm.side.trim().toUpperCase(),
         quantity,
-        reason: intentForm.reason.trim() || 'workspace-validation',
+        reason: intentForm.reason.trim() || 'console-validation',
         metadata: {
           source: 'order-flow-studio',
           market_price: marketPrice,
@@ -2208,7 +2208,7 @@ function ExitSimulationWorkspacePage() {
     return <RouteError status={401} message="缺少登录状态" />;
   }
   if (loading) {
-    return <LoadingIndicator message="正在加载 Simulation Workspace..." />;
+    return <LoadingIndicator message="正在加载 Simulation Console..." />;
   }
 
   const simConnectionClass =
@@ -2272,7 +2272,7 @@ function ExitSimulationWorkspacePage() {
       </Modal>
 
       <PageHeader
-        title="Simulation Workspace"
+        title="Simulation Console"
         description="集中处理订单流配置、dry-run 验证、概率仿真与实验回放。"
       />
 
@@ -2435,7 +2435,7 @@ function ExitSimulationWorkspacePage() {
                 <label>
                   <span>Symbol（持仓 / 最近交易）</span>
                   <input
-                    list="workspace-symbol-options"
+                    list="console-symbol-options"
                     value={intentForm.symbol}
                     onChange={(event) => {
                       const nextSymbol = event.target.value.toUpperCase();
@@ -2444,7 +2444,7 @@ function ExitSimulationWorkspacePage() {
                     }}
                   />
                 </label>
-                <datalist id="workspace-symbol-options">
+                <datalist id="console-symbol-options">
                   {symbolOptions.map((item) => (
                     <option key={item} value={item} />
                   ))}
@@ -3161,7 +3161,7 @@ function ExitSimulationWorkspacePage() {
                 <label>
                   <span>Symbol（持仓 / 最近交易）</span>
                   <input
-                    list="workspace-sim-symbol-options"
+                    list="console-sim-symbol-options"
                     value={simulationForm.symbol}
                     onChange={(event) => {
                       const nextSymbol = event.target.value.toUpperCase();
@@ -3170,7 +3170,7 @@ function ExitSimulationWorkspacePage() {
                     }}
                   />
                 </label>
-                <datalist id="workspace-sim-symbol-options">
+                <datalist id="console-sim-symbol-options">
                   {symbolOptions.map((item) => (
                     <option key={item} value={item} />
                   ))}
@@ -3261,7 +3261,7 @@ function ExitSimulationWorkspacePage() {
                     onChange={(event) => {
                       const template = simulationTemplates.find((item) => item.template_id === event.target.value);
                       if (template) {
-                        applyTemplateToWorkspace(template);
+                        applyTemplateToConsole(template);
                       }
                     }}
                   >
@@ -3289,7 +3289,7 @@ function ExitSimulationWorkspacePage() {
                     <button
                       type="button"
                       className={styles.secondaryButton}
-                      onClick={() => applyTemplateToWorkspace(item)}
+                      onClick={() => applyTemplateToConsole(item)}
                     >
                       应用到当前仿真
                     </button>
@@ -3338,7 +3338,7 @@ function ExitSimulationWorkspacePage() {
               <div className={styles.resultPanel}>
                 <div className={styles.resultRow}><span>当前 Order Flow 版本</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>引用标的</span><strong>{symbolOptions.slice(0, 6).join(' / ') || '-'}</strong></div>
-                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'workspace'}</strong></div>
+                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'console'}</strong></div>
               </div>
               <div className={styles.templateList}>
                 {exitTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Exit 模板</div> : null}
@@ -3543,7 +3543,7 @@ function ExitSimulationWorkspacePage() {
                     {toText((featureFlagsParams.template_allowlist as string[] | undefined)?.join(' / ') || 'all')}
                   </strong>
                 </div>
-                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'workspace'}</strong></div>
+                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'console'}</strong></div>
               </div>
             </section>
           </div>
@@ -3822,7 +3822,7 @@ function ExitSimulationWorkspacePage() {
                 <input
                   value={simRunsStrategyFilter}
                   onChange={(event) => setSimRunsStrategyFilter(event.target.value)}
-                  placeholder="例如 workspace"
+                  placeholder="例如 console"
                 />
               </label>
               <label className={styles.compactField}>
@@ -4254,4 +4254,4 @@ function ExitSimulationWorkspacePage() {
   );
 }
 
-export default ExitSimulationWorkspacePage;
+export default ExitSimulationConsolePage;
