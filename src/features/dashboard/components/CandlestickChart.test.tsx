@@ -137,6 +137,49 @@ const assert = (condition: unknown, message: string): void => {
       'x-axis time labels should not overlap volume bars'
     );
 
+    const dailyBars: MarketBar[] = Array.from({ length: 24 }, (_, index) => {
+      const open = 200 + index;
+      return {
+        timestamp: new Date(Date.UTC(2026, 5, 10 + index, 12, 0, 0)).toISOString(),
+        open,
+        high: open + 4,
+        low: open - 3,
+        close: open + (index % 2 === 0 ? 2 : -2),
+        volume: 1500 + index * 25
+      };
+    });
+    const dailyView = render(
+      <CandlestickChart bars={dailyBars} height={320} intervalSeconds={24 * 60 * 60} />
+    );
+    const dailyPlotSvg = dailyView.container.querySelectorAll('svg')[1];
+    if (!(dailyPlotSvg instanceof SVGElement)) {
+      throw new Error('daily plot svg should render');
+    }
+    const dailyVolumeBars = Array.from(dailyPlotSvg.querySelectorAll('rect')).filter((node) => {
+      const fill = node.getAttribute('fill') ?? '';
+      return fill.includes('59, 130, 246') || fill.includes('236, 72, 153');
+    });
+    const dailyVolumeBottom = Math.max(
+      ...dailyVolumeBars.map((node) => (
+        Number.parseFloat(node.getAttribute('y') ?? '0') + Number.parseFloat(node.getAttribute('height') ?? '0')
+      ))
+    );
+    const dailyTimeLabels = Array.from(dailyPlotSvg.querySelectorAll('text')).filter((node) => {
+      const y = Number.parseFloat(node.getAttribute('y') ?? '0');
+      return y > dailyVolumeBottom;
+    });
+    assert(dailyTimeLabels.length > 0, 'daily x-axis labels should render');
+    assert(
+      dailyTimeLabels.every((node) => !/:\d{2}/.test(node.textContent ?? '')),
+      'daily x-axis labels should render dates without intraday time'
+    );
+    const dailyLabelX = dailyTimeLabels.map((node) => Number.parseFloat(node.getAttribute('x') ?? '0'));
+    assert(
+      dailyLabelX.every((x, index) => index === 0 || x - dailyLabelX[index - 1]! >= 72),
+      'daily x-axis labels should keep enough horizontal spacing'
+    );
+    dailyView.unmount();
+
     view.rerender(
       <CandlestickChart
         bars={bars}

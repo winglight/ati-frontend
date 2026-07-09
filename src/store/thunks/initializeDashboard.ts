@@ -34,10 +34,11 @@ const fallbackTimeframes: TimeframeOption[] = [
   { value: '1m', label: '1m' },
   { value: '5m', label: '5m' },
   { value: '15m', label: '15m' },
-  { value: '1h', label: '1h' }
+  { value: '1h', label: '1h' },
+  { value: '1d', label: '1d' }
 ];
 const preferredDefaultTimeframe = '5m';
-const allowedTimeframeOrder = ['1m', '5m', '15m', '1h'] as const;
+const allowedTimeframeOrder = ['1m', '5m', '15m', '1h', '1d'] as const;
 
 const ensureAllowedTimeframes = (options: TimeframeOption[]): TimeframeOption[] => {
   const provided = new Map<string, TimeframeOption>();

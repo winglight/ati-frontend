@@ -23,7 +23,7 @@ interface MonitorState {
 
 const initialState: MonitorState = {
   active: false,
-  duration: '1D',
+  duration: '1d',
   domSeries: [],
   signals: [],
   symbolRoot: null,

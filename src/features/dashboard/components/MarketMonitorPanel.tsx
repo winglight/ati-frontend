@@ -54,14 +54,13 @@ interface MarketMonitorPanelProps {
   exitTarget?: { sl: number | null; tp: number | null } | null;
 }
 
-type DurationKey = '1H' | '3H' | '1D' | '1W' | '1M';
+type DurationKey = '1d' | '1w' | '1M' | '1y';
 
 const DURATION_OPTIONS: Array<{ value: DurationKey; label: string }> = [
-  { value: '1H', label: '1H' },
-  { value: '3H', label: '3H' },
-  { value: '1D', label: '1D' },
-  { value: '1W', label: '1W' },
-  { value: '1M', label: '1M' }
+  { value: '1d', label: '1d' },
+  { value: '1w', label: '1w' },
+  { value: '1M', label: '1M' },
+  { value: '1y', label: '1y' }
 ];
 
 const DEBUG_MARKET_MONITOR = import.meta.env?.VITE_DEBUG_MARKET_MONITOR === 'true';
@@ -578,11 +577,10 @@ const computeDistribution = (
 
   const durationLabelMap: Record<DurationKey, string> = useMemo(
     () => ({
-      '1H': t('dashboard.kline.duration.1h'),
-      '3H': t('dashboard.kline.duration.3h'),
-      '1D': t('dashboard.kline.duration.1d'),
-      '1W': t('dashboard.kline.duration.1w'),
-      '1M': t('dashboard.kline.duration.1m')
+      '1d': t('dashboard.kline.duration.1d'),
+      '1w': t('dashboard.kline.duration.1w'),
+      '1M': t('dashboard.kline.duration.1M'),
+      '1y': t('dashboard.kline.duration.1y')
     }),
     [t]
   );
@@ -591,7 +589,8 @@ const computeDistribution = (
       '1m': t('dashboard.kline.timeframe.1m'),
       '5m': t('dashboard.kline.timeframe.5m'),
       '15m': t('dashboard.kline.timeframe.15m'),
-      '1h': t('dashboard.kline.timeframe.1h')
+      '1h': t('dashboard.kline.timeframe.1h'),
+      '1d': t('dashboard.kline.timeframe.1d')
     }),
     [t]
   );

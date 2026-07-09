@@ -92,6 +92,24 @@ const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/Mar
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
 
+const CHART_DURATION_VALUES = new Set(['1d', '1w', '1M', '1y']);
+
+const normalizeChartDuration = (value: string | null | undefined): string | null => {
+  if (!value) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (CHART_DURATION_VALUES.has(trimmed)) {
+    return trimmed;
+  }
+  const normalizedLegacy = trimmed.toLowerCase();
+  if (normalizedLegacy === '1d') return '1d';
+  if (normalizedLegacy === '1w') return '1w';
+  if (normalizedLegacy === '1m') return '1M';
+  if (normalizedLegacy === '1y') return '1y';
+  return null;
+};
+
 function LazyOnVisible({
   children,
   minHeight = 240
@@ -193,7 +211,10 @@ function DashboardPage() {
     () => selectedTimeframe ?? timeframes[0]?.value ?? '5m',
     [selectedTimeframe, timeframes]
   );
-  const fallbackDuration = useMemo(() => monitorDuration ?? '1D', [monitorDuration]);
+  const fallbackDuration = useMemo(
+    () => normalizeChartDuration(monitorDuration) ?? '1d',
+    [monitorDuration]
+  );
   const [chartTimeframe, setChartTimeframe] = useState<string>(fallbackTimeframe);
   const [chartDuration, setChartDuration] = useState<string>(fallbackDuration);
   const [watchlistGroups, setWatchlistGroups] = useState<WatchlistGroup[]>([]);
@@ -221,11 +242,9 @@ function DashboardPage() {
 
   useEffect(() => {
     setChartDuration((previous) => {
-      if (previous) {
-        const resolved = resolveDurationSeconds(previous);
-        if (resolved != null) {
-          return previous;
-        }
+      const normalized = normalizeChartDuration(previous);
+      if (normalized) {
+        return normalized;
       }
       return fallbackDuration;
     });
@@ -852,7 +871,7 @@ function DashboardPage() {
   }, [chartDurationSeconds, chartTimeframe, dispatch, monitorActive, selectedSymbol]);
 
   const handleDurationChange = useCallback((duration: string) => {
-    setChartDuration(duration);
+    setChartDuration(normalizeChartDuration(duration) ?? '1d');
   }, []);
 
   const handleRefreshMonitor = useCallback(() => {
