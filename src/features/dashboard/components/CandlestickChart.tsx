@@ -70,10 +70,26 @@ const normalizeTradeSide = (side?: string | null): 'buy' | 'sell' | null => {
 };
 
 // 格式化时间显示（根据当前语言的 locale）
-const formatTime = (timestamp: string | number, locale: string): string => {
+const formatTime = (
+  timestamp: string | number,
+  locale: string,
+  options: { dateOnly?: boolean } = {}
+): string => {
   const date = parseTimestampDate(timestamp);
   if (!date) {
     return '--:--';
+  }
+
+  if (options.dateOnly) {
+    return formatWithTimezone(
+      date,
+      {
+        month: '2-digit',
+        day: '2-digit'
+      },
+      locale,
+      null
+    ) ?? '--:--';
   }
 
   const now = new Date();
@@ -137,6 +153,8 @@ const Y_AXIS_WIDTH = 80; // Y轴区域宽度
 const X_AXIS_HEIGHT = 30; // X轴区域高度
 const VOLUME_AREA_GAP = 10;
 const MIN_TIME_LABEL_SPACING = 88;
+const DAILY_TIME_LABEL_SPACING = 72;
+const DAILY_INTERVAL_THRESHOLD_MS = 23 * 60 * 60 * 1000;
 const CROSSHAIR_TIME_LABEL_MIN_WIDTH = 72;
 const CROSSHAIR_TIME_LABEL_HEIGHT = 20;
 const LEFT_SCROLL_PADDING = 180;
@@ -839,12 +857,28 @@ function CandlestickChart({
     window.addEventListener('pointerup', handleUp);
   };
 
-  const maxVisibleTimeLabels = Math.max(2, Math.floor(effectiveViewportWidth / MIN_TIME_LABEL_SPACING));
+  const isDailyInterval =
+    typeof resolvedIntervalMs === 'number' &&
+    Number.isFinite(resolvedIntervalMs) &&
+    resolvedIntervalMs >= DAILY_INTERVAL_THRESHOLD_MS;
+  const minTimeLabelSpacing = isDailyInterval ? DAILY_TIME_LABEL_SPACING : MIN_TIME_LABEL_SPACING;
+  const maxVisibleTimeLabels = Math.max(2, Math.floor(effectiveViewportWidth / minTimeLabelSpacing));
   const visibleBarCount = visibleEndIndex - visibleStartIndex + 1;
-  const labelInterval = Math.max(1, Math.ceil(visibleBarCount / maxVisibleTimeLabels));
-  const timeTickEntries = visibleEntries.filter(({ index }) => (
-    (index - visibleStartIndex) % labelInterval === 0 || index === visibleEndIndex
-  ));
+  const labelInterval = Math.max(
+    1,
+    Math.ceil(visibleBarCount / maxVisibleTimeLabels),
+    Math.ceil(minTimeLabelSpacing / Math.max(barStep, 1))
+  );
+  const timeTickEntries: Array<{ bar: MarketBar; index: number }> = [];
+  let lastTimeTickX = Number.NEGATIVE_INFINITY;
+  for (const entry of visibleEntries) {
+    const offset = entry.index - visibleStartIndex;
+    const x = centerXForBar(entry.index);
+    if (offset % labelInterval === 0 && x - lastTimeTickX >= minTimeLabelSpacing) {
+      timeTickEntries.push(entry);
+      lastTimeTickX = x;
+    }
+  }
 
   const hoveredBar = hoverState ? data[hoverState.index] : null;
   const hoveredOpen = hoveredBar?.open ?? hoveredBar?.close ?? 0;
@@ -855,7 +889,9 @@ function CandlestickChart({
   const hoveredDeltaPercent = hoveredOpen !== 0 ? (hoveredDelta / hoveredOpen) * 100 : 0;
   const hoveredPositive = hoveredDelta >= 0;
   const hoveredColor = hoveredPositive ? POSITIVE_CANDLE_COLOR : NEGATIVE_CANDLE_COLOR;
-  const hoveredTimeLabel = hoveredBar ? formatTime(hoveredBar.timestamp, currentLocale) : null;
+  const hoveredTimeLabel = hoveredBar
+    ? formatTime(hoveredBar.timestamp, currentLocale, { dateOnly: isDailyInterval })
+    : null;
   const crosshairY = hoverState ? clamp(hoverState.y, PRICE_AREA_PADDING, PRICE_AREA_PADDING + priceHeight) : null;
   const crosshairX = hoverState
     ? centerXForBar(hoverState.index)
@@ -1179,7 +1215,7 @@ function CandlestickChart({
                 fill="rgba(71, 85, 105, 0.8)"
                 fontFamily="monospace"
               >
-                {formatTime(bar.timestamp, currentLocale)}
+                {formatTime(bar.timestamp, currentLocale, { dateOnly: isDailyInterval })}
               </text>
             </g>
           );

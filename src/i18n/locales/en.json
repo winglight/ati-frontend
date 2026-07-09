@@ -294,17 +294,17 @@
         "retry_connect": "Retry connection"
       },
       "duration": {
-        "1h": "1 hour",
-        "3h": "3 hours",
-        "1d": "1 day",
-        "1w": "1 week",
-        "1m": "1 month"
+        "1d": "1d",
+        "1w": "1w",
+        "1M": "1M",
+        "1y": "1y"
       },
       "timeframe": {
         "1m": "1m",
         "5m": "5m",
         "15m": "15m",
-        "1h": "1h"
+        "1h": "1h",
+        "1d": "1d"
       },
       "overlay": {
         "latest": "Latest",
