@@ -84,7 +84,7 @@
       "popup_blocked": "Browser blocked the binding popup. Allow popups and try again",
       "cloud_account_failed": "Failed to load cloud account",
       "language_save_failed": "Failed to save language preference",
-      "binding_recovery_incomplete": "Cloud user bound, but broker runner recovery did not finish. Check service-watchdog or broker_runner logs.",
+      "binding_recovery_incomplete": "Cloud user bound, but broker runner recovery did not finish: {{detail}}. Check service-watchdog or broker_runner logs.",
       "binding_recovery_requested": "Cloud user bound. Broker runner recovery requested",
       "binding_failed": "Cloud user binding failed"
     }

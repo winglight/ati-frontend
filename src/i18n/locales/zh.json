@@ -84,7 +84,7 @@
       "popup_blocked": "浏览器阻止了云端绑定窗口，请允许弹窗后重试",
       "cloud_account_failed": "加载云端账号信息失败",
       "language_save_failed": "保存语言设置失败",
-      "binding_recovery_incomplete": "云端用户绑定成功，但 broker runner 自动恢复未完成。请在日志中查看 service-watchdog 或 broker_runner 记录。",
+      "binding_recovery_incomplete": "云端用户绑定成功，但 broker runner 自动恢复未完成：{{detail}}。请在日志中查看 service-watchdog 或 broker_runner 记录。",
       "binding_recovery_requested": "云端用户绑定成功，已请求恢复 broker runner",
       "binding_failed": "云端用户绑定失败"
     }

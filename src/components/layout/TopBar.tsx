@@ -8,7 +8,7 @@ import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
 import { updateUserPreferences } from '@services/authApi';
-import { fetchCloudAccountSummary, type CloudAccountSummary } from '@services/licenseApi';
+import { fetchCloudAccountSummary, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
@@ -92,6 +92,21 @@ const getUrlOrigin = (value: string): string | null => {
   } catch {
     return null;
   }
+};
+
+const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery']): string => {
+  if (!recovery) {
+    return '';
+  }
+  const watchdog = recovery.watchdog ?? {};
+  const detail =
+    recovery.detail ||
+    (typeof watchdog.detail === 'string' ? watchdog.detail : '') ||
+    (typeof watchdog.stderr === 'string' ? watchdog.stderr : '') ||
+    recovery.reason ||
+    (typeof watchdog.status === 'string' ? watchdog.status : '') ||
+    '';
+  return detail.trim();
 };
 
 function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
@@ -546,9 +561,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
           setCloudBindingActiveOverride(null);
           const recovery = action.payload.runtime_recovery;
+          const recoveryDetail = formatRuntimeRecoveryDetail(recovery ?? null);
           const successMessage =
             recovery?.attempted && recovery.succeeded === false
-              ? t('topbar.toast.binding_recovery_incomplete')
+              ? t('topbar.toast.binding_recovery_incomplete', { detail: recoveryDetail || '-' })
               : t('topbar.toast.binding_recovery_requested');
           if (bindWindowRef.current && !bindWindowRef.current.closed) {
             bindWindowRef.current.close();
