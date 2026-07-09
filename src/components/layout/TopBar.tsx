@@ -29,9 +29,11 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
-const DEFAULT_CLOUD_PLATFORM_URL = 'http://127.0.0.1:5273';
-const DEFAULT_CLOUD_STUDIO_URL = 'http://127.0.0.1:5274';
-const DEFAULT_CLOUD_GATEWAY_URL = 'http://127.0.0.1:8200';
+const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
+const DEFAULT_CLOUD_STUDIO_URL = 'https://ati-studio.broyustudio.com';
+const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
+const LOCAL_CLOUD_STUDIO_URL = 'http://localhost:5274';
+const DEFAULT_CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_PLATFORM_ORIGIN = 'https://ati.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = 'https://ati-gateway.broyustudio.com';
 const FEEDBACK_TOPIC_OPTIONS = [
@@ -57,44 +59,23 @@ const normalizeCloudGatewayUrl = (value?: string | null): string => {
   return (trimmed || DEFAULT_CLOUD_GATEWAY_URL).replace(/\/+$/, '');
 };
 
-const resolveCloudPlatformUrl = (gatewayUrl: string): string => {
-  try {
-    const url = new URL(gatewayUrl);
-    const hostname = url.hostname.toLowerCase();
-    if (
-      hostname === '127.0.0.1' ||
-      hostname === 'localhost' ||
-      hostname === 'cloud-gateway'
-    ) {
-      return DEFAULT_CLOUD_PLATFORM_URL;
-    }
-    if (hostname === 'ati-gateway.broyustudio.com') {
-      return 'https://ati.broyustudio.com';
-    }
-  } catch {
-    return DEFAULT_CLOUD_PLATFORM_URL;
-  }
-  return DEFAULT_CLOUD_PLATFORM_URL;
+const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
+  const buildEnv = import.meta.env as ImportMetaEnv & {
+    APP_ENV?: string;
+    VITE_APP_ENV?: string;
+  };
+  const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
+    .trim()
+    .toLowerCase();
+  return import.meta.env.DEV || env === 'development';
 };
 
-const resolveCloudStudioUrl = (gatewayUrl: string): string => {
-  try {
-    const url = new URL(gatewayUrl);
-    const hostname = url.hostname.toLowerCase();
-    if (
-      hostname === '127.0.0.1' ||
-      hostname === 'localhost' ||
-      hostname === 'cloud-gateway'
-    ) {
-      return DEFAULT_CLOUD_STUDIO_URL;
-    }
-    if (hostname === 'ati-gateway.broyustudio.com') {
-      return 'https://ati-studio.broyustudio.com';
-    }
-  } catch {
-    return DEFAULT_CLOUD_STUDIO_URL;
-  }
-  return DEFAULT_CLOUD_STUDIO_URL;
+const resolveCloudPlatformUrl = (appEnv?: string | null): string => {
+  return isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_PLATFORM_URL : DEFAULT_CLOUD_PLATFORM_URL;
+};
+
+const resolveCloudStudioUrl = (appEnv?: string | null): string => {
+  return isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_STUDIO_URL : DEFAULT_CLOUD_STUDIO_URL;
 };
 
 const getUrlOrigin = (value: string): string | null => {
@@ -160,8 +141,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
   const cloudGatewayUrl = normalizeCloudGatewayUrl(cloudAuthorization?.gateway_url);
-  const cloudPlatformUrl = resolveCloudPlatformUrl(cloudGatewayUrl);
-  const cloudStudioUrl = resolveCloudStudioUrl(cloudGatewayUrl);
+  const cloudPlatformUrl = resolveCloudPlatformUrl(systemInfo?.appEnv);
+  const cloudStudioUrl = resolveCloudStudioUrl(systemInfo?.appEnv);
   const cloudGatewayOrigin = getUrlOrigin(cloudGatewayUrl);
   const cloudPlatformOrigin = getUrlOrigin(cloudPlatformUrl);
   const snapshotCloudBound = Boolean(
