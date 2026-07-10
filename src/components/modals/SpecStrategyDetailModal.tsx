@@ -213,6 +213,26 @@ const extractEventReasons = (event: SpecRuntimeEventSummary): string[] => {
   return reasons;
 };
 
+const workflowValidationIssueRows = (event: SpecRuntimeEventSummary): EventDetailRow[] => {
+  const payload = isRecord(event.payload) ? event.payload : {};
+  const issues = Array.isArray(payload.validationIssues) ? payload.validationIssues : [];
+  return issues.flatMap((rawIssue, index) => {
+    if (!isRecord(rawIssue)) {
+      return [];
+    }
+    const message = readString(rawIssue.message) ?? readString(rawIssue.detail) ?? '校验失败';
+    const path = readString(rawIssue.path);
+    const severity = readString(rawIssue.severity);
+    return [
+      {
+        key: `validation-issue:${index}`,
+        label: `校验${severity === 'warning' ? '警告' : '错误'} ${index + 1}`,
+        value: path ? `${path}: ${message}` : message
+      }
+    ];
+  });
+};
+
 const summarizeEventReasons = (event: SpecRuntimeEventSummary, limit = 3): string => {
   const reasons = extractEventReasons(event);
   if (!reasons.length) {
@@ -487,7 +507,7 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     return [symbol, side, status, intentType].filter(Boolean).join(' · ');
   }
   const status = describePayloadValue(payload.status);
-  const reason = describePayloadValue(payload.reason);
+  const reason = describePayloadValue(payload.validationSummary ?? payload.reason);
   return [status, reason].filter(Boolean).join(' · ') || event.eventName;
 };
 
@@ -631,6 +651,13 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
   appendEventDetailRows(rows, preEntryRisk, seen, 'preEntryRisk');
   appendEventDetailRows(rows, stats, seen, 'stats');
   appendEventDetailRows(rows, trace, seen, 'trace');
+  workflowValidationIssueRows(event).forEach((row) => {
+    const marker = `${row.label}:${row.value}`;
+    if (!seen.has(marker)) {
+      seen.add(marker);
+      rows.push(row);
+    }
+  });
   extractEventReasons(event).forEach((reason, index) => {
     const marker = `原因:${reason}`;
     if (seen.has(marker)) {
@@ -1052,7 +1079,22 @@ function SpecStrategyDetailModal({
         if (!active) {
           return;
         }
-        setDeploymentDetail(updatedDeployment);
+        setDeploymentDetail((current) => {
+          if (!current || current.deploymentId !== updatedDeployment.deploymentId) {
+            return updatedDeployment;
+          }
+          const reportedBindingCount = updatedDeployment.runtimeState.subscriptionBindingCount;
+          const hasExplicitlyEmptyBindings =
+            typeof reportedBindingCount === 'number' && reportedBindingCount === 0;
+          return {
+            ...current,
+            ...updatedDeployment,
+            subscriptionBindings:
+              updatedDeployment.subscriptionBindings.length > 0 || hasExplicitlyEmptyBindings
+                ? updatedDeployment.subscriptionBindings
+                : current.subscriptionBindings
+          };
+        });
         setError(null);
       }
     });
