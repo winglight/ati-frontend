@@ -92,7 +92,10 @@ export class RiskRealtimeClient {
   private started = false;
 
   private static readonly pushFailureNotificationCooldownMs = 5 * 60 * 1000;
-  private static readonly reconnectGraceMs = 15 * 1000;
+  // A normal service/image rollout briefly interrupts the shared gateway socket.
+  // Wait long enough for watchdog restart + readiness before surfacing it to the
+  // user; reconnecting itself is expected and needs no alert.
+  private static readonly reconnectGraceMs = 90 * 1000;
 
   constructor(options: RiskRealtimeClientOptions) {
     this.dispatch = options.dispatch;
@@ -213,7 +216,7 @@ export class RiskRealtimeClient {
     this.dispatch(
       pushNotification({
         id: `risk-realtime-error-${now}`,
-        severity: 'error',
+        severity: 'warning',
         title: '风控实时推送异常',
         message,
         timestamp: new Date().toISOString(),
