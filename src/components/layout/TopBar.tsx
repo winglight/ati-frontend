@@ -72,16 +72,25 @@ const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
     APP_ENV?: string;
     VITE_APP_ENV?: string;
   };
-  const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
-    .trim()
-    .toLowerCase();
   if (!isLocalBrowser) {
     return false;
   }
+  // System info is loaded asynchronously.  A production-built local frontend
+  // must not briefly fall back to the public Cloud URL before APP_ENV arrives.
+  const serverEnv = String(appEnv ?? '').trim().toLowerCase();
+  if (serverEnv) {
+    return serverEnv === 'development' || serverEnv === 'local' || serverEnv === 'dev';
+  }
+  const env = String(buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
+    .trim()
+    .toLowerCase();
   if (import.meta.env.DEV || env === 'development' || env === 'local') {
     return true;
   }
-  return !env || env === 'dev';
+  // When the local backend has not returned its environment yet, local is the
+  // safe development default. A received APP_ENV=production above opts in to
+  // the public platform explicitly.
+  return true;
 };
 
 const resolveCloudPlatformUrl = (appEnv?: string | null): string => {

@@ -30,16 +30,22 @@ const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
     APP_ENV?: string;
     VITE_APP_ENV?: string;
   };
-  const env = String(appEnv || buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
-    .trim()
-    .toLowerCase();
   if (!isLocalBrowser) {
     return false;
   }
+  // The backend system-info request is asynchronous. Keep the initial local
+  // binding target local even when this frontend was built in production mode.
+  const serverEnv = String(appEnv ?? '').trim().toLowerCase();
+  if (serverEnv) {
+    return serverEnv === 'development' || serverEnv === 'local' || serverEnv === 'dev';
+  }
+  const env = String(buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
+    .trim()
+    .toLowerCase();
   if (import.meta.env.DEV || env === 'development' || env === 'local') {
     return true;
   }
-  return !env || env === 'dev';
+  return true;
 };
 
 const resolveCloudPlatformUrl = (appEnv?: string | null): string =>
