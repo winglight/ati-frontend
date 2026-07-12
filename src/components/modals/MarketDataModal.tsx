@@ -776,17 +776,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         const timeframeItem = timeframes[timeframeIndex];
         const years = [...timeframeItem.years];
         const yearIndex = years.findIndex((item) => item.year === year);
-        const dayMap = new Map(
-          (yearIndex >= 0 ? years[yearIndex].days : []).map((day) => [day.date, day.status])
-        );
-        for (const day of event.days) {
-          dayMap.set(day.date, day.status);
-        }
         const yearItem = {
           year,
-          days: [...dayMap.entries()]
-            .map(([date, status]) => ({ date, status }))
-            .sort((a, b) => a.date.localeCompare(b.date))
+          // A days scan is a complete snapshot for this year. Replace rather than
+          // merge so a corrected scan clears any previously inferred dates.
+          days: [...event.days].sort((a, b) => a.date.localeCompare(b.date))
         };
         if (yearIndex >= 0) {
           years[yearIndex] = yearItem;
