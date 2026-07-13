@@ -36,6 +36,7 @@ const LOCAL_CLOUD_STUDIO_URL = 'http://localhost:5274';
 const DEFAULT_CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 const CLOUD_PLATFORM_ORIGIN = 'https://ati.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = 'https://ati-gateway.broyustudio.com';
+const CLOUD_STUDIO_ORIGIN = 'https://ati-studio.broyustudio.com';
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error', label: '系统报错' },
   { value: 'usage_problem', label: '使用问题' },
@@ -202,6 +203,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudStudioUrl = resolveCloudStudioUrl(systemInfo?.appEnv);
   const cloudGatewayOrigin = getUrlOrigin(cloudGatewayUrl);
   const cloudPlatformOrigin = getUrlOrigin(cloudPlatformUrl);
+  const cloudStudioOrigin = getUrlOrigin(cloudStudioUrl);
   const snapshotCloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
@@ -396,27 +398,34 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       dispatch(addToast({ message: t('topbar.toast.missing_local_identity'), variant: 'error' }));
       return;
     }
-    const targetUrl = new URL(`${cloudPlatformUrl}/`);
-    targetUrl.searchParams.set('page', 'local-license');
-    targetUrl.searchParams.set('bind_local', '1');
-    targetUrl.searchParams.set('fingerprint', fingerprint);
-    targetUrl.searchParams.set('install_id', installId);
-    targetUrl.searchParams.set('name', `Local ${installId}`);
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      targetUrl.searchParams.set('local_origin', window.location.origin);
-    }
-    bindWindowRef.current = window.open(
-      targetUrl.toString(),
-      'ati-cloud-bind',
-      'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes'
-    );
-    if (!bindWindowRef.current) {
-      setCloudBindStatus('idle');
-      dispatch(addToast({ message: t('topbar.toast.popup_blocked'), variant: 'error' }));
-      return;
-    }
     setCloudBindStatus('waiting');
-    setBindingRequiredModalOpen(false);
+    void fetch(`${cloudGatewayUrl.replace(/\/+$/, '')}/cloud/local-bind-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fingerprint,
+        installId,
+        name: `Local ${installId}`,
+        metadata: { localOrigin: window.location.origin }
+      })
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => ({})) as { studioUrl?: string; detail?: string };
+      if (!response.ok || !payload.studioUrl) {
+        throw new Error(payload.detail || 'Unable to start local authorization.');
+      }
+      bindWindowRef.current = window.open(
+        payload.studioUrl,
+        'ati-cloud-bind',
+        'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes'
+      );
+      if (!bindWindowRef.current) {
+        throw new Error(t('topbar.toast.popup_blocked'));
+      }
+      setBindingRequiredModalOpen(false);
+    }).catch((bindError) => {
+      setCloudBindStatus('idle');
+      dispatch(addToast({ message: bindError instanceof Error ? bindError.message : t('topbar.toast.binding_failed'), variant: 'error' }));
+    });
   };
 
   useEffect(() => {
@@ -568,8 +577,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       if (
         event.origin !== cloudGatewayOrigin &&
         event.origin !== cloudPlatformOrigin &&
+        event.origin !== cloudStudioOrigin &&
         event.origin !== CLOUD_PLATFORM_ORIGIN &&
-        event.origin !== CLOUD_GATEWAY_ORIGIN
+        event.origin !== CLOUD_GATEWAY_ORIGIN &&
+        event.origin !== CLOUD_STUDIO_ORIGIN
       ) {
         return;
       }
@@ -629,7 +640,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       window.removeEventListener('message', handleCloudBindMessage);
     };
-  }, [authToken, cloudGatewayOrigin, cloudGatewayUrl, cloudPlatformOrigin, dispatch, t]);
+  }, [authToken, cloudGatewayOrigin, cloudGatewayUrl, cloudPlatformOrigin, cloudStudioOrigin, dispatch, t]);
 
   return (
     <header className={styles.topBar}>
@@ -922,7 +933,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                           notifyDemoModeBlocked();
                           return;
                         }
-                        window.open(`${cloudPlatformUrl}/?page=billing`, '_blank', 'noopener,noreferrer');
+                        window.open(`${cloudStudioUrl}/account/billing`, '_blank', 'noopener,noreferrer');
                       }}
                     >
                       {t('topbar.cloud.open_member_page')}

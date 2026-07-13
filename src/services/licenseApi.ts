@@ -103,6 +103,7 @@ export interface LicenseSnapshot {
     plan_code?: string | null;
     expires_at?: string | null;
     offline_hard_deadline_at?: string | null;
+    entitlements?: Record<string, unknown>;
   } | null;
   runtime_recovery?: {
     service?: string;

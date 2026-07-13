@@ -1,4 +1,4 @@
-import { lazy, type ReactElement } from 'react';
+import { lazy, useEffect, type ReactElement } from 'react';
 import { useRoutes, RouteObject, Navigate, Outlet, useLocation } from 'react-router-dom';
 import RouteError from '@components/layout/RouteError';
 import { useAppSelector } from '@store/hooks';
@@ -67,19 +67,42 @@ function RequireAuthLayout() {
 
 function FeatureGate({
   service,
+  entitlement,
   children
 }: {
-  service: 'audit';
+  service?: 'audit' | 'simulation' | 'strategy_spec';
+  entitlement?: string;
   children: ReactElement;
 }) {
   const snapshot = useAppSelector((state) => state.license.snapshot);
   if (snapshot?.activation_required) {
     return <Navigate to="/onboarding" replace />;
   }
-  if (snapshot && !new Set(snapshot.allowed_services ?? []).has(service)) {
-    return <Navigate to="/" replace />;
+  if (service && snapshot && !new Set(snapshot.allowed_services ?? []).has(service)) {
+    return <SubscriptionRequiredRedirect feature={service === 'simulation' ? 'Runtime simulation' : service === 'audit' ? 'Audit analysis' : 'Strategy reports'} />;
+  }
+  if (entitlement && snapshot?.runtime_lease?.entitlements?.[entitlement] !== true) {
+    const feature = entitlement === 'local_trading.pnl_calendar.enabled'
+      ? 'PnL Calendar'
+      : entitlement === 'local_trading.reports.enabled'
+        ? 'Strategy reports'
+        : entitlement === 'local_trading.audit.enabled'
+          ? 'Audit analysis'
+          : 'Runtime simulation';
+    return <SubscriptionRequiredRedirect feature={feature} />;
   }
   return children;
+}
+
+function SubscriptionRequiredRedirect({ feature }: { feature: string }) {
+  useEffect(() => {
+    const local = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const studio = new URL('/workflows', local ? 'http://localhost:5174' : 'https://ati-studio.broyustudio.com');
+    studio.searchParams.set('upgrade', 'pro');
+    studio.searchParams.set('feature', feature);
+    window.location.replace(studio.toString());
+  }, [feature]);
+  return <LoadingIndicator message="Opening your Pro upgrade options…" />;
 }
 
 const baseRoutes: RouteObject[] = [
@@ -110,7 +133,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/simulation',
-    element: <ExitSimulationConsolePage />,
+    element: <FeatureGate service="simulation"><ExitSimulationConsolePage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
@@ -160,7 +183,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/reports',
-    element: <SpecReportsPage />,
+    element: <FeatureGate service="strategy_spec" entitlement="local_trading.reports.enabled"><SpecReportsPage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
@@ -175,7 +198,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/pnl-calendar',
-    element: <PnLCalendarPage />,
+    element: <FeatureGate entitlement="local_trading.pnl_calendar.enabled"><PnLCalendarPage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {

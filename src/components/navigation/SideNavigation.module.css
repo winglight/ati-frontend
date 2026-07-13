@@ -50,6 +50,15 @@
   color: var(--color-primary);
 }
 
+.locked {
+  color: var(--color-text-tertiary);
+}
+
+.locked:hover {
+  color: var(--color-text-tertiary);
+  background: var(--color-surface-hover);
+}
+
 .active {
   background: #eff8f3;
   color: #047857;
@@ -64,6 +73,16 @@
 
 .linkLabel {
   font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+}
+
+.featureLock {
+  width: 0.82rem;
+  height: 0.82rem;
+  color: #8b949e;
+  flex: 0 0 auto;
 }
 
 .left .linkLabel::before {
