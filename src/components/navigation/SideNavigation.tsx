@@ -18,6 +18,31 @@ interface NavGroup {
   }>;
 }
 
+const lockedEntitlementByPath: Record<string, string> = {
+  '/reports': 'local_trading.reports.enabled',
+  '/simulation': 'local_trading.simulation.enabled',
+  '/pnl-calendar': 'local_trading.pnl_calendar.enabled',
+  '/audit': 'local_trading.audit.enabled'
+};
+
+const upgradeFeatureByPath: Record<string, string> = {
+  '/reports': 'Strategy reports',
+  '/simulation': 'Runtime simulation',
+  '/pnl-calendar': 'PnL Calendar',
+  '/audit': 'Audit analysis'
+};
+
+const studioUpgradeUrl = (feature: string): string => {
+  const host = window.location.hostname;
+  const studioOrigin = host === 'localhost' || host === '127.0.0.1'
+    ? 'http://localhost:5174'
+    : 'https://ati-studio.broyustudio.com';
+  const url = new URL('/workflows', studioOrigin);
+  url.searchParams.set('upgrade', 'pro');
+  url.searchParams.set('feature', feature);
+  return url.toString();
+};
+
 const LEFT_NAV: NavGroup[] = [
   {
     title: '概览',
@@ -64,23 +89,19 @@ function SideNavigation({ variant }: SideNavigationProps) {
   const { i18n } = useTranslation();
   const isEnglish = i18n.language === 'en';
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
-  const allowedServiceList = licenseSnapshot?.allowed_services;
-  const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
+  const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
   const groups = useMemo(
     () =>
       (variant === 'left' ? LEFT_NAV : RIGHT_NAV).map((group) => ({
         ...group,
         links: group.links.filter((link) => {
-          if (link.to === '/audit') {
-            return !licenseSnapshot || allowedServices.has('audit');
-          }
           if (link.to === '/model-ops' || link.to === '/news-workbench' || link.to === '/news-llm-trade/config') {
             return false;
           }
           return true;
         })
       })),
-    [allowedServices, licenseSnapshot, variant]
+    [variant]
   );
 
   return (
@@ -101,13 +122,27 @@ function SideNavigation({ variant }: SideNavigationProps) {
               : group.title}
           </h3>
           <ul className={styles.linkList}>
-            {group.links.map((link) => (
+            {group.links.map((link) => {
+              const entitlement = lockedEntitlementByPath[link.to];
+              const locked = Boolean(
+                entitlement
+                && licenseSnapshot
+                && runtimeEntitlements[entitlement] !== true
+              );
+              const feature = upgradeFeatureByPath[link.to] ?? link.label;
+              return (
               <li key={link.to}>
                 <NavLink
                   to={link.to}
                   className={({ isActive }) =>
-                    clsx(styles.link, isActive && styles.active)
+                    clsx(styles.link, isActive && !locked && styles.active, locked && styles.locked)
                   }
+                  onClick={(event) => {
+                    if (!locked) return;
+                    event.preventDefault();
+                    window.location.assign(studioUpgradeUrl(feature));
+                  }}
+                  title={locked ? `${feature} requires Pro. Click to upgrade.` : undefined}
                 >
                   <span className={styles.linkLabel}>
                     {isEnglish
@@ -145,6 +180,11 @@ function SideNavigation({ variant }: SideNavigationProps) {
                                                   ? 'Documentation'
                                                   : link.label
                       : link.label}
+                    {locked ? (
+                      <svg className={styles.featureLock} viewBox="0 0 16 16" aria-label="Requires Pro" role="img">
+                        <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : null}
                   </span>
                   {link.description ? (
                     <span className={styles.linkDescription}>
@@ -159,7 +199,8 @@ function SideNavigation({ variant }: SideNavigationProps) {
                   ) : null}
                 </NavLink>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ))}

@@ -16,6 +16,7 @@ import styles from './OnboardingPage.module.css';
 
 const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
 const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
+const DEFAULT_CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 
 const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
   const browserHostname =
@@ -138,25 +139,6 @@ function OnboardingPage() {
   );
 
   const productUrl = useMemo(() => `${cloudPlatformUrl}/#pricing`, [cloudPlatformUrl]);
-  const bindingUrl = useMemo(() => {
-    const fingerprint = String(license?.machine_fingerprint_hash || '').trim();
-    const installId = String(license?.install_id || '').trim();
-    const targetUrl = new URL(`${cloudPlatformUrl}/`);
-    targetUrl.searchParams.set('page', 'local-license');
-    targetUrl.searchParams.set('bind_local', '1');
-    if (fingerprint) {
-      targetUrl.searchParams.set('fingerprint', fingerprint);
-    }
-    if (installId) {
-      targetUrl.searchParams.set('install_id', installId);
-      targetUrl.searchParams.set('name', `Local ${installId}`);
-    }
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      targetUrl.searchParams.set('local_origin', window.location.origin);
-    }
-    return targetUrl.toString();
-  }, [cloudPlatformUrl, license?.install_id, license?.machine_fingerprint_hash]);
-
   const openCloudBinding = async () => {
     const returnUrl =
       typeof window !== 'undefined'
@@ -182,7 +164,28 @@ function OnboardingPage() {
     } catch {
       return;
     }
-    window.open(bindingUrl, 'ati-cloud-bind', 'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes');
+    const fingerprint = String(license?.machine_fingerprint_hash || '').trim();
+    const installId = String(license?.install_id || '').trim();
+    if (!fingerprint || !installId) return;
+    const gatewayUrl = String(license?.cloud_authorization?.gateway_url || DEFAULT_CLOUD_GATEWAY_URL).replace(/\/+$/, '');
+    try {
+      const response = await fetch(`${gatewayUrl}/cloud/local-bind-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fingerprint,
+          installId,
+          name: `Local ${installId}`,
+          metadata: { localOrigin: window.location.origin }
+        })
+      });
+      const payload = await response.json().catch(() => ({})) as { studioUrl?: string; detail?: string };
+      if (!response.ok || !payload.studioUrl) return;
+      window.open(payload.studioUrl, 'ati-cloud-bind', 'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes');
+    } catch {
+      // The existing onboarding error state remains visible; no legacy manual
+      // binding URL is used as a fallback.
+    }
   };
 
   return (
