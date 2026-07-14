@@ -97,7 +97,7 @@ function FeatureGate({
 function SubscriptionRequiredRedirect({ feature }: { feature: string }) {
   useEffect(() => {
     const local = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const studio = new URL('/workflows', local ? 'http://localhost:5174' : 'https://ati-studio.broyustudio.com');
+    const studio = new URL('/workflows', local ? 'http://localhost:5274' : 'https://ati-studio.broyustudio.com');
     studio.searchParams.set('upgrade', 'pro');
     studio.searchParams.set('feature', feature);
     window.location.replace(studio.toString());
@@ -133,7 +133,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/simulation',
-    element: <FeatureGate service="simulation"><ExitSimulationConsolePage /></FeatureGate>,
+    element: <FeatureGate service="simulation" entitlement="local_trading.simulation.enabled"><ExitSimulationConsolePage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
@@ -204,7 +204,7 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/audit',
     element: (
-      <FeatureGate service="audit">
+      <FeatureGate service="audit" entitlement="local_trading.audit.enabled">
         <AuditPage />
       </FeatureGate>
     ),

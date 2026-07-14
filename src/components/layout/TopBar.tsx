@@ -43,6 +43,12 @@ const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'membership_problem', label: '会员问题' }
 ] as const;
 
+const ProLockIcon = () => (
+  <svg viewBox="0 0 16 16" width="13" height="13" aria-label="Requires Pro" role="img">
+    <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 const formatCloudUserLabel = (
   summary: CloudAccountSummary | null,
   fallback: string
@@ -155,8 +161,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const systemInfo = useAppSelector((state) => state.system.info);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const licenseError = useAppSelector((state) => state.license.error);
-  const allowedServiceList = licenseSnapshot?.allowed_services;
-  const allowedServices = useMemo(() => new Set(allowedServiceList ?? []), [allowedServiceList]);
+  const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
+  const pnlLocked = Boolean(licenseSnapshot && runtimeEntitlements['local_trading.pnl_calendar.enabled'] !== true);
+  const auditLocked = Boolean(licenseSnapshot && runtimeEntitlements['local_trading.audit.enabled'] !== true);
   const { t, i18n } = useTranslation();
   const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
@@ -701,14 +708,12 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               >
                 {`L: ${latestPriceCount} T: ${tickCount} B: ${barsCount}`}
               </button>
-              <button type="button" className={styles.iconButton} onClick={() => navigate('/pnl-calendar')}>
-                PnL
+              <button type="button" className={clsx(styles.iconButton, pnlLocked && styles.lockedFeature)} onClick={() => navigate('/pnl-calendar')} title={pnlLocked ? 'PnL Calendar requires Pro. Click to upgrade.' : undefined}>
+                PnL {pnlLocked ? <ProLockIcon /> : null}
               </button>
-              {!licenseSnapshot || allowedServices.has('audit') ? (
-                <button type="button" className={styles.iconButton} onClick={() => navigate('/audit')}>
-                  Audit
-                </button>
-              ) : null}
+              <button type="button" className={clsx(styles.iconButton, auditLocked && styles.lockedFeature)} onClick={() => navigate('/audit')} title={auditLocked ? 'Audit requires Pro. Click to upgrade.' : undefined}>
+                Audit {auditLocked ? <ProLockIcon /> : null}
+              </button>
               <button type="button" className={styles.iconButton} onClick={handleOpenConfiguration}>
                 {t('topbar.buttons.config')}
               </button>
@@ -739,7 +744,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 <>
                   <button
                     type="button"
-                    className={styles.mobileMenuItem}
+                    className={clsx(styles.mobileMenuItem, pnlLocked && styles.lockedFeature)}
                     onClick={() => {
                       onOpenData();
                       setMobileMenuOpen(false);
@@ -756,20 +761,18 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       setMobileMenuOpen(false);
                     }}
                   >
-                    PnL Calendar
+                    PnL Calendar {pnlLocked ? <ProLockIcon /> : null}
                   </button>
-                  {!licenseSnapshot || allowedServices.has('audit') ? (
-                    <button
-                      type="button"
-                      className={styles.mobileMenuItem}
-                      onClick={() => {
-                        navigate('/audit');
-                        setMobileMenuOpen(false);
-                      }}
-                    >
-                      Audit
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className={clsx(styles.mobileMenuItem, auditLocked && styles.lockedFeature)}
+                    onClick={() => {
+                      navigate('/audit');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    Audit {auditLocked ? <ProLockIcon /> : null}
+                  </button>
                   <button
                     type="button"
                     className={styles.mobileMenuItem}

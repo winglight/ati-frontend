@@ -35,7 +35,7 @@ const upgradeFeatureByPath: Record<string, string> = {
 const studioUpgradeUrl = (feature: string): string => {
   const host = window.location.hostname;
   const studioOrigin = host === 'localhost' || host === '127.0.0.1'
-    ? 'http://localhost:5174'
+    ? 'http://localhost:5274'
     : 'https://ati-studio.broyustudio.com';
   const url = new URL('/workflows', studioOrigin);
   url.searchParams.set('upgrade', 'pro');

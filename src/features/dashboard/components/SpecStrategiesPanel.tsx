@@ -51,6 +51,12 @@ type SpecDailyMetrics = {
   dailyTrades: number;
 };
 
+const ProLockIcon = () => (
+  <svg viewBox="0 0 16 16" width="13" height="13" aria-label="Requires Pro" role="img">
+    <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 const formatDailyPnl = (value: number | null): string => {
   if (value === null || Number.isNaN(value)) {
     return '—';
@@ -397,6 +403,11 @@ const resolveSubscriptionStalenessText = (
 
 function SpecStrategiesPanel() {
   const navigate = useNavigate();
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
+  const reportsLocked = Boolean(
+    licenseSnapshot
+    && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.reports.enabled'] !== true
+  );
   const token = useAppSelector((state) => state.auth.token);
   const orders = useAppSelector((state) => state.orders.items);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
@@ -698,8 +709,13 @@ function SpecStrategiesPanel() {
               <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
                 Specs
               </button>
-              <button type="button" className={styles.actionButton} onClick={() => navigate('/reports')}>
-                Reports
+              <button
+                type="button"
+                className={styles.actionButton}
+                onClick={() => navigate('/reports')}
+                title={reportsLocked ? 'Strategy reports require Pro. Click to upgrade.' : undefined}
+              >
+                Reports {reportsLocked ? <ProLockIcon /> : null}
               </button>
               <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
                 绩效
