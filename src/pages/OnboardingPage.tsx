@@ -16,7 +16,6 @@ import styles from './OnboardingPage.module.css';
 
 const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
 const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
-const DEFAULT_CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
 
 const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
   const browserHostname =
@@ -164,19 +163,12 @@ function OnboardingPage() {
     } catch {
       return;
     }
-    const fingerprint = String(license?.machine_fingerprint_hash || '').trim();
-    const installId = String(license?.install_id || '').trim();
-    if (!fingerprint || !installId) return;
-    const gatewayUrl = String(license?.cloud_authorization?.gateway_url || DEFAULT_CLOUD_GATEWAY_URL).replace(/\/+$/, '');
     try {
-      const response = await fetch(`${gatewayUrl}/cloud/local-bind-requests`, {
+      const response = await fetch('/api/license/cloud/bind-request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fingerprint,
-          installId,
-          name: `Local ${installId}`,
-          metadata: { localOrigin: window.location.origin }
+          local_origin: window.location.origin
         })
       });
       const payload = await response.json().catch(() => ({})) as { studioUrl?: string; detail?: string };
