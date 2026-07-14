@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useNavigate } from 'react-router-dom';
 import { formatDailyPnl, formatDailyTrades, getStrategyDailyStats } from '@features/strategies/utils/dailyStats';
 import { useTranslation } from '@i18n';
+import { isCloudAdminRuntimeLease } from '@services/licenseApi';
 import PanelCard from './PanelCard';
 import styles from './StrategiesPanel.module.css';
 import specStyles from './SpecStrategiesPanel.module.css';
@@ -613,6 +614,7 @@ function StrategiesPanel({
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const simulationLocked = Boolean(
     licenseSnapshot
+    && !isCloudAdminRuntimeLease(licenseSnapshot.runtime_lease)
     && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.simulation.enabled'] !== true
   );
   const riskLogsById = useAppSelector((state) => state.strategies.riskLogs);

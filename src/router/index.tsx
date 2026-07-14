@@ -4,6 +4,7 @@ import RouteError from '@components/layout/RouteError';
 import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import { isCloudAdminRuntimeLease } from '@services/licenseApi';
 
 const DashboardPage = lazy(() => import('@pages/DashboardPage'));
 const LoginPage = lazy(() => import('@pages/LoginPage'));
@@ -78,10 +79,11 @@ function FeatureGate({
   if (snapshot?.activation_required) {
     return <Navigate to="/onboarding" replace />;
   }
+  const isCloudAdmin = isCloudAdminRuntimeLease(snapshot?.runtime_lease);
   if (service && snapshot && !new Set(snapshot.allowed_services ?? []).has(service)) {
     return <SubscriptionRequiredRedirect feature={service === 'simulation' ? 'Runtime simulation' : service === 'audit' ? 'Audit analysis' : 'Strategy reports'} />;
   }
-  if (entitlement && snapshot?.runtime_lease?.entitlements?.[entitlement] !== true) {
+  if (!isCloudAdmin && entitlement && snapshot?.runtime_lease?.entitlements?.[entitlement] !== true) {
     const feature = entitlement === 'local_trading.pnl_calendar.enabled'
       ? 'PnL Calendar'
       : entitlement === 'local_trading.reports.enabled'
