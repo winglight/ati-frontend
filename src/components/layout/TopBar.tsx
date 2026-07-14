@@ -407,14 +407,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       return;
     }
     setCloudBindStatus('waiting');
-    void fetch(`${cloudGatewayUrl.replace(/\/+$/, '')}/cloud/local-bind-requests`, {
+    void fetch('/api/license/cloud/bind-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        fingerprint,
-        installId,
-        name: `Local ${installId}`,
-        metadata: { localOrigin: window.location.origin }
+        local_origin: window.location.origin
       })
     }).then(async (response) => {
       const payload = await response.json().catch(() => ({})) as { studioUrl?: string; detail?: string };
