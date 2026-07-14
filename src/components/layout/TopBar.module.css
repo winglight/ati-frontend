@@ -201,6 +201,17 @@
   transform: translateY(-1px);
 }
 
+.lockedFeature {
+  color: var(--color-text-tertiary);
+}
+
+.iconButton.lockedFeature,
+.mobileMenuItem.lockedFeature {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
 .linkButton {
   display: inline-flex;
   align-items: center;

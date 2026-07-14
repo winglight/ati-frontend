@@ -120,6 +120,12 @@ interface StrategiesPanelProps {
   onSelectSymbol?: (symbol: string) => void;
 }
 
+const ProLockIcon = () => (
+  <svg viewBox="0 0 16 16" width="13" height="13" aria-label="Requires Pro" role="img">
+    <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 const statusClassMap: Record<StrategyItem['status'], string> = {
   running: styles.statusRunning,
   stopped: styles.statusStopped,
@@ -604,6 +610,11 @@ function StrategiesPanel({
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
   const dispatch = useAppDispatch();
   const authToken = useAppSelector((state) => (state as { auth?: { token?: string | null } }).auth?.token ?? null);
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
+  const simulationLocked = Boolean(
+    licenseSnapshot
+    && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.simulation.enabled'] !== true
+  );
   const riskLogsById = useAppSelector((state) => state.strategies.riskLogs);
   const riskLogsStatusById = useAppSelector((state) => state.strategies.riskLogsStatus);
   const statusLabelMap = buildStatusLabelMap(t);
@@ -721,8 +732,15 @@ function StrategiesPanel({
             </div>
             <div className={specStyles.actionGroup}>
               {actionOptions.map((action) => (
-                <button key={action.value} type="button" className={specStyles.actionButton} onClick={action.onClick}>
+                <button
+                  key={action.value}
+                  type="button"
+                  className={specStyles.actionButton}
+                  onClick={action.onClick}
+                  title={action.value === 'sim' && simulationLocked ? 'Runtime simulation requires Pro. Click to upgrade.' : undefined}
+                >
                   {action.label}
+                  {action.value === 'sim' && simulationLocked ? <ProLockIcon /> : null}
                 </button>
               ))}
             </div>
