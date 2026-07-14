@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useMemo } from 'react';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
+import { isCloudAdminRuntimeLease } from '@services/licenseApi';
 import styles from './SideNavigation.module.css';
 
 interface SideNavigationProps {
@@ -90,6 +91,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
   const isEnglish = i18n.language === 'en';
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
+  const isCloudAdmin = isCloudAdminRuntimeLease(licenseSnapshot?.runtime_lease);
   const groups = useMemo(
     () =>
       (variant === 'left' ? LEFT_NAV : RIGHT_NAV).map((group) => ({
@@ -127,6 +129,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
               const locked = Boolean(
                 entitlement
                 && licenseSnapshot
+                && !isCloudAdmin
                 && runtimeEntitlements[entitlement] !== true
               );
               const feature = upgradeFeatureByPath[link.to] ?? link.label;

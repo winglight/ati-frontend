@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import { useAppSelector } from '@store/hooks';
+import { isCloudAdminRuntimeLease } from '@services/licenseApi';
 import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
@@ -406,6 +407,7 @@ function SpecStrategiesPanel() {
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const reportsLocked = Boolean(
     licenseSnapshot
+    && !isCloudAdminRuntimeLease(licenseSnapshot.runtime_lease)
     && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.reports.enabled'] !== true
   );
   const token = useAppSelector((state) => state.auth.token);

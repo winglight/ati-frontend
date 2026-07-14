@@ -100,6 +100,7 @@ export interface LicenseSnapshot {
   runtime_lease?: {
     user_id?: string | null;
     tenant_id?: string | null;
+    is_admin?: boolean;
     plan_code?: string | null;
     expires_at?: string | null;
     offline_hard_deadline_at?: string | null;
@@ -150,6 +151,9 @@ export interface CloudAccountSummary {
     spent: number;
   };
 }
+
+export const isCloudAdminRuntimeLease = (lease: LicenseSnapshot['runtime_lease']): boolean =>
+  lease?.is_admin === true || (lease?.user_id === 'user_admin' && lease?.tenant_id === 'tenant_admin');
 
 export interface OnboardingStartResponse {
   activation_session_id: string;
