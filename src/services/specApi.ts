@@ -146,6 +146,12 @@ export interface SpecDeploymentSummary {
   lastHeartbeatAt?: string | null;
 }
 
+export interface SpecDeploymentDailyMetrics {
+  deploymentId: number;
+  dailyPnl: number;
+  dailyTrades: number;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -864,6 +870,38 @@ export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymen
   return (Array.isArray(payload.items) ? payload.items : [])
     .map(mapSpecDeploymentSummary)
     .filter((item): item is SpecDeploymentSummary => item !== null);
+};
+
+export const fetchSpecDeploymentDailyMetrics = async (
+  token: string,
+  deploymentIds: number[]
+): Promise<SpecDeploymentDailyMetrics[]> => {
+  const ids = Array.from(new Set(deploymentIds.filter((value) => Number.isInteger(value) && value > 0)));
+  if (ids.length === 0) {
+    return [];
+  }
+  const params = new URLSearchParams();
+  ids.forEach((deploymentId) => params.append('deployment_ids', String(deploymentId)));
+  const payload = await requestJson<{ items?: unknown }>(
+    `/orders/spec-daily-metrics?${params.toString()}`,
+    token,
+    { method: 'GET' }
+  );
+  if (!Array.isArray(payload.items)) {
+    return [];
+  }
+  return payload.items.flatMap((item): SpecDeploymentDailyMetrics[] => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return [];
+    }
+    const record = item as Record<string, unknown>;
+    const deploymentId = Number(record.deploymentId);
+    const dailyPnl = Number(record.dailyPnl);
+    const dailyTrades = Number(record.dailyTrades);
+    return Number.isInteger(deploymentId) && deploymentId > 0 && Number.isFinite(dailyPnl) && Number.isFinite(dailyTrades)
+      ? [{ deploymentId, dailyPnl, dailyTrades: Math.round(dailyTrades) }]
+      : [];
+  });
 };
 
 export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>

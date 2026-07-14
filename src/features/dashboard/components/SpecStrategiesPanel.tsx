@@ -7,6 +7,7 @@ import { useAppSelector } from '@store/hooks';
 import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
+  fetchSpecDeploymentDailyMetrics,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
@@ -43,6 +44,11 @@ type CardLogSummary = {
 type SubscriptionStalenessSummary = {
   text: string | null;
   healthy: boolean | null;
+};
+
+type SpecDailyMetrics = {
+  dailyPnl: number;
+  dailyTrades: number;
 };
 
 const formatDailyPnl = (value: number | null): string => {
@@ -401,6 +407,9 @@ function SpecStrategiesPanel() {
   const [modalOpen, setModalOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
+  const [dailyMetricsByDeploymentId, setDailyMetricsByDeploymentId] = useState<
+    Record<number, SpecDailyMetrics>
+  >({});
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -408,6 +417,18 @@ function SpecStrategiesPanel() {
     }
     const nextDeployments = await fetchSpecDeployments(token);
     setDeployments(nextDeployments);
+    const dailyMetrics = await fetchSpecDeploymentDailyMetrics(
+      token,
+      nextDeployments.map((deployment) => deployment.deploymentId)
+    );
+    setDailyMetricsByDeploymentId(
+      Object.fromEntries(
+        dailyMetrics.map((metrics) => [
+          metrics.deploymentId,
+          { dailyPnl: metrics.dailyPnl, dailyTrades: metrics.dailyTrades }
+        ])
+      )
+    );
     setRuntimeLogGroupsByDeploymentId((current) => {
       const next = { ...current };
       nextDeployments.forEach((deployment) => {
@@ -436,7 +457,8 @@ function SpecStrategiesPanel() {
     }
     const runtimeTopic = 'strategy_spec.runtime';
     const subscriptionStatusTopic = 'strategy_spec.subscription_status';
-    const topics = [runtimeTopic, subscriptionStatusTopic];
+    const dailyMetricsTopic = 'strategy_spec.metrics';
+    const topics = [runtimeTopic, subscriptionStatusTopic, dailyMetricsTopic];
     let active = true;
     let subscribed = false;
     const subscription = subscribeWebSocket({
@@ -465,6 +487,23 @@ function SpecStrategiesPanel() {
             ? (envelope.payload as Record<string, unknown>)
             : null;
         if (!active || !payload) {
+          return;
+        }
+        if (envelope.event === dailyMetricsTopic) {
+          const deploymentId = Number(payload.deploymentId ?? payload.deployment_id);
+          const dailyPnl = Number(payload.dailyPnl ?? payload.daily_pnl);
+          const dailyTrades = Number(payload.dailyTrades ?? payload.daily_trades);
+          if (
+            Number.isInteger(deploymentId) &&
+            deploymentId > 0 &&
+            Number.isFinite(dailyPnl) &&
+            Number.isFinite(dailyTrades)
+          ) {
+            setDailyMetricsByDeploymentId((current) => ({
+              ...current,
+              [deploymentId]: { dailyPnl, dailyTrades: Math.round(dailyTrades) }
+            }));
+          }
           return;
         }
         if (envelope.event === subscriptionStatusTopic) {
@@ -561,6 +600,7 @@ function SpecStrategiesPanel() {
         const strategyNameKey = normalizeOrderKey(order.strategyName ?? null);
         const strategyKey = normalizeOrderKey(order.strategy ?? null);
         const matches =
+          order.deploymentId === item.deployment.deploymentId ||
           (strategyNameKey !== null && item.orderKeys.includes(strategyNameKey)) ||
           (strategyKey !== null && item.orderKeys.includes(strategyKey));
         if (!matches) {
@@ -577,13 +617,14 @@ function SpecStrategiesPanel() {
           pnlFound = true;
         }
       }
-      stats.set(item.deployment.deploymentId, {
+      const pushed = dailyMetricsByDeploymentId[item.deployment.deploymentId];
+      stats.set(item.deployment.deploymentId, pushed ?? {
         dailyPnl: pnlFound ? dailyPnl : null,
         dailyTrades
       });
     }
     return stats;
-  }, [orders, specStrategies]);
+  }, [dailyMetricsByDeploymentId, orders, specStrategies]);
 
   const selectedStrategy = useMemo(
     () =>
