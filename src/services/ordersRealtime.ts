@@ -51,7 +51,7 @@ const FAILURE_NOTIFICATION_DELAY_MS = 2500;
 const ORDER_STATUS_EVENTS = new Set(['filled', 'cancelled', 'canceled', 'apicancelled', 'rejected', 'inactive']);
 
 const resolveOrderIdentifier = (payload: OrderEventPayload): string | null => {
-  const candidates = [payload.id, payload.order_id, payload.client_order_id, payload.ib_order_id];
+  const candidates = [payload.id, payload.order_id, payload.client_order_id, payload.adapter_order_id];
   for (const candidate of candidates) {
     if (candidate === undefined || candidate === null) {
       continue;
@@ -282,7 +282,7 @@ export class OrdersRealtimeClient {
     return (
       items.find(
         (item) =>
-          item.id === identifier || item.ibOrderId === identifier || item.clientOrderId === identifier
+          item.id === identifier || item.adapterOrderId === identifier || item.clientOrderId === identifier
       ) ?? null
     );
   }

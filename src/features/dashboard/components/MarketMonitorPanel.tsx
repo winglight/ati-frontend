@@ -619,12 +619,8 @@ const computeDistribution = (
       const raw = order.raw ?? {};
       const candidates = [
         order.positionEffect,
-        order.ibOpenClose,
         raw.position_effect,
-        raw.positionEffect,
-        raw.ib_open_close,
-        raw.ibOpenClose,
-        raw.openClose
+        raw.positionEffect
       ];
       for (const candidate of candidates) {
         if (typeof candidate !== 'string') {

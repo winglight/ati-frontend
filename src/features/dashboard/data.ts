@@ -47,6 +47,7 @@ export const dashboardMockData: DashboardData = {
   orders: [
     {
       id: 'ord-10234',
+      adapterId: 'sim',
       symbol: 'AAPL',
       side: 'buy',
       type: 'limit',
@@ -59,6 +60,7 @@ export const dashboardMockData: DashboardData = {
     },
     {
       id: 'ord-10212',
+      adapterId: 'sim',
       symbol: 'TSLA',
       side: 'sell',
       type: 'market',
@@ -70,6 +72,7 @@ export const dashboardMockData: DashboardData = {
     },
     {
       id: 'ord-10198',
+      adapterId: 'sim',
       symbol: 'ESM4',
       side: 'buy',
       type: 'stop',

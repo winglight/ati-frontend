@@ -203,7 +203,9 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
           muted: !(order.exchange || order.secType)
         },
         { label: t('modals.order_detail.summary.account'), value: order.account ?? '—', muted: !order.account },
-        { label: t('modals.order_detail.summary.ib_order_id'), value: order.ibOrderId ?? '—', muted: !order.ibOrderId },
+        { label: t('modals.order_detail.summary.adapter_id'), value: order.adapterId || '—', muted: !order.adapterId },
+        { label: t('modals.order_detail.summary.adapter_order_id'), value: order.adapterOrderId ?? '—', muted: !order.adapterOrderId },
+        { label: t('modals.order_detail.summary.adapter_order_ref'), value: order.adapterOrderRef ?? '—', muted: !order.adapterOrderRef },
         { label: t('modals.order_detail.summary.client_order_id'), value: order.clientOrderId ?? '—', muted: !order.clientOrderId },
         { label: t('modals.order_detail.summary.parent_order_id'), value: order.parentOrderId ?? '—', muted: !order.parentOrderId },
         { label: t('modals.order_detail.summary.created_at'), value: formatTimestamp(order.createdAt), muted: !order.createdAt },

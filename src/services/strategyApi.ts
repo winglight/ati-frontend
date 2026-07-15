@@ -180,9 +180,6 @@ export interface StrategyOrderPayload {
   realized_pnl?: number | string | null;
   commission?: number | string | null;
   order_source?: string | null;
-  ib_open_close?: string | null;
-  ibOpenClose?: string | null;
-  openClose?: string | null;
   position_effect?: string | null;
   positionEffect?: string | null;
   [key: string]: unknown;
@@ -949,8 +946,6 @@ const mapOrderItem = (payload: StrategyOrderPayload, index: number, strategyId: 
         (typeof payload.fees === 'number' || typeof payload.fees === 'string' ? payload.fees : null)
     ) ?? null;
   const orderSource = typeof payload.order_source === 'string' ? payload.order_source : null;
-  const ibOpenCloseRaw = payload.ib_open_close ?? payload.ibOpenClose ?? payload.openClose ?? null;
-  const ibOpenClose = typeof ibOpenCloseRaw === 'string' ? ibOpenCloseRaw : null;
   const positionEffectRaw = payload.position_effect ?? payload.positionEffect ?? null;
   const positionEffect = typeof positionEffectRaw === 'string' ? positionEffectRaw : null;
   const rawNotes =
@@ -998,9 +993,6 @@ const mapOrderItem = (payload: StrategyOrderPayload, index: number, strategyId: 
         'fee',
         'fees',
         'order_source',
-        'ib_open_close',
-        'ibOpenClose',
-        'openClose',
         'position_effect',
         'positionEffect',
         'notes'
@@ -1028,7 +1020,6 @@ const mapOrderItem = (payload: StrategyOrderPayload, index: number, strategyId: 
     realizedPnl,
     commission,
     orderSource,
-    ibOpenClose,
     positionEffect,
     notes: rawNotes,
     metadata: Object.keys(metadata).length > 0 ? metadata : null
