@@ -263,14 +263,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   if (explicitEffect === 'close' || explicitEffect === 'reduce' || explicitEffect === 'reverse' || explicitEffect === 'exit') {
     return labelClose;
   }
-  const ibOpenClose = normalizeTag(order.ibOpenClose);
-  if (ibOpenClose === 'o' || ibOpenClose === 'open') {
-    return labelOpen;
-  }
-  if (ibOpenClose === 'c' || ibOpenClose === 'close' || ibOpenClose === 'closed') {
-    return labelClose;
-  }
-
   if (executionKind === 'exit') {
     return labelClose;
   }
@@ -280,33 +272,20 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
 
   const effectTags = [
     order.positionEffect,
-    order.ibOpenClose,
     raw?.position_effect,
     raw?.positionEffect,
-    raw?.ib_open_close,
-    raw?.ibOpenClose,
-    raw?.openClose,
     raw?.offset,
     raw?.intent,
     rawPayload?.position_effect,
     rawPayload?.positionEffect,
-    rawPayload?.ib_open_close,
-    rawPayload?.ibOpenClose,
-    rawPayload?.openClose,
     rawPayload?.offset,
     rawPayload?.intent,
     rawMetadata?.position_effect,
     rawMetadata?.positionEffect,
-    rawMetadata?.ib_open_close,
-    rawMetadata?.ibOpenClose,
-    rawMetadata?.openClose,
     rawMetadata?.offset,
     rawMetadata?.intent,
     rawPayloadMetadata?.position_effect,
     rawPayloadMetadata?.positionEffect,
-    rawPayloadMetadata?.ib_open_close,
-    rawPayloadMetadata?.ibOpenClose,
-    rawPayloadMetadata?.openClose,
     rawPayloadMetadata?.offset,
     rawPayloadMetadata?.intent,
   ]

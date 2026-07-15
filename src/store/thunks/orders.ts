@@ -88,21 +88,23 @@ export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs |
 
 export interface CancelOrderArgs {
   id: string;
-  ibOrderId?: string | null;
+  adapterId?: string | null;
+  adapterOrderId?: string | null;
   clientOrderId?: string | null;
   reason?: string;
 }
 
 export const cancelOrderById = createAsyncThunk<OrderItem, CancelOrderArgs, { state: RootState }>(
   'orders/cancelOrderById',
-  async ({ id, ibOrderId, clientOrderId, reason }: CancelOrderArgs, thunkAPI) => {
+  async ({ id, adapterId, adapterOrderId, clientOrderId, reason }: CancelOrderArgs, thunkAPI) => {
     const state = thunkAPI.getState();
     const token = requireToken(state);
 
     try {
       const record = await cancelOrderRequest(token, id, {
         reason,
-        ibOrderId: ibOrderId ?? null,
+        adapterId: adapterId ?? null,
+        adapterOrderId: adapterOrderId ?? null,
         clientOrderId: clientOrderId ?? null
       });
       thunkAPI.dispatch(addToast({ message: 'paper/sim 账户撤单请求已提交', variant: 'success' }));

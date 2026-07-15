@@ -180,7 +180,8 @@ function OrdersPage() {
       void dispatch(
         cancelOrderById({
           id: order.id,
-          ibOrderId: order.ibOrderId ?? null,
+          adapterId: order.adapterId,
+          adapterOrderId: order.adapterOrderId ?? null,
           clientOrderId: order.clientOrderId ?? null
         })
       );

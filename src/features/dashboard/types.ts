@@ -57,7 +57,10 @@ export interface WatchlistGroup {
 
 export interface OrderItem {
   id: string;
-  ibOrderId?: string | null;
+  adapterId: string;
+  adapterOrderId?: string | null;
+  adapterOrderRef?: string | null;
+  adapterMetadata?: Record<string, unknown> | null;
   clientOrderId?: string | null;
   symbol: string;
   side: 'buy' | 'sell';
@@ -88,7 +91,6 @@ export interface OrderItem {
   ruleId?: string | null;
   notes?: string | null;
   orderSource?: string | null;
-  ibOpenClose?: string | null;
   positionEffect?: string | null;
   decisionTraceId?: string | null;
   simRunId?: string | null;
@@ -260,7 +262,6 @@ export interface StrategyOrderItem {
   realizedPnl?: number | null;
   commission?: number | null;
   orderSource?: string | null;
-  ibOpenClose?: string | null;
   positionEffect?: string | null;
   notes?: string | null;
   metadata?: Record<string, unknown> | null;

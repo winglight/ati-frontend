@@ -3565,12 +3565,8 @@ function StrategyDetailPanel({
     const metadata = order.metadata ?? {};
     const candidates = [
       order.positionEffect,
-      order.ibOpenClose,
       metadata.position_effect,
-      metadata.positionEffect,
-      metadata.ib_open_close,
-      metadata.ibOpenClose,
-      metadata.openClose
+      metadata.positionEffect
     ];
 
     for (const candidate of candidates) {

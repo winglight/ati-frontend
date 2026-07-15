@@ -312,15 +312,6 @@ const inferOpenClose = (order: OrderItem): 'O' | 'C' | '' => {
   if (positionEffect === 'close' || positionEffect === 'reduce' || positionEffect === 'reverse' || positionEffect === 'exit') {
     return 'C';
   }
-  const ibOpenClose = String(order.ibOpenClose ?? order.raw?.ib_open_close ?? order.raw?.ibOpenClose ?? order.raw?.openClose ?? '')
-    .trim()
-    .toLowerCase();
-  if (ibOpenClose === 'o' || ibOpenClose === 'open') {
-    return 'O';
-  }
-  if (ibOpenClose === 'c' || ibOpenClose === 'close' || ibOpenClose === 'closed') {
-    return 'C';
-  }
   const text = [
     order.notes,
     order.orderSource,
@@ -987,7 +978,8 @@ function MobileMonitorPage() {
     void dispatch(
       cancelOrderById({
         id: order.id,
-        ibOrderId: order.ibOrderId ?? null,
+        adapterId: order.adapterId,
+        adapterOrderId: order.adapterOrderId ?? null,
         clientOrderId: order.clientOrderId ?? null,
         reason: 'mobile_monitor'
       })

@@ -10,7 +10,10 @@ export interface OrderRecordPayload {
   id?: number | string;
   order_id?: number | string | null;
   client_order_id?: number | string | null;
-  ib_order_id?: number | string | null;
+  adapter_id?: string | null;
+  adapter_order_id?: number | string | null;
+  adapter_order_ref?: number | string | null;
+  adapter_metadata?: Record<string, unknown> | null;
   symbol?: string | null;
   side?: string | null;
   status?: string | null;
@@ -38,7 +41,6 @@ export interface OrderRecordPayload {
   strategy_name?: string | null;
   rule_id?: string | null;
   notes?: string | null;
-  ib_open_close?: string | null;
   position_effect?: string | null;
   decision_trace_id?: string | null;
   sim_run_id?: string | null;
@@ -621,7 +623,10 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
 
   return {
     id: payload.id !== undefined && payload.id !== null ? String(payload.id) : '—',
-    ibOrderId: toNullableString(payload.ib_order_id),
+    adapterId: toNullableString(payload.adapter_id) ?? '',
+    adapterOrderId: toNullableString(payload.adapter_order_id),
+    adapterOrderRef: toNullableString(payload.adapter_order_ref),
+    adapterMetadata: toRecordOrNull(payload.adapter_metadata),
     clientOrderId: toNullableString(payload.client_order_id),
     symbol: payload.symbol ?? '—',
     side: normalizeSide(payload.side),
@@ -656,7 +661,6 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     ruleId: payload.rule_id ?? null,
     notes,
     orderSource: toNullableString(payload.order_source),
-    ibOpenClose: toNullableString(recordMap.ib_open_close ?? recordMap.ibOpenClose),
     positionEffect: toNullableString(recordMap.position_effect ?? recordMap.positionEffect),
     decisionTraceId: toNullableString(payload.decision_trace_id),
     simRunId: toNullableString(payload.sim_run_id),
@@ -682,7 +686,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
 };
 
 const resolveIdentifier = (payload: OrderEventPayload): string | null => {
-  const candidates = [payload.id, payload.order_id, payload.client_order_id, payload.ib_order_id];
+  const candidates = [payload.id, payload.order_id, payload.client_order_id, payload.adapter_order_id];
   for (const candidate of candidates) {
     if (candidate === undefined || candidate === null) {
       continue;
@@ -727,8 +731,17 @@ export const mapOrderEventToChanges = (
     changes.type = normalizeType(typeSource);
   }
   // order_id presence is handled by resolveIdentifier; no direct field mapping required
-  if (payload.ib_order_id !== undefined) {
-    changes.ibOrderId = toNullableString(payload.ib_order_id);
+  if (payload.adapter_order_id !== undefined) {
+    changes.adapterOrderId = toNullableString(payload.adapter_order_id);
+  }
+  if (payload.adapter_id !== undefined) {
+    changes.adapterId = toNullableString(payload.adapter_id) ?? '';
+  }
+  if (payload.adapter_order_ref !== undefined) {
+    changes.adapterOrderRef = toNullableString(payload.adapter_order_ref);
+  }
+  if (payload.adapter_metadata !== undefined) {
+    changes.adapterMetadata = toRecordOrNull(payload.adapter_metadata);
   }
   if (payload.client_order_id !== undefined) {
     changes.clientOrderId = toNullableString(payload.client_order_id);
@@ -744,9 +757,6 @@ export const mapOrderEventToChanges = (
   }
   if (payload.rule_id !== undefined) {
     changes.ruleId = toNullableString(payload.rule_id);
-  }
-  if (payload.ib_open_close !== undefined || recordMap.ibOpenClose !== undefined) {
-    changes.ibOpenClose = toNullableString(payload.ib_open_close ?? recordMap.ibOpenClose);
   }
   if (payload.position_effect !== undefined || recordMap.positionEffect !== undefined) {
     changes.positionEffect = toNullableString(payload.position_effect ?? recordMap.positionEffect);
@@ -983,7 +993,7 @@ export const getOrder = async (token: string, orderId: string | number): Promise
 export const cancelOrder = async (
   token: string,
   orderId: string | number,
-  options: { reason?: string; ibOrderId?: string | null; clientOrderId?: string | null } = {}
+  options: { reason?: string; adapterId?: string | null; adapterOrderId?: string | null; clientOrderId?: string | null } = {}
 ): Promise<OrderItem> => {
   const isNumericId =
     typeof orderId === 'number' || (typeof orderId === 'string' && /^\d+$/.test(orderId));
@@ -1003,8 +1013,12 @@ export const cancelOrder = async (
   }
 
   const body: Record<string, unknown> = {};
-  if (options.ibOrderId && options.ibOrderId.trim()) {
-    body.ib_order_id = options.ibOrderId.trim();
+  if (options.adapterOrderId && options.adapterOrderId.trim()) {
+    if (!options.adapterId?.trim()) {
+      throw new OrdersApiError('缺少 adapter 标识，无法使用 adapter 订单号撤单');
+    }
+    body.adapter_id = options.adapterId.trim();
+    body.adapter_order_id = options.adapterOrderId.trim();
   }
   if (options.clientOrderId && options.clientOrderId.trim()) {
     body.client_order_id = options.clientOrderId.trim();
@@ -1013,7 +1027,7 @@ export const cancelOrder = async (
     body.reason = options.reason;
   }
 
-  if (!('ib_order_id' in body) && !('client_order_id' in body)) {
+  if (!('adapter_order_id' in body) && !('client_order_id' in body)) {
     throw new OrdersApiError('无效的订单标识，无法撤单');
   }
 
