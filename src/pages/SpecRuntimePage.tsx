@@ -705,8 +705,13 @@ function SpecRuntimePage() {
     try {
       const items = await checkSpecPackageUpdates(token, selectedPackageId, DEFAULT_UPDATE_CHANNEL);
       setUpdateItems(items);
-      setUpdateFeedbackKind('success');
-      setUpdateFeedback(items.some((item) => item.hasUpdate) ? '发现可更新版本。' : '当前没有可更新版本。');
+      if (items.some((item) => item.error)) {
+        setUpdateFeedbackKind('error');
+        setUpdateFeedback('检查更新失败，请查看 Update Diagnostics。');
+      } else {
+        setUpdateFeedbackKind('success');
+        setUpdateFeedback(items.some((item) => item.hasUpdate) ? '发现可更新版本。' : '当前没有可更新版本。');
+      }
     } catch (nextError) {
       setUpdateItems([]);
       setUpdateFeedbackKind('error');
@@ -1363,7 +1368,9 @@ function SpecRuntimePage() {
                             <span className={styles.metaKey}>
                               {formatUpdateVersionLabel(item)}
                             </span>
-                            <span>{formatUpdateDiagnostics(item)}</span>
+                            <span className={item.error ? styles.updateDiagnosticError : undefined}>
+                              {item.error ? `Error: ${formatUpdateDiagnostics(item)}` : formatUpdateDiagnostics(item)}
+                            </span>
                           </div>
                         ))}
                       </div>
