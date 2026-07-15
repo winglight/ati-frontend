@@ -1,12 +1,13 @@
 import { useNavigate, useRouteError } from 'react-router-dom';
 import styles from './RouteError.module.css';
 import { useTranslation } from 'react-i18next';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import LoadingIndicator from './LoadingIndicator';
-import { useAppDispatch } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { logout } from '@store/slices/authSlice';
 import { canRecoverStoredSession, loadStoredSession } from '@store/thunks/auth';
 import { isSessionExpiredError } from '@utils/authSessionError';
+import { issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
 
 interface RouteErrorProps {
   status?: number;
@@ -40,6 +41,7 @@ function useOptionalRouteError(): RouterError {
 function RouteError({ status, message }: RouteErrorProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const token = useAppSelector((state) => state.auth.token);
   const navigate = useNavigate();
   const error = useOptionalRouteError();
   const effectiveStatus = status ?? error?.status ?? 500;
@@ -49,6 +51,35 @@ function RouteError({ status, message }: RouteErrorProps) {
     status: effectiveStatus,
     message: effectiveMessage
   });
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+  const [issueSubmitted, setIssueSubmitted] = useState(false);
+  const [issueError, setIssueError] = useState<string | null>(null);
+  const diagnostic = useMemo(
+    () => ({
+      page: typeof window !== 'undefined' ? window.location.href : 'unknown',
+      action: 'Route-level HTTP failure',
+      response: `HTTP ${effectiveStatus}: ${effectiveMessage}`,
+      expected: '系统异常应提供可提交的 Issue，而不是直接暴露后端堆栈。',
+      result: '路由页面加载失败。'
+    }),
+    [effectiveMessage, effectiveStatus]
+  );
+
+  const handleSubmitIssue = async () => {
+    if (!token || submittingIssue || issueSubmitted) {
+      return;
+    }
+    setSubmittingIssue(true);
+    setIssueError(null);
+    try {
+      await submitCloudIssue(token, issuePayloadFromToast(`HTTP ${effectiveStatus}: ${effectiveMessage}`, diagnostic));
+      setIssueSubmitted(true);
+    } catch (submitError) {
+      setIssueError(submitError instanceof Error ? submitError.message : '提交 issue 失败');
+    } finally {
+      setSubmittingIssue(false);
+    }
+  };
 
   useEffect(() => {
     if (!isSessionExpired) {
@@ -81,7 +112,23 @@ function RouteError({ status, message }: RouteErrorProps) {
       <div className={styles.badge}>{effectiveStatus}</div>
       <div>
         <h2 className={styles.title}>{t('route_error.title')}</h2>
-        <p className={styles.message}>{effectiveMessage}</p>
+        <p className={styles.message}>
+          系统服务暂时无法完成该页面请求。已保留必要诊断信息，你可以提交 Issue 让我们跟进。
+        </p>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => window.location.reload()}>
+            重试
+          </button>
+          <button type="button" onClick={() => navigate(-1)}>
+            返回上一页
+          </button>
+          {token ? (
+            <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
+              {issueSubmitted ? 'Issue 已提交' : submittingIssue ? '提交中...' : '提交 Issue'}
+            </button>
+          ) : null}
+        </div>
+        {issueError ? <p className={styles.issueError}>{issueError}</p> : null}
       </div>
     </div>
   );
