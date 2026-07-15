@@ -333,7 +333,8 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
 
   const appRunning = runtimeStatus?.app?.running;
   const showRuntimeActions = appRunning !== false;
-  const showIbGatewayActions = info?.brokerAdapter.kind === 'ib';
+  const showIbGatewayActions =
+    info?.brokerAdapter.kind === 'ibkr_paper' || info?.brokerAdapter.kind === 'ib';
   const ibGatewayRunning =
     typeof runtimeStatus?.ibGateway?.running === 'boolean'
       ? runtimeStatus.ibGateway.running

@@ -694,7 +694,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   className={clsx(
                     styles.adapterBadge,
                     styles.desktopAdapterBadge,
-                    brokerAdapter.kind === 'ib' ? styles.adapterBadgeIb : styles.adapterBadgeSim
+                    brokerAdapter.kind === 'ibkr_paper' || brokerAdapter.kind === 'ib'
+                      ? styles.adapterBadgeIb
+                      : styles.adapterBadgeSim
                   )}
                   title={brokerAdapter.description}
                   aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}

@@ -54,12 +54,20 @@ export interface BrokerAdapterInfoResponse {
   kind?: string | null;
   label?: string | null;
   description?: string | null;
+  environment?: string | null;
+  adapter_version?: string | null;
+  protocol_version?: string | null;
+  status?: string | null;
 }
 
 export interface BrokerAdapterInfo {
-  kind: 'sim' | 'ib';
+  kind: string;
   label: string;
   description: string;
+  environment: string | null;
+  adapterVersion: string | null;
+  protocolVersion: string | null;
+  status: 'active' | 'unknown';
 }
 
 export interface SystemInfo {
@@ -114,26 +122,19 @@ const toNumberOrNull = (value: unknown): number | null => {
 };
 
 const mapBrokerAdapterInfo = (payload: BrokerAdapterInfoResponse | null | undefined): BrokerAdapterInfo => {
-  const kind = normalizeString(payload?.kind)?.toLowerCase() === 'ib' ? 'ib' : 'sim';
-  if (kind === 'ib') {
-    return {
-      kind,
-      label: normalizeString(payload?.label, 'IB Adapter(Only for paper account)') ?? 'IB Adapter(Only for paper account)',
-      description:
-        normalizeString(
-          payload?.description,
-          '市场数据来自于IB,交易基于IB的paper账户,交易数据会保留在数据库'
-        ) ?? '市场数据来自于IB,交易基于IB的paper账户,交易数据会保留在数据库'
-    };
-  }
+  const kind = normalizeString(payload?.kind, 'unknown')?.toLowerCase() ?? 'unknown';
   return {
     kind,
-    label: normalizeString(payload?.label, 'Sim Adapter(Random data)') ?? 'Sim Adapter(Random data)',
+    label: normalizeString(payload?.label, 'Broker Adapter Unavailable') ?? 'Broker Adapter Unavailable',
     description:
       normalizeString(
         payload?.description,
-        '市场数据和交易都是模拟数据和操作,重启系统后会还原'
-      ) ?? '市场数据和交易都是模拟数据和操作,重启系统后会还原'
+        'Broker Runner manifest is unavailable; active adapter is unknown'
+      ) ?? 'Broker Runner manifest is unavailable; active adapter is unknown',
+    environment: normalizeString(payload?.environment),
+    adapterVersion: normalizeString(payload?.adapter_version),
+    protocolVersion: normalizeString(payload?.protocol_version),
+    status: normalizeString(payload?.status)?.toLowerCase() === 'active' ? 'active' : 'unknown'
   };
 };
 

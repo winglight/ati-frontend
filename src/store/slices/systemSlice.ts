@@ -50,7 +50,11 @@ const systemInfoEqual = (left: SystemInfo | null, right: SystemInfo | null): boo
     left.timestamp === right.timestamp &&
     left.brokerAdapter.kind === right.brokerAdapter.kind &&
     left.brokerAdapter.label === right.brokerAdapter.label &&
-    left.brokerAdapter.description === right.brokerAdapter.description
+    left.brokerAdapter.description === right.brokerAdapter.description &&
+    left.brokerAdapter.environment === right.brokerAdapter.environment &&
+    left.brokerAdapter.adapterVersion === right.brokerAdapter.adapterVersion &&
+    left.brokerAdapter.protocolVersion === right.brokerAdapter.protocolVersion &&
+    left.brokerAdapter.status === right.brokerAdapter.status
   );
 };
 
