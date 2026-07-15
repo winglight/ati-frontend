@@ -914,6 +914,11 @@
   min-width: 0;
 }
 
+.updateDiagnosticError {
+  color: #b42318;
+  font-weight: 700;
+}
+
 .toolbar,
 .buttonRow {
   gap: 9px;
