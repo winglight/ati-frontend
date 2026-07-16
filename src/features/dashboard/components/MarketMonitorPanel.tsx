@@ -1223,6 +1223,15 @@ const computeDistribution = (
             <button
               type="button"
               className={styles.actionButton}
+              onClick={() => setRiskDropdownOpen((open) => !open)}
+              aria-expanded={riskDropdownOpen}
+              aria-haspopup="menu"
+            >
+              {t('dashboard.kline.controls.risk')}
+            </button>
+            <button
+              type="button"
+              className={styles.actionButton}
               onClick={() => onToggleMonitor()}
               aria-label={t('dashboard.kline.controls.hide_aria')}
               title={t('dashboard.kline.controls.hide')}

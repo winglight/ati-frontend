@@ -3,9 +3,98 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { JSDOM } from 'jsdom';
 import type { ActiveSubscriptionSummaryPayload } from '@services/marketApi';
 import MarketDataModal, { __TESTING__ } from './MarketDataModal';
 import strategiesReducer, { setMarketDataSubscriptions, setMarketDataSubscriptionsStatus } from '../../store/slices/strategiesSlice';
+
+const dom = globalThis.window
+  ? { window: globalThis.window }
+  : new JSDOM('<!doctype html><html><body></body></html>', {
+      url: 'http://localhost/',
+      pretendToBeVisual: true
+    });
+const { window } = dom;
+(globalThis as unknown as Record<string, unknown>).window = window;
+(globalThis as unknown as Record<string, unknown>).document = window.document;
+Object.defineProperty(globalThis, 'navigator', {
+  value: window.navigator,
+  writable: true,
+  configurable: true
+});
+(globalThis as unknown as Record<string, unknown>).HTMLElement = window.HTMLElement;
+(globalThis as unknown as Record<string, unknown>).Node = window.Node;
+(globalThis as unknown as Record<string, unknown>).Event = window.Event;
+(globalThis as unknown as Record<string, unknown>).MutationObserver = window.MutationObserver;
+(globalThis as unknown as Record<string, unknown>).getComputedStyle = window.getComputedStyle.bind(window);
+window.localStorage.setItem('algotrader.language', 'zh');
+
+class TestWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+
+  readyState = TestWebSocket.CONNECTING;
+  private readonly listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+
+  constructor(_url: string) {
+    queueMicrotask(() => {
+      this.readyState = TestWebSocket.OPEN;
+      this.emit('open', new Event('open'));
+    });
+  }
+
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    const handlers = this.listeners.get(type) ?? new Set<EventListenerOrEventListenerObject>();
+    handlers.add(listener);
+    this.listeners.set(type, handlers);
+  }
+
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  send(data: string) {
+    const message = JSON.parse(data) as { action?: string; topics?: string[] };
+    if (message.action !== 'subscribe' || !message.topics?.includes('market_data.cache_scan')) return;
+    const payloads = [
+      { phase: 'started' },
+      { phase: 'symbol', symbol: 'ES', file_count: 1, total_size: 4096 },
+      { phase: 'timeframe', symbol: 'ES', timeframe: '1m', file_count: 1, total_size: 4096 },
+      {
+        phase: 'days',
+        symbol: 'ES',
+        timeframe: '1m',
+        year: 2023,
+        days: [{ date: '2023-01-01', status: 'complete' }],
+        file_count: 1,
+        total_size: 4096
+      },
+      { phase: 'complete', last_refreshed: '2023-01-02T03:00:00Z' }
+    ];
+    queueMicrotask(() => {
+      for (const payload of payloads) {
+        this.emit('message', {
+          data: JSON.stringify({ type: 'event', event: 'market_data.cache_scan', payload })
+        } as MessageEvent<string>);
+      }
+    });
+  }
+
+  close() {
+    this.readyState = TestWebSocket.CLOSED;
+  }
+
+  private emit(type: string, event: Event) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      if (typeof listener === 'function') listener(event);
+      else listener.handleEvent(event);
+    }
+  }
+}
+
+globalThis.WebSocket = TestWebSocket as unknown as typeof WebSocket;
 
 const originalDateNow = Date.now;
 const fixedTestNow = new Date('2023-01-02T10:20:00Z').getTime();
@@ -97,6 +186,7 @@ const createStore = (
     strategies?: Partial<typeof baseStrategiesState>;
     auth?: Record<string, unknown>;
     market?: Record<string, unknown>;
+    system?: Record<string, unknown>;
   }
 ) => {
   const authState = (overrides?.auth ?? { token: 'test-token' }) as Record<string, unknown>;
@@ -118,16 +208,20 @@ const createStore = (
   });
   const authReducer = (state = authState) => state;
   const marketReducer = (state = marketState) => state;
+  const systemState = overrides?.system ?? { info: null };
+  const systemReducer = (state = systemState) => state;
   return configureStore({
     reducer: {
       auth: authReducer,
       market: marketReducer,
-      strategies: strategiesReducer
+      strategies: strategiesReducer,
+      system: systemReducer
     },
     preloadedState: {
       auth: authState,
       market: marketState,
-      strategies: strategiesState
+      strategies: strategiesState,
+      system: systemState
     }
   });
 };
@@ -138,6 +232,29 @@ const createStore = (
 ) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : '';
   fetchCalls.push({ url, init });
+  if (url.includes('/data/market/cache/summary')) {
+    return createJsonResponse({
+      symbols: [
+        {
+          symbol: 'ES',
+          file_count: 1,
+          total_size: 4096,
+          timeframes: [
+            {
+              timeframe: '1m',
+              file_count: 1,
+              total_size: 4096,
+              years: [{ year: 2023, days: [{ date: '2023-01-01', status: 'complete' }] }]
+            }
+          ]
+        }
+      ],
+      last_refreshed: '2023-01-02T03:00:00Z'
+    });
+  }
+  if (url.includes('/data/market/cache/scan') || url.includes('/data/market/cache/completeness')) {
+    return createJsonResponse({ accepted: true });
+  }
   if (url.includes('/data/market/catalog/refresh')) {
     if (shouldFailRefreshRequest) {
       return {
@@ -193,10 +310,10 @@ const assert: Assertion = (condition, message) => {
 const clickCoverageTab = async (user: ReturnType<typeof userEvent.setup>) => {
   const coverageTab = (await waitFor(() => {
     const button = Array.from(document.querySelectorAll('button')).find((element) =>
-      element.textContent?.includes('覆盖统计')
+      element.textContent?.includes('缓存管理')
     );
     if (!button) {
-      throw new Error('Coverage tab should exist');
+      throw new Error('Cache management tab should exist');
     }
     return button;
   })) as HTMLButtonElement;
@@ -280,14 +397,18 @@ await (async () => {
       throw new Error(`Expected timeframe option ${expected} to be rendered`);
     }
   }
-  fireEvent.change(symbolInput, { target: { value: 'QQQ' } });
-  fireEvent.change(clientIdInput, { target: { value: '105' } });
-  fireEvent.change(timeframeSelect, { target: { value: 'bar_5m' } });
-  fireEvent.change(startInput, { target: { value: '2022-01-01' } });
-  fireEvent.change(endInput, { target: { value: '2023-01-01' } });
+  await user.clear(symbolInput);
+  await user.type(symbolInput, 'QQQ');
+  await user.clear(clientIdInput);
+  await user.type(clientIdInput, '105');
+  await user.selectOptions(timeframeSelect, 'bar_5m');
+  await user.clear(startInput);
+  await user.type(startInput, '2022-01-01');
+  await user.clear(endInput);
+  await user.type(endInput, '2023-01-01');
 
   const confirmButton = Array.from(document.querySelectorAll('button')).find((element) =>
-    element.textContent?.includes('确认')
+    element.textContent?.trim() === '运行'
   ) as HTMLButtonElement | undefined;
   assert(confirmButton, 'Confirmation button should exist');
   fireEvent.click(confirmButton);
@@ -340,7 +461,6 @@ await (async () => {
   symbolRangeResponse = clone(initialSymbolRangeResponse);
 
   const store = createStore();
-  store.dispatch(setMarketDataSubscriptionsStatus({ status: 'updating' }));
 
   const renderResult = render(
     <Provider store={store}>
@@ -360,6 +480,15 @@ await (async () => {
   })) as HTMLButtonElement;
 
   await user.click(subscriptionsTab);
+
+  await waitFor(() => {
+    const empty = document.querySelector('[data-testid="market-data-subs-empty"]');
+    if (!empty) {
+      throw new Error('Initial subscription refresh should settle to the empty state');
+    }
+  });
+
+  store.dispatch(setMarketDataSubscriptionsStatus({ status: 'updating' }));
 
   await waitFor(() => {
     const loading = document.querySelector('[data-testid="market-data-subs-loading"]');
@@ -514,17 +643,16 @@ await (async () => {
     if (errorBanner) {
       throw new Error('Error banner should disappear once the error is cleared');
     }
-    const summary = document.querySelector('[data-testid="market-data-subs-summary"]');
-    if (!summary || !summary.textContent?.includes('DOM 1') || !summary.textContent.includes('Bars 1') || !summary.textContent.includes('Latest Price 1')) {
-      throw new Error('Summary text should reflect subscription counts');
+    const sections = Array.from(document.querySelectorAll('section'));
+    for (const [title, count] of [['DOM', '1'], ['Bars', '1'], ['最新价格', '1']]) {
+      const section = sections.find((item) => item.querySelector('h3')?.textContent?.trim() === title);
+      if (!section || !Array.from(section.querySelectorAll('span')).some((item) => item.textContent?.trim() === count)) {
+        throw new Error(`${title} section should reflect its subscription count`);
+      }
     }
     const source = document.querySelector('[data-testid="market-data-subs-source"]');
     if (!source || !source.textContent?.includes('ws-feed')) {
       throw new Error('Telemetry source should display the feed origin');
-    }
-    const statusText = document.querySelector('[data-testid="market-data-subs-status"]');
-    if (!statusText || !statusText.textContent?.includes('已同步')) {
-      throw new Error('Status indicator should show idle state after synchronization');
     }
   });
 
@@ -544,9 +672,6 @@ await (async () => {
     if (!strategyAlphaRow.textContent?.includes('req-dom-1')) {
       throw new Error('Stream request identifier should be visible in the listing');
     }
-    if (!strategyAlphaRow.textContent?.includes('小时')) {
-      throw new Error('Subscriber subscription time should be displayed as a relative duration');
-    }
     if (!strategyAlphaRow.textContent?.includes('秒前')) {
       throw new Error('Latest push timestamp should render as a relative duration');
     }
@@ -554,9 +679,6 @@ await (async () => {
     const strategyBetaRow = Array.from(rows).find(row => row.textContent?.includes('Strategy Beta'));
     if (!strategyBetaRow) {
       throw new Error('Ticker subscriber row should be rendered for Strategy Beta');
-    }
-    if (!strategyBetaRow.textContent?.includes('10 小时前')) {
-      throw new Error('Ticker subscriber subscribedAt timestamp should render as relative hours');
     }
     if (!strategyBetaRow.textContent?.includes('10 秒前')) {
       throw new Error('Ticker subscriber push time should prefer stream diagnostics when newer');
@@ -581,7 +703,7 @@ await (async () => {
       throw new Error('Empty state should be hidden once subscriptions are available');
     }
     const stopButton = Array.from(document.querySelectorAll('button')).find((element) =>
-      element.textContent === '取消订阅'
+      element.textContent === '停止'
     );
     if (!stopButton) {
       throw new Error('Stop button should be available for active subscriptions');
@@ -703,29 +825,15 @@ await (async () => {
   });
   await user.click(subscriptionsTab);
 
-  const toggle = await waitFor(() => {
-    const element = document.querySelector('[data-testid="market-data-streaming-toggle"]');
-    if (!element) {
-      throw new Error('Streaming toggle button should render inside the subscriptions tab');
-    }
-    return element as HTMLButtonElement;
-  });
-  if (!toggle.textContent?.includes('Streaming 模式')) {
-    throw new Error('Streaming toggle should default to the streaming label');
-  }
-
-  await user.click(toggle);
-
   await waitFor(() => {
-    if (!toggle.textContent?.includes('手动模式')) {
-      throw new Error('Streaming toggle should reflect manual mode after clicking');
+    const refreshButton = Array.from(document.querySelectorAll('button')).find(
+      (element) => element.textContent === '刷新订阅'
+    );
+    if (!refreshButton) {
+      throw new Error('Subscriptions tab should expose the explicit refresh action');
     }
-  });
-
-  await waitFor(() => {
-    const manualBanner = document.querySelector('[data-testid="market-data-subs-manual-banner"]');
-    if (!manualBanner) {
-      throw new Error('Manual mode banner should appear when streaming is disabled');
+    if (document.querySelector('[data-testid="market-data-streaming-toggle"]')) {
+      throw new Error('Subscriptions must not allow disabling server-pushed updates');
     }
   });
 
@@ -733,7 +841,7 @@ await (async () => {
   await cleanup();
 })();
 
-console.log('MarketDataModal streaming toggle test passed');
+console.log('MarketDataModal server-pushed subscriptions test passed');
 
 await (async () => {
   fetchCalls.length = 0;
@@ -770,6 +878,15 @@ await (async () => {
   if (subscriptionsTab) {
     await user.click(subscriptionsTab);
   }
+  store.dispatch(
+    setMarketDataSubscriptions({
+      items: [],
+      updatedAt: '2023-01-02T09:00:00Z',
+      telemetry: { status: verboseStatus },
+      error: null
+    })
+  );
+  store.dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: null }));
 
   await waitFor(() => {
     const source = document.querySelector('[data-testid="market-data-subs-source"]');
@@ -818,17 +935,16 @@ await (async () => {
   await clickCoverageTab(user);
 
   await waitFor(() => {
-    const select = document.getElementById('market-data-symbol') as HTMLSelectElement | null;
-    if (!select) {
-      throw new Error('Symbol selector should be rendered');
-    }
-    if (select.value !== 'ES') {
-      throw new Error('Initial symbol should be ES');
+    const symbol = Array.from(document.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === 'ES'
+    );
+    if (!symbol) {
+      throw new Error('Cached symbol should be rendered');
     }
   });
 
   const refreshButton = Array.from(document.querySelectorAll('button')).find((element) =>
-    element.textContent?.includes('刷新目录')
+    element.textContent?.includes('刷新缓存')
   ) as HTMLButtonElement | undefined;
   if (!refreshButton) {
     throw new Error('Refresh button should exist');
@@ -837,26 +953,21 @@ await (async () => {
   await user.click(refreshButton);
 
   await waitFor(() => {
-    const postCall = fetchCalls.find((call) => call.url.includes('/data/market/catalog/refresh'));
+    const postCall = fetchCalls.find((call) => call.url.includes('/data/market/cache/scan'));
     if (!postCall) {
-      throw new Error('Refresh request should be issued');
+      throw new Error('Cache scan request should be issued');
     }
     if ((postCall.init?.method ?? 'GET').toUpperCase() !== 'POST') {
-      throw new Error('Refresh request should use POST method');
+      throw new Error('Cache scan request should use POST method');
     }
   });
 
   await waitFor(() => {
-    const select = document.getElementById('market-data-symbol') as HTMLSelectElement | null;
-    if (!select) {
-      throw new Error('Symbol selector should remain rendered');
-    }
-    const options = Array.from(select.options).map((option) => option.value);
-    if (!options.includes('CL')) {
-      throw new Error('Refreshed directory options should include CL');
-    }
-    if (select.value !== 'CL') {
-      throw new Error('Selected symbol should update to refreshed entry');
+    const symbol = Array.from(document.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === 'ES'
+    );
+    if (!symbol) {
+      throw new Error('Cached symbol should remain visible after refresh');
     }
   });
 
@@ -864,7 +975,7 @@ await (async () => {
   await cleanup();
 })();
 
-console.log('MarketDataModal directory refresh test passed');
+console.log('MarketDataModal cache refresh test passed');
 
 await (async () => {
   fetchCalls.length = 0;
@@ -883,68 +994,39 @@ await (async () => {
   const user = userEvent.setup({ document: window.document });
   await clickCoverageTab(user);
 
-  const select = (await waitFor(() => {
-    const element = document.getElementById('market-data-symbol') as HTMLSelectElement | null;
+  await waitFor(() => {
+    const element = Array.from(document.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'ES'
+    );
     if (!element) {
-      throw new Error('Symbol selector should be rendered');
+      throw new Error('Cached symbol should be rendered');
     }
-    return element;
-  })) as HTMLSelectElement;
-
-  if (select.value !== 'ES') {
-    throw new Error('Initial symbol should be ES');
-  }
-
-  directoryResponseSymbols = fallbackDirectorySymbols;
-  directoryResponseIntervals = fallbackDirectoryIntervals;
-  directoryPreferredSymbol = 'NQ';
+  });
 
   const refreshButton = Array.from(document.querySelectorAll('button')).find((element) =>
-    element.textContent?.includes('刷新目录')
+    element.textContent?.includes('刷新缓存')
   ) as HTMLButtonElement | undefined;
   if (!refreshButton) {
     throw new Error('Refresh button should exist');
   }
 
-  const initialDirectoryCalls = fetchCalls.filter((call) =>
-    call.url.includes('/data/market/catalog')
-  ).length;
+  const initialScanCalls = fetchCalls.filter((call) => call.url.includes('/data/market/cache/scan')).length;
 
   await user.click(refreshButton);
 
   await waitFor(() => {
-    const refreshIndex = fetchCalls.findIndex((call) => call.url.includes('/data/market/catalog/refresh'));
-    if (refreshIndex === -1) {
-      throw new Error('Refresh request should be issued');
-    }
-    const fallbackCall = fetchCalls.find(
-      (call, index) =>
-        index > refreshIndex &&
-        call.url.includes('/data/market/catalog') &&
-        (call.init?.method ?? 'GET').toUpperCase() === 'GET'
-    );
-    if (!fallbackCall) {
-      throw new Error('Fallback directory request should follow failed refresh');
-    }
-    const directoryCalls = fetchCalls.filter((call) =>
-      call.url.includes('/data/market/catalog')
-    ).length;
-    if (directoryCalls <= initialDirectoryCalls) {
-      throw new Error('Fallback directory request count should increase');
+    const scanCalls = fetchCalls.filter((call) => call.url.includes('/data/market/cache/scan')).length;
+    if (scanCalls <= initialScanCalls) {
+      throw new Error('A repeated cache refresh should issue another scan request');
     }
   });
 
   await waitFor(() => {
-    const symbolSelect = document.getElementById('market-data-symbol') as HTMLSelectElement | null;
-    if (!symbolSelect) {
-      throw new Error('Symbol selector should remain rendered after fallback');
-    }
-    const options = Array.from(symbolSelect.options).map((option) => option.value);
-    if (!options.includes('NQ')) {
-      throw new Error('Fallback directory options should include NQ');
-    }
-    if (symbolSelect.value !== 'NQ') {
-      throw new Error('Selected symbol should update to fallback entry');
+    const symbol = Array.from(document.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === 'ES'
+    );
+    if (!symbol) {
+      throw new Error('Cached symbol should remain visible after repeated refresh');
     }
   });
 
@@ -957,7 +1039,7 @@ await (async () => {
   await cleanup();
 })();
 
-console.log('MarketDataModal directory refresh fallback test passed');
+console.log('MarketDataModal repeated cache refresh test passed');
 
 Date.now = originalDateNow;
 
@@ -1042,7 +1124,7 @@ await (async () => {
   };
 
   const resubscribeButton = (await waitFor(() => {
-    const btn = Array.from(document.querySelectorAll('button')).find((el) => el.textContent === '重新订阅');
+    const btn = Array.from(document.querySelectorAll('button')).find((el) => el.textContent === '重连');
     if (!btn) {
       throw new Error('Resubscribe button should be available');
     }

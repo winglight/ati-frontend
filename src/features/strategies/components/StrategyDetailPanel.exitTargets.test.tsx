@@ -7,6 +7,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import StrategyDetailPanel from './StrategyDetailPanel';
 import strategiesReducer, { selectStrategy, setStrategies } from '@store/slices/strategiesSlice';
 import authReducer from '@store/slices/authSlice';
+import realtimeReducer from '@store/slices/realtimeSlice';
 import { loadStrategyCandles, loadStrategyDetail } from '@store/thunks/strategies';
 import type {
   StrategyCandlesSnapshot,
@@ -26,7 +27,8 @@ const buildStore = () =>
   configureStore({
     reducer: {
       strategies: strategiesReducer,
-      auth: authReducer
+      auth: authReducer,
+      realtime: realtimeReducer
     }
   });
 
@@ -267,4 +269,3 @@ describe('StrategyDetailPanel exit targets', () => {
     assert(screen.getByText('$140.00'), 'should trail take profit using trailing multiplier');
   });
 });
-

@@ -6,6 +6,7 @@ import { render, waitFor, within } from '@testing-library/react';
 import StrategyDetailPanel from './StrategyDetailPanel';
 import strategiesReducer, { selectStrategy, setStrategies } from '@store/slices/strategiesSlice';
 import authReducer from '@store/slices/authSlice';
+import realtimeReducer from '@store/slices/realtimeSlice';
 import { loadStrategyDetail } from '@store/thunks/strategies';
 import type {
   StrategyDetailSummary,
@@ -27,7 +28,8 @@ const renderPanelWithRuntimeStops = async (
   const store = configureStore({
     reducer: {
       strategies: strategiesReducer,
-      auth: authReducer
+      auth: authReducer,
+      realtime: realtimeReducer
     }
   });
 
@@ -89,7 +91,7 @@ const renderPanelWithRuntimeStops = async (
   );
 };
 
-(async () => {
+const testFixedRiskRewardRuntimeTargets = async () => {
   document.body.innerHTML = '';
   const runtime: StrategyRuntimeDetail = {
     strategyId: 'runtime-fixed-rr',
@@ -123,9 +125,9 @@ const renderPanelWithRuntimeStops = async (
 
   assert(stopLossValue, 'Runtime stop loss price should render when config is missing');
   assert(takeProfitValue, 'Runtime take profit price should render when config is missing');
-})();
+};
 
-(async () => {
+const testAtrRuntimeTargets = async () => {
   document.body.innerHTML = '';
   const runtime: StrategyRuntimeDetail = {
     strategyId: 'runtime-atr',
@@ -160,4 +162,7 @@ const renderPanelWithRuntimeStops = async (
     takeProfitDisplay,
     'ATR mode should surface runtime take profit price even without ATR parameters or candles'
   );
-})();
+};
+
+await testFixedRiskRewardRuntimeTargets();
+await testAtrRuntimeTargets();

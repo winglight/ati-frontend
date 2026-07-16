@@ -20,6 +20,39 @@
       "handshake": "握手中",
       "waiting": "等待连接"
     },
+    "broker_switch": {
+      "selector_label": "Broker Adapter {{adapter}}，状态 {{status}}",
+      "menu_label": "可用 Broker Adapter",
+      "unavailable": "Broker Adapter 不可用",
+      "active": "当前使用",
+      "available": "可切换",
+      "not_configured": "不可用",
+      "status": {
+        "connected": "已连接",
+        "switching": "切换中",
+        "intervention": "需要管理员恢复",
+        "unknown": "状态未知"
+      },
+      "confirm": {
+        "title": "切换 Broker Adapter",
+        "subtitle": "后端会在修改当前 Adapter 前执行全部安全检查。",
+        "route_label": "Adapter 切换路径",
+        "check_orders": "当前和目标 Broker 都不能存在挂单或部分成交订单。",
+        "check_positions": "当前 Broker、目标 Broker 和 Account 持仓必须为零。",
+        "check_strategies": "不能存在运行中的 Legacy Strategy 或 Strategy Spec deployment。",
+        "pause_side_effects": "切换期间暂停新订单和新策略启动。",
+        "no_override": "此页面不能跳过安全检查、清除 gate 或强制切换。",
+        "submit": "确认切换",
+        "submitting": "正在启动切换…"
+      },
+      "toast": {
+        "switching": "正在切换 Broker Adapter 到 {{adapter}}",
+        "blocked": "Broker Adapter 切换被安全检查阻止",
+        "completed": "Broker Adapter 已切换到 {{adapter}}",
+        "rolled_back": "切换失败，已回滚到 {{adapter}}",
+        "manual_intervention": "Broker 切换 {{operation}} 需要管理员恢复"
+      }
+    },
     "data": { "error": "加载订阅统计失败" },
     "buttons": {
       "config": "配置",

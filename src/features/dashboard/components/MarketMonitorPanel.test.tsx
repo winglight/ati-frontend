@@ -110,6 +110,7 @@ const basePosition: PositionItem | null = null;
 const baseRiskRule: RiskRuleItem | null = null;
 const baseFilledOrder: OrderItem = {
   id: 'order-marker-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ES',
   side: 'buy',
   type: 'market',
@@ -352,7 +353,10 @@ const renderPanel = (
 
 (() => {
   const normalized = normalizeTimestampToUtc('2024-06-12T05:00:00');
-  assert(normalized === '2024-06-12T05:00:00.000Z', 'naive ISO timestamps should normalise to UTC');
+  assert(
+    normalized === new Date('2024-06-12T05:00:00').toISOString(),
+    'naive ISO timestamps should preserve browser-local interpretation before normalising to UTC'
+  );
   const normalizedWithSpace = normalizeTimestampToUtc('2024-06-12 05:00:00');
   assert(
     normalizedWithSpace === '2024-06-12T05:00:00.000Z',

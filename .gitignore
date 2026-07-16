@@ -1,6 +1,10 @@
 node_modules/
 dist/
 .tests-dist/
+.broker-tests-dist/
 .env
 .vite
 tests/
+!tests/
+tests/*
+!tests/path-loader.mjs

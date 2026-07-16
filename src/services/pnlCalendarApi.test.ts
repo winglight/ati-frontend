@@ -9,6 +9,7 @@ import { getPnLCalendarOverview, getPnLCalendarTrades, mapPnLCalendarTrades } fr
 
 const createOrder = (id: string, executedAt: string): OrderItem => ({
   id,
+  adapterId: 'ibkr_paper',
   symbol: 'MES',
   side: 'buy',
   type: 'market',

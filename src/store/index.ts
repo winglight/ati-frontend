@@ -15,6 +15,7 @@ import logsReducer from './slices/logsSlice';
 import monitorReducer from './slices/monitorSlice';
 import toastReducer from './slices/toastSlice';
 import licenseReducer from './slices/licenseSlice';
+import brokerRuntimeReducer from './slices/brokerRuntimeSlice';
 
 const enableReduxRuntimeChecks = import.meta.env?.MODE === 'test';
 
@@ -35,7 +36,8 @@ export const store = configureStore({
     license: licenseReducer,
     logs: logsReducer,
     monitor: monitorReducer,
-    toast: toastReducer
+    toast: toastReducer,
+    brokerRuntime: brokerRuntimeReducer
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

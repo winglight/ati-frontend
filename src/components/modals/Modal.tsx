@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, type Ref } from 'react';
 import { useTranslation } from '@i18n';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
@@ -21,6 +21,7 @@ export interface ModalProps {
   size?: 'default' | 'md' | 'lg' | 'xl';
   headerActions?: ReactNode;
   variant?: 'default' | 'frameless';
+  dialogRef?: Ref<HTMLDivElement>;
 }
 
 const modalRoot = typeof document !== 'undefined' ? document.body : null;
@@ -34,7 +35,8 @@ function Modal({
   actions,
   size = 'default',
   headerActions,
-  variant = 'default'
+  variant = 'default',
+  dialogRef
 }: ModalProps) {
   const { t } = useTranslation();
   const { handleBackdropClick } = useTopModalDismiss(open, onClose);
@@ -71,6 +73,7 @@ function Modal({
   const content = (
     <div className={styles.backdrop} role="presentation" onClick={handleBackdropClick}>
       <div
+        ref={dialogRef}
         className={modalClassName}
         role="dialog"
         aria-modal="true"

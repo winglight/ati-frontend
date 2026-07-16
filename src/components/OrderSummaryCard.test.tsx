@@ -13,6 +13,7 @@ const assert = (condition: unknown, message: string): void => {
 
 const baseOrder: OrderItem = {
   id: 'order-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ES',
   side: 'buy',
   type: 'limit',
@@ -199,7 +200,7 @@ assert(
   'Orders with unknown auto stop reason should show the strategy name without the 策略 prefix'
 );
 
-const expectedTimestamp = formatLocalDateTime(baseOrder.createdAt);
+const expectedTimestamp = formatLocalDateTime(baseOrder.createdAt, 'zh', true);
 assert(
   strategyRender.includes(`创建时间 ${expectedTimestamp}`),
   'OrderSummaryCard should render created timestamp when not filled'

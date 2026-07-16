@@ -10,6 +10,7 @@ const createBaseState = () => reducer(undefined, { type: '@@INIT' });
 
 const baseOrder = {
   id: 'order-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ESM4',
   side: 'buy' as const,
   type: 'market' as const,
@@ -28,6 +29,7 @@ const stateWithFilledOrder = reducer(createBaseState(), upsertOrder(baseOrder));
 
 const statusOnlyUpdate = {
   id: 'order-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ESM4',
   side: 'buy' as const,
   type: 'market' as const,
@@ -74,6 +76,7 @@ assert(orderAfterUpdate.unrealizedPnl === 25, 'Unrealized PnL should persist whe
 
 const zeroMetricsUpdate = {
   id: 'order-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ESM4',
   side: 'buy' as const,
   type: 'market' as const,
