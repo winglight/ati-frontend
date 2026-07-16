@@ -9,7 +9,8 @@ import strategiesReducer, {
   selectStrategy,
   setStrategies
 } from '@store/slices/strategiesSlice';
-import authReducer from '@store/slices/authSlice';
+import authReducer, { setToken } from '@store/slices/authSlice';
+import realtimeReducer from '@store/slices/realtimeSlice';
 import { loadStrategyDetail, updateStrategyParameters } from '@store/thunks/strategies';
 import type {
   StrategyDetailSummary,
@@ -25,8 +26,10 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-(async () => {
-  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+await (async () => {
+  const dom = globalThis.window
+    ? { window: globalThis.window }
+    : new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 
   const previousWindow = (globalThis as { window?: Window }).window;
   const previousDocument = (globalThis as { document?: Document }).document;
@@ -60,7 +63,8 @@ const assert = (condition: unknown, message: string): void => {
   const store = configureStore({
     reducer: {
       strategies: strategiesReducer,
-      auth: authReducer
+      auth: authReducer,
+      realtime: realtimeReducer
     }
   });
 
@@ -202,6 +206,7 @@ const assert = (condition: unknown, message: string): void => {
   };
 
   store.dispatch(setStrategies([strategy]));
+  store.dispatch(setToken('test-token'));
   store.dispatch(selectStrategy(strategyId));
   store.dispatch({
     type: loadStrategyDetail.fulfilled.type,
@@ -210,33 +215,35 @@ const assert = (condition: unknown, message: string): void => {
 
   const updateCalls: Array<{ strategyId: string; parameters: Record<string, unknown> }> = [];
   const originalDispatch = store.dispatch;
-
-  function dispatchThunkLifecycle(payload: { strategyId: string; parameters: Record<string, unknown> }) {
-    const meta = { arg: { strategyId: payload.strategyId, parameters: payload.parameters } };
-    originalDispatch({ type: updateStrategyParameters.pending.type, meta });
-    originalDispatch({ type: updateStrategyParameters.fulfilled.type, payload: { id: payload.strategyId, parameters: payload.parameters }, meta });
-    const promise = Promise.resolve({ id: payload.strategyId, parameters: payload.parameters }) as Promise<{
-      id: string;
-      parameters: Record<string, unknown>;
-    }>;
-    return Object.assign(promise, {
-      unwrap: () => Promise.resolve({ id: payload.strategyId, parameters: payload.parameters })
+  const originalFetch = globalThis.fetch;
+  const serverParameters: Record<string, unknown> = { ...detail.parameters };
+  globalThis.fetch = async (_input, init = {}) => {
+    const parsed = typeof init.body === 'string'
+      ? JSON.parse(init.body) as { parameters?: Record<string, unknown> }
+      : {};
+    Object.assign(serverParameters, parsed.parameters ?? {});
+    return new Response(JSON.stringify({ parameters: serverParameters, exit_config: null }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
     });
-  }
+  };
 
   const wrappedDispatch: typeof store.dispatch = ((action: unknown) => {
     if (typeof action === 'function') {
       const thunkAction = action as (dispatch: typeof store.dispatch, getState: typeof store.getState, extra: unknown) => unknown;
-      const typePrefix = (thunkAction as { typePrefix?: string }).typePrefix;
-      if (typePrefix === updateStrategyParameters.typePrefix) {
-        const arg = ((thunkAction as { arg?: { strategyId: string; parameters: Record<string, unknown> } }).arg) ?? {
-          strategyId,
-          parameters: {}
-        };
-        updateCalls.push({ strategyId: arg.strategyId, parameters: { ...arg.parameters } });
-        return dispatchThunkLifecycle({ strategyId: arg.strategyId, parameters: arg.parameters });
-      }
       return thunkAction(wrappedDispatch, store.getState, undefined);
+    }
+    if (action && typeof action === 'object' && 'type' in action) {
+      const typed = action as {
+        type: string;
+        meta?: { arg?: { strategyId: string; parameters: Record<string, unknown> } };
+      };
+      if (typed.type === updateStrategyParameters.pending.type && typed.meta?.arg) {
+        updateCalls.push({
+          strategyId: typed.meta.arg.strategyId,
+          parameters: { ...typed.meta.arg.parameters }
+        });
+      }
     }
     return originalDispatch(action as never);
   }) as typeof store.dispatch;
@@ -257,34 +264,43 @@ const assert = (condition: unknown, message: string): void => {
   try {
     const user = userEvent.setup({ document: dom.window.document });
     assert(screen.getByText('K 线策略概览'), 'kline summary section should render');
+    const getEditableSummaryValue = (text: string): HTMLElement => {
+      const match = screen
+        .getAllByText(text)
+        .find((element) => element.classList.contains('detailValueEditable'));
+      if (!match) {
+        throw new Error(`editable kline summary value should render: ${text}`);
+      }
+      return match;
+    };
 
-    await user.dblClick(screen.getByText('5m'));
+    await user.dblClick(getEditableSummaryValue('5m'));
     const intervalSelect = screen.getByTestId('kline-interval-select') as HTMLSelectElement;
     await user.selectOptions(intervalSelect, '15m');
     await user.keyboard('{Enter}');
     assert(updateCalls.length === 1, 'interval save should dispatch update');
     assert(updateCalls[0]?.parameters['bar_interval'] === '15m', 'interval update should target bar_interval');
 
-    await user.dblClick(screen.getByText('30d'));
+    await user.dblClick(getEditableSummaryValue('30d'));
     const lookbackSelect = screen.getByTestId('kline-lookback-select') as HTMLSelectElement;
     await user.selectOptions(lookbackSelect, '180d');
     await user.keyboard('{Escape}');
     assert(updateCalls.length === 1, 'escape should cancel lookback update');
 
-    await user.dblClick(screen.getByText('30d'));
+    await user.dblClick(getEditableSummaryValue('30d'));
     const lookbackSelectConfirm = screen.getByTestId('kline-lookback-select') as HTMLSelectElement;
     await user.selectOptions(lookbackSelectConfirm, '180d');
     await user.keyboard('{Enter}');
     assert(updateCalls.length === 2, 'lookback save should dispatch update');
     assert(updateCalls[1]?.parameters['lookback_window'] === '180d', 'lookback update should target lookback_window');
 
-    await user.dblClick(screen.getByText('VWAP'));
+    await user.dblClick(getEditableSummaryValue('VWAP'));
     const aggregationSelect = screen.getByTestId('kline-aggregation-select') as HTMLSelectElement;
     await user.selectOptions(aggregationSelect, 'OHLC');
     await user.tab();
     assert(updateCalls.length === 2, 'blur should not dispatch aggregation update');
 
-    await user.dblClick(screen.getByText('VWAP'));
+    await user.dblClick(getEditableSummaryValue('VWAP'));
     const aggregationSelectConfirm = screen.getByTestId('kline-aggregation-select') as HTMLSelectElement;
     await user.selectOptions(aggregationSelectConfirm, 'OHLC');
     await user.keyboard('{Enter}');
@@ -378,5 +394,6 @@ const assert = (condition: unknown, message: string): void => {
     (globalThis as { getComputedStyle?: typeof getComputedStyle }).getComputedStyle = previousGetComputedStyle;
     (globalThis as { requestAnimationFrame?: typeof requestAnimationFrame }).requestAnimationFrame = previousRequestAnimationFrame;
     (globalThis as { cancelAnimationFrame?: typeof cancelAnimationFrame }).cancelAnimationFrame = previousCancelAnimationFrame;
+    globalThis.fetch = originalFetch;
   }
 })();

@@ -11,6 +11,7 @@ const assert = (condition: unknown, message: string): void => {
 
 const sampleOrder: OrderItem = {
   id: 'order-1',
+  adapterId: 'ibkr_paper',
   symbol: 'ES',
   side: 'buy',
   type: 'limit',

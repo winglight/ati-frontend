@@ -21,6 +21,7 @@ import {
   persistAutoLoginPreference,
   persistStoredCredentials
 } from '@store/thunks/auth';
+import BrokerAdapterSelector from './BrokerAdapterSelector';
 
 interface TopBarProps {
   onOpenData: () => void;
@@ -686,24 +687,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </div>
       <div className={styles.rightGroup}>
+        {!bindingOnlyMode && brokerAdapter ? <BrokerAdapterSelector fallback={brokerAdapter} /> : null}
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
-              {brokerAdapter ? (
-                <span
-                  className={clsx(
-                    styles.adapterBadge,
-                    styles.desktopAdapterBadge,
-                    brokerAdapter.kind === 'ibkr_paper' || brokerAdapter.kind === 'ib'
-                      ? styles.adapterBadgeIb
-                      : styles.adapterBadgeSim
-                  )}
-                  title={brokerAdapter.description}
-                  aria-label={`${brokerAdapter.label}: ${brokerAdapter.description}`}
-                >
-                  {brokerAdapter.label}
-                </span>
-              ) : null}
               <ServiceStatusPanel />
               <button
                 type="button"

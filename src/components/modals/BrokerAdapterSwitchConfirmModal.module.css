@@ -1,0 +1,61 @@
+.content {
+  display: grid;
+  gap: 1rem;
+}
+
+.route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.5);
+  text-align: center;
+}
+
+.checks {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--color-text-secondary);
+}
+
+.notice {
+  margin: 0;
+  color: #f6c453;
+  font-size: 0.86rem;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border-color: rgba(53, 229, 141, 0.55);
+  background: rgba(20, 133, 82, 0.85);
+}
+
+.secondaryButton {
+  background: rgba(51, 65, 85, 0.72);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}

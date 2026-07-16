@@ -1,0 +1,141 @@
+const assert = (condition: unknown, message: string): void => {
+  if (!condition) throw new Error(message);
+};
+
+import {
+  activateBrokerAdapter,
+  BrokerRuntimeApiError,
+  createBrokerSwitchIdempotencyKey,
+  fetchBrokerAdapters,
+  mapBrokerRuntimeSnapshot
+} from './brokerRuntimeApi.js';
+
+const snapshot = mapBrokerRuntimeSnapshot({
+  registry_mode: true,
+  active_profile_id: 'ibkr_paper',
+  profiles: [
+    {
+      profile_id: 'sim',
+      display_name: 'Sim Adapter',
+      environment: 'SIMULATED',
+      enabled: true,
+      installed: true,
+      configured: true,
+      configuration_status: 'valid',
+      active: false
+    },
+    {
+      profile_id: 'ibkr_paper',
+      display_name: 'IBKR Paper Adapter',
+      environment: 'PAPER',
+      enabled: true,
+      installed: true,
+      configured: true,
+      configuration_status: 'valid',
+      active: true,
+      diagnostic_codes: ['safe-code']
+    }
+  ],
+  switch: null,
+  gate_active: false,
+  credential: 'must-be-ignored'
+});
+
+assert(snapshot.profiles.length === 2, 'Profile mapper should preserve backend order');
+assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
+assert(
+  !('credential' in (snapshot as unknown as Record<string, unknown>)),
+  'Runtime projection must ignore credentials'
+);
+assert(mapBrokerRuntimeSnapshot({ profiles: [] }).profiles.length === 0, 'Empty profile list should remain empty');
+
+const keyA = createBrokerSwitchIdempotencyKey();
+const keyB = createBrokerSwitchIdempotencyKey();
+assert(keyA.startsWith('broker-switch-'), 'Idempotency key should use the broker switch namespace');
+assert(keyA !== keyB, 'Independent confirmations should generate distinct idempotency keys');
+
+const originalFetch = globalThis.fetch;
+const capturedRequests: Array<{ url: string; init?: RequestInit }> = [];
+
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  capturedRequests.push({ url: String(input), init });
+  return new Response(
+    JSON.stringify({
+      operation_id: 'op-1',
+      previous_adapter_id: 'sim',
+      target_adapter_id: 'ibkr_paper',
+      status: 'gating',
+      transition_sequence: 0,
+      blockers: [],
+      created_at: '2026-07-16T00:00:00Z',
+      updated_at: '2026-07-16T00:00:00Z',
+      authorized_overrides: ['must-be-ignored'],
+      override_reason: 'must-be-ignored'
+    }),
+    { status: 202, headers: { 'content-type': 'application/json' } }
+  );
+}) as typeof fetch;
+
+const operation = await activateBrokerAdapter('ibkr_paper', 'idem-1');
+assert(operation.operationId === 'op-1', 'Activate should map operation response');
+const capturedRequest = capturedRequests[0];
+assert(capturedRequest?.init?.body === '{}', 'Normal UI activate body must be exactly empty JSON');
+const headers = new Headers(capturedRequest?.init?.headers);
+assert(headers.get('Idempotency-Key') === 'idem-1', 'Activate must send the stable idempotency key');
+assert(
+  !('authorizedOverrides' in (operation as unknown as Record<string, unknown>)),
+  'Operation UI projection must ignore maintenance overrides'
+);
+
+globalThis.fetch = (async () =>
+  new Response(
+    JSON.stringify({
+      detail: { code: 'broker_switch_positions_present', message: 'Position exists' }
+    }),
+    { status: 409, headers: { 'content-type': 'application/json' } }
+  )) as typeof fetch;
+
+try {
+  await fetchBrokerAdapters();
+  throw new Error('409 response should throw');
+} catch (error) {
+  assert(error instanceof BrokerRuntimeApiError, '409 should map to BrokerRuntimeApiError');
+  const apiError = error as BrokerRuntimeApiError;
+  assert(apiError.code === 'broker_switch_positions_present', 'Business code should be retained');
+  assert(apiError.system === false, '409 should be classified as a business failure');
+}
+
+for (const scenario of [
+  { status: 404, body: JSON.stringify({ detail: 'not found' }), system: false },
+  { status: 500, body: JSON.stringify({ detail: 'unexpected failure' }), system: true },
+  { status: 502, body: '<html>bad gateway</html>', system: true }
+]) {
+  globalThis.fetch = (async () =>
+    new Response(scenario.body, {
+      status: scenario.status,
+      headers: { 'content-type': 'application/json' }
+    })) as typeof fetch;
+  try {
+    await fetchBrokerAdapters();
+    throw new Error(`${scenario.status} response should throw`);
+  } catch (error) {
+    assert(error instanceof BrokerRuntimeApiError, `${scenario.status} should map to BrokerRuntimeApiError`);
+    const apiError = error as BrokerRuntimeApiError;
+    assert(apiError.status === scenario.status, `${scenario.status} should be retained`);
+    assert(apiError.system === scenario.system, `${scenario.status} system classification should be stable`);
+  }
+}
+
+globalThis.fetch = (async () => {
+  throw new TypeError('network unavailable');
+}) as typeof fetch;
+try {
+  await fetchBrokerAdapters();
+  throw new Error('Network error should throw');
+} catch (error) {
+  assert(error instanceof BrokerRuntimeApiError, 'Network error should map to BrokerRuntimeApiError');
+  assert((error as BrokerRuntimeApiError).system === true, 'Network error should be a system failure');
+}
+
+globalThis.fetch = originalFetch;
+console.log('brokerRuntimeApi tests passed');

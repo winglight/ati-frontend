@@ -1,0 +1,268 @@
+import { resolveRequestUrl } from './config.js';
+
+export const BROKER_SWITCH_STATUSES = [
+  'gating',
+  'validating',
+  'blocked',
+  'staging',
+  'restarting_target',
+  'verifying_target',
+  'refreshing_dependents',
+  'rolling_back',
+  'completed',
+  'failed_rolled_back',
+  'failed_manual_intervention'
+] as const;
+
+export type BrokerSwitchStatus = (typeof BROKER_SWITCH_STATUSES)[number];
+
+export interface BrokerProfile {
+  profileId: string;
+  displayName: string;
+  environment: string;
+  enabled: boolean;
+  installed: boolean;
+  configured: boolean;
+  configurationStatus: string;
+  active: boolean;
+  adapterVersion: string | null;
+  protocolVersion: string | null;
+  diagnosticCodes: string[];
+}
+
+export interface BrokerSwitchBlocker {
+  code: string;
+  source: string;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export interface BrokerSwitchOperation {
+  operationId: string;
+  previousAdapterId: string;
+  targetAdapterId: string;
+  status: BrokerSwitchStatus;
+  correlationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  transitionSequence: number;
+  blockers: BrokerSwitchBlocker[];
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export interface BrokerRuntimeSnapshot {
+  registryMode: boolean;
+  activeProfileId: string | null;
+  profiles: BrokerProfile[];
+  operation: BrokerSwitchOperation | null;
+  gateActive: boolean;
+}
+
+export interface BrokerRuntimeErrorOptions {
+  status?: number;
+  code?: string | null;
+  requestId?: string | null;
+  system?: boolean;
+  response?: unknown;
+}
+
+export class BrokerRuntimeApiError extends Error {
+  readonly status?: number;
+  readonly code: string | null;
+  readonly requestId: string | null;
+  readonly system: boolean;
+  readonly response?: unknown;
+
+  constructor(message: string, options: BrokerRuntimeErrorOptions = {}) {
+    super(message);
+    this.name = 'BrokerRuntimeApiError';
+    this.status = options.status;
+    this.code = options.code ?? null;
+    this.requestId = options.requestId ?? null;
+    this.system = options.system ?? (!options.status || options.status >= 500);
+    this.response = options.response;
+  }
+}
+
+type JsonObject = Record<string, unknown>;
+
+const asObject = (value: unknown): JsonObject =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {};
+
+const asString = (value: unknown, fallback = ''): string =>
+  typeof value === 'string' && value.trim() ? value.trim() : fallback;
+
+const asNullableString = (value: unknown): string | null => {
+  const normalized = asString(value);
+  return normalized || null;
+};
+
+const asBoolean = (value: unknown): boolean => value === true;
+
+const asStringArray = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map((item) => asString(item)).filter(Boolean) : [];
+
+const isBrokerSwitchStatus = (value: string): value is BrokerSwitchStatus =>
+  (BROKER_SWITCH_STATUSES as readonly string[]).includes(value);
+
+export const mapBrokerProfile = (value: unknown): BrokerProfile => {
+  const payload = asObject(value);
+  return {
+    profileId: asString(payload.profile_id),
+    displayName: asString(payload.display_name, asString(payload.profile_id, 'Broker Adapter')),
+    environment: asString(payload.environment, 'UNKNOWN').toUpperCase(),
+    enabled: asBoolean(payload.enabled),
+    installed: asBoolean(payload.installed),
+    configured: asBoolean(payload.configured),
+    configurationStatus: asString(payload.configuration_status, 'unknown'),
+    active: asBoolean(payload.active),
+    adapterVersion: asNullableString(payload.adapter_version),
+    protocolVersion: asNullableString(payload.protocol_version),
+    diagnosticCodes: asStringArray(payload.diagnostic_codes)
+  };
+};
+
+export const mapBrokerSwitchOperation = (value: unknown): BrokerSwitchOperation | null => {
+  const payload = asObject(value);
+  const operationId = asString(payload.operation_id);
+  const rawStatus = asString(payload.status);
+  if (!operationId || !isBrokerSwitchStatus(rawStatus)) {
+    return null;
+  }
+  const blockers = Array.isArray(payload.blockers)
+    ? payload.blockers.map((item): BrokerSwitchBlocker => {
+        const blocker = asObject(item);
+        return {
+          code: asString(blocker.code, 'broker_switch_preflight_unavailable'),
+          source: asString(blocker.source, 'unknown'),
+          message: asString(blocker.message, 'Broker adapter switch was blocked'),
+          details: asObject(blocker.details)
+        };
+      })
+    : [];
+  return {
+    operationId,
+    previousAdapterId: asString(payload.previous_adapter_id),
+    targetAdapterId: asString(payload.target_adapter_id),
+    status: rawStatus,
+    correlationId: asNullableString(payload.correlation_id),
+    createdAt: asString(payload.created_at),
+    updatedAt: asString(payload.updated_at),
+    transitionSequence: Number.isFinite(Number(payload.transition_sequence))
+      ? Number(payload.transition_sequence)
+      : 0,
+    blockers,
+    errorCode: asNullableString(payload.error_code),
+    errorMessage: asNullableString(payload.error_message)
+  };
+};
+
+export const mapBrokerRuntimeSnapshot = (value: unknown): BrokerRuntimeSnapshot => {
+  const payload = asObject(value);
+  const profiles = Array.isArray(payload.profiles)
+    ? payload.profiles.map(mapBrokerProfile).filter((profile) => profile.profileId)
+    : [];
+  return {
+    registryMode: asBoolean(payload.registry_mode),
+    activeProfileId: asNullableString(payload.active_profile_id),
+    profiles,
+    operation: mapBrokerSwitchOperation(payload.switch),
+    gateActive: asBoolean(payload.gate_active)
+  };
+};
+
+const parseResponseBody = async (response: Response): Promise<unknown> => {
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new BrokerRuntimeApiError('Broker runtime returned an invalid JSON response', {
+      status: response.status,
+      requestId: response.headers.get('x-request-id'),
+      system: true,
+      response: text
+    });
+  }
+};
+
+const errorFromResponse = (response: Response, body: unknown): BrokerRuntimeApiError => {
+  const payload = asObject(body);
+  const detail = payload.detail;
+  const detailObject = asObject(detail);
+  const message =
+    asString(detailObject.message) ||
+    (typeof detail === 'string' ? detail : '') ||
+    asString(payload.message) ||
+    `Broker runtime request failed (HTTP ${response.status})`;
+  const code = asNullableString(detailObject.code) ?? asNullableString(payload.code);
+  return new BrokerRuntimeApiError(message, {
+    status: response.status,
+    code,
+    requestId: response.headers.get('x-request-id'),
+    system: response.status >= 500 || response.status < 400,
+    response: body
+  });
+};
+
+const requestBrokerRuntime = async (path: string, init: RequestInit = {}): Promise<unknown> => {
+  let response: Response;
+  try {
+    response = await fetch(resolveRequestUrl(path), {
+      credentials: 'include',
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init.headers ?? {})
+      }
+    });
+  } catch (error) {
+    throw new BrokerRuntimeApiError(
+      error instanceof Error ? error.message : 'Broker runtime network request failed',
+      { system: true }
+    );
+  }
+  const body = await parseResponseBody(response);
+  if (!response.ok) {
+    throw errorFromResponse(response, body);
+  }
+  return body;
+};
+
+export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
+  mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters'));
+
+export const activateBrokerAdapter = async (
+  adapterId: string,
+  idempotencyKey: string
+): Promise<BrokerSwitchOperation> => {
+  const payload = await requestBrokerRuntime(
+    `/runtime/broker-adapters/${encodeURIComponent(adapterId)}/activate`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey
+      },
+      body: '{}'
+    }
+  );
+  const operation = mapBrokerSwitchOperation(payload);
+  if (!operation) {
+    throw new BrokerRuntimeApiError('Broker runtime returned an invalid switch operation', {
+      system: true,
+      response: payload
+    });
+  }
+  return operation;
+};
+
+export const createBrokerSwitchIdempotencyKey = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `broker-switch-${crypto.randomUUID()}`;
+  }
+  return `broker-switch-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};

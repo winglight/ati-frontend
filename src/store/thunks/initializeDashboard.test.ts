@@ -34,6 +34,7 @@ const createPosition = (symbol: string): PositionItem => ({
 
 const createOrder = (symbol: string): DashboardData['orders'][number] => ({
   id: `${symbol}-order`,
+  adapterId: 'ibkr_paper',
   symbol,
   side: 'buy',
   type: 'limit',

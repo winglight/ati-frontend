@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import KlineSummarySection from './KlineSummarySection';
 import type { StrategyScheduleWindow } from '@features/dashboard/types';
 
-const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+const dom = globalThis.window
+  ? { window: globalThis.window }
+  : new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 const { window } = dom;
 
 (globalThis as unknown as Record<string, unknown>).window = window;

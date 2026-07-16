@@ -1,5 +1,6 @@
 import React from 'react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { JSDOM } from 'jsdom';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -7,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import StrategiesPanel from './StrategiesPanel';
 import strategiesReducer from '@store/slices/strategiesSlice';
 import toastReducer from '@store/slices/toastSlice';
+import licenseReducer from '@store/slices/licenseSlice';
 import { resyncStrategySubscription } from '@store/thunks/strategies';
 import type { StrategyItem, StrategyRiskLogEntry, StrategyRuntimeDetail } from '../types';
 
@@ -57,7 +59,7 @@ const runtimeDetail: StrategyRuntimeDetail = {
       is_receiving_data: false,
       awaiting_data: false,
       data_label: 'DOM',
-      data_push_reason: 'Coordinator refresh pending',
+      data_push_reason: 'Provider disconnected',
       data_push_cause: 'Missing DOM stream',
       data_push_cause_code: 'subscription_failed',
       signals_processed: 0,
@@ -67,7 +69,7 @@ const runtimeDetail: StrategyRuntimeDetail = {
       runtime_seconds: 180
     },
     data_push: {
-      status_reason: 'Coordinator refresh pending',
+      status_reason: 'Provider disconnected',
       status_cause: 'Missing DOM stream',
       status_cause_code: 'subscription_failed',
       symbol: 'ES',
@@ -90,10 +92,10 @@ const runtimeDetail: StrategyRuntimeDetail = {
     logs: [
       {
         id: 'warn-1',
-        level: 'WARN',
-        tone: 'warning',
+        level: 'ERROR',
+        tone: 'error',
         timestamp: '2024-06-01T00:00:00Z',
-        message: 'DOM stream inactive; awaiting coordinator refresh',
+        message: 'DOM stream inactive',
         details: []
       }
     ],
@@ -190,9 +192,10 @@ function createStore(config?: {
     ...baseToastState,
     items: []
   };
+  const licenseState = licenseReducer(undefined, { type: '@@INIT' });
   return configureStore({
-    reducer: { strategies: strategiesReducer, toast: toastReducer },
-    preloadedState: { strategies: strategiesState, toast: toastState }
+    reducer: { strategies: strategiesReducer, toast: toastReducer, license: licenseReducer },
+    preloadedState: { strategies: strategiesState, toast: toastState, license: licenseState }
   });
 }
 
@@ -217,9 +220,9 @@ function installResyncMock(store: TestStore, outcomes: ResyncOutcome[]) {
         meta
       };
       originalDispatch(rejectedAction);
-      const rejection = Promise.reject(
-        Object.assign(new Error(params.error.message), { action: rejectedAction })
-      ) as Promise<never> & { unwrap: () => Promise<never> };
+      const rejection = Promise.resolve(rejectedAction) as Promise<typeof rejectedAction> & {
+        unwrap: () => Promise<never>;
+      };
       rejection.unwrap = () =>
         Promise.reject(
           Object.assign(new Error(params.error?.message ?? 'Rejected'), { action: rejectedAction })
@@ -244,9 +247,7 @@ function installResyncMock(store: TestStore, outcomes: ResyncOutcome[]) {
 
   store.dispatch = ((action: unknown) => {
     if (typeof action === 'function') {
-      const thunk = action as { typePrefix?: string; arg?: { strategyId: string } };
-      if (thunk.typePrefix === resyncStrategySubscription.typePrefix) {
-        const arg = thunk.arg ?? { strategyId: baseStrategy.id };
+        const arg = { strategyId: baseStrategy.id };
         const meta = { arg };
         invocations.push(arg);
         const outcome = outcomes[Math.min(outcomeIndex, outcomes.length - 1)];
@@ -261,12 +262,6 @@ function installResyncMock(store: TestStore, outcomes: ResyncOutcome[]) {
           return dispatchLifecycle(meta, { payload });
         }
         return dispatchLifecycle(meta, { error: { message: outcome.message } });
-      }
-      return (thunk as (
-        dispatch: StoreDispatch,
-        getState: TestStore['getState'],
-        extra: unknown
-      ) => unknown)(store.dispatch, store.getState, undefined);
     }
     return originalDispatch(action as never);
   }) as StoreDispatch;
@@ -277,14 +272,16 @@ function installResyncMock(store: TestStore, outcomes: ResyncOutcome[]) {
 function renderPanel(store: TestStore) {
   return render(
     <Provider store={store}>
-      <StrategiesPanel
-        strategies={[baseStrategy]}
-        onInspect={() => undefined}
-        onEdit={() => undefined}
-        onToggle={() => undefined}
-        onCreate={() => undefined}
-        runtimeById={{ [baseStrategy.id]: runtimeDetail }}
-      />
+      <MemoryRouter>
+        <StrategiesPanel
+          strategies={[baseStrategy]}
+          onInspect={() => undefined}
+          onEdit={() => undefined}
+          onToggle={() => undefined}
+          onCreate={() => undefined}
+          runtimeById={{ [baseStrategy.id]: runtimeDetail }}
+        />
+      </MemoryRouter>
     </Provider>
   );
 }
@@ -296,20 +293,24 @@ function renderPanelWithStrategies(
 ) {
   return render(
     <Provider store={store}>
-      <StrategiesPanel
-        strategies={items}
-        onInspect={() => undefined}
-        onEdit={() => undefined}
-        onToggle={() => undefined}
-        onCreate={() => undefined}
-        runtimeById={runtimeById}
-      />
+      <MemoryRouter>
+        <StrategiesPanel
+          strategies={items}
+          onInspect={() => undefined}
+          onEdit={() => undefined}
+          onToggle={() => undefined}
+          onCreate={() => undefined}
+          runtimeById={runtimeById}
+        />
+      </MemoryRouter>
     </Provider>
   );
 }
 
 (async () => {
-  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  const dom = globalThis.window
+    ? { window: globalThis.window }
+    : new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 
   const previousWindow = (globalThis as { window?: Window }).window;
   const previousDocument = (globalThis as { document?: Document }).document;
@@ -345,13 +346,14 @@ function renderPanelWithStrategies(
       try {
         await waitFor(() => {
           const button = screen.getByRole('button', {
-            name: /Dom: Off/i
+            name: /^Dom: Off$/i
           }) as HTMLButtonElement;
           assert(button instanceof HTMLButtonElement, 'Runtime status should render as a button when data feed is off');
           assert(!button.disabled, 'Idle resync control should be enabled');
           assert(Boolean(screen.getByText('5m 50s')), 'Primary subscription staleness should render');
           assert(Boolean(screen.getByText('BLOCKED')), 'Latest risk status should render');
-          assert(Boolean(screen.getByText('10:50:13')), 'Latest risk timestamp should render without date');
+          const riskTimestamp = document.querySelector('[class*="logSummaryText"]')?.textContent ?? '';
+          assert(/^\d{2}:\d{2}:\d{2}$/.test(riskTimestamp), 'Latest risk timestamp should render in browser-local time without date');
         });
       } finally {
         view.unmount();
@@ -402,7 +404,7 @@ function renderPanelWithStrategies(
       try {
         const user = userEvent.setup();
         const button = await waitFor(() =>
-          screen.getByRole('button', { name: /Dom: Off/i })
+          screen.getByRole('button', { name: /^Dom: Off$/i })
         );
         await user.click(button);
         await waitFor(() => {
@@ -435,7 +437,7 @@ function renderPanelWithStrategies(
         await waitFor(() => {
           assert(Boolean(screen.getByText('HOLD')), 'Latest signal action should render');
           assert(
-            Boolean(screen.getByText('trend_guardrails blocked entry')),
+            Boolean(screen.getByText(/trend_guardrails blocked entry/)),
             'Latest signal reason should render'
           );
         });
@@ -469,7 +471,7 @@ function renderPanelWithStrategies(
       try {
         const user = userEvent.setup();
         const button = await waitFor(() =>
-          screen.getByRole('button', { name: /Dom: Off/i })
+          screen.getByRole('button', { name: /^Dom: Off$/i })
         );
         await user.click(button);
         await waitFor(() => {

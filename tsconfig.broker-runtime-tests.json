@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./.broker-tests-dist",
+    "rootDir": "./src",
+    "noEmit": false,
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "declaration": false,
+    "incremental": false,
+    "types": ["vite/client"]
+  },
+  "include": [
+    "src/services/brokerRuntimeApi.test.ts",
+    "src/services/brokerRuntimeEvents.test.ts",
+    "src/store/slices/brokerRuntimeSlice.test.ts",
+    "src/components/layout/BrokerAdapterSelector.test.tsx",
+    "types/**/*.d.ts"
+  ],
+  "exclude": []
+}

@@ -6,10 +6,12 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import StrategyDetailPanel from './StrategyDetailPanel';
 import strategiesReducer, { selectStrategy, setStrategies } from '../../../store/slices/strategiesSlice';
-import authReducer from '../../../store/slices/authSlice';
+import authReducer, { setToken } from '../../../store/slices/authSlice';
+import realtimeReducer from '../../../store/slices/realtimeSlice';
 import { loadStrategyDetail, updateStrategyParameters } from '../../../store/thunks/strategies';
 import type {
   StrategyDetailSummary,
+  StrategyFallbackMode,
   StrategyItem,
   StrategyParameterConfig,
   StrategyRiskSettings,
@@ -35,7 +37,8 @@ function assert(condition: unknown, message: string): asserts condition {
   const store = configureStore({
     reducer: {
       strategies: strategiesReducer,
-      auth: authReducer
+      auth: authReducer,
+      realtime: realtimeReducer
     }
   });
 
@@ -129,6 +132,7 @@ function assert(condition: unknown, message: string): asserts condition {
   };
 
   store.dispatch(setStrategies([strategy]));
+  store.dispatch(setToken('test-token'));
   store.dispatch(selectStrategy(strategyId));
   store.dispatch({
     type: loadStrategyDetail.fulfilled.type,
@@ -159,7 +163,7 @@ function assert(condition: unknown, message: string): asserts condition {
   const state = store.getState() as unknown as {
     strategies: {
       items: StrategyItem[];
-      fallbackMode: string | null;
+      fallbackMode: StrategyFallbackMode;
     };
   };
 

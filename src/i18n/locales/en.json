@@ -20,6 +20,39 @@
       "handshake": "Handshaking",
       "waiting": "Waiting for connection"
     },
+    "broker_switch": {
+      "selector_label": "Broker adapter {{adapter}}, status {{status}}",
+      "menu_label": "Available broker adapters",
+      "unavailable": "Broker Adapter Unavailable",
+      "active": "Active",
+      "available": "Available",
+      "not_configured": "Unavailable",
+      "status": {
+        "connected": "Connected",
+        "switching": "Switching",
+        "intervention": "Recovery required",
+        "unknown": "Status unknown"
+      },
+      "confirm": {
+        "title": "Switch broker adapter",
+        "subtitle": "The backend will run all safety checks before changing the active adapter.",
+        "route_label": "Adapter switch route",
+        "check_orders": "Current and target brokers must have no open or partially filled orders.",
+        "check_positions": "Current, target and Account positions must be zero.",
+        "check_strategies": "No Legacy Strategy or Strategy Spec deployment may be running.",
+        "pause_side_effects": "New orders and strategy starts are paused while switching.",
+        "no_override": "This screen cannot bypass safety checks, clear a gate, or force a switch.",
+        "submit": "Confirm switch",
+        "submitting": "Starting switch..."
+      },
+      "toast": {
+        "switching": "Switching broker adapter to {{adapter}}",
+        "blocked": "Broker adapter switch was blocked by a safety check",
+        "completed": "Broker adapter switched to {{adapter}}",
+        "rolled_back": "Switch failed and was rolled back to {{adapter}}",
+        "manual_intervention": "Broker switch {{operation}} requires administrator recovery"
+      }
+    },
     "data": { "error": "Failed to load subscription summary" },
     "buttons": {
       "config": "Config",

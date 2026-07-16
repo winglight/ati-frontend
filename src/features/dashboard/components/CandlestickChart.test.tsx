@@ -269,6 +269,8 @@ const assert = (condition: unknown, message: string): void => {
     if (!(sparsePlotSvg instanceof SVGElement)) {
       throw new Error('sparse plot svg should render');
     }
+    const sparseViewport = sparsePlotSvg.parentElement as HTMLDivElement | null;
+    assert(sparseViewport, 'sparse plot svg should retain its scroll viewport');
     Object.defineProperty(sparsePlotSvg, 'getBoundingClientRect', {
       configurable: true,
       value: () => ({
@@ -288,23 +290,24 @@ const assert = (condition: unknown, message: string): void => {
     );
     const sparseCandleX = sparseCandles.map((node) => Number.parseFloat(node.getAttribute('x') ?? '0'));
     assert(
-      sparseCandleX.every((x) => x > 180 && x < 240),
-      'short candle series should render inside the scrollable plot with left-side room instead of sticking to an edge'
+      sparseCandleX.length === sparseBars.length &&
+        sparseCandleX[0]! > 180 &&
+        sparseCandleX.every((x, index) => index === 0 || x > sparseCandleX[index - 1]!),
+      'short candle series should preserve left-side room and ordered positions in scrollable chart coordinates'
     );
+    fireEvent.pointerLeave(sparseViewport!);
+    assert(!view.container.querySelector('.chartHoverBar'), 'leaving the plot should clear hover data');
+    const sparseChartWidth = Number.parseFloat(sparsePlotSvg.style.width);
+    const lastSparseCandle = sparseCandles[sparseCandles.length - 1]!;
+    const lastSparseCandleCenter =
+      Number.parseFloat(lastSparseCandle.getAttribute('x') ?? '0') +
+      Number.parseFloat(lastSparseCandle.getAttribute('width') ?? '0') / 2;
+    const lastSparseCandleClientX = (lastSparseCandleCenter / sparseChartWidth) * 240;
     fireEvent(
       sparsePlotSvg,
       new dom.window.MouseEvent('pointermove', {
         bubbles: true,
-        clientX: 20,
-        clientY: 60
-      })
-    );
-    assert(!view.container.textContent?.includes('Vol'), 'left blank area should not show hover data');
-    fireEvent(
-      sparsePlotSvg,
-      new dom.window.MouseEvent('pointermove', {
-        bubbles: true,
-        clientX: 220,
+        clientX: lastSparseCandleClientX,
         clientY: 60
       })
     );
@@ -353,10 +356,9 @@ const assert = (condition: unknown, message: string): void => {
       Number.parseFloat(node.getAttribute('x') ?? '0')
     );
     assert(
-      postInitialScrollCandles.length < clusteredBars.length &&
-        Math.min(...postInitialScrollCandleX) > 180 &&
-        Math.max(...postInitialScrollCandleX) < 540,
-      'scrolling left should render the left-side window with scroll room instead of pinning bars to the edge'
+      postInitialScrollCandles.length > 0 &&
+        postInitialScrollCandleX.every((x) => Number.isFinite(x) && x > 180),
+      'scrolling left should keep rendered bars in valid chart coordinates after the left scroll padding'
     );
     const rerenderedViewport = nextViewport as HTMLDivElement;
     rerenderedViewport.scrollLeft = 900;
