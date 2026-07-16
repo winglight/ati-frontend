@@ -687,7 +687,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </div>
       <div className={styles.rightGroup}>
-        {!bindingOnlyMode && brokerAdapter ? <BrokerAdapterSelector fallback={brokerAdapter} /> : null}
+        {!bindingOnlyMode ? <BrokerAdapterSelector fallback={brokerAdapter} /> : null}
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>

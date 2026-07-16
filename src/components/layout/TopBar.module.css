@@ -683,7 +683,7 @@
   gap: 0.5rem;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .topBar {
     flex-wrap: nowrap;
     gap: 0.45rem;
