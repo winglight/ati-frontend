@@ -164,8 +164,6 @@ const mockDirectorySymbols = ['ES'];
 const mockDirectoryIntervals = ['1m'];
 const refreshedDirectorySymbols = ['CL'];
 const refreshedDirectoryIntervals = ['1m'];
-const fallbackDirectorySymbols = ['NQ'];
-const fallbackDirectoryIntervals = ['5m'];
 
 directoryResponseSymbols = mockDirectorySymbols;
 directoryResponseIntervals = mockDirectoryIntervals;
