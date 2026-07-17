@@ -490,8 +490,10 @@ function DashboardPage() {
     const detail = [symbolHint, timeframeHint]
       .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
       .join(' · ');
-    return detail ? `等待订阅 ${detail}` : '等待订阅实时行情';
-  }, []);
+    return detail
+      ? t('dashboard.market.waiting_subscription_detail', { defaultValue: 'Waiting for subscription: {{detail}}', detail })
+      : t('dashboard.market.waiting_subscription', 'Waiting for real-time market subscription');
+  }, [t]);
 
   useEffect(() => {
     if (marketSubscription.status === 'pending') {
@@ -982,7 +984,7 @@ function DashboardPage() {
       setSelectedOrder(null);
       if (!token) {
         setOrderDetailLoading(false);
-        setOrderDetailError('当前会话未认证，请重新登录后再试。');
+        setOrderDetailError(t('orders.detail.unauthenticated', 'This session is not authenticated. Sign in and try again.'));
         return;
       }
       try {
@@ -995,14 +997,14 @@ function DashboardPage() {
         if (orderDetailRequestRef.current !== requestId) {
           return;
         }
-        setOrderDetailError(error instanceof OrdersApiError ? error.message : '加载订单详情失败');
+        setOrderDetailError(error instanceof OrdersApiError ? error.message : t('orders.detail.load_failed', 'Failed to load order details'));
       } finally {
         if (orderDetailRequestRef.current === requestId) {
           setOrderDetailLoading(false);
         }
       }
     },
-    [token]
+    [t, token]
   );
 
   const handleCloseOrderDetail = useCallback(() => {
@@ -1299,7 +1301,7 @@ function DashboardPage() {
         if (!item) return null;
         return (
           <div className={styles.accountWarningBanner} role="alert">
-            {item.title || '全局风控暂停'}：{item.message}
+            {item.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {item.message}
             <button
               className={styles.secondaryButton}
               style={{ marginLeft: '0.75rem' }}
@@ -1310,7 +1312,7 @@ function DashboardPage() {
                 }
                 void dispatch(acknowledgeNotificationById(item.id));
               }}
-            >我知道了</button>
+            >{t('common.acknowledge', 'Acknowledge')}</button>
           </div>
         );
       })()}

@@ -26,6 +26,10 @@ import {
   type SpecRuntimeReportTaskRun,
   type SpecRuntimeReportPeriod
 } from '@services/specApi';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const PERIODS: SpecRuntimeReportPeriod[] = ['daily', 'weekly', 'monthly'];
 type ReportPeriodFilter = 'all' | SpecRuntimeReportPeriod;
@@ -216,7 +220,7 @@ const isLlmFailureStatus = (statusValue: unknown): boolean => {
 };
 
 function LlmCostMark() {
-  const title = '调用 LLM 的操作可能消耗模型调用额度或产生服务成本。';
+  const title = l('LLM operations may consume model credits or incur service costs.', '调用 LLM 的操作可能消耗模型调用额度或产生服务成本。');
   return (
     <span className={styles.llmCostMark} title={title} aria-label={title}>
       $
@@ -246,29 +250,29 @@ const parseManualEvaluation = (raw: string): SpecRuntimeManualLlmEvaluationPaylo
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : 'JSON 格式无效');
+    throw new Error(error instanceof Error ? error.message : l('Invalid JSON', 'JSON 格式无效'));
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('请输入 JSON object。');
+    throw new Error(l('Enter a JSON object.', '请输入 JSON object。'));
   }
   const payload = parsed as Record<string, unknown>;
   const recommendations = new Set(['keep', 'pause', 'optimize', 'retire', 'observe']);
   if (typeof payload.summary !== 'string' || !payload.summary.trim()) {
-    throw new Error('summary 必须是非空字符串。');
+    throw new Error(l('summary must be a non-empty string.', 'summary 必须是非空字符串。'));
   }
   if (typeof payload.recommendation !== 'string' || !recommendations.has(payload.recommendation)) {
-    throw new Error('recommendation 必须是 keep/pause/optimize/retire/observe。');
+    throw new Error(l('recommendation must be keep/pause/optimize/retire/observe.', 'recommendation 必须是 keep/pause/optimize/retire/observe。'));
   }
   if (typeof payload.confidenceScore !== 'number' || payload.confidenceScore < 0 || payload.confidenceScore > 1) {
-    throw new Error('confidenceScore 必须是 0 到 1 之间的数字。');
+    throw new Error(l('confidenceScore must be a number between 0 and 1.', 'confidenceScore 必须是 0 到 1 之间的数字。'));
   }
   const riskWarnings = payload.riskWarnings;
   const manualActionSuggestions = payload.manualActionSuggestions;
   if (!Array.isArray(riskWarnings) || !riskWarnings.every((item) => typeof item === 'string')) {
-    throw new Error('riskWarnings 必须是字符串数组。');
+    throw new Error(l('riskWarnings must be an array of strings.', 'riskWarnings 必须是字符串数组。'));
   }
   if (!Array.isArray(manualActionSuggestions) || !manualActionSuggestions.every((item) => typeof item === 'string')) {
-    throw new Error('manualActionSuggestions 必须是字符串数组。');
+    throw new Error(l('manualActionSuggestions must be an array of strings.', 'manualActionSuggestions 必须是字符串数组。'));
   }
   return {
     summary: payload.summary.trim(),
@@ -291,6 +295,7 @@ function MetricCard({ label, value, tone }: { label: string; value: string; tone
 }
 
 function SpecReportsPage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -344,7 +349,7 @@ function SpecReportsPage() {
         setReport(null);
       }
     } catch (nextError) {
-      const message = nextError instanceof Error ? nextError.message : '加载 SPEC reports 失败';
+      const message = nextError instanceof Error ? nextError.message : l('Failed to load SPEC reports', '加载 SPEC reports 失败');
       setError(message);
       setReport(null);
     } finally {
@@ -377,7 +382,7 @@ function SpecReportsPage() {
       setCatalogTotal(response.total);
       setCatalogStrategies(response.strategies);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '加载 report list 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to load report list', '加载 report list 失败'));
     } finally {
       setCatalogLoading(false);
       setCatalogLoadingMore(false);
@@ -403,7 +408,7 @@ function SpecReportsPage() {
       const response = await fetchSpecRuntimeReportTaskRuns(token, { limit: 20 });
       setTaskRuns(response.items);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '加载 scheduled runs 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to load scheduled runs', '加载 scheduled runs 失败'));
     } finally {
       setTaskRunsLoading(false);
     }
@@ -431,7 +436,7 @@ function SpecReportsPage() {
       })
       .catch((nextError) => {
         if (active) {
-          setError(nextError instanceof Error ? nextError.message : '加载 report settings 失败');
+          setError(nextError instanceof Error ? nextError.message : l('Failed to load report settings', '加载 report settings 失败'));
         }
       })
       .finally(() => {
@@ -458,7 +463,7 @@ function SpecReportsPage() {
       setSettingsModalOpen(false);
       dispatch(addToast({ message: 'Report settings saved.', variant: 'success' }));
     } catch (nextError) {
-      const message = nextError instanceof Error ? nextError.message : '保存 report settings 失败';
+      const message = nextError instanceof Error ? nextError.message : l('Failed to save report settings', '保存 report settings 失败');
       setError(message);
       dispatch(addToast({ message, variant: 'error' }));
     } finally {
@@ -474,7 +479,7 @@ function SpecReportsPage() {
     try {
       setReport(await fetchSpecRuntimePeriodReport(token, reportId));
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '加载报告详情失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to load report details', '加载报告详情失败'));
     } finally {
       setLoading(false);
     }
@@ -492,7 +497,7 @@ function SpecReportsPage() {
       try {
         setLegacyReport(await fetchSpecRuntimeEvaluationReport(token, item.reportId));
       } catch (nextError) {
-        setLegacyReportError(nextError instanceof Error ? nextError.message : '加载 report 失败');
+        setLegacyReportError(nextError instanceof Error ? nextError.message : l('Failed to load report', '加载 report 失败'));
       } finally {
         setLegacyReportLoading(false);
       }
@@ -533,7 +538,7 @@ function SpecReportsPage() {
     try {
       setLegacyReport(await fetchSpecRuntimeEvaluationReport(token, item.reportId));
     } catch (nextError) {
-      setLegacyReportError(nextError instanceof Error ? nextError.message : '加载 report 失败');
+      setLegacyReportError(nextError instanceof Error ? nextError.message : l('Failed to load report', '加载 report 失败'));
     } finally {
       setLegacyReportLoading(false);
     }
@@ -548,7 +553,7 @@ function SpecReportsPage() {
     try {
       setLlmLog(await fetchLlmLog(token, logId));
     } catch (nextError) {
-      setLlmLogError(nextError instanceof Error ? nextError.message : '加载 LLM log 失败');
+      setLlmLogError(nextError instanceof Error ? nextError.message : l('Failed to load LLM log', '加载 LLM log 失败'));
     } finally {
       setLlmLogLoading(false);
     }
@@ -580,7 +585,7 @@ function SpecReportsPage() {
     try {
       payload = parseManualEvaluation(manualEvaluationText);
     } catch (nextError) {
-      setManualEvaluationError(nextError instanceof Error ? nextError.message : '输入格式无效');
+      setManualEvaluationError(nextError instanceof Error ? nextError.message : l('Invalid input format', '输入格式无效'));
       return;
     }
     setManualEvaluationSaving(true);
@@ -597,7 +602,7 @@ function SpecReportsPage() {
       setManualEvaluationTarget(null);
       dispatch(addToast({ message: 'Manual LLM evaluation saved.', variant: 'success' }));
     } catch (nextError) {
-      const message = nextError instanceof Error ? nextError.message : '保存手动 LLM evaluation 失败';
+      const message = nextError instanceof Error ? nextError.message : l('Failed to save manual LLM evaluation', '保存手动 LLM evaluation 失败');
       setManualEvaluationError(message);
       dispatch(addToast({ message, variant: 'error' }));
     } finally {
@@ -630,7 +635,7 @@ function SpecReportsPage() {
       }
       await loadTaskRuns();
     } catch (nextError) {
-      const message = nextError instanceof Error ? nextError.message : '生成报告失败';
+      const message = nextError instanceof Error ? nextError.message : l('Failed to generate report', '生成报告失败');
       setError(message);
       dispatch(addToast({ message, variant: 'error' }));
     } finally {
@@ -667,7 +672,7 @@ function SpecReportsPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="SPEC Runtime Reports"
-        description="独立的 daily / weekly / monthly SPEC paper performance report，包含本地绩效分析和 LLM evaluation。"
+        description={l('Standalone daily, weekly, and monthly SPEC paper performance reports with local analysis and LLM evaluation.', '独立的 daily / weekly / monthly SPEC paper performance report，包含本地绩效分析和 LLM evaluation。')}
       />
 
       <section className={styles.toolbarPanel}>

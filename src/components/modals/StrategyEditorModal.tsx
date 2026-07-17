@@ -8,7 +8,7 @@ import {
   useRef,
   useState
 } from 'react';
-import { useTranslation } from '@i18n';
+import i18n, { useTranslation } from '@i18n';
 import Modal from './Modal';
 import styles from './StrategyEditorModal.module.css';
 import type {
@@ -33,6 +33,9 @@ import {
 } from '@services/screenerAiApi';
 import { FieldHelp } from '@components/FieldHelp';
 import LlmLogViewerModal from './LlmLogViewerModal';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface StrategyEditorModalProps {
   open: boolean;
@@ -155,10 +158,10 @@ const fileToDataUri = (file: File): Promise<string> =>
       if (result) {
         resolve(result);
       } else {
-        reject(new Error('图片读取失败'));
+        reject(new Error(l('Failed to read image', '图片读取失败')));
       }
     };
-    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.onerror = () => reject(new Error(l('Failed to read image', '图片读取失败')));
     reader.readAsDataURL(file);
   });
 
@@ -274,7 +277,7 @@ function FilterCombobox({
               </button>
             ))
           ) : (
-            <div className={styles.comboboxEmpty}>暂无匹配选项</div>
+            <div className={styles.comboboxEmpty}>{l('No matching options', '暂无匹配选项')}</div>
           )}
         </div>
       ) : null}
@@ -848,7 +851,7 @@ function StrategyEditorModal({
       merged.push({
         id: 'screener',
         name: 'Screener',
-        description: 'IB 筛选器策略',
+        description: l('IB screener strategy', 'IB 筛选器策略'),
         parameters: null
       });
     }
@@ -1005,7 +1008,7 @@ function StrategyEditorModal({
         setScreenerMetadataStatus('succeeded');
       })
       .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : '加载筛选器元数据失败';
+        const message = error instanceof Error ? error.message : l('Failed to load screener metadata', '加载筛选器元数据失败');
         setScreenerMetadataError(message);
         setScreenerMetadataStatus('failed');
       });
@@ -1314,7 +1317,7 @@ function StrategyEditorModal({
       }
       const remaining = Math.max(0, MAX_SCREENER_AI_IMAGES - screenerAiImages.length);
       if (remaining <= 0) {
-        setScreenerAiError(`最多上传 ${MAX_SCREENER_AI_IMAGES} 张图片`);
+        setScreenerAiError(l(`Upload up to ${MAX_SCREENER_AI_IMAGES} images`, `最多上传 ${MAX_SCREENER_AI_IMAGES} 张图片`));
         return;
       }
       const selectedFiles = imageFiles.slice(0, remaining);
@@ -1327,7 +1330,7 @@ function StrategyEditorModal({
         ]);
         setScreenerAiError(null);
       } catch {
-        setScreenerAiError('图片读取失败，请重试');
+        setScreenerAiError(l('Failed to read image. Try again.', '图片读取失败，请重试'));
       }
     },
     [screenerAiImages.length]
@@ -1363,11 +1366,11 @@ function StrategyEditorModal({
 
   const handleGenerateScreenerAiConditions = async () => {
     if (!token) {
-      setScreenerAiError('当前尚未登录，无法调用 AI');
+      setScreenerAiError(l('You are not signed in, so AI cannot be called', '当前尚未登录，无法调用 AI'));
       return;
     }
     if (!screenerAiInput.trim() && !screenerAiImages.length) {
-      setScreenerAiError('请输入条件描述或上传图片');
+      setScreenerAiError(l('Enter a condition description or upload an image', '请输入条件描述或上传图片'));
       return;
     }
     setScreenerAiGenerating(true);
@@ -1402,7 +1405,7 @@ function StrategyEditorModal({
         }
       );
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'AI 条件生成失败';
+      const message = error instanceof Error ? error.message : l('AI condition generation failed', 'AI 条件生成失败');
       setScreenerAiError(message);
     } finally {
       setScreenerAiGenerating(false);
@@ -1455,7 +1458,7 @@ function StrategyEditorModal({
           name: field,
           label: field,
           type: 'number',
-          description: '字段来自当前策略/AI 返回，未出现在元数据清单中。',
+          description: l('This field comes from the current strategy or AI response and is not in the metadata catalog.', '字段来自当前策略/AI 返回，未出现在元数据清单中。'),
           options: null,
           group: null,
           min: null,
@@ -1496,7 +1499,7 @@ function StrategyEditorModal({
         name: field,
         label: field,
         type: 'number',
-        description: '字段来自当前策略/AI 返回，未出现在元数据清单中。',
+        description: l('This field comes from the current strategy or AI response and is not in the metadata catalog.', '字段来自当前策略/AI 返回，未出现在元数据清单中。'),
         options: null,
         group: null,
         min: null,
@@ -1753,7 +1756,7 @@ function StrategyEditorModal({
 
   const scanCodeHelpDescription = useMemo(() => {
     if (!screenerScanCodeOptions.length) {
-      return '暂无可用选项';
+      return l('No available options', '暂无可用选项');
     }
     return (
       <div className={styles.scanCodeHelpList}>
@@ -1762,7 +1765,7 @@ function StrategyEditorModal({
             <div className={styles.scanCodeHelpTitle}>{option.label}</div>
             <div className={styles.scanCodeHelpCode}>{option.value}</div>
             <div className={styles.scanCodeHelpDescription}>
-              {option.description ?? '暂无描述'}
+              {option.description ?? l('No description', '暂无描述')}
             </div>
           </div>
         ))}
@@ -1772,7 +1775,7 @@ function StrategyEditorModal({
 
   const locationHelpDescription = useMemo(() => {
     if (!filteredLocationOptions.length) {
-      return '暂无可用选项';
+      return l('No available options', '暂无可用选项');
     }
     return (
       <div className={styles.scanCodeHelpList}>
@@ -1781,7 +1784,7 @@ function StrategyEditorModal({
             <div className={styles.scanCodeHelpTitle}>{option.label}</div>
             <div className={styles.scanCodeHelpCode}>{option.value}</div>
             <div className={styles.scanCodeHelpDescription}>
-              {option.description ?? '暂无描述'}
+              {option.description ?? l('No description', '暂无描述')}
             </div>
           </div>
         ))}
@@ -1795,29 +1798,29 @@ function StrategyEditorModal({
     event.preventDefault();
     const isScreenerStrategy = isScreenerTemplate(formState.templateId);
     if (!formState.name.trim()) {
-      setValidationError('请输入策略名称');
+      setValidationError(l('Enter a strategy name', '请输入策略名称'));
       return;
     }
     const resolvedSymbol = formState.symbol.trim();
     if (!isScreenerStrategy && !resolvedSymbol) {
-      setValidationError('请输入交易合约代码');
+      setValidationError(l('Enter a trading symbol', '请输入交易合约代码'));
       return;
     }
     if (isScreenerStrategy) {
       if (!formState.screenerInstrument.trim()) {
-        setValidationError('请输入 Instrument');
+        setValidationError(l('Enter an Instrument', '请输入 Instrument'));
         return;
       }
       if (!formState.screenerLocation.trim()) {
-        setValidationError('请输入 Location');
+        setValidationError(l('Enter a Location', '请输入 Location'));
         return;
       }
       if (!formState.screenerScanCode.trim()) {
-        setValidationError('请输入 Scan Code');
+        setValidationError(l('Enter a Scan Code', '请输入 Scan Code'));
         return;
       }
       if (!formState.screenerNumberOfRows.trim()) {
-        setValidationError('请输入 Number of Rows');
+        setValidationError(l('Enter Number of Rows', '请输入 Number of Rows'));
         return;
       }
       const invalidFilter = formState.screenerFilters.find((filter) => {
@@ -1825,14 +1828,14 @@ function StrategyEditorModal({
         return key && !SCREENER_FILTER_FIELD_PATTERN.test(key);
       });
       if (invalidFilter) {
-        setValidationError('筛选字段格式无效，仅支持字母、数字、下划线和中划线');
+        setValidationError(l('Invalid screener field format. Use letters, numbers, underscores, and hyphens only.', '筛选字段格式无效，仅支持字母、数字、下划线和中划线'));
         return;
       }
     }
 
     const windows = normalizeScheduleWindows(formState.windows);
     if (!isScreenerStrategy && !windows.length) {
-      setValidationError('至少需要设置一个交易时段');
+      setValidationError(l('Configure at least one trading window', '至少需要设置一个交易时段'));
       return;
     }
 
@@ -1840,7 +1843,7 @@ function StrategyEditorModal({
     const description = formState.description.trim();
 
     if (!formState.templateId.trim()) {
-      setValidationError('请选择一个策略模板');
+      setValidationError(l('Select a strategy template', '请选择一个策略模板'));
       return;
     }
 
@@ -2034,10 +2037,10 @@ function StrategyEditorModal({
                       label: option.label,
                       description: option.description ?? undefined
                     }))}
-                    placeholder="请选择"
+                    placeholder={l('Select', '请选择')}
                     onChange={handleScreenerProfileValue('screenerInstrument')}
                   />
-                  <span className={styles.fieldTip}>例如：STK</span>
+                  <span className={styles.fieldTip}>{l('e.g. STK', '例如：STK')}</span>
                 </label>
                 <FieldHelp
                   className={styles.field}
@@ -2052,11 +2055,11 @@ function StrategyEditorModal({
                       description: option.description ?? undefined
                     }))}
                     placeholder={
-                      screenerInstrumentTokens.length ? '请选择' : '请先选择 Instrument'
+                      screenerInstrumentTokens.length ? l('Select', '请选择') : l('Select Instrument first', '请先选择 Instrument')
                     }
                     onChange={handleScreenerProfileValue('screenerLocation')}
                   />
-                  <span className={styles.fieldTip}>例如：STK.US</span>
+                  <span className={styles.fieldTip}>{l('e.g. STK.US', '例如：STK.US')}</span>
                 </FieldHelp>
                 <FieldHelp
                   className={styles.field}
@@ -2071,11 +2074,11 @@ function StrategyEditorModal({
                       description: option.description ?? undefined
                     }))}
                     placeholder={
-                      screenerInstrumentTokens.length ? '请选择' : '请先选择 Instrument'
+                      screenerInstrumentTokens.length ? l('Select', '请选择') : l('Select Instrument first', '请先选择 Instrument')
                     }
                     onChange={handleScreenerProfileValue('screenerScanCode')}
                   />
-                  <span className={styles.fieldTip}>例如：TOP_PERC_GAIN</span>
+                  <span className={styles.fieldTip}>{l('e.g. TOP_PERC_GAIN', '例如：TOP_PERC_GAIN')}</span>
                 </FieldHelp>
                 <label className={styles.field}>
                   <span className={styles.label}>{t('modals.strategy_editor.screener.fields.number_of_rows.label')}</span>
@@ -2194,29 +2197,29 @@ function StrategyEditorModal({
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <h3 className={styles.sectionTitle}>AI 条件生成</h3>
+                <h3 className={styles.sectionTitle}>{l('AI Condition Generation', 'AI 条件生成')}</h3>
                 <button
                   type="button"
                   className={styles.addButton}
                   onClick={handleGenerateScreenerAiConditions}
                   disabled={screenerAiGenerating}
                 >
-                  {screenerAiGenerating ? '生成中…' : '生成条件'}
+                  {screenerAiGenerating ? l('Generating…', '生成中…') : l('Generate Conditions', '生成条件')}
                 </button>
               </div>
               <label className={styles.field}>
-                <span className={styles.label}>自然语言输入（支持粘贴图片）</span>
+                <span className={styles.label}>{l('Natural-language Input (image paste supported)', '自然语言输入（支持粘贴图片）')}</span>
                 <textarea
                   className={styles.textarea}
                   value={screenerAiInput}
                   onChange={(event) => setScreenerAiInput(event.target.value)}
                   onPaste={handleScreenerAiPaste}
-                  placeholder="例如：帮我筛选美股，价格大于 20、成交量活跃、近5日涨幅较好的标的。"
+                  placeholder={l('e.g. Find US stocks above $20 with active volume and strong five-day gains.', '例如：帮我筛选美股，价格大于 20、成交量活跃、近5日涨幅较好的标的。')}
                 />
               </label>
               <div className={styles.aiUploadRow}>
                 <label className={styles.addButton}>
-                  上传图片
+                  {l('Upload Images', '上传图片')}
                   <input
                     type="file"
                     accept="image/*"
@@ -2225,7 +2228,7 @@ function StrategyEditorModal({
                     onChange={handleScreenerAiImageUpload}
                   />
                 </label>
-                <span className={styles.fieldTip}>最多 {MAX_SCREENER_AI_IMAGES} 张，支持粘贴截图</span>
+                <span className={styles.fieldTip}>{l(`Up to ${MAX_SCREENER_AI_IMAGES} images; screenshot paste supported`, `最多 ${MAX_SCREENER_AI_IMAGES} 张，支持粘贴截图`)}</span>
               </div>
               {screenerAiImageNames.length ? (
                 <div className={styles.aiImageList}>
@@ -2237,7 +2240,7 @@ function StrategyEditorModal({
                         className={styles.removeButton}
                         onClick={() => handleRemoveScreenerAiImage(index)}
                       >
-                        移除
+                        {l('Remove', '移除')}
                       </button>
                     </div>
                   ))}
@@ -2245,25 +2248,25 @@ function StrategyEditorModal({
               ) : null}
               {screenerAiError ? <div className={styles.error}>{screenerAiError}</div> : null}
               <label className={styles.field}>
-                <span className={styles.label}>AI 返回内容（流式）</span>
+                <span className={styles.label}>{l('AI Response (streaming)', 'AI 返回内容（流式）')}</span>
                 <textarea
                   className={styles.textarea}
                   value={screenerAiRawResponse}
                   readOnly
-                  placeholder="流式返回内容会显示在这里。"
+                  placeholder={l('Streaming response appears here.', '流式返回内容会显示在这里。')}
                 />
               </label>
               <div className={styles.sectionHeader}>
-                <h4 className={styles.sectionTitle}>AI 日志</h4>
+                <h4 className={styles.sectionTitle}>{l('AI Logs', 'AI 日志')}</h4>
                 <button
                   type="button"
                   className={styles.refreshButton}
                   onClick={() => setScreenerAiLogsOpen(true)}
                 >
-                  查看日志
+                  {l('View Logs', '查看日志')}
                 </button>
               </div>
-              <div className={styles.sectionHint}>点击“查看日志”在弹窗中查看 screener AI 调用记录。</div>
+              <div className={styles.sectionHint}>{l('Select “View Logs” to inspect screener AI call records in a dialog.', '点击“查看日志”在弹窗中查看 screener AI 调用记录。')}</div>
             </section>
 
             <section className={styles.section}>
@@ -2494,7 +2497,7 @@ function StrategyEditorModal({
       <LlmLogViewerModal
         open={screenerAiLogsOpen}
         module="screener"
-        title="Screener AI 日志"
+        title={l('Screener AI Logs', 'Screener AI 日志')}
         onClose={() => setScreenerAiLogsOpen(false)}
       />
     </>

@@ -199,7 +199,7 @@ function OrdersPage() {
       setInspectedOrder(null);
       if (!authToken) {
         setOrderDetailLoading(false);
-        setOrderDetailError('当前会话未认证，请重新登录后再试。');
+        setOrderDetailError(t('orders.detail.unauthenticated', 'This session is not authenticated. Sign in and try again.'));
         return;
       }
       try {
@@ -212,14 +212,14 @@ function OrdersPage() {
         if (orderDetailRequestRef.current !== requestId) {
           return;
         }
-        setOrderDetailError(error instanceof OrdersApiError ? error.message : '加载订单详情失败');
+        setOrderDetailError(error instanceof OrdersApiError ? error.message : t('orders.detail.load_failed', 'Failed to load order details'));
       } finally {
         if (orderDetailRequestRef.current === requestId) {
           setOrderDetailLoading(false);
         }
       }
     },
-    [authToken]
+    [authToken, t]
   );
 
   const handleCloseOrderDetail = useCallback(() => {

@@ -1,8 +1,11 @@
 import clsx from 'clsx';
 import PanelCard, { PanelAction } from './PanelCard';
-import { useTranslation } from '@i18n';
+import i18n, { useTranslation } from '@i18n';
 import styles from './RiskRulesPanel.module.css';
 import type { RiskRuleItem } from '../types';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface RiskRulesPanelProps {
   rules: RiskRuleItem[];
@@ -56,28 +59,28 @@ const formatExitModeLabel = (mode?: string | null): string => {
     return 'ATR';
   }
   if (key === 'trail_atr') {
-    return '追踪 ATR';
+    return l('Trailing ATR', '追踪 ATR');
   }
   if (key === 'fixed_rr') {
-    return '固定 RR';
+    return l('Fixed RR', '固定 RR');
   }
-  return '策略退出';
+  return l('Strategy Exit', '策略退出');
 };
 
 const STOP_MODE_LABELS: Record<string, string> = {
-  fixed_price: '固定价格',
-  offset: '偏移',
+  fixed_price: l('Fixed Price', '固定价格'),
+  offset: l('Offset', '偏移'),
   atr: 'ATR',
-  inherit: '继承模板'
+  inherit: l('Inherit Template', '继承模板')
 };
 
 const TP_MODE_LABELS: Record<string, string> = {
-  fixed_price: '固定价格',
-  offset: '偏移',
+  fixed_price: l('Fixed Price', '固定价格'),
+  offset: l('Offset', '偏移'),
   rr: 'RR',
-  partial: '分批',
+  partial: l('Partial', '分批'),
   atr: 'ATR',
-  inherit: '继承模板'
+  inherit: l('Inherit Template', '继承模板')
 };
 
 const toText = (value?: unknown): string => {
@@ -96,9 +99,9 @@ const formatRuleTypeLabel = (rule: RiskRuleItem): string => {
     return formatExitModeLabel((exitConfig.exit_mode as string | undefined) ?? null);
   }
   if (rule.type === 'atr_trailing') {
-    return 'ATR 跟踪';
+    return l('ATR Trailing', 'ATR 跟踪');
   }
-  return rule.type === 'trailing' ? '价格跟踪' : '固定';
+  return rule.type === 'trailing' ? l('Price Trailing', '价格跟踪') : l('Fixed', '固定');
 };
 
 const isTemplateRule = (rule: RiskRuleItem): boolean => {
@@ -112,7 +115,7 @@ const formatRuleSymbolLabel = (rule: RiskRuleItem, globalLabel: string): string 
   }
   const notes = (rule.notes ?? '').toLowerCase();
   if (notes.includes('template_name')) {
-    return '模板';
+    return l('Template', '模板');
   }
   return globalLabel;
 };
@@ -123,7 +126,7 @@ const formatStopModeLabel = (rule: RiskRuleItem): string => {
     const mode = toText(exitConfig.stop_loss_mode).trim().toLowerCase();
     return STOP_MODE_LABELS[mode] ?? (mode ? mode : '—');
   }
-  return rule.type === 'atr_trailing' ? 'ATR' : '偏移';
+  return rule.type === 'atr_trailing' ? 'ATR' : l('Offset', '偏移');
 };
 
 const formatTakeModeLabel = (rule: RiskRuleItem): string => {
@@ -132,7 +135,7 @@ const formatTakeModeLabel = (rule: RiskRuleItem): string => {
     const mode = toText(exitConfig.take_profit_mode).trim().toLowerCase();
     return TP_MODE_LABELS[mode] ?? (mode ? mode : '—');
   }
-  return rule.type === 'atr_trailing' ? 'ATR' : '偏移';
+  return rule.type === 'atr_trailing' ? 'ATR' : l('Offset', '偏移');
 };
 
 const formatStopConfigLabel = (rule: RiskRuleItem): string => {
@@ -142,21 +145,21 @@ const formatStopConfigLabel = (rule: RiskRuleItem): string => {
     const price = Number(exitConfig.stop_loss_price);
     const offset = Number(exitConfig.stop_loss_offset);
     if (mode === 'fixed_price' && Number.isFinite(price)) {
-      return `固定价 ${formatNumber(price)}`;
+      return l(`Fixed ${formatNumber(price)}`, `固定价 ${formatNumber(price)}`);
     }
     if (mode === 'atr' && Number.isFinite(offset)) {
       return `ATR×${formatNumber(offset)}`;
     }
     if (mode === 'offset' && Number.isFinite(offset)) {
-      return `偏移 ${formatNumber(offset)}`;
+      return l(`Offset ${formatNumber(offset)}`, `偏移 ${formatNumber(offset)}`);
     }
     if (mode === 'inherit') {
-      return '继承模板';
+      return l('Inherit Template', '继承模板');
     }
     return '—';
   }
   if (rule.stopLossOffset != null && !Number.isNaN(rule.stopLossOffset)) {
-    return `偏移 ${formatNumber(rule.stopLossOffset)}`;
+    return l(`Offset ${formatNumber(rule.stopLossOffset)}`, `偏移 ${formatNumber(rule.stopLossOffset)}`);
   }
   return '—';
 };
@@ -168,7 +171,7 @@ const formatTakeConfigLabel = (rule: RiskRuleItem): string => {
     const price = Number(exitConfig.take_profit_price);
     const offset = Number(exitConfig.take_profit_offset);
     if (mode === 'fixed_price' && Number.isFinite(price)) {
-      return `固定价 ${formatNumber(price)}`;
+      return l(`Fixed ${formatNumber(price)}`, `固定价 ${formatNumber(price)}`);
     }
     if (mode === 'atr' && Number.isFinite(offset)) {
       return `ATR×${formatNumber(offset)}`;
@@ -177,18 +180,18 @@ const formatTakeConfigLabel = (rule: RiskRuleItem): string => {
       return `RR×${formatNumber(offset)}`;
     }
     if (mode === 'offset' && Number.isFinite(offset)) {
-      return `偏移 ${formatNumber(offset)}`;
+      return l(`Offset ${formatNumber(offset)}`, `偏移 ${formatNumber(offset)}`);
     }
     if (mode === 'partial') {
-      return '分批止盈';
+      return l('Partial Take Profit', '分批止盈');
     }
     if (mode === 'inherit') {
-      return '继承模板';
+      return l('Inherit Template', '继承模板');
     }
     return '—';
   }
   if (rule.takeProfitOffset != null && !Number.isNaN(rule.takeProfitOffset)) {
-    return `偏移 ${formatNumber(rule.takeProfitOffset)}`;
+    return l(`Offset ${formatNumber(rule.takeProfitOffset)}`, `偏移 ${formatNumber(rule.takeProfitOffset)}`);
   }
   return '—';
 };
@@ -206,11 +209,11 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
             <tr>
               <th>{t('dashboard.risk_rules.columns.symbol')}</th>
               <th>{t('dashboard.risk_rules.columns.status')}</th>
-              <th>退出模式</th>
-              <th>SL 模式</th>
-              <th>TP 模式</th>
-              <th>SL 配置</th>
-              <th>TP 配置</th>
+              <th>{l('Exit Mode', '退出模式')}</th>
+              <th>{l('SL Mode', 'SL 模式')}</th>
+              <th>{l('TP Mode', 'TP 模式')}</th>
+              <th>{l('SL Configuration', 'SL 配置')}</th>
+              <th>{l('TP Configuration', 'TP 配置')}</th>
               <th>{t('dashboard.risk_rules.columns.latest_event')}</th>
               <th>{t('dashboard.risk_rules.columns.events_count')}</th>
               <th>{t('dashboard.risk_rules.columns.actions')}</th>
@@ -239,11 +242,11 @@ function RiskRulesPanel({ rules, onViewRule, onEditRule, onToggleRule, onRefresh
                 <td>
                   <div className={styles.rowActions}>
                     <button type="button" className={styles.actionButton} onClick={() => onViewRule(rule)}>
-                      详情
+                      {l('Details', '详情')}
                     </button>
                     {onEditRule ? (
                       <button type="button" className={styles.actionButton} onClick={() => onEditRule(rule)}>
-                        编辑
+                        {l('Edit', '编辑')}
                       </button>
                     ) : null}
                     {onToggleRule ? (

@@ -60,6 +60,7 @@
       "logs": "Logs",
       "optimizerPlans": "Optimizer Plans"
     },
+    "quick_menu": { "open": "Open quick menu" },
     "user": { "guest": "Guest", "role_guest": "Guest Mode", "version": "Version" },
     "lang": {
       "label": "Language",
@@ -397,7 +398,9 @@
         "quantity": "Quantity",
         "avg_price": "Avg Price",
         "mark_price": "Mark Price",
-        "pnl": "PnL"
+        "pnl": "PnL",
+        "sl_price": "SL Price",
+        "tp_price": "TP Price"
       },
       "quick": {
         "close": "Close",
@@ -465,6 +468,7 @@
       "filter_pnl": "PnL",
       "empty": "No orders",
       "card": {
+        "order_id_title": "Order ID {{id}}",
         "status": {
           "working": "Working",
           "pending": "Pending",
@@ -1200,6 +1204,40 @@
     }
   },
   
+  "spec_panel": {
+    "title": "SPEC Strategies",
+    "filters": { "running": "Running", "all": "All" },
+    "actions": { "performance": "Performance", "refresh": "Refresh", "processing": "Processing...", "start": "Start", "stop": "Stop" },
+    "empty": { "running": "No running SPEC v2 strategies.", "all": "No deployed SPEC v2 strategies." },
+    "status": { "running": "Running", "error": "Error", "stopped": "Stopped" },
+    "metrics": { "daily_pnl": "Daily PnL", "daily_trades": "Daily Trades" },
+    "logs": { "risk": "Risk", "signal": "Signal" },
+    "errors": { "load": "Failed to load SPEC strategies", "update_status": "Failed to update SPEC runtime status" }
+  },
+  "system_error": {
+    "console_render_failed": "Application page render failed",
+    "actions": { "open_panel": "Open or refresh modal panel", "render_page": "Render page component" },
+    "debug": { "page": "Page", "action": "Action", "error": "Error", "request": "Request", "response": "Response", "expected": "Expected", "result": "Result" },
+    "expected": "Component errors should show a copyable error message without blanking the entire page.",
+    "result_panel": "The modal panel render was intercepted by the error boundary.",
+    "result_page": "The page region render was intercepted by the error boundary.",
+    "toast": { "title": "Page component failed to render", "message": "An error occurred while rendering a page component" },
+    "copy_failed": { "title": "Copy failed", "message": "The browser blocked automatic copying. Select and copy the debug information manually." },
+    "boundary": {
+      "eyebrow": "Page component error",
+      "compact_title": "This panel is temporarily unavailable",
+      "title": "A component failed to render",
+      "compact_message": "Close the panel and try again, or reload the page resources.",
+      "message": "The frontend render error was intercepted so the rest of the page can remain available.",
+      "retry": "Retry",
+      "close_panel": "Close panel",
+      "copied": "Copied",
+      "copy_debug": "Copy debug information",
+      "reload": "Reload page",
+      "debug_info": "Debug information"
+    },
+    "issue": { "submit_failed": "Failed to submit issue", "hide_debug": "Hide debug information", "show_debug": "Show debug information", "submitted": "Submitted", "submitting": "Submitting...", "submit": "Submit issue" }
+  },
   "risk_rules": {
     "loading": "Loading risk rules and metrics...",
     "page": {

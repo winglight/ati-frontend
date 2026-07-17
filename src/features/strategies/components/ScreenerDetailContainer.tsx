@@ -6,6 +6,10 @@ import type {
 } from '@features/dashboard/types';
 import ScreenerResultsPanel from './ScreenerResultsPanel';
 import styles from './ScreenerDetailContainer.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface ScreenerDetailContainerProps {
   strategyId: string;
@@ -15,11 +19,11 @@ interface ScreenerDetailContainerProps {
 }
 
 const MODE_LABELS: Record<ScreenerScheduleMode, string> = {
-  manual: '手动',
-  hourly: '每小时',
-  daily: '每日',
-  weekly: '每周',
-  monthly: '每月'
+  manual: l('Manual', '手动'),
+  hourly: l('Hourly', '每小时'),
+  daily: l('Daily', '每日'),
+  weekly: l('Weekly', '每周'),
+  monthly: l('Monthly', '每月')
 };
 
 const formatValue = (value: unknown): string => {
@@ -27,7 +31,7 @@ const formatValue = (value: unknown): string => {
     return '—';
   }
   if (typeof value === 'boolean') {
-    return value ? '是' : '否';
+    return value ? l('Yes', '是') : l('No', '否');
   }
   return String(value);
 };
@@ -38,6 +42,7 @@ function ScreenerDetailContainer({
   schedule,
   description
 }: ScreenerDetailContainerProps) {
+  useTranslation();
   const profileEntries = useMemo(
     () => [
       { label: 'Instrument', value: formatValue(profile?.instrument) },
@@ -68,13 +73,13 @@ function ScreenerDetailContainer({
       <header className={styles.header}>
         <div>
           <div className={styles.title}>Screener Strategy</div>
-          <div className={styles.subtitle}>筛选详情</div>
+          <div className={styles.subtitle}>{l('Screener Details', '筛选详情')}</div>
         </div>
       </header>
 
       <div className={styles.sectionGrid}>
         <section className={styles.card}>
-          <div className={styles.cardTitle}>筛选配置</div>
+          <div className={styles.cardTitle}>{l('Screener Configuration', '筛选配置')}</div>
           <dl className={styles.definitionList}>
             {profileEntries.map((entry) => (
               <div key={entry.label} className={styles.definitionRow}>
@@ -85,7 +90,7 @@ function ScreenerDetailContainer({
           </dl>
         </section>
         <section className={styles.card}>
-          <div className={styles.cardTitle}>筛选日程</div>
+          <div className={styles.cardTitle}>{l('Screener Schedule', '筛选日程')}</div>
           <dl className={styles.definitionList}>
             {scheduleEntries.map((entry) => (
               <div key={entry.label} className={styles.definitionRow}>
@@ -111,7 +116,7 @@ function ScreenerDetailContainer({
 
       {description ? (
         <section className={styles.card}>
-          <div className={styles.cardTitle}>策略说明</div>
+          <div className={styles.cardTitle}>{l('Strategy Description', '策略说明')}</div>
           <p className={styles.description}>{description}</p>
         </section>
       ) : null}

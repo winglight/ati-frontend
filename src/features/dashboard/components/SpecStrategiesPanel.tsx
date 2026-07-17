@@ -17,6 +17,7 @@ import {
   type SpecDeploymentSummary
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
+import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
@@ -403,6 +404,7 @@ const resolveSubscriptionStalenessText = (
 };
 
 function SpecStrategiesPanel() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const reportsLocked = Boolean(
@@ -460,9 +462,9 @@ function SpecStrategiesPanel() {
       return;
     }
     void refresh().catch((nextError) => {
-      setError(nextError instanceof Error ? nextError.message : '加载 SPEC 策略列表失败');
+      setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.load'));
     });
-  }, [refresh, token]);
+  }, [refresh, t, token]);
 
   useEffect(() => {
     if (!token) {
@@ -667,12 +669,12 @@ function SpecStrategiesPanel() {
           current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
         );
       } catch (nextError) {
-        setError(nextError instanceof Error ? nextError.message : '更新 SPEC 运行状态失败');
+        setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.update_status'));
       } finally {
         setBusyDeploymentId(null);
       }
     },
-    [token]
+    [t, token]
   );
 
   const visibleStrategies = useMemo(() => {
@@ -687,14 +689,14 @@ function SpecStrategiesPanel() {
   return (
     <>
       <PanelCard
-        title="SPEC 策略列表"
+        title={t('spec_panel.title')}
         headerMeta={
           <div className={styles.headerControls}>
             <div className={styles.filterGroup}>
               <div className={styles.tagGroup}>
                 {[
-                  { key: 'running', label: '已启动' },
-                  { key: 'all', label: '全部' }
+                  { key: 'running', label: t('spec_panel.filters.running') },
+                  { key: 'all', label: t('spec_panel.filters.all') }
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -720,10 +722,10 @@ function SpecStrategiesPanel() {
                 Reports {reportsLocked ? <ProLockIcon /> : null}
               </button>
               <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
-                绩效
+                {t('spec_panel.actions.performance')}
               </button>
               <button type="button" className={styles.actionButton} onClick={() => void refresh()}>
-                刷新
+                {t('spec_panel.actions.refresh')}
               </button>
             </div>
           </div>
@@ -732,7 +734,7 @@ function SpecStrategiesPanel() {
         {error ? <div className={styles.errorBanner}>{error}</div> : null}
         {visibleStrategies.length === 0 ? (
           <div className={styles.empty}>
-            {statusScope === 'running' ? '当前没有已启动的 SPEC v2 策略。' : '当前还没有已部署的 SPEC v2 策略。'}
+            {statusScope === 'running' ? t('spec_panel.empty.running') : t('spec_panel.empty.all')}
           </div>
         ) : (
           <div className={styles.grid}>
@@ -756,7 +758,7 @@ function SpecStrategiesPanel() {
                   ? styles.statusError
                   : styles.statusStopped;
               const statusLabel =
-                item.status === 'running' ? '运行中' : item.status === 'error' ? '异常' : '已停止';
+                item.status === 'running' ? t('spec_panel.status.running') : item.status === 'error' ? t('spec_panel.status.error') : t('spec_panel.status.stopped');
               const subscriptionBindings = Array.isArray(deployment.subscriptionBindings)
                 ? deployment.subscriptionBindings
                 : [];
@@ -840,13 +842,13 @@ function SpecStrategiesPanel() {
                   </div>
                   <div className={styles.metrics}>
                     <div className={styles.metricItem}>
-                      <span className={styles.metricLabel}>日内 PnL</span>
+                      <span className={styles.metricLabel}>{t('spec_panel.metrics.daily_pnl')}</span>
                       <span className={`${styles.metricValue} ${pnlClass}`}>
                         {formatDailyPnl(stats.dailyPnl)}
                       </span>
                     </div>
                     <div className={styles.metricItem}>
-                      <span className={styles.metricLabel}>日内交易次数</span>
+                      <span className={styles.metricLabel}>{t('spec_panel.metrics.daily_trades')}</span>
                       <span className={styles.metricValue}>{formatDailyTrades(stats.dailyTrades)}</span>
                     </div>
                   </div>
@@ -876,7 +878,7 @@ function SpecStrategiesPanel() {
                             ) : null}
                           </>
                         ) : (
-                          <span className={styles.logSummaryEmpty}>风控 —</span>
+                          <span className={styles.logSummaryEmpty}>{t('spec_panel.logs.risk')} —</span>
                         )}
                       </div>
                       <div className={styles.logSummaryLine}>
@@ -890,7 +892,7 @@ function SpecStrategiesPanel() {
                             </span>
                         </>
                       ) : (
-                          <span className={styles.logSummaryEmpty}>信号 —</span>
+                          <span className={styles.logSummaryEmpty}>{t('spec_panel.logs.signal')} —</span>
                         )}
                       </div>
                     </div>
@@ -900,7 +902,7 @@ function SpecStrategiesPanel() {
                       onClick={handleToggleClick}
                       disabled={isBusy}
                     >
-                      {isBusy ? '处理中...' : deployment.status === 'running' ? '停止' : '启动'}
+                      {isBusy ? t('spec_panel.actions.processing') : deployment.status === 'running' ? t('spec_panel.actions.stop') : t('spec_panel.actions.start')}
                     </button>
                   </div>
                 </div>

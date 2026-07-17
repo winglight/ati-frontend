@@ -14,8 +14,13 @@ import {
 import { fetchNewsLlmConfig } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
 import { formatNewsTimestamp } from '@utils/newsTime';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 function NewsLlmTradeNewsListPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [symbol, setSymbol] = useState('');
   const [page, setPage] = useState(1);
@@ -50,7 +55,7 @@ function NewsLlmTradeNewsListPage() {
 
   const loadNews = useCallback(async () => {
     if (!token) {
-      setError('当前尚未登录，无法查询新闻。');
+      setError(l('You are not signed in, so news cannot be queried.', '当前尚未登录，无法查询新闻。'));
       setNews([]);
       setTotal(0);
       return 0;
@@ -63,7 +68,7 @@ function NewsLlmTradeNewsListPage() {
       setTotal(result.total);
       return result.total;
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取新闻失败');
+      setError(err instanceof Error ? err.message : l('Failed to load news', '获取新闻失败'));
       return 0;
     } finally {
       setLoading(false);
@@ -90,7 +95,7 @@ function NewsLlmTradeNewsListPage() {
           return;
         }
         setActiveRefreshJobId(job.jobId);
-        setRefreshProgress('0% · 已自动触发首次刷新');
+        setRefreshProgress(l('0% · Initial refresh triggered automatically', '0% · 已自动触发首次刷新'));
       } catch (_error) {
         return;
       }
@@ -115,14 +120,14 @@ function NewsLlmTradeNewsListPage() {
         if (refreshRunning) {
           setActiveRefreshJobId(refreshRunning.jobId);
           setRefreshProgress(
-            `${Math.round((refreshRunning.progress ?? 0) * 100)}% · ${refreshRunning.message ?? '刷新中'}`
+            l(`${Math.round((refreshRunning.progress ?? 0) * 100)}% · ${refreshRunning.message ?? 'Refreshing'}`, `${Math.round((refreshRunning.progress ?? 0) * 100)}% · ${refreshRunning.message ?? '刷新中'}`)
           );
         }
         const sentimentRunning = jobs.find((item) => item.jobType === 'sentiment' && item.status === 'running');
         if (sentimentRunning) {
           setActiveSentimentJobId(sentimentRunning.jobId);
           setSentimentProgress(
-            `${Math.round((sentimentRunning.progress ?? 0) * 100)}% · ${sentimentRunning.message ?? 'AI评分中'}`
+            l(`${Math.round((sentimentRunning.progress ?? 0) * 100)}% · ${sentimentRunning.message ?? 'AI scoring'}`, `${Math.round((sentimentRunning.progress ?? 0) * 100)}% · ${sentimentRunning.message ?? 'AI评分中'}`)
           );
         }
       } catch (_error) {
@@ -142,13 +147,13 @@ function NewsLlmTradeNewsListPage() {
         const progress = typeof payload.progress === 'number' ? payload.progress : 0;
         const statusText = typeof payload.message === 'string' ? payload.message : '';
         const status = typeof payload.status === 'string' ? payload.status : '';
-        const summary = `${Math.round(progress * 100)}% · ${statusText || '处理中'}`;
+        const summary = l(`${Math.round(progress * 100)}% · ${statusText || 'Processing'}`, `${Math.round(progress * 100)}% · ${statusText || '处理中'}`);
         if (jobType === 'refresh') {
           setActiveRefreshJobId(jobId || null);
           setRefreshProgress(summary);
           if (status === 'completed') {
             setActiveRefreshJobId(null);
-            setRefreshProgress('刷新完成');
+            setRefreshProgress(l('Refresh completed', '刷新完成'));
             void loadNews();
           }
         }
@@ -157,7 +162,7 @@ function NewsLlmTradeNewsListPage() {
           setSentimentProgress(summary);
           if (status === 'completed') {
             setActiveSentimentJobId(null);
-            setSentimentProgress('AI评分完成');
+            setSentimentProgress(l('AI scoring completed', 'AI评分完成'));
             void loadNews();
           }
         }
@@ -191,10 +196,10 @@ function NewsLlmTradeNewsListPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="News LLM Trade"
-        description="按 symbol 查看订阅新闻列表与最新情绪摘要。"
+        description={l('View subscribed news and the latest sentiment summary by symbol.', '按 symbol 查看订阅新闻列表与最新情绪摘要。')}
         actions={[
           {
-            label: loading ? '刷新中…' : '刷新数据',
+            label: loading ? l('Refreshing…', '刷新中…') : l('Refresh Data', '刷新数据'),
             variant: 'outline',
             onClick: () => {
               if (!token) {
@@ -208,16 +213,16 @@ function NewsLlmTradeNewsListPage() {
                     limit: Math.max(pageSize, 20)
                   });
                   setActiveRefreshJobId(job.jobId);
-                  setRefreshProgress('0% · 刷新任务已提交');
+                  setRefreshProgress(l('0% · Refresh job submitted', '0% · 刷新任务已提交'));
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : '启动刷新任务失败');
+                  setError(err instanceof Error ? err.message : l('Failed to start refresh job', '启动刷新任务失败'));
                 }
               })();
             },
             disabled: loading || Boolean(activeRefreshJobId) || Boolean(activeSentimentJobId)
           },
           {
-            label: activeSentimentJobId ? 'AI评分中…' : '提交AI评分',
+            label: activeSentimentJobId ? l('AI Scoring…', 'AI评分中…') : l('Submit AI Scoring', '提交AI评分'),
             variant: 'outline',
             onClick: () => {
               if (!token) {
@@ -231,9 +236,9 @@ function NewsLlmTradeNewsListPage() {
                     limit: Math.max(pageSize, 20)
                   });
                   setActiveSentimentJobId(job.jobId);
-                  setSentimentProgress('0% · AI评分任务已提交');
+                  setSentimentProgress(l('0% · AI scoring job submitted', '0% · AI评分任务已提交'));
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : '提交新闻 AI 评分失败');
+                  setError(err instanceof Error ? err.message : l('Failed to submit news AI scoring', '提交新闻 AI 评分失败'));
                 }
               })();
             },
@@ -247,8 +252,8 @@ function NewsLlmTradeNewsListPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>新闻筛选</h2>
-              <div className={styles.sectionHint}>支持按 symbol 过滤与分页查看。</div>
+              <h2 className={styles.sectionTitle}>{l('News Filters', '新闻筛选')}</h2>
+              <div className={styles.sectionHint}>{l('Filter by symbol and browse pages.', '支持按 symbol 过滤与分页查看。')}</div>
             </div>
           </div>
           <div className={styles.formGrid}>
@@ -259,7 +264,7 @@ function NewsLlmTradeNewsListPage() {
                 value={symbol}
                 onChange={(event) => handleSymbolChange(event.target.value)}
               >
-                <option value="">全部已订阅</option>
+                <option value="">{l('All Subscribed', '全部已订阅')}</option>
                 {availableSymbols.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry}
@@ -268,7 +273,7 @@ function NewsLlmTradeNewsListPage() {
               </select>
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>每页数量</label>
+              <label className={styles.label}>{l('Rows per Page', '每页数量')}</label>
               <select
                 className={styles.select}
                 value={pageSize}
@@ -286,33 +291,33 @@ function NewsLlmTradeNewsListPage() {
             </div>
           </div>
           {error ? <div className={`${styles.statusMessage} ${styles.statusError}`}>{error}</div> : null}
-          {refreshProgress ? <div className={styles.statusMessage}>{`刷新进度：${refreshProgress}`}</div> : null}
-          {sentimentProgress ? <div className={styles.statusMessage}>{`AI评分进度：${sentimentProgress}`}</div> : null}
+          {refreshProgress ? <div className={styles.statusMessage}>{l(`Refresh progress: ${refreshProgress}`, `刷新进度：${refreshProgress}`)}</div> : null}
+          {sentimentProgress ? <div className={styles.statusMessage}>{l(`AI scoring progress: ${sentimentProgress}`, `AI评分进度：${sentimentProgress}`)}</div> : null}
         </section>
 
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>订阅新闻</h2>
-              <div className={styles.sectionHint}>共 {total} 条记录，当前第 {page} 页。</div>
+              <h2 className={styles.sectionTitle}>{l('Subscribed News', '订阅新闻')}</h2>
+              <div className={styles.sectionHint}>{l(`${total} records · page ${page}`, `共 ${total} 条记录，当前第 ${page} 页。`)}</div>
             </div>
           </div>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>来源</th>
-                  <th>标题</th>
+                  <th>{l('Time', '时间')}</th>
+                  <th>{l('Source', '来源')}</th>
+                  <th>{l('Title', '标题')}</th>
                   <th>Symbol</th>
-                  <th>情绪</th>
+                  <th>{l('Sentiment', '情绪')}</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleNews.length === 0 && !loading ? (
                   <tr>
                     <td colSpan={5} className={styles.emptyCell}>
-                      暂无新闻记录，调整筛选条件后重试。
+                      {l('No news records. Adjust the filters and try again.', '暂无新闻记录，调整筛选条件后重试。')}
                     </td>
                   </tr>
                 ) : null}
@@ -331,7 +336,7 @@ function NewsLlmTradeNewsListPage() {
 
           <div className={styles.paginationBar}>
             <div className={styles.paginationInfo}>
-              第 {page} / {totalPages} 页 · 每页 {pageSize} 条
+              {l(`Page ${page} / ${totalPages} · ${pageSize} per page`, `第 ${page} / ${totalPages} 页 · 每页 ${pageSize} 条`)}
             </div>
             <div className={styles.paginationControls}>
               <button
@@ -340,7 +345,7 @@ function NewsLlmTradeNewsListPage() {
                 onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
                 disabled={page <= 1 || loading}
               >
-                上一页
+                {l('Previous', '上一页')}
               </button>
               <button
                 type="button"
@@ -348,7 +353,7 @@ function NewsLlmTradeNewsListPage() {
                 onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
                 disabled={loading || page >= totalPages}
               >
-                下一页
+                {l('Next', '下一页')}
               </button>
             </div>
           </div>

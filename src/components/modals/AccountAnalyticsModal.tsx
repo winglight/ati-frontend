@@ -16,10 +16,10 @@ interface AccountAnalyticsModalProps {
   currency?: string | null;
 }
 
-const RANGE_OPTIONS: Array<{ value: AccountAnalyticsRange; label: string }> = [
-  { value: '1m', label: '1个月' },
-  { value: '3m', label: '3个月' },
-  { value: '1y', label: '1年' }
+const RANGE_OPTIONS: Array<{ value: AccountAnalyticsRange }> = [
+  { value: '1m' },
+  { value: '3m' },
+  { value: '1y' }
 ];
 
 const CHART_WIDTH = 900;

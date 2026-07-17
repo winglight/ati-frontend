@@ -13,6 +13,10 @@ import {
 } from '@store/thunks/license';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
 const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
@@ -52,6 +56,7 @@ const resolveCloudPlatformUrl = (appEnv?: string | null): string =>
   isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_PLATFORM_URL : DEFAULT_CLOUD_PLATFORM_URL;
 
 function OnboardingPage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -184,17 +189,17 @@ function OnboardingPage() {
     <div className={styles.page}>
       <div className={styles.panel}>
         <div className={styles.eyebrow}>ATI Local License</div>
-        <h1 className={styles.title}>本地环境尚未授权</h1>
+        <h1 className={styles.title}>{l('Local Environment Not Authorized', '本地环境尚未授权')}</h1>
         <p className={styles.lead}>
-          当前本地运行环境需要绑定云平台账号。订阅资料和购买入口已迁移到云平台产品页，本地页面只负责 EULA 确认和本机绑定。
+          {l('This local environment must be linked to a Cloud Platform account. Subscription details and purchases are handled on the Cloud Platform product page; this page only handles EULA acceptance and device linking.', '当前本地运行环境需要绑定云平台账号。订阅资料和购买入口已迁移到云平台产品页，本地页面只负责 EULA 确认和本机绑定。')}
         </p>
         {bindingGraceExpired ? (
           <div className={styles.error}>
-            新安装 24 小时绑定宽限期已结束，系统基础功能和后台服务已禁用。当前仅保留主程序与云端绑定能力，请先完成绑定。
+            {l('The 24-hour linking grace period has ended. Core features and backend services are disabled; only the main app and Cloud linking remain available. Complete linking first.', '新安装 24 小时绑定宽限期已结束，系统基础功能和后台服务已禁用。当前仅保留主程序与云端绑定能力，请先完成绑定。')}
           </div>
         ) : null}
         <div className={styles.notice}>
-          ATI 仅允许运行在 IB Paper 账号下，严禁连接或使用 IB Live。系统中的策略、信号和交易流程仅用于教育与研究，不构成任何投资建议。
+          {l('ATI may only run with an IB Paper account. Connecting to or using IB Live is strictly prohibited. Strategies, signals, and trading flows are for education and research only and are not investment advice.', 'ATI 仅允许运行在 IB Paper 账号下，严禁连接或使用 IB Live。系统中的策略、信号和交易流程仅用于教育与研究，不构成任何投资建议。')}
         </div>
 
         <div className={styles.metaGrid}>
@@ -214,11 +219,11 @@ function OnboardingPage() {
 
         <div className={styles.cloudActionPanel}>
           <div>
-            <div className={styles.sectionTitle}>云平台产品页</div>
-            <p className={styles.sectionText}>查看当前订阅等级和价格，并在云平台完成购买。</p>
+            <div className={styles.sectionTitle}>{l('Cloud Platform Product Page', '云平台产品页')}</div>
+            <p className={styles.sectionText}>{l('View subscription tiers and pricing and complete purchases on Cloud Platform.', '查看当前订阅等级和价格，并在云平台完成购买。')}</p>
           </div>
           <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
-            打开云平台产品页
+            {l('Open Cloud Platform Product Page', '打开云平台产品页')}
           </a>
         </div>
 
@@ -226,12 +231,12 @@ function OnboardingPage() {
           <label className={styles.checkboxRow}>
             <input type="checkbox" checked={eulaAccepted} onChange={(event) => setEulaAccepted(event.target.checked)} />
             <span>
-              我已阅读并同意当前 EULA
-              {eula ? `（版本 ${eula.version}）` : ''}
+              {l('I have read and accept the current EULA', '我已阅读并同意当前 EULA')}
+              {eula ? l(` (version ${eula.version})`, `（版本 ${eula.version}）`) : ''}
             </span>
           </label>
           <button type="button" className={styles.textButton} onClick={() => setShowEula((current) => !current)}>
-            {showEula ? '收起 EULA' : '查看 EULA'}
+            {showEula ? l('Hide EULA', '收起 EULA') : l('View EULA', '查看 EULA')}
           </button>
           {showEula && eula ? <pre className={styles.eulaContent}>{eula.content}</pre> : null}
         </div>
@@ -245,7 +250,7 @@ function OnboardingPage() {
               className={styles.secondaryButton}
               onClick={() => navigate('/login', { state: { from: '/onboarding' } })}
             >
-              登录本地账号
+              {l('Sign In to Local Account', '登录本地账号')}
             </button>
           ) : null}
           <button
@@ -254,7 +259,7 @@ function OnboardingPage() {
             disabled={!canBindLocalEnvironment || !eulaAccepted || onboardingStatus === 'loading'}
             onClick={() => void openCloudBinding()}
           >
-            已购买，绑定当前本机
+            {l('Purchased — Link This Device', '已购买，绑定当前本机')}
           </button>
         </div>
       </div>

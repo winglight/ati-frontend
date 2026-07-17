@@ -29,7 +29,11 @@ import {
 } from '@services/websocketHub';
 import { useTopModalDismiss } from '@utils/modalDismiss';
 import { buildDemoModeToast } from '@utils/demoMode';
+import i18n, { useTranslation } from '@i18n';
 import styles from './ExitEnginePage.module.css';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
   items: [],
@@ -191,26 +195,26 @@ const EMPTY_ASSET_FORM: AssetFormState = {
 };
 
 const EXIT_MODE_LABEL: Record<string, string> = {
-  fixed_rr: '固定 RR',
+  fixed_rr: l('Fixed RR', '固定 RR'),
   atr: 'ATR',
-  trail_atr: '追踪 ATR',
-  strategy_exit: '策略信号退出'
+  trail_atr: l('Trailing ATR', '追踪 ATR'),
+  strategy_exit: l('Strategy Signal Exit', '策略信号退出')
 };
 
 const STOP_MODE_LABEL: Record<string, string> = {
-  fixed_price: '固定价格',
-  offset: '偏移',
+  fixed_price: l('Fixed Price', '固定价格'),
+  offset: l('Offset', '偏移'),
   atr: 'ATR',
-  inherit: '继承模板'
+  inherit: l('Inherit Template', '继承模板')
 };
 
 const TP_MODE_LABEL: Record<string, string> = {
-  fixed_price: '固定价格',
-  offset: '偏移',
+  fixed_price: l('Fixed Price', '固定价格'),
+  offset: l('Offset', '偏移'),
   rr: 'RR',
-  partial: '分批',
+  partial: l('Partial', '分批'),
   atr: 'ATR',
-  inherit: '继承模板'
+  inherit: l('Inherit Template', '继承模板')
 };
 
 const ATR_TIMEFRAME_OPTIONS = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -638,113 +642,113 @@ type AssetFieldSpec = {
 
 const ASSET_FIELD_SPECS: Record<string, AssetFieldSpec> = {
   positionMaxNet: {
-    label: '最大净仓',
-    defaultValue: '空(不限制)',
+    label: l('Max net position', '最大净仓'),
+    defaultValue: l('Empty (unlimited)', '空(不限制)'),
     range: '>= 0'
   },
   positionMaxLong: {
-    label: '最大多仓',
-    defaultValue: '空(不限制)',
+    label: l('Max long position', '最大多仓'),
+    defaultValue: l('Empty (unlimited)', '空(不限制)'),
     range: '>= 0'
   },
   positionMaxShort: {
-    label: '最大空仓',
-    defaultValue: '空(不限制)',
+    label: l('Max short position', '最大空仓'),
+    defaultValue: l('Empty (unlimited)', '空(不限制)'),
     range: '>= 0'
   },
   maxUnrealizedLoss: {
-    label: '最大浮亏金额',
-    defaultValue: '空(不限制)',
+    label: l('Max unrealized loss', '最大浮亏金额'),
+    defaultValue: l('Empty (unlimited)', '空(不限制)'),
     range: '>= 0'
   },
   maxLossHoldMinutes: {
-    label: '最大浮亏保持时间(分钟)',
-    defaultValue: '空(不限制)',
+    label: l('Max unrealized-loss duration (minutes)', '最大浮亏保持时间(分钟)'),
+    defaultValue: l('Empty (unlimited)', '空(不限制)'),
     range: '>= 0'
   },
   exitCooldownSeconds: {
-    label: '退出冷却秒数',
+    label: l('Exit cooldown (seconds)', '退出冷却秒数'),
     defaultValue: '0',
     range: '0 ~ 86400'
   },
   reverseSignalMinHoldSeconds: {
-    label: '最短持仓秒数',
+    label: l('Minimum hold (seconds)', '最短持仓秒数'),
     defaultValue: '180',
     range: '0 ~ 86400'
   },
   reverseSignalCooldownSeconds: {
-    label: '反向冷却秒数',
+    label: l('Reverse cooldown (seconds)', '反向冷却秒数'),
     defaultValue: '180',
     range: '0 ~ 86400'
   },
   reverseSignalConfirmTicks: {
-    label: '确认信号次数',
+    label: l('Confirmation signal count', '确认信号次数'),
     defaultValue: '2',
-    range: '1 ~ 20（整数）'
+    range: l('1–20 (integer)', '1 ~ 20（整数）')
   },
   reverseSignalMaxTriggersPerWindow: {
-    label: '窗口最大触发次数',
+    label: l('Max triggers per window', '窗口最大触发次数'),
     defaultValue: '3',
-    range: '1 ~ 100（整数）'
+    range: l('1–100 (integer)', '1 ~ 100（整数）')
   },
   reverseSignalWindowSeconds: {
-    label: '统计窗口秒数',
+    label: l('Statistics window (seconds)', '统计窗口秒数'),
     defaultValue: '900',
     range: '1 ~ 86400'
   },
   reverseSignalMinFavorablePnl: {
-    label: '最小正收益(货币)',
+    label: l('Minimum favorable PnL (currency)', '最小正收益(货币)'),
     defaultValue: '12',
     range: '0 ~ 1000000'
   },
   stopLossOffset: {
-    label: 'SL 偏移/ATR倍数',
-    defaultValue: '模板继承',
+    label: l('SL offset / ATR multiple', 'SL 偏移/ATR倍数'),
+    defaultValue: l('Inherited from template', '模板继承'),
     range: '>= 0'
   },
   takeProfitOffset: {
-    label: 'TP 偏移/RR/ATR倍数',
-    defaultValue: '模板继承',
+    label: l('TP offset / RR / ATR multiple', 'TP 偏移/RR/ATR倍数'),
+    defaultValue: l('Inherited from template', '模板继承'),
     range: '>= 0'
   },
   stopLossPrice: {
-    label: 'SL 固定价格',
-    defaultValue: '模板继承',
+    label: l('Fixed SL price', 'SL 固定价格'),
+    defaultValue: l('Inherited from template', '模板继承'),
     range: '> 0'
   },
   takeProfitPrice: {
-    label: 'TP 固定价格',
-    defaultValue: '模板继承',
+    label: l('Fixed TP price', 'TP 固定价格'),
+    defaultValue: l('Inherited from template', '模板继承'),
     range: '> 0'
   },
   trailingOffset: {
     label: 'Trailing ATR Offset',
-    defaultValue: '模板继承',
-    range: '>= 0；依赖 TP 配置，激活后动态维护 SL/TP'
+    defaultValue: l('Inherited from template', '模板继承'),
+    range: l('>= 0; requires TP configuration and dynamically maintains SL/TP after activation', '>= 0；依赖 TP 配置，激活后动态维护 SL/TP')
   },
   breakEvenTriggerR: {
-    label: '保本触发 R',
-    defaultValue: '模板继承',
+    label: l('Break-even trigger R', '保本触发 R'),
+    defaultValue: l('Inherited from template', '模板继承'),
     range: '>= 0'
   },
   partial1R: {
-    label: '分批1: R',
-    defaultValue: '空',
+    label: l('Partial 1: R', '分批1: R'),
+    defaultValue: l('Empty', '空'),
     range: '> 0'
   },
   partial1Fraction: {
-    label: '分批1: 比例',
-    defaultValue: '空',
+    label: l('Partial 1: Fraction', '分批1: 比例'),
+    defaultValue: l('Empty', '空'),
     range: '0 ~ 100(%)'
   },
   partial2R: {
-    label: '分批2: R',
-    defaultValue: '空',
+    label: l('Partial 2: R', '分批2: R'),
+    defaultValue: l('Empty', '空'),
     range: '> 0'
   },
   partial2Fraction: {
-    label: '分批2: 比例',
-    defaultValue: '空',
+    label: l('Partial 2: Fraction', '分批2: 比例'),
+    defaultValue: l('Empty', '空'),
     range: '0 ~ 100(%)'
   }
 };
@@ -757,7 +761,7 @@ function withAssetFieldHint(
   if (!spec) {
     return fallbackPlaceholder;
   }
-  return `${spec.label}（默认: ${spec.defaultValue}，范围: ${spec.range}）`;
+  return l(`${spec.label} (default: ${spec.defaultValue}, range: ${spec.range})`, `${spec.label}（默认: ${spec.defaultValue}，范围: ${spec.range}）`);
 }
 
 function validateAssetForm(form: AssetFormState): string | null {
@@ -779,7 +783,7 @@ function validateAssetForm(form: AssetFormState): string | null {
   for (const key of nonNegativeFields) {
     const value = toNumberOrNull(form[key]);
     if (value !== null && value < 0) {
-      return `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 >= 0`;
+      return l(`${ASSET_FIELD_SPECS[key]?.label ?? key} must be >= 0`, `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 >= 0`);
     }
   }
 
@@ -787,7 +791,7 @@ function validateAssetForm(form: AssetFormState): string | null {
   for (const key of positiveFields) {
     const value = toNumberOrNull(form[key]);
     if (value !== null && value <= 0) {
-      return `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 > 0`;
+      return l(`${ASSET_FIELD_SPECS[key]?.label ?? key} must be > 0`, `${ASSET_FIELD_SPECS[key]?.label ?? key} 必须 > 0`);
     }
   }
 
@@ -796,7 +800,7 @@ function validateAssetForm(form: AssetFormState): string | null {
     confirmTicks !== null &&
     (!Number.isInteger(confirmTicks) || confirmTicks < 1 || confirmTicks > 20)
   ) {
-    return '确认信号次数必须是 1~20 的整数';
+    return l('Confirmation signal count must be an integer from 1 to 20', '确认信号次数必须是 1~20 的整数');
   }
 
   const maxTriggers = toNumberOrNull(form.reverseSignalMaxTriggersPerWindow);
@@ -804,25 +808,25 @@ function validateAssetForm(form: AssetFormState): string | null {
     maxTriggers !== null &&
     (!Number.isInteger(maxTriggers) || maxTriggers < 1 || maxTriggers > 100)
   ) {
-    return '窗口最大触发次数必须是 1~100 的整数';
+    return l('Max triggers per window must be an integer from 1 to 100', '窗口最大触发次数必须是 1~100 的整数');
   }
 
   const windowSeconds = toNumberOrNull(form.reverseSignalWindowSeconds);
   if (windowSeconds !== null && (windowSeconds <= 0 || windowSeconds > 86400)) {
-    return '统计窗口秒数必须在 1~86400 之间';
+    return l('Statistics window must be between 1 and 86400 seconds', '统计窗口秒数必须在 1~86400 之间');
   }
 
   const partialFractions = [toNumberOrNull(form.partial1Fraction), toNumberOrNull(form.partial2Fraction)];
   for (const value of partialFractions) {
     if (value !== null && (value < 0 || value > 100)) {
-      return '分批比例必须在 0~100 之间';
+      return l('Partial fraction must be between 0 and 100', '分批比例必须在 0~100 之间');
     }
   }
 
   const partialRs = [toNumberOrNull(form.partial1R), toNumberOrNull(form.partial2R)];
   for (const value of partialRs) {
     if (value !== null && value <= 0) {
-      return '分批 R 必须 > 0';
+      return l('Partial R must be > 0', '分批 R 必须 > 0');
     }
   }
 
@@ -860,6 +864,7 @@ function ActionIcon({ type }: { type: ActionIconType }) {
 }
 
 function ExitEnginePage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -1024,7 +1029,7 @@ function ExitEnginePage() {
         setTemplates(templateData);
         setHistoricalExitOrders(closeOrders);
       } catch (err) {
-        setError(err instanceof Error ? err.message : '加载 Exit Engine 数据失败');
+      setError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载 Exit Engine 数据失败'));
       } finally {
         if (withLoading) {
           setLoading(false);
@@ -1197,7 +1202,7 @@ function ExitEnginePage() {
         takeProfit: item.runtime.take_profit_price ?? resolved.takeProfit,
         stopMode: stopModeLabel(resolved.stopMode),
         takeMode: tpModeLabel(resolved.takeMode),
-        signalSource: source?.strategies.length ? source.strategies.join(', ') : '无'
+        signalSource: source?.strategies.length ? source.strategies.join(', ') : l('None', '无')
       };
     });
   }, [summary.items, templateMap, intentsBySymbol]);
@@ -1290,40 +1295,40 @@ function ExitEnginePage() {
       append('退出模式', rule.exit_mode, templateSettings.exit_mode, (value) => modeLabel(toText(value)));
 
       append(
-        'SL 模式',
+        l('SL Mode', 'SL 模式'),
         rule.stop_loss_mode,
         templateSettings.stop_loss_mode,
         (value) => stopModeLabel(toText(value)),
         { skipInherit: true }
       );
       append(
-        'TP 模式',
+        l('TP Mode', 'TP 模式'),
         rule.take_profit_mode,
         templateSettings.take_profit_mode,
         (value) => tpModeLabel(toText(value)),
         { skipInherit: true }
       );
       if (!stopModeInherited) {
-        append('SL 固定价', rule.stop_loss_price, templateSettings.stop_loss_price);
-        append('SL 偏移', rule.stop_loss_offset, templateSettings.stop_loss_offset);
+        append(l('Fixed SL', 'SL 固定价'), rule.stop_loss_price, templateSettings.stop_loss_price);
+        append(l('SL Offset', 'SL 偏移'), rule.stop_loss_offset, templateSettings.stop_loss_offset);
       }
       if (!takeModeInherited) {
-        append('TP 固定价', rule.take_profit_price, templateSettings.take_profit_price);
-        append('TP 偏移', rule.take_profit_offset, templateSettings.take_profit_offset);
+        append(l('Fixed TP', 'TP 固定价'), rule.take_profit_price, templateSettings.take_profit_price);
+        append(l('TP Offset', 'TP 偏移'), rule.take_profit_offset, templateSettings.take_profit_offset);
       }
 
-      append('追踪止损', rule.trailing_enabled, templateSettings.trailing_enabled, boolText);
-      append('追踪偏移', rule.trailing_offset, templateSettings.trailing_offset);
-      append('保本触发', rule.break_even_enabled, templateSettings.break_even_enabled, boolText);
-      append('保本触发R', rule.break_even_trigger_r, templateSettings.break_even_trigger_r);
+      append(l('Trailing Stop', '追踪止损'), rule.trailing_enabled, templateSettings.trailing_enabled, boolText);
+      append(l('Trailing Offset', '追踪偏移'), rule.trailing_offset, templateSettings.trailing_offset);
+      append(l('Break-even', '保本触发'), rule.break_even_enabled, templateSettings.break_even_enabled, boolText);
+      append(l('Break-even Trigger R', '保本触发R'), rule.break_even_trigger_r, templateSettings.break_even_trigger_r);
 
       const rulePartials = Array.isArray(rule.partial_take_profits) ? rule.partial_take_profits : [];
       const templatePartials = Array.isArray(templateSettings.partial_take_profits)
         ? (templateSettings.partial_take_profits as Array<{ r?: unknown; fraction?: unknown }>)
         : [];
-      append('分批1 R', rulePartials[0]?.r, templatePartials[0]?.r);
+      append(l('Partial 1 R', '分批1 R'), rulePartials[0]?.r, templatePartials[0]?.r);
       append(
-        '分批1 比例',
+        l('Partial 1 Fraction', '分批1 比例'),
         rulePartials[0]?.fraction,
         templatePartials[0]?.fraction,
         (value) => {
@@ -1334,9 +1339,9 @@ function ExitEnginePage() {
           return `${numeric <= 1 ? numeric * 100 : numeric}%`;
         }
       );
-      append('分批2 R', rulePartials[1]?.r, templatePartials[1]?.r);
+      append(l('Partial 2 R', '分批2 R'), rulePartials[1]?.r, templatePartials[1]?.r);
       append(
-        '分批2 比例',
+        l('Partial 2 Fraction', '分批2 比例'),
         rulePartials[1]?.fraction,
         templatePartials[1]?.fraction,
         (value) => {
@@ -1516,7 +1521,7 @@ function ExitEnginePage() {
       return;
     }
     if (!templateForm.name.trim()) {
-      setError('模板名称不能为空');
+      setError(l('Template name is required', '模板名称不能为空'));
       return;
     }
     setSavingTemplate(true);
@@ -1527,7 +1532,7 @@ function ExitEnginePage() {
       setTemplateModalOpen(false);
       await refreshAll({ withLoading: false });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存模板失败');
+      setError(err instanceof Error ? err.message : l('Failed to save template', '保存模板失败'));
     } finally {
       setSavingTemplate(false);
     }
@@ -1549,7 +1554,7 @@ function ExitEnginePage() {
       }
       await refreshAll({ withLoading: false });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除模板失败');
+      setError(err instanceof Error ? err.message : l('Failed to delete template', '删除模板失败'));
     }
   };
 
@@ -1786,14 +1791,14 @@ function ExitEnginePage() {
       });
       await refreshAll({ withLoading: false });
       const effectiveRuleId = (savedRuleId || ruleIdForSave).trim();
-      const successMessage = `${ruleIdForSave ? '更新' : '创建'}资产 ${symbol} 应用成功`;
+      const successMessage = l(`${ruleIdForSave ? 'Updated' : 'Created'} asset application for ${symbol}`, `${ruleIdForSave ? '更新' : '创建'}资产 ${symbol} 应用成功`);
       setAssetSaveFeedback({ variant: 'success', message: successMessage });
       dispatch(addToast({ message: successMessage, variant: 'success', preventDuplicates: true }));
       setAssetEditingRuleId(effectiveRuleId);
       setAssetForm((prev) => ({ ...prev, ruleId: effectiveRuleId }));
       return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : '保存资产应用失败';
+      const message = err instanceof Error ? err.message : l('Failed to save asset application', '保存资产应用失败');
       setError(message);
       setAssetSaveFeedback({ variant: 'error', message });
       dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
@@ -1820,7 +1825,7 @@ function ExitEnginePage() {
         setAssetForm(EMPTY_ASSET_FORM);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除资产退出设置失败');
+      setError(err instanceof Error ? err.message : l('Failed to delete asset exit settings', '删除资产退出设置失败'));
     }
   };
 
@@ -1833,7 +1838,7 @@ function ExitEnginePage() {
       return;
     }
     const confirmed = window.confirm(
-      `将切换 ${symbol} 的生效规则为 ${ruleId}。系统会自动禁用该资产其他已启用规则，是否继续？`
+      l(`Switch the active rule for ${symbol} to ${ruleId}? Other enabled rules for this asset will be disabled automatically.`, `将切换 ${symbol} 的生效规则为 ${ruleId}。系统会自动禁用该资产其他已启用规则，是否继续？`)
     );
     if (!confirmed) {
       return;
@@ -1842,15 +1847,15 @@ function ExitEnginePage() {
       await activateExitRule(token, ruleId);
       await refreshAll({ withLoading: false });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '切换规则失败');
+      setError(err instanceof Error ? err.message : l('Failed to switch rule', '切换规则失败'));
     }
   };
 
   if (!token) {
-    return <RouteError status={401} message="缺少登录状态" />;
+    return <RouteError status={401} message={l('Sign-in required', '缺少登录状态')} />;
   }
   if (loading) {
-    return <LoadingIndicator message="正在加载 Exit Engine 状态..." />;
+    return <LoadingIndicator message={l('Loading Exit Engine status...', '正在加载 Exit Engine 状态...')} />;
   }
   if (error && summary.items.length === 0) {
     return <RouteError status={500} message={error} />;
@@ -1860,10 +1865,10 @@ function ExitEnginePage() {
     <div className={styles.page}>
       <PageHeader
         title="Exit Engine"
-        description="模板定义退出规则；资产应用模板后由引擎结合持仓、行情和策略信号计算并执行退出。"
+        description={l('Templates define exit rules. After a template is applied to an asset, the engine computes and executes exits from positions, market data, and strategy signals.', '模板定义退出规则；资产应用模板后由引擎结合持仓、行情和策略信号计算并执行退出。')}
         actions={[
           {
-            label: '刷新',
+            label: l('Refresh', '刷新'),
             variant: 'outline',
             onClick: () => {
               void refreshAll({ withLoading: true });
@@ -1873,28 +1878,28 @@ function ExitEnginePage() {
       />
 
       <div className={styles.syncStatus}>
-        risk spec：{riskSpecSummary?.specVersion ?? 'risk-spec/v0'} · asset rules：
-        {riskSpecSummary?.assetRules.length ?? 0} · global rules：
-        {riskSpecSummary?.globalRules.length ?? 0} · exit templates：
-        {riskSpecSummary?.exitTemplates.length ?? 0} · guardrails：
+        risk spec: {riskSpecSummary?.specVersion ?? 'risk-spec/v0'} · {l('asset rules:', 'asset rules：')}
+        {riskSpecSummary?.assetRules.length ?? 0} · {l('global rules:', 'global rules：')}
+        {riskSpecSummary?.globalRules.length ?? 0} · {l('exit templates:', 'exit templates：')}
+        {riskSpecSummary?.exitTemplates.length ?? 0} · guardrails:
         {riskSpecSummary?.guardrails ? 'loaded' : '—'}
       </div>
 
       <div className={styles.syncStatus}>
-        推送通道：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 数据范围：仅当天
+        {l('Push channel:', '推送通道：')} {wsConnected ? l('WebSocket Online', 'WebSocket 在线') : l('WebSocket Offline', 'WebSocket 离线')} · {l('Data range: today only', '数据范围：仅当天')}
       </div>
 
       <div className={styles.cards}>
-        <article className={styles.card}><h3>策略信号处理</h3><strong>{aggregate.strategySignals}</strong></article>
-        <article className={styles.card}><h3>退出价格更新</h3><strong>{aggregate.exitUpdates}</strong></article>
-        <article className={styles.card}><h3>触发订单</h3><strong>{aggregate.triggeredOrders}</strong></article>
-        <article className={styles.card}><h3>拦截订单</h3><strong>{aggregate.interceptedOrders}</strong></article>
-        <article className={styles.card}><h3>阻断订单</h3><strong>{aggregate.blockedOrders}</strong></article>
+        <article className={styles.card}><h3>{l('Strategy Signals Processed', '策略信号处理')}</h3><strong>{aggregate.strategySignals}</strong></article>
+        <article className={styles.card}><h3>{l('Exit Price Updates', '退出价格更新')}</h3><strong>{aggregate.exitUpdates}</strong></article>
+        <article className={styles.card}><h3>{l('Triggered Orders', '触发订单')}</h3><strong>{aggregate.triggeredOrders}</strong></article>
+        <article className={styles.card}><h3>{l('Intercepted Orders', '拦截订单')}</h3><strong>{aggregate.interceptedOrders}</strong></article>
+        <article className={styles.card}><h3>{l('Blocked Orders', '阻断订单')}</h3><strong>{aggregate.blockedOrders}</strong></article>
       </div>
 
       <section className={styles.panel}>
         <div className={styles.sectionHeader}>
-          <h3>退出模板（规则层）</h3>
+          <h3>{l('Exit Templates (Rule Layer)', '退出模板（规则层）')}</h3>
           <button
             type="button"
             className={styles.plusButton}
@@ -1902,8 +1907,8 @@ function ExitEnginePage() {
               setTemplateForm(EMPTY_TEMPLATE_FORM);
               setTemplateModalOpen(true);
             }}
-            aria-label="创建模板"
-            title="创建模板"
+            aria-label={l('Create Template', '创建模板')}
+            title={l('Create Template', '创建模板')}
           >
             +
           </button>
@@ -1912,11 +1917,11 @@ function ExitEnginePage() {
         <table className={`${styles.table} ${styles.assetRulesTable}`}>
           <thead>
             <tr>
-              <th>模板ID</th>
-              <th>名称</th>
-              <th>退出模式</th>
+              <th>{l('Template ID', '模板ID')}</th>
+              <th>{l('Name', '名称')}</th>
+              <th>{l('Exit Mode', '退出模式')}</th>
               <th>SL/TP</th>
-              <th>操作</th>
+              <th>{l('Actions', '操作')}</th>
             </tr>
           </thead>
           <tbody>
@@ -1931,8 +1936,8 @@ function ExitEnginePage() {
                     type="button"
                     onClick={() => loadTemplateForEdit(item)}
                     className={`${styles.linkButton} ${styles.iconButton}`}
-                    aria-label="编辑模板"
-                    title="编辑模板"
+                    aria-label={l('Edit Template', '编辑模板')}
+                    title={l('Edit Template', '编辑模板')}
                   >
                     <ActionIcon type="edit" />
                   </button>
@@ -1940,8 +1945,8 @@ function ExitEnginePage() {
                     type="button"
                     onClick={() => void handleDeleteTemplate(item.id)}
                     className={`${styles.linkButton} ${styles.iconButton}`}
-                    aria-label="删除模板"
-                    title="删除模板"
+                    aria-label={l('Delete Template', '删除模板')}
+                    title={l('Delete Template', '删除模板')}
                   >
                     <ActionIcon type="delete" />
                   </button>
@@ -1956,26 +1961,26 @@ function ExitEnginePage() {
         <div className={styles.modalBackdrop} onClick={templateModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h4>{templateForm.id ? '编辑退出模板' : '创建退出模板'}</h4>
+              <h4>{templateForm.id ? l('Edit Exit Template', '编辑退出模板') : l('Create Exit Template', '创建退出模板')}</h4>
               <button
                 type="button"
                 className={styles.secondaryButton}
                 onClick={() => setTemplateModalOpen(false)}
               >
-                关闭
+                {l('Close', '关闭')}
               </button>
             </div>
             <form className={styles.wizard} onSubmit={handleSaveTemplate}>
               <div className={styles.group}>
-                <h4>1. 基础</h4>
+                <h4>{l('1. Basics', '1. 基础')}</h4>
                 <div className={styles.grid3}>
                   <input
-                    placeholder="模板名称"
+                    placeholder={l('Template name', '模板名称')}
                     value={templateForm.name}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, name: event.target.value }))}
                   />
                   <input
-                    placeholder="模板描述"
+                    placeholder={l('Template description', '模板描述')}
                     value={templateForm.description}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, description: event.target.value }))}
                   />
@@ -1983,31 +1988,31 @@ function ExitEnginePage() {
                     value={templateForm.exitMode}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, exitMode: event.target.value }))}
                   >
-                    <option value="fixed_rr">固定 RR</option>
+                    <option value="fixed_rr">{l('Fixed RR', '固定 RR')}</option>
                     <option value="atr">ATR</option>
-                    <option value="trail_atr">追踪 ATR</option>
+                    <option value="trail_atr">{l('Trailing ATR', '追踪 ATR')}</option>
                   </select>
                 </div>
                 <div className={styles.hint}>
                   当前模式：{modeLabel(templateForm.exitMode)}。
                   {templateForm.exitMode === 'fixed_rr'
-                    ? ' TP 模式固定为 RR，SL 建议用偏移或固定价格。'
+                    ? l(' TP mode is fixed to RR; use an offset or fixed price for SL.', ' TP 模式固定为 RR，SL 建议用偏移或固定价格。')
                     : templateForm.exitMode === 'atr'
-                      ? ' SL/TP 模式自动使用 ATR。'
-                      : ' SL/TP 自动使用 ATR，并强制启用追踪止损。'}
+                      ? l(' SL/TP modes automatically use ATR.', ' SL/TP 模式自动使用 ATR。')
+                      : l(' SL/TP automatically use ATR and trailing stop is enforced.', ' SL/TP 自动使用 ATR，并强制启用追踪止损。')}
                 </div>
               </div>
 
               <div className={styles.group}>
-                <h4>2. SL/TP 规则</h4>
+                <h4>{l('2. SL/TP Rules', '2. SL/TP 规则')}</h4>
                 <div className={styles.grid3}>
                   <select
                     value={templateForm.stopLossMode}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossMode: event.target.value }))}
                     disabled={templateIsAtrFamily}
                   >
-                    <option value="fixed_price">SL 固定价格</option>
-                    <option value="offset">SL 偏移</option>
+                    <option value="fixed_price">{l('SL Fixed Price', 'SL 固定价格')}</option>
+                    <option value="offset">{l('SL Offset', 'SL 偏移')}</option>
                     <option value="atr">SL ATR</option>
                   </select>
                   <select
@@ -2015,10 +2020,10 @@ function ExitEnginePage() {
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitMode: event.target.value }))}
                     disabled={templateIsAtrFamily || templateForm.exitMode === 'fixed_rr'}
                   >
-                    <option value="fixed_price">TP 固定价格</option>
-                    <option value="offset">TP 偏移</option>
-                    <option value="rr">TP RR 倍数</option>
-                    <option value="partial">TP 分批</option>
+                    <option value="fixed_price">{l('TP Fixed Price', 'TP 固定价格')}</option>
+                    <option value="offset">{l('TP Offset', 'TP 偏移')}</option>
+                    <option value="rr">{l('TP RR Multiple', 'TP RR 倍数')}</option>
+                    <option value="partial">{l('TP Partial Exits', 'TP 分批')}</option>
                     <option value="atr">TP ATR</option>
                   </select>
                   <label className={styles.inlineCheckbox}>
@@ -2027,7 +2032,7 @@ function ExitEnginePage() {
                       checked={templateForm.enabled}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, enabled: event.target.checked }))}
                     />
-                    启用模板
+                    {l('Enable Template', '启用模板')}
                   </label>
                 </div>
                 <div className={styles.grid3}>
@@ -2036,33 +2041,33 @@ function ExitEnginePage() {
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, atrTimeframe: event.target.value }))}
                   >
                     {ATR_TIMEFRAME_OPTIONS.map((value) => (
-                      <option key={value} value={value}>ATR 周期: {value}</option>
+                      <option key={value} value={value}>{l('ATR period:', 'ATR 周期:')} {value}</option>
                     ))}
                   </select>
                 </div>
                 <div className={styles.grid4}>
                   {templateStopByPrice ? (
                     <input
-                      placeholder="SL 固定价格"
+                      placeholder={l('Fixed SL price', 'SL 固定价格')}
                       value={templateForm.stopLossPrice}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))}
                     />
                   ) : (
                     <input
-                      placeholder={templateForm.stopLossMode === 'atr' ? 'SL ATR 倍数' : 'SL 偏移'}
+                      placeholder={templateForm.stopLossMode === 'atr' ? l('SL ATR multiple', 'SL ATR 倍数') : l('SL offset', 'SL 偏移')}
                       value={templateForm.stopLossOffset}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))}
                     />
                   )}
                   {templateTakeByPrice ? (
                     <input
-                      placeholder="TP 固定价格"
+                      placeholder={l('Fixed TP price', 'TP 固定价格')}
                       value={templateForm.takeProfitPrice}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))}
                     />
                   ) : (
                     <input
-                      placeholder={templateForm.takeProfitMode === 'rr' ? 'TP RR 倍数' : templateForm.takeProfitMode === 'atr' ? 'TP ATR 倍数' : 'TP 偏移'}
+                      placeholder={templateForm.takeProfitMode === 'rr' ? l('TP RR multiple', 'TP RR 倍数') : templateForm.takeProfitMode === 'atr' ? l('TP ATR multiple', 'TP ATR 倍数') : l('TP offset', 'TP 偏移')}
                       value={templateForm.takeProfitOffset}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))}
                     />
@@ -2074,11 +2079,11 @@ function ExitEnginePage() {
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))}
                       disabled={templateForceTrailing}
                     />
-                    {templateForceTrailing ? '追踪 ATR SL/TP（已锁定）' : '追踪 ATR SL/TP'}
+                    {templateForceTrailing ? l('Trail ATR SL/TP (locked)', '追踪 ATR SL/TP（已锁定）') : l('Trail ATR SL/TP', '追踪 ATR SL/TP')}
                   </label>
                   <input
                     placeholder="Trailing ATR Offset"
-                    title="Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。"
+                    title={l('Trailing ATR requires Take Profit configuration for the initial TP; once active it moves SL and TP dynamically using ATR.', 'Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。')}
                     value={templateForm.trailingOffset}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, trailingOffset: event.target.value }))}
                     disabled={!templateForm.trailingEnabled}
@@ -2087,7 +2092,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>3. 分批/保本</h4>
+                <h4>{l('3. Partial Exits / Break-even', '3. 分批/保本')}</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2095,30 +2100,30 @@ function ExitEnginePage() {
                       checked={templateForm.breakEvenEnabled}
                       onChange={(event) => setTemplateForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))}
                     />
-                    保本触发
+                    {l('Break-even Trigger', '保本触发')}
                   </label>
                   <input
-                    placeholder="保本触发 R"
+                    placeholder={l('Break-even trigger R', '保本触发 R')}
                     value={templateForm.breakEvenTriggerR}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))}
                   />
                   <input
-                    placeholder="分批1: R"
+                    placeholder={l('Partial 1: R', '分批1: R')}
                     value={templateForm.partial1R}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial1R: event.target.value }))}
                   />
                   <input
-                    placeholder="分批1: 比例"
+                    placeholder={l('Partial 1: Fraction', '分批1: 比例')}
                     value={templateForm.partial1Fraction}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))}
                   />
                   <input
-                    placeholder="分批2: R"
+                    placeholder={l('Partial 2: R', '分批2: R')}
                     value={templateForm.partial2R}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial2R: event.target.value }))}
                   />
                   <input
-                    placeholder="分批2: 比例"
+                    placeholder={l('Partial 2: Fraction', '分批2: 比例')}
                     value={templateForm.partial2Fraction}
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))}
                   />
@@ -2127,7 +2132,7 @@ function ExitEnginePage() {
 
               <div className={styles.actionsRow}>
                 <button type="submit" disabled={savingTemplate}>
-                  {savingTemplate ? '保存中...' : templateForm.id ? '更新模板' : '创建模板'}
+                  {savingTemplate ? l('Saving...', '保存中...') : templateForm.id ? l('Update Template', '更新模板') : l('Create Template', '创建模板')}
                 </button>
                 <button
                   type="button"
@@ -2137,7 +2142,7 @@ function ExitEnginePage() {
                     setTemplateModalOpen(false);
                   }}
                 >
-                  取消
+                  {l('Cancel', '取消')}
                 </button>
               </div>
             </form>
@@ -2147,11 +2152,11 @@ function ExitEnginePage() {
 
       <section className={styles.panel}>
         <div className={styles.sectionHeader}>
-          <h3>资产应用（运行层）</h3>
+          <h3>{l('Asset Applications (Runtime Layer)', '资产应用（运行层）')}</h3>
           <div className={styles.actionsRow}>
-            <span>将模板应用到资产，并生成实时 SL/TP 与退出行为</span>
+            <span>{l('Apply templates to assets to generate realtime SL/TP and exit behavior.', '将模板应用到资产，并生成实时 SL/TP 与退出行为')}</span>
             <button type="button" onClick={handleCreateAssetSettingsModal}>
-              新建资产应用
+              {l('New Asset Application', '新建资产应用')}
             </button>
           </div>
         </div>
@@ -2160,15 +2165,15 @@ function ExitEnginePage() {
           <thead>
             <tr>
               <th>Symbol</th>
-              <th>规则ID</th>
-              <th>状态</th>
-              <th>模板</th>
-              <th>退出模式</th>
+              <th>{l('Rule ID', '规则ID')}</th>
+              <th>{l('Status', '状态')}</th>
+              <th>{l('Template', '模板')}</th>
+              <th>{l('Exit Mode', '退出模式')}</th>
               <th>SL</th>
               <th>TP</th>
-              <th>触发策略</th>
-              <th>覆盖项</th>
-              <th>操作</th>
+              <th>{l('Trigger Strategy', '触发策略')}</th>
+              <th>{l('Overrides', '覆盖项')}</th>
+              <th>{l('Actions', '操作')}</th>
             </tr>
           </thead>
           <tbody>
@@ -2189,7 +2194,7 @@ function ExitEnginePage() {
                 <tr key={`${symbol}-${toText(rule.rule_id)}`}>
                   <td>{symbol}</td>
                   <td>{rule.rule_id ?? '-'}</td>
-                  <td>{isEnabled ? '已生效（同资产其余规则自动禁用）' : '未生效（同资产已有生效规则）'}</td>
+                  <td>{isEnabled ? l('Active (other rules for this asset are disabled automatically)', '已生效（同资产其余规则自动禁用）') : l('Inactive (another rule for this asset is active)', '未生效（同资产已有生效规则）')}</td>
                   <td>{template?.name ?? '-'}</td>
                   <td>{modeLabel(toText(rule.exit_mode || template?.settings.exit_mode || rule.rule_type || 'strategy_exit'))}</td>
                   <td>{formatPrice(stop.stopLoss)}</td>
@@ -2201,8 +2206,8 @@ function ExitEnginePage() {
                       type="button"
                       className={`${styles.linkButton} ${styles.iconButton}`}
                       onClick={() => handleOpenAssetSettingsModal(runtimeItem, rule)}
-                      aria-label="设置规则"
-                      title="设置规则"
+                      aria-label={l('Configure rule', '设置规则')}
+                      title={l('Configure rule', '设置规则')}
                     >
                       <ActionIcon type="settings" />
                     </button>
@@ -2210,8 +2215,8 @@ function ExitEnginePage() {
                       type="button"
                       className={`${styles.linkButton} ${styles.iconButton}`}
                       onClick={() => handleOpenAssetSettingsModal(runtimeItem, rule)}
-                      aria-label="编辑规则"
-                      title="编辑规则"
+                      aria-label={l('Edit rule', '编辑规则')}
+                      title={l('Edit rule', '编辑规则')}
                     >
                       <ActionIcon type="edit" />
                     </button>
@@ -2220,8 +2225,8 @@ function ExitEnginePage() {
                         type="button"
                         className={`${styles.linkButton} ${styles.iconButton}`}
                         onClick={() => void handleActivateRule(symbol, rule.rule_id, isEnabled)}
-                        aria-label="应用规则"
-                        title="应用规则"
+                        aria-label={l('Apply rule', '应用规则')}
+                        title={l('Apply rule', '应用规则')}
                       >
                         <ActionIcon type="apply" />
                       </button>
@@ -2230,8 +2235,8 @@ function ExitEnginePage() {
                       type="button"
                       className={`${styles.linkButton} ${styles.iconButton}`}
                       onClick={() => void handleDeleteAssetSettings(rule.rule_id)}
-                      aria-label="删除规则"
-                      title="删除规则"
+                      aria-label={l('Delete rule', '删除规则')}
+                      title={l('Delete rule', '删除规则')}
                     >
                       <ActionIcon type="delete" />
                     </button>
@@ -2247,23 +2252,23 @@ function ExitEnginePage() {
         <div className={styles.modalBackdrop} onClick={assetSettingsModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h4>资产应用设置</h4>
+              <h4>{l('Asset Application Settings', '资产应用设置')}</h4>
               <button
                 type="button"
                 className={styles.secondaryButton}
                 onClick={() => setAssetSettingsModalOpen(false)}
               >
-                关闭
+                {l('Close', '关闭')}
               </button>
             </div>
 
             <div className={styles.wizard}>
               <div className={styles.group}>
-                <h4>1. 资产与模板</h4>
+                <h4>{l('1. Asset and Template', '1. 资产与模板')}</h4>
                 <div className={styles.grid3}>
                   <input
                     list="exit-engine-asset-symbols"
-                    placeholder="输入资产代码，例如 MNQ"
+                    placeholder={l('Enter an asset symbol, e.g. MNQ', '输入资产代码，例如 MNQ')}
                     value={assetForm.symbol}
                     onChange={(event) =>
                       setAssetForm((prev) => {
@@ -2289,7 +2294,7 @@ function ExitEnginePage() {
                       setAssetForm((prev) => ({ ...prev, templateId: event.target.value }))
                     }
                   >
-                    <option value="">选择模板</option>
+                    <option value="">{l('Select Template', '选择模板')}</option>
                     {templates.map((item) => (
                       <option key={String(item.id)} value={String(item.id)}>
                         {item.name}
@@ -2304,29 +2309,29 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, enabled: event.target.checked }))
                       }
                     />
-                    启用资产退出
+                    {l('Enable Asset Exit', '启用资产退出')}
                   </label>
                 </div>
                 <div className={styles.hint}>
-                  “启用资产退出”控制当前资产的运行层 `strategy_exit` 规则是否生效；模板只定义退出参数，不包含这个激活状态。
+                  {l('“Enable Asset Exit” controls whether the runtime strategy_exit rule is active for this asset. Templates define exit parameters only, not activation state.', '“启用资产退出”控制当前资产的运行层 `strategy_exit` 规则是否生效；模板只定义退出参数，不包含这个激活状态。')}
                 </div>
                 <div className={styles.grid3}>
                   <input
-                    placeholder={withAssetFieldHint('positionMaxNet', '最大净仓')}
+                    placeholder={withAssetFieldHint('positionMaxNet', l('Max net position', '最大净仓'))}
                     value={assetForm.positionMaxNet}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, positionMaxNet: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('positionMaxLong', '最大多仓')}
+                    placeholder={withAssetFieldHint('positionMaxLong', l('Max long position', '最大多仓'))}
                     value={assetForm.positionMaxLong}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, positionMaxLong: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('positionMaxShort', '最大空仓')}
+                    placeholder={withAssetFieldHint('positionMaxShort', l('Max short position', '最大空仓'))}
                     value={assetForm.positionMaxShort}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, positionMaxShort: event.target.value }))
@@ -2336,17 +2341,17 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>2. 资产级风控</h4>
+                <h4>{l('2. Asset-level Risk', '2. 资产级风控')}</h4>
                 <div className={styles.grid4}>
                   <input
-                    placeholder={withAssetFieldHint('maxUnrealizedLoss', '最大浮亏金额')}
+                    placeholder={withAssetFieldHint('maxUnrealizedLoss', l('Max unrealized loss', '最大浮亏金额'))}
                     value={assetForm.maxUnrealizedLoss}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, maxUnrealizedLoss: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('maxLossHoldMinutes', '最大浮亏保持时间(分钟)')}
+                    placeholder={withAssetFieldHint('maxLossHoldMinutes', l('Max unrealized-loss duration (minutes)', '最大浮亏保持时间(分钟)'))}
                     value={assetForm.maxLossHoldMinutes}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, maxLossHoldMinutes: event.target.value }))
@@ -2356,7 +2361,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>3. 反向信号退出（资产级）</h4>
+                <h4>{l('3. Reverse Signal Exit (Asset-level)', '3. 反向信号退出（资产级）')}</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2366,10 +2371,10 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, strategySignalExitEnabled: event.target.checked }))
                       }
                     />
-                    反向信号可触发退出
+                    {l('Reverse signals may trigger an exit', '反向信号可触发退出')}
                   </label>
                   <input
-                    placeholder={withAssetFieldHint('exitCooldownSeconds', '退出冷却秒数')}
+                    placeholder={withAssetFieldHint('exitCooldownSeconds', l('Exit cooldown (seconds)', '退出冷却秒数'))}
                     value={assetForm.exitCooldownSeconds}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, exitCooldownSeconds: event.target.value }))
@@ -2381,34 +2386,34 @@ function ExitEnginePage() {
                       setAssetForm((prev) => ({ ...prev, reverseSignalPolicy: event.target.value }))
                     }
                   >
-                    <option value="ignore">忽略反向信号</option>
-                    <option value="reduce_only">仅减仓</option>
-                    <option value="close_only">仅平仓</option>
-                    <option value="reduce_then_close">先减后平</option>
+                    <option value="ignore">{l('Ignore reverse signal', '忽略反向信号')}</option>
+                    <option value="reduce_only">{l('Reduce only', '仅减仓')}</option>
+                    <option value="close_only">{l('Close only', '仅平仓')}</option>
+                    <option value="reduce_then_close">{l('Reduce, then close', '先减后平')}</option>
                   </select>
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalMinHoldSeconds', '最短持仓秒数')}
+                    placeholder={withAssetFieldHint('reverseSignalMinHoldSeconds', l('Minimum hold (seconds)', '最短持仓秒数'))}
                     value={assetForm.reverseSignalMinHoldSeconds}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, reverseSignalMinHoldSeconds: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalCooldownSeconds', '反向冷却秒数')}
+                    placeholder={withAssetFieldHint('reverseSignalCooldownSeconds', l('Reverse cooldown (seconds)', '反向冷却秒数'))}
                     value={assetForm.reverseSignalCooldownSeconds}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, reverseSignalCooldownSeconds: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalConfirmTicks', '确认信号次数')}
+                    placeholder={withAssetFieldHint('reverseSignalConfirmTicks', l('Confirmation signal count', '确认信号次数'))}
                     value={assetForm.reverseSignalConfirmTicks}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, reverseSignalConfirmTicks: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalMaxTriggersPerWindow', '窗口最大触发次数')}
+                    placeholder={withAssetFieldHint('reverseSignalMaxTriggersPerWindow', l('Max triggers per window', '窗口最大触发次数'))}
                     value={assetForm.reverseSignalMaxTriggersPerWindow}
                     onChange={(event) =>
                       setAssetForm((prev) => ({
@@ -2418,14 +2423,14 @@ function ExitEnginePage() {
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalWindowSeconds', '统计窗口秒数')}
+                    placeholder={withAssetFieldHint('reverseSignalWindowSeconds', l('Statistics window (seconds)', '统计窗口秒数'))}
                     value={assetForm.reverseSignalWindowSeconds}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, reverseSignalWindowSeconds: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('reverseSignalMinFavorablePnl', '最小正收益(货币)')}
+                    placeholder={withAssetFieldHint('reverseSignalMinFavorablePnl', l('Minimum favorable PnL (currency)', '最小正收益(货币)'))}
                     value={assetForm.reverseSignalMinFavorablePnl}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, reverseSignalMinFavorablePnl: event.target.value }))
@@ -2435,7 +2440,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>4. SL/TP 覆盖</h4>
+                <h4>{l('4. SL/TP Overrides', '4. SL/TP 覆盖')}</h4>
                 <div className={styles.grid4}>
                   <select
                     value={assetForm.atrTimeframe}
@@ -2443,29 +2448,29 @@ function ExitEnginePage() {
                       setAssetForm((prev) => ({ ...prev, atrTimeframe: event.target.value }))
                     }
                   >
-                    <option value="inherit">ATR 周期继承模板 ({inheritedAtrTimeframe})</option>
+                    <option value="inherit">{l('ATR timeframe inherits template', 'ATR 周期继承模板')} ({inheritedAtrTimeframe})</option>
                     {ATR_TIMEFRAME_OPTIONS.map((value) => (
-                      <option key={value} value={value}>ATR 周期: {value}</option>
+                      <option key={value} value={value}>{l('ATR timeframe:', 'ATR 周期:')} {value}</option>
                     ))}
                   </select>
                   <select
                     value={assetForm.stopLossMode}
                     onChange={(event) => handleStopLossModeChange(event.target.value)}
                   >
-                    <option value="inherit">SL 继承模板</option>
-                    <option value="fixed_price">SL 固定价格</option>
-                    <option value="offset">SL 偏移</option>
+                    <option value="inherit">{l('SL inherits template', 'SL 继承模板')}</option>
+                    <option value="fixed_price">{l('SL fixed price', 'SL 固定价格')}</option>
+                    <option value="offset">{l('SL offset', 'SL 偏移')}</option>
                     <option value="atr">SL ATR</option>
                   </select>
                   <select
                     value={assetForm.takeProfitMode}
                     onChange={(event) => handleTakeProfitModeChange(event.target.value)}
                   >
-                    <option value="inherit">TP 继承模板</option>
-                    <option value="fixed_price">TP 固定价格</option>
-                    <option value="offset">TP 偏移</option>
+                    <option value="inherit">{l('TP inherits template', 'TP 继承模板')}</option>
+                    <option value="fixed_price">{l('TP fixed price', 'TP 固定价格')}</option>
+                    <option value="offset">{l('TP offset', 'TP 偏移')}</option>
                     <option value="rr">TP RR</option>
-                    <option value="partial">TP 分批</option>
+                    <option value="partial">{l('TP partial exits', 'TP 分批')}</option>
                     <option value="atr">TP ATR</option>
                   </select>
                   {assetForm.stopLossMode === 'inherit' ? (
@@ -2473,13 +2478,13 @@ function ExitEnginePage() {
                       readOnly
                       value={
                         inheritedStopMode === 'fixed_price'
-                          ? `模板SL: 固定价格 ${inheritedStopPrice || '-'}`
+                          ? l(`Template SL: fixed price ${inheritedStopPrice || '-'}`, `模板SL: 固定价格 ${inheritedStopPrice || '-'}`)
                           : `模板SL: ${stopModeLabel(inheritedStopMode)} ${inheritedStopOffset || '-'}`
                       }
                     />
                   ) : assetForm.stopLossMode === 'fixed_price' ? (
                     <input
-                      placeholder={withAssetFieldHint('stopLossPrice', 'SL 固定价格')}
+                      placeholder={withAssetFieldHint('stopLossPrice', l('Fixed SL price', 'SL 固定价格'))}
                       value={assetForm.stopLossPrice}
                       onChange={(event) =>
                         setAssetForm((prev) => ({ ...prev, stopLossPrice: event.target.value }))
@@ -2487,7 +2492,7 @@ function ExitEnginePage() {
                     />
                   ) : (
                     <input
-                      placeholder={withAssetFieldHint('stopLossOffset', 'SL 偏移/ATR倍数')}
+                      placeholder={withAssetFieldHint('stopLossOffset', l('SL offset / ATR multiple', 'SL 偏移/ATR倍数'))}
                       value={assetForm.stopLossOffset}
                       onChange={(event) =>
                         setAssetForm((prev) => ({ ...prev, stopLossOffset: event.target.value }))
@@ -2499,13 +2504,13 @@ function ExitEnginePage() {
                       readOnly
                       value={
                         inheritedTakeMode === 'fixed_price'
-                          ? `模板TP: 固定价格 ${inheritedTakePrice || '-'}`
+                          ? l(`Template TP: fixed price ${inheritedTakePrice || '-'}`, `模板TP: 固定价格 ${inheritedTakePrice || '-'}`)
                           : `模板TP: ${tpModeLabel(inheritedTakeMode)} ${inheritedTakeOffset || '-'}`
                       }
                     />
                   ) : assetForm.takeProfitMode === 'fixed_price' ? (
                     <input
-                      placeholder={withAssetFieldHint('takeProfitPrice', 'TP 固定价格')}
+                      placeholder={withAssetFieldHint('takeProfitPrice', l('Fixed TP price', 'TP 固定价格'))}
                       value={assetForm.takeProfitPrice}
                       onChange={(event) =>
                         setAssetForm((prev) => ({ ...prev, takeProfitPrice: event.target.value }))
@@ -2513,7 +2518,7 @@ function ExitEnginePage() {
                     />
                   ) : (
                     <input
-                      placeholder={withAssetFieldHint('takeProfitOffset', 'TP 偏移/RR/ATR倍数')}
+                      placeholder={withAssetFieldHint('takeProfitOffset', l('TP offset / RR / ATR multiple', 'TP 偏移/RR/ATR倍数'))}
                       value={assetForm.takeProfitOffset}
                       onChange={(event) =>
                         setAssetForm((prev) => ({ ...prev, takeProfitOffset: event.target.value }))
@@ -2524,7 +2529,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>5. 追踪 / 保本 / 分批</h4>
+                <h4>{l('5. Trailing / Break-even / Partial Exits', '5. 追踪 / 保本 / 分批')}</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2534,11 +2539,11 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, trailingEnabled: event.target.checked }))
                       }
                     />
-                    追踪 ATR SL/TP
+                    {l('Trail ATR SL/TP', '追踪 ATR SL/TP')}
                   </label>
                   <input
                     placeholder={withAssetFieldHint('trailingOffset', 'Trailing ATR Offset')}
-                    title="Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。"
+                    title={l('Trailing ATR requires an initial TP from the Take Profit configuration. Once active, it moves SL and TP dynamically using ATR.', 'Trailing ATR 依赖 Take Profit 配置提供初始 TP；激活后按 ATR 动态移动 SL 和 TP。')}
                     value={assetForm.trailingOffset}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, trailingOffset: event.target.value }))
@@ -2552,38 +2557,38 @@ function ExitEnginePage() {
                         setAssetForm((prev) => ({ ...prev, breakEvenEnabled: event.target.checked }))
                       }
                     />
-                    启用保本触发
+                    {l('Enable break-even trigger', '启用保本触发')}
                   </label>
                   <input
-                    placeholder={withAssetFieldHint('breakEvenTriggerR', '保本触发 R')}
+                    placeholder={withAssetFieldHint('breakEvenTriggerR', l('Break-even trigger R', '保本触发 R'))}
                     value={assetForm.breakEvenTriggerR}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, breakEvenTriggerR: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('partial1R', '分批1: R')}
+                    placeholder={withAssetFieldHint('partial1R', l('Partial 1: R', '分批1: R'))}
                     value={assetForm.partial1R}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, partial1R: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('partial1Fraction', '分批1: 比例')}
+                    placeholder={withAssetFieldHint('partial1Fraction', l('Partial 1: Fraction', '分批1: 比例'))}
                     value={assetForm.partial1Fraction}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, partial1Fraction: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('partial2R', '分批2: R')}
+                    placeholder={withAssetFieldHint('partial2R', l('Partial 2: R', '分批2: R'))}
                     value={assetForm.partial2R}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, partial2R: event.target.value }))
                     }
                   />
                   <input
-                    placeholder={withAssetFieldHint('partial2Fraction', '分批2: 比例')}
+                    placeholder={withAssetFieldHint('partial2Fraction', l('Partial 2: Fraction', '分批2: 比例'))}
                     value={assetForm.partial2Fraction}
                     onChange={(event) =>
                       setAssetForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))
@@ -2593,12 +2598,12 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.previewPanel}>
-                <div>资产：{assetForm.symbol || '-'}</div>
-                <div>模板：{selectedTemplate?.name ?? '-'}</div>
-                <div>预计市价：{formatPrice(preview.marketPrice)}</div>
-                <div>预计 SL：{formatPrice(preview.resolvedSl)}</div>
-                <div>预计 TP：{formatPrice(preview.resolvedTp)}</div>
-              <div>当前 ATR ({assetForm.atrTimeframe === 'inherit' ? inheritedAtrTimeframe : assetForm.atrTimeframe})：{formatPrice(preview.atr)}</div>
+                <div>{l('Asset:', '资产：')} {assetForm.symbol || '-'}</div>
+                <div>{l('Template:', '模板：')} {selectedTemplate?.name ?? '-'}</div>
+                <div>{l('Estimated Market Price:', '预计市价：')} {formatPrice(preview.marketPrice)}</div>
+                <div>{l('Estimated SL:', '预计 SL：')} {formatPrice(preview.resolvedSl)}</div>
+                <div>{l('Estimated TP:', '预计 TP：')} {formatPrice(preview.resolvedTp)}</div>
+              <div>{l('Current ATR', '当前 ATR')} ({assetForm.atrTimeframe === 'inherit' ? inheritedAtrTimeframe : assetForm.atrTimeframe}): {formatPrice(preview.atr)}</div>
               </div>
               {assetSaveFeedback ? (
                 <div
@@ -2622,14 +2627,14 @@ function ExitEnginePage() {
                   }}
                   disabled={savingAsset}
                 >
-                  {savingAsset ? '保存中...' : currentAssetRuleId ? '更新设置' : '保存设置'}
+                  {savingAsset ? l('Saving...', '保存中...') : currentAssetRuleId ? l('Update Settings', '更新设置') : l('Save Settings', '保存设置')}
                 </button>
                 <button
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => setAssetSettingsModalOpen(false)}
                 >
-                  取消
+                  {l('Cancel', '取消')}
                 </button>
               </div>
             </div>
@@ -2638,7 +2643,7 @@ function ExitEnginePage() {
       ) : null}
 
       <section className={styles.panel}>
-        <h3>资产运行卡片</h3>
+        <h3>{l('Asset Runtime Cards', '资产运行卡片')}</h3>
         <div className={styles.runtimeCards}>
           {runtimeCards.map((item) => (
             <article key={item.symbol} className={styles.runtimeCard}>
@@ -2647,15 +2652,15 @@ function ExitEnginePage() {
                 <span>{item.templateName}</span>
               </div>
               <div className={styles.runtimeGrid}>
-                <span>退出模式：{item.exitMode}</span>
-                <span>SL模式：{item.stopMode}</span>
-                <span>TP模式：{item.takeMode}</span>
-                <span>信号来源：{item.signalSource}</span>
-                <span>持仓：{item.positionQty}</span>
-                <span>市价：{formatPrice(item.marketPrice)}</span>
+                <span>{l('Exit Mode:', '退出模式：')} {item.exitMode}</span>
+                <span>{l('SL Mode:', 'SL模式：')} {item.stopMode}</span>
+                <span>{l('TP Mode:', 'TP模式：')} {item.takeMode}</span>
+                <span>{l('Signal Source:', '信号来源：')} {item.signalSource}</span>
+                <span>{l('Position:', '持仓：')} {item.positionQty}</span>
+                <span>{l('Market Price:', '市价：')} {formatPrice(item.marketPrice)}</span>
                 <span>ATR ({item.atrTimeframe})：{formatPrice(item.atr)}</span>
-                <span>SL：{item.stopLoss === null ? '待配置' : formatPrice(item.stopLoss)}</span>
-                <span>TP：{item.takeProfit === null ? '待配置' : formatPrice(item.takeProfit)}</span>
+                <span>SL: {item.stopLoss === null ? l('Not configured', '待配置') : formatPrice(item.stopLoss)}</span>
+                <span>TP: {item.takeProfit === null ? l('Not configured', '待配置') : formatPrice(item.takeProfit)}</span>
               </div>
               <button
                 type="button"
@@ -2671,7 +2676,7 @@ function ExitEnginePage() {
                   }
                 }}
               >
-                编辑资产应用
+                {l('Edit Asset Application', '编辑资产应用')}
               </button>
             </article>
           ))}
@@ -2679,20 +2684,20 @@ function ExitEnginePage() {
       </section>
 
       <section className={styles.panel}>
-        <h3>资产运行状态</h3>
+        <h3>{l('Asset Runtime Status', '资产运行状态')}</h3>
         <table className={styles.table}>
           <thead>
             <tr>
               <th>Symbol</th>
-              <th>模板</th>
-              <th>退出模式</th>
-              <th>信号来源</th>
+              <th>{l('Template', '模板')}</th>
+              <th>{l('Exit Mode', '退出模式')}</th>
+              <th>{l('Signal Source', '信号来源')}</th>
               <th>SL</th>
               <th>TP</th>
-              <th>持仓</th>
-              <th>最新价</th>
-              <th>触发</th>
-              <th>拦截</th>
+              <th>{l('Position', '持仓')}</th>
+              <th>{l('Latest Price', '最新价')}</th>
+              <th>{l('Triggered', '触发')}</th>
+              <th>{l('Blocked', '拦截')}</th>
             </tr>
           </thead>
           <tbody>
@@ -2725,7 +2730,7 @@ function ExitEnginePage() {
       </section>
 
       <section className={styles.panel}>
-        <h3>风控/退出日志</h3>
+        <h3>{l('Risk / Exit Logs', '风控/退出日志')}</h3>
         <ul className={styles.logs}>
           {summary.logs.slice(0, 80).map((item, index) => (
             <li key={`${item.timestamp}-${index}`}>
@@ -2738,20 +2743,20 @@ function ExitEnginePage() {
       </section>
 
       <section className={styles.panel}>
-        <h3>平仓订单（真实订单源，仅当天）</h3>
+        <h3>{l('Closing Orders (live order source, today only)', '平仓订单（真实订单源，仅当天）')}</h3>
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>时间</th>
+              <th>{l('Time', '时间')}</th>
               <th>Symbol</th>
-              <th>动作</th>
-              <th>数量</th>
+              <th>{l('Action', '动作')}</th>
+              <th>{l('Quantity', '数量')}</th>
               <th>PnL</th>
               <th>Commission</th>
-              <th>策略</th>
-              <th>退出原因</th>
-              <th>订单ID</th>
-              <th>状态</th>
+              <th>{l('Strategy', '策略')}</th>
+              <th>{l('Exit Reason', '退出原因')}</th>
+              <th>{l('Order ID', '订单ID')}</th>
+              <th>{l('Status', '状态')}</th>
             </tr>
           </thead>
           <tbody>
@@ -2785,20 +2790,20 @@ function ExitEnginePage() {
         <div className={styles.modalBackdrop} onClick={selectedOrderModalDismiss.handleBackdropClick}>
           <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h4>订单详情</h4>
+              <h4>{l('Order Details', '订单详情')}</h4>
               <button type="button" className={styles.secondaryButton} onClick={() => setSelectedOrder(null)}>
-                关闭
+                {l('Close', '关闭')}
               </button>
             </div>
             <div className={styles.modalGrid}>
-              <span>订单ID：{selectedOrder.order_id ?? '-'}</span>
-              <span>时间：{selectedOrder.timestamp ?? '-'}</span>
-              <span>资产：{selectedOrder.symbol ?? '-'}</span>
-              <span>动作：{selectedOrder.action ?? '-'}</span>
-              <span>数量：{selectedOrder.quantity ?? '-'}</span>
-              <span>状态：{selectedOrder.status ?? '-'}</span>
-              <span>策略：{extractOrderStrategy(selectedOrder) ?? '-'}</span>
-              <span>退出原因：{extractOrderReason(selectedOrder) ?? '-'}</span>
+              <span>{l('Order ID:', '订单ID：')} {selectedOrder.order_id ?? '-'}</span>
+              <span>{l('Time:', '时间：')} {selectedOrder.timestamp ?? '-'}</span>
+              <span>{l('Asset:', '资产：')} {selectedOrder.symbol ?? '-'}</span>
+              <span>{l('Action:', '动作：')} {selectedOrder.action ?? '-'}</span>
+              <span>{l('Quantity:', '数量：')} {selectedOrder.quantity ?? '-'}</span>
+              <span>{l('Status:', '状态：')} {selectedOrder.status ?? '-'}</span>
+              <span>{l('Strategy:', '策略：')} {extractOrderStrategy(selectedOrder) ?? '-'}</span>
+              <span>{l('Exit Reason:', '退出原因：')} {extractOrderReason(selectedOrder) ?? '-'}</span>
             </div>
             <pre className={styles.detailsPre}>
               {JSON.stringify(selectedOrder.details ?? {}, null, 2)}

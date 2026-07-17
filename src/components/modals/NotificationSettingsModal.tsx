@@ -4,6 +4,7 @@ import styles from './NotificationSettingsModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { fetchNotificationSettings, saveNotificationSettings } from '@store/thunks/notificationSettings';
 import type { NotificationSettingsPayload } from '@services/notificationSettingsApi';
+import { useTranslation } from '@i18n';
 
 interface NotificationSettingsModalProps {
   open: boolean;
@@ -30,6 +31,9 @@ const isEqualSettings = (
 };
 
 function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalProps) {
+  const { i18n } = useTranslation();
+  const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+  const l = (english: string, chinese: string) => isEnglish ? english : chinese;
   const dispatch = useAppDispatch();
   const settingsState = useAppSelector((state) => state.notificationSettings);
   const [activeTab, setActiveTab] = useState<TabKey>('basic');
@@ -165,8 +169,8 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
       <section className={styles.card}>
         <header className={styles.cardHeader}>
           <div>
-            <h3>Telegram 通知</h3>
-            <p>配置机器人凭据以接收策略事件的即时推送。</p>
+            <h3>{l('Telegram Notifications', 'Telegram 通知')}</h3>
+            <p>{l('Configure bot credentials to receive instant strategy event notifications.', '配置机器人凭据以接收策略事件的即时推送。')}</p>
           </div>
           <label className={styles.switch}>
             <input
@@ -184,7 +188,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
               type="text"
               value={formState.telegram.botToken}
               onChange={(event) => handleTelegramField('botToken', event.target.value)}
-              placeholder="请输入 @BotFather 分配的 Token"
+              placeholder={l('Enter the token assigned by @BotFather', '请输入 @BotFather 分配的 Token')}
             />
           </label>
           <label className={styles.field}>
@@ -193,7 +197,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
               type="text"
               value={formState.telegram.chatId}
               onChange={(event) => handleTelegramField('chatId', event.target.value)}
-              placeholder="请输入目标会话的 Chat ID"
+              placeholder={l('Enter the target chat ID', '请输入目标会话的 Chat ID')}
             />
           </label>
         </div>
@@ -201,8 +205,8 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
       <section className={styles.card}>
         <header className={styles.cardHeader}>
           <div>
-            <h3>邮件通知</h3>
-            <p>将执行结果和风控事件发送到指定邮箱。</p>
+            <h3>{l('Email Notifications', '邮件通知')}</h3>
+            <p>{l('Send execution results and risk events to a designated email address.', '将执行结果和风控事件发送到指定邮箱。')}</p>
           </div>
           <label className={styles.switch}>
             <input
@@ -215,12 +219,12 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
         </header>
         <div className={styles.fieldGrid}>
           <label className={styles.field}>
-            <span>邮箱地址</span>
+            <span>{l('Email Address', '邮箱地址')}</span>
             <input
               type="email"
               value={formState.email.address}
               onChange={(event) => handleEmailField(event.target.value)}
-              placeholder="例如 alerts@example.com"
+              placeholder={l('e.g. alerts@example.com', '例如 alerts@example.com')}
             />
           </label>
         </div>
@@ -228,13 +232,13 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
       <section className={styles.card}>
         <header className={styles.cardHeader}>
           <div>
-            <h3>交易时段提醒</h3>
-            <p>在设定的时间窗口内发送开盘与收盘提醒。</p>
+            <h3>{l('Trading Session Reminders', '交易时段提醒')}</h3>
+            <p>{l('Send market open and close reminders within the configured time window.', '在设定的时间窗口内发送开盘与收盘提醒。')}</p>
           </div>
         </header>
         <div className={styles.fieldGrid}>
           <label className={styles.field}>
-            <span>开始时间</span>
+            <span>{l('Start Time', '开始时间')}</span>
             <input
               type="time"
               value={formState.reminder.startTime}
@@ -242,7 +246,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
             />
           </label>
           <label className={styles.field}>
-            <span>结束时间</span>
+            <span>{l('End Time', '结束时间')}</span>
             <input
               type="time"
               value={formState.reminder.endTime}
@@ -257,7 +261,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
               checked={formState.reminder.browser}
               onChange={(event) => handleReminderToggle('browser', event.target.checked)}
             />
-            浏览器提醒
+            {l('Browser Reminders', '浏览器提醒')}
           </label>
           <label>
             <input
@@ -265,23 +269,23 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
               checked={formState.reminder.telegram}
               onChange={(event) => handleReminderToggle('telegram', event.target.checked)}
             />
-            Telegram 提醒
+            {l('Telegram Reminders', 'Telegram 提醒')}
           </label>
         </div>
         <div className={styles.reminderActions}>
           <button
             type="button"
             className={styles.outlineButton}
-            onClick={() => window.alert('提醒测试已触发，将根据当前配置模拟发送。')}
+            onClick={() => window.alert(l('Reminder test triggered. A simulated notification will be sent using the current settings.', '提醒测试已触发，将根据当前配置模拟发送。'))}
           >
-            测试提醒
+            {l('Test Reminder', '测试提醒')}
           </button>
           <button
             type="button"
             className={styles.outlineButton}
             onClick={() => void dispatch(fetchNotificationSettings())}
           >
-            检查通道状态
+            {l('Check Channel Status', '检查通道状态')}
           </button>
         </div>
       </section>
@@ -294,10 +298,10 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
         <table className={styles.moduleTable}>
           <thead>
             <tr>
-              <th>事件类型</th>
-              <th>Chrome 通知</th>
+              <th>{l('Event Type', '事件类型')}</th>
+              <th>{l('Chrome Notifications', 'Chrome 通知')}</th>
               <th>Telegram</th>
-              <th>邮件</th>
+              <th>{l('Email', '邮件')}</th>
             </tr>
           </thead>
           <tbody>
@@ -346,7 +350,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
     <Modal
       open={open}
       onClose={onClose}
-      title="通知设置"
+      title={l('Notification Settings', '通知设置')}
       size="md"
       headerActions={
         <div className={styles.headerActions}>
@@ -356,7 +360,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
             onClick={handleReset}
             disabled={!hasServerData || (!hasChanges && !touched)}
           >
-            重置
+            {l('Reset', '重置')}
           </button>
           <button
             type="button"
@@ -364,7 +368,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
             onClick={handleSave}
             disabled={!hasChanges || saving}
           >
-            {saving ? '保存中…' : '保存设置'}
+            {saving ? l('Saving…', '保存中…') : l('Save Settings', '保存设置')}
           </button>
         </div>
       }
@@ -376,18 +380,18 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
             className={`${styles.tabButton} ${activeTab === 'basic' ? styles.tabButtonActive : ''}`.trim()}
             onClick={() => setActiveTab('basic')}
           >
-            基础设置
+            {l('Basic Settings', '基础设置')}
           </button>
           <button
             type="button"
             className={`${styles.tabButton} ${activeTab === 'modules' ? styles.tabButtonActive : ''}`.trim()}
             onClick={() => setActiveTab('modules')}
           >
-            模块通知
+            {l('Module Notifications', '模块通知')}
           </button>
         </div>
         {loading && !settingsState.data ? (
-          <div className={styles.loadingState}>正在加载通知设置…</div>
+          <div className={styles.loadingState}>{l('Loading notification settings…', '正在加载通知设置…')}</div>
         ) : null}
         {settingsState.error ? (
           <div className={styles.errorBanner}>{settingsState.error}</div>

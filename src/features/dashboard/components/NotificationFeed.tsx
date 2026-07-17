@@ -1,7 +1,11 @@
 import type { RequestStatus } from '@store/slices/notificationsSlice';
+import i18n, { useTranslation } from '@i18n';
 import PanelCard, { PanelAction } from './PanelCard';
 import styles from './NotificationFeed.module.css';
 import { NotificationItem } from '../types';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface NotificationFeedProps {
   notifications: NotificationItem[];
@@ -32,6 +36,7 @@ function NotificationFeed({
   onMarkAsRead,
   onDelete
 }: NotificationFeedProps) {
+  useTranslation();
   const isLoading = status === 'loading';
   const hasError = Boolean(error);
   const isEmpty = !notifications.length && !isLoading && !hasError;
@@ -41,7 +46,7 @@ function NotificationFeed({
 
   if (onRefresh) {
     headerActions.push({
-      label: isLoading ? '刷新中…' : '刷新',
+      label: isLoading ? l('Refreshing…', '刷新中…') : l('Refresh', '刷新'),
       onClick: () => {
         if (!isLoading) {
           onRefresh();
@@ -52,7 +57,7 @@ function NotificationFeed({
 
   if (onMarkAllRead) {
     headerActions.push({
-      label: '全部标记已读',
+      label: l('Mark All as Read', '全部标记已读'),
       onClick: () => {
         if (!isLoading) {
           onMarkAllRead();
@@ -62,24 +67,24 @@ function NotificationFeed({
   }
 
   return (
-    <PanelCard title="通知中心" actions={headerActions.length ? headerActions : undefined}>
+    <PanelCard title={l('Notification Center', '通知中心')} actions={headerActions.length ? headerActions : undefined}>
       <div className={styles.container}>
         <div className={styles.summaryRow}>
-          <span>未读：{unreadCount}</span>
-          <span>总计：{total}</span>
+          <span>{l('Unread', '未读')}: {unreadCount}</span>
+          <span>{l('Total', '总计')}: {total}</span>
         </div>
         {hasError ? (
           <div className={styles.statusMessage}>
             <span>{error}</span>
             {onRefresh ? (
               <button type="button" onClick={onRefresh} disabled={isLoading}>
-                重试
+                {l('Retry', '重试')}
               </button>
             ) : null}
           </div>
         ) : null}
-        {isLoading ? <div className={styles.statusMessage}>加载中…</div> : null}
-        {isEmpty ? <div className={styles.placeholder}>暂无通知</div> : null}
+        {isLoading ? <div className={styles.statusMessage}>{l('Loading…', '加载中…')}</div> : null}
+        {isEmpty ? <div className={styles.placeholder}>{l('No notifications', '暂无通知')}</div> : null}
         <div className={styles.list}>
           {notifications.map((notification) => {
             const acknowledging = acknowledgingIds?.includes(notification.id);
@@ -106,7 +111,7 @@ function NotificationFeed({
                         onClick={() => onMarkAsRead(notification.id)}
                         disabled={acknowledging || isLoading}
                       >
-                        {acknowledging ? '处理中…' : '标记已读'}
+                        {acknowledging ? l('Processing…', '处理中…') : l('Mark as Read', '标记已读')}
                       </button>
                     ) : null}
                     {onDelete ? (
@@ -115,7 +120,7 @@ function NotificationFeed({
                         onClick={() => onDelete(notification.id)}
                         disabled={deleting || isLoading}
                       >
-                        {deleting ? '删除中…' : '删除'}
+                        {deleting ? l('Deleting…', '删除中…') : l('Delete', '删除')}
                       </button>
                     ) : null}
                   </div>
@@ -126,7 +131,7 @@ function NotificationFeed({
           })}
         </div>
         {formattedTimestamp ? (
-          <div className={styles.footer}>最后更新：{formattedTimestamp}</div>
+          <div className={styles.footer}>{l('Last updated', '最后更新')}: {formattedTimestamp}</div>
         ) : null}
       </div>
     </PanelCard>

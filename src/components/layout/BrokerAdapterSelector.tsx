@@ -19,8 +19,13 @@ interface BrokerAdapterSelectorProps {
   fallback: BrokerAdapterInfo | null;
 }
 
-export const BROKER_ADAPTER_SWITCH_UI_ENABLED =
-  import.meta.env?.VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED === 'true';
+export const BROKER_ADAPTER_SWITCH_UI_ENABLED = (() => {
+  try {
+    return import.meta.env.VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED === 'true';
+  } catch {
+    return false;
+  }
+})();
 
 export const isBrokerProfileSelectable = (profile: BrokerProfile): boolean =>
   profile.enabled && profile.installed && profile.configured && !profile.active;

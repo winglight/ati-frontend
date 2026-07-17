@@ -18,6 +18,9 @@ import {
   updateStripeSettings
 } from '@services/licenseApi';
 
+const l = (english: string, chinese: string): string =>
+  (i18next.resolvedLanguage ?? i18next.language).toLowerCase().startsWith('en') ? english : chinese;
+
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
     return '—';
@@ -152,7 +155,7 @@ function SettingsPage() {
           return;
         }
         setAdminStatus('failed');
-        setAdminError(error instanceof Error ? error.message : '加载授权管理信息失败');
+        setAdminError(error instanceof Error ? error.message : l('Failed to load license administration data', '加载授权管理信息失败'));
       });
     return () => {
       active = false;
@@ -198,7 +201,7 @@ function SettingsPage() {
       setAdminStatus('ready');
     } catch (error) {
       setAdminStatus('failed');
-      setAdminError(error instanceof Error ? error.message : '刷新授权管理信息失败');
+      setAdminError(error instanceof Error ? error.message : l('Failed to refresh license administration data', '刷新授权管理信息失败'));
     }
   };
 
@@ -333,12 +336,12 @@ function SettingsPage() {
           <section className={styles.adminSection}>
             <div className={styles.servicesHeader}>
               <h2>License Admin</h2>
-              <div className={styles.timestamp}>管理员账号可直接授权、调试 Stripe、修改计划映射、查看 Waiting List 与 EULA 记录。</div>
+              <div className={styles.timestamp}>{l('Administrators can grant licenses, test Stripe, edit plan mappings, and review Waiting List and EULA records.', '管理员账号可直接授权、调试 Stripe、修改计划映射、查看 Waiting List 与 EULA 记录。')}</div>
             </div>
             {adminError ? <div className={styles.errorBanner}>{adminError}</div> : null}
             <div className={styles.adminActions}>
               <button className={styles.actionButton} type="button" onClick={() => void refreshAdmin()} disabled={adminStatus === 'loading'}>
-                刷新授权数据
+                {l('Refresh License Data', '刷新授权数据')}
               </button>
               <button
                 className={styles.actionButton}
@@ -349,7 +352,7 @@ function SettingsPage() {
                   await refreshAdmin();
                 }}
               >
-                直接授权 Pro 月付
+                {l('Grant Pro Monthly', '直接授权 Pro 月付')}
               </button>
               <button
                 className={styles.actionButtonSecondary}
@@ -360,7 +363,7 @@ function SettingsPage() {
                   await refreshAdmin();
                 }}
               >
-                撤销当前环境授权
+                {l('Revoke Current Environment License', '撤销当前环境授权')}
               </button>
             </div>
 
@@ -420,15 +423,15 @@ function SettingsPage() {
                     await refreshAdmin();
                   }}
                 >
-                  保存 Stripe 设置
+                  {l('Save Stripe Settings', '保存 Stripe 设置')}
                 </button>
               </div>
               <div className={styles.infoCard}>
                 <span className={styles.cardLabel}>EULA</span>
-                <span className={styles.cardValue}>当前版本 {eulaVersion}</span>
-                <span className={styles.timestamp}>已记录同意数 {eulaRecords.length}</span>
-                <span className={styles.timestamp}>Waiting List 数量 {waitingList.length}</span>
-                <span className={styles.timestamp}>通知事件数 {notificationEvents.length}</span>
+                <span className={styles.cardValue}>{l('Current version', '当前版本')} {eulaVersion}</span>
+                <span className={styles.timestamp}>{l('Recorded acceptances', '已记录同意数')} {eulaRecords.length}</span>
+                <span className={styles.timestamp}>{l('Waiting List entries', 'Waiting List 数量')} {waitingList.length}</span>
+                <span className={styles.timestamp}>{l('Notification events', '通知事件数')} {notificationEvents.length}</span>
               </div>
             </div>
 
@@ -440,12 +443,12 @@ function SettingsPage() {
                   <div key={code} className={styles.infoCard}>
                     <span className={styles.cardLabel}>{code}</span>
                     <span className={styles.cardValue}>
-                      月付 ${String(plan.monthly_price ?? '0')} / 年付 ${String(plan.yearly_price ?? '0')}
+                      {l('Monthly', '月付')} ${String(plan.monthly_price ?? '0')} / {l('Yearly', '年付')} ${String(plan.yearly_price ?? '0')}
                     </span>
                     <input
                       className={styles.input}
                       value={draft.trial_days}
-                      placeholder="试用天数"
+                      placeholder={l('Trial days', '试用天数')}
                       onChange={(event) =>
                         setPlanDrafts((current) => ({
                           ...current,
@@ -456,7 +459,7 @@ function SettingsPage() {
                     <textarea
                       className={styles.textarea}
                       value={draft.allowed_services}
-                      placeholder="allowed_services，逗号分隔"
+                      placeholder={l('allowed_services, comma-separated', 'allowed_services，逗号分隔')}
                       onChange={(event) =>
                         setPlanDrafts((current) => ({
                           ...current,
@@ -479,7 +482,7 @@ function SettingsPage() {
                         await refreshAdmin();
                       }}
                     >
-                      保存计划映射
+                      {l('Save Plan Mapping', '保存计划映射')}
                     </button>
                   </div>
                 );
@@ -489,10 +492,10 @@ function SettingsPage() {
             <div className={styles.servicesSection}>
               <div className={styles.servicesHeader}>
                 <h2>Waiting List</h2>
-                <div className={styles.timestamp}>登记后进入 Cloudflare 邮件通知队列；管理员可标记已发送。</div>
+                <div className={styles.timestamp}>{l('Entries are queued for Cloudflare email notification; administrators can mark them as sent.', '登记后进入 Cloudflare 邮件通知队列；管理员可标记已发送。')}</div>
               </div>
               {waitingList.length === 0 ? (
-                <div className={styles.emptyState}>当前没有 Waiting List 记录。</div>
+                <div className={styles.emptyState}>{l('There are no Waiting List records.', '当前没有 Waiting List 记录。')}</div>
               ) : (
                 <div className={styles.tableWrapper}>
                   <table className={styles.servicesTable}>
@@ -524,7 +527,7 @@ function SettingsPage() {
                                 await refreshAdmin();
                               }}
                             >
-                              标记已发送
+                              {l('Mark Sent', '标记已发送')}
                             </button>
                           </td>
                         </tr>

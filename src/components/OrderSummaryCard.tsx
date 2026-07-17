@@ -237,7 +237,7 @@ function OrderSummaryCard({
         <div className={styles.actionGroup}>
           <span className={clsx(styles.bottomRight, timeIntensityClass)}>{relativeLabel}</span>
           {isFilled ? (
-            <span className={styles.dateTag} title={`订单ID ${orderIdLabel}`}>
+            <span className={styles.dateTag} title={t('dashboard.orders.card.order_id_title', { id: orderIdLabel })}>
               {orderIdLabel}
             </span>
           ) : onCancel ? (

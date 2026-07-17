@@ -66,7 +66,11 @@ import {
   type CounterfactualJobSummary
 } from '@services/simulationApi';
 import { subscribeWebSocket } from '@services/websocketHub';
+import i18n, { useTranslation } from '@i18n';
 import styles from './ExitSimulationConsolePage.module.css';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 type ConsoleTab =
   | 'overview'
@@ -87,11 +91,11 @@ type FlowStageKey =
   | 'audit_trace';
 
 const TABS: Array<{ id: ConsoleTab; label: string; hint: string }> = [
-  { id: 'overview', label: '工作台概览', hint: '统一查看仿真配置、订单流与运行状态' },
-  { id: 'order-flow', label: 'Order Flow Studio', hint: '统一配置参数、运行实验、查看报告与历史对比' },
-  { id: 'simulation', label: '概率仿真', hint: '手动触发单次仿真估计' },
-  { id: 'templates', label: 'Templates', hint: '统一查看 Exit / Simulation 模板与引用关系' },
-  { id: 'feature-flags', label: 'Feature Flags', hint: '管理 dry-run / enabled / 配置版本' }
+  { id: 'overview', label: l('Workspace Overview', '工作台概览'), hint: l('View simulation configuration, order flow, and runtime status in one place', '统一查看仿真配置、订单流与运行状态') },
+  { id: 'order-flow', label: 'Order Flow Studio', hint: l('Configure parameters, run experiments, and review reports and historical comparisons', '统一配置参数、运行实验、查看报告与历史对比') },
+  { id: 'simulation', label: l('Probability Simulation', '概率仿真'), hint: l('Manually trigger a single simulation estimate', '手动触发单次仿真估计') },
+  { id: 'templates', label: 'Templates', hint: l('View Exit / Simulation templates and their references', '统一查看 Exit / Simulation 模板与引用关系') },
+  { id: 'feature-flags', label: 'Feature Flags', hint: l('Manage dry-run, enabled state, and configuration versions', '管理 dry-run / enabled / 配置版本') }
 ];
 
 const FLOW_STAGES: Array<{
@@ -100,12 +104,12 @@ const FLOW_STAGES: Array<{
   label: string;
   summary: string;
 }> = [
-  { key: 'intent_ingest', step: 1, label: 'Intent Ingest', summary: '接收 symbol / side / qty / strategy 输入' },
-  { key: 'risk_gate', step: 2, label: 'Risk Gate', summary: '冷却、reduce-only、block 判定' },
-  { key: 'sim_estimate', step: 3, label: 'Sim Estimate', summary: '仿真计算 EV / P(loss) / 执行计划' },
-  { key: 'plan_builder', step: 4, label: 'Plan Builder', summary: '构建 slices / fallback / 限价偏移' },
-  { key: 'orders_emit', step: 5, label: 'Orders Emit', summary: 'dry-run 跳过提交，live 模式真实下单' },
-  { key: 'audit_trace', step: 6, label: 'Audit Trace', summary: '记录归因、对比和绩效评估' }
+  { key: 'intent_ingest', step: 1, label: 'Intent Ingest', summary: l('Receive symbol / side / qty / strategy input', '接收 symbol / side / qty / strategy 输入') },
+  { key: 'risk_gate', step: 2, label: 'Risk Gate', summary: l('Evaluate cooldown, reduce-only, and block rules', '冷却、reduce-only、block 判定') },
+  { key: 'sim_estimate', step: 3, label: 'Sim Estimate', summary: l('Compute EV, P(loss), and the execution plan', '仿真计算 EV / P(loss) / 执行计划') },
+  { key: 'plan_builder', step: 4, label: 'Plan Builder', summary: l('Build slices, fallback, and limit-price offsets', '构建 slices / fallback / 限价偏移') },
+  { key: 'orders_emit', step: 5, label: 'Orders Emit', summary: l('Skip submission in dry-run; place real orders in live mode', 'dry-run 跳过提交，live 模式真实下单') },
+  { key: 'audit_trace', step: 6, label: 'Audit Trace', summary: l('Record attribution, comparisons, and performance evaluation', '记录归因、对比和绩效评估') }
 ];
 
 const DEFAULT_SIM_TEMPLATES: SimulationTemplate[] = [
@@ -167,11 +171,11 @@ const SCENARIO_PRESET_TEXT: Record<
   'none' | 'sim_timeout' | 'p_loss_breach' | 'cooldown_hit' | 'orders_reject',
   string
 > = {
-  none: '按当前参数',
-  sim_timeout: '强制 sim_timeout（提高 timeout 压力）',
-  p_loss_breach: '强制高 P(loss)（拉大 entry/mark 差）',
-  cooldown_hit: '强制 cooldown_hit（命中风控阻断）',
-  orders_reject: '强制 orders_reject（模拟下游拒单）'
+  none: l('Use current parameters', '按当前参数'),
+  sim_timeout: l('Force sim_timeout (increase timeout pressure)', '强制 sim_timeout（提高 timeout 压力）'),
+  p_loss_breach: l('Force high P(loss) (widen entry/mark gap)', '强制高 P(loss)（拉大 entry/mark 差）'),
+  cooldown_hit: l('Force cooldown_hit (trigger risk block)', '强制 cooldown_hit（命中风控阻断）'),
+  orders_reject: l('Force orders_reject (simulate downstream rejection)', '强制 orders_reject（模拟下游拒单）')
 };
 
 function coerceTab(value: string | null, hasSymbolTarget: boolean): ConsoleTab {
@@ -285,21 +289,22 @@ function explainSuggestion(value: string): string {
     return '-';
   }
   if (normalized === 'normal') {
-    return '维持当前参数组合，暂不需要加速退出。';
+    return l('Keep the current parameter set; no faster exit is needed yet.', '维持当前参数组合，暂不需要加速退出。');
   }
   if (normalized.includes('观察')) {
-    return '当前证据不足以直接改参数，先继续收集样本。';
+    return l('There is not enough evidence to change parameters yet; continue collecting samples.', '当前证据不足以直接改参数，先继续收集样本。');
   }
   if (normalized.includes('更快退出') || normalized.includes('快速退出')) {
-    return '建议减少切片、缩短等待、提高 fallback 速度。';
+    return l('Reduce slices, shorten waits, and speed up fallback.', '建议减少切片、缩短等待、提高 fallback 速度。');
   }
   if (normalized.includes('阻断')) {
-    return '建议优先风控阻断，而不是继续执行订单链路。';
+    return l('Prioritize risk blocking instead of continuing the order flow.', '建议优先风控阻断，而不是继续执行订单链路。');
   }
   return value;
 }
 
 function ExitSimulationConsolePage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -456,7 +461,7 @@ function ExitSimulationConsolePage() {
             return;
           }
           const labels = Array.from(new Set(partialFailures));
-          setError(`部分数据暂不可用：${labels.join('、')}，页面已降级展示`);
+          setError(l(`Some data is temporarily unavailable: ${labels.join(', ')}. The page is showing a reduced view.`, `部分数据暂不可用：${labels.join('、')}，页面已降级展示`));
         };
         if (currentTab === 'overview') {
           const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData] = await Promise.all([
@@ -646,7 +651,7 @@ function ExitSimulationConsolePage() {
         if (cancelled) {
           return;
         }
-        setError(err instanceof Error ? err.message : '加载 Simulation Console 失败');
+        setError(err instanceof Error ? err.message : l('Failed to load Simulation Console', '加载 Simulation Console 失败'));
         setSimConnectionState('disconnected');
       } finally {
         if (!cancelled) {
@@ -1216,7 +1221,7 @@ function ExitSimulationConsolePage() {
         stage: 'Risk Gate',
         status: latest ? 'hit' : 'idle',
         input: `cooldown=${toText(riskGateParams.cooldown_seconds ?? '-')}, reduce_only=${toText(riskGateParams.reduce_only ?? '-')}`,
-        output: latest ? '已完成风控判定，进入后续阶段' : '-'
+        output: latest ? l('Risk evaluation completed; continuing to the next stage', '已完成风控判定，进入后续阶段') : '-'
       },
       {
         stage: 'Sim Estimate',
@@ -1249,7 +1254,7 @@ function ExitSimulationConsolePage() {
         stage: 'Audit Trace',
         status: latest ? 'hit' : 'idle',
         input: `sample_rate=${toText(auditTraceParams.sample_rate ?? '-')}`,
-        output: latest ? '已记录审计样本，可用于后续实验对比' : '-'
+        output: latest ? l('Audit sample recorded for later experiment comparison', '已记录审计样本，可用于后续实验对比') : '-'
       }
     ];
   }, [
@@ -1526,7 +1531,7 @@ function ExitSimulationConsolePage() {
         intentForm.symbol.trim().toUpperCase()
     );
     return {
-      title: toText(report?.title || 'Order Flow 参数实验报告'),
+      title: toText(report?.title || l('Order Flow Parameter Experiment Report', 'Order Flow 参数实验报告')),
       sampleSize: toFiniteNumber(report?.sample_size) ?? 0,
       summary: summaryPayload,
       evidence: evidencePayload,
@@ -1544,12 +1549,12 @@ function ExitSimulationConsolePage() {
     const currentRows = orderFlowReports.map((row) => ({
       id: `report-${row.report_id}`,
       reportId: row.report_id,
-      source: '参数实验报告',
+      source: l('Parameter experiment report', '参数实验报告'),
       scenario: `${toText(row.symbol ?? '-')}/${toText(row.side ?? '-')}`,
       parameters: [
-        `策略: ${toText(row.strategy_id ?? '-')}`,
-        `场景: ${toText(row.scenario_preset ?? 'none')}`,
-        `数量: ${toText(row.quantity ?? '-')}`
+        l(`Strategy: ${toText(row.strategy_id ?? '-')}`, `策略: ${toText(row.strategy_id ?? '-')}`),
+        l(`Scenario: ${toText(row.scenario_preset ?? 'none')}`, `场景: ${toText(row.scenario_preset ?? 'none')}`),
+        l(`Quantity: ${toText(row.quantity ?? '-')}`, `数量: ${toText(row.quantity ?? '-')}`)
       ],
       expectedPnl: toFiniteNumber(row.expected_pnl_mean),
       pLoss: toFiniteNumber(row.p_loss_mean),
@@ -1557,7 +1562,7 @@ function ExitSimulationConsolePage() {
       suggestion: toText(row.recommended_action ?? '-'),
       updatedAt: row.evaluated_at ?? '',
       scenarioKey: toText(row.scenario_preset ?? ''),
-      sourceHint: '可刷新后重新打开的完整实验报告'
+      sourceHint: l('Complete experiment report that can be reopened after refresh', '可刷新后重新打开的完整实验报告')
     }));
     const simRows = simulationRunDetails.slice(0, 20).map((item) => {
       const summaryPayload = item.result?.summary ?? {};
@@ -1565,12 +1570,12 @@ function ExitSimulationConsolePage() {
         (item.result?.recommendations?.suggested_exec_plan as Record<string, unknown> | undefined) ?? {};
       return {
         id: `sim-${item.sim_run_id}`,
-        source: '历史仿真',
+        source: l('Historical simulation', '历史仿真'),
         scenario: toText((item.trade_candidate as Record<string, unknown> | undefined)?.symbol ?? '-') || 'Sim Run',
         parameters: [
-          `Order Type: 当前 ${executionPlanPreview.orderType} -> 样本 ${toText(plan.order_type ?? '-')}`,
-          `Slices: 当前 ${executionPlanPreview.slices} -> 样本 ${toText(plan.slices ?? '-')}`,
-          `Offset: 当前 ${executionPlanPreview.limitOffset} -> 样本 ${toText(plan.limit_offset_ticks ?? '-')}`
+          l(`Order Type: current ${executionPlanPreview.orderType} -> sample ${toText(plan.order_type ?? '-')}`, `Order Type: 当前 ${executionPlanPreview.orderType} -> 样本 ${toText(plan.order_type ?? '-')}`),
+          l(`Slices: current ${executionPlanPreview.slices} -> sample ${toText(plan.slices ?? '-')}`, `Slices: 当前 ${executionPlanPreview.slices} -> 样本 ${toText(plan.slices ?? '-')}`),
+          l(`Offset: current ${executionPlanPreview.limitOffset} -> sample ${toText(plan.limit_offset_ticks ?? '-')}`, `Offset: 当前 ${executionPlanPreview.limitOffset} -> 样本 ${toText(plan.limit_offset_ticks ?? '-')}`)
         ],
         expectedPnl: toFiniteNumber(summaryPayload.ev_pnl ?? summaryPayload.expected_value),
         pLoss: toFiniteNumber(summaryPayload.p_loss),
@@ -1578,44 +1583,44 @@ function ExitSimulationConsolePage() {
         suggestion: toText(item.result?.recommendations?.exit_urgency ?? item.status),
         updatedAt: item.updated_at ?? item.created_at ?? '',
         scenarioKey: '',
-        sourceHint: '历史上单次仿真服务输出的样本',
+        sourceHint: l('A sample produced by a historical single simulation run', '历史上单次仿真服务输出的样本'),
         reportId: ''
       };
     });
     const counterRows = counterfactualData.slice(0, 20).map((item) => ({
       id: `counter-${item.id}`,
-      source: '反事实样本',
+      source: l('Counterfactual sample', '反事实样本'),
       scenario: toText(item.symbol || '-'),
       parameters: [
-        `Fallback: 当前 ${executionPlanPreview.fallback} -> 样本 ${item.market_fallback ? 'MARKET' : 'LIMIT'}`,
-        `成交率变化: ${formatPercent(item.delta_fill_prob ?? null)}`,
-        `绩效变化: ${formatMetric(item.delta_expected_pnl ?? null)}`
+        l(`Fallback: current ${executionPlanPreview.fallback} -> sample ${item.market_fallback ? 'MARKET' : 'LIMIT'}`, `Fallback: 当前 ${executionPlanPreview.fallback} -> 样本 ${item.market_fallback ? 'MARKET' : 'LIMIT'}`),
+        l(`Fill-rate change: ${formatPercent(item.delta_fill_prob ?? null)}`, `成交率变化: ${formatPercent(item.delta_fill_prob ?? null)}`),
+        l(`Performance change: ${formatMetric(item.delta_expected_pnl ?? null)}`, `绩效变化: ${formatMetric(item.delta_expected_pnl ?? null)}`)
       ],
       expectedPnl: toFiniteNumber(item.delta_expected_pnl),
       pLoss: null,
       quality: toFiniteNumber(item.delta_fill_prob),
-      suggestion: item.market_fallback ? '建议评估更快退出' : '建议保留当前执行链',
+      suggestion: item.market_fallback ? l('Evaluate a faster exit', '建议评估更快退出') : l('Keep the current execution flow', '建议保留当前执行链'),
       updatedAt: toText(item.created_at ?? ''),
       scenarioKey: item.market_fallback ? 'orders_reject' : '',
-      sourceHint: '基于已发生样本做的替代方案对比',
+      sourceHint: l('Alternative comparison based on observed samples', '基于已发生样本做的替代方案对比'),
       reportId: ''
     }));
     const dryRunRows = dryRunAnalytics.items.slice(0, 20).map((item) => ({
       id: `dry-${item.decision_trace_id}-${item.sim_run_id}`,
-      source: '历史执行观察',
+      source: l('Historical execution observation', '历史执行观察'),
       scenario: item.symbol,
       parameters: [
-        `模式: ${toText(item.mode || '-')}`,
-        `订单状态: ${toText(item.order_status || '-')}`,
+        l(`Mode: ${toText(item.mode || '-')}`, `模式: ${toText(item.mode || '-')}`),
+        l(`Order status: ${toText(item.order_status || '-')}`, `订单状态: ${toText(item.order_status || '-')}`),
         `P(loss): ${formatPercent(item.p_loss ?? null)}`
       ],
       expectedPnl: toFiniteNumber(item.expected_value),
       pLoss: toFiniteNumber(item.p_loss),
       quality: null,
-      suggestion: toFiniteNumber(item.p_loss) !== null && Number(item.p_loss) > 0.25 ? '建议降低风险暴露' : '建议继续观察',
+      suggestion: toFiniteNumber(item.p_loss) !== null && Number(item.p_loss) > 0.25 ? l('Reduce risk exposure', '建议降低风险暴露') : l('Continue observing', '建议继续观察'),
       updatedAt: toText(item.time ?? ''),
       scenarioKey: '',
-      sourceHint: '历史 dry-run 或执行观察形成的摘要',
+      sourceHint: l('Summary derived from historical dry-run or execution observations', '历史 dry-run 或执行观察形成的摘要'),
       reportId: ''
     }));
     const rows = [...currentRows, ...simRows, ...counterRows, ...dryRunRows];
@@ -1677,9 +1682,9 @@ function ExitSimulationConsolePage() {
       setSimSettings(next);
       const refreshed = await fetchExitEngineSummary(token, { limit: 120, includeDetails: true });
       setSummary(refreshed);
-      setSuccessMessage(`执行模式已更新为 ${next.execution_mode ?? next.effective_mode}`);
+      setSuccessMessage(l(`Execution mode updated to ${next.execution_mode ?? next.effective_mode}`, `执行模式已更新为 ${next.execution_mode ?? next.effective_mode}`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '更新 Simulation 开关失败');
+      setError(err instanceof Error ? err.message : l('Failed to update Simulation settings', '更新 Simulation 开关失败'));
     } finally {
       setSimSettingsSaving(false);
     }
@@ -1762,9 +1767,9 @@ function ExitSimulationConsolePage() {
     try {
       const report = await fetchOrderFlowReport(token, reportId);
       setOrderFlowDryRun(report);
-      setSuccessMessage('实验报告已载入，可在上方查看详细结果');
+      setSuccessMessage(l('Experiment report loaded; view the detailed results above', '实验报告已载入，可在上方查看详细结果'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载实验报告失败');
+      setError(err instanceof Error ? err.message : l('Failed to load experiment report', '加载实验报告失败'));
     }
   };
 
@@ -1841,9 +1846,9 @@ function ExitSimulationConsolePage() {
       setSimulationTemplates(refreshed);
       setTemplateSeeded(true);
       loadTemplateDraft(saved);
-      setSuccessMessage(`模板 ${saved.name} 已保存`);
+      setSuccessMessage(l(`Template ${saved.name} saved`, `模板 ${saved.name} 已保存`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存 Simulation 模板失败');
+      setError(err instanceof Error ? err.message : l('Failed to save Simulation template', '保存 Simulation 模板失败'));
     } finally {
       setTemplateSaving(false);
     }
@@ -1880,9 +1885,9 @@ function ExitSimulationConsolePage() {
           sliceCount: '3'
         });
       }
-      setSuccessMessage(`模板 ${templateId} 已删除`);
+      setSuccessMessage(l(`Template ${templateId} deleted`, `模板 ${templateId} 已删除`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除 Simulation 模板失败');
+      setError(err instanceof Error ? err.message : l('Failed to delete Simulation template', '删除 Simulation 模板失败'));
     } finally {
       setTemplateSaving(false);
     }
@@ -1894,7 +1899,7 @@ function ExitSimulationConsolePage() {
     }
     const sourceId = templateDraft.templateId.trim();
     if (!sourceId) {
-      setError('缺少可克隆的模板 ID');
+      setError(l('No template ID is available to clone', '缺少可克隆的模板 ID'));
       return;
     }
     const cloneId = `${sourceId}_clone_${Date.now()}`;
@@ -1919,9 +1924,9 @@ function ExitSimulationConsolePage() {
       const refreshed = await listSimulationTemplates(token);
       setSimulationTemplates(refreshed);
       loadTemplateDraft(saved);
-      setSuccessMessage(`模板已克隆为 ${saved.name}`);
+      setSuccessMessage(l(`Template cloned as ${saved.name}`, `模板已克隆为 ${saved.name}`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '克隆 Simulation 模板失败');
+      setError(err instanceof Error ? err.message : l('Failed to clone Simulation template', '克隆 Simulation 模板失败'));
     } finally {
       setTemplateSaving(false);
     }
@@ -1939,9 +1944,9 @@ function ExitSimulationConsolePage() {
       const snapshots = await fetchOrderFlowSnapshots(token);
       setOrderFlowConfig(saved);
       setOrderFlowSnapshots(snapshots);
-      setSuccessMessage(`Order Flow 配置已保存到版本 ${saved.version}`);
+      setSuccessMessage(l(`Order Flow configuration saved as version ${saved.version}`, `Order Flow 配置已保存到版本 ${saved.version}`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存订单流配置失败');
+      setError(err instanceof Error ? err.message : l('Failed to save Order Flow configuration', '保存订单流配置失败'));
     } finally {
       setOrderFlowSaving(false);
     }
@@ -1957,9 +1962,9 @@ function ExitSimulationConsolePage() {
     try {
       const result = await validateOrderFlowConfig(token);
       setOrderFlowValidation(result);
-      setSuccessMessage(result.ok ? '配置校验通过' : '配置校验完成，请处理错误项');
+      setSuccessMessage(result.ok ? l('Configuration validation passed', '配置校验通过') : l('Configuration validation completed; resolve the errors', '配置校验完成，请处理错误项'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '校验订单流配置失败');
+      setError(err instanceof Error ? err.message : l('Failed to validate Order Flow configuration', '校验订单流配置失败'));
     } finally {
       setOrderFlowValidating(false);
     }
@@ -1971,7 +1976,7 @@ function ExitSimulationConsolePage() {
     }
     const quantity = toNumber(intentForm.quantity);
     if (!quantity || quantity <= 0) {
-      setError('场景试跑需要有效的 quantity');
+      setError(l('Scenario testing requires a valid quantity', '场景试跑需要有效的 quantity'));
       return;
     }
     let markPrice = toNumber(simulationForm.markPrice);
@@ -2013,9 +2018,9 @@ function ExitSimulationConsolePage() {
       setSimulationRunDetails(simRunDetailsData);
       setCounterfactualData(counterfactualRowsData);
       setOrderFlowReports(reportRows);
-      setSuccessMessage('参数实验完成，可在下方查看完整实验报告');
+      setSuccessMessage(l('Parameter experiment completed; view the full report below', '参数实验完成，可在下方查看完整实验报告'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '执行订单流场景试跑失败');
+      setError(err instanceof Error ? err.message : l('Order Flow scenario test failed', '执行订单流场景试跑失败'));
     } finally {
       setOrderFlowDryRunning(false);
     }
@@ -2028,7 +2033,7 @@ function ExitSimulationConsolePage() {
     }
     const quantity = toNumber(intentForm.quantity);
     if (!intentForm.symbol.trim() || !intentForm.side.trim() || quantity === null || quantity <= 0) {
-      setError('Order Flow Studio 参数不完整');
+      setError(l('Order Flow Studio parameters are incomplete', 'Order Flow Studio 参数不完整'));
       return;
     }
     setIntentSubmitting(true);
@@ -2057,13 +2062,13 @@ function ExitSimulationConsolePage() {
       setTab('order-flow');
       setSuccessMessage(
         isDryRunIntent(result)
-          ? '链路校验样本已发送到 Exit Intent 接口；当前 execution_mode=dry-run，所以不会真实下单'
+          ? l('The flow-validation sample was sent to Exit Intent; execution_mode=dry-run, so no real order will be placed', '链路校验样本已发送到 Exit Intent 接口；当前 execution_mode=dry-run，所以不会真实下单')
           : result.order
-            ? '链路校验样本已发送到 Exit Intent 接口，并产生了真实订单结果'
-            : '链路校验样本已发送到 Exit Intent 接口'
+            ? l('The flow-validation sample was sent to Exit Intent and produced a real order result', '链路校验样本已发送到 Exit Intent 接口，并产生了真实订单结果')
+            : l('The flow-validation sample was sent to Exit Intent', '链路校验样本已发送到 Exit Intent 接口')
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : '触发订单流验证失败');
+      setError(err instanceof Error ? err.message : l('Failed to trigger Order Flow validation', '触发订单流验证失败'));
     } finally {
       setIntentSubmitting(false);
     }
@@ -2084,7 +2089,7 @@ function ExitSimulationConsolePage() {
       quantity === null ||
       quantity <= 0
     ) {
-      setError('概率仿真参数不完整');
+      setError(l('Probability simulation parameters are incomplete', '概率仿真参数不完整'));
       return;
     }
     setSimulationSubmitting(true);
@@ -2126,9 +2131,9 @@ function ExitSimulationConsolePage() {
       const runResult = await fetchSimulationRunResult(token, estimate.sim_run_id);
       setLatestRunResult(runResult);
       setTab('simulation');
-      setSuccessMessage('单次概率仿真已完成');
+      setSuccessMessage(l('Probability simulation completed', '单次概率仿真已完成'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '执行概率仿真失败');
+      setError(err instanceof Error ? err.message : l('Probability simulation failed', '执行概率仿真失败'));
     } finally {
       setSimulationSubmitting(false);
     }
@@ -2155,9 +2160,9 @@ function ExitSimulationConsolePage() {
       setCounterfactualJob(result.job);
       setCounterfactualJobResultSummary(result.summary ?? {});
       setCounterfactualData(result.items ?? []);
-      setSuccessMessage(`Counterfactual 作业已完成，共返回 ${result.items?.length ?? 0} 条结果`);
+      setSuccessMessage(l(`Counterfactual job completed with ${result.items?.length ?? 0} results`, `Counterfactual 作业已完成，共返回 ${result.items?.length ?? 0} 条结果`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '创建 Counterfactual 作业失败');
+      setError(err instanceof Error ? err.message : l('Failed to create Counterfactual job', '创建 Counterfactual 作业失败'));
     } finally {
       setCounterfactualJobSubmitting(false);
     }
@@ -2205,10 +2210,10 @@ function ExitSimulationConsolePage() {
   };
 
   if (!token) {
-    return <RouteError status={401} message="缺少登录状态" />;
+    return <RouteError status={401} message={l('Sign-in required', '缺少登录状态')} />;
   }
   if (loading) {
-    return <LoadingIndicator message="正在加载 Simulation Console..." />;
+    return <LoadingIndicator message={l('Loading Simulation Console...', '正在加载 Simulation Console...')} />;
   }
 
   const simConnectionClass =
@@ -2228,8 +2233,8 @@ function ExitSimulationConsolePage() {
     <div className={styles.page}>
       <Modal
         open={ruleGuideOpen}
-        title="创建 EE Rule 的推荐顺序"
-        subtitle="首次进入 Exit Engine 时，请先按模板到资产应用的顺序配置规则。"
+        title={l('Recommended Order for Creating EE Rules', '创建 EE Rule 的推荐顺序')}
+        subtitle={l('When entering Exit Engine for the first time, configure rules from templates to asset applications.', '首次进入 Exit Engine 时，请先按模板到资产应用的顺序配置规则。')}
         onClose={closeRuleGuide}
         size="md"
       >
@@ -2238,34 +2243,34 @@ function ExitSimulationConsolePage() {
             <div className={styles.ruleGuideStep}>
               <span>1</span>
               <div>
-                <strong>先创建退出模板</strong>
-                <p>退出模板定义可复用的退出行为，是后续 EE rule 的基础。</p>
+                <strong>{l('Create an exit template first', '先创建退出模板')}</strong>
+                <p>{l('Exit templates define reusable exit behavior and form the foundation for EE rules.', '退出模板定义可复用的退出行为，是后续 EE rule 的基础。')}</p>
               </div>
             </div>
             <div className={styles.ruleGuideStep}>
               <span>2</span>
               <div>
-                <strong>模板依赖 3 种退出方式</strong>
-                <p>按业务需要组合硬止损、止盈/分批止盈、移动或时间退出这三类退出方式。</p>
+                <strong>{l('Choose among three exit methods', '模板依赖 3 种退出方式')}</strong>
+                <p>{l('Combine hard stops, take-profit or partial take-profit, and trailing or timed exits as needed.', '按业务需要组合硬止损、止盈/分批止盈、移动或时间退出这三类退出方式。')}</p>
               </div>
             </div>
             <div className={styles.ruleGuideStep}>
               <span>3</span>
               <div>
-                <strong>再基于资产 symbol 创建资产应用</strong>
-                <p>将模板应用到具体资产，例如 MNQ、MES 或自定义 symbol，并保存对应资产级规则。</p>
+                <strong>{l('Then create an asset application by symbol', '再基于资产 symbol 创建资产应用')}</strong>
+                <p>{l('Apply the template to an asset such as MNQ, MES, or a custom symbol, then save the asset-level rule.', '将模板应用到具体资产，例如 MNQ、MES 或自定义 symbol，并保存对应资产级规则。')}</p>
               </div>
             </div>
           </div>
           <div className={styles.ruleGuideNote}>
-            规则顺序：退出模板、选择退出方式、symbol 资产应用。资产应用负责把模板绑定到具体交易标的。
+            {l('Rule order: exit template, exit methods, then symbol asset application. The asset application binds a template to a specific instrument.', '规则顺序：退出模板、选择退出方式、symbol 资产应用。资产应用负责把模板绑定到具体交易标的。')}
           </div>
           <div className={styles.ruleGuideActions}>
             <button type="button" className={styles.secondaryButton} onClick={closeRuleGuide}>
-              稍后再看
+              {l('View Later', '稍后再看')}
             </button>
             <button type="button" className={styles.primaryButton} onClick={openTemplatesFromRuleGuide}>
-              去 Templates
+              {l('Go to Templates', '去 Templates')}
             </button>
           </div>
         </div>
@@ -2273,21 +2278,21 @@ function ExitSimulationConsolePage() {
 
       <PageHeader
         title="Simulation Console"
-        description="集中处理订单流配置、dry-run 验证、概率仿真与实验回放。"
+        description={l('Manage order-flow configuration, dry-run validation, probability simulation, and experiment replay in one place.', '集中处理订单流配置、dry-run 验证、概率仿真与实验回放。')}
       />
 
       <div className={styles.statusBar}>
         <span className={`${styles.connectionBadge} ${simConnectionClass}`}>
-          Sim 连接：{simConnectionState}
+          {l('Sim connection:', 'Sim 连接：')} {simConnectionState}
         </span>
         <span className={`${styles.connectionBadge} ${marketConnectionClass}`}>
-          Market 连接：{marketConnectionState}
+          {l('Market connection:', 'Market 连接：')} {marketConnectionState}
         </span>
-        <span>Exit 模板：{stats.exitTemplates}</span>
-        <span>Sim 模板：{stats.simulationTemplates}</span>
-        <span>实验样本：{stats.dryRunIntents}</span>
-        <span>配置版本：{orderFlowConfig?.version ?? '-'}</span>
-        {orderFlowConfig?.updated_by ? <span>最近保存：{orderFlowConfig.updated_by}</span> : null}
+        <span>{l('Exit templates:', 'Exit 模板：')} {stats.exitTemplates}</span>
+        <span>{l('Sim templates:', 'Sim 模板：')} {stats.simulationTemplates}</span>
+        <span>{l('Experiment samples:', '实验样本：')} {stats.dryRunIntents}</span>
+        <span>{l('Configuration version:', '配置版本：')} {orderFlowConfig?.version ?? '-'}</span>
+        {orderFlowConfig?.updated_by ? <span>{l('Last saved by:', '最近保存：')} {orderFlowConfig.updated_by}</span> : null}
       </div>
 
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
@@ -2311,52 +2316,52 @@ function ExitSimulationConsolePage() {
         <section className={styles.section}>
           <div className={styles.metricsGrid}>
             <article className={styles.metricCard}>
-              <span className={styles.metricLabel}>当前运行模式</span>
+              <span className={styles.metricLabel}>{l('Current Runtime Mode', '当前运行模式')}</span>
               <strong>{currentMode === 'dry-run' ? 'dry-run' : currentMode === 'live' ? 'live' : 'disabled'}</strong>
               <small>
                 {simSettings
                   ? `execution_mode=${simSettings.execution_mode ?? simSettings.effective_mode ?? currentMode}`
-                  : '等待加载运行时配置'}
+                  : l('Waiting for runtime configuration', '等待加载运行时配置')}
               </small>
             </article>
             <article className={styles.metricCard}>
-              <span className={styles.metricLabel}>激活资产</span>
+              <span className={styles.metricLabel}>{l('Active Assets', '激活资产')}</span>
               <strong>{stats.activeSymbols}</strong>
-              <small>来自 Exit Engine 运行时摘要</small>
+              <small>{l('From the Exit Engine runtime summary', '来自 Exit Engine 运行时摘要')}</small>
             </article>
             <article className={styles.metricCard}>
-              <span className={styles.metricLabel}>可用执行计划</span>
+              <span className={styles.metricLabel}>{l('Available Execution Plans', '可用执行计划')}</span>
               <strong>{stats.execPlanReady}</strong>
-              <small>已生成 `exec_plan_id` 的退出意图</small>
+              <small>{l('Exit intents with a generated exec_plan_id', '已生成 `exec_plan_id` 的退出意图')}</small>
             </article>
             <article className={styles.metricCard}>
-              <span className={styles.metricLabel}>真实生效样本</span>
+              <span className={styles.metricLabel}>{l('Live Effective Samples', '真实生效样本')}</span>
               <strong>{stats.executedIntents}</strong>
-              <small>Risk 已实际调用 Orders 的样本数</small>
+              <small>{l('Samples where Risk actually invoked Orders', 'Risk 已实际调用 Orders 的样本数')}</small>
             </article>
           </div>
 
           <div className={`${styles.boardGrid} ${styles.quarterSplit}`}>
             <section className={styles.panel}>
-              <h3>统一页面布局与真实状态</h3>
+              <h3>{l('Unified Workspace and Live Status', '统一页面布局与真实状态')}</h3>
               <ul className={styles.flatList}>
-                <li>统一入口承载 Order Flow Studio、概率仿真、实验回放与 dry-run 验证。</li>
-                <li>当前模式由真实后端开关驱动，不再显示静态“开发中”占位。</li>
-                <li>切到 live 前，可先在实验列表查看同一意图的仿真建议与真实路径差异。</li>
+                <li>{l('One workspace contains Order Flow Studio, probability simulation, experiment replay, and dry-run validation.', '统一入口承载 Order Flow Studio、概率仿真、实验回放与 dry-run 验证。')}</li>
+                <li>{l('The current mode is driven by real backend settings rather than static placeholders.', '当前模式由真实后端开关驱动，不再显示静态“开发中”占位。')}</li>
+                <li>{l('Before switching to live, compare simulated recommendations with the actual path for the same intent.', '切到 live 前，可先在实验列表查看同一意图的仿真建议与真实路径差异。')}</li>
               </ul>
               <div className={styles.resultPanel}>
                 <div className={styles.resultRow}><span>Execution Mode</span><strong>{simSettings?.execution_mode ?? simSettings?.effective_mode ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>更新时间</span><strong>{simSettings?.updated_at ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Updated At', '更新时间')}</span><strong>{simSettings?.updated_at ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>Audit 摘要</h4>
+                <h4>{l('Audit Summary', 'Audit 摘要')}</h4>
                 <div className={styles.resultRow}><span>Total</span><strong>{auditAnalytics.summary.total ?? 0}</strong></div>
                 <div className={styles.resultRow}><span>Experimental</span><strong>{auditAnalytics.summary.dry_run ?? 0}</strong></div>
                 <div className={styles.resultRow}><span>Live</span><strong>{auditAnalytics.summary.live ?? 0}</strong></div>
               </div>
             </section>
             <section className={styles.panel}>
-              <h3>节点级流程与当前命中分支</h3>
+              <h3>{l('Node-level Flow and Current Branch', '节点级流程与当前命中分支')}</h3>
               <div className={styles.flowLane}>
                 {FLOW_STAGES.map((stage, index) => (
                   <Fragment key={stage.key}>
@@ -2384,38 +2389,38 @@ function ExitSimulationConsolePage() {
                 ))}
               </div>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>当前高亮分支</span><strong>{flowPreview.highlightedStage}</strong></div>
+                <div className={styles.resultRow}><span>{l('Highlighted Branch', '当前高亮分支')}</span><strong>{flowPreview.highlightedStage}</strong></div>
                 {flowPreview.scenarioMatrix.slice(0, 3).map((scenario) => (
                   <div key={scenario.name} className={styles.resultRow}>
                     <span>{scenario.name}</span>
-                    <strong>{scenario.active ? scenario.outcome : '未命中'}</strong>
+                    <strong>{scenario.active ? scenario.outcome : l('Not Matched', '未命中')}</strong>
                   </div>
                 ))}
               </div>
               {selectedFlowStageDetail ? (
                 <div className={styles.resultPanel}>
-                  <h4>节点详情</h4>
-                  <div className={styles.resultRow}><span>当前节点</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
+                  <h4>{l('Node Details', '节点详情')}</h4>
+                  <div className={styles.resultRow}><span>{l('Current Node', '当前节点')}</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
                   <div className={styles.resultRow}>
-                    <span>当前输入</span>
+                    <span>{l('Current Input', '当前输入')}</span>
                     <strong>{selectedFlowStageDetail.replay?.input ?? '-'}</strong>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>当前输出</span>
+                    <span>{l('Current Output', '当前输出')}</span>
                     <strong>{selectedFlowStageDetail.replay?.output ?? '-'}</strong>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>节点状态</span>
+                    <span>{l('Node Status', '节点状态')}</span>
                     <strong>{selectedFlowStageDetail.replay?.status ?? 'idle'}</strong>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>配置参数</span>
+                    <span>{l('Configuration Parameters', '配置参数')}</span>
                     <strong>
                       {Object.keys(selectedFlowStageDetail.params).length > 0
                         ? Object.entries(selectedFlowStageDetail.params)
                             .map(([key, value]) => `${key}=${toText(value)}`)
                             .join(' / ')
-                        : '无额外参数'}
+                        : l('No additional parameters', '无额外参数')}
                     </strong>
                   </div>
                 </div>
@@ -2433,7 +2438,7 @@ function ExitSimulationConsolePage() {
               <form className={styles.formStack} onSubmit={handleSubmitIntent}>
                 <div className={styles.compactFormGrid}>
                 <label>
-                  <span>Symbol（持仓 / 最近交易）</span>
+                  <span>{l('Symbol (position / recent trade)', 'Symbol（持仓 / 最近交易）')}</span>
                   <input
                     list="console-symbol-options"
                     value={intentForm.symbol}
@@ -2487,7 +2492,7 @@ function ExitSimulationConsolePage() {
                   />
                 </label>
                 <label>
-                  <span>场景预设</span>
+                  <span>{l('Scenario Preset', '场景预设')}</span>
                   <select
                     value={dryRunScenarioPreset}
                     onChange={(event) =>
@@ -2516,10 +2521,10 @@ function ExitSimulationConsolePage() {
                     disabled={orderFlowDryRunning}
                     onClick={() => void handleDryRunOrderFlow()}
                   >
-                    {orderFlowDryRunning ? '实验中...' : '运行参数实验'}
+                    {orderFlowDryRunning ? l('Running experiment...', '实验中...') : l('Run Parameter Experiment', '运行参数实验')}
                   </button>
                   <button type="submit" className={styles.secondaryButton} disabled={intentSubmitting}>
-                    {intentSubmitting ? '提交中...' : '提交链路校验样本'}
+                    {intentSubmitting ? l('Submitting...', '提交中...') : l('Submit Flow Validation Sample', '提交链路校验样本')}
                   </button>
                   <button
                     type="button"
@@ -2527,7 +2532,7 @@ function ExitSimulationConsolePage() {
                     disabled={orderFlowValidating}
                     onClick={() => void handleValidateOrderFlow()}
                   >
-                    {orderFlowValidating ? '校验中...' : '校验配置'}
+                    {orderFlowValidating ? l('Validating...', '校验中...') : l('Validate Configuration', '校验配置')}
                   </button>
                   <button
                     type="button"
@@ -2535,19 +2540,19 @@ function ExitSimulationConsolePage() {
                     disabled={orderFlowSaving || !orderFlowConfig}
                     onClick={() => void handleSaveOrderFlowConfig()}
                   >
-                    {orderFlowSaving ? '保存中...' : '保存配置'}
+                    {orderFlowSaving ? l('Saving...', '保存中...') : l('Save Configuration', '保存配置')}
                   </button>
                 </div>
               </form>
               <div className={styles.resultPanel}>
-                <h4>运行时开关</h4>
+                <h4>{l('Runtime Controls', '运行时开关')}</h4>
                 <div className={styles.compactValueGrid}>
-                  <div className={styles.valueCard}><span>当前模式</span><strong>{simSettings?.execution_mode ?? currentMode}</strong></div>
-                  <div className={styles.valueCard}><span>说明</span><strong>{currentMode === 'dry-run' ? '只仿真不下单' : currentMode === 'live' ? '仿真驱动真实下单' : '关闭仿真'}</strong></div>
+                  <div className={styles.valueCard}><span>{l('Current Mode', '当前模式')}</span><strong>{simSettings?.execution_mode ?? currentMode}</strong></div>
+                  <div className={styles.valueCard}><span>{l('Description', '说明')}</span><strong>{currentMode === 'dry-run' ? l('Simulate only; do not place orders', '只仿真不下单') : currentMode === 'live' ? l('Simulation drives real orders', '仿真驱动真实下单') : l('Simulation disabled', '关闭仿真')}</strong></div>
                 </div>
                 <div className={styles.compactFormGrid}>
                 <label className={styles.compactField}>
-                  <span>执行模式</span>
+                  <span>{l('Execution Mode', '执行模式')}</span>
                   <select
                     disabled={simSettingsSaving}
                     value={simSettings?.execution_mode ?? currentMode}
@@ -2567,7 +2572,7 @@ function ExitSimulationConsolePage() {
             </section>
 
             <section className={styles.panel}>
-              <h3>节点参数、场景矩阵与运行预览</h3>
+              <h3>{l('Node Parameters, Scenario Matrix, and Runtime Preview', '节点参数、场景矩阵与运行预览')}</h3>
               <div className={styles.flowLane}>
                 {FLOW_STAGES.map((stage, index) => (
                   <Fragment key={`order-flow-${stage.key}`}>
@@ -2590,7 +2595,7 @@ function ExitSimulationConsolePage() {
               </div>
               {selectedFlowStageDetail ? (
                 <div className={styles.resultPanel}>
-                  <h4>当前选中节点</h4>
+                  <h4>{l('Selected Node', '当前选中节点')}</h4>
                   <div className={styles.compactValueGrid}>
                     <div className={styles.valueCard}><span>Stage</span><strong>{selectedFlowStageDetail.stageName}</strong></div>
                     <div className={styles.valueCard}><span>Status</span><strong>{toText(selectedFlowStageDetail.replay?.status ?? 'idle')}</strong></div>
@@ -2598,7 +2603,7 @@ function ExitSimulationConsolePage() {
                     <div className={styles.valueCard}><span>Output</span><strong>{toText(selectedFlowStageDetail.replay?.output ?? '-')}</strong></div>
                   </div>
                   <label className={styles.compactField}>
-                    <span>节点全量参数（JSON）</span>
+                    <span>{l('Complete Node Parameters (JSON)', '节点全量参数（JSON）')}</span>
                     <textarea
                       rows={nodeParamsDraftRows}
                       className={styles.codeTextarea}
@@ -2617,17 +2622,17 @@ function ExitSimulationConsolePage() {
                       try {
                         const parsed = JSON.parse(nodeParamsDraftText || '{}');
                         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                          setNodeParamsDraftError('节点参数必须是 JSON 对象');
+                          setNodeParamsDraftError(l('Node parameters must be a JSON object', '节点参数必须是 JSON 对象'));
                           return;
                         }
                         replaceOrderFlowNodeParams(selectedFlowStage, parsed as Record<string, unknown>);
                         setNodeParamsDraftError(null);
                       } catch (err) {
-                        setNodeParamsDraftError(err instanceof Error ? err.message : 'JSON 解析失败');
+                        setNodeParamsDraftError(err instanceof Error ? err.message : l('JSON parsing failed', 'JSON 解析失败'));
                       }
                     }}
                   >
-                    应用当前节点参数
+                    {l('Apply Selected Node Parameters', '应用当前节点参数')}
                   </button>
                 </div>
               ) : null}
@@ -2638,7 +2643,7 @@ function ExitSimulationConsolePage() {
                 </div>
                 <div className={styles.previewCard}>
                   <strong>Risk Gate</strong>
-                  <span>cooldown / reduce-only / block reason /最小持仓 / guardrail 阈值</span>
+                  <span>{l('cooldown / reduce-only / block reason / minimum hold / guardrail thresholds', 'cooldown / reduce-only / block reason /最小持仓 / guardrail 阈值')}</span>
                 </div>
                 <div className={styles.previewCard}>
                   <strong>Sim Estimate</strong>
@@ -2651,7 +2656,7 @@ function ExitSimulationConsolePage() {
               </div>
               <div className={styles.previewGrid}>
                 <div className={styles.previewCard}>
-                  <strong>Risk Gate 参数</strong>
+                  <strong>{l('Risk Gate Parameters', 'Risk Gate 参数')}</strong>
                   <label className={styles.compactField}>
                     <span>Cooldown (s)</span>
                     <input
@@ -2678,7 +2683,7 @@ function ExitSimulationConsolePage() {
                   </label>
                 </div>
                 <div className={styles.previewCard}>
-                  <strong>Sim Estimate 参数</strong>
+                  <strong>{l('Sim Estimate Parameters', 'Sim Estimate 参数')}</strong>
                   <label className={styles.compactField}>
                     <span>Run Mode</span>
                     <select
@@ -2716,7 +2721,7 @@ function ExitSimulationConsolePage() {
                   </label>
                 </div>
                 <div className={styles.previewCard}>
-                  <strong>Plan Builder 参数</strong>
+                  <strong>{l('Plan Builder Parameters', 'Plan Builder 参数')}</strong>
                   <label className={styles.compactField}>
                     <span>Slices</span>
                     <input
@@ -2751,7 +2756,7 @@ function ExitSimulationConsolePage() {
                   </label>
                 </div>
                 <div className={styles.previewCard}>
-                  <strong>Orders / Audit 参数</strong>
+                  <strong>{l('Orders / Audit Parameters', 'Orders / Audit 参数')}</strong>
                   <label className={styles.compactField}>
                     <span>TIF</span>
                     <select
@@ -2788,7 +2793,7 @@ function ExitSimulationConsolePage() {
                 <div className={styles.previewCard}>
                   <strong>Symbol Overrides</strong>
                   <label className={styles.compactField}>
-                    <span>按标的覆盖规则（JSON）</span>
+                    <span>{l('Per-symbol Overrides (JSON)', '按标的覆盖规则（JSON）')}</span>
                     <textarea
                       value={symbolOverridesText}
                       onChange={(event) => {
@@ -2809,7 +2814,7 @@ function ExitSimulationConsolePage() {
                 <div className={styles.previewCard}>
                   <strong>Strategy Overrides</strong>
                   <label className={styles.compactField}>
-                    <span>按策略覆盖规则（JSON）</span>
+                    <span>{l('Per-strategy Overrides (JSON)', '按策略覆盖规则（JSON）')}</span>
                     <textarea
                       value={strategyOverridesText}
                       onChange={(event) => {
@@ -2838,11 +2843,11 @@ function ExitSimulationConsolePage() {
                     >
                       <span>
                         {toText((scenario as Record<string, unknown>).label ?? scenario.name)}
-                        {(scenario as Record<string, unknown>).selected ? '（本次）' : ''}
+                        {(scenario as Record<string, unknown>).selected ? l(' (Current)', '（本次）') : ''}
                       </span>
-                      <strong>{(scenario as Record<string, unknown>).selected ? '本次试验场景' : '风险出现概率'}</strong>
-                      <small className={styles.cardMeta}>发生概率 {formatPercent((scenario as Record<string, unknown>).hit_rate ?? null)}</small>
-                      <small className={styles.cardMeta}>绩效影响 {formatMetric((scenario as Record<string, unknown>).mean_expected_pnl ?? null)}</small>
+                      <strong>{(scenario as Record<string, unknown>).selected ? l('Current Experiment Scenario', '本次试验场景') : l('Risk Probability', '风险出现概率')}</strong>
+                      <small className={styles.cardMeta}>{l('Occurrence probability', '发生概率')} {formatPercent((scenario as Record<string, unknown>).hit_rate ?? null)}</small>
+                      <small className={styles.cardMeta}>{l('Performance impact', '绩效影响')} {formatMetric((scenario as Record<string, unknown>).mean_expected_pnl ?? null)}</small>
                       <small className={styles.cardMeta}>{toText((scenario as Record<string, unknown>).verdict ?? (scenario as Record<string, unknown>).outcome ?? '-')}</small>
                     </div>
                   ))}
@@ -2854,35 +2859,35 @@ function ExitSimulationConsolePage() {
                   {displayedPathReplay.map((row) => (
                     <div key={row.stage} className={styles.stepCard}>
                       <strong>{row.stage}</strong>
-                      <div className={styles.cardMeta}>状态：{toText(row.status)}</div>
-                      <div className={styles.cardMeta}>关键输入：{toText(row.input).split(' / ').join('，')}</div>
-                      <div className={styles.cardMeta}>关键输出：{toText(row.output).split(' / ').join('，')}</div>
+                      <div className={styles.cardMeta}>{l('Status:', '状态：')}{toText(row.status)}</div>
+                      <div className={styles.cardMeta}>{l('Key Input:', '关键输入：')}{toText(row.input).split(' / ').join(l(', ', '，'))}</div>
+                      <div className={styles.cardMeta}>{l('Key Output:', '关键输出：')}{toText(row.output).split(' / ').join(l(', ', '，'))}</div>
                     </div>
                   ))}
                 </div>
               </div>
               {orderFlowValidation ? (
                 <div className={styles.resultPanel}>
-                  <h4>配置校验</h4>
-                  <div className={styles.resultRow}><span>结果</span><strong>{orderFlowValidation.ok ? '通过' : '失败'}</strong></div>
+                  <h4>{l('Configuration Validation', '配置校验')}</h4>
+                  <div className={styles.resultRow}><span>{l('Result', '结果')}</span><strong>{orderFlowValidation.ok ? l('Passed', '通过') : l('Failed', '失败')}</strong></div>
                   <div className={styles.resultRow}>
                     <span>Errors</span>
-                    <strong>{orderFlowValidation.errors.length ? orderFlowValidation.errors.join(' / ') : '无'}</strong>
+                    <strong>{orderFlowValidation.errors.length ? orderFlowValidation.errors.join(' / ') : l('None', '无')}</strong>
                   </div>
                   <div className={styles.resultRow}>
                     <span>Warnings</span>
-                    <strong>{orderFlowValidation.warnings.length ? orderFlowValidation.warnings.join(' / ') : '无'}</strong>
+                    <strong>{orderFlowValidation.warnings.length ? orderFlowValidation.warnings.join(' / ') : l('None', '无')}</strong>
                   </div>
                 </div>
               ) : null}
               {orderFlowDryRun ? (
                 <div className={styles.resultPanel}>
-                  <h4>最新参数实验详情</h4>
+                  <h4>{l('Latest Parameter Experiment Details', '最新参数实验详情')}</h4>
                   <div className={styles.compactValueGrid}>
-                    <div className={styles.valueCard}><span>预设</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
-                    <div className={styles.valueCard}><span>模式</span><strong>{orderFlowDryRun.mode}</strong></div>
-                    <div className={styles.valueCard}><span>主导影响环节</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
-                    <div className={styles.valueCard}><span>评估时间</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Preset', '预设')}</span><strong>{SCENARIO_PRESET_TEXT[dryRunScenarioPreset]}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Mode', '模式')}</span><strong>{orderFlowDryRun.mode}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Primary Impact Stage', '主导影响环节')}</span><strong>{orderFlowDryRun.highlighted_stage}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Evaluated At', '评估时间')}</span><strong>{orderFlowDryRun.evaluated_at}</strong></div>
                   </div>
                 </div>
               ) : null}
@@ -2891,28 +2896,28 @@ function ExitSimulationConsolePage() {
                   <h4>{orderFlowExperiment.title}</h4>
                   <div className={styles.metricsGrid}>
                     <article className={styles.metricCard}>
-                      <span className={styles.metricLabel}>样本数</span>
+                      <span className={styles.metricLabel}>{l('Samples', '样本数')}</span>
                       <strong>{formatMetric(orderFlowExperiment.sampleSize || 0)}</strong>
-                      <small>单次试跑会基于当前参数做 Monte Carlo 风格的多样本实验，而不是只跑 1 次。</small>
+                      <small>{l('Each test performs a Monte Carlo-style multi-sample experiment with the current parameters instead of a single run.', '单次试跑会基于当前参数做 Monte Carlo 风格的多样本实验，而不是只跑 1 次。')}</small>
                     </article>
                     <article className={styles.metricCard}>
-                      <span className={styles.metricLabel}>期望绩效</span>
+                      <span className={styles.metricLabel}>{l('Expected Performance', '期望绩效')}</span>
                       <strong>{formatMetric(orderFlowExperiment.summary?.expected_pnl_mean ?? '-')}</strong>
                       <small>P05 {formatMetric(orderFlowExperiment.summary?.worst_case_pnl_p05 ?? '-')} / P95 {formatMetric(orderFlowExperiment.summary?.best_case_pnl_p95 ?? '-')}</small>
                     </article>
                     <article className={styles.metricCard}>
                       <span className={styles.metricLabel}>P(loss)</span>
                       <strong>{formatPercent(orderFlowExperiment.summary?.p_loss_mean ?? '-')}</strong>
-                      <small>通过率 {formatPercent(orderFlowExperiment.summary?.pass_rate ?? '-')}</small>
+                      <small>{l('Pass rate', '通过率')} {formatPercent(orderFlowExperiment.summary?.pass_rate ?? '-')}</small>
                     </article>
                     <article className={styles.metricCard}>
-                      <span className={styles.metricLabel}>执行质量</span>
+                      <span className={styles.metricLabel}>{l('Execution Quality', '执行质量')}</span>
                       <strong>{formatPercent(orderFlowExperiment.summary?.fill_probability_mean ?? '-')}</strong>
-                      <small>预期滑点 {formatMetric(orderFlowExperiment.summary?.expected_slippage_mean ?? '-')}</small>
+                      <small>{l('Expected slippage', '预期滑点')} {formatMetric(orderFlowExperiment.summary?.expected_slippage_mean ?? '-')}</small>
                     </article>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>建议动作</span>
+                    <span>{l('Suggested Action', '建议动作')}</span>
                     <strong>{toText(orderFlowExperiment.summary?.recommended_action ?? '-')}</strong>
                   </div>
                   <div className={styles.actionRow}>
@@ -2926,17 +2931,17 @@ function ExitSimulationConsolePage() {
                         )
                       }
                     >
-                      应用建议参数
+                      {l('Apply Suggested Parameters', '应用建议参数')}
                     </button>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>基线证据</span>
+                    <span>{l('Baseline Evidence', '基线证据')}</span>
                     <strong>
-                      dry-run 样本 {orderFlowExperiment.relatedDryRunRows.length} / sim runs {orderFlowExperiment.relatedSimRuns.length} / counterfactual {orderFlowExperiment.relatedCounterfactualRows.length}
+                      {l('dry-run samples', 'dry-run 样本')} {orderFlowExperiment.relatedDryRunRows.length} / sim runs {orderFlowExperiment.relatedSimRuns.length} / counterfactual {orderFlowExperiment.relatedCounterfactualRows.length}
                     </strong>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>审计样本池</span>
+                    <span>{l('Audit Sample Pool', '审计样本池')}</span>
                     <strong>
                       total {formatMetric(auditAnalytics.summary.total ?? 0)} / dry-run {formatMetric(auditAnalytics.summary.dry_run ?? 0)} / live {formatMetric(auditAnalytics.summary.live ?? 0)}
                     </strong>
@@ -2945,14 +2950,14 @@ function ExitSimulationConsolePage() {
               ) : null}
               {orderFlowExperiment.scenarioResults.length > 0 ? (
                 <div className={styles.resultPanel}>
-                  <h4>场景对比实验</h4>
+                  <h4>{l('Scenario Comparison Experiment', '场景对比实验')}</h4>
                   <div className={styles.compactValueGrid}>
                   {orderFlowExperiment.scenarioResults.map((row) => (
                     <div key={toText(row.name)} className={styles.scenarioRow}>
-                      <strong>{`${toText(row.label ?? row.name)}${row.selected ? '（本次）' : ''}`}</strong>
-                      <div className={styles.cardMeta}>{`期望绩效 ${formatMetric(row.mean_expected_pnl)}`}</div>
+                      <strong>{`${toText(row.label ?? row.name)}${row.selected ? l(' (Current)', '（本次）') : ''}`}</strong>
+                      <div className={styles.cardMeta}>{l(`Expected performance ${formatMetric(row.mean_expected_pnl)}`, `期望绩效 ${formatMetric(row.mean_expected_pnl)}`)}</div>
                       <div className={styles.cardMeta}>{`P(loss) ${formatPercent(row.p_loss_mean)}`}</div>
-                      <div className={styles.cardMeta}>{`通过率 ${formatPercent(row.pass_rate)} / 成交率 ${formatPercent(row.fill_probability_mean)}`}</div>
+                      <div className={styles.cardMeta}>{l(`Pass rate ${formatPercent(row.pass_rate)} / Fill rate ${formatPercent(row.fill_probability_mean)}`, `通过率 ${formatPercent(row.pass_rate)} / 成交率 ${formatPercent(row.fill_probability_mean)}`)}</div>
                       <div className={styles.cardMeta}>{toText(row.verdict ?? '-')}</div>
                       <div className={styles.actionRow}>
                         <button
@@ -2960,7 +2965,7 @@ function ExitSimulationConsolePage() {
                           className={styles.compactButton}
                           onClick={() => applyRecommendedParams(toText(row.name), toText(row.verdict))}
                         >
-                          应用建议参数
+                          {l('Apply Suggested Parameters', '应用建议参数')}
                         </button>
                       </div>
                     </div>
@@ -2970,7 +2975,7 @@ function ExitSimulationConsolePage() {
               ) : null}
               {orderFlowExperiment.expectedPnlDistribution.length > 0 ? (
                 <div className={styles.resultPanel}>
-                  <h4>绩效分布</h4>
+                  <h4>{l('Performance Distribution', '绩效分布')}</h4>
                   <div className={styles.compactValueGrid}>
                     {orderFlowExperiment.expectedPnlDistribution.map((bucket) => (
                       <div key={toText(bucket.label)} className={styles.valueCard}>
@@ -2989,7 +2994,7 @@ function ExitSimulationConsolePage() {
               ) : null}
               {orderFlowExperiment.recommendations.length > 0 ? (
                 <div className={styles.resultPanel}>
-                  <h4>实验结论</h4>
+                  <h4>{l('Experiment Conclusion', '实验结论')}</h4>
                   {orderFlowExperiment.recommendations.map((item) => (
                     <div key={item} className={styles.reportText}>{item}</div>
                   ))}
@@ -2997,30 +3002,30 @@ function ExitSimulationConsolePage() {
               ) : null}
               {latestIntent ? (
                 <div className={styles.resultPanel}>
-                  <h4>最近一次真实链路结果</h4>
+                  <h4>{l('Latest Real Flow Result', '最近一次真实链路结果')}</h4>
                   <div className={styles.compactValueGrid}>
                     <div className={styles.valueCard}><span>Symbol / Side</span><strong>{`${toText(latestIntent.symbol)} / ${toText(latestIntent.side)}`}</strong></div>
-                    <div className={styles.valueCard}><span>数量</span><strong>{toText(latestIntent.quantity ?? '-')}</strong></div>
-                    <div className={styles.valueCard}><span>策略</span><strong>{toText(latestIntent.strategy_id ?? '-')}</strong></div>
-                    <div className={styles.valueCard}><span>触发原因</span><strong>{toText(latestIntent.reason ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Quantity', '数量')}</span><strong>{toText(latestIntent.quantity ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Strategy', '策略')}</span><strong>{toText(latestIntent.strategy_id ?? '-')}</strong></div>
+                    <div className={styles.valueCard}><span>{l('Trigger Reason', '触发原因')}</span><strong>{toText(latestIntent.reason ?? '-')}</strong></div>
                   </div>
-                  <div className={styles.resultRow}><span>模式</span><strong>{isDryRunIntent(latestIntent) ? 'Dry-Run' : latestIntent.order ? 'Live Execute' : 'No Simulation'}</strong></div>
+                  <div className={styles.resultRow}><span>{l('Mode', '模式')}</span><strong>{isDryRunIntent(latestIntent) ? 'Dry-Run' : latestIntent.order ? 'Live Execute' : 'No Simulation'}</strong></div>
                   <div className={styles.resultRow}>
-                    <span>订单结果</span>
+                    <span>{l('Order Result', '订单结果')}</span>
                     <strong>
                       {latestIntent.order && typeof latestIntent.order === 'object'
                         ? toText((latestIntent.order as Record<string, unknown>).status) || 'Submitted'
-                        : '未提交'}
+                        : l('Not submitted', '未提交')}
                     </strong>
                   </div>
                   <div className={styles.resultRow}>
-                    <span>说明</span>
+                    <span>{l('Description', '说明')}</span>
                     <strong>
                       {isDryRunIntent(latestIntent)
-                        ? '当前模式仅生成实验链路，不会真正发单。'
+                        ? l('The current mode only generates an experimental flow and will not place a real order.', '当前模式仅生成实验链路，不会真正发单。')
                         : latestIntent.order
-                          ? '该样本已经走到真实下单链路。'
-                          : '该样本仅完成了链路验证，没有生成真实订单。'}
+                          ? l('This sample reached the real order-placement flow.', '该样本已经走到真实下单链路。')
+                          : l('This sample only completed flow validation and did not generate a real order.', '该样本仅完成了链路验证，没有生成真实订单。')}
                     </strong>
                   </div>
                 </div>
@@ -3038,17 +3043,17 @@ function ExitSimulationConsolePage() {
                 </div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>实验报告列表</h4>
+                <h4>{l('Experiment Reports', '实验报告列表')}</h4>
                 <table className={styles.table}>
                   <thead>
                     <tr>
                       {[
-                        ['source', '来源'],
-                        ['scenario', '场景'],
-                        ['expectedPnl', '期望绩效'],
+                        ['source', l('Source', '来源')],
+                        ['scenario', l('Scenario', '场景')],
+                        ['expectedPnl', l('Expected Performance', '期望绩效')],
                         ['pLoss', 'P(loss)'],
-                        ['quality', '执行质量'],
-                        ['updatedAt', '时间']
+                        ['quality', l('Execution Quality', '执行质量')],
+                        ['updatedAt', l('Time', '时间')]
                       ].map(([key, label]) => (
                         <th key={key}>
                           <button
@@ -3065,8 +3070,8 @@ function ExitSimulationConsolePage() {
                           </button>
                         </th>
                       ))}
-                      <th>参数区别</th>
-                      <th>建议</th>
+                      <th>{l('Parameter Differences', '参数区别')}</th>
+                      <th>{l('Suggestion', '建议')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3100,7 +3105,7 @@ function ExitSimulationConsolePage() {
                                   className={styles.compactButton}
                                   onClick={() => void handleOpenOrderFlowReport(row.reportId)}
                                 >
-                                  查看报告
+                                  {l('View Report', '查看报告')}
                                 </button>
                               ) : null}
                               <button
@@ -3108,7 +3113,7 @@ function ExitSimulationConsolePage() {
                                 className={styles.compactButton}
                                 onClick={() => applyRecommendedParams(row.scenarioKey, row.suggestion)}
                               >
-                                应用建议
+                                {l('Apply Suggestion', '应用建议')}
                               </button>
                             </div>
                           </div>
@@ -3124,7 +3129,7 @@ function ExitSimulationConsolePage() {
                     disabled={experimentPage <= 1}
                     onClick={() => setExperimentPage((prev) => Math.max(1, prev - 1))}
                   >
-                    上一页
+                    {l('Previous Page', '上一页')}
                   </button>
                   <span>{`${experimentPage} / ${experimentPageCount}`}</span>
                   <button
@@ -3133,16 +3138,16 @@ function ExitSimulationConsolePage() {
                     disabled={experimentPage >= experimentPageCount}
                     onClick={() => setExperimentPage((prev) => Math.min(experimentPageCount, prev + 1))}
                   >
-                    下一页
+                    {l('Next Page', '下一页')}
                   </button>
                 </div>
               </div>
               {pagedExperimentRows.length > 0 ? (
                 <div className={styles.resultPanel}>
-                  <h4>报告字段说明</h4>
+                  <h4>{l('Report Field Guide', '报告字段说明')}</h4>
                   {pagedExperimentRows.slice(0, 3).map((row) => (
                     <div key={`explain-${row.id}`} className={styles.reportText}>
-                      {`${row.source}：期望绩效 ${formatMetric(row.expectedPnl)} 表示这组参数在本轮样本中的平均预期结果，越高越好；P(loss) ${formatPercent(row.pLoss)} 表示出现亏损结果的概率，越低越好；执行质量 ${row.quality == null ? '-' : formatPercent(row.quality)} 表示成交/通过表现，越高越稳定。建议“${row.suggestion}”会直接影响切片数、timeout、fallback 和 TIF，从而改变成交速度与风险暴露。`}
+                      {l(`${row.source}: Expected performance ${formatMetric(row.expectedPnl)} is the average expected result for this parameter set in the current samples; higher is better. P(loss) ${formatPercent(row.pLoss)} is the probability of a loss; lower is better. Execution quality ${row.quality == null ? '-' : formatPercent(row.quality)} reflects fill/pass performance; higher is more stable. The suggestion “${row.suggestion}” directly affects slices, timeout, fallback, and TIF, changing fill speed and risk exposure.`, `${row.source}：期望绩效 ${formatMetric(row.expectedPnl)} 表示这组参数在本轮样本中的平均预期结果，越高越好；P(loss) ${formatPercent(row.pLoss)} 表示出现亏损结果的概率，越低越好；执行质量 ${row.quality == null ? '-' : formatPercent(row.quality)} 表示成交/通过表现，越高越稳定。建议“${row.suggestion}”会直接影响切片数、timeout、fallback 和 TIF，从而改变成交速度与风险暴露。`)}
                     </div>
                   ))}
                 </div>
@@ -3156,10 +3161,10 @@ function ExitSimulationConsolePage() {
         <section className={styles.section}>
           <div className={`${styles.boardGrid} ${styles.quarterSplit}`}>
             <section className={styles.panel}>
-              <h3>概率仿真触发</h3>
+              <h3>{l('Probability Simulation', '概率仿真触发')}</h3>
               <form className={styles.formStack} onSubmit={handleEstimateSimulation}>
                 <label>
-                  <span>Symbol（持仓 / 最近交易）</span>
+                  <span>{l('Symbol (position / recent trade)', 'Symbol（持仓 / 最近交易）')}</span>
                   <input
                     list="console-sim-symbol-options"
                     value={simulationForm.symbol}
@@ -3199,7 +3204,7 @@ function ExitSimulationConsolePage() {
                   />
                 </label>
                 <label>
-                  <span>Entry Price（可跟随市场价）</span>
+                  <span>{l('Entry Price (can follow market)', 'Entry Price（可跟随市场价）')}</span>
                   <div className={styles.inlineRow}>
                     <input
                       value={simulationForm.entryPrice}
@@ -3210,12 +3215,12 @@ function ExitSimulationConsolePage() {
                       className={styles.secondaryButton}
                       onClick={() => setSimulationForm((prev) => ({ ...prev, entryPrice: prev.markPrice }))}
                     >
-                      跟随 Market
+                      {l('Follow Market', '跟随 Market')}
                     </button>
                   </div>
                 </label>
                 <label>
-                  <span>Market Price（实时行情快照）</span>
+                  <span>{l('Market Price (realtime snapshot)', 'Market Price（实时行情快照）')}</span>
                   <div className={styles.inlineRow}>
                     <input
                       value={simulationForm.markPrice}
@@ -3226,7 +3231,7 @@ function ExitSimulationConsolePage() {
                       className={styles.secondaryButton}
                       onClick={() => void handleRefreshMarketPrice()}
                     >
-                      刷新行情
+                      {l('Refresh Market Data', '刷新行情')}
                     </button>
                   </div>
                 </label>
@@ -3238,24 +3243,24 @@ function ExitSimulationConsolePage() {
                   />
                 </label>
                 <button type="submit" className={styles.primaryButton} disabled={simulationSubmitting}>
-                  {simulationSubmitting ? '仿真中...' : '执行同步仿真'}
+                  {simulationSubmitting ? l('Simulating...', '仿真中...') : l('Run Synchronous Simulation', '执行同步仿真')}
                 </button>
               </form>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>当前运行模式</span><strong>{currentMode}</strong></div>
-                <div className={styles.resultRow}><span>说明</span><strong>{currentMode === 'dry-run' ? '只记录建议，不影响真实下单' : currentMode === 'live' ? '建议可影响真实订单流' : '仿真未启用'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Current Runtime Mode', '当前运行模式')}</span><strong>{currentMode}</strong></div>
+                <div className={styles.resultRow}><span>{l('Description', '说明')}</span><strong>{currentMode === 'dry-run' ? l('Record recommendations only; real orders are unaffected', '只记录建议，不影响真实下单') : currentMode === 'live' ? l('Recommendations may affect the real order flow', '建议可影响真实订单流') : l('Simulation disabled', '仿真未启用')}</strong></div>
                 <div className={styles.resultRow}><span>Market Price</span><strong>{simulationForm.markPrice || '-'}</strong></div>
                 <div className={styles.resultRow}><span>Entry Price</span><strong>{simulationForm.entryPrice || '-'}</strong></div>
-                <div className={styles.resultRow}><span>行情来源</span><strong>{marketPriceSource}</strong></div>
-                <div className={styles.resultRow}><span>行情时间</span><strong>{marketPriceUpdatedAt}</strong></div>
+                <div className={styles.resultRow}><span>{l('Market Data Source', '行情来源')}</span><strong>{marketPriceSource}</strong></div>
+                <div className={styles.resultRow}><span>{l('Market Data Time', '行情时间')}</span><strong>{marketPriceUpdatedAt}</strong></div>
               </div>
             </section>
 
             <section className={styles.panel}>
-              <h3>仿真模板与结果</h3>
+              <h3>{l('Simulation Templates and Results', '仿真模板与结果')}</h3>
               {simulationTemplates.length > 0 ? (
                 <label className={styles.compactField}>
-                  <span>当前模板</span>
+                  <span>{l('Current Template', '当前模板')}</span>
                   <select
                     value={templateDraft.templateId}
                     onChange={(event) => {
@@ -3273,15 +3278,15 @@ function ExitSimulationConsolePage() {
                   </select>
                 </label>
               ) : (
-                <div className={styles.emptyState}>正在准备默认 Simulation 模板...</div>
+                <div className={styles.emptyState}>{l('Preparing default Simulation templates...', '正在准备默认 Simulation 模板...')}</div>
               )}
               <div className={styles.templateList}>
-                {simulationTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Simulation 模板</div> : null}
+                {simulationTemplates.length === 0 ? <div className={styles.emptyState}>{l('No Simulation templates.', '暂无 Simulation 模板')}</div> : null}
                 {simulationTemplates.map((item) => (
                   <div key={item.template_id} className={styles.templateCard}>
                     <strong>{item.name}</strong>
                     <span>{item.template_id}</span>
-                    <small>{item.enabled ? '启用' : '禁用'}</small>
+                    <small>{item.enabled ? l('Enabled', '启用') : l('Disabled', '禁用')}</small>
                     <small>
                       timeout={toText(item.config.timeout_ms ?? '-')} / mc_paths={toText(item.config.mc_paths ?? '-')} /
                       mode={toText(item.config.run_mode ?? '-')}
@@ -3291,14 +3296,14 @@ function ExitSimulationConsolePage() {
                       className={styles.secondaryButton}
                       onClick={() => applyTemplateToConsole(item)}
                     >
-                      应用到当前仿真
+                      {l('Apply to Current Simulation', '应用到当前仿真')}
                     </button>
                   </div>
                 ))}
               </div>
               {latestEstimate ? (
                 <div className={styles.resultPanel}>
-                  <h4>最近一次仿真</h4>
+                  <h4>{l('Latest Simulation', '最近一次仿真')}</h4>
                   <div className={styles.resultRow}><span>Sim Run</span><strong>{latestSimulationSummary?.simRunId ?? latestEstimate.sim_run_id}</strong></div>
                   <div className={styles.resultRow}><span>Exec Plan</span><strong>{latestSimulationSummary?.execPlanId ?? latestEstimate.exec_plan_id ?? '-'}</strong></div>
                   <div className={styles.resultRow}><span>Expected Value</span><strong>{toText(latestSimulationSummary?.ev ?? '-')}</strong></div>
@@ -3315,11 +3320,11 @@ function ExitSimulationConsolePage() {
                   <div className={styles.resultRow}><span>Fallback Order Type</span><strong>{toText(latestSimulationSummary?.fallbackType ?? '-')}</strong></div>
                   <div className={styles.resultRow}><span>Run Status</span><strong>{toText(latestSimulationSummary?.status ?? latestRunResult?.status ?? '-')}</strong></div>
                   <div className={styles.resultRow}>
-                    <span>推荐动作说明</span>
+                    <span>{l('Recommended Action', '推荐动作说明')}</span>
                     <strong>
                       {(Number(latestSimulationSummary?.pLoss ?? 0) > 0.25
-                        ? 'P(loss) 偏高，建议快速退出（更高 urgency）'
-                        : 'P(loss) 可控，优先限价分片执行') +
+                        ? l('P(loss) is elevated; a faster, higher-urgency exit is recommended.', 'P(loss) 偏高，建议快速退出（更高 urgency）')
+                        : l('P(loss) is controlled; prioritize sliced limit execution.', 'P(loss) 可控，优先限价分片执行')) +
                         `；fallback=${toText(latestSimulationSummary?.fallbackType ?? '-')}`}
                     </strong>
                   </div>
@@ -3336,18 +3341,18 @@ function ExitSimulationConsolePage() {
             <section className={styles.panel}>
               <h3>Exit Templates</h3>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>当前 Order Flow 版本</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>引用标的</span><strong>{symbolOptions.slice(0, 6).join(' / ') || '-'}</strong></div>
-                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'console'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Current Order Flow Version', '当前 Order Flow 版本')}</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Referenced Symbols', '引用标的')}</span><strong>{symbolOptions.slice(0, 6).join(' / ') || '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Referenced Strategies', '引用策略')}</span><strong>{intentForm.strategyId || 'console'}</strong></div>
               </div>
               <div className={styles.templateList}>
-                {exitTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Exit 模板</div> : null}
+                {exitTemplates.length === 0 ? <div className={styles.emptyState}>{l('No Exit templates', '暂无 Exit 模板')}</div> : null}
                 {exitTemplates.map((item, index) => (
                   <div key={item.id} className={styles.templateCard}>
                     <strong>{item.name}</strong>
                     <span>ID: {item.id}</span>
-                    <small>状态: {item.enabled ? '启用' : '禁用'}</small>
-                    <small>版本序号: {index + 1}</small>
+                    <small>{l('Status:', '状态:')} {item.enabled ? l('Enabled', '启用') : l('Disabled', '禁用')}</small>
+                    <small>{l('Version:', '版本序号:')} {index + 1}</small>
                   </div>
                 ))}
               </div>
@@ -3375,13 +3380,13 @@ function ExitSimulationConsolePage() {
                       loadTemplateDraft(created[0]);
                     }
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : '安装默认 Simulation 模板失败');
+                    setError(err instanceof Error ? err.message : l('Failed to install default Simulation templates', '安装默认 Simulation 模板失败'));
                   } finally {
                     setTemplateSaving(false);
                   }
                 }}
               >
-                {templateSaving ? '处理中...' : '安装 / 重置默认模板'}
+                {templateSaving ? l('Processing...', '处理中...') : l('Install / Reset Default Templates', '安装 / 重置默认模板')}
               </button>
               <form
                 className={styles.formStack}
@@ -3496,7 +3501,7 @@ function ExitSimulationConsolePage() {
                 </div>
                 <div className={styles.inlineRow}>
                   <button type="submit" className={styles.primaryButton} disabled={templateSaving}>
-                    {templateSaving ? '保存中...' : '保存 Simulation 模板'}
+                    {templateSaving ? l('Saving...', '保存中...') : l('Save Simulation Template', '保存 Simulation 模板')}
                   </button>
                   <button
                     type="button"
@@ -3504,7 +3509,7 @@ function ExitSimulationConsolePage() {
                     disabled={templateSaving}
                     onClick={() => void handleCloneTemplate()}
                   >
-                    克隆当前模板
+                    {l('Clone Current Template', '克隆当前模板')}
                   </button>
                   <button
                     type="button"
@@ -3512,12 +3517,12 @@ function ExitSimulationConsolePage() {
                     disabled={templateSaving}
                     onClick={() => void handleDeleteTemplate(templateDraft.templateId)}
                   >
-                    删除当前模板
+                    {l('Delete Current Template', '删除当前模板')}
                   </button>
                 </div>
               </form>
               <div className={styles.templateList}>
-                {simulationTemplates.length === 0 ? <div className={styles.emptyState}>暂无 Simulation 模板</div> : null}
+                {simulationTemplates.length === 0 ? <div className={styles.emptyState}>{l('No Simulation templates', '暂无 Simulation 模板')}</div> : null}
                 {simulationTemplates.map((item, index) => (
                   <button
                     key={item.template_id}
@@ -3527,8 +3532,8 @@ function ExitSimulationConsolePage() {
                   >
                     <strong>{item.name}</strong>
                     <span>ID: {item.template_id}</span>
-                    <small>状态: {item.enabled ? '启用' : '禁用'}</small>
-                    <small>版本序号: {index + 1}</small>
+                    <small>{l('Status:', '状态:')} {item.enabled ? l('Enabled', '启用') : l('Disabled', '禁用')}</small>
+                    <small>{l('Version:', '版本序号:')} {index + 1}</small>
                     <small>
                       timeout={toText(item.config.timeout_ms ?? '-')} / mc_paths={toText(item.config.mc_paths ?? '-')}
                     </small>
@@ -3536,14 +3541,14 @@ function ExitSimulationConsolePage() {
                 ))}
               </div>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>绑定版本</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Bound Version', '绑定版本')}</span><strong>{orderFlowConfig?.version ?? '-'}</strong></div>
                 <div className={styles.resultRow}>
-                  <span>模板引用范围</span>
+                  <span>{l('Template Reference Scope', '模板引用范围')}</span>
                   <strong>
                     {toText((featureFlagsParams.template_allowlist as string[] | undefined)?.join(' / ') || 'all')}
                   </strong>
                 </div>
-                <div className={styles.resultRow}><span>引用策略</span><strong>{intentForm.strategyId || 'console'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Referenced Strategy', '引用策略')}</span><strong>{intentForm.strategyId || 'console'}</strong></div>
               </div>
             </section>
           </div>
@@ -3561,9 +3566,9 @@ function ExitSimulationConsolePage() {
                 <div className={styles.resultRow}><span>Last Updated By</span><strong>{orderFlowConfig?.updated_by ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>灰度范围</h4>
+                <h4>{l('Rollout Scope', '灰度范围')}</h4>
                 <label className={styles.compactField}>
-                  <span>Symbol Allowlist（逗号分隔）</span>
+                  <span>{l('Symbol Allowlist (comma-separated)', 'Symbol Allowlist（逗号分隔）')}</span>
                   <input
                     value={toText((featureFlagsParams.symbol_allowlist as string[] | undefined)?.join(',') ?? '')}
                     onChange={(event) =>
@@ -3579,7 +3584,7 @@ function ExitSimulationConsolePage() {
                   />
                 </label>
                 <label className={styles.compactField}>
-                  <span>Strategy Allowlist（逗号分隔）</span>
+                  <span>{l('Strategy Allowlist (comma-separated)', 'Strategy Allowlist（逗号分隔）')}</span>
                   <input
                     value={toText((featureFlagsParams.strategy_allowlist as string[] | undefined)?.join(',') ?? '')}
                     onChange={(event) =>
@@ -3595,7 +3600,7 @@ function ExitSimulationConsolePage() {
                   />
                 </label>
                 <label className={styles.compactField}>
-                  <span>Template Allowlist（逗号分隔）</span>
+                  <span>{l('Template Allowlist (comma-separated)', 'Template Allowlist（逗号分隔）')}</span>
                   <input
                     value={toText((featureFlagsParams.template_allowlist as string[] | undefined)?.join(',') ?? '')}
                     onChange={(event) =>
@@ -3625,7 +3630,7 @@ function ExitSimulationConsolePage() {
                 </label>
               </div>
               <div className={styles.resultPanel}>
-                <h4>策略级 Runtime Simulation 灰度</h4>
+                <h4>{l('Strategy-level Runtime Simulation Rollout', '策略级 Runtime Simulation 灰度')}</h4>
                 <label className={styles.compactField}>
                   <span>Enforcement Mode</span>
                   <select
@@ -3737,7 +3742,7 @@ function ExitSimulationConsolePage() {
                 </div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>配置快照</h4>
+                <h4>{l('Configuration Snapshot', '配置快照')}</h4>
                 {orderFlowSnapshots.slice(0, 5).map((snapshot) => (
                   <div key={`${snapshot.version}-${snapshot.updated_at}`} className={styles.resultRow}>
                     <span>v{snapshot.version}</span>
@@ -3750,7 +3755,7 @@ function ExitSimulationConsolePage() {
               <h3>Runtime Controls</h3>
               <div className={styles.resultPanel}>
                 <label className={styles.compactField}>
-                  <span>执行模式</span>
+                  <span>{l('Execution Mode', '执行模式')}</span>
                   <select
                     disabled={simSettingsSaving}
                     value={simSettings?.execution_mode ?? currentMode}
@@ -3771,7 +3776,7 @@ function ExitSimulationConsolePage() {
                   disabled={orderFlowSaving || !orderFlowConfig}
                   onClick={() => void handleSaveOrderFlowConfig()}
                 >
-                  {orderFlowSaving ? '保存中...' : '保存灰度配置'}
+                  {orderFlowSaving ? l('Saving...', '保存中...') : l('Save Rollout Configuration', '保存灰度配置')}
                 </button>
               </div>
             </section>
@@ -3783,9 +3788,9 @@ function ExitSimulationConsolePage() {
         <section className={styles.section}>
           <div className={`${styles.boardGrid} ${styles.quarterSplit}`}>
             <section className={styles.panel}>
-              <h3>Sim Runs 控制台</h3>
+              <h3>{l('Sim Runs Console', 'Sim Runs 控制台')}</h3>
               <label className={styles.compactField}>
-                <span>状态筛选</span>
+                <span>{l('Status Filter', '状态筛选')}</span>
                 <select value={simRunsStatusFilter} onChange={(event) => setSimRunsStatusFilter(event.target.value)}>
                   <option value="all">all</option>
                   <option value="completed">completed</option>
@@ -3794,39 +3799,39 @@ function ExitSimulationConsolePage() {
                 </select>
               </label>
               <label className={styles.compactField}>
-                <span>Run ID 筛选</span>
+                <span>{l('Run ID Filter', 'Run ID 筛选')}</span>
                 <input
                   value={simRunsIdFilter}
                   onChange={(event) => setSimRunsIdFilter(event.target.value)}
-                  placeholder="例如 sr_205d95ff3b6b"
+                  placeholder={l('e.g. sr_205d95ff3b6b', '例如 sr_205d95ff3b6b')}
                 />
               </label>
               <label className={styles.compactField}>
-                <span>Decision Trace 筛选</span>
+                <span>{l('Decision Trace Filter', 'Decision Trace 筛选')}</span>
                 <input
                   value={simRunsDecisionTraceFilter}
                   onChange={(event) => setSimRunsDecisionTraceFilter(event.target.value)}
-                  placeholder="例如 dt_xxxxx"
+                  placeholder={l('e.g. dt_xxxxx', '例如 dt_xxxxx')}
                 />
               </label>
               <label className={styles.compactField}>
-                <span>Symbol 筛选</span>
+                <span>{l('Symbol Filter', 'Symbol 筛选')}</span>
                 <input
                   value={simRunsSymbolFilter}
                   onChange={(event) => setSimRunsSymbolFilter(event.target.value)}
-                  placeholder="例如 MNQ"
+                  placeholder={l('e.g. MNQ', '例如 MNQ')}
                 />
               </label>
               <label className={styles.compactField}>
-                <span>Strategy 筛选</span>
+                <span>{l('Strategy Filter', 'Strategy 筛选')}</span>
                 <input
                   value={simRunsStrategyFilter}
                   onChange={(event) => setSimRunsStrategyFilter(event.target.value)}
-                  placeholder="例如 console"
+                  placeholder={l('e.g. console', '例如 console')}
                 />
               </label>
               <label className={styles.compactField}>
-                <span>时间范围</span>
+                <span>{l('Time Range', '时间范围')}</span>
                 <select value={simRunsTimeRange} onChange={(event) => setSimRunsTimeRange(event.target.value as 'all' | '1h' | '24h' | '7d')}>
                   <option value="all">all</option>
                   <option value="1h">last 1h</option>
@@ -3835,17 +3840,17 @@ function ExitSimulationConsolePage() {
                 </select>
               </label>
               <div className={styles.resultPanel}>
-                <div className={styles.resultRow}><span>资产级运行数</span><strong>{filteredSimRunsRows.length}</strong></div>
-                <div className={styles.resultRow}><span>策略级记录数</span><strong>{filteredStrategyRuntimeRows.length}</strong></div>
-                <div className={styles.resultRow}><span>刷新状态</span><strong>{simRunsRefreshing ? 'refreshing' : 'idle'}</strong></div>
-                <div className={styles.resultRow}><span>最新状态</span><strong>{latestRunStatus ?? latestRunResult?.status ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>最新 Sim Run</span><strong>{latestEstimate?.sim_run_id ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>最新 Exec Plan</span><strong>{latestEstimate?.exec_plan_id ?? '-'}</strong></div>
-                <div className={styles.resultRow}><span>策略级来源</span><strong>{strategyRuntimeRunsMeta?.source ?? 'orders.pricing_trace_json'}</strong></div>
-                <div className={styles.resultRow}><span>策略级扫描订单</span><strong>{strategyRuntimeRunsMeta?.ordersScanned ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Asset-level Runs', '资产级运行数')}</span><strong>{filteredSimRunsRows.length}</strong></div>
+                <div className={styles.resultRow}><span>{l('Strategy-level Records', '策略级记录数')}</span><strong>{filteredStrategyRuntimeRows.length}</strong></div>
+                <div className={styles.resultRow}><span>{l('Refresh Status', '刷新状态')}</span><strong>{simRunsRefreshing ? 'refreshing' : 'idle'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Latest Status', '最新状态')}</span><strong>{latestRunStatus ?? latestRunResult?.status ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Latest Sim Run', '最新 Sim Run')}</span><strong>{latestEstimate?.sim_run_id ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Latest Exec Plan', '最新 Exec Plan')}</span><strong>{latestEstimate?.exec_plan_id ?? '-'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Strategy-level Source', '策略级来源')}</span><strong>{strategyRuntimeRunsMeta?.source ?? 'orders.pricing_trace_json'}</strong></div>
+                <div className={styles.resultRow}><span>{l('Strategy-level Orders Scanned', '策略级扫描订单')}</span><strong>{strategyRuntimeRunsMeta?.ordersScanned ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>当前策略级 Simulation</h4>
+                <h4>{l('Current Strategy-level Simulation', '当前策略级 Simulation')}</h4>
                 <div className={styles.resultRow}><span>Scope</span><strong>strategy_runtime</strong></div>
                 <div className={styles.resultRow}><span>Sim Run</span><strong>{selectedStrategyRuntimeRun?.simRunId ?? selectedStrategyRuntimeRun?.id ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>Status / Action</span><strong>{selectedStrategyRuntimeRun ? `${toText(selectedStrategyRuntimeRun.status ?? '-')} / ${toText(selectedStrategyRuntimeRun.action ?? '-')}` : '-'}</strong></div>
@@ -3872,7 +3877,7 @@ function ExitSimulationConsolePage() {
                 </label>
               </div>
               <div className={styles.resultPanel}>
-                <h4>当前资产级 Simulation</h4>
+                <h4>{l('Current Asset-level Simulation', '当前资产级 Simulation')}</h4>
                 <div className={styles.resultRow}><span>Scope</span><strong>asset_level</strong></div>
                 <div className={styles.resultRow}><span>Sim Run</span><strong>{selectedSimRunDetail?.row?.simRunId ?? '-'}</strong></div>
                 <div className={styles.resultRow}><span>Status</span><strong>{selectedSimRunDetail?.row?.status ?? '-'}</strong></div>
@@ -3895,14 +3900,14 @@ function ExitSimulationConsolePage() {
                     className={styles.secondaryButton}
                     onClick={() => setTab('dry-run')}
                   >
-                    跳到 Dry-Run 对比
+                    {l('Go to Dry-Run Comparison', '跳到 Dry-Run 对比')}
                   </button>
                   <button
                     type="button"
                     className={styles.secondaryButton}
                     onClick={() => setTab('order-flow')}
                   >
-                    跳到 Order Flow
+                    {l('Go to Order Flow', '跳到 Order Flow')}
                   </button>
                 </div>
                 <label className={styles.compactField}>
@@ -3921,14 +3926,14 @@ function ExitSimulationConsolePage() {
                 </label>
               </div>
               <div className={styles.resultPanel}>
-                <h4>使用说明</h4>
-                <div className={styles.resultRow}><span>入口</span><strong>概率仿真页 或 Risk Exit Intent</strong></div>
-                <div className={styles.resultRow}><span>来源</span><strong>`simulation_tab` / `exit_intent`</strong></div>
-                <div className={styles.resultRow}><span>用途</span><strong>追踪 sim_run_id、状态、EV、P(loss)</strong></div>
+                <h4>{l('Usage', '使用说明')}</h4>
+                <div className={styles.resultRow}><span>{l('Entry Point', '入口')}</span><strong>{l('Probability Simulation page or Risk Exit Intent', '概率仿真页 或 Risk Exit Intent')}</strong></div>
+                <div className={styles.resultRow}><span>{l('Source', '来源')}</span><strong>`simulation_tab` / `exit_intent`</strong></div>
+                <div className={styles.resultRow}><span>{l('Purpose', '用途')}</span><strong>{l('Track sim_run_id, status, EV, and P(loss)', '追踪 sim_run_id、状态、EV、P(loss)')}</strong></div>
               </div>
             </section>
             <section className={styles.panel}>
-              <h3>策略级 Runtime Simulation</h3>
+              <h3>{l('Strategy-level Runtime Simulation', '策略级 Runtime Simulation')}</h3>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -3946,7 +3951,7 @@ function ExitSimulationConsolePage() {
                 <tbody>
                   {filteredStrategyRuntimeRows.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className={styles.emptyCell}>暂无策略级 runtime simulation 记录；需要策略 workflow 的 simulationSpec 启用后，在真实/纸面下单前才会产生</td>
+                      <td colSpan={9} className={styles.emptyCell}>{l('No strategy-level runtime simulation records. They are created before live/paper orders only after simulationSpec is enabled in the strategy workflow.', '暂无策略级 runtime simulation 记录；需要策略 workflow 的 simulationSpec 启用后，在真实/纸面下单前才会产生')}</td>
                     </tr>
                   ) : null}
                   {filteredStrategyRuntimeRows.map((row) => {
@@ -3971,13 +3976,13 @@ function ExitSimulationConsolePage() {
                   })}
                 </tbody>
               </table>
-              <h3>资产级 Sim Runs</h3>
+              <h3>{l('Asset-level Sim Runs', '资产级 Sim Runs')}</h3>
               <table className={styles.table}>
                 <thead>
                   <tr>
                     <th>Sim Run</th>
-                    <th>状态</th>
-                    <th>来源</th>
+                    <th>{l('Status', '状态')}</th>
+                    <th>{l('Source', '来源')}</th>
                     <th>Symbol</th>
                     <th>Strategy</th>
                     <th>Decision Trace</th>
@@ -3989,7 +3994,7 @@ function ExitSimulationConsolePage() {
                 <tbody>
                   {filteredSimRunsRows.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className={styles.emptyCell}>暂无 Sim Runs，可先在“概率仿真”或“Order Flow Studio”触发一次</td>
+                      <td colSpan={9} className={styles.emptyCell}>{l('No Sim Runs. Trigger one from Probability Simulation or Order Flow Studio.', '暂无 Sim Runs，可先在“概率仿真”或“Order Flow Studio”触发一次')}</td>
                     </tr>
                   ) : null}
                   {filteredSimRunsRows.map((row) => (
@@ -4020,7 +4025,7 @@ function ExitSimulationConsolePage() {
         <section className={styles.section}>
           <div className={`${styles.boardGrid} ${styles.quarterSplit}`}>
             <section className={styles.panel}>
-              <h3>Counterfactual 作业</h3>
+              <h3>{l('Counterfactual Jobs', 'Counterfactual 作业')}</h3>
               <label className={styles.compactField}>
                 <span>Symbol</span>
                 <input
@@ -4068,7 +4073,7 @@ function ExitSimulationConsolePage() {
                 disabled={counterfactualJobSubmitting}
                 onClick={() => void handleCreateCounterfactualJob()}
               >
-                {counterfactualJobSubmitting ? '作业执行中...' : '创建 Counterfactual 作业'}
+                {counterfactualJobSubmitting ? l('Job running...', '作业执行中...') : l('Create Counterfactual Job', '创建 Counterfactual 作业')}
               </button>
               <div className={styles.resultPanel}>
                 <div className={styles.resultRow}><span>Job ID</span><strong>{counterfactualJob?.job_id ?? '-'}</strong></div>
@@ -4077,7 +4082,7 @@ function ExitSimulationConsolePage() {
                 <div className={styles.resultRow}><span>Error</span><strong>{counterfactualJob?.error ?? '-'}</strong></div>
               </div>
               <div className={styles.resultPanel}>
-                <h4>结果摘要</h4>
+                <h4>{l('Result Summary', '结果摘要')}</h4>
                 {Object.keys(counterfactualJobResultSummary).length === 0 ? (
                   <div className={styles.resultRow}><span>Summary</span><strong>-</strong></div>
                 ) : (
@@ -4091,7 +4096,7 @@ function ExitSimulationConsolePage() {
               </div>
             </section>
             <section className={styles.panel}>
-              <h3>Counterfactual 摘要</h3>
+              <h3>{l('Counterfactual Summary', 'Counterfactual 摘要')}</h3>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -4107,7 +4112,7 @@ function ExitSimulationConsolePage() {
                 <tbody>
                   {counterfactualRows.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className={styles.emptyCell}>暂无反事实样本</td>
+                      <td colSpan={7} className={styles.emptyCell}>{l('No counterfactual samples', '暂无反事实样本')}</td>
                     </tr>
                   ) : null}
                   {counterfactualRows.map((row) => (
@@ -4134,79 +4139,79 @@ function ExitSimulationConsolePage() {
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>delta_expected_pnl</span>
               <strong>{toText(dryRunPerformance.deltaExpectedPnl ?? '-')}</strong>
-              <small>基于最近 dry-run 样本的平均预期收益差</small>
+              <small>{l('Average expected-return difference based on recent dry-run samples', '基于最近 dry-run 样本的平均预期收益差')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>delta_expected_slippage</span>
               <strong>{toText(dryRunPerformance.deltaExpectedSlippage ?? '-')}</strong>
-              <small>仿真建议路径的平均预期滑点</small>
+              <small>{l('Average expected slippage for simulated recommended paths', '仿真建议路径的平均预期滑点')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>fill_prob_gap</span>
               <strong>{toText(dryRunPerformance.fillProbGap ?? '-')}</strong>
-              <small>30s 内预期成交概率样本均值</small>
+              <small>{l('Mean expected fill probability within 30s', '30s 内预期成交概率样本均值')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>risk_reduction_score</span>
               <strong>{toText(dryRunPerformance.riskReductionScore ?? '-')}</strong>
-              <small>以 EV - expected_slippage 近似的风险收益分值</small>
+              <small>{l('Risk/reward score approximated as EV - expected_slippage', '以 EV - expected_slippage 近似的风险收益分值')}</small>
             </article>
           </div>
           <div className={styles.metricsGrid}>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>would_use_market_fallback</span>
               <strong>{dryRunPerformance.wouldUseMarketFallbackCount}</strong>
-              <small>建议路径中会触发 MARKET fallback 的样本数</small>
+              <small>{l('Samples whose recommended path triggers MARKET fallback', '建议路径中会触发 MARKET fallback 的样本数')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>would_reduce</span>
               <strong>{dryRunPerformance.wouldReduceCount}</strong>
-              <small>根据 metadata 命中 reduce-only 的样本数</small>
+              <small>{l('Samples marked reduce-only by metadata', '根据 metadata 命中 reduce-only 的样本数')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>would_block</span>
               <strong>{dryRunPerformance.wouldBlockCount}</strong>
-              <small>根据 metadata 命中 cooldown/block 的样本数</small>
+              <small>{l('Samples marked cooldown/block by metadata', '根据 metadata 命中 cooldown/block 的样本数')}</small>
             </article>
             <article className={styles.metricCard}>
               <span className={styles.metricLabel}>would_accelerate_exit</span>
               <strong>{dryRunPerformance.wouldAccelerateExitCount}</strong>
-              <small>仿真建议中 `exit_urgency=high` 的样本数</small>
+              <small>{l('Samples with `exit_urgency=high` in simulation recommendations', '仿真建议中 `exit_urgency=high` 的样本数')}</small>
             </article>
           </div>
           <section className={styles.panel}>
-            <h3>Dry-Run 解释</h3>
+            <h3>{l('Dry-Run Interpretation', 'Dry-Run 解释')}</h3>
             <div className={styles.resultPanel}>
               <div className={styles.resultRow}>
-                <span>执行建议</span>
+                <span>{l('Execution Recommendation', '执行建议')}</span>
                 <strong>
                   {dryRunPerformance.wouldAccelerateExitCount > 0
-                    ? '当前样本中存在高紧急度退出建议，应重点回看相应 decision_trace'
-                    : '当前样本未出现明显加速退出信号，可继续积累样本评估'}
+                    ? l('The current samples include high-urgency exit recommendations; review the corresponding decision_trace records.', '当前样本中存在高紧急度退出建议，应重点回看相应 decision_trace')
+                    : l('The current samples show no clear accelerated-exit signal; continue collecting samples.', '当前样本未出现明显加速退出信号，可继续积累样本评估')}
                 </strong>
               </div>
               <div className={styles.resultRow}>
-                <span>风险收益结论</span>
+                <span>{l('Risk/Reward Conclusion', '风险收益结论')}</span>
                 <strong>
                   {dryRunPerformance.riskReductionScore != null
                     ? `risk_reduction_score=${toText(dryRunPerformance.riskReductionScore)}`
-                    : '样本不足，暂无法输出稳定结论'}
+                    : l('There are not enough samples for a stable conclusion.', '样本不足，暂无法输出稳定结论')}
                 </strong>
               </div>
             </div>
           </section>
           <section className={styles.panel}>
-            <h3>Dry-Run / Live 对比</h3>
+            <h3>{l('Dry-Run / Live Comparison', 'Dry-Run / Live 对比')}</h3>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
+                  <th>{l('Time', '时间')}</th>
                   <th>Symbol</th>
                   <th>Decision Trace</th>
                   <th>Sim Run</th>
                   <th>Exec Plan</th>
-                  <th>模式</th>
-                  <th>订单状态</th>
+                  <th>{l('Mode', '模式')}</th>
+                  <th>{l('Order Status', '订单状态')}</th>
                   <th>EV</th>
                   <th>P(loss)</th>
                 </tr>
@@ -4214,7 +4219,7 @@ function ExitSimulationConsolePage() {
               <tbody>
                 {comparisonRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className={styles.emptyCell}>暂无可对比样本</td>
+                    <td colSpan={9} className={styles.emptyCell}>{l('No comparable samples', '暂无可对比样本')}</td>
                   </tr>
                 ) : null}
                 {(dryRunAnalytics.items.length > 0

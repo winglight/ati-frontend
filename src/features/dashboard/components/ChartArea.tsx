@@ -6,6 +6,10 @@ import type {
 import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '../../../utils/timezone.js';
 import PanelCard, { PanelAction } from './PanelCard';
 import styles from './ChartArea.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface ChartAreaProps {
   symbol: string;
@@ -81,6 +85,7 @@ export const formatTimeShort = (value: string | undefined | null): string => {
 };
 
 function ChartArea({ symbol, timeframe, bars, ticker, availability }: ChartAreaProps) {
+  useTranslation();
   const latestBar = bars.length > 0 ? bars[bars.length - 1] : undefined;
   const previousBar = bars.length > 1 ? bars[bars.length - 2] : undefined;
   const lastPrice = ticker?.last ?? latestBar?.close ?? null;
@@ -119,52 +124,52 @@ function ChartArea({ symbol, timeframe, bars, ticker, availability }: ChartAreaP
     }
     if (availability.status === 'missing') {
       if (availability.pendingBackfill) {
-        const jobHint = availability.backfillJobId ? `（任务 ${availability.backfillJobId.slice(0, 8)}）` : '';
-        return `本地暂无 ${symbol} ${timeframe} 数据，已自动提交回补${jobHint}`;
+        const jobHint = availability.backfillJobId ? l(` (job ${availability.backfillJobId.slice(0, 8)})`, `（任务 ${availability.backfillJobId.slice(0, 8)}）`) : '';
+        return l(`No local ${symbol} ${timeframe} data. Backfill submitted automatically${jobHint}`, `本地暂无 ${symbol} ${timeframe} 数据，已自动提交回补${jobHint}`);
       }
       const suggestedRange = availability.suggestedStart && availability.suggestedEnd
         ? `${formatTime(availability.suggestedStart)} ~ ${formatTime(availability.suggestedEnd)}`
-        : '默认回补窗口';
-      return `本地暂无 ${symbol} ${timeframe} 数据，建议发起回补：${suggestedRange}`;
+        : l('default backfill window', '默认回补窗口');
+      return l(`No local ${symbol} ${timeframe} data. Suggested backfill: ${suggestedRange}`, `本地暂无 ${symbol} ${timeframe} 数据，建议发起回补：${suggestedRange}`);
     }
-    return `覆盖区间：${formatTime(availability.start)} ~ ${formatTime(availability.end)} · 文件 ${availability.fileCount} 个`;
+    return l(`Coverage: ${formatTime(availability.start)} – ${formatTime(availability.end)} · ${availability.fileCount} files`, `覆盖区间：${formatTime(availability.start)} ~ ${formatTime(availability.end)} · 文件 ${availability.fileCount} 个`);
   })();
 
   const actions: PanelAction[] = [
-    { label: '加载更多历史' },
-    { label: '指标设置' }
+    { label: l('Load More History', '加载更多历史') },
+    { label: l('Indicator Settings', '指标设置') }
   ];
 
   return (
-    <PanelCard title="行情图表" actions={actions}>
+    <PanelCard title={l('Market Chart', '行情图表')} actions={actions}>
       <div className={styles.container}>
         <div className={styles.headerRow}>
-          <span>标的：{symbol}</span>
-          <span>周期：{timeframe}</span>
+          <span>{l('Symbol:', '标的：')}{symbol}</span>
+          <span>{l('Interval:', '周期：')}{timeframe}</span>
         </div>
         <div className={styles.metricsRow}>
           <div className={styles.metric}>
-            <span className={styles.metricLabel}>最新价</span>
+            <span className={styles.metricLabel}>{l('Latest Price', '最新价')}</span>
             <span className={styles.metricValue}>{formatNumber(lastPrice)}</span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricLabel}>涨跌幅</span>
+            <span className={styles.metricLabel}>{l('Change', '涨跌幅')}</span>
             <span className={styles.metricValue}>{formatPercent(changePercent)}</span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricLabel}>买一 / 卖一</span>
+            <span className={styles.metricLabel}>{l('Bid / Ask', '买一 / 卖一')}</span>
             <span className={styles.metricValue}>
               {formatNumber(ticker?.bid)} / {formatNumber(ticker?.ask)}
             </span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricLabel}>价差 / 振幅</span>
+            <span className={styles.metricLabel}>{l('Spread / Range', '价差 / 振幅')}</span>
             <span className={styles.metricValue}>
               {formatNumber(spread)} / {highPrice !== null && lowPrice !== null ? formatNumber(highPrice - lowPrice) : '—'}
             </span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricLabel}>最新量</span>
+            <span className={styles.metricLabel}>{l('Latest Volume', '最新量')}</span>
             <span className={styles.metricValue}>{formatVolume(latestBar?.volume ?? ticker?.lastSize ?? null)}</span>
           </div>
         </div>
@@ -172,12 +177,12 @@ function ChartArea({ symbol, timeframe, bars, ticker, availability }: ChartAreaP
           <table className={styles.barTable}>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>开盘</th>
-                <th>最高</th>
-                <th>最低</th>
-                <th>收盘</th>
-                <th>成交量</th>
+                <th>{l('Time', '时间')}</th>
+                <th>{l('Open', '开盘')}</th>
+                <th>{l('High', '最高')}</th>
+                <th>{l('Low', '最低')}</th>
+                <th>{l('Close', '收盘')}</th>
+                <th>{l('Volume', '成交量')}</th>
               </tr>
             </thead>
             <tbody>
@@ -194,7 +199,7 @@ function ChartArea({ symbol, timeframe, bars, ticker, availability }: ChartAreaP
               {recentBars.length === 0 ? (
                 <tr>
                   <td colSpan={6} className={styles.emptyPlaceholder}>
-                    暂无 K 线数据，等待历史查询返回结果。
+                    {l('No candle data. Waiting for the historical query.', '暂无 K 线数据，等待历史查询返回结果。')}
                   </td>
                 </tr>
               ) : null}

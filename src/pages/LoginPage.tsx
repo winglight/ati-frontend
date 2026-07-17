@@ -5,12 +5,17 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loginWithCredentials } from '@store/thunks/auth';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 type LocationState = {
   from?: string;
 };
 
 function LoginPage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -30,7 +35,7 @@ function LoginPage() {
   }, [isAuthenticated, navigate, redirectTarget]);
 
   if (authStatus === 'loading') {
-    return <LoadingIndicator message="正在恢复登录状态..." />;
+    return <LoadingIndicator message={l('Restoring session...', '正在恢复登录状态...')} />;
   }
 
   return (

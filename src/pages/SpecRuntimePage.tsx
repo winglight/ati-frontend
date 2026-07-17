@@ -50,6 +50,10 @@ import {
 } from '@services/specApi';
 import { resolveDeploymentDefaults } from '@utils/specRuntimeDefaults';
 import { buildDemoModeToast } from '@utils/demoMode';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
@@ -149,7 +153,7 @@ function RuntimeEditorField({
         <strong>{detail.summary}</strong>
         <span>{detail.goal}</span>
         <span>{detail.usage}</span>
-        <span>有效值: {detail.validValues}</span>
+        <span>{l('Valid values:', '有效值:')} {detail.validValues}</span>
       </span>
     </label>
   );
@@ -159,7 +163,7 @@ let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
 const formatDateTime = (value?: string | null): string => {
   if (!value) {
-    return '未记录';
+    return l('Not recorded', '未记录');
   }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -170,21 +174,21 @@ const formatDateTime = (value?: string | null): string => {
 
 const formatObjectVersion = (value?: number | null): string => {
   if (value == null || !Number.isFinite(value) || value <= 0) {
-    return '未发布版本';
+    return l('Unpublished', '未发布版本');
   }
   return `v${value}`;
 };
 
 const formatSpecVersionLabel = (version?: { versionNo: number; versionLabel: string } | null): string => {
   if (!version || !Number.isFinite(version.versionNo) || version.versionNo <= 0) {
-    return '未发布版本';
+    return l('Unpublished', '未发布版本');
   }
   return `v${version.versionNo} (${version.versionLabel})`;
 };
 
 const formatPackageCurrentVersionLabel = (pkg?: SpecPackageSummary | null): string => {
   if (!pkg || !Number.isFinite(pkg.latestVersionNo ?? NaN) || (pkg.latestVersionNo ?? 0) <= 0) {
-    return '未发布版本';
+    return l('Unpublished', '未发布版本');
   }
   const localLabel = `v${pkg.latestVersionNo}`;
   const remoteLabel = typeof pkg.latestRemoteVersionLabel === 'string' ? pkg.latestRemoteVersionLabel.trim() : '';
@@ -213,7 +217,7 @@ const formatRuntimeProfileLabel = (value?: string | null): string => {
 
 const formatDeploymentLabel = (deployment?: Pick<SpecDeploymentSummary, 'packageName' | 'deploymentId'> | null): string => {
   if (!deployment) {
-    return '未选择 deployment';
+    return l('No deployment selected', '未选择 deployment');
   }
   return `${deployment.packageName} - #${deployment.deploymentId}`;
 };
@@ -230,9 +234,9 @@ const formatUpdateDiagnostics = (item: SpecUpdateCheckItem): string => {
   }
   const current = item.currentVersionLabel ?? item.localVersionLabel ?? 'local unknown';
   if (!item.hasUpdate) {
-    return `当前版本 ${current} 已最新。`;
+    return l(`Version ${current} is up to date.`, `当前版本 ${current} 已最新。`);
   }
-  return `可更新到 ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`;
+  return l(`Update available: ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? 'publication time unavailable'} · ${item.releaseNotes ?? 'no release notes'}`, `可更新到 ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`);
 };
 
 const buildDefaultSpecDocument = (seed: {
@@ -292,6 +296,7 @@ const buildDefaultSpecDocument = (seed: {
 });
 
 function SpecRuntimePage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -401,7 +406,7 @@ function SpecRuntimePage() {
     try {
       await refreshOverview(token);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC Runtime', '加载 SPEC Runtime 失败'));
     } finally {
       setLoading(false);
     }
@@ -416,7 +421,7 @@ function SpecRuntimePage() {
   }, []);
 
   const handleOpenCloudLogin = useCallback(() => {
-    const confirmed = window.confirm('云平台登录态已失效或本地绑定凭证不可用。是否打开云平台登录页？');
+    const confirmed = window.confirm(l('Your cloud session has expired or the local binding credential is unavailable. Open the cloud login page?', '云平台登录态已失效或本地绑定凭证不可用。是否打开云平台登录页？'));
     if (!confirmed) {
       return;
     }
@@ -425,7 +430,7 @@ function SpecRuntimePage() {
 
   const handleCloudWorkflowLoadError = useCallback((nextError: unknown, fallbackMessage: string) => {
     if (isSpecCloudAuthRequiredError(nextError)) {
-      setCloudWorkflowsError('云平台登录态已失效或本地绑定凭证不可用。请登录云平台后重新绑定或刷新。');
+      setCloudWorkflowsError(l('Your cloud session has expired or the local binding credential is unavailable. Sign in to the cloud platform, then rebind or refresh.', '云平台登录态已失效或本地绑定凭证不可用。请登录云平台后重新绑定或刷新。'));
       setCloudLoginRequired(true);
       setCloudWorkflowsLoaded(true);
       return;
@@ -485,7 +490,7 @@ function SpecRuntimePage() {
       return;
     }
     void refreshCloudWorkflows(token).catch((nextError) => {
-      handleCloudWorkflowLoadError(nextError, '加载云端 workflows 失败');
+      handleCloudWorkflowLoadError(nextError, l('Failed to load cloud workflows', '加载云端 workflows 失败'));
     });
   }, [cloudWorkflowsLoaded, handleCloudWorkflowLoadError, refreshCloudWorkflows, sidebarMode, token]);
 
@@ -534,7 +539,7 @@ function SpecRuntimePage() {
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : '加载 package 详情失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load package details', '加载 package 详情失败'));
       });
     return () => {
       active = false;
@@ -567,7 +572,7 @@ function SpecRuntimePage() {
           return;
         }
         setRuntimeBaseline(null);
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC Runtime baseline 失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC Runtime baseline', '加载 SPEC Runtime baseline 失败'));
       });
     return () => {
       active = false;
@@ -599,7 +604,7 @@ function SpecRuntimePage() {
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : '加载 deployment 详情失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load deployment details', '加载 deployment 详情失败'));
       });
     return () => {
       active = false;
@@ -691,7 +696,7 @@ function SpecRuntimePage() {
       return '';
     }
     if (!result.issues.length) {
-      return '无 diagnostics。';
+      return l('No diagnostics.', '无 diagnostics。');
     }
     return result.issues.map((item) => `[${item.severity}] ${item.path}: ${item.message}`).join('\n');
   };
@@ -707,15 +712,15 @@ function SpecRuntimePage() {
       setUpdateItems(items);
       if (items.some((item) => item.error)) {
         setUpdateFeedbackKind('error');
-        setUpdateFeedback('检查更新失败，请查看 Update Diagnostics。');
+        setUpdateFeedback(l('Update check failed. See Update Diagnostics.', '检查更新失败，请查看 Update Diagnostics。'));
       } else {
         setUpdateFeedbackKind('success');
-        setUpdateFeedback(items.some((item) => item.hasUpdate) ? '发现可更新版本。' : '当前没有可更新版本。');
+        setUpdateFeedback(items.some((item) => item.hasUpdate) ? l('Updates are available.', '发现可更新版本。') : l('No updates available.', '当前没有可更新版本。'));
       }
     } catch (nextError) {
       setUpdateItems([]);
       setUpdateFeedbackKind('error');
-      setUpdateFeedback(nextError instanceof Error ? nextError.message : '检查更新失败');
+      setUpdateFeedback(nextError instanceof Error ? nextError.message : l('Update check failed', '检查更新失败'));
     } finally {
       setBusyAction(null);
     }
@@ -739,20 +744,20 @@ function SpecRuntimePage() {
       });
       setUpdateItems([]);
       setUpdateFeedbackKind('success');
-      setUpdateFeedback(`更新成功，已导入 ${response.version.versionLabel}。`);
+      setUpdateFeedback(l(`Update complete. Imported ${response.version.versionLabel}.`, `更新成功，已导入 ${response.version.versionLabel}。`));
       setImportResult(response.importResult);
       await refreshOverview(token, { includePerformance: false });
       void refreshPerformanceSummary(token).catch((nextError) => {
-        setError(nextError instanceof Error ? nextError.message : '刷新 SPEC Runtime performance 失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
       });
       void fetchSpecPackageDetail(token, selectedPackageId)
         .then(setPackageDetail)
         .catch((nextError) => {
-          setError(nextError instanceof Error ? nextError.message : '刷新 SPEC package 详情失败');
+          setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC package details', '刷新 SPEC package 详情失败'));
         });
     } catch (nextError) {
       setUpdateFeedbackKind('error');
-      setUpdateFeedback(nextError instanceof Error ? nextError.message : '更新失败');
+      setUpdateFeedback(nextError instanceof Error ? nextError.message : l('Update failed', '更新失败'));
     } finally {
       setBusyAction(null);
     }
@@ -767,7 +772,7 @@ function SpecRuntimePage() {
       return;
     }
     const confirmed = window.confirm(
-      `确认删除 SPEC “${selectedPackage.name}” 吗？这会同时删除它的所有版本、关联 deployment 和 runtime events。`
+      l(`Delete SPEC “${selectedPackage.name}”? This also deletes all versions, related deployments, and runtime events.`, `确认删除 SPEC “${selectedPackage.name}” 吗？这会同时删除它的所有版本、关联 deployment 和 runtime events。`)
     );
     if (!confirmed) {
       return;
@@ -779,12 +784,12 @@ function SpecRuntimePage() {
     setUpdateFeedback(null);
     try {
       await deleteSpecPackage(token, selectedPackageId);
-      setFeedback(`已删除 SPEC ${selectedPackage.name}。`);
+      setFeedback(l(`Deleted SPEC ${selectedPackage.name}.`, `已删除 SPEC ${selectedPackage.name}。`));
       setPackageDetail(null);
       setSelectedVersionId(null);
       await refreshOverview(token);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '删除 SPEC 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to delete SPEC', '删除 SPEC 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -799,7 +804,7 @@ function SpecRuntimePage() {
       return;
     }
     const confirmed = window.confirm(
-      `确认删除 deployment #${deploymentDetail.deploymentId} 吗？这会删除该 deployment 及其关联 runtime events。`
+      l(`Delete deployment #${deploymentDetail.deploymentId}? This also deletes its related runtime events.`, `确认删除 deployment #${deploymentDetail.deploymentId} 吗？这会删除该 deployment 及其关联 runtime events。`)
     );
     if (!confirmed) {
       return;
@@ -813,7 +818,7 @@ function SpecRuntimePage() {
       setDeploymentDetail(null);
       await refreshOverview(token);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '删除 deployment 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to delete deployment', '删除 deployment 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -844,7 +849,7 @@ function SpecRuntimePage() {
       setSelectedDeploymentId(created.deploymentId);
       closeModal();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '创建 deployment 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to create deployment', '创建 deployment 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -878,14 +883,14 @@ function SpecRuntimePage() {
         overwriteExisting: false
       });
       setImportResult(response.importResult);
-      setFeedback(`已创建 SPEC package ${response.package.name} / ${response.version.versionLabel}。`);
+      setFeedback(l(`Created SPEC package ${response.package.name} / ${response.version.versionLabel}.`, `已创建 SPEC package ${response.package.name} / ${response.version.versionLabel}。`));
       await refreshOverview(token);
       setSelectedPackageId(response.package.id);
       setSelectedVersionId(response.version.id);
       setSidebarMode('local');
       closeModal();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '创建 SPEC 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to create SPEC', '创建 SPEC 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -907,7 +912,7 @@ function SpecRuntimePage() {
         ? await importSpecBundleFile(token, importBundleFile, importOverwriteExisting)
         : await importSpecBundle(token, JSON.parse(importBundleText) as SpecBundle, 'inline_json', importOverwriteExisting);
       setImportResult(response);
-      setFeedback(`已导入 ${response.summary.packageKey} / ${response.summary.versionLabel}。`);
+      setFeedback(l(`Imported ${response.summary.packageKey} / ${response.summary.versionLabel}.`, `已导入 ${response.summary.packageKey} / ${response.summary.versionLabel}。`));
       await refreshOverview(token);
       const nextPackages = await fetchSpecPackages(token);
       const target = nextPackages.find((item) => item.packageKey === response.summary.packageKey) ?? null;
@@ -918,7 +923,7 @@ function SpecRuntimePage() {
       setImportBundleFile(null);
       closeModal();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '导入 bundle 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to import bundle', '导入 bundle 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -941,17 +946,17 @@ function SpecRuntimePage() {
         overwriteExisting: false
       });
       setImportResult(response.importResult);
-      setFeedback(`已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`);
+      setFeedback(l(`Imported ${response.package.name} / ${response.version.versionLabel} from the cloud.`, `已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`));
       await refreshOverview(token);
       setSelectedPackageId(response.package.id);
       setSelectedVersionId(response.version.id);
       setSidebarMode('local');
     } catch (nextError) {
       if (isSpecCloudAuthRequiredError(nextError)) {
-        handleCloudWorkflowLoadError(nextError, '导入云端 workflow 失败');
+        handleCloudWorkflowLoadError(nextError, l('Failed to import cloud workflow', '导入云端 workflow 失败'));
         return;
       }
-      setError(nextError instanceof Error ? nextError.message : '导入云端 workflow 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to import cloud workflow', '导入云端 workflow 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -973,10 +978,10 @@ function SpecRuntimePage() {
           ? await startSpecDeployment(token, selectedDeploymentId)
           : await stopSpecDeployment(token, selectedDeploymentId);
       setDeploymentDetail(nextDetail);
-      setFeedback(action === 'start' ? 'Deployment 已启动。' : 'Deployment 已停止。');
+      setFeedback(action === 'start' ? l('Deployment started.', 'Deployment 已启动。') : l('Deployment stopped.', 'Deployment 已停止。'));
       await refreshOverview(token);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : `执行 ${action} 失败`);
+      setError(nextError instanceof Error ? nextError.message : l(`Failed to ${action}`, `执行 ${action} 失败`));
     } finally {
       setBusyAction(null);
     }
@@ -991,7 +996,7 @@ function SpecRuntimePage() {
       }
       setBaselineDraftError(null);
     } catch (nextError) {
-      setBaselineDraftError(nextError instanceof Error ? nextError.message : 'Baseline JSON 解析失败');
+      setBaselineDraftError(nextError instanceof Error ? nextError.message : l('Failed to parse baseline JSON', 'Baseline JSON 解析失败'));
     }
   };
 
@@ -1023,7 +1028,7 @@ function SpecRuntimePage() {
       setBaselineDraftText(formatJson(saved.baseline));
       setFeedback(`Baseline saved for deployment #${deploymentDetail.deploymentId}.`);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '保存 SPEC Runtime baseline 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to save SPEC Runtime baseline', '保存 SPEC Runtime baseline 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -1063,13 +1068,13 @@ function SpecRuntimePage() {
           setRiskEEValidation(runtimeRules.validation);
         })
         .catch((nextError) => {
-          setError(nextError instanceof Error ? nextError.message : '刷新 Risk/EE 摘要失败');
+          setError(nextError instanceof Error ? nextError.message : l('Failed to refresh Risk/EE summary', '刷新 Risk/EE 摘要失败'));
         });
       void refreshPerformanceSummary(token).catch((nextError) => {
-        setError(nextError instanceof Error ? nextError.message : '刷新 SPEC Runtime performance 失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
       });
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '更新 deployment 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to update deployment', '更新 deployment 失败'));
     } finally {
       setBusyAction(null);
     }
@@ -1112,22 +1117,22 @@ function SpecRuntimePage() {
       setDeploymentDetail(response.deployment);
       setRiskEESummary(response.summary);
       setRiskEEValidation(response.summary.validation);
-      setFeedback(`Risk / EE overlay 已写入 deployment v${response.deployment.deploymentVersion}。`);
+      setFeedback(l(`Risk / EE overlay saved to deployment v${response.deployment.deploymentVersion}.`, `Risk / EE overlay 已写入 deployment v${response.deployment.deploymentVersion}。`));
       await refreshOverview(token);
       setActiveModal(null);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '保存 Risk / EE overlay 失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to save Risk / EE overlay', '保存 Risk / EE overlay 失败'));
     } finally {
       setBusyAction(null);
     }
   };
 
   if (!token) {
-    return <LoadingIndicator message="正在检查登录状态..." />;
+    return <LoadingIndicator message={l('Checking sign-in status...', '正在检查登录状态...')} />;
   }
 
   if (loading && packages.length === 0 && deployments.length === 0) {
-    return <LoadingIndicator message="正在加载 SPEC Runtime..." />;
+    return <LoadingIndicator message={l('Loading SPEC Runtime...', '正在加载 SPEC Runtime...')} />;
   }
 
   if (error && packages.length === 0 && deployments.length === 0) {
@@ -1139,10 +1144,6 @@ function SpecRuntimePage() {
       <PageHeader
         title="SPEC Runtime"
         description="Manage SPEC packages, deployments, and workflow execution across cloud and local environments."
-        actions={[
-          { label: 'Import', variant: 'outline', onClick: () => openMutationModal('import') },
-          { label: 'Refresh', variant: 'outline', onClick: () => void refreshAll(), disabled: loading }
-        ]}
       />
 
       <div className={styles.page}>
@@ -1188,7 +1189,7 @@ function SpecRuntimePage() {
                   <div className={styles.sectionHeader}>
                     <div>
                       <h2 className={styles.sectionTitle}>SPEC Packages</h2>
-                      <p className={styles.sectionHint}>显示名称、描述和当前版本，先选中再看右侧详情。</p>
+                      <p className={styles.sectionHint}>{l('Select a package to view its name, description, current version, and details.', '显示名称、描述和当前版本，先选中再看右侧详情。')}</p>
                     </div>
                     <button type="button" className={styles.iconActionButton} onClick={() => openMutationModal('create')} aria-label="New SPEC">
                       +
@@ -1208,15 +1209,15 @@ function SpecRuntimePage() {
                         }}
                       >
                         <span className={styles.listTitle}>{item.name}</span>
-                        <span className={styles.listDescription}>{item.description || '未提供描述'}</span>
-                        <span className={styles.listMeta}>版本 {formatObjectVersion(item.latestVersionNo)}</span>
+                        <span className={styles.listDescription}>{item.description || l('No description provided', '未提供描述')}</span>
+                        <span className={styles.listMeta}>{l('Version', '版本')} {formatObjectVersion(item.latestVersionNo)}</span>
                       </button>
                     ))}
-                    {packages.length === 0 ? <div className={styles.empty}>本地还没有导入任何 SPEC。</div> : null}
+                    {packages.length === 0 ? <div className={styles.empty}>{l('No SPEC packages have been imported locally.', '本地还没有导入任何 SPEC。')}</div> : null}
                     {localSpecsHasMore ? (
-                      <div className={styles.listPagerHint}>已显示 {visiblePackages.length} / {packages.length}，滚动到底加载下一页。</div>
+                      <div className={styles.listPagerHint}>{l(`Showing ${visiblePackages.length} / ${packages.length}. Scroll to load more.`, `已显示 ${visiblePackages.length} / ${packages.length}，滚动到底加载下一页。`)}</div>
                     ) : packages.length > SPEC_LIST_PAGE_SIZE ? (
-                      <div className={styles.listPagerHint}>已显示全部 {packages.length} 条。</div>
+                      <div className={styles.listPagerHint}>{l(`Showing all ${packages.length}.`, `已显示全部 ${packages.length} 条。`)}</div>
                     ) : null}
                   </div>
                 </>
@@ -1225,7 +1226,7 @@ function SpecRuntimePage() {
                   <div className={styles.sectionHeader}>
                     <div>
                       <h2 className={styles.sectionTitle}>Cloud SPECs</h2>
-                      <p className={styles.sectionHint}>从云端 workflow 直接导入到本地 SPEC 库。</p>
+                      <p className={styles.sectionHint}>{l('Import a cloud workflow directly into the local SPEC library.', '从云端 workflow 直接导入到本地 SPEC 库。')}</p>
                     </div>
                     <button
                       type="button"
@@ -1234,7 +1235,7 @@ function SpecRuntimePage() {
                         setCloudWorkflowsLoaded(false);
                         if (token) {
                           void refreshCloudWorkflows(token).catch((nextError) => {
-                            handleCloudWorkflowLoadError(nextError, '刷新云端 workflows 失败');
+                            handleCloudWorkflowLoadError(nextError, l('Failed to refresh cloud workflows', '刷新云端 workflows 失败'));
                           });
                         }
                       }}
@@ -1252,7 +1253,7 @@ function SpecRuntimePage() {
                             className={styles.secondaryButton}
                             onClick={handleOpenCloudLogin}
                           >
-                            登录云平台
+                            {l('Sign In to Cloud Platform', '登录云平台')}
                           </button>
                         ) : null}
                       </div>
@@ -1264,9 +1265,9 @@ function SpecRuntimePage() {
                             <span className={styles.listTitle}>{item.name}</span>
                             <span className={styles.statusPill}>{item.status ?? 'draft'}</span>
                           </div>
-                          <div className={styles.listDescription}>{item.description || '未提供 workflow 描述'}</div>
+                          <div className={styles.listDescription}>{item.description || l('No workflow description provided', '未提供 workflow 描述')}</div>
                           <div className={styles.listMeta}>
-                            {item.boundStrategyName ?? item.boundStrategyId ?? '未绑定策略'} · {formatDateTime(item.updatedAt)}
+                            {item.boundStrategyName ?? item.boundStrategyId ?? l('No strategy bound', '未绑定策略')} · {formatDateTime(item.updatedAt)}
                           </div>
                         </div>
                         <button
@@ -1279,11 +1280,11 @@ function SpecRuntimePage() {
                         </button>
                       </div>
                     ))}
-                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>当前没有可导入的云端 workflows。</div> : null}
+                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>{l('No cloud workflows are available to import.', '当前没有可导入的云端 workflows。')}</div> : null}
                     {!cloudWorkflowsError && cloudSpecsHasMore ? (
-                      <div className={styles.listPagerHint}>已显示 {visibleCloudWorkflows.length} / {cloudWorkflows.length}，滚动到底加载下一页。</div>
+                      <div className={styles.listPagerHint}>{l(`Showing ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}. Scroll to load more.`, `已显示 ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}，滚动到底加载下一页。`)}</div>
                     ) : !cloudWorkflowsError && cloudWorkflows.length > SPEC_LIST_PAGE_SIZE ? (
-                      <div className={styles.listPagerHint}>已显示全部 {cloudWorkflows.length} 条。</div>
+                      <div className={styles.listPagerHint}>{l(`Showing all ${cloudWorkflows.length}.`, `已显示全部 ${cloudWorkflows.length} 条。`)}</div>
                     ) : null}
                   </div>
                 </>
@@ -1297,7 +1298,7 @@ function SpecRuntimePage() {
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>SPEC Detail</h2>
-                  <p className={styles.sectionHint}>右侧只展示当前选中的 SPEC 信息；编辑和创建 deployment 统一走弹窗。</p>
+                  <p className={styles.sectionHint}>{l('The right pane shows the selected SPEC. Use dialogs to edit it or create deployments.', '右侧只展示当前选中的 SPEC 信息；编辑和创建 deployment 统一走弹窗。')}</p>
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
@@ -1327,11 +1328,11 @@ function SpecRuntimePage() {
                   <div className={styles.detailHero}>
                     <div>
                       <h3 className={styles.detailTitle}>{selectedPackage.name}</h3>
-                      <p className={styles.detailDescription}>{selectedPackage.description || '未提供 SPEC 描述。'}</p>
+                      <p className={styles.detailDescription}>{selectedPackage.description || l('No SPEC description provided.', '未提供 SPEC 描述。')}</p>
                     </div>
                     <div className={styles.heroMeta}>
                       <span className={styles.statusPill}>{selectedPackage.lifecycleStatus}</span>
-                      <span className={styles.inlineMeta}>当前版本 {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
+                      <span className={styles.inlineMeta}>{l('Current version', '当前版本')} {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
                     </div>
                   </div>
 
@@ -1378,7 +1379,7 @@ function SpecRuntimePage() {
                   ) : null}
                 </div>
               ) : (
-                <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看详情。</div>
+                <div className={styles.empty}>{l('Select a local SPEC on the left to view its details.', '先从左侧选择一个本地 SPEC，再查看详情。')}</div>
               )}
             </section>
 
@@ -1386,7 +1387,7 @@ function SpecRuntimePage() {
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>Deployment Detail</h2>
-                  <p className={styles.sectionHint}>只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。</p>
+                  <p className={styles.sectionHint}>{l('Only deployments for the current SPEC are shown. Switch tabs to inspect different instances.', '只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。')}</p>
                 </div>
                 <div className={styles.toolbar}>
                   {deploymentNeedsUpdate ? (
@@ -1584,13 +1585,13 @@ function SpecRuntimePage() {
                       </div>
                     </div>
                   ) : (
-                    <div className={styles.empty}>选择一个 deployment 查看运行详情。</div>
+                    <div className={styles.empty}>{l('Select a deployment to view runtime details.', '选择一个 deployment 查看运行详情。')}</div>
                   )}
                 </div>
               ) : selectedPackage ? (
-                <div className={styles.empty}>当前 SPEC 还没有 deployment，请先在上方创建。</div>
+                <div className={styles.empty}>{l('This SPEC has no deployments. Create one above.', '当前 SPEC 还没有 deployment，请先在上方创建。')}</div>
               ) : (
-                <div className={styles.empty}>先从左侧选择一个本地 SPEC，再查看 deployment。</div>
+                <div className={styles.empty}>{l('Select a local SPEC on the left to view deployments.', '先从左侧选择一个本地 SPEC，再查看 deployment。')}</div>
               )}
             </section>
           </main>
@@ -1601,7 +1602,7 @@ function SpecRuntimePage() {
         open={activeModal === 'create'}
         onClose={closeModal}
         title="Create SPEC"
-        subtitle="新建本地 SPEC package。"
+        subtitle={l('Create a local SPEC package.', '新建本地 SPEC package。')}
         size="lg"
       >
         <div className={styles.stack}>
@@ -1630,7 +1631,7 @@ function SpecRuntimePage() {
         open={activeModal === 'import'}
         onClose={closeModal}
         title="Import SPEC Bundle"
-        subtitle="导入外部 bundle JSON。"
+        subtitle={l('Import an external bundle JSON.', '导入外部 bundle JSON。')}
         size="lg"
       >
         <div className={styles.stack}>
@@ -1645,7 +1646,7 @@ function SpecRuntimePage() {
             onChange={(event) => setImportBundleFile(event.target.files?.[0] ?? null)}
           />
           <div className={styles.fieldHint}>
-            {importBundleFile ? `将上传文件：${importBundleFile.name}` : '未选择文件时，使用下方 JSON 文本导入。'}
+            {importBundleFile ? l(`File to upload: ${importBundleFile.name}`, `将上传文件：${importBundleFile.name}`) : l('If no file is selected, import the JSON text below.', '未选择文件时，使用下方 JSON 文本导入。')}
           </div>
           <textarea className={styles.modalTextarea} value={importBundleText} onChange={(event) => setImportBundleText(event.target.value)} placeholder="bundle JSON" />
           {importResult ? (
@@ -1666,12 +1667,12 @@ function SpecRuntimePage() {
         open={activeModal === 'deployment'}
         onClose={closeModal}
         title="Create Deployment"
-        subtitle={selectedPackage ? `将为 ${selectedPackage.name} 自动创建新的 #ID deployment。` : '从当前 SPEC 版本创建本地 deployment。'}
+        subtitle={selectedPackage ? l(`Create a new #ID deployment for ${selectedPackage.name}.`, `将为 ${selectedPackage.name} 自动创建新的 #ID deployment。`) : l('Create a local deployment from the current SPEC version.', '从当前 SPEC 版本创建本地 deployment。')}
         size="md"
       >
         <div className={styles.stack}>
           <div className={styles.fieldRow}>
-            <div className={styles.fieldHint}>当前版本 {selectedVersionLabel ?? formatObjectVersion(packageDetail?.package.latestVersionNo)}</div>
+            <div className={styles.fieldHint}>{l('Current version', '当前版本')} {selectedVersionLabel ?? formatObjectVersion(packageDetail?.package.latestVersionNo)}</div>
             <div className={styles.fieldHint}>{formatRuntimeProfileLabel(deploymentForm.runtimeProfileKey)}</div>
           </div>
           <div className={styles.fieldRow}>
@@ -1681,10 +1682,10 @@ function SpecRuntimePage() {
               onChange={(event) => setDeploymentForm((current) => ({ ...current, symbolOverride: event.target.value }))}
               placeholder="symbol override"
             />
-            <div className={styles.fieldHint}>Runtime 固定；创建后会显示为 {selectedPackage ? `${selectedPackage.name} - #ID` : 'package 名 - #ID'}。</div>
+            <div className={styles.fieldHint}>{l(`Runtime is fixed; the deployment will appear as ${selectedPackage ? `${selectedPackage.name} - #ID` : 'package name - #ID'}.`, `Runtime 固定；创建后会显示为 ${selectedPackage ? `${selectedPackage.name} - #ID` : 'package 名 - #ID'}。`)}</div>
           </div>
           {deploymentForm.symbolOverride.trim() ? (
-            <div className={styles.fieldHint}>Symbol override 会改变订阅与执行目标；创建 deployment 后请在 Runtime Rules 检查 Risk / EE 参数是否需要 keep / scale / manual edit。</div>
+            <div className={styles.fieldHint}>{l('A symbol override changes subscription and execution targets. After creating the deployment, review Risk / EE parameters in Runtime Rules for keep, scale, or manual edits.', 'Symbol override 会改变订阅与执行目标；创建 deployment 后请在 Runtime Rules 检查 Risk / EE 参数是否需要 keep / scale / manual edit。')}</div>
           ) : null}
           <textarea
             className={styles.textarea}
@@ -1704,7 +1705,7 @@ function SpecRuntimePage() {
         open={activeModal === 'risk-ee'}
         onClose={closeModal}
         title={riskEEEditorKind === 'risk' ? 'Edit Risk' : 'Edit Exit Engine'}
-        subtitle="通过结构化表单更新 deployment overlay。"
+        subtitle={l('Update the deployment overlay with a structured form.', '通过结构化表单更新 deployment overlay。')}
         size="lg"
       >
         <div className={styles.stack}>

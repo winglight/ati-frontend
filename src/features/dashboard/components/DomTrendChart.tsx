@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
+import i18n, { useTranslation } from '@i18n';
 import type { DomTrendPoint } from '../types';
 import styles from './DomTrendChart.module.css';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface DomTrendChartProps {
   data: DomTrendPoint[];
@@ -10,6 +14,7 @@ const VIEW_WIDTH = 800;
 const VIEW_HEIGHT = 160;
 
 function DomTrendChart({ data }: DomTrendChartProps) {
+  useTranslation();
   const points = useMemo(() => {
     if (!data.length) {
       return [] as DomTrendPoint[];
@@ -20,7 +25,7 @@ function DomTrendChart({ data }: DomTrendChartProps) {
   if (points.length === 0) {
     return (
       <div className={styles.empty} role="status">
-        暂无 DOM 趋势数据，等待订阅返回指标。
+        {l('No DOM trend data. Waiting for subscription metrics.', '暂无 DOM 趋势数据，等待订阅返回指标。')}
       </div>
     );
   }
@@ -48,7 +53,7 @@ function DomTrendChart({ data }: DomTrendChartProps) {
       viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label="DOM 趋势指标"
+      aria-label={l('DOM trend metrics', 'DOM 趋势指标')}
     >
       <defs>
         <linearGradient id="dom-trend-gradient" x1="0" y1="0" x2="0" y2="1">

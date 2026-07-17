@@ -8,7 +8,7 @@ import {
 } from '@services/pnlCalendarApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
-import { useTranslation } from '@i18n';
+import i18n, { useTranslation } from '@i18n';
 import layoutStyles from '../PageLayout.module.css';
 import styles from './PnLCalendarPage.module.css';
 import StatsCards from './StatsCards';
@@ -33,6 +33,9 @@ import {
 } from '@services/tradeLogsApi';
 import { fetchTradeLogAiCreditEstimate, streamTradeLogByAiGenerate } from '@services/llmApi';
 import { buildDemoModeToast } from '@utils/demoMode';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
   'mon',
@@ -519,7 +522,7 @@ function PnLCalendarPage() {
         PNL_TIMEZONE
       ) ?? date;
     }
-    return `${parts.year}年${String(parts.month).padStart(2, '0')}月${String(parts.day).padStart(2, '0')}日`;
+    return l(`${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`, `${parts.year}年${String(parts.month).padStart(2, '0')}月${String(parts.day).padStart(2, '0')}日`);
   };
 
   const deriveOverallFeeling = useCallback((netPnl: number, tradeCount: number): string => {
@@ -957,9 +960,9 @@ function PnLCalendarPage() {
           log.type === 'weekly'
             ? t('pnl_calendar.logs.weekly')
             : log.type === 'monthly'
-              ? '月复盘'
+              ? l('Monthly Review', '月复盘')
               : log.type === 'yearly'
-                ? '年复盘'
+                ? l('Annual Review', '年复盘')
                 : t('pnl_calendar.logs.daily')
       })
     );
@@ -981,12 +984,12 @@ function PnLCalendarPage() {
       return;
     }
     if (!token) {
-      setLogAiMessage('登录状态已失效，请重新登录后保存');
+      setLogAiMessage(l('Your session has expired. Sign in again before saving.', '登录状态已失效，请重新登录后保存'));
       setLogAiMessageLevel('error');
       return;
     }
     setLogSaving(true);
-    setLogAiMessage('正在保存复盘日志…');
+    setLogAiMessage(l('Saving review log…', '正在保存复盘日志…'));
     setLogAiMessageLevel('info');
     const request = logModalMode === 'edit' && logId
       ? updateTradeLog(token, logId, payload, tradeLogIdentity)
@@ -1004,7 +1007,7 @@ function PnLCalendarPage() {
         setLogAiMessage(null);
       })
       .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : '保存复盘日志失败';
+        const message = error instanceof Error ? error.message : l('Failed to save review log', '保存复盘日志失败');
         setLogAiMessage(message);
         setLogAiMessageLevel('error');
       })
@@ -1035,7 +1038,7 @@ function PnLCalendarPage() {
     let hasResultEvent = false;
     let pendingStreamError: string | null = null;
     setLogAiGenerating(true);
-    setLogAiMessage('AI 正在分析中，请稍候…');
+    setLogAiMessage(l('AI is analyzing. Please wait…', 'AI 正在分析中，请稍候…'));
     setLogAiMessageLevel('info');
     streamTradeLogByAiGenerate(
       token,
@@ -1050,14 +1053,14 @@ function PnLCalendarPage() {
             return;
           }
           if (event.type === 'processing') {
-            setLogAiMessage(event.message?.trim() || 'AI 正在分析中，请稍候…');
+            setLogAiMessage(event.message?.trim() || l('AI is analyzing. Please wait…', 'AI 正在分析中，请稍候…'));
             setLogAiMessageLevel('info');
             return;
           }
           if (event.type === 'error') {
-            pendingStreamError = (event.message || '').trim() || 'AI 生成失败，请稍后重试';
+            pendingStreamError = (event.message || '').trim() || l('AI generation failed. Try again later.', 'AI 生成失败，请稍后重试');
             if (!hasResultEvent) {
-              setLogAiMessage('AI 返回阶段信息，正在继续处理…');
+              setLogAiMessage(l('AI returned stage information and is continuing…', 'AI 返回阶段信息，正在继续处理…'));
               setLogAiMessageLevel('info');
             }
             return;
@@ -1076,12 +1079,12 @@ function PnLCalendarPage() {
           const ok = Boolean(event.llm?.ok);
           const hasGeneratedFields = hasMeaningfulAiContent(generated);
           if (ok && hasGeneratedFields) {
-            setLogAiMessage('AI 生成完成，结果已填充');
+            setLogAiMessage(l('AI generation completed and the result was filled in', 'AI 生成完成，结果已填充'));
             setLogAiMessageLevel('success');
             return;
           }
 
-          setLogAiMessage(event.llm?.error || 'AI 已返回，但未包含可填充字段');
+          setLogAiMessage(event.llm?.error || l('AI returned without fields that can be filled in', 'AI 已返回，但未包含可填充字段'));
           setLogAiMessageLevel('error');
         }
       }
@@ -1099,7 +1102,7 @@ function PnLCalendarPage() {
         if (requestSeq !== logAiRequestSeqRef.current) {
           return;
         }
-        setLogAiMessage('AI 生成失败，请稍后重试');
+        setLogAiMessage(l('AI generation failed. Try again later.', 'AI 生成失败，请稍后重试'));
         setLogAiMessageLevel('error');
       })
       .finally(() => {

@@ -6,8 +6,13 @@ import styles from './NewsLlmTrade.module.css';
 import { fetchNewsLlmSignals, type NewsLlmSignalEntry } from '@services/newsLlmTrade';
 import { useAppSelector } from '@store/hooks';
 import { formatNewsTimestamp } from '@utils/newsTime';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 function NewsLlmTradeSignalsPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [symbol, setSymbol] = useState('');
   const [status, setStatus] = useState('');
@@ -21,7 +26,7 @@ function NewsLlmTradeSignalsPage() {
 
   const loadSignals = useCallback(async () => {
     if (!token) {
-      setError('当前尚未登录，无法查询交易信号。');
+      setError(l('You are not signed in, so trade signals cannot be queried.', '当前尚未登录，无法查询交易信号。'));
       setSignals([]);
       setTotal(0);
       return;
@@ -39,7 +44,7 @@ function NewsLlmTradeSignalsPage() {
       setSignals(response.items);
       setTotal(response.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取交易信号失败');
+      setError(err instanceof Error ? err.message : l('Failed to load trade signals', '获取交易信号失败'));
     } finally {
       setLoading(false);
     }
@@ -61,10 +66,10 @@ function NewsLlmTradeSignalsPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="News LLM Trade"
-        description="查看新闻信号生成结果与策略执行状态。"
+        description={l('View news-signal results and strategy execution status.', '查看新闻信号生成结果与策略执行状态。')}
         actions={[
           {
-            label: loading ? '刷新中…' : '刷新信号',
+            label: loading ? l('Refreshing…', '刷新中…') : l('Refresh Signals', '刷新信号'),
             variant: 'outline',
             onClick: loadSignals,
             disabled: loading
@@ -77,8 +82,8 @@ function NewsLlmTradeSignalsPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>筛选条件</h2>
-              <div className={styles.sectionHint}>按 symbol 与执行状态筛选交易信号。</div>
+              <h2 className={styles.sectionTitle}>{l('Filters', '筛选条件')}</h2>
+              <div className={styles.sectionHint}>{l('Filter trade signals by symbol and execution status.', '按 symbol 与执行状态筛选交易信号。')}</div>
             </div>
           </div>
           <div className={styles.formGrid}>
@@ -95,7 +100,7 @@ function NewsLlmTradeSignalsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>信号状态</label>
+              <label className={styles.label}>{l('Signal Status', '信号状态')}</label>
               <input
                 className={styles.input}
                 value={status}
@@ -107,7 +112,7 @@ function NewsLlmTradeSignalsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>执行状态</label>
+              <label className={styles.label}>{l('Execution Status', '执行状态')}</label>
               <input
                 className={styles.input}
                 value={executionStatus}
@@ -119,7 +124,7 @@ function NewsLlmTradeSignalsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>每页数量</label>
+              <label className={styles.label}>{l('Rows per Page', '每页数量')}</label>
               <select
                 className={styles.select}
                 value={pageSize}
@@ -142,26 +147,26 @@ function NewsLlmTradeSignalsPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>交易信号</h2>
-              <div className={styles.sectionHint}>共 {total} 条记录。</div>
+              <h2 className={styles.sectionTitle}>{l('Trade Signals', '交易信号')}</h2>
+              <div className={styles.sectionHint}>{l(`${total} records.`, `共 ${total} 条记录。`)}</div>
             </div>
           </div>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
+                  <th>{l('Time', '时间')}</th>
                   <th>Symbol</th>
-                  <th>评分/置信度</th>
-                  <th>信号状态</th>
-                  <th>策略执行</th>
+                  <th>{l('Rating / Confidence', '评分/置信度')}</th>
+                  <th>{l('Signal Status', '信号状态')}</th>
+                  <th>{l('Strategy Execution', '策略执行')}</th>
                 </tr>
               </thead>
               <tbody>
                 {signals.length === 0 && !loading ? (
                   <tr>
                     <td colSpan={5} className={styles.emptyCell}>
-                      暂无交易信号，请稍后重试。
+                      {l('No trade signals. Try again later.', '暂无交易信号，请稍后重试。')}
                     </td>
                   </tr>
                 ) : null}
@@ -170,16 +175,16 @@ function NewsLlmTradeSignalsPage() {
                     <td>{formatNewsTimestamp(signal.createdAt)}</td>
                     <td>{signal.symbol}</td>
                     <td>
-                      <div>评分: {signal.rating.toFixed(2)}</div>
-                      <div className={styles.inlineTag}>置信度: {signal.confidence.toFixed(2)}</div>
+                      <div>{l('Rating:', '评分:')} {signal.rating.toFixed(2)}</div>
+                      <div className={styles.inlineTag}>{l('Confidence:', '置信度:')} {signal.confidence.toFixed(2)}</div>
                     </td>
                     <td>
                       <span className={styles.badge}>{signal.status || 'unknown'}</span>
                     </td>
                     <td>
                       <div>{signal.strategy ?? '—'}</div>
-                      <div className={styles.inlineTag}>订单: {signal.orderId ?? '—'}</div>
-                      <div className={styles.inlineTag}>执行状态: {signal.executionStatus ?? '—'}</div>
+                      <div className={styles.inlineTag}>{l('Order:', '订单:')} {signal.orderId ?? '—'}</div>
+                      <div className={styles.inlineTag}>{l('Execution Status:', '执行状态:')} {signal.executionStatus ?? '—'}</div>
                       {signal.executionMessage ? (
                         <pre className={styles.codeBlock}>{signal.executionMessage}</pre>
                       ) : null}
@@ -192,7 +197,7 @@ function NewsLlmTradeSignalsPage() {
 
           <div className={styles.paginationBar}>
             <div className={styles.paginationInfo}>
-              第 {page} / {totalPages} 页 · 每页 {pageSize} 条
+              {l(`Page ${page} / ${totalPages} · ${pageSize} per page`, `第 ${page} / ${totalPages} 页 · 每页 ${pageSize} 条`)}
             </div>
             <div className={styles.paginationControls}>
               <button
@@ -201,7 +206,7 @@ function NewsLlmTradeSignalsPage() {
                 onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
                 disabled={page <= 1 || loading}
               >
-                上一页
+                {l('Previous', '上一页')}
               </button>
               <button
                 type="button"
@@ -209,7 +214,7 @@ function NewsLlmTradeSignalsPage() {
                 onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
                 disabled={loading || page >= totalPages}
               >
-                下一页
+                {l('Next', '下一页')}
               </button>
             </div>
           </div>

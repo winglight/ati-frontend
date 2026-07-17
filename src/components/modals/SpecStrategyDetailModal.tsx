@@ -20,6 +20,10 @@ import { formatTimestamp } from '@features/strategies/components/formatTimestamp
 import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 type SpecStrategySelection = {
   deployment: SpecDeploymentSummary;
@@ -78,10 +82,10 @@ type EventDetailRow = {
 const LOG_GROUP_LIMIT = 4;
 const ORDER_ROW_LIMIT = 10;
 const RANGE_OPTIONS = [
-  { value: 'day', label: '今日' },
-  { value: 'week', label: '近 7 天' },
-  { value: 'month', label: '近 30 天' },
-  { value: 'all', label: '全部' }
+  { value: 'day', label: l('Today', '今日') },
+  { value: 'week', label: l('Last 7 Days', '近 7 天') },
+  { value: 'month', label: l('Last 30 Days', '近 30 天') },
+  { value: 'all', label: l('All', '全部') }
 ] as const;
 
 type PerformanceRange = (typeof RANGE_OPTIONS)[number]['value'];
@@ -220,13 +224,13 @@ const workflowValidationIssueRows = (event: SpecRuntimeEventSummary): EventDetai
     if (!isRecord(rawIssue)) {
       return [];
     }
-    const message = readString(rawIssue.message) ?? readString(rawIssue.detail) ?? '校验失败';
+    const message = readString(rawIssue.message) ?? readString(rawIssue.detail) ?? l('Validation failed', '校验失败');
     const path = readString(rawIssue.path);
     const severity = readString(rawIssue.severity);
     return [
       {
         key: `validation-issue:${index}`,
-        label: `校验${severity === 'warning' ? '警告' : '错误'} ${index + 1}`,
+        label: l(`Validation ${severity === 'warning' ? 'warning' : 'error'} ${index + 1}`, `校验${severity === 'warning' ? '警告' : '错误'} ${index + 1}`),
         value: path ? `${path}: ${message}` : message
       }
     ];
@@ -239,7 +243,7 @@ const summarizeEventReasons = (event: SpecRuntimeEventSummary, limit = 3): strin
     return '';
   }
   const summary = reasons.slice(0, limit).join('；');
-  return reasons.length > limit ? `${summary}；另 ${reasons.length - limit} 条` : summary;
+  return reasons.length > limit ? l(`${summary}; ${reasons.length - limit} more`, `${summary}；另 ${reasons.length - limit} 条`) : summary;
 };
 
 const isRiskEventSkipped = (
@@ -512,30 +516,30 @@ const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
 };
 
 const EVENT_DETAIL_LABELS: Record<string, string> = {
-  action: '动作',
-  confidence: '置信度',
-  entryPrice: '入场价',
-  error: '错误',
-  eventName: '事件',
-  latestSignalAction: '最新动作',
-  nodeId: '节点',
-  nodeType: '节点类型',
-  preEntryDecision: '预入场风控',
-  reason: '原因',
-  reasons: '原因',
-  activePositions: '有效持仓数',
-  rawPositions: '账户记录数',
-  maxPositions: '最大持仓数',
-  score: '风控分数',
+  action: l('Action', '动作'),
+  confidence: l('Confidence', '置信度'),
+  entryPrice: l('Entry Price', '入场价'),
+  error: l('Error', '错误'),
+  eventName: l('Event', '事件'),
+  latestSignalAction: l('Latest Action', '最新动作'),
+  nodeId: l('Node', '节点'),
+  nodeType: l('Node Type', '节点类型'),
+  preEntryDecision: l('Pre-entry Risk', '预入场风控'),
+  reason: l('Reason', '原因'),
+  reasons: l('Reasons', '原因'),
+  activePositions: l('Active Positions', '有效持仓数'),
+  rawPositions: l('Account Records', '账户记录数'),
+  maxPositions: l('Max Positions', '最大持仓数'),
+  score: l('Risk Score', '风控分数'),
   allow: 'allow',
   block: 'block',
   degrade: 'degrade',
-  signalCount: '信号数',
-  signals: '信号数',
-  status: '状态',
+  signalCount: l('Signals', '信号数'),
+  signals: l('Signals', '信号数'),
+  status: l('Status', '状态'),
   symbol: 'symbol',
   timeframe: 'interval',
-  timestamp: '时间',
+  timestamp: l('Time', '时间'),
   workflowId: 'workflow',
 };
 
@@ -582,7 +586,7 @@ const buildEventTitle = (event: SpecRuntimeEventSummary): string => {
     return readString(payload.nodeId) ?? readString(payload.nodeType) ?? event.eventName;
   }
   if (event.eventName === 'signal.not_generated') {
-    return '未生成交易信号';
+    return l('No trading signal generated', '未生成交易信号');
   }
   return event.eventName || humanizeEventKey(event.eventType || 'runtime');
 };
@@ -666,7 +670,7 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
     seen.add(marker);
     rows.push({
       key: `reason:${index}`,
-      label: index === 0 ? '原因' : `原因 ${index + 1}`,
+      label: index === 0 ? l('Reason', '原因') : l(`Reason ${index + 1}`, `原因 ${index + 1}`),
       value: reason
     });
   });
@@ -674,7 +678,7 @@ const buildEventDetailRows = (event: SpecRuntimeEventSummary): EventDetailRow[] 
   if (!rows.length) {
     const fallback = buildEventSummary(event);
     if (fallback) {
-      rows.push({ key: 'fallback:summary', label: '摘要', value: fallback });
+      rows.push({ key: 'fallback:summary', label: l('Summary', '摘要'), value: fallback });
     }
   }
   return rows.slice(0, 16);
@@ -870,6 +874,7 @@ function SpecStrategyDetailModal({
   onRefresh,
   onDeploymentUpdated
 }: SpecStrategyDetailModalProps) {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
@@ -990,7 +995,7 @@ function SpecStrategyDetailModal({
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC 详情失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC details', '加载 SPEC 详情失败'));
       });
     return () => {
       active = false;
@@ -1030,7 +1035,7 @@ function SpecStrategyDetailModal({
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC 绩效失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC performance', '加载 SPEC 绩效失败'));
       });
     return () => {
       active = false;
@@ -1176,7 +1181,7 @@ function SpecStrategyDetailModal({
           }
           const parsed = Number(trimmed);
           if (!Number.isFinite(parsed) || (validator && !validator(parsed))) {
-            throw new Error(errorMessage ?? '请输入合法数字');
+            throw new Error(errorMessage ?? l('Enter a valid number', '请输入合法数字'));
           }
           nextRuntimeOverride[keys.primary] = parsed;
         };
@@ -1185,7 +1190,7 @@ function SpecStrategyDetailModal({
             amountDraft,
             { primary: 'quantity' },
             (value) => value > 0,
-            '交易数量必须是大于 0 的数字'
+            l('Trade quantity must be a number greater than 0', '交易数量必须是大于 0 的数字')
           );
         }
         if (field === 'takeProfit') {
@@ -1213,7 +1218,7 @@ function SpecStrategyDetailModal({
         updated.status === 'running';
       if (shouldPromptRestart) {
         const confirmed = window.confirm(
-          `Symbol 已保存为 ${nextSymbol || '默认标的'}。为了切换到新的市场数据订阅，需要重启 deployment #${updated.deploymentId}。是否现在重启？`
+          l(`Symbol saved as ${nextSymbol || 'default symbol'}. Deployment #${updated.deploymentId} must restart to switch to the new market-data subscription. Restart now?`, `Symbol 已保存为 ${nextSymbol || '默认标的'}。为了切换到新的市场数据订阅，需要重启 deployment #${updated.deploymentId}。是否现在重启？`)
         );
         if (confirmed) {
           setBusy('restart-symbol');
@@ -1253,7 +1258,7 @@ function SpecStrategyDetailModal({
       await refreshDeploymentViews(effectiveDeployment);
       await onRefresh();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '保存 SPEC 设置失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to save SPEC settings', '保存 SPEC 设置失败'));
     } finally {
       setBusy(null);
     }
@@ -1305,7 +1310,7 @@ function SpecStrategyDetailModal({
       setRiskEESummary(runtimeRules);
       await onRefresh();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '更新运行状态失败');
+      setError(nextError instanceof Error ? nextError.message : l('Failed to update runtime status', '更新运行状态失败'));
     } finally {
       setBusy(null);
     }
@@ -1332,18 +1337,18 @@ function SpecStrategyDetailModal({
       deployment
         ? [
             {
-              label: '标的',
+              label: l('Symbol', '标的'),
               field: 'symbol',
               value: deployment.symbolOverride?.trim() || strategy?.symbol || '—'
             },
             {
-              label: '交易数量',
+              label: l('Trade Quantity', '交易数量'),
               field: 'quantity',
               value: amountDraft.trim() || '—'
             },
-            { label: '状态', value: deployment.status || '—' },
-            { label: '启动时间', value: formatTimestamp(deployment.startedAt) },
-            { label: '最近心跳', value: formatTimestamp(deployment.lastHeartbeatAt) }
+            { label: l('Status', '状态'), value: deployment.status || '—' },
+            { label: l('Started At', '启动时间'), value: formatTimestamp(deployment.startedAt) },
+            { label: l('Latest Heartbeat', '最近心跳'), value: formatTimestamp(deployment.lastHeartbeatAt) }
           ]
         : [],
     [amountDraft, deployment, strategy?.symbol]
@@ -1351,9 +1356,9 @@ function SpecStrategyDetailModal({
 
   const performanceStats = useMemo(
     () => [
-      { label: '区间 PnL', value: formatNumber(performance?.netPnl ?? null) },
-      { label: '区间交易', value: formatInteger(performance?.tradeCount ?? null) },
-      { label: '累计净值', value: formatNumber(performance?.netPnl ?? null) },
+      { label: l('Period PnL', '区间 PnL'), value: formatNumber(performance?.netPnl ?? null) },
+      { label: l('Period Trades', '区间交易'), value: formatInteger(performance?.tradeCount ?? null) },
+      { label: l('Cumulative Equity', '累计净值'), value: formatNumber(performance?.netPnl ?? null) },
       { label: 'Realized', value: formatNumber(performance?.realizedPnl ?? null) },
       { label: 'Unrealized', value: formatNumber(performance?.unrealizedPnl ?? null) },
       { label: 'Commission', value: formatNumber(performance?.commission ?? null) },
@@ -1372,7 +1377,7 @@ function SpecStrategyDetailModal({
       },
       { label: 'Max DD', value: formatNumber(performance?.maxDrawdown ?? null) },
       {
-        label: '仓位组',
+        label: l('Position Group', '仓位组'),
         value: performance
           ? `open ${performance.openPositionGroupCount} / closed ${performance.closedPositionGroupCount}`
           : '—'
@@ -1491,32 +1496,32 @@ function SpecStrategyDetailModal({
     return [
       {
         key: 'subscription',
-        title: '数据订阅状态',
-        empty: '暂无订阅日志',
+        title: l('Data Subscription Status', '数据订阅状态'),
+        empty: l('No subscription logs', '暂无订阅日志'),
         events: runtimeLogGroups.subscription
       },
       {
         key: 'processing',
-        title: '运行状态 / 数据处理',
-        empty: '暂无运行状态日志',
+        title: l('Runtime Status / Data Processing', '运行状态 / 数据处理'),
+        empty: l('No runtime status logs', '暂无运行状态日志'),
         events: runtimeLogGroups.processing
       },
       {
         key: 'signal',
-        title: '交易信号',
-        empty: '暂无交易信号',
+        title: l('Trading Signals', '交易信号'),
+        empty: l('No trading signals', '暂无交易信号'),
         events: runtimeLogGroups.signal
       },
       {
         key: 'risk',
-        title: '风控日志',
-        empty: '暂无风控日志',
+        title: l('Risk Logs', '风控日志'),
+        empty: l('No risk logs', '暂无风控日志'),
         events: runtimeLogGroups.risk
       },
       {
         key: 'order',
-        title: '订单日志',
-        empty: '暂无订单日志',
+        title: l('Order Logs', '订单日志'),
+        empty: l('No order logs', '暂无订单日志'),
         events: runtimeLogGroups.order
       }
     ];
@@ -1560,17 +1565,17 @@ function SpecStrategyDetailModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={strategy ? `${strategy.displayName} - ${strategy.symbol}` : 'SPEC 策略详情'}
+      title={strategy ? `${strategy.displayName} - ${strategy.symbol}` : l('SPEC Strategy Details', 'SPEC 策略详情')}
       subtitle={
         deployment
           ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.packageName ?? strategy?.displayName ?? 'SPEC'} · ${deployment.symbolOverride || strategy?.symbol || '—'} · ${deployment.status || '—'}`
-          : 'SPEC 策略详情'
+          : l('SPEC Strategy Details', 'SPEC 策略详情')
       }
       size="xl"
       headerActions={
         <div className={styles.headerActions}>
           <label className={styles.headerSelectLabel}>
-            日期范围
+            {l('Date Range', '日期范围')}
             <select
               className={styles.headerSelect}
               value={selectedRange}
@@ -1589,7 +1594,7 @@ function SpecStrategyDetailModal({
             onClick={() => void handleToggle()}
             disabled={!deployment || busy === 'toggle'}
           >
-            {busy === 'toggle' ? '处理中...' : deployment?.status === 'running' ? '停止' : '启动'}
+            {busy === 'toggle' ? l('Processing...', '处理中...') : deployment?.status === 'running' ? l('Stop', '停止') : l('Start', '启动')}
           </button>
         </div>
       }
@@ -1599,12 +1604,12 @@ function SpecStrategyDetailModal({
         <section className={styles.primaryColumn}>
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>运行概览</h3>
-              <span>对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。</span>
+              <h3>{l('Runtime Overview', '运行概览')}</h3>
+              <span>{l('A compact table aligned with standard strategy details shows runtime status and performance statistics.', '对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。')}</span>
             </div>
             <div className={styles.infoGrid}>
               <div className={styles.infoBlock}>
-                <div className={styles.blockTitle}>基础信息</div>
+                <div className={styles.blockTitle}>{l('Basic Information', '基础信息')}</div>
                 <div className={styles.infoTextGrid}>
                   {overviewRows.map((row) => (
                     <div key={row.label} className={styles.infoTextItem}>
@@ -1653,7 +1658,7 @@ function SpecStrategyDetailModal({
               </div>
 
               <div className={styles.infoBlock}>
-                <div className={styles.blockTitle}>绩效统计</div>
+                <div className={styles.blockTitle}>{l('Performance Statistics', '绩效统计')}</div>
                 <div className={styles.metricStrip}>
                   {performanceStats.map((item) => (
                     <div key={item.label} className={styles.metricPill}>
@@ -1666,23 +1671,23 @@ function SpecStrategyDetailModal({
             </div>
 
             <div className={styles.metaStrip}>
-              <span>订阅绑定：{runtimeMeta.subscriptionBindingCount}</span>
-              <span>阶段节点：{runtimeMeta.stageNodeCount ?? '—'}</span>
-              <span>信号节点：{runtimeMeta.signalNodeCount}</span>
-              <span>风控规则：{runtimeMeta.riskRuleCount ?? '—'}</span>
+              <span>{l('Subscription Bindings:', '订阅绑定：')}{runtimeMeta.subscriptionBindingCount}</span>
+              <span>{l('Stage Nodes:', '阶段节点：')}{runtimeMeta.stageNodeCount ?? '—'}</span>
+              <span>{l('Signal Nodes:', '信号节点：')}{runtimeMeta.signalNodeCount}</span>
+              <span>{l('Risk Rules:', '风控规则：')}{runtimeMeta.riskRuleCount ?? '—'}</span>
             </div>
             <section className={styles.specConfigPanel}>
               <div className={styles.specConfigPanelHeader}>
                 <div>
-                  <strong>Spec 配置</strong>
+                  <strong>{l('Spec Configuration', 'Spec 配置')}</strong>
                   <span>Risk / Exit Engine / Order Spec / Simulation Spec</span>
                 </div>
                 <button
                   type="button"
                   className={styles.riskEeToggleButton}
                   aria-expanded={specConfigsExpanded}
-                  aria-label={specConfigsExpanded ? '折叠 Spec 配置' : '展开 Spec 配置'}
-                  title={specConfigsExpanded ? '折叠' : '展开'}
+                  aria-label={specConfigsExpanded ? l('Collapse Spec configuration', '折叠 Spec 配置') : l('Expand Spec configuration', '展开 Spec 配置')}
+                  title={specConfigsExpanded ? l('Collapse', '折叠') : l('Expand', '展开')}
                   onClick={() => setSpecConfigsExpanded((current) => !current)}
                 >
                   {specConfigsExpanded ? '⌄' : '^'}
@@ -1710,7 +1715,7 @@ function SpecStrategyDetailModal({
 
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>数据订阅</h3>
+              <h3>{l('Data Subscriptions', '数据订阅')}</h3>
             </div>
             {subscriptionBindings.length > 0 ? (
               <div className={styles.tableWrapper}>
@@ -1746,7 +1751,7 @@ function SpecStrategyDetailModal({
                           <td>{String(binding.symbol ?? '—')}</td>
                           <td>{String(binding.stream ?? '—')}</td>
                           <td>{String(binding.timeframe ?? '—')}</td>
-                          <td>{binding.realtimeRequired === true ? '是' : binding.realtimeRequired === false ? '否' : '—'}</td>
+                          <td>{binding.realtimeRequired === true ? l('Yes', '是') : binding.realtimeRequired === false ? l('No', '否') : '—'}</td>
                           <td className={styles.topicCell}>{String(binding.topic ?? '—')}</td>
                           <td>{formatTimestamp(status?.subscribedAt ?? null)}</td>
                           <td>{formatTimestamp(status?.refreshedAt ?? null)}</td>
@@ -1762,20 +1767,20 @@ function SpecStrategyDetailModal({
                 </table>
               </div>
             ) : (
-              <div className={styles.empty}>当前 deployment 暂无订阅绑定。</div>
+              <div className={styles.empty}>{l('This deployment has no subscription bindings.', '当前 deployment 暂无订阅绑定。')}</div>
             )}
           </section>
 
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>Runtime 日志</h3>
+              <h3>{l('Runtime Logs', 'Runtime 日志')}</h3>
             </div>
             <div className={styles.logGroupGrid}>
               {logGroups.slice(0, 3).map((group) => (
                 <div key={group.key} className={styles.logGroupCard}>
                   <div className={styles.logGroupHeader}>
                     <strong>{group.title}</strong>
-                    <span>最新 {LOG_GROUP_LIMIT} 条</span>
+                    <span>{l(`Latest ${LOG_GROUP_LIMIT}`, `最新 ${LOG_GROUP_LIMIT} 条`)}</span>
                   </div>
                   {group.events.length > 0 ? (
                     <ul className={styles.logList}>
@@ -1813,8 +1818,8 @@ function SpecStrategyDetailModal({
         <section className={styles.sideColumn}>
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>按日绩效</h3>
-              <span>固定展示最近 7 天统计</span>
+              <h3>{l('Daily Performance', '按日绩效')}</h3>
+              <span>{l('Showing the latest 7 days', '固定展示最近 7 天统计')}</span>
             </div>
             {byDayPerformance?.byDay.length ? (
               <div className={styles.tableWrapper}>
@@ -1843,14 +1848,14 @@ function SpecStrategyDetailModal({
                 </table>
               </div>
             ) : (
-              <div className={styles.empty}>暂无按日绩效。</div>
+              <div className={styles.empty}>{l('No daily performance data.', '暂无按日绩效。')}</div>
             )}
           </section>
 
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>风控日志</h3>
-              <span>绿色 Passed，黄色 Skipped，红色 Blocked，仅保留关键判断。</span>
+              <h3>{l('Risk Logs', '风控日志')}</h3>
+              <span>{l('Green is Passed, yellow is Skipped, and red is Blocked. Only key decisions are retained.', '绿色 Passed，黄色 Skipped，红色 Blocked，仅保留关键判断。')}</span>
             </div>
             {logGroups.find((item) => item.key === 'risk')?.events.length ? (
               <ul className={styles.logList}>
@@ -1874,19 +1879,19 @@ function SpecStrategyDetailModal({
                   ))}
               </ul>
             ) : (
-              <div className={styles.empty}>暂无风控日志。</div>
+              <div className={styles.empty}>{l('No risk logs.', '暂无风控日志。')}</div>
             )}
           </section>
 
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <h3>订单列表</h3>
+              <h3>{l('Orders', '订单列表')}</h3>
               <span>
-                第 {performance?.ordersPage ?? ordersPage} 页 / 共{' '}
+                {l('Page', '第')} {performance?.ordersPage ?? ordersPage} {l('of', '页 / 共')}{' '}
                 {Math.max(
                   1,
                   Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
-                )} 页
+                )} {l('pages', '页')}
               </span>
             </div>
             {performance && performance.recentOrders.length > 0 ? (
@@ -1935,7 +1940,7 @@ function SpecStrategyDetailModal({
                     onClick={() => setOrdersPage((current) => Math.max(1, current - 1))}
                     disabled={ordersPage <= 1}
                   >
-                    上一页
+                    {l('Previous Page', '上一页')}
                   </button>
                   <button
                     type="button"
@@ -1957,12 +1962,12 @@ function SpecStrategyDetailModal({
                       )
                     }
                   >
-                    下一页
+                    {l('Next Page', '下一页')}
                   </button>
                 </div>
               </>
             ) : (
-              <div className={styles.empty}>当前 deployment 还没有关联订单。</div>
+              <div className={styles.empty}>{l('This deployment has no associated orders.', '当前 deployment 还没有关联订单。')}</div>
             )}
           </section>
         </section>

@@ -48,7 +48,7 @@ import {
 import { fetchStrategyPerformanceOrders, mapStrategyPerformance } from '@services/strategyApi';
 import { formatTimestamp } from './formatTimestamp';
 import styles from './StrategyDetailPanel.module.css';
-import { useTranslation } from '@i18n';
+import i18n, { useTranslation } from '@i18n';
 import { buildSparklinePath, buildMonthCells } from './visualUtils';
 import { computeFixedRrTargets } from './exitTargets';
 import VolatilityRegimeMultipliersModal from './VolatilityRegimeMultipliersModal';
@@ -77,6 +77,9 @@ import {
 import { includesKeyword, KLINE_KEYWORDS } from './strategyKeywords';
 import { isScreenerStrategy as checkIsScreenerStrategy } from '../utils/strategyKind';
 import ScreenerDetailPanel from './ScreenerDetailPanel';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 export { formatTimestamp } from './formatTimestamp';
 
@@ -553,8 +556,8 @@ const extractExitConfigFromParameters = (
         let options: StrategyParameterConfig['options'] = null;
         if (lower === 'mode') {
           options = [
-            { label: '无', value: 'none' },
-            { label: '固定RR', value: 'fixed_rr' },
+            { label: l('None', '无'), value: 'none' },
+            { label: l('Fixed RR', '固定RR'), value: 'fixed_rr' },
             { label: 'ATR', value: 'atr' },
             { label: 'Trail ATR', value: 'trailing_atr' }
           ];
@@ -1015,11 +1018,11 @@ const formatRiskDetailValue = (value: unknown): string => {
 };
 
 const RISK_CHECK_STATUS_LABEL: Record<StrategyRiskLogCheckStatus, string> = {
-  pass: '通过',
-  fail: '失败',
-  warning: '警告',
-  info: '信息',
-  unknown: '未知'
+  pass: l('Passed', '通过'),
+  fail: l('Failed', '失败'),
+  warning: l('Warning', '警告'),
+  info: l('Info', '信息'),
+  unknown: l('Unknown', '未知')
 };
 
 const RISK_CHECK_STATUS_ICON: Record<StrategyRiskLogCheckStatus, string> = {
@@ -1091,11 +1094,11 @@ const RiskLogList = ({ logs, status, error, onRefresh, disabled }: RiskLogListPr
         </div>
       </div>
       {status === 'loading' ? (
-        <div className={styles.statusMessage}>风险日志加载中...</div>
+        <div className={styles.statusMessage}>{l('Loading risk logs...', '风险日志加载中...')}</div>
       ) : null}
       {error ? (
         <div className={clsx(styles.statusMessage, styles.statusError)}>
-          加载风险日志失败：{error}
+          {l('Failed to load risk logs:', '加载风险日志失败：')}{error}
         </div>
       ) : null}
       {logs.length ? (
@@ -1149,14 +1152,14 @@ const RiskLogList = ({ logs, status, error, onRefresh, disabled }: RiskLogListPr
                             </span>
                             <span className={styles.riskCheckLabel}>{check.label}</span>
                           </div>
-                          <p className={styles.riskCheckReason}>{check.reason ?? '暂无说明'}</p>
+                          <p className={styles.riskCheckReason}>{check.reason ?? l('No description', '暂无说明')}</p>
                           <dl className={styles.riskCheckMetrics}>
                             <div className={styles.riskCheckMetric}>
-                              <dt className={styles.riskCheckMetricLabel}>当前值</dt>
+                              <dt className={styles.riskCheckMetricLabel}>{l('Current Value', '当前值')}</dt>
                               <dd className={styles.riskCheckMetricValue}>{check.currentValue ?? '—'}</dd>
                             </div>
                             <div className={styles.riskCheckMetric}>
-                              <dt className={styles.riskCheckMetricLabel}>阈值</dt>
+                              <dt className={styles.riskCheckMetricLabel}>{l('Threshold', '阈值')}</dt>
                               <dd className={styles.riskCheckMetricValue}>{check.threshold ?? '—'}</dd>
                             </div>
                           </dl>
@@ -1197,7 +1200,7 @@ const RiskLogList = ({ logs, status, error, onRefresh, disabled }: RiskLogListPr
           })}
         </ul>
       ) : (
-        <div className={styles.formHint}>暂无风险日志</div>
+        <div className={styles.formHint}>{l('No risk logs', '暂无风险日志')}</div>
       )}
     </div>
   );
@@ -1585,19 +1588,19 @@ const formatGuardrailReasonText = (reasonCode: string | null, reason: string | n
   }
   const normalized = normalizeDescriptor(reasonCode);
   const fallbackMap: Record<string, string> = {
-    cooldown_active: '冷却中',
-    manual_lockout: '手动锁定',
-    intent_pause: '策略暂停入场',
-    outside_allowed_window: '不在允许交易时段',
-    low_volatility: '波动低于阈值',
-    wide_spread: '点差高于阈值',
-    thin_depth: '盘口深度不足',
-    data_quality_red: '数据质量异常'
+    cooldown_active: l('Cooldown Active', '冷却中'),
+    manual_lockout: l('Manual Lockout', '手动锁定'),
+    intent_pause: l('Strategy Entry Paused', '策略暂停入场'),
+    outside_allowed_window: l('Outside Allowed Trading Window', '不在允许交易时段'),
+    low_volatility: l('Volatility Below Threshold', '波动低于阈值'),
+    wide_spread: l('Spread Above Threshold', '点差高于阈值'),
+    thin_depth: l('Insufficient Market Depth', '盘口深度不足'),
+    data_quality_red: l('Data Quality Issue', '数据质量异常')
   };
   if (normalized && fallbackMap[normalized]) {
     return fallbackMap[normalized];
   }
-  return reasonCode ?? 'Guardrail 拦截中';
+  return reasonCode ?? l('Guardrail blocking', 'Guardrail 拦截中');
 };
 
 const formatGuardrailRemaining = (seconds: number | null, blockedUntil: string | null): string | null => {
@@ -1681,20 +1684,20 @@ const formatDuration = (value: MetricValue): string => {
     return String(value);
   }
   if (parsed <= 0) {
-    return '0 秒';
+    return l('0 seconds', '0 秒');
   }
   const hours = Math.floor(parsed / 3600);
   const minutes = Math.floor((parsed % 3600) / 60);
   const seconds = Math.floor(parsed % 60);
   const parts: string[] = [];
   if (hours) {
-    parts.push(`${hours} 小时`);
+    parts.push(l(`${hours} hours`, `${hours} 小时`));
   }
   if (minutes) {
-    parts.push(`${minutes} 分钟`);
+    parts.push(l(`${minutes} minutes`, `${minutes} 分钟`));
   }
   if (seconds || !parts.length) {
-    parts.push(`${seconds} 秒`);
+    parts.push(l(`${seconds} seconds`, `${seconds} 秒`));
   }
   return parts.join(' ');
 };
@@ -1814,7 +1817,7 @@ const formatParameterRange = (definition: StrategyParameterConfig): string => {
 
   if (typeof step === 'number' && Number.isFinite(step) && step > 0) {
     const stepLabel = Number.isInteger(step) ? formatNumber(step, 0) : formatNumber(step, 4);
-    parts.push(`步长 ${stepLabel}`);
+    parts.push(l(`Step ${stepLabel}`, `步长 ${stepLabel}`));
   }
 
   return parts.length ? parts.join(' · ') : '—';
@@ -1836,7 +1839,7 @@ const parseParameterInputValue = (
     if (matched) {
       return matched.value;
     }
-    throw new Error('请选择列表中的有效值');
+    throw new Error(l('Select a valid value from the list', '请选择列表中的有效值'));
   }
 
   const normalizedType = normalizeParameterType(definition);
@@ -1844,11 +1847,11 @@ const parseParameterInputValue = (
     try {
       const parsed = JSON.parse(trimmed);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('请输入有效的 JSON 对象');
+        throw new Error(l('Enter a valid JSON object', '请输入有效的 JSON 对象'));
       }
       return parsed;
     } catch (_error) {
-      throw new Error('请输入有效的 JSON 对象');
+      throw new Error(l('Enter a valid JSON object', '请输入有效的 JSON 对象'));
     }
   }
   if (parameterTypeIndicatesList(normalizedType)) {
@@ -1856,11 +1859,11 @@ const parseParameterInputValue = (
       try {
         const parsed = JSON.parse(trimmed);
         if (!Array.isArray(parsed)) {
-          throw new Error('请输入有效的列表');
+          throw new Error(l('Enter a valid list', '请输入有效的列表'));
         }
         return parsed;
       } catch (_error) {
-        throw new Error('请输入有效的列表');
+        throw new Error(l('Enter a valid list', '请输入有效的列表'));
       }
     }
     const tokens = trimmed
@@ -1877,13 +1880,13 @@ const parseParameterInputValue = (
     if (['false', '0', 'no', 'n', 'off'].includes(lowered)) {
       return false;
     }
-    throw new Error('请输入布尔值（true/false）');
+    throw new Error(l('Enter a boolean value (true/false)', '请输入布尔值（true/false）'));
   }
 
   if (normalizedType.includes('int')) {
     const parsed = Number.parseInt(trimmed, 10);
     if (Number.isNaN(parsed)) {
-      throw new Error('请输入有效的整数');
+      throw new Error(l('Enter a valid integer', '请输入有效的整数'));
     }
     return parsed;
   }
@@ -1895,7 +1898,7 @@ const parseParameterInputValue = (
   ) {
     const parsed = Number.parseFloat(trimmed);
     if (!Number.isFinite(parsed)) {
-      throw new Error('请输入有效的数字');
+      throw new Error(l('Enter a valid number', '请输入有效的数字'));
     }
     return parsed;
   }
@@ -2003,7 +2006,7 @@ const SparklineChart = ({
   height?: number;
 }) => {
   if (!data.length) {
-    return <div className={styles.chartPlaceholder}>暂无数据</div>;
+    return <div className={styles.chartPlaceholder}>{l('No data', '暂无数据')}</div>;
   }
   const path = buildSparklinePath(data);
   return (
@@ -2025,7 +2028,7 @@ const DistributionChart = ({
   const bins = useMemo(() => buildDistributionBins(data), [data]);
 
   if (!bins.length) {
-    return <div className={styles.chartPlaceholder}>暂无数据</div>;
+    return <div className={styles.chartPlaceholder}>{l('No data', '暂无数据')}</div>;
   }
   const maxValue = Math.max(...bins.map((entry) => entry.count || 0), 1);
   return (
@@ -2055,14 +2058,14 @@ const WinLossSummary = ({ data }: { data: StrategyDistributionPoint[] }) => {
   return (
     <div className={styles.winLossSummary}>
       <div>
-        <span className={styles.winIndicator}>胜</span>
+        <span className={styles.winIndicator}>{l('Wins', '胜')}</span>
         <strong>{wins?.value ?? 0}</strong>
       </div>
       <div>
-        <span className={styles.lossIndicator}>负</span>
+        <span className={styles.lossIndicator}>{l('Losses', '负')}</span>
         <strong>{losses?.value ?? 0}</strong>
       </div>
-      <div className={styles.winRate}>胜率 {winRate.toFixed(1)}%</div>
+      <div className={styles.winRate}>{l('Win Rate', '胜率')} {winRate.toFixed(1)}%</div>
     </div>
   );
 };
@@ -2137,7 +2140,7 @@ const CalendarView = ({
     const monthKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
     const monthEntry = calendar?.months?.find((item) => item.month === monthKey) ?? null;
     return {
-      label: `${year}年${String(monthIndex + 1).padStart(2, '0')}月`,
+      label: l(`${year}-${String(monthIndex + 1).padStart(2, '0')}`, `${year}年${String(monthIndex + 1).padStart(2, '0')}月`),
       year,
       monthIndex,
       days: monthEntry?.days ?? []
@@ -2156,7 +2159,7 @@ const CalendarView = ({
   );
 
   if (!calendar) {
-    return <div className={styles.calendarPlaceholder}>暂无日历数据。</div>;
+    return <div className={styles.calendarPlaceholder}>{l('No calendar data.', '暂无日历数据。')}</div>;
   }
 
   return (
@@ -2164,7 +2167,7 @@ const CalendarView = ({
       <div className={styles.calendarMonth}>
         <div className={styles.calendarMonthHeader}>{target.label}</div>
         <div className={styles.calendarWeekdays}>
-          {['日', '一', '二', '三', '四', '五', '六'].map((day) => (
+          {(i18n.language.startsWith('en') ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['日', '一', '二', '三', '四', '五', '六']).map((day) => (
             <span key={day}>{day}</span>
           ))}
         </div>
@@ -2359,7 +2362,7 @@ function StrategyDetailPanel({
         const checks = Array.isArray(entry.checks)
           ? entry.checks.map((check, index) => ({
               id: check.id || `risk-check-${index}`,
-              label: check.label || `检查 ${index + 1}`,
+              label: check.label || l(`Check ${index + 1}`, `检查 ${index + 1}`),
               status: (check.status ?? 'unknown') as StrategyRiskLogCheckStatus,
               reason: check.reason ?? null,
               currentValue: check.currentValue ?? null,
@@ -2997,7 +3000,7 @@ function StrategyDetailPanel({
 
         setLoadedSections((prev) => ({ ...prev, [section]: true }));
       } catch (error) {
-        const message = error instanceof Error ? error.message : '加载失败';
+        const message = error instanceof Error ? error.message : l('Load failed', '加载失败');
         setSectionErrors((prev) => ({ ...prev, [section]: message }));
         setLoadedSections((prev) => {
           const next = { ...prev };
@@ -3285,7 +3288,7 @@ function StrategyDetailPanel({
     );
     return (
       <div className={styles.runtimeMetricHint}>
-        {`Guardrail 拦截中：${reasonText}${remainingText ? ` · 剩余 ${remainingText}` : ''}`}
+        {l(`Guardrail blocking: ${reasonText}${remainingText ? ` · ${remainingText} remaining` : ''}`, `Guardrail 拦截中：${reasonText}${remainingText ? ` · 剩余 ${remainingText}` : ''}`)}
       </div>
     );
   };
@@ -3296,7 +3299,7 @@ function StrategyDetailPanel({
     }
     return (
       <div className={styles.runtimeMetric}>
-        <div className={styles.runtimeMetricLabel}>订阅状态</div>
+        <div className={styles.runtimeMetricLabel}>{l('Subscription Status', '订阅状态')}</div>
         <ul className={styles.runtimeSubscriptionList}>
           {metrics.subscriptionStatuses.map((entry, index) => {
             const keyParts = [entry.symbol, entry.interval, entry.subscribedAt, index]
@@ -3333,11 +3336,11 @@ function StrategyDetailPanel({
         const result = await dispatch(
           resyncStrategySubscription({ strategyId: strategyKey })
         ).unwrap();
-        const strategyName = strategy?.name ?? '策略';
+        const strategyName = strategy?.name ?? l('Strategy', '策略');
         if (result.refreshed) {
           dispatch(
             addToast({
-              message: result.message ?? `${strategyName}订阅已重新同步`,
+              message: result.message ?? l(`${strategyName} subscription resynchronized`, `${strategyName}订阅已重新同步`),
               variant: 'success',
               preventDuplicates: true
             })
@@ -3346,7 +3349,7 @@ function StrategyDetailPanel({
           const message =
             result.message ??
             runtimeResyncError ??
-            `${strategyName}订阅状态未更新，请稍后重试`;
+            l(`${strategyName} subscription status was not updated. Try again later.`, `${strategyName}订阅状态未更新，请稍后重试`);
           dispatch(
             addToast({
               message,
@@ -3356,13 +3359,13 @@ function StrategyDetailPanel({
           );
         }
       } catch (error) {
-        const strategyName = strategy?.name ?? '策略';
+        const strategyName = strategy?.name ?? l('Strategy', '策略');
         const message =
           typeof error === 'string'
             ? error
             : error instanceof Error && error.message
             ? error.message
-            : `${strategyName}订阅重新同步失败`;
+            : l(`${strategyName} subscription resynchronization failed`, `${strategyName}订阅重新同步失败`);
         dispatch(
           addToast({
             message,
@@ -3390,7 +3393,7 @@ function StrategyDetailPanel({
     if (!receivingResubscribeEligible) {
       dispatch(
         addToast({
-          message: '当前订阅状态无需重新订阅。',
+          message: l('The current subscription status does not require resubscription.', '当前订阅状态无需重新订阅。'),
           variant: 'info',
           preventDuplicates: true
         })
@@ -3400,7 +3403,7 @@ function StrategyDetailPanel({
     if (!authToken) {
       dispatch(
         addToast({
-          message: '缺少访问令牌，无法重新订阅。',
+          message: l('An access token is required to resubscribe.', '缺少访问令牌，无法重新订阅。'),
           variant: 'error',
           preventDuplicates: true
         })
@@ -3410,7 +3413,7 @@ function StrategyDetailPanel({
     if (!resubscribeSymbol) {
       dispatch(
         addToast({
-          message: '当前策略缺少订阅标的，无法重新订阅。',
+          message: l('The current strategy has no subscription symbol and cannot resubscribe.', '当前策略缺少订阅标的，无法重新订阅。'),
           variant: 'error',
           preventDuplicates: true
         })
@@ -3452,15 +3455,15 @@ function StrategyDetailPanel({
       }
       dispatch(
         addToast({
-          message: `已重新请求 DOM 订阅：${resubscribeSymbol}`,
+          message: l(`DOM subscription requested again: ${resubscribeSymbol}`, `已重新请求 DOM 订阅：${resubscribeSymbol}`),
           variant: 'success'
         })
       );
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '未知错误';
+      const detail = error instanceof Error ? error.message : l('Unknown error', '未知错误');
       dispatch(
         addToast({
-          message: `重新订阅失败：${detail}`,
+          message: l(`Resubscription failed: ${detail}`, `重新订阅失败：${detail}`),
           variant: 'error'
         })
       );
@@ -3803,32 +3806,32 @@ function StrategyDetailPanel({
     () => [
       {
         key: 'subscription',
-        title: '数据订阅',
+        title: l('Data Subscriptions', '数据订阅'),
         logs: headerLogPreview.subscription,
-        empty: '暂无订阅日志'
+        empty: l('No subscription logs', '暂无订阅日志')
       },
       {
         key: 'stage',
-        title: '阶段 / 入场',
+        title: l('Stage / Entry', '阶段 / 入场'),
         logs: headerLogPreview.stage,
-        empty: '暂无阶段信号'
+        empty: l('No stage signals', '暂无阶段信号')
       },
       {
         key: 'processing',
-        title: '数据处理',
+        title: l('Data Processing', '数据处理'),
         logs: headerLogPreview.processing,
-        empty: '暂无处理日志'
+        empty: l('No processing logs', '暂无处理日志')
       }
     ],
     [headerLogPreview.processing, headerLogPreview.stage, headerLogPreview.subscription]
   );
   const runtimeStatusText = runtimeDetail
     ? runtimeDetail.status.active
-      ? '运行中'
+      ? l('Running', '运行中')
       : runtimeDetail.status.enabled
-        ? '待调度'
-        : '未启用'
-    : '未加载';
+        ? l('Pending', '待调度')
+        : l('Disabled', '未启用')
+    : l('Not Loaded', '未加载');
   const runtimeNextOpenAt = resolveRuntimeNextOpenAt(runtimeDetail);
   const runtimeNextOpenText = formatNextOpenAt(
     runtimeNextOpenAt,
@@ -3841,7 +3844,7 @@ function StrategyDetailPanel({
     runtimeDetail.status.active !== true &&
     runtimeNextOpenText &&
     runtimeNextOpenCountdown
-      ? `下次开盘 ${runtimeNextOpenText} (${runtimeNextOpenCountdown})`
+      ? l(`Next open ${runtimeNextOpenText} (${runtimeNextOpenCountdown})`, `下次开盘 ${runtimeNextOpenText} (${runtimeNextOpenCountdown})`)
       : null;
   const runnerStatus = runtimeDetail?.runnerStatus ?? null;
   const runnerReady = runnerStatus == null ? true : Boolean(runnerStatus.ready);
@@ -3854,14 +3857,14 @@ function StrategyDetailPanel({
     : false;
   const runnerMetricCard = (
     <div className={styles.runtimeMetric}>
-      <div className={styles.runtimeMetricLabel}>执行器</div>
+      <div className={styles.runtimeMetricLabel}>{l('Runner', '执行器')}</div>
       <div
         className={clsx(
           styles.runtimeMetricValue,
           runnerReady ? styles.runtimeMetricPositive : styles.runtimeMetricWarning
         )}
       >
-        {runnerReady ? '已就绪' : '未就绪'}
+        {runnerReady ? l('Ready', '已就绪') : l('Not Ready', '未就绪')}
       </div>
       {runnerStatusHintVisible && runnerStatusReason ? (
         <div className={styles.runtimeMetricHint}>{runnerStatusReason}</div>
@@ -3951,30 +3954,30 @@ function StrategyDetailPanel({
 
   const summaryMessage =
     summarySaving
-      ? '主符号保存中...'
+      ? l('Saving primary symbol...', '主符号保存中...')
       : summaryFailed
-        ? summaryError ?? '保存主符号失败'
+        ? summaryError ?? l('Failed to save primary symbol', '保存主符号失败')
         : detailStatus === 'loading' && !detail
-          ? '正在加载策略详情...'
+          ? l('Loading strategy details...', '正在加载策略详情...')
           : detailError
             ? detailError
             : summarySucceeded
-              ? '主符号已更新'
+              ? l('Primary symbol updated', '主符号已更新')
               : !summaryEditAllowed
-                ? '策略运行中，停止后方可编辑主符号。'
+                ? l('Stop the running strategy before editing its primary symbol.', '策略运行中，停止后方可编辑主符号。')
                 : isEditingSymbol
-                  ? 'Enter 保存，Esc 取消。'
-                  : '双击或点击“编辑”修改主符号。';
+                  ? l('Press Enter to save or Esc to cancel.', 'Enter 保存，Esc 取消。')
+                  : l('Double-click or select Edit to change the primary symbol.', '双击或点击“编辑”修改主符号。');
 
   const riskMessage = riskSaving
-    ? '保存中...'
+    ? l('Saving...', '保存中...')
     : riskSaveFailed
-      ? riskSaveError ?? '保存风险设置失败'
+      ? riskSaveError ?? l('Failed to save risk settings', '保存风险设置失败')
       : riskSaveSucceeded
-        ? '风险设置已更新'
+        ? l('Risk settings updated', '风险设置已更新')
         : riskFailed
-          ? riskError ?? '加载风险设置失败'
-          : '配置策略级风险阈值以限制持仓和损失。';
+          ? riskError ?? l('Failed to load risk settings', '加载风险设置失败')
+          : l('Configure strategy-level risk thresholds to limit positions and losses.', '配置策略级风险阈值以限制持仓和损失。');
   const candlesLoading = candlesStatus === 'loading';
   const candlesFailed = candlesStatus === 'failed';
 
@@ -4302,8 +4305,8 @@ function StrategyDetailPanel({
   }
   const defaultExitOptions = useMemo<KlineOptionSource[]>(
     () => [
-      { label: '无', value: 'none' },
-      { label: '固定RR', value: 'fixed_rr' },
+      { label: l('None', '无'), value: 'none' },
+      { label: l('Fixed RR', '固定RR'), value: 'fixed_rr' },
       { label: 'ATR', value: 'atr' },
       { label: 'Trail ATR', value: 'trailing_atr' }
     ],
@@ -4387,8 +4390,8 @@ function StrategyDetailPanel({
       const filtered = normalized.filter((opt) => allowed.has(opt.value.toLowerCase()));
       const final = isDomStrategy ? filtered.filter((opt) => opt.value.toLowerCase() === 'fixed_rr') : filtered;
       const labelMap: Record<string, string> = {
-        none: '无',
-        fixed_rr: '固定RR',
+        none: l('None', '无'),
+        fixed_rr: l('Fixed RR', '固定RR'),
         atr: 'ATR',
         trailing_atr: 'Trail ATR'
       };
@@ -4442,11 +4445,11 @@ function StrategyDetailPanel({
     const pushField = (label: string, name: string) => {
       fields.push({ label, value: findValue(name) });
     };
-    pushField('风险金额', 'risk_amount');
-    pushField('RR 比例', 'rr_ratio');
-    pushField('ATR 长度', 'atr_length');
-    pushField('ATR 倍数', 'atr_multiplier');
-    pushField('跟踪 ATR 倍数', 'trailing_multiplier');
+    pushField(l('Risk Amount', '风险金额'), 'risk_amount');
+    pushField(l('RR Ratio', 'RR 比例'), 'rr_ratio');
+    pushField(l('ATR Length', 'ATR 长度'), 'atr_length');
+    pushField(l('ATR Multiple', 'ATR 倍数'), 'atr_multiplier');
+    pushField(l('Trailing ATR Multiple', '跟踪 ATR 倍数'), 'trailing_multiplier');
     return fields;
   }, [exitParameterDefinitions]);
   const [isExitModeEditing, setIsExitModeEditing] = useState<boolean>(false);
@@ -4472,7 +4475,7 @@ function StrategyDetailPanel({
     if (!exitModeInfo.name) {
       dispatch(
         addToast({
-          message: '未找到对应的退出方式参数名称，无法保存。',
+          message: l('The exit-mode parameter name could not be found, so the change cannot be saved.', '未找到对应的退出方式参数名称，无法保存。'),
           variant: 'error',
           preventDuplicates: true
         })
@@ -4482,7 +4485,7 @@ function StrategyDetailPanel({
     const resolved = exitModeOptionMap.get(exitModeDraft) ?? exitModeDraft;
     if (isDomStrategy && String(resolved).toLowerCase() !== 'fixed_rr') {
       dispatch(
-        addToast({ message: 'DOM 策略仅支持固定RR退出方式', variant: 'error', preventDuplicates: true })
+        addToast({ message: l('DOM strategies only support Fixed RR exit mode', 'DOM 策略仅支持固定RR退出方式'), variant: 'error', preventDuplicates: true })
       );
       return;
     }
@@ -4497,7 +4500,7 @@ function StrategyDetailPanel({
       ).unwrap();
       setIsExitModeEditing(false);
     } catch (error) {
-      const message = error instanceof Error && error.message ? error.message : '保存退出方式失败';
+      const message = error instanceof Error && error.message ? error.message : l('Failed to save exit mode', '保存退出方式失败');
       dispatch(
         addToast({ message, variant: 'error', preventDuplicates: true })
       );
@@ -4911,7 +4914,7 @@ function StrategyDetailPanel({
       if (!info.name) {
         dispatch(
           addToast({
-            message: '暂时无法识别该参数的实际配置项，无法编辑。',
+            message: l('The underlying configuration field for this parameter cannot be identified, so it cannot be edited.', '暂时无法识别该参数的实际配置项，无法编辑。'),
             variant: 'error',
             preventDuplicates: true
           })
@@ -4921,7 +4924,7 @@ function StrategyDetailPanel({
       if (!options.length) {
         dispatch(
           addToast({
-            message: '该参数暂无可选项。',
+            message: l('This parameter has no available options.', '该参数暂无可选项。'),
             variant: 'error',
             preventDuplicates: true
           })
@@ -4984,7 +4987,7 @@ function StrategyDetailPanel({
       if (!info.name) {
         dispatch(
           addToast({
-            message: '未找到对应的参数名称，无法保存。',
+            message: l('The parameter name could not be found, so it cannot be saved.', '未找到对应的参数名称，无法保存。'),
             variant: 'error',
             preventDuplicates: true
           })
@@ -5009,7 +5012,7 @@ function StrategyDetailPanel({
         const message =
           error instanceof Error && error.message
             ? error.message
-            : '保存参数失败';
+            : l('Failed to save parameter', '保存参数失败');
         dispatch(
           addToast({
             message,
@@ -5181,7 +5184,7 @@ function StrategyDetailPanel({
     }
     const definition = parameterDefinitions.find((item) => item.name === editingParameter);
     if (!definition) {
-      setParameterInlineError('无法找到参数定义');
+      setParameterInlineError(l('Parameter definition not found', '无法找到参数定义'));
       return;
     }
     try {
@@ -5194,11 +5197,11 @@ function StrategyDetailPanel({
           const options = buildExitOptions({ definition, currentValue: definition.value ?? null }, defaultExitOptions);
           const draft = editingDraftValue.trim().toLowerCase();
           if (isDomStrategy && draft !== 'fixed_rr') {
-            throw new Error('DOM 策略仅支持固定RR退出方式');
+            throw new Error(l('DOM strategies only support Fixed RR exit mode', 'DOM 策略仅支持固定RR退出方式'));
           }
           const match = options.find((opt) => opt.value === draft);
           if (!match) {
-            throw new Error('请选择列表中的有效值');
+            throw new Error(l('Select a valid value from the list', '请选择列表中的有效值'));
           }
           return match.rawValue;
         }
@@ -5235,7 +5238,7 @@ function StrategyDetailPanel({
       if (error instanceof Error && error.message) {
         setParameterInlineError(error.message);
       } else {
-        setParameterInlineError('保存参数失败');
+        setParameterInlineError(l('Failed to save parameter', '保存参数失败'));
       }
     }
   };
@@ -5285,7 +5288,7 @@ function StrategyDetailPanel({
     } catch (error) {
       setPendingParameter(null);
       const message =
-        error instanceof Error && error.message ? error.message : '保存参数失败';
+        error instanceof Error && error.message ? error.message : l('Failed to save parameter', '保存参数失败');
       setVolatilityEditorState((prev) => ({ ...prev, error: message }));
     }
   };
@@ -5328,7 +5331,7 @@ function StrategyDetailPanel({
     } catch (error) {
       setPendingParameter(null);
       const message =
-        error instanceof Error && error.message ? error.message : '保存参数失败';
+        error instanceof Error && error.message ? error.message : l('Failed to save parameter', '保存参数失败');
       setDisabledRegimesEditorState((prev) => ({ ...prev, error: message }));
     }
   };
@@ -5357,18 +5360,18 @@ function StrategyDetailPanel({
         setParameterBanner(null);
       }
     } else if (parameterStatus === 'loading' && pendingParameter) {
-      setParameterBanner({ tone: 'info', text: '保存参数中...' });
+      setParameterBanner({ tone: 'info', text: l('Saving parameters...', '保存参数中...') });
     } else if (parameterStatus === 'succeeded') {
-      setParameterBanner({ tone: 'success', text: '参数已保存' });
+      setParameterBanner({ tone: 'success', text: l('Parameters saved', '参数已保存') });
     } else if (parameterStatus === 'failed') {
-      setParameterBanner({ tone: 'error', text: parameterError ?? '更新策略参数失败' });
+      setParameterBanner({ tone: 'error', text: parameterError ?? l('Failed to update strategy parameters', '更新策略参数失败') });
     }
     if (parameterStatus !== previousStatus) {
       if (parameterStatus === 'succeeded' && lastSubmittedParameterRef.current) {
         const { label } = lastSubmittedParameterRef.current;
         dispatch(
           addToast({
-            message: `已保存参数「${label}」`,
+            message: l(`Saved parameter “${label}”`, `已保存参数「${label}」`),
             variant: 'success',
             preventDuplicates: true
           })
@@ -5377,7 +5380,7 @@ function StrategyDetailPanel({
       } else if (parameterStatus === 'failed' && lastSubmittedParameterRef.current) {
         const { label } = lastSubmittedParameterRef.current;
         const errorDetail = parameterError?.trim();
-        const baseMessage = `保存参数「${label}」失败`;
+        const baseMessage = l(`Failed to save parameter “${label}”`, `保存参数「${label}」失败`);
         dispatch(
           addToast({
             message: errorDetail ? `${baseMessage}：${errorDetail}` : baseMessage,
@@ -5562,13 +5565,13 @@ function StrategyDetailPanel({
         {headerExpanded ? (
           <div className={styles.headerLogsContainer}>
             <div className={styles.headerLogsTitleRow}>
-              <div className={styles.headerLogsTitle}>运行日志预览</div>
+              <div className={styles.headerLogsTitle}>{l('Runtime Log Preview', '运行日志预览')}</div>
               <div className={styles.headerLogsMeta}>
                 {runtimeLoading
-                  ? '刷新中…'
+                  ? l('Refreshing…', '刷新中…')
                   : runtimeRefreshedAt
-                    ? `最近更新：${formatTimestamp(runtimeRefreshedAt, { timezone: getLocalTimezone(null), assumeLocalWhenNoZone: true })}`
-                    : '等待刷新'}
+                    ? l(`Last updated: ${formatTimestamp(runtimeRefreshedAt, { timezone: getLocalTimezone(null), assumeLocalWhenNoZone: true })}`, `最近更新：${formatTimestamp(runtimeRefreshedAt, { timezone: getLocalTimezone(null), assumeLocalWhenNoZone: true })}`)
+                    : l('Waiting for refresh', '等待刷新')}
               </div>
             </div>
             <div className={styles.headerLogsGrid}>
@@ -5622,9 +5625,9 @@ function StrategyDetailPanel({
           </div>
 
           <div className={styles.performanceMeta}>
-            <span>数据来源：{performance?.updatedAt ? '实时统计' : '—'}</span>
+            <span>{l('Data Source:', '数据来源：')}{performance?.updatedAt ? l('Live Statistics', '实时统计') : '—'}</span>
             <span>
-              更新时间：
+              {l('Updated At:', '更新时间：')}
               {formatTimestamp(
                 performance?.updatedAt ?? metricsUpdatedAt ?? metricsLastUpdatedAt
               )}
@@ -5634,7 +5637,7 @@ function StrategyDetailPanel({
       ) : null}
 
       {fallbackMode === 'http-polling' ? (
-        <div className={styles.notice}>已进入 HTTP 轮询模式，数据刷新频率可能降低。</div>
+        <div className={styles.notice}>{l('HTTP polling mode is active; data may refresh less frequently.', '已进入 HTTP 轮询模式，数据刷新频率可能降低。')}</div>
       ) : null}
 
       {!isScreenerStrategy ? (
@@ -5689,7 +5692,7 @@ function StrategyDetailPanel({
           strategy?.id ? (
             <ScreenerDetailPanel strategy={strategy} detail={detail ?? null} />
           ) : (
-            <div className={styles.statusMessage}>暂无可用的筛选策略。</div>
+            <div className={styles.statusMessage}>{l('No strategies match the current filter.', '暂无可用的筛选策略。')}</div>
           )
         ) : null}
         {!isScreenerStrategy && activeTab === 'summary' ? (
@@ -5724,7 +5727,7 @@ function StrategyDetailPanel({
                   }}
                   onTimezoneCancel={cancelScheduleTimezoneEdit}
                   timezoneSelectRef={scheduleTimezoneEditorRef}
-                  description={strategyDescription ?? '暂无描述'}
+                  description={strategyDescription ?? l('No description', '暂无描述')}
                   dataSourceLabel={resolvedDataSourceLabel ?? 'Market Data Feed'}
                   intervalLabel={klineIntervalLabel}
                   lookbackLabel={klineLookbackLabel}
@@ -5762,7 +5765,7 @@ function StrategyDetailPanel({
                   canEditInterval={canEditKlineInterval}
                   canEditLookback={canEditKlineLookback}
                   canEditAggregation={canEditKlineAggregation}
-                  placeholder="例如：MNQ"
+                  placeholder={l('e.g. MNQ', '例如：MNQ')}
                   exitModeLabel={exitModeLabel}
                   exitModeOptions={exitModeOptions.map((o) => ({ label: o.label, value: o.value }))}
                   exitModeValue={(() => {
@@ -5806,7 +5809,7 @@ function StrategyDetailPanel({
                               onKeyDown={handleSymbolKeyDown}
                               onBlur={handleSymbolBlur}
                               disabled={summarySaving || !summaryEditAllowed}
-                              placeholder="例如：MNQ"
+                              placeholder={l('e.g. MNQ', '例如：MNQ')}
                             />
                           ) : (
                             (resolvedPrimarySymbol && resolvedPrimarySymbol.trim()) || '—'
@@ -5819,14 +5822,14 @@ function StrategyDetailPanel({
                           disabled={
                             summarySaving || isEditingSymbol || !strategy?.id || !summaryEditAllowed
                           }
-                          aria-label="编辑主符号"
+                          aria-label={l('Edit primary symbol', '编辑主符号')}
                         >
-                          编辑
+                          {l('Edit', '编辑')}
                         </button>
                       </div>
                       </div>
                       <div>
-                        <div className={styles.detailLabel}>退出方式</div>
+                        <div className={styles.detailLabel}>{l('Exit Mode', '退出方式')}</div>
                         <div className={styles.detailValueRow}>
                           <div
                             className={clsx(
@@ -5843,7 +5846,7 @@ function StrategyDetailPanel({
                                 value={exitModeDraft}
                                 onChange={(e) => setExitModeDraft(e.target.value)}
                                 disabled={exitModePending || !strategy?.id}
-                                aria-label="退出方式"
+                                aria-label={l('Exit mode', '退出方式')}
                               >
                                 {exitModeOptions.map((opt) => (
                                   <option key={opt.value} value={opt.value}>
@@ -5860,9 +5863,9 @@ function StrategyDetailPanel({
                             className={styles.detailEditButton}
                             onClick={beginExitModeEdit}
                             disabled={exitModePending || isExitModeEditing || !strategy?.id || !summaryEditAllowed}
-                            aria-label="编辑退出方式"
+                            aria-label={l('Edit exit mode', '编辑退出方式')}
                           >
-                            编辑
+                            {l('Edit', '编辑')}
                           </button>
                           {isExitModeEditing ? (
                             <>
@@ -5871,18 +5874,18 @@ function StrategyDetailPanel({
                                 className={styles.detailEditButton}
                                 onClick={() => { void submitExitMode(); }}
                                 disabled={exitModePending || !strategy?.id}
-                                aria-label="保存退出方式"
+                                aria-label={l('Save exit mode', '保存退出方式')}
                               >
-                                保存
+                                {l('Save', '保存')}
                               </button>
                               <button
                                 type="button"
                                 className={styles.detailEditButton}
                                 onClick={cancelExitModeEdit}
                                 disabled={exitModePending}
-                                aria-label="取消退出方式编辑"
+                                aria-label={l('Cancel exit mode editing', '取消退出方式编辑')}
                               >
-                                取消
+                                {l('Cancel', '取消')}
                               </button>
                             </>
                           ) : null}
@@ -5893,7 +5896,7 @@ function StrategyDetailPanel({
                         <div className={styles.detailValue}>
                           {scheduleWindows.length
                             ? `${scheduleWindows[0]!.start} → ${scheduleWindows[0]!.end}`
-                          : '默认全天'}
+                          : l('All day by default', '默认全天')}
                       </div>
                     </div>
                     <div>
@@ -5907,7 +5910,7 @@ function StrategyDetailPanel({
                     ) : null}
                     <div>
                       <div className={styles.detailLabel}>Key Behaviors</div>
-                      <div className={styles.detailValue}>{strategyDescription ?? '暂无描述'}</div>
+                      <div className={styles.detailValue}>{strategyDescription ?? l('No description', '暂无描述')}</div>
                     </div>
                   </div>
                   {scheduleWindows.length > 1 ? (
@@ -5938,7 +5941,7 @@ function StrategyDetailPanel({
                     <div className={styles.sectionHeaderRow}>
                       <div className={styles.sectionHeader}>Strategy Parameters</div>
                       {parameterCount ? (
-                        <span className={styles.parameterCount}>共 {parameterCount} 项</span>
+                        <span className={styles.parameterCount}>{l(`${parameterCount} items`, `共 ${parameterCount} 项`)}</span>
                       ) : null}
                     </div>
                     {parameterCount ? (
@@ -5982,7 +5985,7 @@ function StrategyDetailPanel({
                                   }
                                   if (typeof step === 'number' && Number.isFinite(step) && step > 0) {
                                     const stepLabel = formatPercent(step);
-                                    parts.push(`步长 ${stepLabel}`);
+                                    parts.push(l(`Step ${stepLabel}`, `步长 ${stepLabel}`));
                                   }
                                   return parts.length ? parts.join(' · ') : '—';
                                 })();
@@ -6058,7 +6061,7 @@ function StrategyDetailPanel({
                           </table>
                         </div>
                         <div className={styles.parameterFooter}>
-                          <div className={styles.parameterHint}>双击参数值即可编辑，Enter 保存，Esc 取消。</div>
+                          <div className={styles.parameterHint}>{l('Double-click a parameter value to edit. Press Enter to save or Esc to cancel.', '双击参数值即可编辑，Enter 保存，Esc 取消。')}</div>
                           {parameterBanner ? (
                             <div
                               className={clsx(
@@ -6073,7 +6076,7 @@ function StrategyDetailPanel({
                         </div>
                       </>
                     ) : (
-                      <div className={styles.emptyBody}>尚未配置参数。</div>
+                      <div className={styles.emptyBody}>{l('No parameters configured.', '尚未配置参数。')}</div>
                     )}
                   </div>
 
@@ -6082,11 +6085,11 @@ function StrategyDetailPanel({
                     <div className={styles.detailGrid}>
                       <div>
                         <div className={styles.detailLabel}>Stop Loss</div>
-                        <div className={styles.detailValue}>未配置</div>
+                        <div className={styles.detailValue}>{l('Not configured', '未配置')}</div>
                       </div>
                       <div>
                         <div className={styles.detailLabel}>Take Profit</div>
-                        <div className={styles.detailValue}>未配置</div>
+                        <div className={styles.detailValue}>{l('Not configured', '未配置')}</div>
                       </div>
                     </div>
                   </div>
@@ -6126,7 +6129,7 @@ function StrategyDetailPanel({
                 <section className={styles.runtimeTargetsCard}>
                   <div className={styles.runtimeLogHeaderRow}>
                     <div className={styles.runtimeLogTitle}>Subscription Targets</div>
-                    <div className={styles.runtimeLogHint}>primary / secondary 订阅链路状态</div>
+                    <div className={styles.runtimeLogHint}>{l('primary / secondary subscription path status', 'primary / secondary 订阅链路状态')}</div>
                   </div>
                   <div className={styles.runtimeTargetsTableWrapper}>
                     <table className={styles.runtimeTargetsTable}>
@@ -6183,7 +6186,7 @@ function StrategyDetailPanel({
                 <div className={styles.runtimeLogSection}>
                   <div className={styles.runtimeLogHeaderRow}>
                     <div className={styles.runtimeLogTitle}>Data Pipeline Debug</div>
-                    <div className={styles.runtimeLogHint}>pair.* 诊断事件</div>
+                    <div className={styles.runtimeLogHint}>{l('pair.* diagnostic events', 'pair.* 诊断事件')}</div>
                   </div>
                   <ul className={styles.runtimeLogList}>
                     {pairDebugEvents.map((event, index) => {
@@ -6293,7 +6296,7 @@ function StrategyDetailPanel({
                                         className={styles.resubscribeLabel}
                                         htmlFor={resubscribeInputId}
                                       >
-                                        IB 合约 ID（conId）
+                                        {l('IB Contract ID (conId)', 'IB 合约 ID（conId）')}
                                       </label>
                                       <div className={styles.resubscribeInputRow}>
                                         <input
@@ -6302,7 +6305,7 @@ function StrategyDetailPanel({
                                           className={styles.resubscribeInput}
                                           value={resubscribeConId}
                                           onChange={handleResubscribeConIdChange}
-                                          placeholder="可选：已知 conId"
+                                          placeholder={l('Optional: known conId', '可选：已知 conId')}
                                           disabled={resubscribePending}
                                         />
                                         <button
@@ -6311,11 +6314,11 @@ function StrategyDetailPanel({
                                           onClick={handleResubscribe}
                                           disabled={resubscribePending}
                                         >
-                                          {resubscribePending ? '重新订阅中…' : '重新订阅'}
+                                          {resubscribePending ? l('Resubscribing…', '重新订阅中…') : l('Resubscribe', '重新订阅')}
                                         </button>
                                       </div>
                                       <div className={styles.resubscribeHint}>
-                                        提前提供合约 ID 可直接命中已知 IB 合约，无需额外资格确认。
+                                        {l('Providing a contract ID can match a known IB contract directly without extra qualification.', '提前提供合约 ID 可直接命中已知 IB 合约，无需额外资格确认。')}
                                       </div>
                                     </div>
                                   ) : null}
@@ -6510,7 +6513,7 @@ function StrategyDetailPanel({
                           {receivingResubscribeEligible ? (
                             <div className={styles.resubscribeControls}>
                               <label className={styles.resubscribeLabel} htmlFor="resubscribe-conid">
-                                IB 合约 ID（conId）
+                                {l('IB Contract ID (conId)', 'IB 合约 ID（conId）')}
                               </label>
                               <div className={styles.resubscribeInputRow}>
                                 <input
@@ -6519,7 +6522,7 @@ function StrategyDetailPanel({
                                   className={styles.resubscribeInput}
                                   value={resubscribeConId}
                                   onChange={handleResubscribeConIdChange}
-                                  placeholder="可选：已知 conId"
+                                  placeholder={l('Optional: known conId', '可选：已知 conId')}
                                   disabled={resubscribePending}
                                 />
                                 <button
@@ -6528,11 +6531,11 @@ function StrategyDetailPanel({
                                   onClick={handleResubscribe}
                                   disabled={resubscribePending}
                                 >
-                                  {resubscribePending ? '重新订阅中…' : '重新订阅'}
+                                  {resubscribePending ? l('Resubscribing…', '重新订阅中…') : l('Resubscribe', '重新订阅')}
                                 </button>
                               </div>
                               <div className={styles.resubscribeHint}>
-                                提前提供合约 ID 可直接命中已知 IB 合约，无需额外资格确认。
+                                {l('Providing a contract ID can match a known IB contract directly without extra qualification.', '提前提供合约 ID 可直接命中已知 IB 合约，无需额外资格确认。')}
                               </div>
                             </div>
                           ) : null}
@@ -6711,12 +6714,12 @@ function StrategyDetailPanel({
                               ))}
                             </dl>
                           ) : (
-                            <div className={styles.runtimePhaseEmpty}>暂无阶段指标</div>
+                            <div className={styles.runtimePhaseEmpty}>{l('No stage metrics', '暂无阶段指标')}</div>
                           )}
                           {phase.key === 'signal_generation' ? (
                             <div className={styles.signalTelemetryGroup}>
                               <div className={styles.runtimePhaseLogs}>
-                                <div className={styles.runtimePhaseLogsTitle}>阶段信号</div>
+                                <div className={styles.runtimePhaseLogsTitle}>{l('Stage Signals', '阶段信号')}</div>
                                 {phase.stageSignals.length ? (
                                   <ul className={styles.runtimeLogList}>
                                     {phase.stageSignals.map((log, index) => {
@@ -6766,11 +6769,11 @@ function StrategyDetailPanel({
                                     })}
                                   </ul>
                                 ) : (
-                                  <div className={styles.runtimePhaseEmpty}>暂无阶段信号</div>
+                                  <div className={styles.runtimePhaseEmpty}>{l('No stage signals', '暂无阶段信号')}</div>
                                 )}
                               </div>
                               <div className={styles.runtimePhaseLogs}>
-                                <div className={styles.runtimePhaseLogsTitle}>交易信号</div>
+                                <div className={styles.runtimePhaseLogsTitle}>{l('Trading Signals', '交易信号')}</div>
                                 {phase.signalEvents.length ? (
                                   <ul className={styles.signalEventList}>
                                     {phase.signalEvents.map((event, index) => (
@@ -6800,11 +6803,11 @@ function StrategyDetailPanel({
                                     ))}
                                   </ul>
                                 ) : (
-                                  <div className={styles.runtimePhaseEmpty}>暂无交易信号</div>
+                                  <div className={styles.runtimePhaseEmpty}>{l('No trading signals', '暂无交易信号')}</div>
                                 )}
                               </div>
                               <div className={styles.runtimePhaseLogs}>
-                                <div className={styles.runtimePhaseLogsTitle}>数据处理日志</div>
+                                <div className={styles.runtimePhaseLogsTitle}>{l('Data Processing Logs', '数据处理日志')}</div>
                                 {phase.dataProcessingLogs.length ? (
                                   <ul className={styles.runtimeLogList}>
                                     {phase.dataProcessingLogs.map((log, index) => {
@@ -6854,14 +6857,14 @@ function StrategyDetailPanel({
                                     })}
                                   </ul>
                                 ) : (
-                                  <div className={styles.runtimePhaseEmpty}>暂无数据处理日志</div>
+                                  <div className={styles.runtimePhaseEmpty}>{l('No data-processing logs', '暂无数据处理日志')}</div>
                                 )}
                               </div>
                             </div>
                           ) : phase.key === 'order_execution' ? (
                             phase.logs.length ? (
                               <div className={styles.runtimePhaseLogs}>
-                                <div className={styles.runtimePhaseLogsTitle}>阶段日志</div>
+                                <div className={styles.runtimePhaseLogsTitle}>{l('Stage Logs', '阶段日志')}</div>
                                 <ul className={styles.runtimeLogList}>
                                   {phase.logs.slice(0, RUNTIME_PHASE_LOG_LIMIT).map((log, index) => {
                                     const logKey = `${phase.key}-${log.id}-${index}`;
@@ -6904,11 +6907,11 @@ function StrategyDetailPanel({
                                 </ul>
                               </div>
                             ) : (
-                              <div className={styles.runtimePhaseEmpty}>暂无阶段日志</div>
+                              <div className={styles.runtimePhaseEmpty}>{l('No stage logs', '暂无阶段日志')}</div>
                             )
                           ) : phase.logs.length ? (
                             <div className={styles.runtimePhaseLogs}>
-                              <div className={styles.runtimePhaseLogsTitle}>阶段日志</div>
+                              <div className={styles.runtimePhaseLogsTitle}>{l('Stage Logs', '阶段日志')}</div>
                               <ul className={styles.runtimeLogList}>
                                 {phase.logs.slice(0, RUNTIME_PHASE_LOG_LIMIT).map((log, index) => {
                                   const logKey = `${phase.key}-${log.id}-${index}`;
@@ -6965,11 +6968,11 @@ function StrategyDetailPanel({
           <div className={styles.riskSection}>
             <div className={styles.riskForm}>
               {riskLoading ? (
-                <div className={styles.formHint}>风险配置加载中...</div>
+                <div className={styles.formHint}>{l('Loading risk configuration...', '风险配置加载中...')}</div>
               ) : null}
               {riskFailed ? (
                 <div className={clsx(styles.statusMessage, styles.statusError)}>
-                  {riskError ?? '加载风险设置失败'}
+                  {riskError ?? l('Failed to load risk settings', '加载风险设置失败')}
                 </div>
               ) : null}
               <div className={styles.formRow}>
@@ -6982,7 +6985,7 @@ function StrategyDetailPanel({
                   disabled={riskLoading || riskSaving || !strategy?.id}
                   placeholder="Unlimited"
                 />
-                <span className={styles.formHint}>留空表示不限制持仓数量。</span>
+                <span className={styles.formHint}>{l('Leave blank for no position limit.', '留空表示不限制持仓数量。')}</span>
               </div>
               <div className={styles.formRow}>
                 <label>Controls</label>
@@ -6994,7 +6997,7 @@ function StrategyDetailPanel({
                     onChange={(event) => setRiskForbidPyramiding(event.target.checked)}
                     disabled={riskLoading || riskSaving || !strategy?.id}
                   />
-                  <label htmlFor="risk-forbid">禁止加仓</label>
+                  <label htmlFor="risk-forbid">{l('Forbid Position Increase', '禁止加仓')}</label>
                 </div>
                 <div className={styles.toggleRow}>
                   <input
@@ -7004,7 +7007,7 @@ function StrategyDetailPanel({
                     onChange={(event) => setRiskNotifyOnBreach(event.target.checked)}
                     disabled={riskLoading || riskSaving || !strategy?.id}
                   />
-                  <label htmlFor="risk-notify">触发阈值时发送通知</label>
+                  <label htmlFor="risk-notify">{l('Notify When Threshold Is Triggered', '触发阈值时发送通知')}</label>
                 </div>
               </div>
               <div className={styles.formActions}>
@@ -7065,20 +7068,20 @@ function StrategyDetailPanel({
             <div className={styles.ordersMeta}>
               <div className={styles.ordersMetaGroup}>
                 <span>
-                  共 {resolvedOrdersTotal} 条 · 当前页 {resolvedOrdersPage}
+                  {l(`${resolvedOrdersTotal} total · page ${resolvedOrdersPage}`, `共 ${resolvedOrdersTotal} 条 · 当前页 ${resolvedOrdersPage}`)}
                 </span>
-                <span>每页 {resolvedOrdersPageSize} 条</span>
+                <span>{l(`${resolvedOrdersPageSize} per page`, `每页 ${resolvedOrdersPageSize} 条`)}</span>
               </div>
               {performanceMarketTimezone ? (
-                <div className={styles.ordersTimezone}>市场时区：{performanceMarketTimezone}</div>
+                <div className={styles.ordersTimezone}>{l('Market Timezone:', '市场时区：')}{performanceMarketTimezone}</div>
               ) : null}
             </div>
             {ordersSectionLoading && ordersSnapshot?.orders?.length ? (
-              <div className={styles.statusMessage}>成交记录加载中...</div>
+              <div className={styles.statusMessage}>{l('Loading trade records...', '成交记录加载中...')}</div>
             ) : null}
             {ordersSectionError && ordersSnapshot?.orders?.length ? (
               <div className={clsx(styles.statusMessage, styles.statusError)}>
-                加载订单失败：{ordersSectionError}
+                {l('Failed to load orders:', '加载订单失败：')}{ordersSectionError}
               </div>
             ) : null}
             <div className={styles.tableWrapper}>
@@ -7167,10 +7170,10 @@ function StrategyDetailPanel({
                     <tr>
                       <td colSpan={10} className={styles.emptyBody}>
                     {ordersSectionError
-                          ? `加载订单失败：${ordersSectionError}`
+                          ? l(`Failed to load orders: ${ordersSectionError}`, `加载订单失败：${ordersSectionError}`)
                           : ordersSectionLoading
-                            ? '成交记录加载中...'
-                            : '暂无成交记录。'}
+                            ? l('Loading trade records...', '成交记录加载中...')
+                            : l('No trade records.', '暂无成交记录。')}
                       </td>
                     </tr>
                   )}
@@ -7184,10 +7187,10 @@ function StrategyDetailPanel({
                 disabled={!hasPreviousOrdersPage || ordersSectionLoading}
                 className={styles.paginationButton}
               >
-                上一页
+                {l('Previous', '上一页')}
               </button>
               <span>
-                第 {resolvedOrdersPage} / {ordersTotalPages} 页
+                {l(`Page ${resolvedOrdersPage} / ${ordersTotalPages}`, `第 ${resolvedOrdersPage} / ${ordersTotalPages} 页`)}
               </span>
               <button
                 type="button"
@@ -7195,7 +7198,7 @@ function StrategyDetailPanel({
                 disabled={!hasNextOrdersPage || ordersSectionLoading}
                 className={styles.paginationButton}
               >
-                下一页
+                {l('Next', '下一页')}
               </button>
             </div>
           </div>
@@ -7204,11 +7207,11 @@ function StrategyDetailPanel({
         {activeTab === 'visual' && !isScreenerStrategy ? (
           <div className={styles.visualSection}>
             {chartsLoading && !performanceCharts ? (
-              <div className={styles.statusMessage}>图表数据加载中...</div>
+              <div className={styles.statusMessage}>{l('Loading chart data...', '图表数据加载中...')}</div>
             ) : null}
             {chartsError ? (
               <div className={clsx(styles.statusMessage, styles.statusError)}>
-                加载图表失败：{chartsError}
+                {l('Failed to load charts:', '加载图表失败：')}{chartsError}
               </div>
             ) : null}
             <div className={styles.chartGrid}>
@@ -7229,9 +7232,9 @@ function StrategyDetailPanel({
                 {performanceCharts?.winLoss?.length ? (
                   <WinLossSummary data={performanceCharts.winLoss} />
                 ) : chartsLoading ? (
-                  <div className={styles.chartPlaceholder}>图表数据加载中...</div>
+                  <div className={styles.chartPlaceholder}>{l('Loading chart data...', '图表数据加载中...')}</div>
                 ) : (
-                  <div className={styles.chartPlaceholder}>暂无数据</div>
+                  <div className={styles.chartPlaceholder}>{l('No data', '暂无数据')}</div>
                 )}
               </div>
             </div>
@@ -7241,11 +7244,11 @@ function StrategyDetailPanel({
         {activeTab === 'calendar' && !isScreenerStrategy ? (
           <div className={styles.calendarSection}>
             {calendarLoading && !calendarData ? (
-              <div className={styles.statusMessage}>日历数据加载中...</div>
+              <div className={styles.statusMessage}>{l('Loading calendar data...', '日历数据加载中...')}</div>
             ) : null}
             {calendarError ? (
               <div className={clsx(styles.statusMessage, styles.statusError)}>
-                加载日历失败：{calendarError}
+                {l('Failed to load calendar:', '加载日历失败：')}{calendarError}
               </div>
             ) : null}
             <CalendarView
@@ -7278,20 +7281,20 @@ function StrategyDetailPanel({
             </div>
             {candlesSymbol || candlesIntervalSeconds || candlesRefreshedAt ? (
               <div className={styles.candlesMeta}>
-                {candlesSymbol ? <span>符号：{candlesSymbol}</span> : null}
-                {resolvedCandlesInterval ? <span>周期：{resolvedCandlesInterval}</span> : null}
-                {candlesIntervalSeconds ? <span>{candlesIntervalSeconds} 秒</span> : null}
-                {candlesRefreshedAt ? <span>更新：{candlesRefreshedAt}</span> : null}
+                {candlesSymbol ? <span>{l('Symbol:', '符号：')}{candlesSymbol}</span> : null}
+                {resolvedCandlesInterval ? <span>{l('Interval:', '周期：')}{resolvedCandlesInterval}</span> : null}
+                {candlesIntervalSeconds ? <span>{l(`${candlesIntervalSeconds} seconds`, `${candlesIntervalSeconds} 秒`)}</span> : null}
+                {candlesRefreshedAt ? <span>{l('Updated:', '更新：')}{candlesRefreshedAt}</span> : null}
               </div>
             ) : null}
             {candlesLoading ? (
-              <div className={styles.chartPlaceholderLarge}>蜡烛图加载中...</div>
+              <div className={styles.chartPlaceholderLarge}>{l('Loading candles...', '蜡烛图加载中...')}</div>
             ) : candlesFailed ? (
               <div className={clsx(styles.chartPlaceholderLarge, styles.statusError)}>
-                {candlesError ?? '加载蜡烛图失败'}
+                {candlesError ?? l('Failed to load candles', '加载蜡烛图失败')}
               </div>
             ) : candlestickBars.length === 0 ? (
-              <div className={styles.chartPlaceholderLarge}>暂无蜡烛数据。</div>
+              <div className={styles.chartPlaceholderLarge}>{l('No candle data.', '暂无蜡烛数据。')}</div>
             ) : (
               <>
                 <CandlestickChart

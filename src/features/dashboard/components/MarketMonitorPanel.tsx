@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from '@i18n';
 import type {
   MarketAvailability,
   MarketBar,
@@ -22,6 +23,9 @@ import { formatPriceWithTick } from '../utils/priceFormatting';
 import {
   directionalOffsetFromPrice
 } from '../../../utils/riskDefaults';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 
 interface MarketMonitorPanelProps {
@@ -168,16 +172,18 @@ const formatTimeRange = (value: MarketAvailability | null): string => {
   }
   if (value.status === 'missing') {
     if (value.pendingBackfill) {
-      const jobHint = value.backfillJobId ? `（任务 ${value.backfillJobId.slice(0, 8)}）` : '';
-      return `本地暂无 ${value.symbol} ${value.timeframe} 数据，已自动提交回补${jobHint}`;
+      const jobHint = value.backfillJobId
+        ? l(` (job ${value.backfillJobId.slice(0, 8)})`, `（任务 ${value.backfillJobId.slice(0, 8)}）`)
+        : '';
+      return l(`No local ${value.symbol} ${value.timeframe} data. A backfill was submitted automatically${jobHint}`, `本地暂无 ${value.symbol} ${value.timeframe} 数据，已自动提交回补${jobHint}`);
     }
     const start = value.suggestedStart ? new Date(value.suggestedStart).toLocaleString() : '—';
     const end = value.suggestedEnd ? new Date(value.suggestedEnd).toLocaleString() : '—';
-    return `本地暂无 ${value.symbol} ${value.timeframe} 数据，建议回补 ${start} ~ ${end}`;
+    return l(`No local ${value.symbol} ${value.timeframe} data. Recommended backfill: ${start} ~ ${end}`, `本地暂无 ${value.symbol} ${value.timeframe} 数据，建议回补 ${start} ~ ${end}`);
   }
   const start = value.start ? new Date(value.start).toLocaleString() : '—';
   const end = value.end ? new Date(value.end).toLocaleString() : '—';
-  return `覆盖区间：${start} ~ ${end} · 文件 ${value.fileCount ?? 0} 个`;
+  return l(`Coverage: ${start} ~ ${end} · ${value.fileCount ?? 0} files`, `覆盖区间：${start} ~ ${end} · 文件 ${value.fileCount ?? 0} 个`);
 };
 
 // 已移除 DOM 信号时间格式化，避免保留无用函数

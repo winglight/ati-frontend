@@ -15,6 +15,10 @@ import {
 import { formatTimestamp } from './formatTimestamp';
 import ScreenerResultsPanel, { type ScreenerResultsPanelHandle } from './ScreenerResultsPanel';
 import styles from './ScreenerDetailPanel.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface ScreenerDetailPanelProps {
   strategy: StrategyItem | null;
@@ -32,18 +36,18 @@ type ScreenerEntry = {
 const BASE_FIELDS = new Set(['instrument', 'location_code', 'scan_code', 'number_of_rows']);
 
 const MODE_LABELS: Record<string, string> = {
-  manual: '仅手动筛选',
-  hourly: '每小时筛选',
-  daily: '每日筛选',
-  weekly: '每周筛选',
-  monthly: '每月筛选'
+  manual: l('Manual Only', '仅手动筛选'),
+  hourly: l('Hourly', '每小时筛选'),
+  daily: l('Daily', '每日筛选'),
+  weekly: l('Weekly', '每周筛选'),
+  monthly: l('Monthly', '每月筛选')
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  running: '定时中',
-  error: '异常',
-  starting: '准备中',
-  stopped: '未启用'
+  running: l('Scheduled', '定时中'),
+  error: l('Issue', '异常'),
+  starting: l('Preparing', '准备中'),
+  stopped: l('Disabled', '未启用')
 };
 
 const formatValue = (value: unknown): string => {
@@ -51,7 +55,7 @@ const formatValue = (value: unknown): string => {
     return '—';
   }
   if (typeof value === 'boolean') {
-    return value ? '是' : '否';
+    return value ? l('Yes', '是') : l('No', '否');
   }
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value.toLocaleString();
@@ -84,10 +88,10 @@ const formatFilterToken = (
   const normalizedType = definition?.type?.toLowerCase() ?? '';
   if (normalizedType.includes('bool')) {
     if (typeof value === 'boolean') {
-      return value ? '是' : '否';
+      return value ? l('Yes', '是') : l('No', '否');
     }
     if (value === 'true' || value === 'false') {
-      return value === 'true' ? '是' : '否';
+      return value === 'true' ? l('Yes', '是') : l('No', '否');
     }
   }
   if (
@@ -130,7 +134,7 @@ const buildFilterMeta = (definition?: ScreenerFilterDefinition | null): string |
   const parts: string[] = [];
   const valueType = definition?.type?.trim();
   if (valueType) {
-    parts.push(`类型：${valueType}`);
+    parts.push(l(`Type: ${valueType}`, `类型：${valueType}`));
   }
   const description = definition?.description?.trim();
   if (description) {
@@ -163,10 +167,10 @@ const buildProfileEntries = (
     formatValue(profile.scan_code);
 
   const entries: ScreenerEntry[] = [
-    { label: '资产类型', value: instrumentLabel },
-    { label: '市场范围', value: locationLabel },
-    { label: '扫描代码', value: scanCodeLabel },
-    { label: '结果数量', value: formatValue(profile.number_of_rows) }
+    { label: l('Instrument Type', '资产类型'), value: instrumentLabel },
+    { label: l('Market Scope', '市场范围'), value: locationLabel },
+    { label: l('Scan Code', '扫描代码'), value: scanCodeLabel },
+    { label: l('Result Count', '结果数量'), value: formatValue(profile.number_of_rows) }
   ];
 
   Object.entries(profile)
@@ -189,20 +193,21 @@ const buildScheduleEntries = (schedule: ScreenerScheduleConfig | null): Screener
     schedule?.skip_weekends === null || schedule?.skip_weekends === undefined
       ? null
       : schedule.skip_weekends
-        ? '跳过周末'
-        : '不跳过周末';
+        ? l('Skip Weekends', '跳过周末')
+        : l('Include Weekends', '不跳过周末');
   return [
-    { label: '运行方式', value: formatValue(modeLabel) },
-    { label: '执行时间', value: formatValue(schedule?.time) },
-    { label: '分钟', value: formatValue(schedule?.minute) },
-    { label: '星期', value: formatValue(schedule?.weekday) },
-    { label: '日期', value: formatValue(schedule?.day) },
-    { label: '时区', value: formatValue(schedule?.timezone) },
-    { label: '周末处理', value: formatValue(skipWeekendsLabel) }
+    { label: l('Run Mode', '运行方式'), value: formatValue(modeLabel) },
+    { label: l('Execution Time', '执行时间'), value: formatValue(schedule?.time) },
+    { label: l('Minute', '分钟'), value: formatValue(schedule?.minute) },
+    { label: l('Weekday', '星期'), value: formatValue(schedule?.weekday) },
+    { label: l('Day', '日期'), value: formatValue(schedule?.day) },
+    { label: l('Timezone', '时区'), value: formatValue(schedule?.timezone) },
+    { label: l('Weekend Handling', '周末处理'), value: formatValue(skipWeekendsLabel) }
   ];
 };
 
 function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const [metadataStatus, setMetadataStatus] = useState<RequestStatus>('idle');
@@ -242,7 +247,7 @@ function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
         setMetadataStatus('succeeded');
       })
       .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : '加载筛选器元数据失败';
+        const message = error instanceof Error ? error.message : l('Failed to load screener metadata', '加载筛选器元数据失败');
         dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
         setMetadataStatus('failed');
       });
@@ -291,20 +296,20 @@ function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
       <header className={styles.header}>
         <div>
           <div className={styles.title}>{name}</div>
-          <div className={styles.subtitle}>模板：{template}</div>
+          <div className={styles.subtitle}>{l('Template:', '模板：')}{template}</div>
         </div>
         <div className={styles.headerAside}>
           <div className={styles.statusGroup}>
             <div className={styles.statusItem}>
-              <span className={styles.statusLabel}>最近运行</span>
+              <span className={styles.statusLabel}>{l('Latest Run', '最近运行')}</span>
               <span className={styles.statusValue}>{formatTimestamp(lastRun)}</span>
             </div>
             <div className={styles.statusItem}>
-              <span className={styles.statusLabel}>最后结果数量</span>
+              <span className={styles.statusLabel}>{l('Latest Result Count', '最后结果数量')}</span>
               <span className={styles.statusValue}>{formatValue(lastResultCount)}</span>
             </div>
             <div className={styles.statusItem}>
-              <span className={styles.statusLabel}>定时状态</span>
+              <span className={styles.statusLabel}>{l('Schedule Status', '定时状态')}</span>
               <span className={`${styles.statusBadge} ${styles[`status-${status}`] ?? ''}`}>
                 {statusLabel}
               </span>
@@ -312,10 +317,10 @@ function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
           </div>
           <div className={styles.actions}>
             <button type="button" className={styles.primaryButton} onClick={handleRun}>
-              手动筛选
+              {l('Run Manually', '手动筛选')}
             </button>
             <button type="button" className={styles.secondaryButton} onClick={handleRefresh}>
-              刷新
+              {l('Refresh', '刷新')}
             </button>
           </div>
         </div>
@@ -323,7 +328,7 @@ function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
 
       <div className={styles.sectionGrid}>
         <section className={styles.card}>
-          <div className={styles.cardTitle}>筛选条件</div>
+          <div className={styles.cardTitle}>{l('Screener Conditions', '筛选条件')}</div>
           {profileEntries.length ? (
             <dl className={styles.definitionList}>
               {profileEntries.map((entry) => (
@@ -339,12 +344,12 @@ function ScreenerDetailPanel({ strategy, detail }: ScreenerDetailPanelProps) {
               ))}
             </dl>
           ) : (
-            <div className={styles.emptyState}>暂无筛选条件。</div>
+            <div className={styles.emptyState}>{l('No screener conditions.', '暂无筛选条件。')}</div>
           )}
         </section>
 
         <section className={styles.card}>
-          <div className={styles.cardTitle}>调度</div>
+          <div className={styles.cardTitle}>{l('Schedule', '调度')}</div>
           <dl className={styles.definitionList}>
             {scheduleEntries.map((entry) => (
               <div key={entry.label} className={styles.definitionRow}>

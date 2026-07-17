@@ -88,7 +88,7 @@ const RIGHT_NAV: NavGroup[] = [
 
 function SideNavigation({ variant }: SideNavigationProps) {
   const { i18n } = useTranslation();
-  const isEnglish = i18n.language === 'en';
+  const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
   const isCloudAdmin = isCloudAdminRuntimeLease(licenseSnapshot?.runtime_lease);

@@ -7,6 +7,10 @@ import type {
 } from '@services/aiModelOps';
 import type { ModelOpsActiveModel } from '@services/integration';
 import styles from './ModelOpsWorkbench.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const formatTimestamp = (value: string | undefined | null): string => {
   if (!value) {
@@ -50,6 +54,7 @@ function JobMonitor({
   activatingVersion = null,
   rollingBackVersion = null
 }: JobMonitorProps) {
+  useTranslation();
   const selectedJob = useMemo(
     () => jobs.find((job) => job.jobId === selectedJobId) ?? null,
     [jobs, selectedJobId]
@@ -136,18 +141,18 @@ function JobMonitor({
   };
 
   return (
-    <section className={styles.panel} aria-label="模型任务监控">
+    <section className={styles.panel} aria-label={l('Model Job Monitor', '模型任务监控')}>
       <div>
-        <h2 className={styles.sectionTitle}>任务监控</h2>
+        <h2 className={styles.sectionTitle}>{l('Job Monitor', '任务监控')}</h2>
         <p className={styles.sectionDescription}>
-          查看训练与超参任务的执行轨迹、指标产出以及已注册的模型版本，可直接在此激活最新模型。
+          {l('View training and tuning job traces, metrics, and registered model versions, and activate the latest model here.', '查看训练与超参任务的执行轨迹、指标产出以及已注册的模型版本，可直接在此激活最新模型。')}
         </p>
       </div>
 
       <div>
-        <h3 className={styles.sectionTitle}>任务列表</h3>
+        <h3 className={styles.sectionTitle}>{l('Jobs', '任务列表')}</h3>
         {jobs.length === 0 ? (
-          <div className={styles.emptyState}>当前暂无任务，创建训练任务后将自动出现在列表中。</div>
+          <div className={styles.emptyState}>{l('No jobs yet. New training jobs will appear here automatically.', '当前暂无任务，创建训练任务后将自动出现在列表中。')}</div>
         ) : (
           <div className={styles.jobList} role="list">
             {jobs.map((job) => {
@@ -185,9 +190,9 @@ function JobMonitor({
 
       {selectedJob ? (
         <div>
-          <h3 className={styles.sectionTitle}>任务详情</h3>
+          <h3 className={styles.sectionTitle}>{l('Job Details', '任务详情')}</h3>
           {jobTimeline.length === 0 ? (
-            <div className={styles.emptyState}>正在等待调度器上报阶段事件...</div>
+            <div className={styles.emptyState}>{l('Waiting for stage events from the scheduler...', '正在等待调度器上报阶段事件...')}</div>
           ) : (
             <div className={styles.timeline}>
               {jobTimeline.map((event) => {
@@ -198,9 +203,9 @@ function JobMonitor({
                       <span className={styles.timelineStage}>{event.stage}</span>
                       <span>{formatTimestamp(event.receivedAt)}</span>
                     </div>
-                    <div className={styles.jobMeta}>状态：{event.status}</div>
+                    <div className={styles.jobMeta}>{l('Status:', '状态：')}{event.status}</div>
                     {'message' in event && typeof event.message === 'string' ? (
-                      <div className={styles.jobMeta}>说明：{event.message}</div>
+                      <div className={styles.jobMeta}>{l('Description:', '说明：')}{event.message}</div>
                     ) : null}
                     {metricsList.length > 0 ? (
                       <div className={styles.eventMetrics}>
@@ -221,7 +226,7 @@ function JobMonitor({
 
       {metrics.length > 0 ? (
         <div>
-          <h3 className={styles.sectionTitle}>关键指标</h3>
+          <h3 className={styles.sectionTitle}>{l('Key Metrics', '关键指标')}</h3>
           <div className={styles.metricsGrid}>
             {metrics.map((metric) => (
               <div key={metric.key} className={styles.metricCard}>
@@ -234,9 +239,9 @@ function JobMonitor({
       ) : null}
 
       <div>
-        <h3 className={styles.sectionTitle}>当前激活模型</h3>
+        <h3 className={styles.sectionTitle}>{l('Active Model', '当前激活模型')}</h3>
         {overviewLoading ? (
-          <div className={styles.emptyState}>正在加载激活信息...</div>
+          <div className={styles.emptyState}>{l('Loading active model...', '正在加载激活信息...')}</div>
         ) : overviewError ? (
           <div className={styles.error}>{overviewError}</div>
         ) : activeModel ? (
@@ -246,11 +251,11 @@ function JobMonitor({
                 <strong>{activeModel.modelName}</strong>
                 <span className={styles.activeBadge}>Active</span>
               </div>
-              <div className={styles.jobMeta}>版本：{activeModel.version}</div>
+              <div className={styles.jobMeta}>{l('Version:', '版本：')}{activeModel.version}</div>
               <div className={styles.jobMeta}>
-                激活时间：{activeModel.activatedAt ? formatTimestamp(activeModel.activatedAt) : '—'}
+                {l('Activated At:', '激活时间：')}{activeModel.activatedAt ? formatTimestamp(activeModel.activatedAt) : '—'}
               </div>
-              {activeModel.reason ? <div className={styles.jobMeta}>原因：{activeModel.reason}</div> : null}
+              {activeModel.reason ? <div className={styles.jobMeta}>{l('Reason:', '原因：')}{activeModel.reason}</div> : null}
             </div>
             {activeModel.metrics && Object.keys(activeModel.metrics).length > 0 ? (
               <div className={styles.activeMetrics}>
@@ -264,26 +269,26 @@ function JobMonitor({
                   ))}
               </div>
             ) : (
-              <div className={styles.jobMeta}>暂无激活模型指标摘要。</div>
+              <div className={styles.jobMeta}>{l('No active-model metric summary.', '暂无激活模型指标摘要。')}</div>
             )}
           </div>
         ) : (
-          <div className={styles.emptyState}>尚未检测到激活模型。</div>
+          <div className={styles.emptyState}>{l('No active model detected.', '尚未检测到激活模型。')}</div>
         )}
       </div>
 
       <div>
-        <h3 className={styles.sectionTitle}>模型版本</h3>
+        <h3 className={styles.sectionTitle}>{l('Model Versions', '模型版本')}</h3>
         {modelVersions.length === 0 ? (
-          <div className={styles.emptyState}>暂无已注册的模型版本</div>
+          <div className={styles.emptyState}>{l('No registered model versions', '暂无已注册的模型版本')}</div>
         ) : (
           <table className={styles.modelTable}>
             <thead>
               <tr>
-                <th>版本号</th>
-                <th>来源任务</th>
-                <th>指标摘要</th>
-                <th>操作</th>
+                <th>{l('Version', '版本号')}</th>
+                <th>{l('Source Job', '来源任务')}</th>
+                <th>{l('Metric Summary', '指标摘要')}</th>
+                <th>{l('Actions', '操作')}</th>
               </tr>
             </thead>
             <tbody>
@@ -301,7 +306,7 @@ function JobMonitor({
                   <td>
                     <div className={styles.modelActions}>
                       {activeVersion === version.version ? (
-                        <span className={styles.activeBadge}>当前</span>
+                        <span className={styles.activeBadge}>{l('Current', '当前')}</span>
                       ) : (
                         <button
                           type="button"
@@ -309,7 +314,7 @@ function JobMonitor({
                           onClick={() => activationHandler(version.version)}
                           disabled={activatingVersion === version.version}
                         >
-                          {activatingVersion === version.version ? '上线中...' : '上线'}
+                          {activatingVersion === version.version ? l('Activating...', '上线中...') : l('Activate', '上线')}
                         </button>
                       )}
                       <button
@@ -318,7 +323,7 @@ function JobMonitor({
                         onClick={() => rollbackHandler(version.version)}
                         disabled={rollingBackVersion === version.version}
                       >
-                        {rollingBackVersion === version.version ? '回滚中...' : '回滚'}
+                        {rollingBackVersion === version.version ? l('Rolling Back...', '回滚中...') : l('Roll Back', '回滚')}
                       </button>
                     </div>
                   </td>
@@ -331,7 +336,7 @@ function JobMonitor({
 
       {jobTimeline.length > 0 ? (
         <div>
-          <h3 className={styles.sectionTitle}>日志</h3>
+          <h3 className={styles.sectionTitle}>{l('Logs', '日志')}</h3>
           <div className={styles.logList}>
             {jobTimeline.map((event) => (
               <span key={`log-${event.jobId}-${event.receivedAt}-${event.stage}`}>

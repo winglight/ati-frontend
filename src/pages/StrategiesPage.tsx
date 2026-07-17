@@ -103,12 +103,12 @@ function StrategiesPage() {
         if (!active) {
           return;
         }
-        setSpecError(nextError instanceof Error ? nextError.message : '加载 SPEC 列表失败');
+        setSpecError(nextError instanceof Error ? nextError.message : t('strategies.spec.load_failed', 'Failed to load SPEC strategies'));
       });
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [t, token]);
 
   const sortedStrategies = useMemo(() => {
     const priority: Partial<Record<StrategyItem['status'], number>> = {
@@ -325,15 +325,15 @@ function StrategiesPage() {
       <section className={specStyles.specPanel}>
         <div className={specStyles.specHeader}>
           <div>
-            <h2 className={specStyles.specTitle}>SPEC 策略列表</h2>
-            <p className={specStyles.specHint}>显示本地已安装的 SPEC package，可直接跳转到 SPEC Runtime 做新建、编辑、导入和 deployment。</p>
+            <h2 className={specStyles.specTitle}>{t('strategies.spec.title', 'SPEC Strategies')}</h2>
+            <p className={specStyles.specHint}>{t('strategies.spec.hint', 'Installed local SPEC packages. Open SPEC Runtime to create, edit, import, or deploy packages.')}</p>
           </div>
           <button type="button" className={headerStyles.primary} onClick={() => navigate('/spec-runtime')}>
-            打开 SPEC Runtime
+            {t('strategies.spec.open_runtime', 'Open SPEC Runtime')}
           </button>
         </div>
         {specError ? <div className={specStyles.specEmpty}>{specError}</div> : null}
-        {!specError && specPackages.length === 0 ? <div className={specStyles.specEmpty}>当前还没有已安装的 SPEC 策略。</div> : null}
+        {!specError && specPackages.length === 0 ? <div className={specStyles.specEmpty}>{t('strategies.spec.empty', 'No SPEC strategies are installed.')}</div> : null}
         {specPackages.length > 0 ? (
           <div className={specStyles.specList}>
             {specPackages.map((item) => (
@@ -341,7 +341,7 @@ function StrategiesPage() {
                 <div className={specStyles.specMeta}>
                   <div className={specStyles.specName}>{item.name}</div>
                   <div className={specStyles.specDetail}>
-                    {item.packageKey} · {item.latestVersionLabel ?? '未发布版本'} · {item.schemaVersion}
+                    {item.packageKey} · {item.latestVersionLabel ?? t('strategies.spec.unpublished', 'Unpublished')} · {item.schemaVersion}
                   </div>
                 </div>
                 <div className={specStyles.specDetail}>{item.lifecycleStatus}</div>

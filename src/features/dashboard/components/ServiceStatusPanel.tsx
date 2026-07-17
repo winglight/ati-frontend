@@ -14,15 +14,19 @@ import { subscribeWebSocket, isAuthenticationFailureCloseEvent, type WebSocketSu
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
 import { recoverStoredSessionOrLogout } from '@store/authRecovery';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  i18n.resolvedLanguage?.startsWith('en') || i18n.language.startsWith('en') ? english : chinese;
 
 const MANUAL_REFRESH_COOLDOWN_SECONDS = 5;
 
-const serviceStatusLabelMap: Record<ManagedServiceStatusEntry['status'], string> = {
-  online: '在线',
-  degraded: '性能下降',
-  offline: '离线',
-  unknown: '未知'
-};
+const serviceStatusLabel = (status: ManagedServiceStatusEntry['status']): string => ({
+  online: l('Online', '在线'),
+  degraded: l('Degraded', '性能下降'),
+  offline: l('Offline', '离线'),
+  unknown: l('Unknown', '未知')
+})[status];
 
 const serviceStatusClassMap: Record<ManagedServiceStatusEntry['status'], string> = {
   online: styles.statusOnline,
@@ -33,7 +37,7 @@ const serviceStatusClassMap: Record<ManagedServiceStatusEntry['status'], string>
 
 const formatRelativeTime = (value: string | null): string => {
   if (!value) {
-    return '未知';
+    return l('Unknown', '未知');
   }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -41,15 +45,15 @@ const formatRelativeTime = (value: string | null): string => {
   }
   const diffSeconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
   if (diffSeconds < 60) {
-    return `${diffSeconds}s 前`;
+    return l(`${diffSeconds}s ago`, `${diffSeconds}s 前`);
   }
   if (diffSeconds < 3600) {
-    return `${Math.floor(diffSeconds / 60)}m 前`;
+    return l(`${Math.floor(diffSeconds / 60)}m ago`, `${Math.floor(diffSeconds / 60)}m 前`);
   }
   if (diffSeconds < 86400) {
-    return `${Math.floor(diffSeconds / 3600)}h 前`;
+    return l(`${Math.floor(diffSeconds / 3600)}h ago`, `${Math.floor(diffSeconds / 3600)}h 前`);
   }
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(l('en-US', 'zh-CN'), {
     hour12: false,
     month: '2-digit',
     day: '2-digit',
@@ -86,9 +90,9 @@ const describeRestartResult = (result: ManagedServiceRestartResult | null): stri
     return result.detail;
   }
   if (result.statusCode != null) {
-    return `Docker API 状态 ${result.statusCode}`;
+    return l(`Docker API status ${result.statusCode}`, `Docker API 状态 ${result.statusCode}`);
   }
-  return `返回码 ${result.returnCode}`;
+  return l(`Return code ${result.returnCode}`, `返回码 ${result.returnCode}`);
 };
 
 interface ServiceStatusWebSocketEnvelope {
@@ -99,6 +103,7 @@ interface ServiceStatusWebSocketEnvelope {
 }
 
 function ServiceStatusPanel() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const tokenRef = useRef<string | null>(token);
@@ -213,7 +218,7 @@ function ServiceStatusPanel() {
         const message =
           typeof envelope.message === 'string' && envelope.message
             ? envelope.message
-            : '服务状态推送出现错误';
+            : l('Service status stream reported an error', '服务状态推送出现错误');
         setFetchError(message);
         setLoading(false);
       }
@@ -224,7 +229,7 @@ function ServiceStatusPanel() {
   useEffect(() => {
     if (!token) {
       setServices([]);
-      setFetchError('未登录，无法获取服务状态');
+      setFetchError(l('Sign in to view service status', '未登录，无法获取服务状态'));
       setLoading(false);
       closeDropdown();
       socketHandleRef.current?.dispose();
@@ -252,7 +257,7 @@ function ServiceStatusPanel() {
       onMessage: handleSocketMessage,
       onError: () => {
         if (!disposed) {
-          setFetchError('实时连接异常，正在重试…');
+          setFetchError(l('Live connection error. Retrying…', '实时连接异常，正在重试…'));
           setLoading(false);
           setNextRefreshTarget(null);
         }
@@ -263,7 +268,7 @@ function ServiceStatusPanel() {
           return;
         }
         if (!disposed) {
-          setFetchError('实时连接已断开，正在重试…');
+          setFetchError(l('Live connection disconnected. Retrying…', '实时连接已断开，正在重试…'));
           setLoading(true);
           setNextRefreshTarget(null);
         }
@@ -345,7 +350,7 @@ function ServiceStatusPanel() {
       ...prev,
       [serviceName]: {
         status: 'loading',
-        message: '正在执行重启…',
+        message: l('Restarting…', '正在执行重启…'),
         detail: null,
         finishedAt: null,
         result: null
@@ -354,7 +359,7 @@ function ServiceStatusPanel() {
     try {
       const result = await restartManagedService(serviceName);
       const succeeded = result.succeeded;
-      const message = succeeded ? '重启成功' : '重启失败';
+      const message = succeeded ? l('Restart succeeded', '重启成功') : l('Restart failed', '重启失败');
       const detailMessage = describeRestartResult(result);
       setRestartStates((prev) => ({
         ...prev,
@@ -367,7 +372,7 @@ function ServiceStatusPanel() {
         }
       }));
     } catch (error) {
-      const message = error instanceof SystemApiError ? error.message : '重启失败';
+      const message = error instanceof SystemApiError ? error.message : l('Restart failed', '重启失败');
       setRestartStates((prev) => ({
         ...prev,
         [serviceName]: {
@@ -387,12 +392,12 @@ function ServiceStatusPanel() {
     }
     const handle = socketHandleRef.current;
     if (!handle || !handle.isOpen()) {
-      setFetchError('实时连接不可用，稍后重试');
+      setFetchError(l('Live connection unavailable. Try again later.', '实时连接不可用，稍后重试'));
       return;
     }
     const sent = handle.send({ action: 'services.refresh' });
     if (!sent) {
-      setFetchError('实时连接不可用，稍后重试');
+      setFetchError(l('Live connection unavailable. Try again later.', '实时连接不可用，稍后重试'));
       return;
     }
     setFetchError(null);
@@ -413,7 +418,7 @@ function ServiceStatusPanel() {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={dropdownId}
-        aria-label="服务状态"
+        aria-label={l('Service status', '服务状态')}
       >
         <span className={clsx(styles.countSegment, styles.countSegmentPositive)}>
           <span className={styles.countArrow} aria-hidden="true">
@@ -432,33 +437,33 @@ function ServiceStatusPanel() {
       {isOpen ? (
         <div className={styles.dropdown} id={dropdownId} role="menu">
           <div className={styles.dropdownHeader}>
-            <div className={styles.dropdownTitle}>服务状态</div>
+            <div className={styles.dropdownTitle}>{l('Service status', '服务状态')}</div>
             <button
               type="button"
               className={clsx(styles.refreshButton, manualRefreshDisabled && styles.refreshButtonDisabled)}
               onClick={handleManualRefresh}
               disabled={manualRefreshDisabled}
             >
-              {loading && manualCooldown === 0 ? '同步中…' : '刷新'}
+              {loading && manualCooldown === 0 ? l('Syncing…', '同步中…') : l('Refresh', '刷新')}
             </button>
           </div>
           <div className={styles.dropdownBody}>
             {fetchError && !loading ? <div className={styles.fetchError}>{fetchError}</div> : null}
             {countdown != null ? (
-              <div className={styles.metaLine}>下次刷新约 {countdown}s</div>
+              <div className={styles.metaLine}>{l(`Next refresh in about ${countdown}s`, `下次刷新约 ${countdown}s`)}</div>
             ) : null}
             {manualCooldown > 0 ? (
-              <div className={styles.metaLine}>手动刷新冷却中（{manualCooldown}s）</div>
+              <div className={styles.metaLine}>{l(`Manual refresh cooldown (${manualCooldown}s)`, `手动刷新冷却中（${manualCooldown}s）`)}</div>
             ) : null}
-            {isInitialLoading ? <div className={styles.loading}>正在加载服务状态…</div> : null}
+            {isInitialLoading ? <div className={styles.loading}>{l('Loading service status…', '正在加载服务状态…')}</div> : null}
             {services.length === 0 && !loading && !fetchError ? (
-              <div className={styles.empty}>暂无托管服务</div>
+              <div className={styles.empty}>{l('No managed services', '暂无托管服务')}</div>
             ) : null}
             <div className={styles.serviceList}>
               {services.map((service, index) => {
                 const restartInfo = service.restart;
                 const restartState = restartStates[service.name];
-                const restartButtonLabel = restartState?.status === 'loading' ? '重启中…' : '重启服务';
+                const restartButtonLabel = restartState?.status === 'loading' ? l('Restarting…', '重启中…') : l('Restart service', '重启服务');
                 const restartButtonClass = clsx(
                   styles.restartButton,
               restartState?.status === 'loading' && styles.restartButtonLoading
@@ -472,7 +477,7 @@ function ServiceStatusPanel() {
               if (!restartInfo?.available) {
                 dispatch(
                   addToast({
-                    message: restartInfo?.reason ?? '未配置重启方式',
+                    message: restartInfo?.reason ?? l('No restart method configured', '未配置重启方式'),
                     variant: 'info',
                     duration: 5000,
                     preventDuplicates: true
@@ -501,7 +506,7 @@ function ServiceStatusPanel() {
                     <div className={styles.serviceRowTitle}>
                       <span className={styles.serviceRowName}>{service.name}</span>
                       <span className={clsx(styles.statusBadge, serviceStatusClassMap[service.status])}>
-                        {serviceStatusLabelMap[service.status]}
+                        {serviceStatusLabel(service.status)}
                       </span>
                     </div>
                   </div>
@@ -512,7 +517,7 @@ function ServiceStatusPanel() {
                       <div className={styles.serviceDetailTitle}>
                         <span className={styles.serviceDetailName}>{service.name}</span>
                         <span className={clsx(styles.statusBadge, serviceStatusClassMap[service.status])}>
-                          {serviceStatusLabelMap[service.status]}
+                          {serviceStatusLabel(service.status)}
                         </span>
                       </div>
                       <button
@@ -527,7 +532,7 @@ function ServiceStatusPanel() {
                     </div>
                     <div className={styles.serviceMeta}>
                       <span>
-                        <strong>响应</strong>
+                        <strong>{l('Latency', '响应')}</strong>
                         {formatLatency(service.latencyMs)}
                       </span>
                       <span>
@@ -535,20 +540,20 @@ function ServiceStatusPanel() {
                         {service.statusCode ?? '—'}
                       </span>
                       <span>
-                        <strong>检测</strong>
+                        <strong>{l('Checked', '检测')}</strong>
                         {formatRelativeTime(service.lastChecked)}
                       </span>
                       {service.healthUrl ? (
                         <span>
-                          <strong>接口</strong>
+                          <strong>{l('Endpoint', '接口')}</strong>
                           <a href={service.healthUrl} target="_blank" rel="noreferrer">
-                            打开
+                            {l('Open', '打开')}
                           </a>
                         </span>
                       ) : null}
                       {service.logPath ? (
                         <span>
-                          <strong>日志</strong>
+                          <strong>{l('Log', '日志')}</strong>
                           {service.logPath}
                         </span>
                       ) : null}

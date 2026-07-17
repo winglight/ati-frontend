@@ -18,6 +18,19 @@ interface OrdersPanelProps {
 
 type ScopeFilter = 'active' | 'pnl' | 'all';
 
+const STRATEGY_TAG_MAX_LENGTH = 10;
+
+const formatStrategyTag = (label: string): { displayLabel: string; fullLabel?: string } => {
+  const characters = Array.from(label);
+  if (characters.length <= STRATEGY_TAG_MAX_LENGTH) {
+    return { displayLabel: label };
+  }
+  return {
+    displayLabel: `${characters.slice(0, STRATEGY_TAG_MAX_LENGTH).join('')}...`,
+    fullLabel: label
+  };
+};
+
 const normalizeStrategyValue = (value: string | null | undefined): string | null => {
   if (typeof value !== 'string') {
     return null;
@@ -210,16 +223,20 @@ function OrdersPanel({
               >
                 {t('dashboard.orders.filter_all')}
               </button>
-              {strategyOptions.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`${styles.tag} ${selectedStrategy === opt.id ? styles.tagSelected : ''}`}
-                  onClick={() => handleSelectStrategyTag(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              {strategyOptions.map((opt) => {
+                const { displayLabel, fullLabel } = formatStrategyTag(opt.label);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`${styles.tag} ${selectedStrategy === opt.id ? styles.tagSelected : ''}`}
+                    onClick={() => handleSelectStrategyTag(opt.id)}
+                    title={fullLabel}
+                  >
+                    {displayLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className={styles.actionGroup}>

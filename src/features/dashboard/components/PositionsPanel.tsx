@@ -347,6 +347,7 @@ const PositionCard = memo(function PositionCard({
   quickReverseLabel,
   quickReversingLabel
 }: PositionCardProps) {
+  const { t } = useTranslation();
   const quantityValue = position.quantity ?? 0;
   const hasPosition = Math.abs(quantityValue) > 0;
   const absoluteQuantity = Math.abs(quantityValue);
@@ -419,7 +420,7 @@ const PositionCard = memo(function PositionCard({
         {hasPosition ? (
           <>
             <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>SL价格</span>
+              <span className={styles.detailLabel}>{t('dashboard.positions.labels.sl_price')}</span>
               <span className={`${styles.detailValue} ${styles.slPriceValue}`}>
                 {formatPriceWithTick(target?.sl ?? null, position.symbol, {
                   tickSize: resolveTickSize(position.symbol, symbols)
@@ -427,7 +428,7 @@ const PositionCard = memo(function PositionCard({
               </span>
             </div>
             <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>TP价格</span>
+              <span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_price')}</span>
               <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>
                 {formatPriceWithTick(target?.tp ?? null, position.symbol, {
                   tickSize: resolveTickSize(position.symbol, symbols)

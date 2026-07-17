@@ -17,6 +17,10 @@ import {
   type SentimentSignal
 } from '@services/newsService';
 import { useAppSelector } from '@store/hooks';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const DEFAULT_FILTERS: NewsSearchFilters = {
   symbol: '',
@@ -41,6 +45,7 @@ const extractVersion = (payload: Record<string, unknown>, key: string): string |
 };
 
 function NewsWorkbenchPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
 
   const [filters, setFilters] = useState<NewsSearchFilters>(DEFAULT_FILTERS);
@@ -109,7 +114,7 @@ function NewsWorkbenchPage() {
       if (!token) {
         setNews([]);
         setNewsTotal(0);
-        setNewsError('当前尚未登录，无法查询新闻。');
+        setNewsError(l('You are not signed in, so news cannot be queried.', '当前尚未登录，无法查询新闻。'));
         return;
       }
       setNewsLoading(true);
@@ -120,7 +125,7 @@ function NewsWorkbenchPage() {
         setNewsTotal(result.total);
         setLastUpdated(new Date().toISOString());
       } catch (error) {
-        setNewsError(error instanceof Error ? error.message : '获取新闻失败');
+        setNewsError(error instanceof Error ? error.message : l('Failed to load news', '获取新闻失败'));
       } finally {
         setNewsLoading(false);
       }
@@ -132,7 +137,7 @@ function NewsWorkbenchPage() {
     if (!token) {
       setNews([]);
       setNewsTotal(0);
-      setNewsError('当前尚未登录，无法查询新闻。');
+      setNewsError(l('You are not signed in, so news cannot be queried.', '当前尚未登录，无法查询新闻。'));
       return;
     }
     void loadNews(filters);
@@ -187,7 +192,7 @@ function NewsWorkbenchPage() {
   const handleSubmitTraining = useCallback(
     async (payload: { dataset: string; notes?: string | null }) => {
       if (!token) {
-        setSubmissionError('当前尚未登录，无法提交训练任务。');
+        setSubmissionError(l('You are not signed in, so a training job cannot be submitted.', '当前尚未登录，无法提交训练任务。'));
         return;
       }
       setSubmittingTraining(true);
@@ -195,7 +200,7 @@ function NewsWorkbenchPage() {
       try {
         await submitTrainingJob({ dataset: payload.dataset, notes: payload.notes ?? null, hyperparameters: null }, token);
       } catch (error) {
-        setSubmissionError(error instanceof Error ? error.message : '提交训练任务失败');
+        setSubmissionError(error instanceof Error ? error.message : l('Failed to submit training job', '提交训练任务失败'));
       } finally {
         setSubmittingTraining(false);
       }
@@ -206,7 +211,7 @@ function NewsWorkbenchPage() {
   const handleActivateModel = useCallback(
     async (version: string) => {
       if (!token) {
-        setSubmissionError('当前尚未登录，无法激活模型。');
+        setSubmissionError(l('You are not signed in, so a model cannot be activated.', '当前尚未登录，无法激活模型。'));
         return;
       }
       try {
@@ -215,7 +220,7 @@ function NewsWorkbenchPage() {
         void ensureModelMetadata(version);
         void loadSignals();
       } catch (error) {
-        setSubmissionError(error instanceof Error ? error.message : '激活模型失败');
+        setSubmissionError(error instanceof Error ? error.message : l('Failed to activate model', '激活模型失败'));
       }
     },
     [token, ensureModelMetadata, loadSignals]
@@ -226,8 +231,8 @@ function NewsWorkbenchPage() {
   return (
     <div className={layoutStyles.page}>
       <PageHeader
-        title="新闻情绪工作台"
-        description="管理新闻采集、模型训练与实时推理，辅助趋势模型融合配置。"
+        title={l('News Sentiment Workbench', '新闻情绪工作台')}
+        description={l('Manage news collection, model training, and real-time inference for trend-model fusion.', '管理新闻采集、模型训练与实时推理，辅助趋势模型融合配置。')}
       />
       <div className={styles.page}>
         <div className={styles.layout}>
@@ -258,4 +263,3 @@ function NewsWorkbenchPage() {
 }
 
 export default NewsWorkbenchPage;
-

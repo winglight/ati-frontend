@@ -661,7 +661,7 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
             const stageMinutes = stage.minutes !== null && Number.isFinite(stage.minutes)
               ? translate(
                   'strategies.runtime.dynamic_orb.stage_minutes_suffix',
-                  `${stage.minutes}分钟`,
+                  translate('strategies.runtime.dynamic_orb.stage_minutes_suffix', `${stage.minutes}m`, { minutes: stage.minutes }),
                   { minutes: stage.minutes }
                 )
               : null;
@@ -678,12 +678,12 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
                     {translate(
                       `strategies.runtime.dynamic_orb.stage_status.${statusKey}`,
                       statusKey === 'complete'
-                        ? '完成'
+                        ? translate('strategies.runtime.dynamic_orb.stage_status.complete', 'Complete')
                         : statusKey === 'pending'
-                          ? '构建中'
+                          ? translate('strategies.runtime.dynamic_orb.stage_status.pending', 'Building')
                           : statusKey === 'disabled'
-                            ? '已禁用'
-                            : '未知'
+                            ? translate('strategies.runtime.dynamic_orb.stage_status.disabled', 'Disabled')
+                            : translate('strategies.runtime.dynamic_orb.stage_status.unknown', 'Unknown')
                     )}
                   </span>
                 </div>
@@ -723,14 +723,14 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.wins_label',
-                        `胜 ${derived.today.breakoutUp.wins ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.wins_label', `Wins ${derived.today.breakoutUp.wins ?? 0}`, { count: derived.today.breakoutUp.wins ?? 0 }),
                         { count: derived.today.breakoutUp.wins ?? 0 }
                       )}
                     </span>
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.losses_label',
-                        `负 ${derived.today.breakoutUp.losses ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.losses_label', `Losses ${derived.today.breakoutUp.losses ?? 0}`, { count: derived.today.breakoutUp.losses ?? 0 }),
                         { count: derived.today.breakoutUp.losses ?? 0 }
                       )}
                     </span>
@@ -744,14 +744,14 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.wins_label',
-                        `胜 ${derived.today.breakoutDown.wins ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.wins_label', `Wins ${derived.today.breakoutDown.wins ?? 0}`, { count: derived.today.breakoutDown.wins ?? 0 }),
                         { count: derived.today.breakoutDown.wins ?? 0 }
                       )}
                     </span>
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.losses_label',
-                        `负 ${derived.today.breakoutDown.losses ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.losses_label', `Losses ${derived.today.breakoutDown.losses ?? 0}`, { count: derived.today.breakoutDown.losses ?? 0 }),
                         { count: derived.today.breakoutDown.losses ?? 0 }
                       )}
                     </span>
@@ -765,14 +765,14 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.wins_label',
-                        `胜 ${derived.today.retests.wins ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.wins_label', `Wins ${derived.today.retests.wins ?? 0}`, { count: derived.today.retests.wins ?? 0 }),
                         { count: derived.today.retests.wins ?? 0 }
                       )}
                     </span>
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.losses_label',
-                        `负 ${derived.today.retests.losses ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.losses_label', `Losses ${derived.today.retests.losses ?? 0}`, { count: derived.today.retests.losses ?? 0 }),
                         { count: derived.today.retests.losses ?? 0 }
                       )}
                     </span>
@@ -786,14 +786,14 @@ const DynamicOrbRuntimePanel = ({ phase }: DynamicOrbRuntimePanelProps) => {
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.wins_label',
-                        `胜 ${derived.today.totals.wins ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.wins_label', `Wins ${derived.today.totals.wins ?? 0}`, { count: derived.today.totals.wins ?? 0 }),
                         { count: derived.today.totals.wins ?? 0 }
                       )}
                     </span>
                     <span>
                       {translate(
                         'strategies.runtime.dynamic_orb.todays_trades.losses_label',
-                        `负 ${derived.today.totals.losses ?? 0}`,
+                        translate('strategies.runtime.dynamic_orb.todays_trades.losses_label', `Losses ${derived.today.totals.losses ?? 0}`, { count: derived.today.totals.losses ?? 0 }),
                         { count: derived.today.totals.losses ?? 0 }
                       )}
                     </span>
