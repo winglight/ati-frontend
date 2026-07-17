@@ -1,7 +1,11 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
+import i18n, { useTranslation } from '@i18n';
 import type { ServiceDocEntry } from '@services/documentationApi';
 import styles from './ApiOperationExplorer.module.css';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface AuthHeaderConfig {
   name: string;
@@ -321,6 +325,7 @@ const applyPathParameters = (path: string, params: Record<string, string>): stri
 };
 
 function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProps) {
+  useTranslation();
   const [specStates, setSpecStates] = useState<Record<string, SpecState>>(() => {
     const initial: Record<string, SpecState> = {};
     for (const service of services) {
@@ -333,7 +338,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         initial[service.name] = {
           status: 'error',
           spec: null,
-          error: '该服务未提供 OpenAPI 地址'
+          error: l('This service does not provide an OpenAPI URL', '该服务未提供 OpenAPI 地址')
         };
       }
     }
@@ -358,7 +363,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
           next[service.name] = {
             status: 'error',
             spec: null,
-            error: '该服务未提供 OpenAPI 地址'
+            error: l('This service does not provide an OpenAPI URL', '该服务未提供 OpenAPI 地址')
           };
         }
       }
@@ -408,7 +413,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         [service.name]: {
           status: 'error',
           spec: null,
-          error: '该服务未提供 OpenAPI 地址'
+          error: l('This service does not provide an OpenAPI URL', '该服务未提供 OpenAPI 地址')
         }
       }));
       return;
@@ -433,7 +438,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
           credentials: 'include'
         });
         if (!response.ok) {
-          throw new Error(`获取 OpenAPI 规范失败（${response.status}）`);
+          throw new Error(l(`Failed to fetch the OpenAPI specification (${response.status})`, `获取 OpenAPI 规范失败（${response.status}）`));
         }
         const data = (await response.json()) as Record<string, unknown>;
         setSpecStates((prev) => ({
@@ -444,7 +449,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         if (controller.signal.aborted) {
           return;
         }
-        const message = error instanceof Error ? error.message : '加载 OpenAPI 规范失败';
+        const message = error instanceof Error ? error.message : l('Failed to load the OpenAPI specification', '加载 OpenAPI 规范失败');
         setSpecStates((prev) => ({
           ...prev,
           [service.name]: { status: 'error', spec: null, error: message }
@@ -567,7 +572,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
       ...prev,
       [service.name]: service.url
         ? { status: 'idle', spec: null }
-        : { status: 'error', spec: null, error: '该服务未提供 OpenAPI 地址' }
+        : { status: 'error', spec: null, error: l('This service does not provide an OpenAPI URL', '该服务未提供 OpenAPI 地址') }
     }));
     setResponse(null);
     setError(null);
@@ -621,7 +626,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         const trimmedBody = requestBody.trim();
         if (!trimmedBody) {
           if (operation.requestBody.required) {
-            bodyIssue = '请求体为必填项';
+            bodyIssue = l('A request body is required', '请求体为必填项');
           }
         } else if (mediaType.includes('json')) {
           try {
@@ -630,7 +635,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             bodyDisplay = JSON.stringify(parsed, null, 2);
           } catch (parseError) {
             console.warn('请求体 JSON 解析失败', parseError);
-            bodyIssue = '请求体不是合法的 JSON 格式';
+            bodyIssue = l('The request body is not valid JSON', '请求体不是合法的 JSON 格式');
             bodyDisplay = trimmedBody;
           }
         } else {
@@ -644,10 +649,10 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
 
       const issues: string[] = [];
       if (!trimmedBase) {
-        issues.push('请先填写目标地址');
+        issues.push(l('Enter the target URL first', '请先填写目标地址'));
       }
       if (missingPathParams.length > 0) {
-        issues.push(`缺少路径参数：${missingPathParams.join(', ')}`);
+        issues.push(l(`Missing path parameters: ${missingPathParams.join(', ')}`, `缺少路径参数：${missingPathParams.join(', ')}`));
       }
       if (bodyIssue) {
         issues.push(bodyIssue);
@@ -735,7 +740,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         durationMs
       });
     } catch (fetchError) {
-      const message = fetchError instanceof Error ? fetchError.message : '请求发送失败';
+      const message = fetchError instanceof Error ? fetchError.message : l('Failed to send the request', '请求发送失败');
       setError(message);
     } finally {
       setLoading(false);
@@ -745,8 +750,8 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
   if (!services.length) {
     return (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>接口调试</h2>
-        <p className={styles.emptyState}>暂无可用的 OpenAPI 规范，无法提供接口调试功能。</p>
+        <h2 className={styles.sectionTitle}>{l('API Explorer', '接口调试')}</h2>
+        <p className={styles.emptyState}>{l('No OpenAPI specification is available for API testing.', '暂无可用的 OpenAPI 规范，无法提供接口调试功能。')}</p>
       </section>
     );
   }
@@ -755,16 +760,16 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
     <section className={styles.section}>
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.sectionTitle}>接口调试</h2>
+          <h2 className={styles.sectionTitle}>{l('API Explorer', '接口调试')}</h2>
           <p className={styles.sectionDescription}>
-            选择服务与接口，实时发起请求并查看响应结果。调试请求将复用上方设置的鉴权 Header。
+            {l('Select a service and endpoint, send a request, and inspect the response. Requests use the authentication header configured above.', '选择服务与接口，实时发起请求并查看响应结果。调试请求将复用上方设置的鉴权 Header。')}
           </p>
         </div>
       </div>
       <form className={styles.form} onSubmit={handleSubmit}>
         <div className={styles.fieldRow}>
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>选择服务</span>
+            <span className={styles.fieldLabel}>{l('Service', '选择服务')}</span>
             <select className={styles.select} value={service?.name ?? ''} onChange={handleServiceChange}>
               {services.map((item) => (
                 <option key={item.name} value={item.name}>
@@ -774,7 +779,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>选择接口</span>
+            <span className={styles.fieldLabel}>{l('Endpoint', '选择接口')}</span>
             <select
               className={styles.select}
               value={operation?.id ?? ''}
@@ -789,19 +794,19 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             </select>
           </label>
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>目标地址</span>
+            <span className={styles.fieldLabel}>{l('Target URL', '目标地址')}</span>
             <input
               className={styles.input}
               value={baseUrl}
               onChange={(event: ChangeEvent<HTMLInputElement>) => setBaseUrl(event.target.value)}
-              placeholder="例如 http://localhost:8000"
+              placeholder={l('For example, http://localhost:8000', '例如 http://localhost:8000')}
               disabled={!operation}
             />
           </label>
         </div>
 
         {isSpecLoading ? (
-          <div className={styles.infoBanner}>正在加载 {service?.name} 的 OpenAPI 规范...</div>
+          <div className={styles.infoBanner}>{l(`Loading the OpenAPI specification for ${service?.name}...`, `正在加载 ${service?.name} 的 OpenAPI 规范...`)}</div>
         ) : null}
 
         {specError ? (
@@ -809,14 +814,14 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             <span>{specError}</span>
             {service?.url ? (
               <button type="button" className={styles.retryButton} onClick={handleReloadSpec}>
-                重新加载
+                {l('Reload', '重新加载')}
               </button>
             ) : null}
           </div>
         ) : null}
 
         {!isSpecLoading && !specError && spec && operations.length === 0 ? (
-          <p className={styles.emptyState}>该服务的 OpenAPI 文档中未找到可调用的接口。</p>
+          <p className={styles.emptyState}>{l('No callable endpoints were found in this OpenAPI document.', '该服务的 OpenAPI 文档中未找到可调用的接口。')}</p>
         ) : null}
 
         {operation ? (
@@ -833,13 +838,13 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
 
         {operation && operation.parameters.length > 0 ? (
           <div className={styles.parametersSection}>
-            <h3 className={styles.subSectionTitle}>请求参数</h3>
+            <h3 className={styles.subSectionTitle}>{l('Request Parameters', '请求参数')}</h3>
             <div className={styles.parametersGrid}>
               {operation.parameters.map((param) => (
                 <label key={`${param.in}-${param.name}`} className={styles.parameterField}>
                   <span className={styles.parameterLabel}>
                     {param.name}
-                    <span className={styles.parameterMeta}>（{param.in === 'path' ? '路径' : '查询'}）</span>
+                    <span className={styles.parameterMeta}>({param.in === 'path' ? l('path', '路径') : l('query', '查询')})</span>
                     {param.required ? <span className={styles.required}>*</span> : null}
                   </span>
                   <input
@@ -858,7 +863,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
         {operation?.requestBody ? (
           <div className={styles.bodySection}>
             <div className={styles.bodyHeader}>
-              <h3 className={styles.subSectionTitle}>请求体</h3>
+              <h3 className={styles.subSectionTitle}>{l('Request Body', '请求体')}</h3>
               <span className={styles.bodyMeta}>{operation.requestBody.mediaType}</span>
             </div>
             <textarea
@@ -867,32 +872,32 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
               onChange={handleRequestBodyChange}
               rows={10}
               spellCheck={false}
-              placeholder={operation.requestBody.required ? '请输入请求体内容' : '可选'}
+              placeholder={operation.requestBody.required ? l('Enter the request body', '请输入请求体内容') : l('Optional', '可选')}
             />
           </div>
         ) : null}
 
         {operation && requestPreview ? (
           <div className={styles.previewSection}>
-            <h3 className={styles.subSectionTitle}>请求预览</h3>
+            <h3 className={styles.subSectionTitle}>{l('Request Preview', '请求预览')}</h3>
             <div className={styles.previewGrid}>
               <div className={styles.previewRow}>
-                <span className={styles.previewLabel}>方法</span>
+                <span className={styles.previewLabel}>{l('Method', '方法')}</span>
                 <span className={styles.previewValue}>{operation.method}</span>
               </div>
               <div className={styles.previewRow}>
-                <span className={styles.previewLabel}>最终 URL</span>
+                <span className={styles.previewLabel}>{l('Final URL', '最终 URL')}</span>
                 <code className={styles.previewValue}>
-                  {requestPreview.request?.url || '请完善请求信息'}
+                  {requestPreview.request?.url || l('Complete the request details', '请完善请求信息')}
                 </code>
               </div>
             </div>
             {requestPreview.request?.hasAuthHeader ? (
-              <div className={styles.previewHint}>请求将自动携带鉴权 Header</div>
+              <div className={styles.previewHint}>{l('The authentication header will be included automatically', '请求将自动携带鉴权 Header')}</div>
             ) : null}
             {requestPreview.request ? (
               <details className={styles.previewDetails}>
-                <summary>请求 Headers</summary>
+                <summary>{l('Request Headers', '请求 Headers')}</summary>
                 <table className={styles.previewHeadersTable}>
                   <tbody>
                     {Object.entries(requestPreview.request.headers).map(([key, value]) => (
@@ -907,7 +912,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             ) : null}
             {requestPreview.request?.bodyDisplay ? (
               <details className={styles.previewBody}>
-                <summary>请求体示例</summary>
+                <summary>{l('Request Body Example', '请求体示例')}</summary>
                 <pre>{requestPreview.request.bodyDisplay}</pre>
               </details>
             ) : null}
@@ -923,7 +928,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
 
         <div className={styles.actionsRow}>
           <button type="submit" className={styles.submitButton} disabled={loading || !operation}>
-            {loading ? '发送中...' : '发送请求'}
+            {loading ? l('Sending...', '发送中...') : l('Send Request', '发送请求')}
           </button>
         </div>
       </form>
@@ -936,10 +941,10 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             <span className={clsx(styles.statusBadge, response.status >= 200 && response.status < 300 ? styles.statusSuccess : styles.statusError)}>
               {response.status} {response.statusText}
             </span>
-            <span className={styles.responseMeta}>耗时：{response.durationMs.toFixed(0)} ms</span>
+            <span className={styles.responseMeta}>{l('Duration', '耗时')}: {response.durationMs.toFixed(0)} ms</span>
           </div>
           <details className={styles.responseDetails}>
-            <summary>响应 Headers</summary>
+            <summary>{l('Response Headers', '响应 Headers')}</summary>
             <table className={styles.responseHeadersTable}>
               <tbody>
                 {response.headers.map(([key, value]) => (
@@ -952,7 +957,7 @@ function ApiOperationExplorer({ services, authHeader }: ApiOperationExplorerProp
             </table>
           </details>
           <div className={styles.responseBody}>
-            <pre>{response.body || '（响应为空）'}</pre>
+            <pre>{response.body || l('(Empty response)', '（响应为空）')}</pre>
           </div>
         </div>
       ) : null}

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
+import i18n, { useTranslation } from '@i18n';
 import styles from './ConfigurationModal.module.css';
 import Modal from './Modal';
 import type { GlobalRiskSettingsPayload } from '@services/riskApi';
 import { fetchGlobalRiskSettings, saveGlobalRiskSettings } from '@services/riskApi';
 import { useAppSelector } from '@store/hooks';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface Props {
   open: boolean;
@@ -12,6 +16,7 @@ interface Props {
 }
 
 export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
+  useTranslation();
   const token = useAppSelector((s) => s.auth.token);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,10 +53,10 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="全局风控设置">
+    <Modal open={open} onClose={onClose} title={l('Global Risk Settings', '全局风控设置')}>
       <div className={styles.container}>
         <div>
-          <label>账户最大回撤比例 (%)</label>
+          <label>{l('Maximum Account Drawdown (%)', '账户最大回撤比例 (%)')}</label>
           <input
             type="number"
             min={0}
@@ -62,7 +67,7 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>连续亏损数量 (笔)</label>
+          <label>{l('Consecutive Losing Trades', '连续亏损数量 (笔)')}</label>
           <input
             type="number"
             min={1}
@@ -73,7 +78,7 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>连续亏损天数 (天)</label>
+          <label>{l('Consecutive Losing Days', '连续亏损天数 (天)')}</label>
           <input
             type="number"
             min={1}
@@ -84,7 +89,7 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>停止交易时长 (天)</label>
+          <label>{l('Trading Halt Duration (days)', '停止交易时长 (天)')}</label>
           <input
             type="number"
             min={1}
@@ -95,12 +100,12 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>单笔最大允许亏损 (Hard Cap)</label>
+          <label>{l('Maximum Loss per Trade (Hard Cap)', '单笔最大允许亏损 (Hard Cap)')}</label>
           <input
             type="number"
             min={0}
             step={1}
-            placeholder="不限制"
+            placeholder={l('Unlimited', '不限制')}
             disabled={loading || saving}
             value={form.single_trade_max_loss ?? ''}
             onChange={(e) => {
@@ -110,12 +115,12 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>日内最大亏损停手 (金额)</label>
+          <label>{l('Daily Loss Halt (amount)', '日内最大亏损停手 (金额)')}</label>
           <input
             type="number"
             min={0}
             step={1}
-            placeholder="不限制"
+            placeholder={l('Unlimited', '不限制')}
             disabled={loading || saving}
             value={form.daily_max_loss ?? ''}
             onChange={(e) => {
@@ -132,11 +137,11 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
             checked={form.weekend_force_close ?? false}
             onChange={(e) => update({ weekend_force_close: e.target.checked })}
           />
-          <label htmlFor="weekend_close" style={{ marginBottom: 0 }}>周末/例行停盘前强制平仓</label>
+          <label htmlFor="weekend_close" style={{ marginBottom: 0 }}>{l('Force Close Before Weekend / Scheduled Halt', '周末/例行停盘前强制平仓')}</label>
         </div>
         <div className={styles.actions}>
-          <button className={styles.actionButton} disabled={saving} onClick={submit}>保存</button>
-          <button className={styles.actionButton} disabled={saving} onClick={onClose}>取消</button>
+          <button className={styles.actionButton} disabled={saving} onClick={submit}>{l('Save', '保存')}</button>
+          <button className={styles.actionButton} disabled={saving} onClick={onClose}>{l('Cancel', '取消')}</button>
         </div>
       </div>
     </Modal>

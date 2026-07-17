@@ -47,6 +47,10 @@ import {
 } from '@store/slices/strategiesSlice';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { buildDemoModeToast } from '@utils/demoMode';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface MarketDataModalProps {
   open: boolean;
@@ -202,18 +206,18 @@ const formatRelativeDuration = (value: string | null | undefined): string => {
   }
   const totalSeconds = Math.floor(diffMs / 1000);
   if (totalSeconds < 60) {
-    return `${totalSeconds} 秒前`;
+    return l(`${totalSeconds} seconds ago`, `${totalSeconds} 秒前`);
   }
   const totalMinutes = Math.floor(totalSeconds / 60);
   if (totalMinutes < 60) {
-    return `${totalMinutes} 分钟前`;
+    return l(`${totalMinutes} minutes ago`, `${totalMinutes} 分钟前`);
   }
   const totalHours = Math.floor(totalMinutes / 60);
   if (totalHours < 24) {
-    return `${totalHours} 小时前`;
+    return l(`${totalHours} hours ago`, `${totalHours} 小时前`);
   }
   const totalDays = Math.floor(totalHours / 24);
-  return `${totalDays} 天前`;
+  return l(`${totalDays} days ago`, `${totalDays} 天前`);
 };
 
 // 安全读取 metadata.source 字段，避免 any 类型
@@ -261,7 +265,7 @@ const resolveBackfillWindow = (secType: string | null | undefined): BackfillWind
 };
 
 const formatBackfillWindow = (window: BackfillWindow): string => {
-  const unitLabel = window.unit === 'year' ? '年' : '个月';
+  const unitLabel = window.unit === 'year' ? l('years', '年') : l('months', '个月');
   return `${window.value} ${unitLabel}`;
 };
 
@@ -519,6 +523,7 @@ const areSubscriptionsEqual = (
 };
 
 function MarketDataModal({ open, onClose }: MarketDataModalProps) {
+  useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
@@ -597,7 +602,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const refreshDirectory = useCallback(async () => {
     if (!token) {
-      setError('当前会话缺少认证信息');
+      setError(l('Authentication is missing from the current session', '当前会话缺少认证信息'));
       return;
     }
     setDirectoryLoading(true);
@@ -611,7 +616,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       } catch (fallbackError) {
         const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : null;
         const refreshMessage = refreshError instanceof Error ? refreshError.message : null;
-        setError(fallbackMessage ?? refreshMessage ?? '刷新行情目录失败');
+        setError(fallbackMessage ?? refreshMessage ?? l('Failed to refresh market directory', '刷新行情目录失败'));
       }
     } finally {
       setDirectoryLoading(false);
@@ -631,7 +636,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         return;
       }
       if (!token) {
-        setError('当前会话缺少认证信息');
+        setError(l('Authentication is missing from the current session', '当前会话缺少认证信息'));
         return;
       }
       const key = cacheScanKeyFor(params);
@@ -651,7 +656,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           next.delete(key);
           return next;
         });
-        const message = cacheError instanceof Error ? cacheError.message : '启动缓存扫描失败';
+        const message = cacheError instanceof Error ? cacheError.message : l('Failed to start cache scan', '启动缓存扫描失败');
         setError(message);
         setCacheLoading(false);
       }
@@ -670,7 +675,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     if (event.phase === 'error') {
       setCacheScanKeys(new Set());
       setCacheLoading(false);
-      setError(event.message ?? '缓存扫描失败');
+      setError(event.message ?? l('Cache scan failed', '缓存扫描失败'));
       return;
     }
     if (event.phase === 'complete') {
@@ -1011,10 +1016,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const derivedTimeframeDescription = useMemo(() => {
     if (!currentSymbol?.secType) {
-      return '默认 1 年';
+      return l('Default: 1 year', '默认 1 年');
     }
     const recommended = formatBackfillWindow(derivedBackfillWindow);
-    return `默认 1 年（${currentSymbol.secType} 推荐：${recommended}）`;
+    return l(`Default: 1 year (${currentSymbol.secType} recommended: ${recommended})`, `默认 1 年（${currentSymbol.secType} 推荐：${recommended}）`);
   }, [currentSymbol?.secType, derivedBackfillWindow]);
 
   const sortedSymbols = useMemo(
@@ -1048,7 +1053,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           label: item.symbol,
           dataType: toTimeframe(timeframe),
           symbol: item.symbol,
-          groupLabel: 'K 线',
+          groupLabel: l('Candles', 'K 线'),
           detailLabel
         };
       });
@@ -1060,7 +1065,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     });
 
     return [
-      { id: 'bars', label: 'K 线', children: barIntervalNodes },
+      { id: 'bars', label: l('Candles', 'K 线'), children: barIntervalNodes },
       {
         id: 'dom',
         label: 'DOM',
@@ -1091,7 +1096,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const coverageSelectionLabel = useMemo(() => {
     if (!coverageSelection) {
-      return '请选择左侧节点进行 data coverage 扫描';
+      return l('Select a node on the left to scan data coverage', '请选择左侧节点进行 data coverage 扫描');
     }
     return `${coverageSelection.label} · ${coverageSelection.detailLabel}`;
   }, [coverageSelection]);
@@ -1122,15 +1127,15 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const confirmButtonLabel = useMemo(() => {
     if (backfilling) {
-      return '运行中…';
+      return l('Running…', '运行中…');
     }
     if (backfillStatus === 'completed') {
-      return '返回';
+      return l('Returned', '返回');
     }
     if (backfillCommand && backfillStatus !== 'failed') {
-      return '等待日志';
+      return l('Waiting for logs', '等待日志');
     }
-    return '运行';
+    return l('Run', '运行');
   }, [backfillCommand, backfillStatus, backfilling]);
 
   const cacheBackfillSymbol = activeCacheSymbol;
@@ -1140,7 +1145,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const activeBackfillIsIndexFuture = isIndexFutureSymbol(activeBackfillSymbol);
   const futureHistoryLimit = useMemo(() => buildFutureHistoryLimit(), []);
   const backfillDateWarning = activeBackfillIsIndexFuture
-    ? `IB 期货历史 K 线只支持最近两年，起始日期不能早于 ${futureHistoryLimit.min}。`
+    ? l(`IB futures historical candles are limited to the last two years. The start date cannot be earlier than ${futureHistoryLimit.min}.`, `IB 期货历史 K 线只支持最近两年，起始日期不能早于 ${futureHistoryLimit.min}。`)
     : null;
 
   const backfillCommandPreview = useMemo(() => {
@@ -1242,9 +1247,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       return `chunk ${backfillChunkProgress.current}/${backfillChunkProgress.total}`;
     }
     if (backfillStatus === 'running') {
-      return '等待分块日志';
+      return l('Waiting for chunk logs', '等待分块日志');
     }
-    return '尚无分块进度';
+    return l('No chunk progress yet', '尚无分块进度');
   }, [backfillChunkProgress, backfillStatus]);
 
   const cacheSymbols = useMemo(() => cacheSummary?.symbols ?? [], [cacheSummary?.symbols]);
@@ -1639,7 +1644,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const subscriptionTables = useMemo<SubscriptionTableConfig[]>(() => {
     const definitions: Array<{ streamType: MarketSubscriptionStreamType; title: string }> = [
-      { streamType: 'latest_price', title: '最新价格' },
+      { streamType: 'latest_price', title: l('Latest Price', '最新价格') },
       { streamType: 'ticker', title: 'Ticker' },
       { streamType: 'bars', title: 'Bars' },
       { streamType: 'dom', title: 'DOM' }
@@ -1694,13 +1699,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       const sourceToken = subscriber?.source ? subscriber.source : streamSource;
       const normalized = sourceToken.trim().toLowerCase();
       if (!normalized) {
-        return '行情服务';
+        return l('Market Data Service', '行情服务');
       }
       if (normalized === 'account-service') {
-        return '账户服务';
+        return l('Account Service', '账户服务');
       }
       if (normalized === 'market-data-service') {
-        return '行情服务';
+        return l('Market Data Service', '行情服务');
       }
       return sourceToken;
     },
@@ -1730,15 +1735,15 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     const active = stream.diagnostics?.active;
     const enabled = stream.enabled;
     if (active === true) {
-      return '活跃';
+      return l('Active', '活跃');
     }
     if (enabled === true) {
-      return '已启用';
+      return l('Enabled', '已启用');
     }
     if (enabled === false) {
-      return '已停用';
+      return l('Disabled', '已停用');
     }
-    return '未知';
+    return l('Unknown', '未知');
   }, []);
 
   const renderRecoveryCell = useCallback((stream: MarketSubscriptionStreamPayload) => {
@@ -1746,16 +1751,16 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       stream.diagnostics ?? null;
     return (
       <div className={styles.recoveryCell}>
-        <div className={styles.recoveryLine}>{`状态: ${describeStreamStatus(stream)}`}</div>
-        <div className={styles.recoveryLine}>{`重启: ${diagnostics?.restartCount ?? 0} 次`}</div>
-        <div className={styles.recoveryLine}>{`待恢复: ${diagnostics?.pendingRestartAttempts ?? 0} 次`}</div>
-        <div className={styles.recoveryLine}>{`最近 push: ${formatRelativeOrDash(diagnostics?.lastPushedAt ?? null)}`}</div>
-        <div className={styles.recoveryLine}>{`最近恢复: ${formatRelativeOrDash(diagnostics?.lastRestartedAt ?? null)}`}</div>
+        <div className={styles.recoveryLine}>{`${l('Status:', '状态:')} ${describeStreamStatus(stream)}`}</div>
+        <div className={styles.recoveryLine}>{`${l('Restarts:', '重启:')} ${diagnostics?.restartCount ?? 0}`}</div>
+        <div className={styles.recoveryLine}>{`${l('Pending recovery:', '待恢复:')} ${diagnostics?.pendingRestartAttempts ?? 0}`}</div>
+        <div className={styles.recoveryLine}>{`${l('Last push:', '最近 push:')} ${formatRelativeOrDash(diagnostics?.lastPushedAt ?? null)}`}</div>
+        <div className={styles.recoveryLine}>{`${l('Last recovery:', '最近恢复:')} ${formatRelativeOrDash(diagnostics?.lastRestartedAt ?? null)}`}</div>
       </div>
     );
   }, [describeStreamStatus]);
 
-  const subscriptionStatusText = subscriptionStatus === 'updating' ? '同步中…' : '已同步';
+  const subscriptionStatusText = subscriptionStatus === 'updating' ? l('Syncing…', '同步中…') : l('Synced', '已同步');
   const subscriptionUpdatedAtLabel = useMemo(
     () => formatTimestamp(subscriptionUpdatedAt ?? null),
     [subscriptionUpdatedAt]
@@ -1774,7 +1779,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const refreshSubscriptions = useCallback(async () => {
     if (!token) {
-      dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: '当前会话缺少认证信息' }));
+      dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: l('Authentication is missing from the current session', '当前会话缺少认证信息') }));
       return;
     }
     dispatch(setMarketDataSubscriptionsStatus({ status: 'updating', error: null }));
@@ -1791,7 +1796,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       );
       dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: null }));
     } catch (err) {
-      const message = err instanceof Error ? err.message : '刷新订阅列表失败';
+      const message = err instanceof Error ? err.message : l('Failed to refresh subscriptions', '刷新订阅列表失败');
       dispatch(setMarketDataSubscriptionsStatus({ status: 'idle', error: message }));
     }
   }, [dispatch, token]);
@@ -1813,7 +1818,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
 
   const refreshHistoryCache = useCallback(async () => {
     if (!token) {
-      setHistoryCacheError('当前会话缺少认证信息');
+      setHistoryCacheError(l('Authentication is missing from the current session', '当前会话缺少认证信息'));
       return;
     }
     setHistoryCacheLoading(true);
@@ -1821,7 +1826,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     try {
       setHistoryCacheItems(await fetchMarketHistoryCacheStatus(token));
     } catch (err) {
-      setHistoryCacheError(err instanceof Error ? err.message : '刷新历史缓存状态失败');
+      setHistoryCacheError(err instanceof Error ? err.message : l('Failed to refresh historical cache status', '刷新历史缓存状态失败'));
     } finally {
       setHistoryCacheLoading(false);
     }
@@ -1859,7 +1864,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const loadCoverageRange = useCallback(
     async (selection: CoverageSelection, refresh = false) => {
       if (!token) {
-        setError('当前会话缺少认证信息');
+        setError(l('Authentication is missing from the current session', '当前会话缺少认证信息'));
         setCoverageEntries([]);
         setCoverageLastRefreshed(null);
         return;
@@ -1879,7 +1884,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         setCoverageLastRefreshed(result.lastRefreshed);
         setError(null);
       } catch (err) {
-        const message = err instanceof Error ? err.message : '获取行情覆盖范围失败';
+        const message = err instanceof Error ? err.message : l('Failed to load market-data coverage', '获取行情覆盖范围失败');
         setError(message);
         setCoverageEntries([]);
         setCoverageLastRefreshed(null);
@@ -1909,7 +1914,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const renderCoverageItems = useCallback(
     (items: CoverageTreeLeaf[]) => {
       if (!items.length) {
-        return <div className={styles.coverageTreeEmpty}>暂无标的</div>;
+        return <div className={styles.coverageTreeEmpty}>{l('No symbols', '暂无标的')}</div>;
       }
       return items.map((item) => {
         const isActive = coverageSelection?.nodeId === item.id;
@@ -1948,7 +1953,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       if (!token) {
         dispatch(
           addToast({
-            message: '当前会话缺少认证信息',
+            message: l('Authentication is missing from the current session', '当前会话缺少认证信息'),
             variant: 'error'
           })
         );
@@ -1966,17 +1971,17 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         });
         dispatch(
           addToast({
-            message: `已停止订阅：${subscriptionId}`,
+            message: l(`Subscription stopped: ${subscriptionId}`, `已停止订阅：${subscriptionId}`),
             variant: 'success'
           })
         );
         // Refresh current subscriptions list to reflect the change
         await refreshSubscriptions();
       } catch (err) {
-        const message = err instanceof Error ? err.message : '停止订阅失败';
+        const message = err instanceof Error ? err.message : l('Failed to stop subscription', '停止订阅失败');
         dispatch(
           addToast({
-            message: `停止订阅失败：${message}`,
+            message: l(`Failed to stop subscription: ${message}`, `停止订阅失败：${message}`),
             variant: 'error'
           })
         );
@@ -1992,7 +1997,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       if (!token) {
         dispatch(
           addToast({
-            message: '当前会话缺少认证信息',
+            message: l('Authentication is missing from the current session', '当前会话缺少认证信息'),
             variant: 'error'
           })
         );
@@ -2007,8 +2012,8 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         });
         const ok = Number.isFinite(result?.active) && Number.isFinite(result?.restarted);
         const message = ok
-          ? `已重新订阅：重启 ${result.restarted ?? 0} / 活跃 ${result.active ?? 0}`
-          : '已触发重新订阅';
+          ? l(`Resubscribed: restarted ${result.restarted ?? 0} / active ${result.active ?? 0}`, `已重新订阅：重启 ${result.restarted ?? 0} / 活跃 ${result.active ?? 0}`)
+          : l('Resubscription triggered', '已触发重新订阅');
         dispatch(
           addToast({
             message,
@@ -2017,10 +2022,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         );
         await refreshSubscriptions();
       } catch (err) {
-        const message = err instanceof Error ? err.message : '重新订阅失败';
+        const message = err instanceof Error ? err.message : l('Resubscription failed', '重新订阅失败');
         dispatch(
           addToast({
-            message: `重新订阅失败：${message}`,
+            message: l(`Resubscription failed: ${message}`, `重新订阅失败：${message}`),
             variant: 'error'
           })
         );
@@ -2061,21 +2066,21 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('symbol')}>
                     Symbol{subscriptionSort.key === 'symbol' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
                   </button>
-                  <span>类型</span>
+                  <span>{l('Type', '类型')}</span>
                 </>
               )}
-              <span>来源</span>
-              <span>订阅者</span>
-              <span>引用</span>
-              <span>状态 / 恢复</span>
-              <span>请求标识</span>
+              <span>{l('Source', '来源')}</span>
+              <span>{l('Subscriber', '订阅者')}</span>
+              <span>{l('References', '引用')}</span>
+              <span>{l('Status / Recovery', '状态 / 恢复')}</span>
+              <span>{l('Request ID', '请求标识')}</span>
               <button type="button" className={styles.subsSortButton} onClick={() => handleSubscriptionSort('updatedAt')}>
-                更新时间{subscriptionSort.key === 'updatedAt' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                {l('Updated At', '更新时间')}{subscriptionSort.key === 'updatedAt' ? (subscriptionSort.direction === 'asc' ? ' ↑' : ' ↓') : ''}
               </button>
-              <span>操作</span>
+              <span>{l('Actions', '操作')}</span>
             </div>
             {table.rows.length === 0 ? (
-              <div className={styles.subsTableEmpty}>暂无订阅</div>
+              <div className={styles.subsTableEmpty}>{l('No subscriptions', '暂无订阅')}</div>
             ) : (
               table.rows.map((row) => {
                 const stopKey = stopKeyFor(
@@ -2123,7 +2128,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                         )}
                         disabled={stoppingKey === stopKey || !token}
                       >
-                        {stoppingKey === stopKey ? '停止中…' : '停止'}
+                        {stoppingKey === stopKey ? l('Stopping…', '停止中…') : l('Stop', '停止')}
                       </button>
                       <button
                         type="button"
@@ -2131,7 +2136,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                         onClick={() => void handleResubscribe(row.stream.subscriptionId, row.symbol)}
                         disabled={resubscribingKey === resubscribeKey || !token}
                       >
-                        {resubscribingKey === resubscribeKey ? '重连中…' : '重连'}
+                        {resubscribingKey === resubscribeKey ? l('Reconnecting…', '重连中…') : l('Reconnect', '重连')}
                       </button>
                     </div>
                   </div>
@@ -2225,15 +2230,15 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       void requestCacheScan({ refresh: true });
       dispatch(
         addToast({
-          message: `已删除 ${cacheSelectedSymbols.length} 个 symbol 的缓存`,
+          message: l(`Deleted cache for ${cacheSelectedSymbols.length} symbols`, `已删除 ${cacheSelectedSymbols.length} 个 symbol 的缓存`),
           variant: 'success'
         })
       );
       setError(null);
     } catch (deleteError) {
-      const message = deleteError instanceof Error ? deleteError.message : '删除缓存失败';
+      const message = deleteError instanceof Error ? deleteError.message : l('Failed to delete cache', '删除缓存失败');
       setError(message);
-      dispatch(addToast({ message: `删除缓存失败：${message}`, variant: 'error' }));
+      dispatch(addToast({ message: l(`Failed to delete cache: ${message}`, `删除缓存失败：${message}`), variant: 'error' }));
     } finally {
       setCacheDeleting(false);
     }
@@ -2267,11 +2272,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     const start = toIsoRangeBoundary(backfillStartDate, 'start');
     const end = toIsoRangeBoundary(backfillEndDate, 'end');
     if (!start || !end) {
-      setError('请填写有效的日期范围');
+      setError(l('Enter a valid date range', '请填写有效的日期范围'));
       return;
     }
     if (activeBackfillIsIndexFuture && backfillStartDate < futureHistoryLimit.min) {
-      setError(`IB 期货历史 K 线只支持最近两年，请选择 ${futureHistoryLimit.min} 之后的起始日期`);
+      setError(l(`IB futures historical candles are limited to the last two years. Select a start date on or after ${futureHistoryLimit.min}.`, `IB 期货历史 K 线只支持最近两年，请选择 ${futureHistoryLimit.min} 之后的起始日期`));
       return;
     }
     const payload: Parameters<typeof requestHistoricalBackfill>[1] = {
@@ -2289,12 +2294,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     setBackfillPid(null);
     backfillPidRef.current = null;
     backfillFailureRef.current = false;
-    setBackfillLogs(['正在启动 scripts/data/run_backfill.py ...']);
+    setBackfillLogs([l('Starting scripts/data/run_backfill.py ...', '正在启动 scripts/data/run_backfill.py ...')]);
     void requestHistoricalBackfill(token, payload)
       .then((response: HistoricalBackfillScriptResponse) => {
         dispatch(
           addToast({
-            message: `已触发 ${targetSymbol} ${targetTimeframe} 的 run_backfill 脚本`,
+            message: l(`Triggered run_backfill for ${targetSymbol} ${targetTimeframe}`, `已触发 ${targetSymbol} ${targetTimeframe} 的 run_backfill 脚本`),
             variant: 'success',
             preventDuplicates: true
           })
@@ -2304,11 +2309,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         backfillPidRef.current = response.pid ?? null;
         setBackfillLogs((previous) => [
           ...previous,
-          response.pid != null ? `进程已启动，PID=${response.pid}` : '进程已启动，等待日志输出'
+          response.pid != null ? l(`Process started, PID=${response.pid}`, `进程已启动，PID=${response.pid}`) : l('Process started; waiting for log output', '进程已启动，等待日志输出')
         ]);
       })
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : '补录请求失败';
+        const message = err instanceof Error ? err.message : l('Backfill request failed', '补录请求失败');
         setError(message);
         setBackfilling(false);
         setBackfillStatus('failed');
@@ -2316,10 +2321,10 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         setBackfillPid(null);
         backfillPidRef.current = null;
         backfillFailureRef.current = false;
-        setBackfillLogs((previous) => [...previous, `请求失败：${message}`]);
+        setBackfillLogs((previous) => [...previous, l(`Request failed: ${message}`, `请求失败：${message}`)]);
         dispatch(
           addToast({
-            message: `补录失败：${message}`,
+            message: l(`Backfill failed: ${message}`, `补录失败：${message}`),
             variant: 'error'
           })
         );
@@ -2413,7 +2418,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="行情数据"
+      title={l('Market Data', '行情数据')}
       size="lg"
     >
       <div className={styles.container}>
@@ -2424,7 +2429,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               className={activeTab === 'cache' ? styles.tabButtonActive : styles.tabButton}
               onClick={() => setActiveTab('cache')}
             >
-              缓存管理
+              {l('Cache Management', '缓存管理')}
             </button>
           ) : null}
           <button
@@ -2432,22 +2437,22 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             className={activeTab === 'subscriptions' ? styles.tabButtonActive : styles.tabButton}
             onClick={() => setActiveTab('subscriptions')}
           >
-            实时订阅
+            {l('Live Subscriptions', '实时订阅')}
           </button>
           <button
             type="button"
             className={activeTab === 'history' ? styles.tabButtonActive : styles.tabButton}
             onClick={() => setActiveTab('history')}
           >
-            历史缓存
+            {l('Historical Cache', '历史缓存')}
           </button>
         </div>
         {showCacheTab && activeTab === 'cache' ? (
           <div className={styles.controls}>
             <div className={styles.coverageIntro}>
-              <div className={styles.coverageIntroTitle}>缓存数据</div>
+              <div className={styles.coverageIntroTitle}>{l('Cached Data', '缓存数据')}</div>
               <div className={styles.coverageIntroSubtitle}>
-                按 symbol 管理历史 K 线缓存，日历仅显示已有数据的年份。
+                {l('Manage historical candlestick cache by symbol. The calendar shows years that contain data.', '按 symbol 管理历史 K 线缓存，日历仅显示已有数据的年份。')}
               </div>
             </div>
             <div className={styles.buttonGroup}>
@@ -2457,7 +2462,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 onClick={handleCacheRefresh}
                 disabled={activeCacheRefreshing || !token}
               >
-                {activeCacheRefreshing ? '扫描中…' : '刷新缓存'}
+                {activeCacheRefreshing ? l('Scanning…', '扫描中…') : l('Refresh Cache', '刷新缓存')}
               </button>
               <button
                 type="button"
@@ -2473,7 +2478,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 onClick={() => void handleCacheDelete()}
                 disabled={cacheDeleting || cacheSelectedSymbols.length === 0 || !token}
               >
-                {cacheDeleting ? '删除中…' : '删除选中'}
+                {cacheDeleting ? l('Deleting…', '删除中…') : l('Delete Selected', '删除选中')}
               </button>
             </div>
           </div>
@@ -2481,13 +2486,13 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           <div className={clsx(styles.controls, styles.subsControls)}>
             <div className={styles.subsMeta} data-testid="market-data-subs-meta">
               <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>最近更新</span>
+                <span className={styles.subsMetaLabel}>{l('Last Updated', '最近更新')}</span>
                 <span className={styles.subsMetaValue} data-testid="market-data-subs-updated-at">
                   {subscriptionUpdatedAtLabel}
                 </span>
               </div>
               <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>来源</span>
+                <span className={styles.subsMetaLabel}>{l('Source', '来源')}</span>
                 <span className={styles.subsMetaValue} data-testid="market-data-subs-source">
                   {subscriptionTelemetryLabel}
                 </span>
@@ -2500,7 +2505,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 onClick={() => void refreshSubscriptions()}
                 disabled={subscriptionStatus === 'updating' || !token}
               >
-                {subscriptionStatus === 'updating' ? '同步中…' : '刷新订阅'}
+                {subscriptionStatus === 'updating' ? l('Syncing…', '同步中…') : l('Refresh Subscriptions', '刷新订阅')}
               </button>
             </div>
           </div>
@@ -2508,11 +2513,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           <div className={clsx(styles.controls, styles.subsControls)}>
             <div className={styles.subsMeta} data-testid="market-data-history-cache-meta">
               <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>缓存项</span>
+                <span className={styles.subsMetaLabel}>{l('Cache Entries', '缓存项')}</span>
                 <span className={styles.subsMetaValue}>{historyCacheItems.length}</span>
               </div>
               <div className={styles.subsMetaRow}>
-                <span className={styles.subsMetaLabel}>目标窗口</span>
+                <span className={styles.subsMetaLabel}>{l('Target Window', '目标窗口')}</span>
                 <span className={styles.subsMetaValue}>1000 bars</span>
               </div>
             </div>
@@ -2523,7 +2528,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                 onClick={() => void refreshHistoryCache()}
                 disabled={historyCacheLoading || !token}
               >
-                {historyCacheLoading ? '刷新中…' : '刷新历史缓存'}
+                {historyCacheLoading ? l('Refreshing…', '刷新中…') : l('Refresh Historical Cache', '刷新历史缓存')}
               </button>
             </div>
           </div>
@@ -2532,14 +2537,14 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           <>
             {error ? <div className={styles.errorBanner}>{error}</div> : null}
             <div className={styles.refreshRow}>
-              <span className={styles.refreshLabel}>缓存刷新时间</span>
+              <span className={styles.refreshLabel}>{l('Cache Refreshed At', '缓存刷新时间')}</span>
               <span className={styles.refreshValue}>{formatTimestamp(cacheSummary?.lastRefreshed ?? null)}</span>
             </div>
             {cacheLoading ? (
-              <div className={styles.coverageLoading}>缓存扫描中…</div>
+              <div className={styles.coverageLoading}>{l('Scanning cache…', '缓存扫描中…')}</div>
             ) : null}
             {!cacheLoading && cacheSymbols.length === 0 ? (
-              <div className={styles.coverageEmpty}>未检测到 K 线缓存。</div>
+              <div className={styles.coverageEmpty}>{l('No candle cache detected.', '未检测到 K 线缓存。')}</div>
             ) : null}
             {cacheSymbols.length > 0 ? (
               <div className={styles.cacheLayout}>
@@ -2603,7 +2608,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                           <div className={styles.cacheCalendarLoading}>
                             <span className={styles.cacheSpinner} />
                             <span>
-                              正在扫描 {activeCacheSymbolItem?.symbol ?? ''} {activeCacheTimeframeItem?.timeframe ?? ''} {activeCacheYearItem.year}
+                              {l('Scanning', '正在扫描')} {activeCacheSymbolItem?.symbol ?? ''} {activeCacheTimeframeItem?.timeframe ?? ''} {activeCacheYearItem.year}
                             </span>
                           </div>
                         ) : null}
@@ -2669,9 +2674,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                     </div>
                   ) : null}
                   <div className={styles.cacheLegend}>
-                    <span>完整</span><span className={clsx(styles.cacheDay, styles.cacheDayComplete)} />
-                    <span>不完整</span><span className={clsx(styles.cacheDay, styles.cacheDayPartial)} />
-                    <span>无数据</span><span className={styles.cacheDay} />
+                    <span>{l('Complete', '完整')}</span><span className={clsx(styles.cacheDay, styles.cacheDayComplete)} />
+                    <span>{l('Partial', '不完整')}</span><span className={clsx(styles.cacheDay, styles.cacheDayPartial)} />
+                    <span>{l('No Data', '无数据')}</span><span className={styles.cacheDay} />
                   </div>
                 </div>
               </div>
@@ -2687,12 +2692,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             {showSubscriptionsLoadingBanner ? (
               <div className={styles.subsLoading} data-testid="market-data-subs-loading">
                 <span className={styles.subsLoadingSpinner} />
-                同步中…
+                {l('Syncing…', '同步中…')}
               </div>
             ) : null}
             {!subscriptionError && !showSubscriptionsLoadingBanner && isSubscriptionsEmpty ? (
               <div className={styles.subsEmpty} data-testid="market-data-subs-empty">
-                当前没有实时订阅
+                {l('No live subscriptions', '当前没有实时订阅')}
               </div>
             ) : null}
             {!subscriptionError && !isSubscriptionsEmpty ? (
@@ -2711,12 +2716,12 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             {historyCacheLoading ? (
               <div className={styles.subsLoading} data-testid="market-data-history-cache-loading">
                 <span className={styles.subsLoadingSpinner} />
-                刷新中…
+                {l('Refreshing…', '刷新中…')}
               </div>
             ) : null}
             {!historyCacheLoading && !historyCacheError && historyCacheItems.length === 0 ? (
               <div className={styles.subsEmpty} data-testid="market-data-history-cache-empty">
-                当前没有策略历史 K 线缓存目标
+                {l('No strategy historical-candle cache targets', '当前没有策略历史 K 线缓存目标')}
               </div>
             ) : null}
             {historyCacheItems.length > 0 ? (
@@ -2745,14 +2750,14 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       <Modal
         open={confirmOpen}
         onClose={handleConfirmModalClose}
-        title="Backfill 历史 K 线"
+        title={l('Backfill Historical Candles', 'Backfill 历史 K 线')}
         size="md"
       >
         <div className={styles.confirmContent}>
           <div className={styles.confirmMessage}>
-            确认为 <span className={styles.confirmSymbol}>{activeBackfillSymbol || '—'}</span> 发起
+            {l('Start a historical backfill for', '确认为')} <span className={styles.confirmSymbol}>{activeBackfillSymbol || '—'}</span>
             <span className={styles.confirmHighlight}> run_backfill </span>
-            历史补录？
+            {l('?', '历史补录？')}
           </div>
           <div className={styles.confirmDetails}>
             <div className={styles.confirmDetailRow}>
@@ -2765,7 +2770,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   onChange={(event) => setBackfillSymbolInput(event.target.value.toUpperCase())}
                   disabled={backfilling}
                   aria-label="Backfill symbol"
-                  placeholder="请输入 symbol"
+                  placeholder={l('Enter a symbol', '请输入 symbol')}
                 />
               </div>
             </div>
@@ -2804,7 +2809,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               </div>
             </div>
             <div className={styles.confirmDetailRow}>
-              <span className={styles.confirmDetailLabel}>日期范围</span>
+              <span className={styles.confirmDetailLabel}>{l('Date Range', '日期范围')}</span>
               <div className={styles.confirmDetailRange}>
                 <input
                   type="date"
@@ -2832,7 +2837,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               <span className={styles.confirmDetailValue}>{backfillFallbacks.join(', ')}</span>
             </div>
             <div className={styles.confirmDetailRow}>
-              <span className={styles.confirmDetailLabel}>脚本</span>
+              <span className={styles.confirmDetailLabel}>{l('Script', '脚本')}</span>
               <span className={styles.confirmDetailValue}>
                 scripts/data/run_backfill.py (run_backfill)
               </span>
@@ -2854,15 +2859,15 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
           ) : null}
           <div className={styles.backfillOutputPanel}>
             <div className={styles.backfillOutputHeader}>
-              <span>回填状态</span>
+              <span>{l('Backfill Status', '回填状态')}</span>
               <span className={styles.backfillStatusValue}>
                 {backfillStatus === 'running'
-                  ? '运行中'
+                  ? l('Running', '运行中')
                   : backfillStatus === 'completed'
-                    ? '完成'
+                    ? l('Completed', '完成')
                     : backfillStatus === 'failed'
-                      ? '失败'
-                      : '未启动'}
+                      ? l('Failed', '失败')
+                      : l('Not Started', '未启动')}
               </span>
             </div>
             <div className={styles.progressStatusRow}>
@@ -2883,7 +2888,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                   </div>
                 ))
               ) : (
-                <div className={styles.backfillLogEmpty}>启动后将在这里显示 run_backfill 输出日志。</div>
+                <div className={styles.backfillLogEmpty}>{l('run_backfill output will appear here after the job starts.', '启动后将在这里显示 run_backfill 输出日志。')}</div>
               )}
             </div>
           </div>
@@ -2894,7 +2899,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               onClick={handleConfirmModalClose}
               disabled={backfilling}
             >
-              取消
+              {l('Cancel', '取消')}
             </button>
               <button
                 type="button"

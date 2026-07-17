@@ -39,9 +39,9 @@ const CLOUD_PLATFORM_ORIGIN = 'https://ati.broyustudio.com';
 const CLOUD_GATEWAY_ORIGIN = 'https://ati-gateway.broyustudio.com';
 const CLOUD_STUDIO_ORIGIN = 'https://ati-studio.broyustudio.com';
 const FEEDBACK_TOPIC_OPTIONS = [
-  { value: 'system_error', label: '系统报错' },
-  { value: 'usage_problem', label: '使用问题' },
-  { value: 'membership_problem', label: '会员问题' }
+  { value: 'system_error' },
+  { value: 'usage_problem' },
+  { value: 'membership_problem' }
 ] as const;
 
 const ProLockIcon = () => (
@@ -725,7 +725,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             className={styles.mobileMenuButton}
             onClick={() => setMobileMenuOpen((previous) => !previous)}
             aria-expanded={mobileMenuOpen}
-            aria-label="打开快捷菜单"
+            aria-label={t('topbar.quick_menu.open')}
           >
             ⋯
             {unreadCount > 0 ? <span className={styles.badge}>{unreadCount}</span> : null}
@@ -743,7 +743,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     }}
                     title={subscriptionsError ?? undefined}
                   >
-                    {`订阅 L:${latestPriceCount} T:${tickCount} B:${barsCount}`}
+                    {`${t('topbar.subscription', 'Subscriptions')} L:${latestPriceCount} T:${tickCount} B:${barsCount}`}
                   </button>
                   <button
                     type="button"
@@ -964,7 +964,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           ) : null}
         </div>
       </div>
-      <Modal open={feedbackOpen} onClose={closeFeedbackModal} title="提交反馈" size="md">
+      <Modal open={feedbackOpen} onClose={closeFeedbackModal} title={t('topbar.feedback.title', 'Submit Feedback')} size="md">
         <div className={styles.feedbackForm}>
           <label>
             <span>{t('topbar.feedback.topic_label')}</span>

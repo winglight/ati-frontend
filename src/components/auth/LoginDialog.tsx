@@ -2,6 +2,10 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { readAutoLoginPreference, readStoredCredentials } from '@store/thunks/auth';
 import styles from './LoginDialog.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface LoginDialogProps {
   open: boolean;
@@ -11,6 +15,7 @@ interface LoginDialogProps {
 }
 
 function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProps) {
+  useTranslation();
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState('');
@@ -105,13 +110,13 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
         aria-labelledby="login-dialog-title"
       >
         <h2 id="login-dialog-title" className={styles.title}>
-          欢迎登录
+          {l('Welcome Back', '欢迎登录')}
         </h2>
-        <p className={styles.subtitle}>请输入您的账号密码以继续使用控制台功能。</p>
+        <p className={styles.subtitle}>{l('Enter your username and password to continue.', '请输入您的账号密码以继续使用控制台功能。')}</p>
         {error ? <div className={styles.error}>{error}</div> : null}
         <form className={styles.form} onSubmit={handleSubmit}>
           <label className={styles.field}>
-            <span className={styles.label}>用户名</span>
+            <span className={styles.label}>{l('Username', '用户名')}</span>
             <input
               ref={usernameRef}
               className={styles.input}
@@ -119,14 +124,14 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               name="username"
               type="text"
               autoComplete="username"
-              placeholder="请输入用户名"
+              placeholder={l('Enter username', '请输入用户名')}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               disabled={loading}
             />
           </label>
           <label className={styles.field}>
-            <span className={styles.label}>密码</span>
+            <span className={styles.label}>{l('Password', '密码')}</span>
             <input
               ref={passwordRef}
               className={styles.input}
@@ -134,7 +139,7 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               name="password"
               type="password"
               autoComplete="current-password"
-              placeholder="请输入密码"
+              placeholder={l('Enter password', '请输入密码')}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={loading}
@@ -149,8 +154,8 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               disabled={loading}
             />
             <div className={styles.autoLoginTexts}>
-              <span className={styles.autoLoginTitle}>自动登录</span>
-              <span className={styles.autoLoginDescription}>记住用户名和密码，下一次自动登录。</span>
+              <span className={styles.autoLoginTitle}>{l('Auto Sign-in', '自动登录')}</span>
+              <span className={styles.autoLoginDescription}>{l('Remember the username and password and sign in automatically next time.', '记住用户名和密码，下一次自动登录。')}</span>
             </div>
           </label>
           <div className={styles.actions}>
@@ -159,11 +164,11 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               className={clsx(styles.submitButton, { [styles.submitButtonLoading]: loading })}
               disabled={loading}
             >
-              {loading ? '登录中…' : '登录'}
+              {loading ? l('Signing In…', '登录中…') : l('Sign In', '登录')}
             </button>
           </div>
         </form>
-        <p className={styles.helper}>登录成功后将自动恢复您的会话数据。</p>
+        <p className={styles.helper}>{l('Your session data will be restored after sign-in.', '登录成功后将自动恢复您的会话数据。')}</p>
       </div>
     </div>
   );

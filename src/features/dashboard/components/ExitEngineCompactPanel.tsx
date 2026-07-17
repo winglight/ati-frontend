@@ -10,6 +10,10 @@ import {
   type WebSocketSubscription
 } from '@services/websocketHub';
 import styles from './ExitEngineCompactPanel.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface ExitEngineCompactPanelProps {
   token: string | null;
@@ -28,16 +32,16 @@ const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
 };
 
 const EXIT_MODE_LABEL: Record<string, string> = {
-  fixed_rr: '固定 RR',
+  fixed_rr: l('Fixed RR', '固定 RR'),
   atr: 'ATR',
-  trail_atr: '追踪 ATR',
-  strategy_exit: '策略信号退出'
+  trail_atr: l('Trailing ATR', '追踪 ATR'),
+  strategy_exit: l('Strategy Signal Exit', '策略信号退出')
 };
 
 function modeLabel(value: string | null | undefined): string {
   const token = (value ?? '').trim();
   if (!token) {
-    return '策略信号退出';
+    return l('Strategy Signal Exit', '策略信号退出');
   }
   return EXIT_MODE_LABEL[token] ?? token;
 }
@@ -111,6 +115,7 @@ function ExitEngineCompactPanel({
   onItemsChange,
   hidden = false
 }: ExitEngineCompactPanelProps) {
+  useTranslation();
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,7 +173,7 @@ function ExitEngineCompactPanel({
       return {
         symbol: item.symbol,
         aliases,
-        ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : '未绑定 EE 规则',
+        ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : l('No EE rule bound', '未绑定 EE 规则'),
         exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
         sl,
         tp,
@@ -204,7 +209,7 @@ function ExitEngineCompactPanel({
       const summaryPayload = await fetchExitEngineSummary(token, { limit: 80 });
       applySummary(summaryPayload);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载 Exit Engine 状态失败');
+      setError(err instanceof Error ? err.message : l('Failed to load Exit Engine status', '加载 Exit Engine 状态失败'));
     } finally {
       refreshInFlightRef.current = false;
       setLoading(false);
@@ -262,38 +267,38 @@ function ExitEngineCompactPanel({
   return (
     <section className={styles.panel}>
       <div className={styles.header}>
-        <div className={styles.title}>Exit Engine 简报</div>
+        <div className={styles.title}>{l('Exit Engine Summary', 'Exit Engine 简报')}</div>
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={() => void refresh()} disabled={loading || !token}>
-            {loading ? '刷新中' : '刷新'}
+            {loading ? l('Refreshing', '刷新中') : l('Refresh', '刷新')}
           </button>
           <button type="button" className={styles.button} onClick={onOpenDetails}>
-            详情
+            {l('Details', '详情')}
           </button>
         </div>
       </div>
       <div className={styles.stats}>
         <div className={styles.stat}>
-          <span>资产</span>
+          <span>{l('Assets', '资产')}</span>
           <span className={styles.value}>{summary.items.length}</span>
         </div>
         <div className={styles.stat}>
-          <span>策略信号</span>
+          <span>{l('Strategy Signals', '策略信号')}</span>
           <span className={styles.value}>{aggregate.signals}</span>
         </div>
         <div className={styles.stat}>
-          <span>退出更新</span>
+          <span>{l('Exit Updates', '退出更新')}</span>
           <span className={styles.value}>{aggregate.updates}</span>
         </div>
         <div className={styles.stat}>
-          <span>触发/拦截</span>
+          <span>{l('Triggered / Blocked', '触发/拦截')}</span>
           <span className={styles.value}>
             {aggregate.triggered}/{aggregate.intercepted}
           </span>
         </div>
       </div>
       <div className={styles.meta}>
-        推送：{wsConnected ? 'WebSocket 在线' : 'WebSocket 离线'} · 更新时间：{formatLocalHourMinute(summary.timestamp)}
+        {l('Stream:', '推送：')}{wsConnected ? l('WebSocket Online', 'WebSocket 在线') : l('WebSocket Offline', 'WebSocket 离线')} · {l('Updated At:', '更新时间：')}{formatLocalHourMinute(summary.timestamp)}
       </div>
       {items.length ? (
         <div className={styles.cards}>

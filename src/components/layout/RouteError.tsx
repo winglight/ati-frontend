@@ -1,6 +1,6 @@
 import { useNavigate, useRouteError } from 'react-router-dom';
 import styles from './RouteError.module.css';
-import { useTranslation } from 'react-i18next';
+import i18n, { useTranslation } from '@i18n';
 import { useEffect, useMemo, useState } from 'react';
 import LoadingIndicator from './LoadingIndicator';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -8,6 +8,9 @@ import { logout } from '@store/slices/authSlice';
 import { canRecoverStoredSession, loadStoredSession } from '@store/thunks/auth';
 import { isSessionExpiredError } from '@utils/authSessionError';
 import { issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface RouteErrorProps {
   status?: number;
@@ -59,8 +62,8 @@ function RouteError({ status, message }: RouteErrorProps) {
       page: typeof window !== 'undefined' ? window.location.href : 'unknown',
       action: 'Route-level HTTP failure',
       response: `HTTP ${effectiveStatus}: ${effectiveMessage}`,
-      expected: '系统异常应提供可提交的 Issue，而不是直接暴露后端堆栈。',
-      result: '路由页面加载失败。'
+      expected: l('System errors should offer Issue submission instead of exposing the backend stack.', '系统异常应提供可提交的 Issue，而不是直接暴露后端堆栈。'),
+      result: l('Route page failed to load.', '路由页面加载失败。')
     }),
     [effectiveMessage, effectiveStatus]
   );
@@ -75,7 +78,7 @@ function RouteError({ status, message }: RouteErrorProps) {
       await submitCloudIssue(token, issuePayloadFromToast(`HTTP ${effectiveStatus}: ${effectiveMessage}`, diagnostic));
       setIssueSubmitted(true);
     } catch (submitError) {
-      setIssueError(submitError instanceof Error ? submitError.message : '提交 issue 失败');
+      setIssueError(submitError instanceof Error ? submitError.message : l('Failed to submit Issue', '提交 issue 失败'));
     } finally {
       setSubmittingIssue(false);
     }
@@ -104,7 +107,7 @@ function RouteError({ status, message }: RouteErrorProps) {
   }, [dispatch, isSessionExpired, navigate]);
 
   if (isSessionExpired) {
-    return <LoadingIndicator message="正在恢复登录状态..." />;
+    return <LoadingIndicator message={l('Restoring session...', '正在恢复登录状态...')} />;
   }
 
   return (
@@ -113,18 +116,18 @@ function RouteError({ status, message }: RouteErrorProps) {
       <div>
         <h2 className={styles.title}>{t('route_error.title')}</h2>
         <p className={styles.message}>
-          系统服务暂时无法完成该页面请求。已保留必要诊断信息，你可以提交 Issue 让我们跟进。
+          {l('The system service cannot complete this request right now. Diagnostic information has been retained; submit an Issue for follow-up.', '系统服务暂时无法完成该页面请求。已保留必要诊断信息，你可以提交 Issue 让我们跟进。')}
         </p>
         <div className={styles.actions}>
           <button type="button" onClick={() => window.location.reload()}>
-            重试
+            {l('Retry', '重试')}
           </button>
           <button type="button" onClick={() => navigate(-1)}>
-            返回上一页
+            {l('Go Back', '返回上一页')}
           </button>
           {token ? (
             <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
-              {issueSubmitted ? 'Issue 已提交' : submittingIssue ? '提交中...' : '提交 Issue'}
+              {issueSubmitted ? l('Issue Submitted', 'Issue 已提交') : submittingIssue ? l('Submitting...', '提交中...') : l('Submit Issue', '提交 Issue')}
             </button>
           ) : null}
         </div>

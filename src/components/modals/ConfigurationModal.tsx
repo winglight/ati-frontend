@@ -61,7 +61,9 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   const systemState = useAppSelector((state) => state.system);
   const { info, infoStatus, servicesStatus, infoUpdatedAt, servicesUpdatedAt } = systemState;
   const token = useAppSelector((s) => s.auth.token);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+  const l = (english: string, chinese: string) => isEnglish ? english : chinese;
 
   const [globalRiskLoading, setGlobalRiskLoading] = useState(false);
   const [globalRiskSaving, setGlobalRiskSaving] = useState(false);
@@ -197,14 +199,14 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (error instanceof Error && error.message) {
       return error.message;
     }
-    return '请求失败';
+    return l('Request failed', '请求失败');
   };
 
   const notifyRuntimeAction = (
     actionName: string,
     result: { succeeded: boolean; detail: string | null; statusCode: number | null }
   ) => {
-    const baseMessage = result.succeeded ? `${actionName}成功` : `${actionName}失败`;
+    const baseMessage = result.succeeded ? `${actionName} ${l('succeeded', '成功')}` : `${actionName} ${l('failed', '失败')}`;
     const message = result.detail ? `${baseMessage}：${result.detail}` : baseMessage;
     dispatch(
       addToast({
@@ -226,15 +228,15 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     try {
       if (runtimeStatus?.ibGateway?.running) {
         const result = await stopIbGateway();
-        notifyRuntimeAction('关闭 IB Gateway', result);
+        notifyRuntimeAction(l('Stop IB Gateway', '关闭 IB Gateway'), result);
       } else {
         const result = await startIbGateway();
-        notifyRuntimeAction('开启 IB Gateway', result);
+        notifyRuntimeAction(l('Start IB Gateway', '开启 IB Gateway'), result);
       }
     } catch (error) {
       dispatch(
         addToast({
-          message: `IB Gateway 操作失败：${getErrorMessage(error)}`,
+          message: `${l('IB Gateway operation failed:', 'IB Gateway 操作失败：')} ${getErrorMessage(error)}`,
           variant: 'error',
           preventDuplicates: true
         })
@@ -260,8 +262,8 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         .join(', ');
       const failedDetail = failedSteps.map((step) => step.detail).filter(Boolean).join('；');
       const message = result.succeeded
-        ? '关机成功'
-        : `关机失败：${failedStepNames || '存在失败步骤'}${failedDetail ? `（${failedDetail}）` : ''}`;
+        ? l('Shutdown succeeded', '关机成功')
+        : `${l('Shutdown failed:', '关机失败：')} ${failedStepNames || l('one or more steps failed', '存在失败步骤')}${failedDetail ? ` (${failedDetail})` : ''}`;
       dispatch(
         addToast({
           message,
@@ -272,7 +274,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     } catch (error) {
       dispatch(
         addToast({
-          message: `关机失败：${getErrorMessage(error)}`,
+          message: `${l('Shutdown failed:', '关机失败：')} ${getErrorMessage(error)}`,
           variant: 'error',
           preventDuplicates: true
         })
@@ -292,11 +294,11 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     setRuntimeActionLoading(true);
     try {
       const result = await restartIbGateway();
-      notifyRuntimeAction('重启 IB Gateway', result);
+      notifyRuntimeAction(l('Restart IB Gateway', '重启 IB Gateway'), result);
     } catch (error) {
       dispatch(
         addToast({
-          message: `重启 IB Gateway 失败：${getErrorMessage(error)}`,
+          message: `${l('Failed to restart IB Gateway:', '重启 IB Gateway 失败：')} ${getErrorMessage(error)}`,
           variant: 'error',
           preventDuplicates: true
         })
@@ -316,11 +318,11 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     setRuntimeActionLoading(true);
     try {
       const result = await restartRuntime();
-      notifyRuntimeAction('重启系统', result);
+      notifyRuntimeAction(l('Restart System', '重启系统'), result);
     } catch (error) {
       dispatch(
         addToast({
-          message: `重启系统失败：${getErrorMessage(error)}`,
+          message: `${l('Failed to restart system:', '重启系统失败：')} ${getErrorMessage(error)}`,
           variant: 'error',
           preventDuplicates: true
         })
@@ -341,12 +343,12 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
       : null;
   const ibGatewayReady = ibGatewayRunning !== null;
   const ibGatewayLabel = runtimeLoading
-    ? '加载中…'
+    ? l('Loading…', '加载中…')
     : ibGatewayReady
       ? ibGatewayRunning
-        ? '关闭 IB Gateway'
-        : '开启 IB Gateway'
-      : 'IB Gateway 状态未知';
+        ? l('Stop IB Gateway', '关闭 IB Gateway')
+        : l('Start IB Gateway', '开启 IB Gateway')
+      : l('IB Gateway status unknown', 'IB Gateway 状态未知');
 
   return (
     <Modal
@@ -388,7 +390,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                     disabled={runtimeLoading || runtimeActionLoading || !ibGatewayReady}
                     onClick={handleRestartIbGateway}
                   >
-                    {runtimeActionLoading ? '执行中…' : '重启 IB Gateway'}
+                    {runtimeActionLoading ? l('Working…', '执行中…') : l('Restart IB Gateway', '重启 IB Gateway')}
                   </button>
                 </>
               ) : null}
@@ -398,7 +400,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                 disabled={runtimeLoading || runtimeActionLoading}
                 onClick={handleRestartRuntime}
               >
-                {runtimeActionLoading ? '执行中…' : '重启系统'}
+                {runtimeActionLoading ? l('Working…', '执行中…') : l('Restart System', '重启系统')}
               </button>
               <button
                 type="button"
@@ -406,17 +408,17 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
                 disabled={runtimeLoading || runtimeActionLoading}
                 onClick={handleShutdown}
               >
-                {runtimeActionLoading ? '执行中…' : '关机'}
+                {runtimeActionLoading ? l('Working…', '执行中…') : l('Shut Down', '关机')}
               </button>
             </div>
           ) : null}
         </div>
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>全局风控设置</div>
-          <div className={styles.sectionSubtitle}>账户级交易熔断配置（当日停止与全局暂停）</div>
+          <div className={styles.sectionTitle}>{l('Global Risk Settings', '全局风控设置')}</div>
+          <div className={styles.sectionSubtitle}>{l('Account-level trading circuit breakers for daily and global halts.', '账户级交易熔断配置（当日停止与全局暂停）')}</div>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>账户最大回撤比例 (%)</span>
+              <span className={styles.infoLabel}>{l('Maximum Account Drawdown (%)', '账户最大回撤比例 (%)')}</span>
               <input
                 type="number"
                 min={0}
@@ -427,7 +429,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>连续亏损数量 (笔)</span>
+              <span className={styles.infoLabel}>{l('Consecutive Losing Trades', '连续亏损数量 (笔)')}</span>
               <input
                 type="number"
                 min={1}
@@ -438,7 +440,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>连续亏损天数 (天)</span>
+              <span className={styles.infoLabel}>{l('Consecutive Losing Days', '连续亏损天数 (天)')}</span>
               <input
                 type="number"
                 min={1}
@@ -449,7 +451,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>停止交易时长 (天)</span>
+              <span className={styles.infoLabel}>{l('Trading Halt Duration (days)', '停止交易时长 (天)')}</span>
               <input
                 type="number"
                 min={1}
@@ -460,12 +462,12 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>单笔最大允许亏损 (Hard Cap)</span>
+              <span className={styles.infoLabel}>{l('Maximum Loss per Trade (Hard Cap)', '单笔最大允许亏损 (Hard Cap)')}</span>
               <input
                 type="number"
                 min={0}
                 step={1}
-                placeholder="不限制"
+                placeholder={l('Unlimited', '不限制')}
                 disabled={globalRiskLoading || globalRiskSaving}
                 value={globalRiskForm.single_trade_max_loss ?? ''}
                 onChange={(e) => {
@@ -475,12 +477,12 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>日内最大亏损停手 (金额)</span>
+              <span className={styles.infoLabel}>{l('Daily Maximum Loss Halt (amount)', '日内最大亏损停手 (金额)')}</span>
               <input
                 type="number"
                 min={0}
                 step={1}
-                placeholder="不限制"
+                placeholder={l('Unlimited', '不限制')}
                 disabled={globalRiskLoading || globalRiskSaving}
                 value={globalRiskForm.daily_max_loss ?? ''}
                 onChange={(e) => {
@@ -490,7 +492,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>周末/例行停盘前强制平仓</span>
+              <span className={styles.infoLabel}>{l('Force Close Before Weekend / Scheduled Halt', '周末/例行停盘前强制平仓')}</span>
               <input
                 type="checkbox"
                 disabled={globalRiskLoading || globalRiskSaving}
@@ -500,18 +502,18 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
             </div>
           </div>
           <div className={styles.actions}>
-            <button className={styles.actionButton} disabled={globalRiskSaving} onClick={saveGlobalRisk}>保存</button>
+            <button className={styles.actionButton} disabled={globalRiskSaving} onClick={saveGlobalRisk}>{l('Save', '保存')}</button>
           </div>
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>开仓 Guardrail（系统级）</div>
+          <div className={styles.sectionTitle}>{l('Entry Guardrails (System-wide)', '开仓 Guardrail（系统级）')}</div>
           <div className={styles.sectionSubtitle}>
-            DOM/Candle 开仓限制参数。上次更新：{formatTimestamp(guardrailsUpdatedAt)}
+            {l('DOM/Candle entry constraints. Last updated:', 'DOM/Candle 开仓限制参数。上次更新：')} {formatTimestamp(guardrailsUpdatedAt)}
           </div>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>DOM 策略 Guardrail 开关</span>
+              <span className={styles.infoLabel}>{l('DOM Strategy Guardrail', 'DOM 策略 Guardrail 开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -520,7 +522,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>Candle 策略 Guardrail 开关</span>
+              <span className={styles.infoLabel}>{l('Candle Strategy Guardrail', 'Candle 策略 Guardrail 开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -529,7 +531,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>开仓拦截开关</span>
+              <span className={styles.infoLabel}>{l('Entry Blocking', '开仓拦截开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -538,7 +540,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>时区</span>
+              <span className={styles.infoLabel}>{l('Timezone', '时区')}</span>
               <input
                 className={styles.input}
                 value={guardrailsForm.dom_guardrails_entry_timezone}
@@ -547,7 +549,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>允许时间窗（逗号分隔）</span>
+              <span className={styles.infoLabel}>{l('Allowed Time Windows (comma-separated)', '允许时间窗（逗号分隔）')}</span>
               <input
                 className={styles.input}
                 value={guardrailsForm.dom_guardrails_entry_windows.join(',')}
@@ -563,7 +565,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>最小波动阈值（ticks）</span>
+              <span className={styles.infoLabel}>{l('Minimum Volatility (ticks)', '最小波动阈值（ticks）')}</span>
               <input
                 type="number"
                 min={0}
@@ -576,7 +578,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>最大点差（ticks）</span>
+              <span className={styles.infoLabel}>{l('Maximum Spread (ticks)', '最大点差（ticks）')}</span>
               <input
                 type="number"
                 min={0}
@@ -589,7 +591,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>最小总深度</span>
+              <span className={styles.infoLabel}>{l('Minimum Total Depth', '最小总深度')}</span>
               <input
                 type="number"
                 min={0}
@@ -602,7 +604,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>人工干预锁定开关</span>
+              <span className={styles.infoLabel}>{l('Manual Intervention Lock', '人工干预锁定开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -611,7 +613,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>人工冷却秒数</span>
+              <span className={styles.infoLabel}>{l('Manual Cooldown (seconds)', '人工冷却秒数')}</span>
               <input
                 type="number"
                 min={0}
@@ -626,7 +628,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>数据质量拦截开关</span>
+              <span className={styles.infoLabel}>{l('Data Quality Blocking', '数据质量拦截开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -635,7 +637,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>DQ=RED 时拦截</span>
+              <span className={styles.infoLabel}>{l('Block When DQ=RED', 'DQ=RED 时拦截')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -644,7 +646,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               />
             </div>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>Intent Command 开关</span>
+              <span className={styles.infoLabel}>{l('Intent Command', 'Intent Command 开关')}</span>
               <input
                 type="checkbox"
                 disabled={guardrailsLoading || guardrailsSaving}
@@ -655,7 +657,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           </div>
           <div className={styles.actions}>
             <button className={styles.actionButton} disabled={guardrailsSaving} onClick={saveGuardrails}>
-              {guardrailsSaving ? '保存中…' : '保存'}
+              {guardrailsSaving ? l('Saving…', '保存中…') : l('Save', '保存')}
             </button>
           </div>
         </div>

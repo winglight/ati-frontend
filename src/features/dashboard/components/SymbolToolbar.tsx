@@ -1,6 +1,10 @@
 import { ChangeEvent } from 'react';
+import i18n, { useTranslation } from '@i18n';
 import styles from './SymbolToolbar.module.css';
 import { SymbolInfo, TimeframeOption } from '../types';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface SymbolToolbarProps {
   symbols: SymbolInfo[];
@@ -19,6 +23,7 @@ function SymbolToolbar({
   onSymbolChange,
   onTimeframeChange
 }: SymbolToolbarProps) {
+  useTranslation();
   const handleSymbolChange = (event: ChangeEvent<HTMLSelectElement>) => {
     onSymbolChange?.(event.target.value);
   };
@@ -54,10 +59,10 @@ function SymbolToolbar({
       </div>
       <div className={styles.group}>
         <button type="button" className={styles.secondaryButton}>
-          订阅设置
+          {l('Subscription Settings', '订阅设置')}
         </button>
         <button type="button" className={styles.actionButton}>
-          快速下单
+          {l('Quick Order', '快速下单')}
         </button>
       </div>
     </div>

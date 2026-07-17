@@ -1,7 +1,11 @@
 import PanelCard, { PanelAction } from './PanelCard';
+import i18n, { useTranslation } from '@i18n';
 import styles from './DepthPanel.module.css';
 import type { DepthSnapshot } from '../types';
 import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '../../../utils/timezone.js';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface DepthPanelProps {
   depth: DepthSnapshot;
@@ -14,8 +18,6 @@ const formatNumber = (value: number | null | undefined): string => {
   return value.toFixed(2);
 };
 
-const DISPLAY_LOCALE = 'zh-CN';
-
 const formatTimestamp = (value: string | undefined): string => {
   if (!value) {
     return '—';
@@ -27,40 +29,41 @@ const formatTimestamp = (value: string | undefined): string => {
       minute: '2-digit',
       second: '2-digit'
     },
-    DISPLAY_LOCALE,
+    (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN',
     DEFAULT_MARKET_TIMEZONE
   );
   return formatted ?? value;
 };
 
 function DepthPanel({ depth }: DepthPanelProps) {
-  const actions: PanelAction[] = [{ label: '订阅 DOM' }];
+  useTranslation();
+  const actions: PanelAction[] = [{ label: l('Subscribe to DOM', '订阅 DOM') }];
 
   return (
-    <PanelCard title="盘口深度" actions={actions}>
+    <PanelCard title={l('Market Depth', '盘口深度')} actions={actions}>
       <div className={styles.container}>
         <div className={styles.summaryRow}>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>中间价</span>
+            <span className={styles.summaryLabel}>{l('Mid Price', '中间价')}</span>
             <span className={styles.summaryValue}>{formatNumber(depth.midPrice ?? null)}</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>价差</span>
+            <span className={styles.summaryLabel}>{l('Spread', '价差')}</span>
             <span className={styles.summaryValue}>{formatNumber(depth.spread ?? null)}</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>更新时间</span>
+            <span className={styles.summaryLabel}>{l('Updated', '更新时间')}</span>
             <span className={styles.summaryValue}>{formatTimestamp(depth.updatedAt)}</span>
           </div>
         </div>
         <div className={styles.tablesRow}>
           <div className={styles.tableWrapper}>
-            <div className={styles.title}>买盘</div>
+            <div className={styles.title}>{l('Bids', '买盘')}</div>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>价格</th>
-                  <th>数量</th>
+                  <th>{l('Price', '价格')}</th>
+                  <th>{l('Size', '数量')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -74,12 +77,12 @@ function DepthPanel({ depth }: DepthPanelProps) {
             </table>
           </div>
           <div className={styles.tableWrapper}>
-            <div className={styles.title}>卖盘</div>
+            <div className={styles.title}>{l('Asks', '卖盘')}</div>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>价格</th>
-                  <th>数量</th>
+                  <th>{l('Price', '价格')}</th>
+                  <th>{l('Size', '数量')}</th>
                 </tr>
               </thead>
               <tbody>

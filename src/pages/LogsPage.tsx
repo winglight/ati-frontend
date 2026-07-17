@@ -14,6 +14,10 @@ import {
   setSearch
 } from '@store/slices/logsSlice';
 import type { LogEntry } from '@services/logsApi';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
@@ -77,6 +81,7 @@ const renderContext = (entry: LogEntry): JSX.Element => {
 };
 
 function LogsPage() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const logsState = useAppSelector((state) => state.logs);
   const [searchInput, setSearchInput] = useState(logsState.filters.search);
@@ -211,24 +216,24 @@ function LogsPage() {
   const streamStatusLabel = useMemo(() => {
     switch (logsState.streamStatus) {
       case 'polling':
-        return '检查更新中…';
+        return l('Checking for updates…', '检查更新中…');
       case 'active':
-        return '自动刷新已开启';
+        return l('Auto-refresh enabled', '自动刷新已开启');
       case 'failed':
-        return logsState.streamError ? `实时更新失败：${logsState.streamError}` : '实时更新失败';
+        return logsState.streamError ? l(`Live updates failed: ${logsState.streamError}`, `实时更新失败：${logsState.streamError}`) : l('Live updates failed', '实时更新失败');
       default:
-        return '待命';
+        return l('Idle', '待命');
     }
   }, [logsState.streamStatus, logsState.streamError]);
 
   return (
     <div className={layoutStyles.page}>
       <PageHeader
-        title="系统日志"
-        description="查询运行日志、过滤关键事件并追踪请求上下文。"
+        title={l('System Logs', '系统日志')}
+        description={l('Search runtime logs, filter key events, and trace request context.', '查询运行日志、过滤关键事件并追踪请求上下文。')}
         actions={[
           {
-            label: isLoading ? '刷新中…' : '刷新数据',
+            label: isLoading ? l('Refreshing…', '刷新中…') : l('Refresh Data', '刷新数据'),
             variant: 'outline',
             onClick: handleRefresh,
             disabled: isLoading
@@ -241,7 +246,7 @@ function LogsPage() {
           <div className={styles.filterRow}>
             <div className={styles.filterField}>
               <label className={styles.filterLabel} htmlFor="startTime">
-                起始时间
+                {l('Start Time', '起始时间')}
               </label>
               <input
                 id="startTime"
@@ -253,7 +258,7 @@ function LogsPage() {
             </div>
             <div className={styles.filterField}>
               <label className={styles.filterLabel} htmlFor="endTime">
-                结束时间
+                {l('End Time', '结束时间')}
               </label>
               <input
                 id="endTime"
@@ -265,7 +270,7 @@ function LogsPage() {
             </div>
             <div className={styles.filterField}>
               <label className={styles.filterLabel} htmlFor="searchText">
-                关键字
+                {l('Keywords', '关键字')}
               </label>
               <div className={styles.searchRow}>
                 <input
@@ -274,7 +279,7 @@ function LogsPage() {
                   className={`${styles.input} ${styles.searchInput}`}
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="模块、请求 ID、关键字…"
+                  placeholder={l('Module, request ID, keywords…', '模块、请求 ID、关键字…')}
                 />
                 <button
                   type="button"
@@ -282,7 +287,7 @@ function LogsPage() {
                   onClick={handleResetFilters}
                   disabled={isLoading}
                 >
-                  重置
+                  {l('Reset', '重置')}
                 </button>
                 <button
                   type="button"
@@ -290,14 +295,14 @@ function LogsPage() {
                   onClick={handleApplySearch}
                   disabled={isLoading}
                 >
-                  应用
+                  {l('Apply', '应用')}
                 </button>
               </div>
             </div>
           </div>
 
           <div className={styles.levelsRow}>
-            <span className={styles.filterLabel}>日志级别</span>
+            <span className={styles.filterLabel}>{l('Log Levels', '日志级别')}</span>
             <div className={styles.levelChips}>
               {levelOptions.map((level) => {
                 const active = logsState.filters.levels.includes(level);
@@ -325,14 +330,14 @@ function LogsPage() {
 
           <div className={styles.metaGrid}>
             <div className={styles.metaCard}>
-              <span className={styles.metaLabel}>日志文件</span>
+              <span className={styles.metaLabel}>{l('Log Files', '日志文件')}</span>
               <span
                 className={styles.metaValue}
                 title={logsState.sourcePaths.length > 0 ? logsState.sourcePaths.join('\n') : undefined}
               >
                 {logsState.sourcePaths.length > 0
-                  ? `${logsState.sourcePaths.length} 个文件`
-                  : logsState.sourcePath ?? '未配置'}
+                  ? l(`${logsState.sourcePaths.length} files`, `${logsState.sourcePaths.length} 个文件`)
+                  : logsState.sourcePath ?? l('Not configured', '未配置')}
               </span>
               {logsState.sourcePaths.length > 0 ? (
                 <span className={styles.metaHint}>
@@ -346,15 +351,15 @@ function LogsPage() {
               ) : null}
             </div>
             <div className={styles.metaCard}>
-              <span className={styles.metaLabel}>文件更新时间</span>
+              <span className={styles.metaLabel}>{l('File Updated At', '文件更新时间')}</span>
               <span className={styles.metaValue}>{formatTimestamp(logsState.sourceUpdatedAt)}</span>
             </div>
             <div className={styles.metaCard}>
-              <span className={styles.metaLabel}>总条目</span>
+              <span className={styles.metaLabel}>{l('Total Entries', '总条目')}</span>
               <span className={styles.metaValue}>{logsState.total}</span>
             </div>
             <div className={styles.metaCard}>
-              <span className={styles.metaLabel}>可选级别</span>
+              <span className={styles.metaLabel}>{l('Available Levels', '可选级别')}</span>
               <span className={styles.metaValue}>
                 {logsState.availableLevels.length > 0
                   ? logsState.availableLevels.join(' / ')
@@ -362,11 +367,11 @@ function LogsPage() {
               </span>
             </div>
             <div className={styles.metaCard}>
-              <span className={styles.metaLabel}>实时状态</span>
+              <span className={styles.metaLabel}>{l('Live Status', '实时状态')}</span>
               <span className={styles.metaValue}>{streamStatusLabel}</span>
               {logsState.streamStatus === 'active' && logsState.generatedAt ? (
                 <span className={styles.metaHint}>
-                  最近同步：{formatTimestamp(logsState.generatedAt)}
+                  {l('Last sync:', '最近同步：')}{formatTimestamp(logsState.generatedAt)}
                 </span>
               ) : null}
             </div>
@@ -378,19 +383,19 @@ function LogsPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>级别</th>
-                  <th>日志内容</th>
-                  <th>模块</th>
-                  <th>请求 ID</th>
-                  <th>上下文</th>
+                  <th>{l('Time', '时间')}</th>
+                  <th>{l('Level', '级别')}</th>
+                  <th>{l('Message', '日志内容')}</th>
+                  <th>{l('Module', '模块')}</th>
+                  <th>{l('Request ID', '请求 ID')}</th>
+                  <th>{l('Context', '上下文')}</th>
                 </tr>
               </thead>
               <tbody>
                 {logsState.entries.length === 0 && !isLoading ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
-                      暂无日志记录，调整筛选条件后重试。
+                      {l('No log records. Adjust the filters and try again.', '暂无日志记录，调整筛选条件后重试。')}
                     </td>
                   </tr>
                 ) : null}
@@ -416,7 +421,7 @@ function LogsPage() {
 
           <div className={styles.paginationBar}>
             <div className={styles.paginationInfo}>
-              第 {logsState.page} / {totalPages} 页 · 每页
+              {l('Page', '第')} {logsState.page} / {totalPages} {l('· per page', '页 · 每页')}
               <select
                 className={styles.pageSizeSelect}
                 value={logsState.pageSize}
@@ -428,7 +433,7 @@ function LogsPage() {
                   </option>
                 ))}
               </select>
-              条 · 共 {logsState.total} 条
+              {l(`· ${logsState.total} total`, `条 · 共 ${logsState.total} 条`)}
             </div>
             <div className={styles.paginationControls}>
               <button
@@ -437,7 +442,7 @@ function LogsPage() {
                 onClick={() => handlePageChange(logsState.page - 1)}
                 disabled={logsState.page <= 1 || isLoading}
               >
-                上一页
+                {l('Previous', '上一页')}
               </button>
               <button
                 type="button"
@@ -445,7 +450,7 @@ function LogsPage() {
                 onClick={() => handlePageChange(logsState.page + 1)}
                 disabled={isLoading || (!logsState.hasNext && logsState.page >= totalPages)}
               >
-                下一页
+                {l('Next', '下一页')}
               </button>
             </div>
           </div>

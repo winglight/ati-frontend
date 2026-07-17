@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
   fetchSpecDeploymentPerformanceList,
@@ -9,6 +9,7 @@ import { useAppSelector } from '@store/hooks';
 import { formatDateKey } from '@features/strategies/utils/dateAggregation';
 import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
 import { getBrowserResolvedTimeZone } from '@utils/timezone';
+import { useTranslation } from '@i18n';
 import styles from './SpecPerformanceModal.module.css';
 
 interface SpecPerformanceModalProps {
@@ -47,6 +48,9 @@ const formatInteger = (value?: number | null): string => {
 };
 
 export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceModalProps) {
+  const { i18n } = useTranslation();
+  const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+  const l = useCallback((english: string, chinese: string) => isEnglish ? english : chinese, [isEnglish]);
   const token = useAppSelector((state) => state.auth.token);
   const browserTimezone = useMemo(() => getBrowserResolvedTimeZone() ?? 'UTC', []);
   const [items, setItems] = useState<SpecDeploymentPerformanceSummary[]>([]);
@@ -82,7 +86,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
         if (cancelled) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : '加载 SPEC 绩效失败');
+        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC performance', '加载 SPEC 绩效失败'));
       })
       .finally(() => {
         if (!cancelled) {
@@ -92,7 +96,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     return () => {
       cancelled = true;
     };
-  }, [endTime, open, startTime, token]);
+  }, [endTime, l, open, startTime, token]);
 
   const orderedItems = useMemo(
     () =>
@@ -131,7 +135,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="SPEC 策略绩效" size="xl">
+    <Modal open={open} onClose={onClose} title={l('SPEC Strategy Performance', 'SPEC 策略绩效')} size="xl">
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
       <div className={styles.toolbar}>
         <div className={styles.dateInputs}>
@@ -139,37 +143,37 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
           <span>—</span>
           <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
         </div>
-        <span className={styles.summaryLabel}>时区：{browserTimezone}</span>
+        <span className={styles.summaryLabel}>{l('Timezone:', '时区：')} {browserTimezone}</span>
         <button className={styles.sortButton} type="button" onClick={() => setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'))}>
-          {sortDir === 'asc' ? '升序' : '降序'}
+          {sortDir === 'asc' ? l('Ascending', '升序') : l('Descending', '降序')}
         </button>
       </div>
       <div className={styles.summaryGrid}>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>累计 Realized</span>
+          <span className={styles.summaryLabel}>{l('Total Realized', '累计 Realized')}</span>
           <strong>{formatNumber(summary?.totalRealizedPnl ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>累计 Commission</span>
+          <span className={styles.summaryLabel}>{l('Total Commission', '累计 Commission')}</span>
           <strong>{formatNumber(summary?.totalCommission ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>累计成交</span>
+          <span className={styles.summaryLabel}>{l('Total Trades', '累计成交')}</span>
           <strong>{formatInteger(summary?.totalTradeCount ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>运行中部署</span>
+          <span className={styles.summaryLabel}>{l('Running Deployments', '运行中部署')}</span>
           <strong>{formatInteger(summary?.activeDeploymentCount ?? null)}</strong>
         </div>
       </div>
       {loading ? (
-        <div className={styles.empty}>加载中...</div>
+        <div className={styles.empty}>{l('Loading...', '加载中...')}</div>
       ) : orderedItems.length ? (
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>策略</th>
+                <th>{l('Strategy', '策略')}</th>
                 <th>Symbol</th>
                 <th>Status</th>
                 <th onClick={() => toggleSort('netPnl')}>Net PnL</th>
@@ -202,7 +206,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
           </table>
         </div>
       ) : (
-        <div className={styles.empty}>当前没有可展示的 SPEC 绩效数据。</div>
+        <div className={styles.empty}>{l('No SPEC performance data to display.', '当前没有可展示的 SPEC 绩效数据。')}</div>
       )}
     </Modal>
   );

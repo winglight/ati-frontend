@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import i18n, { useTranslation } from '@i18n';
 import type { SymbolInfo } from '../types';
 import styles from './SymbolCombobox.module.css';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface SymbolComboboxProps {
   value: string;
@@ -100,6 +104,7 @@ const filterOptions = (options: ComboboxOption[], query: string): ComboboxOption
 };
 
 function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolComboboxProps) {
+  useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const [history, setHistory] = useState<ComboboxOption[]>([]);
@@ -226,7 +231,7 @@ function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolCombobo
         <input
           className={styles.input}
           value={inputValue}
-          placeholder={placeholder ?? '输入或选择合约'}
+          placeholder={placeholder ?? l('Enter or select a contract', '输入或选择合约')}
           onChange={(event) => {
             setInputValue(event.target.value);
             setOpen(true);
@@ -240,7 +245,7 @@ function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolCombobo
         <button
           type="button"
           className={styles.toggleButton}
-          aria-label={open ? '收起合约列表' : '展开合约列表'}
+          aria-label={open ? l('Collapse contract list', '收起合约列表') : l('Expand contract list', '展开合约列表')}
           onClick={() => {
             setOpen((previous) => !previous);
             setHighlightIndex(-1);
@@ -264,7 +269,7 @@ function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolCombobo
             >
               <div className={styles.optionLabel}>{option.label}</div>
               {option.description ? <div className={styles.optionDescription}>{option.description}</div> : null}
-              <span className={styles.optionBadge}>{option.source === 'history' ? '历史' : '热门'}</span>
+              <span className={styles.optionBadge}>{option.source === 'history' ? l('History', '历史') : l('Popular', '热门')}</span>
             </li>
           ))}
         </ul>

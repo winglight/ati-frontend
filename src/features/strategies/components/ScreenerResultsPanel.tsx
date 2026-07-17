@@ -17,6 +17,10 @@ import {
 } from '@services/strategyApi';
 import { formatTimestamp } from './formatTimestamp';
 import styles from './ScreenerResultsPanel.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface ScreenerResultsPanelProps {
   strategyId: string;
@@ -111,6 +115,7 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
     { strategyId, showHeader = true, showActions = true, variant = 'default', onSummaryChange },
     ref
   ) => {
+    useTranslation();
     const isEmbedded = variant === 'embedded';
     const dispatch = useAppDispatch();
     const token = useAppSelector((state) => state.auth.token);
@@ -373,7 +378,7 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
           setSelectedRunId(results[0].runId);
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : '加载筛选历史失败';
+        const message = error instanceof Error ? error.message : l('Failed to load screener history', '加载筛选历史失败');
         setHistoryStatus('failed');
         setPanelError(message);
         dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
@@ -392,7 +397,7 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
         setPanelError(null);
         setLastResultCount(Array.isArray(result?.symbols) ? result?.symbols.length : null);
       } catch (error) {
-        const message = error instanceof Error ? error.message : '加载筛选明细失败';
+        const message = error instanceof Error ? error.message : l('Failed to load screener details', '加载筛选明细失败');
         setDetailStatus('failed');
         setPanelError(message);
         dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
@@ -420,9 +425,9 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
           setLastResultCount(resultCount);
         }
         setPanelError(null);
-        dispatch(addToast({ message: '筛选任务已触发', variant: 'success', preventDuplicates: true }));
+        dispatch(addToast({ message: l('Screener job triggered', '筛选任务已触发'), variant: 'success', preventDuplicates: true }));
       } catch (error) {
-        const message = error instanceof Error ? error.message : '触发筛选失败';
+        const message = error instanceof Error ? error.message : l('Failed to trigger screener', '触发筛选失败');
         setPanelError(message);
         dispatch(addToast({ message, variant: 'error', preventDuplicates: true }));
       }
@@ -469,17 +474,17 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
                   Screener Results
                 </div>
                 <div className={`${styles.subtitle} ${isEmbedded ? styles.subtitleEmbedded : ''}`}>
-                  查看历史筛选记录与单次结果明细。
+                  {l('View screener history and individual result details.', '查看历史筛选记录与单次结果明细。')}
                 </div>
               </div>
             ) : null}
             {showActions ? (
               <div className={styles.actions}>
                 <button type="button" className={styles.primaryButton} onClick={handleRun}>
-                  手动筛选
+                  {l('Run Manually', '手动筛选')}
                 </button>
                 <button type="button" className={styles.secondaryButton} onClick={handleRefresh}>
-                  刷新
+                  {l('Refresh', '刷新')}
                 </button>
               </div>
             ) : null}
@@ -489,18 +494,18 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
         <div className={`${styles.contentGrid} ${isEmbedded ? styles.contentGridEmbedded : ''}`}>
           <div className={`${styles.card} ${isEmbedded ? styles.cardEmbedded : ''}`}>
             <div className={`${styles.cardHeader} ${isEmbedded ? styles.cardHeaderEmbedded : ''}`}>
-              历史记录
+              {l('History', '历史记录')}
             </div>
             {historyStatus === 'loading' ? (
-              <div className={styles.emptyState}>加载中...</div>
+              <div className={styles.emptyState}>{l('Loading...', '加载中...')}</div>
             ) : history.length === 0 ? (
-              <div className={styles.emptyState}>暂无筛选记录。</div>
+              <div className={styles.emptyState}>{l('No screener records.', '暂无筛选记录。')}</div>
             ) : (
               <ul className={styles.historyList}>
                 {history.map((entry) => {
                   const isActive = entry.runId === selectedRunId;
                   const formattedRunAt = formatTimestamp(entry.runAt);
-                  const title = formattedRunAt !== '—' ? formattedRunAt : entry.tradingDate ?? '筛选记录';
+                  const title = formattedRunAt !== '—' ? formattedRunAt : entry.tradingDate ?? l('Screener Record', '筛选记录');
                   return (
                     <li key={entry.runId}>
                       <button
@@ -524,14 +529,14 @@ const ScreenerResultsPanel = forwardRef<ScreenerResultsPanelHandle, ScreenerResu
 
           <div className={`${styles.card} ${isEmbedded ? styles.cardEmbedded : ''}`}>
             <div className={`${styles.cardHeader} ${isEmbedded ? styles.cardHeaderEmbedded : ''}`}>
-              单次明细
+              {l('Run Details', '单次明细')}
             </div>
             {detailStatus === 'loading' ? (
-              <div className={styles.emptyState}>加载明细中...</div>
+              <div className={styles.emptyState}>{l('Loading details...', '加载明细中...')}</div>
             ) : !selectedRun ? (
-              <div className={styles.emptyState}>请选择左侧记录查看明细。</div>
+              <div className={styles.emptyState}>{l('Select a record on the left to view details.', '请选择左侧记录查看明细。')}</div>
             ) : !detail || !detail.symbols || detail.symbols.length === 0 ? (
-              <div className={styles.emptyState}>暂无明细数据。</div>
+              <div className={styles.emptyState}>{l('No detail data.', '暂无明细数据。')}</div>
             ) : (
               <div className={styles.tableWrapper}>
                 <table className={styles.table}>

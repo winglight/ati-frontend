@@ -1,4 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
+import i18n, { useTranslation } from '@i18n';
 import PanelCard from '@features/dashboard/components/PanelCard';
 import type {
   StrategyItem,
@@ -13,6 +14,9 @@ import {
 import type { RequestStatus } from '@store/slices/strategiesSlice';
 import styles from './StrategyListCard.module.css';
 import { DOM_KEYWORDS, KLINE_KEYWORDS, SCREENER_KEYWORDS, includesKeyword } from './strategyKeywords';
+
+const l = (english: string, chinese: string) =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface StrategyListCardProps {
   strategies: StrategyItem[];
@@ -31,14 +35,14 @@ interface StrategyListCardProps {
 const statusBadge = (status: StrategyItem['status']) => {
   switch (status) {
     case 'running':
-      return { label: '运行中', className: `${styles.statusBadge} ${styles.statusRunning}` };
+      return { label: l('Running', '运行中'), className: `${styles.statusBadge} ${styles.statusRunning}` };
     case 'error':
-      return { label: '异常', className: `${styles.statusBadge} ${styles.statusError}` };
+      return { label: l('Error', '异常'), className: `${styles.statusBadge} ${styles.statusError}` };
     case 'starting':
-      return { label: '启动中', className: `${styles.statusBadge} ${styles.statusStarting}` };
+      return { label: l('Starting', '启动中'), className: `${styles.statusBadge} ${styles.statusStarting}` };
     case 'stopped':
     default:
-      return { label: '已停止', className: `${styles.statusBadge} ${styles.statusStopped}` };
+      return { label: l('Stopped', '已停止'), className: `${styles.statusBadge} ${styles.statusStopped}` };
   }
 };
 
@@ -94,11 +98,12 @@ function StrategyListCard({
   onStop,
   onEdit
 }: StrategyListCardProps) {
+  useTranslation();
   return (
-    <PanelCard title="策略列表" headerMeta={headerMeta}>
+    <PanelCard title={l('Strategy List', '策略列表')} headerMeta={headerMeta}>
       <div className={styles.list}>
         {strategies.length === 0 ? (
-          <div className={styles.empty}>暂无策略，等待创建或注册。</div>
+          <div className={styles.empty}>{l('No strategies. Waiting for one to be created or registered.', '暂无策略，等待创建或注册。')}</div>
         ) : (
           strategies.map((strategy) => {
             const badge = statusBadge(strategy.status);
@@ -167,13 +172,13 @@ function StrategyListCard({
                     {isScreener ? (
                       <>
                         <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>扫描代码</span>
+                          <span className={styles.metricLabel}>{l('Scanned Symbols', '扫描代码')}</span>
                           <span className={styles.metricValue}>
                             {strategy.screenerProfile?.scan_code ?? '—'}
                           </span>
                         </div>
                         <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>结果数量</span>
+                          <span className={styles.metricLabel}>{l('Results', '结果数量')}</span>
                           <span className={styles.metricValue}>
                             {strategy.screenerProfile?.number_of_rows ?? '—'}
                           </span>
@@ -182,7 +187,7 @@ function StrategyListCard({
                     ) : (
                       <>
                         <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>日内 PnL</span>
+                          <span className={styles.metricLabel}>{l('Daily PnL', '日内 PnL')}</span>
                           <span
                             className={`${styles.metricValue} ${
                               dailyPnl === null
@@ -196,7 +201,7 @@ function StrategyListCard({
                           </span>
                         </div>
                         <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>日内交易次数</span>
+                          <span className={styles.metricLabel}>{l('Daily Trades', '日内交易次数')}</span>
                           <span className={styles.metricValue}>{formatDailyTrades(dailyTrades)}</span>
                         </div>
                       </>
@@ -211,7 +216,7 @@ function StrategyListCard({
                       onClick={handleEdit}
                       disabled={isLoading}
                     >
-                      编辑
+                      {l('Edit', '编辑')}
                     </button>
                     <button
                       type="button"
@@ -219,14 +224,14 @@ function StrategyListCard({
                       onClick={handleStartStop}
                       disabled={isLoading}
                     >
-                      {isLoading ? '处理中...' : strategy.status === 'running' ? '停止' : '启动'}
+                      {isLoading ? l('Processing...', '处理中...') : strategy.status === 'running' ? l('Stop', '停止') : l('Start', '启动')}
                     </button>
                   </div>
                   {isFailed ? (
                     <div className={styles.operationError} role="status" aria-live="polite">
-                      <span className={styles.operationErrorBadge}>启动失败</span>
+                      <span className={styles.operationErrorBadge}>{l('Start Failed', '启动失败')}</span>
                       <span className={styles.operationErrorMessage}>
-                        {operationErrorMessage ?? '启动策略失败，请稍后重试'}
+                        {operationErrorMessage ?? l('Failed to start the strategy. Try again later.', '启动策略失败，请稍后重试')}
                       </span>
                     </div>
                   ) : null}

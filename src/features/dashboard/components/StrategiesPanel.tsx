@@ -48,6 +48,7 @@ interface StrategiesPanelResyncController {
 }
 
 function useStrategiesResyncController(): StrategiesPanelResyncController {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const subscriptionResyncStatus = useAppSelector((state) => state.strategies.subscriptionResyncStatus);
   const subscriptionResyncError = useAppSelector((state) => state.strategies.subscriptionResyncError);
@@ -64,7 +65,7 @@ function useStrategiesResyncController(): StrategiesPanelResyncController {
         if (result.refreshed) {
           dispatch(
             addToast({
-              message: result.message ?? `${strategy.name ?? '策略'}订阅已重新同步`,
+              message: result.message ?? t('strategies.subscription.resync_success', { defaultValue: '{{name}} subscription resynchronized', name: strategy.name ?? 'Strategy' }),
               variant: 'success',
               preventDuplicates: true
             })
@@ -73,7 +74,7 @@ function useStrategiesResyncController(): StrategiesPanelResyncController {
           const message =
             result.message ??
             subscriptionResyncErrorRef.current?.[strategy.id] ??
-            `${strategy.name ?? '策略'}订阅状态未更新，请稍后重试`;
+            t('strategies.subscription.resync_not_updated', { defaultValue: '{{name}} subscription status was not updated. Try again later.', name: strategy.name ?? 'Strategy' });
           dispatch(
             addToast({
               message,
@@ -88,7 +89,7 @@ function useStrategiesResyncController(): StrategiesPanelResyncController {
             ? error
             : error instanceof Error && error.message
             ? error.message
-            : `${strategy.name ?? '策略'}订阅重新同步失败`;
+            : t('strategies.subscription.resync_failed', { defaultValue: 'Failed to resynchronize {{name}} subscription', name: strategy.name ?? 'Strategy' });
         dispatch(
           addToast({
             message,
@@ -98,7 +99,7 @@ function useStrategiesResyncController(): StrategiesPanelResyncController {
         );
       }
     },
-    [dispatch]
+    [dispatch, t]
   );
 
   return {
@@ -1172,7 +1173,7 @@ function StrategiesPanel({
                   ) : null}
                   {showNextOpen ? (
                     <span className={styles.runtimeNextOpen}>
-                      下次开盘 {nextOpenText} ({nextOpenCountdown})
+                      {t('strategies.runtime.next_open', 'Next open')} {nextOpenText} ({nextOpenCountdown})
                     </span>
                   ) : null}
                 </div>
@@ -1189,7 +1190,7 @@ function StrategiesPanel({
                           ) : null}
                         </>
                       ) : (
-                        <span className={styles.logSummaryEmpty}>风控 —</span>
+                        <span className={styles.logSummaryEmpty}>{t('strategies.runtime.risk', 'Risk')} —</span>
                       )}
                     </div>
                     <div className={styles.logSummaryLine}>
@@ -1203,7 +1204,7 @@ function StrategiesPanel({
                           </span>
                         </>
                       ) : (
-                        <span className={styles.logSummaryEmpty}>信号 —</span>
+                        <span className={styles.logSummaryEmpty}>{t('strategies.runtime.signal', 'Signal')} —</span>
                       )}
                     </div>
                   </div>

@@ -10,8 +10,13 @@ import {
   parseNewsDateTimeLocalInput,
   toNewsDateTimeLocalInputValue
 } from '@utils/newsTime';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 function NewsLlmTradeLogsPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [status, setStatus] = useState('');
   const [startInput, setStartInput] = useState('');
@@ -27,7 +32,7 @@ function NewsLlmTradeLogsPage() {
 
   const loadLogs = useCallback(async () => {
     if (!token) {
-      setError('当前尚未登录，无法查询 LLM 日志。');
+      setError(l('You are not signed in, so LLM logs cannot be queried.', '当前尚未登录，无法查询 LLM 日志。'));
       setLogs([]);
       setTotal(0);
       return;
@@ -45,7 +50,7 @@ function NewsLlmTradeLogsPage() {
       setLogs(response.items);
       setTotal(response.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取日志失败');
+      setError(err instanceof Error ? err.message : l('Failed to load logs', '获取日志失败'));
     } finally {
       setLoading(false);
     }
@@ -97,10 +102,10 @@ function NewsLlmTradeLogsPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="News LLM Trade"
-        description="查看 LLM 请求/响应日志，支持时间与状态筛选。"
+        description={l('View LLM request/response logs with time and status filters.', '查看 LLM 请求/响应日志，支持时间与状态筛选。')}
         actions={[
           {
-            label: loading ? '刷新中…' : '刷新日志',
+            label: loading ? l('Refreshing…', '刷新中…') : l('Refresh Logs', '刷新日志'),
             variant: 'outline',
             onClick: loadLogs,
             disabled: loading
@@ -113,13 +118,13 @@ function NewsLlmTradeLogsPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>筛选条件</h2>
-              <div className={styles.sectionHint}>按照时间范围与状态筛选日志。</div>
+              <h2 className={styles.sectionTitle}>{l('Filters', '筛选条件')}</h2>
+              <div className={styles.sectionHint}>{l('Filter logs by time range and status.', '按照时间范围与状态筛选日志。')}</div>
             </div>
           </div>
           <div className={styles.formGrid}>
             <div className={styles.field}>
-              <label className={styles.label}>开始时间</label>
+              <label className={styles.label}>{l('Start Time', '开始时间')}</label>
               <input
                 type="datetime-local"
                 className={styles.input}
@@ -128,7 +133,7 @@ function NewsLlmTradeLogsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>结束时间</label>
+              <label className={styles.label}>{l('End Time', '结束时间')}</label>
               <input
                 type="datetime-local"
                 className={styles.input}
@@ -137,7 +142,7 @@ function NewsLlmTradeLogsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>状态</label>
+              <label className={styles.label}>{l('Status', '状态')}</label>
               <input
                 className={styles.input}
                 value={status}
@@ -149,7 +154,7 @@ function NewsLlmTradeLogsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>每页数量</label>
+              <label className={styles.label}>{l('Rows per Page', '每页数量')}</label>
               <select
                 className={styles.select}
                 value={pageSize}
@@ -172,27 +177,27 @@ function NewsLlmTradeLogsPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>LLM 请求日志</h2>
-              <div className={styles.sectionHint}>共 {total} 条记录。</div>
+              <h2 className={styles.sectionTitle}>{l('LLM Request Logs', 'LLM 请求日志')}</h2>
+              <div className={styles.sectionHint}>{l(`${total} records.`, `共 ${total} 条记录。`)}</div>
             </div>
           </div>
           <div className={styles.tableWrapper}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>状态</th>
-                  <th>模型</th>
-                  <th>耗时</th>
+                  <th>{l('Time', '时间')}</th>
+                  <th>{l('Status', '状态')}</th>
+                  <th>{l('Model', '模型')}</th>
+                  <th>{l('Duration', '耗时')}</th>
                   <th>Prompt</th>
-                  <th>请求/响应</th>
+                  <th>{l('Request / Response', '请求/响应')}</th>
                 </tr>
               </thead>
               <tbody>
                 {logs.length === 0 && !loading ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
-                      暂无日志记录，调整筛选条件后重试。
+                      {l('No log records. Adjust the filters and try again.', '暂无日志记录，调整筛选条件后重试。')}
                     </td>
                   </tr>
                 ) : null}
@@ -223,7 +228,7 @@ function NewsLlmTradeLogsPage() {
 
           <div className={styles.paginationBar}>
             <div className={styles.paginationInfo}>
-              第 {page} / {totalPages} 页 · 每页 {pageSize} 条
+              {l(`Page ${page} / ${totalPages} · ${pageSize} per page`, `第 ${page} / ${totalPages} 页 · 每页 ${pageSize} 条`)}
             </div>
             <div className={styles.paginationControls}>
               <button
@@ -232,7 +237,7 @@ function NewsLlmTradeLogsPage() {
                 onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
                 disabled={page <= 1 || loading}
               >
-                上一页
+                {l('Previous', '上一页')}
               </button>
               <button
                 type="button"
@@ -240,7 +245,7 @@ function NewsLlmTradeLogsPage() {
                 onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
                 disabled={loading || page >= totalPages}
               >
-                下一页
+                {l('Next', '下一页')}
               </button>
             </div>
           </div>

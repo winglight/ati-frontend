@@ -539,18 +539,18 @@ function OrderEntryModal({
     event.preventDefault();
     const quantity = parseNumber(formValues.quantity);
     if (!formValues.symbol.trim()) {
-      setValidationError('请选择要下单的合约。');
+      setValidationError(t('modals.order_entry.validation.symbol_required', 'Select a contract.'));
       return;
     }
     if (quantity === null || quantity <= 0) {
-      setValidationError('请输入有效的下单数量。');
+      setValidationError(t('modals.order_entry.validation.quantity_invalid', 'Enter a valid order quantity.'));
       return;
     }
     let price: number | null = null;
     if (formValues.type !== 'market') {
       price = parseNumber(formValues.price);
       if (price === null || price <= 0) {
-        setValidationError('限价 / 触发价需要大于 0。');
+        setValidationError(t('modals.order_entry.validation.price_invalid', 'The limit or trigger price must be greater than 0.'));
         return;
       }
     }
@@ -558,7 +558,7 @@ function OrderEntryModal({
     if (formValues.type === 'stop') {
       stopPrice = parseNumber(formValues.stopPrice);
       if (stopPrice === null || stopPrice <= 0) {
-        setValidationError('止损触发价需要大于 0。');
+        setValidationError(t('modals.order_entry.validation.stop_price_invalid', 'The stop trigger price must be greater than 0.'));
         return;
       }
     }

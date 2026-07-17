@@ -11,6 +11,10 @@ import {
   mapRiskEvents,
   RiskApiError
 } from '@services/riskApi';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface RiskRuleDetailModalProps {
   open: boolean;
@@ -26,16 +30,16 @@ const formatNumber = (value?: number | null, digits = 2): string => {
 };
 
 const formatSide = (side: OrderItem['side']): string => {
-  return side === 'sell' ? '卖出' : '买入';
+  return side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入');
 };
 
 const STATUS_LABELS: Record<OrderItem['status'], string> = {
-  working: '进行中',
-  filled: '已成交',
-  cancelled: '已撤销',
-  rejected: '已拒绝',
-  pending: '待提交',
-  inactive: '已失效'
+  working: l('Working', '进行中'),
+  filled: l('Filled', '已成交'),
+  cancelled: l('Cancelled', '已撤销'),
+  rejected: l('Rejected', '已拒绝'),
+  pending: l('Pending', '待提交'),
+  inactive: l('Inactive', '已失效')
 };
 
 const formatStatus = (status: OrderItem['status']): string => {
@@ -98,7 +102,7 @@ const resolveEventQuantity = (event: RiskEventItem): number | null => {
 const classifyClosure = (event: RiskEventItem): string => {
   const message = event.message.toLowerCase();
   if (message.includes('take-profit') || message.includes('take profit') || message.includes('止盈') || message.includes('获利')) {
-    return '止盈';
+    return l('Take Profit', '止盈');
   }
   if (
     message.includes('stop-loss') ||
@@ -107,18 +111,18 @@ const classifyClosure = (event: RiskEventItem): string => {
     message.includes('亏损') ||
     message.includes('loss')
   ) {
-    return '止损';
+    return l('Stop Loss', '止损');
   }
   const pnl = event.metrics?.['unrealized_pnl'];
   if (typeof pnl === 'number') {
     if (pnl > 0) {
-      return '止盈';
+      return l('Take Profit', '止盈');
     }
     if (pnl < 0) {
-      return '止损';
+      return l('Stop Loss', '止损');
     }
   }
-  return '平仓';
+  return l('Close Position', '平仓');
 };
 
 const formatMetricValue = (value: number | string | null | undefined): string => {
@@ -151,6 +155,7 @@ const formatEventMetrics = (
 };
 
 function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -171,7 +176,7 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
     }
     if (!token) {
       setOrders([]);
-      setOrdersError('无法获取关联订单：缺少认证信息');
+      setOrdersError(l('Unable to load associated orders: authentication is missing', '无法获取关联订单：缺少认证信息'));
       setOrdersLoading(false);
       return () => {
         cancelled = true;
@@ -194,7 +199,7 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
         if (error instanceof OrdersApiError) {
           setOrdersError(error.message);
         } else {
-          setOrdersError('加载关联订单失败');
+          setOrdersError(l('Failed to load associated orders', '加载关联订单失败'));
         }
       })
       .finally(() => {
@@ -220,7 +225,7 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
     }
     if (!token) {
       setEvents([]);
-      setEventsError('无法获取触发记录：缺少认证信息');
+      setEventsError(l('Unable to load trigger history: authentication is missing', '无法获取触发记录：缺少认证信息'));
       setEventsLoading(false);
       return () => {
         cancelled = true;
@@ -243,7 +248,7 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
         if (error instanceof RiskApiError) {
           setEventsError(error.message);
         } else {
-          setEventsError('加载触发记录失败');
+          setEventsError(l('Failed to load trigger history', '加载触发记录失败'));
         }
       })
       .finally(() => {
@@ -263,8 +268,8 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
     }
     const count = rule.metrics?.actions?.close_position ?? 0;
     return (
-      <span className={styles.badge} title="近期期内强制平仓次数">
-        平仓 {count}
+      <span className={styles.badge} title={l('Recent forced close count', '近期期内强制平仓次数')}>
+        {l('Closes', '平仓')} {count}
       </span>
     );
   }, [rule]);
@@ -295,12 +300,12 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
       return 'ATR';
     }
     if (key === 'trail_atr') {
-      return '追踪 ATR';
+      return l('Trailing ATR', '追踪 ATR');
     }
     if (key === 'fixed_rr') {
-      return '固定 RR';
+      return l('Fixed RR', '固定 RR');
     }
-    return '策略退出';
+    return l('Strategy Exit', '策略退出');
   };
 
   const formatEventSize = (event: RiskEventItem): string => {
@@ -315,8 +320,8 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
     <Modal
       open={open}
       onClose={onClose}
-      title={rule ? `风险规则详情 · ${rule.symbol ?? '全局'}` : '风险规则详情'}
-      subtitle="核查风控规则的阈值、仓位限制与最近触发情况"
+      title={rule ? l(`Risk Rule Details · ${rule.symbol ?? 'Global'}`, `风险规则详情 · ${rule.symbol ?? '全局'}`) : l('Risk Rule Details', '风险规则详情')}
+      subtitle={l('Review risk-rule thresholds, position limits, and recent triggers', '核查风控规则的阈值、仓位限制与最近触发情况')}
       size="md"
       headerActions={closureBadge}
     >
@@ -324,11 +329,11 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
         <>
           <div className={styles.grid}>
             <div className={styles.card}>
-              <span className={styles.label}>状态</span>
-              <span className={styles.value}>{rule.enabled ? '启用' : '停用'}</span>
+              <span className={styles.label}>{l('Status', '状态')}</span>
+              <span className={styles.value}>{rule.enabled ? l('Enabled', '启用') : l('Disabled', '停用')}</span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>类型</span>
+              <span className={styles.label}>{l('Type', '类型')}</span>
               <span className={styles.value}>
                 {(() => {
                   const exitConfig = parseExitConfig(rule.notes);
@@ -336,22 +341,22 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
                     return formatExitModeLabel((exitConfig.exit_mode as string | undefined) ?? null);
                   }
                   if (rule.type === 'atr_trailing') {
-                    return 'ATR 跟踪';
+                    return l('ATR Trailing', 'ATR 跟踪');
                   }
-                  return rule.type === 'trailing' ? '跟踪' : '固定';
+                  return rule.type === 'trailing' ? l('Trailing', '跟踪') : l('Fixed', '固定');
                 })()}
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>止损偏移</span>
+              <span className={styles.label}>{l('Stop-loss Offset', '止损偏移')}</span>
               <span className={styles.value}>{formatNumber(rule.stopLossOffset)}</span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>止盈偏移</span>
+              <span className={styles.label}>{l('Take-profit Offset', '止盈偏移')}</span>
               <span className={styles.value}>{formatNumber(rule.takeProfitOffset)}</span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>跟踪距离</span>
+              <span className={styles.label}>{l('Trailing Distance', '跟踪距离')}</span>
               <span className={styles.value}>
                 {rule.type === 'trailing' || rule.type === 'atr_trailing'
                   ? formatNumber(rule.trailingDistance)
@@ -359,7 +364,7 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>跟踪百分比</span>
+              <span className={styles.label}>{l('Trailing Percentage', '跟踪百分比')}</span>
               <span className={styles.value}>
                 {rule.type === 'trailing' || rule.type === 'atr_trailing'
                   ? formatNumber(rule.trailingPercent, 3)
@@ -367,19 +372,19 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>ATR 倍数</span>
+              <span className={styles.label}>{l('ATR Multiple', 'ATR 倍数')}</span>
               <span className={styles.value}>
                 {rule.type === 'atr_trailing' ? formatNumber(rule.atrMultiplier) : '—'}
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>仓位限制</span>
+              <span className={styles.label}>{l('Position Limits', '仓位限制')}</span>
               <span className={styles.value}>
                 {rule.positionLimit
                   ? [
-                      rule.positionLimit.maxNet != null ? `净 ${rule.positionLimit.maxNet}` : null,
-                      rule.positionLimit.maxLong != null ? `多 ${rule.positionLimit.maxLong}` : null,
-                      rule.positionLimit.maxShort != null ? `空 ${rule.positionLimit.maxShort}` : null
+                      rule.positionLimit.maxNet != null ? l(`Net ${rule.positionLimit.maxNet}`, `净 ${rule.positionLimit.maxNet}`) : null,
+                      rule.positionLimit.maxLong != null ? l(`Long ${rule.positionLimit.maxLong}`, `多 ${rule.positionLimit.maxLong}`) : null,
+                      rule.positionLimit.maxShort != null ? l(`Short ${rule.positionLimit.maxShort}`, `空 ${rule.positionLimit.maxShort}`) : null
                     ]
                       .filter(Boolean)
                       .join(' / ') || '—'
@@ -387,36 +392,36 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>最新事件</span>
+              <span className={styles.label}>{l('Latest Event', '最新事件')}</span>
               <span className={styles.value}>
                 {rule.metrics?.lastEventAt ? formatDateTime(rule.metrics.lastEventAt) : '—'}
               </span>
             </div>
             <div className={styles.card}>
-              <span className={styles.label}>事件计数</span>
+              <span className={styles.label}>{l('Event Count', '事件计数')}</span>
               <span className={styles.value}>{rule.metrics?.events ?? 0}</span>
             </div>
           </div>
           {rule.notes ? <div className={styles.notes}>{rule.notes}</div> : null}
           <section className={styles.eventsSection}>
             <div className={styles.eventsHeader}>
-              <h4 className={styles.eventsTitle}>触发记录</h4>
-              {eventsLoading ? <span className={styles.eventsStatus}>加载中…</span> : null}
+              <h4 className={styles.eventsTitle}>{l('Trigger History', '触发记录')}</h4>
+              {eventsLoading ? <span className={styles.eventsStatus}>{l('Loading…', '加载中…')}</span> : null}
             </div>
             {eventsError ? <div className={styles.error}>{eventsError}</div> : null}
             {!eventsLoading && !eventsError && events.length === 0 ? (
-              <div className={styles.eventsEmpty}>近期未触发平仓事件</div>
+              <div className={styles.eventsEmpty}>{l('No recent forced-close events', '近期未触发平仓事件')}</div>
             ) : null}
             {!eventsError && events.length > 0 ? (
               <div className={styles.eventsTableWrapper}>
                 <table className={styles.eventsTable}>
                   <thead>
                     <tr>
-                      <th>时间</th>
-                      <th>动作</th>
-                      <th>数量</th>
-                      <th>指标</th>
-                      <th>消息</th>
+                      <th>{l('Time', '时间')}</th>
+                      <th>{l('Action', '动作')}</th>
+                      <th>{l('Quantity', '数量')}</th>
+                      <th>{l('Metric', '指标')}</th>
+                      <th>{l('Message', '消息')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -438,24 +443,24 @@ function RiskRuleDetailModal({ open, rule, onClose }: RiskRuleDetailModalProps) 
           </section>
           <section className={styles.ordersSection}>
             <div className={styles.ordersHeader}>
-              <h4 className={styles.ordersTitle}>关联订单</h4>
-              {ordersLoading ? <span className={styles.ordersStatus}>加载中…</span> : null}
+              <h4 className={styles.ordersTitle}>{l('Associated Orders', '关联订单')}</h4>
+              {ordersLoading ? <span className={styles.ordersStatus}>{l('Loading…', '加载中…')}</span> : null}
             </div>
             {ordersError ? <div className={styles.error}>{ordersError}</div> : null}
             {!ordersLoading && !ordersError && orders.length === 0 ? (
-              <div className={styles.ordersEmpty}>暂无关联订单记录</div>
+              <div className={styles.ordersEmpty}>{l('No associated order records', '暂无关联订单记录')}</div>
             ) : null}
             {!ordersError && orders.length > 0 ? (
               <div className={styles.ordersTableWrapper}>
                 <table className={styles.ordersTable}>
                   <thead>
                     <tr>
-                      <th>订单号</th>
-                      <th>方向</th>
-                      <th>数量</th>
-                      <th>价格</th>
-                      <th>状态</th>
-                      <th>更新时间</th>
+                      <th>{l('Order ID', '订单号')}</th>
+                      <th>{l('Side', '方向')}</th>
+                      <th>{l('Quantity', '数量')}</th>
+                      <th>{l('Price', '价格')}</th>
+                      <th>{l('Status', '状态')}</th>
+                      <th>{l('Updated At', '更新时间')}</th>
                     </tr>
                   </thead>
                   <tbody>

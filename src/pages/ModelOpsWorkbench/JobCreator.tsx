@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CreateTrainingJobPayload, NewsModelSummary } from '@services/aiModelOps';
 import styles from './ModelOpsWorkbench.module.css';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const FEATURE_OPTIONS = [
-  { id: 'price_trend', label: '价格趋势' },
-  { id: 'volume_spike', label: '成交量异动' },
-  { id: 'volatility', label: '波动率' },
-  { id: 'kalman_signal', label: '卡尔曼平滑信号' }
+  { id: 'price_trend', label: l('Price Trend', '价格趋势') },
+  { id: 'volume_spike', label: l('Volume Spike', '成交量异动') },
+  { id: 'volatility', label: l('Volatility', '波动率') },
+  { id: 'kalman_signal', label: l('Kalman Smoothed Signal', '卡尔曼平滑信号') }
 ];
 
 const TIMEFRAME_OPTIONS = [
-  { id: '1d', label: '1D 日线' },
-  { id: '4h', label: '4H 四小时' },
-  { id: '1h', label: '1H 小时线' },
-  { id: '15m', label: '15M 15 分钟' }
+  { id: '1d', label: l('1D Daily', '1D 日线') },
+  { id: '4h', label: l('4H', '4H 四小时') },
+  { id: '1h', label: l('1H', '1H 小时线') },
+  { id: '15m', label: l('15M', '15M 15 分钟') }
 ];
 
 const formatDateTimeLocal = (date: Date): string => {
@@ -46,6 +50,7 @@ function JobCreator({
   error,
   availableNewsModels = []
 }: JobCreatorProps) {
+  useTranslation();
   const now = useMemo(() => new Date(), []);
   const defaultStart = useMemo(() => {
     const clone = new Date(now);
@@ -110,32 +115,32 @@ function JobCreator({
   };
 
   return (
-    <form className={styles.panel} onSubmit={handleSubmit} aria-label="创建训练任务表单">
+    <form className={styles.panel} onSubmit={handleSubmit} aria-label={l('Create training job form', '创建训练任务表单')}>
       <div>
-        <h2 className={styles.sectionTitle}>创建训练任务</h2>
+        <h2 className={styles.sectionTitle}>{l('Create Training Job', '创建训练任务')}</h2>
         <p className={styles.sectionDescription}>
-          选择训练区间与资源配置，工作台会通过 AI Model Ops 调度器创建独立任务并跟踪执行进度。
+          {l('Choose the training range and resources. The workbench creates an independent job through the AI Model Ops scheduler and tracks its progress.', '选择训练区间与资源配置，工作台会通过 AI Model Ops 调度器创建独立任务并跟踪执行进度。')}
         </p>
       </div>
 
       <div className={styles.formGrid}>
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-symbol">
-            训练标的
+            {l('Training Symbol', '训练标的')}
           </label>
           <input
             id="model-ops-symbol"
             className={styles.input}
             value={symbol}
             onChange={(event) => setSymbol(event.target.value)}
-            placeholder="例如：MNQ"
+            placeholder={l('e.g. MNQ', '例如：MNQ')}
             required
           />
         </div>
 
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-timeframe">
-            K 线周期
+            {l('Candle Interval', 'K 线周期')}
           </label>
           <select
             id="model-ops-timeframe"
@@ -153,7 +158,7 @@ function JobCreator({
 
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-start">
-            开始时间
+            {l('Start Time', '开始时间')}
           </label>
           <input
             id="model-ops-start"
@@ -167,7 +172,7 @@ function JobCreator({
 
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-end">
-            结束时间
+            {l('End Time', '结束时间')}
           </label>
           <input
             id="model-ops-end"
@@ -180,7 +185,7 @@ function JobCreator({
         </div>
 
         <div className={styles.formRow}>
-          <span className={styles.label}>特征管线</span>
+          <span className={styles.label}>{l('Feature Pipeline', '特征管线')}</span>
           <div className={styles.checkboxGroup}>
             {FEATURE_OPTIONS.map((feature) => (
               <label key={feature.id} className={styles.checkboxLabel}>
@@ -197,20 +202,20 @@ function JobCreator({
 
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-resource">
-            资源模板
+            {l('Resource Template', '资源模板')}
           </label>
           <input
             id="model-ops-resource"
             className={styles.input}
             value={resourceTemplate}
             onChange={(event) => setResourceTemplate(event.target.value)}
-            placeholder="例如：gpu-medium"
+            placeholder={l('e.g. gpu-medium', '例如：gpu-medium')}
           />
         </div>
 
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="model-ops-enable-news">
-            新闻子模型
+            {l('News Submodel', '新闻子模型')}
           </label>
           <div className={styles.checkboxGroup}>
             <label className={styles.checkboxLabel}>
@@ -220,7 +225,7 @@ function JobCreator({
                 checked={enableNews}
                 onChange={(event) => setEnableNews(event.target.checked)}
               />
-              启用新闻特征融合
+              {l('Enable News Feature Fusion', '启用新闻特征融合')}
             </label>
             <select
               className={styles.select}
@@ -229,7 +234,7 @@ function JobCreator({
               disabled={!enableNews}
             >
               {availableNewsModels.length === 0 ? (
-                <option value="">暂无可选新闻模型</option>
+                <option value="">{l('No news models available', '暂无可选新闻模型')}</option>
               ) : (
                 availableNewsModels.map((model) => (
                   <option key={model.id} value={model.id}>
@@ -247,7 +252,7 @@ function JobCreator({
 
       <div className={styles.actions}>
         <button type="submit" className={styles.primaryButton} disabled={submitting}>
-          {submitting ? '提交中...' : '创建训练任务'}
+          {submitting ? l('Submitting...', '提交中...') : l('Create Training Job', '创建训练任务')}
         </button>
       </div>
     </form>

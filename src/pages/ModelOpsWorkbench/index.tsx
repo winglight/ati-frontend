@@ -21,6 +21,10 @@ import {
 } from '@services/aiModelOps';
 import { fetchModelOpsOverview, type ModelOpsActiveModel } from '@services/integration';
 import { useAppSelector } from '@store/hooks';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const MODEL_NAME = 'trend-probability';
 const MAX_PROGRESS_EVENTS = 200;
@@ -74,6 +78,7 @@ const upsertJob = (
 };
 
 function ModelOpsWorkbenchPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
 
   const [jobs, setJobs] = useState<JobStatusPayload[]>([]);
@@ -143,7 +148,7 @@ function ModelOpsWorkbenchPage() {
       setOverviewError(null);
     } catch (error) {
       console.warn('[ModelOpsWorkbench] 获取模型概要失败', error);
-      setOverviewError('无法加载当前激活模型信息');
+      setOverviewError(l('Unable to load active model information', '无法加载当前激活模型信息'));
     } finally {
       setOverviewLoading(false);
     }
@@ -211,7 +216,7 @@ function ModelOpsWorkbenchPage() {
   const handleCreateJob = useCallback(
     async (payload: CreateTrainingJobPayload) => {
       if (!token) {
-        setCreationError('当前尚未登录，无法提交任务。');
+        setCreationError(l('You are not signed in, so a job cannot be submitted.', '当前尚未登录，无法提交任务。'));
         return;
       }
       setCreating(true);
@@ -243,7 +248,7 @@ function ModelOpsWorkbenchPage() {
         setSelectedJobId((current) => current ?? newJob.jobId);
       } catch (error) {
         console.error('[ModelOpsWorkbench] 创建训练任务失败', error);
-        setCreationError(error instanceof Error ? error.message : '创建训练任务失败');
+        setCreationError(error instanceof Error ? error.message : l('Failed to create training job', '创建训练任务失败'));
       } finally {
         setCreating(false);
       }
@@ -301,8 +306,8 @@ function ModelOpsWorkbenchPage() {
   return (
     <div className={`${layoutStyles.page} ${styles.container}`}>
       <PageHeader
-        title="预测模型工作台"
-        description="管理趋势模型的训练、优化与模型版本，实时查看调度事件并执行模型激活。"
+        title={l('Predictive Model Workbench', '预测模型工作台')}
+        description={l('Manage trend-model training, optimization, and versions, monitor scheduler events, and activate models.', '管理趋势模型的训练、优化与模型版本，实时查看调度事件并执行模型激活。')}
       />
 
       <div className={styles.grid}>

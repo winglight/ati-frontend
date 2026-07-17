@@ -6,6 +6,10 @@ import { fetchStrategiesPerformanceEvaluate } from '@services/strategyApi';
 import type { StrategyItem } from '@features/dashboard/types';
 import { buildZonedDate, formatDateKey, getLocalTimezone, getZonedDateParts } from '../utils/dateAggregation';
 import { isScreenerStrategy } from '../utils/strategyKind';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface StrategyPerformanceModalProps {
   open: boolean;
@@ -42,15 +46,15 @@ const formatDuration = (value: number | null | undefined): string => {
   }
   const v = parsed as number;
   if (v <= 0) {
-    return '0 秒';
+    return l('0 seconds', '0 秒');
   }
   const hours = Math.floor(v / 3600);
   const minutes = Math.floor((v % 3600) / 60);
   const seconds = Math.floor(v % 60);
   const parts: string[] = [];
-  if (hours) parts.push(`${hours} 小时`);
-  if (minutes) parts.push(`${minutes} 分钟`);
-  if (seconds || !parts.length) parts.push(`${seconds} 秒`);
+  if (hours) parts.push(l(`${hours} hours`, `${hours} 小时`));
+  if (minutes) parts.push(l(`${minutes} minutes`, `${minutes} 分钟`));
+  if (seconds || !parts.length) parts.push(l(`${seconds} seconds`, `${seconds} 秒`));
   return parts.join(' ');
 };
 
@@ -59,6 +63,7 @@ export default function StrategyPerformanceModal({
   onClose,
   anchorStrategy
 }: StrategyPerformanceModalProps) {
+  useTranslation();
   const strategies = useAppSelector((state) => state.strategies.items);
   const authToken = useAppSelector((state) => state.auth.token);
    
@@ -252,19 +257,19 @@ export default function StrategyPerformanceModal({
   }, [metrics, chartKey]);
 
   const metricLabels: Record<MetricKey, string> = useMemo(() => ({
-    pnl: '收益',
-    commission: '佣金',
-    trades: '交易次数',
-    winRate: '胜率',
-    maxDrawdown: '最大回撤',
-    sharpe: '夏普',
-    avgDurationSeconds: '平均持续时长'
+    pnl: l('PnL', '收益'),
+    commission: l('Commission', '佣金'),
+    trades: l('Trades', '交易次数'),
+    winRate: l('Win Rate', '胜率'),
+    maxDrawdown: l('Max Drawdown', '最大回撤'),
+    sharpe: l('Sharpe', '夏普'),
+    avgDurationSeconds: l('Average Duration', '平均持续时长')
   }), []);
 
   const CHART_GROUPS: Array<{ id: ChartGroupId; title: string; keys: MetricKey[] }> = useMemo(() => ([
-    { id: 'ability', title: '收益能力', keys: ['pnl', 'sharpe', 'winRate'] },
-    { id: 'risk', title: '风险', keys: ['maxDrawdown', 'commission'] },
-    { id: 'activity', title: '活跃度', keys: ['trades', 'avgDurationSeconds'] }
+    { id: 'ability', title: l('Performance', '收益能力'), keys: ['pnl', 'sharpe', 'winRate'] },
+    { id: 'risk', title: l('Risk', '风险'), keys: ['maxDrawdown', 'commission'] },
+    { id: 'activity', title: l('Activity', '活跃度'), keys: ['trades', 'avgDurationSeconds'] }
   ]), []);
 
   const currentGroup = useMemo(() => CHART_GROUPS.find((g) => g.id === chartGroup) ?? CHART_GROUPS[0], [CHART_GROUPS, chartGroup]);
@@ -299,10 +304,10 @@ export default function StrategyPerformanceModal({
   }, [metrics, currentGroup]);
 
   return (
-    <Modal open={open} onClose={onClose} title="策略绩效对比" variant="frameless">
+    <Modal open={open} onClose={onClose} title={l('Strategy Performance Comparison', '策略绩效对比')} variant="frameless">
       <div className={styles.container}>
         <div className={styles.header}>
-          <div className={styles.title}>日期范围与评估</div>
+          <div className={styles.title}>{l('Date Range and Evaluation', '日期范围与评估')}</div>
           <div className={styles.toolbar}>
             <div className={styles.dateInputs}>
               <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
@@ -318,10 +323,10 @@ export default function StrategyPerformanceModal({
               <button className={styles.button} onClick={() => handleQuick('one-month')}>One Month</button>
               <button className={styles.button} onClick={() => handleQuick('to-this-day')}>To This Day</button>
             </div>
-            <button className={`${styles.button} ${styles.buttonPrimary}`} onClick={evaluate} disabled={loading}>评估</button>
+            <button className={`${styles.button} ${styles.buttonPrimary}`} onClick={evaluate} disabled={loading}>{l('Evaluate', '评估')}</button>
             <div className={styles.views}>
-              <button className={`${styles.viewTab} ${view === 'table' ? styles.viewActive : ''}`} onClick={() => setView('table')}>表格</button>
-              <button className={`${styles.viewTab} ${view === 'chart' ? styles.viewActive : ''}`} onClick={() => setView('chart')}>图表</button>
+              <button className={`${styles.viewTab} ${view === 'table' ? styles.viewActive : ''}`} onClick={() => setView('table')}>{l('Table', '表格')}</button>
+              <button className={`${styles.viewTab} ${view === 'chart' ? styles.viewActive : ''}`} onClick={() => setView('chart')}>{l('Chart', '图表')}</button>
             </div>
           </div>
         </div>
@@ -330,7 +335,7 @@ export default function StrategyPerformanceModal({
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th className={styles.th}>策略</th>
+                  <th className={styles.th}>{l('Strategy', '策略')}</th>
                   <th className={styles.th} onClick={() => setSortKey('pnl')}>PnL</th>
                   <th className={styles.th} onClick={() => setSortKey('commission')}>Commission</th>
                   <th className={styles.th} onClick={() => setSortKey('winRate')}>Win Rate</th>
@@ -340,7 +345,7 @@ export default function StrategyPerformanceModal({
                   <th className={styles.th} onClick={() => setSortKey('avgDurationSeconds')}>Avg Duration</th>
                   <th className={styles.th}>
                     <button className={styles.button} onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
-                      {sortDir === 'asc' ? '升序' : '降序'}
+                      {sortDir === 'asc' ? l('Ascending', '升序') : l('Descending', '降序')}
                     </button>
                   </th>
                 </tr>
@@ -380,14 +385,14 @@ export default function StrategyPerformanceModal({
                 if (chartKey === 'winRate') return `${(v * 100).toFixed(1)}%`;
                 if (chartKey === 'avgDurationSeconds') {
                   const n = Math.round(v);
-                  if (n <= 0) return '0秒';
+                  if (n <= 0) return l('0s', '0秒');
                   const h = Math.floor(n / 3600);
                   const m = Math.floor((n % 3600) / 60);
                   const s = Math.floor(n % 60);
                   const parts: string[] = [];
-                  if (h) parts.push(`${h}小时`);
-                  if (m) parts.push(`${m}分钟`);
-                  if (s || !parts.length) parts.push(`${s}秒`);
+                  if (h) parts.push(l(`${h}h`, `${h}小时`));
+                  if (m) parts.push(l(`${m}m`, `${m}分钟`));
+                  if (s || !parts.length) parts.push(l(`${s}s`, `${s}秒`));
                   return parts.join(' ');
                 }
                 return String(v);
@@ -396,16 +401,16 @@ export default function StrategyPerformanceModal({
                 <div>
                   <div className={styles.chartHeader}>
                     <div className={styles.chartControls}>
-                      <label className={styles.chartControlLabel}>分组</label>
+                      <label className={styles.chartControlLabel}>{l('Group', '分组')}</label>
                       <div className={styles.chartTypeTabs}>
                         {CHART_GROUPS.map((g) => (
                           <button key={g.id} className={`${styles.viewTab} ${chartGroup === g.id ? styles.viewActive : ''}`} onClick={() => setChartGroup(g.id)}>{g.title}</button>
                         ))}
                       </div>
-                      <label className={styles.chartControlLabel}>类型</label>
+                      <label className={styles.chartControlLabel}>{l('Type', '类型')}</label>
                       <div className={styles.chartTypeTabs}>
-                        <button className={`${styles.viewTab} ${chartType === 'bar' ? styles.viewActive : ''}`} onClick={() => setChartType('bar')}>柱状图</button>
-                        <button className={`${styles.viewTab} ${chartType === 'line' ? styles.viewActive : ''}`} onClick={() => setChartType('line')}>折线图</button>
+                        <button className={`${styles.viewTab} ${chartType === 'bar' ? styles.viewActive : ''}`} onClick={() => setChartType('bar')}>{l('Bar', '柱状图')}</button>
+                        <button className={`${styles.viewTab} ${chartType === 'line' ? styles.viewActive : ''}`} onClick={() => setChartType('line')}>{l('Line', '折线图')}</button>
                       </div>
                     </div>
                     <div className={styles.legend}>

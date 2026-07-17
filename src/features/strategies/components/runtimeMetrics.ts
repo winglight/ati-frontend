@@ -2,6 +2,9 @@ import type { StrategyRuntimeDetail } from '@features/dashboard/types';
 import i18n from '@i18n';
 import { formatTimestamp } from './formatTimestamp';
 
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
+
 export type RuntimeLogTone = 'info' | 'warning' | 'error' | 'success' | 'debug' | 'neutral';
 
 export interface RuntimeLogDetailEntry {
@@ -542,10 +545,10 @@ const normalizePhaseKey = (value: string): string => value.replace(/[^a-z0-9]+/g
 
 // Default Chinese labels kept to satisfy existing tests; translation is resolved dynamically.
 const DEFAULT_KLINE_PHASE_LABELS: Record<string, string> = {
-  subscription: '行情订阅',
-  batch_aggregation: '批量聚合',
-  signal_generation: '信号生成',
-  order_execution: '订单执行'
+  subscription: l('Market Subscription', '行情订阅'),
+  batch_aggregation: l('Batch Aggregation', '批量聚合'),
+  signal_generation: l('Signal Generation', '信号生成'),
+  order_execution: l('Order Execution', '订单执行')
 };
 
 const PHASE_KEYS: Array<keyof typeof DEFAULT_KLINE_PHASE_LABELS> = [
@@ -633,7 +636,7 @@ const formatPhaseMetricValue = (value: unknown): string => {
     });
   }
   if (typeof value === 'boolean') {
-    return value ? '是' : '否';
+    return value ? l('Yes', '是') : l('No', '否');
   }
   if (value instanceof Date) {
     return value.toISOString();
@@ -724,12 +727,12 @@ const describeProcessingOutcome = (
   passed: unknown
 ): { tone: RuntimeLogTone; level: string; label: string } => {
   if (passed === true) {
-    return { tone: 'success', level: 'INFO', label: '通过' };
+    return { tone: 'success', level: 'INFO', label: l('Passed', '通过') };
   }
   if (passed === false) {
-    return { tone: 'warning', level: 'WARN', label: '未通过' };
+    return { tone: 'warning', level: 'WARN', label: l('Not Passed', '未通过') };
   }
-  return { tone: 'neutral', level: 'INFO', label: '已评估' };
+  return { tone: 'neutral', level: 'INFO', label: l('Evaluated', '已评估') };
 };
 
 const collectProcessingLogsForPhase = (
@@ -764,7 +767,7 @@ const collectProcessingLogsForPhase = (
     const timestampRaw = raw['timestamp'] ?? raw['time'] ?? raw['logged_at'];
     const timestamp = parseLogTimestamp(timestampRaw);
     const timestampValue = parseLogTimestampValue(timestampRaw);
-    const step = toStringOrNull(raw['step'] ?? raw['stage'] ?? raw['message']) ?? '数据处理';
+    const step = toStringOrNull(raw['step'] ?? raw['stage'] ?? raw['message']) ?? l('Data Processing', '数据处理');
     const comparison = toStringOrNull(raw['comparison'] ?? raw['operator']);
     const thresholdValue = raw['threshold'] ?? raw['limit'];
     const metricValue = raw['metric'] ?? raw['value'];
@@ -788,19 +791,19 @@ const collectProcessingLogsForPhase = (
     const message = `${step}${predicateText} · ${outcome.label}`;
     const details: RuntimeLogDetailEntry[] = [];
     if (isStageComplete) {
-      details.push({ key: '条件', value: step });
-      details.push({ key: '现值', value: formatLogMetricValue(metricValue) });
-      details.push({ key: '阈值', value: formatLogMetricValue(thresholdValue) });
-      details.push({ key: '结果', value: outcome.label });
+      details.push({ key: l('Condition', '条件'), value: step });
+      details.push({ key: l('Current Value', '现值'), value: formatLogMetricValue(metricValue) });
+      details.push({ key: l('Threshold', '阈值'), value: formatLogMetricValue(thresholdValue) });
+      details.push({ key: l('Result', '结果'), value: outcome.label });
     } else {
       if (metricValue !== null && metricValue !== undefined) {
-        details.push({ key: '当前值', value: formatLogMetricValue(metricValue) });
+        details.push({ key: l('Current Value', '当前值'), value: formatLogMetricValue(metricValue) });
       }
       if (thresholdValue !== null && thresholdValue !== undefined) {
-        details.push({ key: '阈值', value: formatLogMetricValue(thresholdValue) });
+        details.push({ key: l('Threshold', '阈值'), value: formatLogMetricValue(thresholdValue) });
       }
       if (comparison) {
-        details.push({ key: '比较', value: comparison });
+        details.push({ key: l('Comparison', '比较'), value: comparison });
       }
       const extraDetails = parseLogDetails(raw['details']);
       if (extraDetails.length) {
@@ -1568,14 +1571,14 @@ const buildDynamicOrbStageCompleteDetails = (
   const candlesProcessed = rawDetails?.['candles_processed'];
   const candlesRequired = rawDetails?.['candles_required'];
   const isComplete = toBooleanOrNull(rawDetails?.['complete']);
-  const conditionText = stageName ? `${stageName} 完成` : 'ORB 阶段完成';
+  const conditionText = stageName ? l(`${stageName} complete`, `${stageName} 完成`) : l('ORB stage complete', 'ORB 阶段完成');
   const resultText = isComplete === false ? 'FAIL' : 'PASS';
 
   return [
-    { key: '条件', value: conditionText },
-    { key: '现值', value: formatLogMetricValue(candlesProcessed) },
-    { key: '阈值', value: formatLogMetricValue(candlesRequired) },
-    { key: '结果', value: resultText }
+    { key: l('Condition', '条件'), value: conditionText },
+    { key: l('Current Value', '现值'), value: formatLogMetricValue(candlesProcessed) },
+    { key: l('Threshold', '阈值'), value: formatLogMetricValue(candlesRequired) },
+    { key: l('Result', '结果'), value: resultText }
   ];
 };
 
@@ -1605,7 +1608,7 @@ const deriveDynamicOrbStageSummary = (rawDetails: unknown): string | null => {
 
   const segments: string[] = [];
   const statusSegment =
-    complete === true ? '✅ 完成' : complete === false ? '⏳ 构建中' : 'ℹ️ 更新';
+    complete === true ? l('✅ Complete', '✅ 完成') : complete === false ? l('⏳ Building', '⏳ 构建中') : l('ℹ️ Updated', 'ℹ️ 更新');
   segments.push(`${stageName} ${statusSegment}`.trim());
 
   const breakoutParts: string[] = [];
@@ -1629,12 +1632,12 @@ const deriveDynamicOrbStageSummary = (rawDetails: unknown): string | null => {
   if (failures !== null && failures > 0) {
     const failureText = formatOrbCount(failures);
     if (failureText !== null) {
-      segments.push(`失败 ${failureText}`);
+      segments.push(l(`Failed ${failureText}`, `失败 ${failureText}`));
     }
   }
 
   if (segments.length === 1) {
-    segments.push('阶段更新');
+    segments.push(l('Stage updated', '阶段更新'));
   }
 
   return segments.join(' · ');
@@ -1746,8 +1749,8 @@ const collectPhaseLogs = (
         const originalMessage = message;
         message = summary;
         if (originalMessage && originalMessage !== summary) {
-          const normalizedOriginalMessage = originalMessage.replace(/stage\s+updated/gi, '阶段更新');
-          details = [{ key: '原始消息', value: normalizedOriginalMessage }, ...details];
+          const normalizedOriginalMessage = originalMessage.replace(/stage\s+updated/gi, l('Stage updated', '阶段更新'));
+          details = [{ key: l('Original Message', '原始消息'), value: normalizedOriginalMessage }, ...details];
         }
       }
     }
@@ -2087,11 +2090,11 @@ export const formatDataFeedHint = (metrics: DomRuntimeMetricsViewModel): string 
   const parts: string[] = [];
 
   if (metrics.isReceivingData === true) {
-    parts.push('接收中');
+    parts.push(l('Receiving', '接收中'));
   } else if (metrics.awaitingData) {
     parts.push(formatAwaitingDataHintText(normalizeDataLabel(metrics.dataLabel)));
   } else {
-    parts.push('未接收');
+    parts.push(l('Not Receiving', '未接收'));
   }
 
   const descriptor = resolveReceivingDescriptor(metrics);
@@ -2100,11 +2103,11 @@ export const formatDataFeedHint = (metrics: DomRuntimeMetricsViewModel): string 
   }
 
   if (metrics.dataPushSubscription) {
-    parts.push(`订阅 ${metrics.dataPushSubscription}`);
+    parts.push(l(`Subscription ${metrics.dataPushSubscription}`, `订阅 ${metrics.dataPushSubscription}`));
   }
 
   if (metrics.dataPushSymbol) {
-    parts.push(`标的 ${metrics.dataPushSymbol}`);
+    parts.push(l(`Symbol ${metrics.dataPushSymbol}`, `标的 ${metrics.dataPushSymbol}`));
   }
 
   if (metrics.dataPushLastTimestamp) {
@@ -2114,7 +2117,7 @@ export const formatDataFeedHint = (metrics: DomRuntimeMetricsViewModel): string 
   }
 
   if (metrics.dataFeedLogs.length) {
-    parts.push(`最近 ${metrics.dataFeedLogs.length} 条`);
+    parts.push(l(`Latest ${metrics.dataFeedLogs.length}`, `最近 ${metrics.dataFeedLogs.length} 条`));
   }
 
   return parts.length ? parts.join(' · ') : null;

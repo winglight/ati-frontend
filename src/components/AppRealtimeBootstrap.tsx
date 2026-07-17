@@ -25,8 +25,13 @@ interface RealtimeEnvelope {
   message?: string;
 }
 
-const BROKER_SWITCH_UI_ENABLED =
-  import.meta.env?.VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED === 'true';
+const BROKER_SWITCH_UI_ENABLED = (() => {
+  try {
+    return import.meta.env.VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED === 'true';
+  } catch {
+    return false;
+  }
+})();
 
 function AppRealtimeBootstrap() {
   const dispatch = useAppDispatch();

@@ -193,8 +193,8 @@ function LogModal({
 }: LogModalProps) {
   const { t } = useTranslation();
   const aiCostTitle = aiCreditEstimate === null
-    ? 'AI 生成将消耗 credits；当前无法获取云平台预估值，实际消耗以云平台按模型 token 用量结算为准。'
-    : `AI 生成预计消耗约 ${aiCreditEstimate} credit，实际消耗以云平台按模型 token 用量结算为准。`;
+    ? t('pnl_calendar.log_modal.ai.credit_unknown', 'AI generation consumes credits. The estimate is currently unavailable; actual usage is billed by the cloud platform based on model token usage.')
+    : t('pnl_calendar.log_modal.ai.credit_estimate', { defaultValue: 'Estimated AI generation cost: about {{credits}} credit. Actual usage is billed by the cloud platform based on model token usage.', credits: aiCreditEstimate });
   const formRef = useRef<HTMLFormElement | null>(null);
   const [form, setForm] = useState<LogFormState>(() =>
     getInitialFormState(log, date, dailyDefaults, weeklyDefaults)
@@ -407,8 +407,8 @@ function LogModal({
             >
               <option value="daily">{t('pnl_calendar.logs.type_daily')}</option>
               <option value="weekly">{t('pnl_calendar.logs.type_weekly')}</option>
-              <option value="monthly">月复盘</option>
-              <option value="yearly">年复盘</option>
+              <option value="monthly">{t('pnl_calendar.logs.type_monthly', 'Monthly Review')}</option>
+              <option value="yearly">{t('pnl_calendar.logs.type_yearly', 'Yearly Review')}</option>
             </select>
           </div>
           <div className={styles.logFormGroup}>
@@ -527,7 +527,7 @@ function LogModal({
             </div>
             <div className={styles.logFormGroup}>
               <label className={styles.logFormLabel} htmlFor="trade-log-system-strategy-improvement">
-                系统及策略改进建议（Markdown）
+                {t('pnl_calendar.log_modal.improvement_suggestions', 'System and Strategy Improvement Suggestions (Markdown)')}
               </label>
               <textarea
                 id="trade-log-system-strategy-improvement"
@@ -619,7 +619,7 @@ function LogModal({
             </div>
             <div className={styles.logFormGroup}>
               <label className={styles.logFormLabel} htmlFor="trade-log-system-strategy-improvement-daily">
-                系统及策略改进建议（Markdown）
+                {t('pnl_calendar.log_modal.improvement_suggestions', 'System and Strategy Improvement Suggestions (Markdown)')}
               </label>
               <textarea
                 id="trade-log-system-strategy-improvement-daily"
@@ -663,7 +663,7 @@ function LogModal({
                 disabled={aiGenerating}
                 title={aiCostTitle}
               >
-                {aiGenerating ? 'AI 生成中…' : 'AI 生成'}
+                {aiGenerating ? t('pnl_calendar.log_modal.ai.generating', 'Generating with AI…') : t('pnl_calendar.log_modal.ai.generate', 'Generate with AI')}
                 <span className={styles.llmCostMark} aria-label={aiCostTitle}>
                   $
                 </span>
@@ -676,7 +676,7 @@ function LogModal({
                 disabled={readOnly || saving}
                 onClick={handleSave}
               >
-                {saving ? '保存中…' : t('pnl_calendar.log_modal.actions.save')}
+                {saving ? t('common.status.saving', 'Saving…') : t('pnl_calendar.log_modal.actions.save')}
               </button>
               <button type="button" className={styles.logSecondaryButton} onClick={onClose}>
                 {t('pnl_calendar.log_modal.actions.cancel')}

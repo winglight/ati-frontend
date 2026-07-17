@@ -80,6 +80,20 @@ const strategyOrderC: OrderItem = {
   strategyName: 'mrs-long-name'
 };
 
+const tenCharacterStrategyOrder: OrderItem = {
+  ...sampleOrder,
+  id: 'order-6',
+  strategy: 'ten-chars',
+  strategyName: '1234567890'
+};
+
+const longStrategyOrder: OrderItem = {
+  ...sampleOrder,
+  id: 'order-7',
+  strategy: 'long-strategy',
+  strategyName: '12345678901'
+};
+
 const renderStrategyPanelText = (orders: OrderItem[]) =>
   renderToString(
     <OrdersPanel
@@ -109,6 +123,25 @@ assert(alphaIndexB < mrsIndexB, 'Strategy tags should sort deterministically for
 assert(
   !renderedStrategyVariantA.includes('mrs-long-name') && !renderedStrategyVariantB.includes('mrs-long-name'),
   'Strategy tags should prefer the canonical short label for the same strategy id'
+);
+
+const renderedStrategyLengthBoundary = renderToString(
+  <OrdersPanel
+    orders={[tenCharacterStrategyOrder, longStrategyOrder]}
+    onSelectSymbol={() => undefined}
+    onViewDetail={() => undefined}
+    onCreateOrder={() => undefined}
+  />
+);
+
+assert(
+  renderedStrategyLengthBoundary.includes('>1234567890</button>'),
+  'Strategy tags with exactly 10 characters should remain unchanged'
+);
+assert(
+  renderedStrategyLengthBoundary.includes('title="12345678901"') &&
+    renderedStrategyLengthBoundary.includes('>1234567890...</button>'),
+  'Strategy tags longer than 10 characters should be truncated and expose the full name as a hint'
 );
 
 console.log('OrdersPanel component test passed');

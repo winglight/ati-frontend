@@ -28,6 +28,10 @@ import {
 } from '@services/auditService';
 import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppSelector } from '@store/hooks';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
@@ -274,8 +278,8 @@ const toToolboxIssueViews = (result: Record<string, unknown> | null | undefined)
         key: `issue-${index}`,
         severity: asString(record.severity) ?? 'warning',
         stage: asString(record.stage) ?? 'diagnostics',
-        title: title || '诊断项',
-        detail: detail || '未提供详细说明',
+        title: title || l('Diagnostic item', '诊断项'),
+        detail: detail || l('No details provided', '未提供详细说明'),
         deploymentName: asString(record.deployment_name) ?? undefined,
         deploymentId: record.deployment_id == null ? undefined : String(record.deployment_id),
         nodeId: asString(record.node_id) ?? undefined
@@ -296,7 +300,7 @@ const toToolboxIssueViews = (result: Record<string, unknown> | null | undefined)
         key: `finding-${index}`,
         severity: 'warning',
         stage: 'diagnostics',
-        title: text.split(':', 1)[0] || '诊断项',
+        title: text.split(':', 1)[0] || l('Diagnostic item', '诊断项'),
         detail: text
       };
     })
@@ -304,6 +308,7 @@ const toToolboxIssueViews = (result: Record<string, unknown> | null | undefined)
 };
 
 function AuditPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [funnel, setFunnel] = useState<AuditFunnelResult | null>(null);
   const [funnelExplain, setFunnelExplain] = useState<AuditFunnelExplainResult | null>(null);
@@ -349,7 +354,7 @@ function AuditPage() {
 
   const loadData = useCallback(async () => {
     if (!token) {
-      setError('当前会话未认证，请重新登录');
+      setError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       setLoading(false);
       return;
     }
@@ -367,7 +372,7 @@ function AuditPage() {
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setCollectorStats(collectorResult);
     } catch (loadError) {
-      const message = loadError instanceof Error ? loadError.message : '加载审计数据失败';
+      const message = loadError instanceof Error ? loadError.message : l('Failed to load audit data', '加载审计数据失败');
       setError(message);
     } finally {
       setLoading(false);
@@ -386,7 +391,7 @@ function AuditPage() {
         if (!cancelled) {
           setToolboxLoading(false);
           setToolboxTools([]);
-          setToolboxError('当前会话未认证，请重新登录');
+          setToolboxError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
         }
         return;
       }
@@ -403,7 +408,7 @@ function AuditPage() {
         }
       } catch (toolError) {
         if (!cancelled) {
-          setToolboxError(toolError instanceof Error ? toolError.message : '加载工具箱失败');
+          setToolboxError(toolError instanceof Error ? toolError.message : l('Failed to load toolbox', '加载工具箱失败'));
         }
       } finally {
         if (!cancelled) {
@@ -455,27 +460,27 @@ function AuditPage() {
       ? '—'
       : `${(current.conversionRate * 100).toFixed(2)}%`;
     const formula = previous
-      ? `转化率 = ${current.total} / ${previous.total} = ${rateText}`
-      : '首阶段（infra）无上游阶段，不计算转化率。';
+      ? l(`Conversion = ${current.total} / ${previous.total} = ${rateText}`, `转化率 = ${current.total} / ${previous.total} = ${rateText}`)
+      : l('The first stage (infra) has no upstream stage, so conversion is not calculated.', '首阶段（infra）无上游阶段，不计算转化率。');
     const explainLines: string[] = [];
     if (previous && current.conversionRate != null && current.conversionRate > 1) {
       explainLines.push(
-        '转化率 > 100% 是正常的：这里是“阶段事件量比值”，不是“用户漏斗留存率”。一个上游事件可触发多个下游事件。'
+        l('A conversion above 100% is valid here: this is a stage event-volume ratio, not user-funnel retention. One upstream event can trigger multiple downstream events.', '转化率 > 100% 是正常的：这里是“阶段事件量比值”，不是“用户漏斗留存率”。一个上游事件可触发多个下游事件。')
       );
     }
     if (stageDetailModalStage === 'strategy_pipeline') {
       explainLines.push(
-        'strategy_pipeline 阶段统计策略运行与信号相关事件（例如 runtime 在线、收到数据、形成 signal）。'
+        l('The strategy_pipeline stage counts strategy runtime and signal events, such as runtime online, data received, and signal produced.', 'strategy_pipeline 阶段统计策略运行与信号相关事件（例如 runtime 在线、收到数据、形成 signal）。')
       );
       if (funnelExplain?.subscriptionFanout?.available && (funnelExplain.subscriptionFanout.avgStrategiesPerSymbol ?? 0) > 1) {
         explainLines.push(
-          `当前平均每个 symbol 被 ${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol?.toFixed(2)} 个策略复用，会放大 strategy 事件量。`
+          l(`Each symbol is currently shared by an average of ${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol?.toFixed(2)} strategies, increasing strategy event volume.`, `当前平均每个 symbol 被 ${funnelExplain.subscriptionFanout.avgStrategiesPerSymbol?.toFixed(2)} 个策略复用，会放大 strategy 事件量。`)
         );
       }
     }
     if (stageDetailModalStage === 'performance') {
       explainLines.push(
-        'performance 阶段统计账户/持仓等性能与结果查询事件，不与 order 阶段一一对应，因此可能高于上游。'
+        l('The performance stage counts account, position, and result-query events. It is not one-to-one with the order stage and may exceed its upstream count.', 'performance 阶段统计账户/持仓等性能与结果查询事件，不与 order 阶段一一对应，因此可能高于上游。')
       );
     }
     return {
@@ -596,7 +601,7 @@ function AuditPage() {
     const loadTrace = async (): Promise<void> => {
       if (!token) {
         setTraceEvents([]);
-        setTraceError('当前会话未认证，请重新登录');
+        setTraceError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
         setSelectedTraceEventId(null);
         return;
       }
@@ -628,7 +633,7 @@ function AuditPage() {
             : null;
       if (!correlationId && !requestId && !upstreamEventId) {
         setTraceEvents([]);
-        setTraceError('该事件没有 correlation/request/upstream event id，无法串联上游链路');
+        setTraceError(l('This event has no correlation, request, or upstream event ID, so its upstream chain cannot be linked.', '该事件没有 correlation/request/upstream event id，无法串联上游链路'));
         setSelectedTraceEventId(null);
         return;
       }
@@ -663,7 +668,7 @@ function AuditPage() {
           return;
         }
         setTraceEvents([]);
-        setTraceError(error instanceof Error ? error.message : '加载事件链路失败');
+        setTraceError(error instanceof Error ? error.message : l('Failed to load event trace', '加载事件链路失败'));
       } finally {
         if (!cancelled) {
           setTraceLoading(false);
@@ -678,7 +683,7 @@ function AuditPage() {
 
   const handleResolveIssue = useCallback(async (issueId: string) => {
     if (!token) {
-      setIssueActionError('当前会话未认证，请重新登录');
+      setIssueActionError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       return;
     }
     setIssueActionError(null);
@@ -686,13 +691,13 @@ function AuditPage() {
       const resolved = await resolveAuditIssue(token, issueId);
       setIssues((previous) => previous.map((item) => (item.id === issueId ? resolved : item)));
     } catch (resolveError) {
-      setIssueActionError(resolveError instanceof Error ? resolveError.message : '处理问题失败');
+      setIssueActionError(resolveError instanceof Error ? resolveError.message : l('Failed to process issue', '处理问题失败'));
     }
   }, [token]);
 
   const handleResolveIssueGroup = useCallback(async (group: IssueGroup) => {
     if (!token) {
-      setIssueActionError('当前会话未认证，请重新登录');
+      setIssueActionError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       return;
     }
     setIssueActionError(null);
@@ -705,13 +710,13 @@ function AuditPage() {
       const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
       setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
     } catch (resolveError) {
-      setIssueActionError(resolveError instanceof Error ? resolveError.message : '批量处理问题失败');
+      setIssueActionError(resolveError instanceof Error ? resolveError.message : l('Failed to process issues in bulk', '批量处理问题失败'));
     }
   }, [token]);
 
   const handleResolveAllIssues = useCallback(async () => {
     if (!token) {
-      setIssueActionError('当前会话未认证，请重新登录');
+      setIssueActionError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       return;
     }
     setIssueActionError(null);
@@ -721,7 +726,7 @@ function AuditPage() {
       const resolvedMap = new Map(resolvedItems.map((item) => [item.id, item]));
       setIssues((previous) => previous.map((item) => resolvedMap.get(item.id) ?? item));
     } catch (resolveError) {
-      setIssueActionError(resolveError instanceof Error ? resolveError.message : '批量清除问题失败');
+      setIssueActionError(resolveError instanceof Error ? resolveError.message : l('Failed to clear issues in bulk', '批量清除问题失败'));
     } finally {
       setResolvingAllIssues(false);
     }
@@ -767,7 +772,7 @@ function AuditPage() {
   const runTool = useCallback(
     async (tool: AuditToolDefinition, paramsRaw: Record<string, string>) => {
       if (!token) {
-        setToolboxError('当前会话未认证，请重新登录');
+        setToolboxError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
         return;
       }
       setToolboxRunning(true);
@@ -785,7 +790,7 @@ function AuditPage() {
         setToolboxRunResult(result);
         void loadData();
       } catch (toolError) {
-        setToolboxError(toolError instanceof Error ? toolError.message : '执行工具失败');
+        setToolboxError(toolError instanceof Error ? toolError.message : l('Tool execution failed', '执行工具失败'));
       } finally {
         setToolboxRunning(false);
       }
@@ -871,7 +876,7 @@ function AuditPage() {
         };
         applySignalMonitorStatus(status);
       } catch {
-        setSignalMonitorError('策略信号自检推送解析失败');
+        setSignalMonitorError(l('Failed to parse strategy signal diagnostic stream', '策略信号自检推送解析失败'));
       }
     },
     [applySignalMonitorStatus]
@@ -879,7 +884,7 @@ function AuditPage() {
 
   const handleStartSignalMonitor = useCallback(async () => {
     if (!token) {
-      setSignalMonitorError('当前会话未认证，请重新登录');
+      setSignalMonitorError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       return;
     }
     setSignalMonitorBusy(true);
@@ -905,10 +910,10 @@ function AuditPage() {
         setSignalMonitorBusy(false);
         setSignalMonitorRunning(false);
         if (isAuthenticationFailureCloseEvent(event)) {
-          setSignalMonitorError('登录状态失效，请重新登录');
+          setSignalMonitorError(l('Your session has expired. Sign in again.', '登录状态失效，请重新登录'));
           return;
         }
-        setSignalMonitorError('策略信号自检推送连接已断开');
+        setSignalMonitorError(l('Strategy signal diagnostic stream disconnected', '策略信号自检推送连接已断开'));
       }
     });
   }, [applySignalMonitorStatus, handleSignalMonitorMessage, signalMonitorStrategyFilter, token]);
@@ -972,14 +977,14 @@ function AuditPage() {
           onClose: (event) => {
             setSignalMonitorBusy(false);
             if (isAuthenticationFailureCloseEvent(event)) {
-              setSignalMonitorError('登录状态失效，请重新登录');
+              setSignalMonitorError(l('Your session has expired. Sign in again.', '登录状态失效，请重新登录'));
               return;
             }
-            setSignalMonitorError('策略信号自检推送连接已断开');
+            setSignalMonitorError(l('Strategy signal diagnostic stream disconnected', '策略信号自检推送连接已断开'));
           }
         });
       } catch (error) {
-        setSignalMonitorError(error instanceof Error ? error.message : '获取策略监控状态失败');
+        setSignalMonitorError(error instanceof Error ? error.message : l('Failed to load strategy monitoring status', '获取策略监控状态失败'));
       }
     };
     void initialize();
@@ -1041,8 +1046,7 @@ function AuditPage() {
     [toolboxRunResult]
   );
 
-  const toolboxMenuItems = useMemo(
-    () => [
+  const toolboxMenuItems = [
       ...toolboxTools.map((tool) => ({
         id: tool.id,
         title: tool.title,
@@ -1052,27 +1056,25 @@ function AuditPage() {
       })),
       {
         id: LEGACY_SIGNAL_MONITOR_TOOL_ID,
-        title: '旧策略实时信号监控',
-        description: '订阅老策略运行事件，持续统计订阅、信号、风控和订单。',
+        title: l('Legacy Strategy Live Signal Monitor', '旧策略实时信号监控'),
+        description: l('Subscribe to legacy strategy runtime events and continuously track subscriptions, signals, risk, and orders.', '订阅老策略运行事件，持续统计订阅、信号、风控和订单。'),
         category: 'monitor',
         kind: 'monitor' as const
       }
-    ],
-    [toolboxTools]
-  );
+    ];
 
   if (loading) {
-    return <LoadingIndicator message="加载审计面板中..." />;
+    return <LoadingIndicator message={l('Loading audit dashboard...', '加载审计面板中...')} />;
   }
 
   return (
     <div className={layoutStyles.page}>
       <PageHeader
-        title="Audit 分析"
-        description="按漏斗阶段追踪事件转化并识别异常。"
+        title={l('Audit Analysis', 'Audit 分析')}
+        description={l('Track event conversion by funnel stage and identify anomalies.', '按漏斗阶段追踪事件转化并识别异常。')}
         actions={[
           {
-            label: refreshing ? '刷新中...' : '刷新数据',
+            label: refreshing ? l('Refreshing...', '刷新中...') : l('Refresh Data', '刷新数据'),
             variant: 'outline',
             onClick: () => {
               void loadData();
@@ -1087,7 +1089,7 @@ function AuditPage() {
         {issueActionError ? <div className={styles.warningBanner}>{issueActionError}</div> : null}
 
         <section className={styles.filterBar}>
-          <span className={styles.filterLabel}>时间范围</span>
+          <span className={styles.filterLabel}>{l('Date Range', '时间范围')}</span>
           <div className={styles.dateInputs}>
             <input
               id="audit-date-start"
@@ -1095,38 +1097,38 @@ function AuditPage() {
               className={styles.dateInput}
               value={dateRange.start}
               onChange={handleDateRangeChange('start')}
-              aria-label="审计开始日期"
+              aria-label={l('Audit start date', '审计开始日期')}
             />
-            <span className={styles.dateSeparator}>至</span>
+            <span className={styles.dateSeparator}>{l('to', '至')}</span>
             <input
               id="audit-date-end"
               type="date"
               className={styles.dateInput}
               value={dateRange.end}
               onChange={handleDateRangeChange('end')}
-              aria-label="审计结束日期"
+              aria-label={l('Audit end date', '审计结束日期')}
             />
           </div>
           <span className={styles.filterHint}>
-            当前范围：{dateRange.start || '—'} ~ {dateRange.end || '—'}
+            {l('Current range:', '当前范围：')} {dateRange.start || '—'} ~ {dateRange.end || '—'}
           </span>
         </section>
 
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>总事件数</span>
+            <span className={styles.summaryLabel}>{l('Total Events', '总事件数')}</span>
             <span className={styles.summaryValue}>{funnel?.totalEvents ?? 0}</span>
           </article>
           <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>未处理问题</span>
+            <span className={styles.summaryLabel}>{l('Open Issues', '未处理问题')}</span>
             <span className={styles.summaryValue}>{openIssueCount}</span>
           </article>
           <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>高优先级问题</span>
+            <span className={styles.summaryLabel}>{l('High-priority Issues', '高优先级问题')}</span>
             <span className={styles.summaryValue}>{criticalIssueCount}</span>
           </article>
           <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>采集接口调用数</span>
+            <span className={styles.summaryLabel}>{l('Collector Requests', '采集接口调用数')}</span>
             <span className={styles.summaryValue}>{collectorStats?.requestCount ?? 0}</span>
           </article>
         </section>
@@ -1134,14 +1136,14 @@ function AuditPage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <h2>Watchdog Collector</h2>
-            <span className={styles.panelMeta}>{collectorStats?.available ? '在线' : '不可用'}</span>
+            <span className={styles.panelMeta}>{collectorStats?.available ? l('Online', '在线') : l('Unavailable', '不可用')}</span>
           </div>
           <div className={styles.collectorStats}>
-            <span>接收事件: {collectorStats?.accepted ?? 0}</span>
-            <span>丢弃事件: {collectorStats?.dropped ?? 0}</span>
-            <span>转发成功: {collectorStats?.forwarded ?? 0}</span>
+            <span>{l('Accepted events:', '接收事件:')} {collectorStats?.accepted ?? 0}</span>
+            <span>{l('Dropped events:', '丢弃事件:')} {collectorStats?.dropped ?? 0}</span>
+            <span>{l('Forwarded:', '转发成功:')} {collectorStats?.forwarded ?? 0}</span>
             <span>
-              转发失败: {collectorStats?.forwardFailures ?? 0}
+              {l('Forward failures:', '转发失败:')} {collectorStats?.forwardFailures ?? 0}
               {(collectorStats?.recentForwardFailures?.length ?? 0) > 0 ? (
                 <button
                   type="button"
@@ -1150,19 +1152,19 @@ function AuditPage() {
                     setCollectorFailureModalOpen(true);
                   }}
                 >
-                  查看详情
+                  {l('View Details', '查看详情')}
                 </button>
               ) : null}
             </span>
-            <span>队列长度: {collectorStats?.queueSize ?? 0}</span>
-            <span>最近转发: {formatTimestamp(collectorStats?.lastForwardAt)}</span>
+            <span>{l('Queue size:', '队列长度:')} {collectorStats?.queueSize ?? 0}</span>
+            <span>{l('Last forwarded:', '最近转发:')} {formatTimestamp(collectorStats?.lastForwardAt)}</span>
           </div>
           {collectorStats?.detail ? <div className={styles.warningBanner}>{collectorStats.detail}</div> : null}
         </section>
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <h2>漏斗阶段</h2>
+            <h2>{l('Funnel Stages', '漏斗阶段')}</h2>
             <span className={styles.panelMeta}>
               {formatTimestamp(funnel?.from)} ~ {formatTimestamp(funnel?.to)}
             </span>
@@ -1171,11 +1173,11 @@ function AuditPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>阶段</th>
-                  <th>事件数</th>
-                  <th>异常数</th>
-                  <th>转化率</th>
-                  <th>详情</th>
+                  <th>{l('Stage', '阶段')}</th>
+                  <th>{l('Events', '事件数')}</th>
+                  <th>{l('Errors', '异常数')}</th>
+                  <th>{l('Conversion', '转化率')}</th>
+                  <th>{l('Details', '详情')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1193,7 +1195,7 @@ function AuditPage() {
                             }));
                           }}
                         >
-                          {expandedStageEvents[stage.stage] ? '收起' : `展开 ${stage.events.length} 个 event`}
+                          {expandedStageEvents[stage.stage] ? l('Collapse', '收起') : l(`Expand ${stage.events.length} events`, `展开 ${stage.events.length} 个 event`)}
                         </button>
                         {STAGE_LABELS[stage.stage] ?? stage.stage}
                       </td>
@@ -1208,7 +1210,7 @@ function AuditPage() {
                             setStageDetailModalStage(stage.stage);
                           }}
                         >
-                          查看
+                          {l('View', '查看')}
                         </button>
                       </td>
                     </tr>
@@ -1228,7 +1230,7 @@ function AuditPage() {
                 {(funnel?.stages ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={5} className={styles.emptyCell}>
-                      暂无漏斗数据
+                      {l('No funnel data.', '暂无漏斗数据')}
                     </td>
                   </tr>
                 ) : null}
@@ -1239,9 +1241,9 @@ function AuditPage() {
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <h2>异常问题（按签名聚合）</h2>
+            <h2>{l('Anomalies (grouped by signature)', '异常问题（按签名聚合）')}</h2>
             <div className={styles.panelHeaderActions}>
-              <span className={styles.panelMeta}>共 {issues.length} 条，分组 {issueGroups.length}</span>
+              <span className={styles.panelMeta}>{l(`${issues.length} total, ${issueGroups.length} groups`, `共 ${issues.length} 条，分组 ${issueGroups.length}`)}</span>
               <button
                 type="button"
                 className={styles.inlineButton}
@@ -1250,7 +1252,7 @@ function AuditPage() {
                 }}
                 disabled={resolvingAllIssues || issues.every((item) => item.status !== 'open')}
               >
-                {resolvingAllIssues ? '清除中...' : '一键清除'}
+                {resolvingAllIssues ? l('Clearing...', '清除中...') : l('Clear All', '一键清除')}
               </button>
             </div>
           </div>
@@ -1260,30 +1262,30 @@ function AuditPage() {
                 <tr>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('title')}>
-                      {renderIssueSortLabel('title', '问题')}
+                      {renderIssueSortLabel('title', l('Issue', '问题'))}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('stage')}>
-                      {renderIssueSortLabel('stage', '阶段')}
+                      {renderIssueSortLabel('stage', l('Stage', '阶段'))}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('severity')}>
-                      {renderIssueSortLabel('severity', '严重级别')}
+                      {renderIssueSortLabel('severity', l('Severity', '严重级别'))}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('status')}>
-                      {renderIssueSortLabel('status', '状态')}
+                      {renderIssueSortLabel('status', l('Status', '状态'))}
                     </button>
                   </th>
                   <th>
                     <button type="button" className={styles.sortButton} onClick={() => toggleIssueSort('detectedAt')}>
-                      {renderIssueSortLabel('detectedAt', '发现时间')}
+                      {renderIssueSortLabel('detectedAt', l('Detected At', '发现时间'))}
                     </button>
                   </th>
-                  <th>操作</th>
+                  <th>{l('Actions', '操作')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1304,7 +1306,7 @@ function AuditPage() {
                             }));
                           }}
                         >
-                          {expandedIssueGroups[row.group.signature] ? '收起' : `展开 ${row.group.items.length} 条`}
+                          {expandedIssueGroups[row.group.signature] ? l('Collapse', '收起') : l(`Expand ${row.group.items.length}`, `展开 ${row.group.items.length} 条`)}
                         </button>
                       ) : null}
                       {row.issue.title}
@@ -1321,7 +1323,7 @@ function AuditPage() {
                           setSelectedIssueId(row.issue.id);
                         }}
                       >
-                        查看
+                        {l('View', '查看')}
                       </button>
                       {row.type === 'group' ? (
                         <button
@@ -1335,7 +1337,7 @@ function AuditPage() {
                           Done
                         </button>
                       ) : (
-                        <span className={styles.panelMeta}>组内项</span>
+                        <span className={styles.panelMeta}>{l('Group item', '组内项')}</span>
                       )}
                     </td>
                   </tr>
@@ -1343,7 +1345,7 @@ function AuditPage() {
                 {issueRows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
-                      暂无异常问题
+                      {l('No anomalies.', '暂无异常问题')}
                     </td>
                   </tr>
                 ) : null}
@@ -1354,15 +1356,15 @@ function AuditPage() {
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <h2>排障工具箱</h2>
-            <span className={styles.panelMeta}>执行排查/修复脚本并查看输出</span>
+            <h2>{l('Troubleshooting Toolbox', '排障工具箱')}</h2>
+            <span className={styles.panelMeta}>{l('Run diagnostic or repair tools and inspect their output.', '执行排查/修复脚本并查看输出')}</span>
           </div>
           {toolboxError ? <div className={styles.warningBanner}>{toolboxError}</div> : null}
-          {toolboxLoading ? <div className={styles.panelMeta}>加载工具中...</div> : null}
-          {!toolboxLoading && toolboxTools.length === 0 ? <div className={styles.emptyReport}>暂无可用工具</div> : null}
+          {toolboxLoading ? <div className={styles.panelMeta}>{l('Loading tools...', '加载工具中...')}</div> : null}
+          {!toolboxLoading && toolboxTools.length === 0 ? <div className={styles.emptyReport}>{l('No tools available.', '暂无可用工具')}</div> : null}
           {toolboxMenuItems.length > 0 ? (
             <div className={styles.toolboxLayout}>
-              <nav className={styles.toolboxMenu} aria-label="排障工具列表">
+              <nav className={styles.toolboxMenu} aria-label={l('Troubleshooting tools', '排障工具列表')}>
                 {toolboxMenuItems.map((item) => (
                   <button
                     key={item.id}
@@ -1386,18 +1388,18 @@ function AuditPage() {
                   {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
                     <>
                       <div className={styles.toolboxSectionHeader}>
-                        <h3>旧策略实时信号监控</h3>
-                        <span>订阅 WebSocket 推送，适用于老策略运行态。</span>
+                        <h3>{l('Legacy Strategy Live Signal Monitor', '旧策略实时信号监控')}</h3>
+                        <span>{l('Subscribe to WebSocket events for legacy strategy runtimes.', '订阅 WebSocket 推送，适用于老策略运行态。')}</span>
                       </div>
                       <label className={styles.toolboxField}>
-                        <span>策略过滤</span>
+                        <span>{l('Strategy Filter', '策略过滤')}</span>
                         <select
                           className={styles.toolboxSelect}
                           value={signalMonitorStrategyFilter}
                           onChange={(event) => setSignalMonitorStrategyFilter(event.target.value as SignalMonitorStrategyFilter)}
                         >
-                          <option value="active">仅已启动策略（默认）</option>
-                          <option value="enabled">全部启用策略</option>
+                          <option value="active">{l('Running strategies only (default)', '仅已启动策略（默认）')}</option>
+                          <option value="enabled">{l('All enabled strategies', '全部启用策略')}</option>
                         </select>
                       </label>
                       <div className={styles.toolboxQuickActions}>
@@ -1407,7 +1409,7 @@ function AuditPage() {
                           disabled={signalMonitorRunning || signalMonitorBusy}
                           onClick={handleStartSignalMonitor}
                         >
-                          {signalMonitorBusy && signalMonitorPollCount === 0 ? '启动中...' : '运行监控'}
+                          {signalMonitorBusy && signalMonitorPollCount === 0 ? l('Starting...', '启动中...') : l('Run Monitor', '运行监控')}
                         </button>
                         <button
                           type="button"
@@ -1415,14 +1417,14 @@ function AuditPage() {
                           disabled={!signalMonitorRunning}
                           onClick={handleStopSignalMonitor}
                         >
-                          停止监控
+                          {l('Stop Monitor', '停止监控')}
                         </button>
                       </div>
                       <div className={styles.toolboxStats}>
-                        <span>状态：{signalMonitorRunning ? '监控中' : '已停止'}</span>
-                        <span>推送：{signalMonitorPollCount}</span>
-                        <span>开始：{formatTimestamp(signalMonitorStartedAt)}</span>
-                        <span>最近：{formatTimestamp(signalMonitorLastPolledAt)}</span>
+                        <span>{l('Status:', '状态：')} {signalMonitorRunning ? l('Monitoring', '监控中') : l('Stopped', '已停止')}</span>
+                        <span>{l('Messages:', '推送：')} {signalMonitorPollCount}</span>
+                        <span>{l('Started:', '开始：')} {formatTimestamp(signalMonitorStartedAt)}</span>
+                        <span>{l('Latest:', '最近：')} {formatTimestamp(signalMonitorLastPolledAt)}</span>
                       </div>
                     </>
                   ) : selectedTool ? (
@@ -1433,7 +1435,7 @@ function AuditPage() {
                       </div>
                       <div className={styles.toolboxParams}>
                         {Object.keys(selectedTool.defaultParams).length === 0 ? (
-                          <div className={styles.panelMeta}>该工具无需参数</div>
+                          <div className={styles.panelMeta}>{l('This tool has no parameters.', '该工具无需参数')}</div>
                         ) : (
                           Object.entries(selectedTool.defaultParams).map(([key]) => (
                             <label key={key} className={styles.toolboxField}>
@@ -1456,12 +1458,12 @@ function AuditPage() {
                           }}
                           disabled={toolboxRunning}
                         >
-                          {toolboxRunning ? '执行中...' : '运行工具'}
+                          {toolboxRunning ? l('Running...', '执行中...') : l('Run Tool', '运行工具')}
                         </button>
                       </div>
                     </>
                   ) : (
-                    <div className={styles.emptyReport}>请选择左侧工具。</div>
+                    <div className={styles.emptyReport}>{l('Select a tool on the left.', '请选择左侧工具。')}</div>
                   )}
                   {signalMonitorError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
                     <div className={styles.warningBanner}>{signalMonitorError}</div>
@@ -1472,9 +1474,9 @@ function AuditPage() {
                   {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
                     <>
                       <div className={styles.toolboxSectionHeader}>
-                        <h3>结论</h3>
+                        <h3>{l('Summary', '结论')}</h3>
                         <span>
-                          策略 {signalMonitorSummary.strategyCount} 个 · 订阅 {signalMonitorSummary.subscriptionHealthyTotal} · 信号 {signalMonitorSummary.signalTotal} · 风控 {signalMonitorSummary.riskTotal} · 订单 {signalMonitorSummary.orderTotal}
+                          {l(`Strategies ${signalMonitorSummary.strategyCount} · Subscriptions ${signalMonitorSummary.subscriptionHealthyTotal} · Signals ${signalMonitorSummary.signalTotal} · Risk ${signalMonitorSummary.riskTotal} · Orders ${signalMonitorSummary.orderTotal}`, `策略 ${signalMonitorSummary.strategyCount} 个 · 订阅 ${signalMonitorSummary.subscriptionHealthyTotal} · 信号 ${signalMonitorSummary.signalTotal} · 风控 ${signalMonitorSummary.riskTotal} · 订单 ${signalMonitorSummary.orderTotal}`)}
                         </span>
                       </div>
                       {signalMonitorStrategyRows.length > 0 ? (
@@ -1482,11 +1484,11 @@ function AuditPage() {
                           <table className={styles.table}>
                             <thead>
                               <tr>
-                                <th>策略</th>
-                                <th>信号</th>
-                                <th>风控</th>
-                                <th>订单</th>
-                                <th>最近订单</th>
+                                <th>{l('Strategy', '策略')}</th>
+                                <th>{l('Signals', '信号')}</th>
+                                <th>{l('Risk', '风控')}</th>
+                                <th>{l('Orders', '订单')}</th>
+                                <th>{l('Latest Order', '最近订单')}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -1503,11 +1505,11 @@ function AuditPage() {
                           </table>
                         </div>
                       ) : (
-                        <div className={styles.emptyReport}>尚未产生监控样本。</div>
+                        <div className={styles.emptyReport}>{l('No monitoring samples yet.', '尚未产生监控样本。')}</div>
                       )}
-                      <div className={styles.failureReason}>输出日志</div>
+                      <div className={styles.failureReason}>{l('Output Log', '输出日志')}</div>
                       <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
-                        {signalMonitorLogLines.join('\n') || '(暂无日志)'}
+                        {signalMonitorLogLines.join('\n') || l('(No logs)', '(暂无日志)')}
                       </pre>
                     </>
                   ) : toolboxRunResult ? (
@@ -1517,15 +1519,15 @@ function AuditPage() {
                           toolboxRunResult.success ? styles.toolboxResultOk : styles.toolboxResultFailed
                         }`}
                       >
-                        <strong>{toolboxRunResult.success ? '执行成功' : '执行失败'}</strong>
+                        <strong>{toolboxRunResult.success ? l('Succeeded', '执行成功') : l('Failed', '执行失败')}</strong>
                         <span>{toolboxRunResult.summary || '—'}</span>
                         <span>
                           {formatTimestamp(toolboxRunResult.startedAt)} ~ {formatTimestamp(toolboxRunResult.finishedAt)}
                         </span>
                       </div>
                       <div className={styles.toolboxSectionHeader}>
-                        <h3>结论</h3>
-                        <span>{toolboxIssueViews.length > 0 ? `${toolboxIssueViews.length} 个问题` : '未发现问题'}</span>
+                        <h3>{l('Summary', '结论')}</h3>
+                        <span>{toolboxIssueViews.length > 0 ? l(`${toolboxIssueViews.length} issues`, `${toolboxIssueViews.length} 个问题`) : l('No issues found', '未发现问题')}</span>
                       </div>
                       {toolboxIssueViews.length > 0 ? (
                         <div className={styles.toolboxConclusionList}>
@@ -1546,19 +1548,19 @@ function AuditPage() {
                           ))}
                         </div>
                       ) : (
-                        <div className={styles.emptyReport}>本次工具没有返回问题列表。</div>
+                        <div className={styles.emptyReport}>{l('The tool returned no issue list.', '本次工具没有返回问题列表。')}</div>
                       )}
-                      <div className={styles.failureReason}>输出日志</div>
+                      <div className={styles.failureReason}>{l('Output Log', '输出日志')}</div>
                       <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
-                        {toolboxOutputLines.join('\n') || '(无输出)'}
+                        {toolboxOutputLines.join('\n') || l('(No output)', '(无输出)')}
                       </pre>
                       <details className={styles.toolboxRawResult}>
-                        <summary>原始结果 JSON</summary>
+                        <summary>{l('Raw Result JSON', '原始结果 JSON')}</summary>
                         <pre className={styles.jsonBlock}>{JSON.stringify(toolboxRunResult.result ?? {}, null, 2)}</pre>
                       </details>
                     </>
                   ) : (
-                    <div className={styles.emptyReport}>运行右上方工具后，这里会显示结论和输出日志。</div>
+                    <div className={styles.emptyReport}>{l('Run a tool to display its summary and output log here.', '运行右上方工具后，这里会显示结论和输出日志。')}</div>
                   )}
                 </section>
               </div>
@@ -1569,7 +1571,7 @@ function AuditPage() {
       <Modal
         open={Boolean(selectedIssue)}
         onClose={() => setSelectedIssueId(null)}
-        title={selectedIssue?.title ?? '异常详情'}
+        title={selectedIssue?.title ?? l('Issue Details', '异常详情')}
         subtitle={
           selectedIssue
             ? `${selectedIssue.stage} · ${selectedIssue.severity} · ${formatTimestamp(selectedIssue.detectedAt)}`
@@ -1581,12 +1583,12 @@ function AuditPage() {
           <div className={styles.modalBody}>
                 <>
             <div className={styles.failureHeader}>
-              <strong>状态：{selectedIssue.status}</strong>
+              <strong>{l('Status:', '状态：')}{selectedIssue.status}</strong>
               <span>{selectedIssue.eventId ?? '—'}</span>
             </div>
             <div className={styles.funnelExplainSummary}>
               <span>
-                调用者：
+                {l('Caller:', '调用者：')}
                 <strong>
                   {typeof selectedIssueParams.caller_service === 'string'
                     ? selectedIssueParams.caller_service
@@ -1594,7 +1596,7 @@ function AuditPage() {
                 </strong>
               </span>
               <span>
-                客户端：
+                {l('Client:', '客户端：')}
                 <strong>
                   {typeof selectedIssueParams.client_ip === 'string'
                     ? selectedIssueParams.client_ip
@@ -1602,11 +1604,11 @@ function AuditPage() {
                 </strong>
               </span>
               <span>
-                策略：
+                {l('Strategy:', '策略：')}
                 <strong>{typeof selectedIssue.details.strategy_id === 'string' ? selectedIssue.details.strategy_id : '—'}</strong>
               </span>
               <span>
-                标的：
+                {l('Symbol:', '标的：')}
                 <strong>
                   {selectedIssueSymbols.join(', ') || '—'}
                 </strong>
@@ -1642,7 +1644,7 @@ function AuditPage() {
                 </strong>
               </span>
               <span>
-                失败分类：
+                {l('Failure Category:', '失败分类：')}
                 <strong>
                   {typeof selectedIssueParams.failure_category === 'string'
                     ? selectedIssueParams.failure_category
@@ -1650,7 +1652,7 @@ function AuditPage() {
                 </strong>
               </span>
               <span>
-                错误详情：
+                {l('Error Details:', '错误详情：')}
                 <strong>
                   {typeof selectedIssueParams.error_detail === 'string'
                     ? selectedIssueParams.error_detail
@@ -1660,13 +1662,13 @@ function AuditPage() {
             </div>
                 </>
             <div className={styles.reportSummary}>
-              解释：{typeof selectedIssue.details.event_name === 'string' ? selectedIssue.details.event_name : selectedIssue.title}
+              {l('Explanation:', '解释：')}{typeof selectedIssue.details.event_name === 'string' ? selectedIssue.details.event_name : selectedIssue.title}
             </div>
             <div className={styles.reportSummary}>
-              修复建议：
+              {l('Suggested Fix:', '修复建议：')}
               {typeof selectedIssue.details.recommendation === 'string'
                 ? selectedIssue.details.recommendation
-                : '先检查上游阶段事件和当前事件 params，定位是否真实异常。'}
+                : l('Inspect upstream stage events and the current event parameters first to determine whether this is a real issue.', '先检查上游阶段事件和当前事件 params，定位是否真实异常。')}
             </div>
             {selectedIssueFixSteps.length > 0 ? (
               <ul className={styles.reportSuggestions}>
@@ -1711,21 +1713,21 @@ function AuditPage() {
                 </span>
               </div>
             ) : null}
-            <div className={styles.failureReason}>数据：</div>
+            <div className={styles.failureReason}>{l('Data:', '数据：')}</div>
             <pre className={styles.jsonBlock}>
               {JSON.stringify(selectedIssue.details, null, 2)}
             </pre>
-            <div className={styles.failureReason}>日志：</div>
+            <div className={styles.failureReason}>{l('Logs:', '日志：')}</div>
             <pre className={styles.jsonBlock}>
               {JSON.stringify(selectedIssue.details.params ?? {}, null, 2)}
             </pre>
-            <div className={styles.failureReason}>上游事件链路（按 correlation/request id）</div>
-            {traceLoading ? <div className={styles.panelMeta}>加载中...</div> : null}
+            <div className={styles.failureReason}>{l('Upstream event trace (by correlation/request ID)', '上游事件链路（按 correlation/request id）')}</div>
+            {traceLoading ? <div className={styles.panelMeta}>{l('Loading...', '加载中...')}</div> : null}
             {traceError ? <div className={styles.warningBanner}>{traceError}</div> : null}
             {!traceLoading && !traceError ? (
               <div className={styles.traceLayout}>
                 <div className={styles.traceList}>
-                  {traceEvents.length === 0 ? <div className={styles.panelMeta}>暂无链路事件</div> : null}
+                  {traceEvents.length === 0 ? <div className={styles.panelMeta}>{l('No trace events', '暂无链路事件')}</div> : null}
                   {traceEvents.map((event) => (
                     <button
                       key={event.eventId}
@@ -1741,7 +1743,7 @@ function AuditPage() {
                   ))}
                 </div>
                 <div className={styles.traceDetail}>
-                  <div className={styles.panelMeta}>链路事件详情</div>
+                  <div className={styles.panelMeta}>{l('Trace Event Details', '链路事件详情')}</div>
                   <pre className={styles.jsonBlock}>
                     {JSON.stringify(selectedTraceEvent ?? {}, null, 2)}
                   </pre>
@@ -1759,7 +1761,7 @@ function AuditPage() {
                   }
                 }}
               >
-                上一项
+                {l('Previous', '上一项')}
               </button>
               <button
                 type="button"
@@ -1771,7 +1773,7 @@ function AuditPage() {
                   }
                 }}
               >
-                下一项
+                {l('Next', '下一项')}
               </button>
               <button
                 type="button"
@@ -1783,7 +1785,7 @@ function AuditPage() {
                   }
                 }}
               >
-                上一组
+                {l('Previous Group', '上一组')}
               </button>
               <button
                 type="button"
@@ -1795,7 +1797,7 @@ function AuditPage() {
                   }
                 }}
               >
-                下一组
+                {l('Next Group', '下一组')}
               </button>
               <button
                 type="button"
@@ -1810,43 +1812,43 @@ function AuditPage() {
             </div>
           </div>
         ) : (
-          <div className={styles.emptyReport}>暂无详情</div>
+          <div className={styles.emptyReport}>{l('No details', '暂无详情')}</div>
         )}
       </Modal>
       <Modal
         open={collectorFailureModalOpen}
         onClose={() => setCollectorFailureModalOpen(false)}
-        title="Watchdog 转发失败详情"
-        subtitle="最近失败记录（最多 20 条）"
+        title={l('Watchdog Forwarding Failure Details', 'Watchdog 转发失败详情')}
+        subtitle={l('Latest failures (up to 20)', '最近失败记录（最多 20 条）')}
         size="lg"
       >
         <div className={styles.modalBody}>
           {(collectorStats?.recentForwardFailures ?? []).length === 0 ? (
-            <div className={styles.emptyReport}>暂无转发失败明细</div>
+            <div className={styles.emptyReport}>{l('No forwarding failures', '暂无转发失败明细')}</div>
           ) : (
             <ul className={styles.failureList}>
               {(collectorStats?.recentForwardFailures ?? []).map((failure, index) => (
                 <li key={`${failure.at ?? 'na'}-${index}`} className={styles.failureCard}>
                   <div className={styles.failureHeader}>
                     <strong>{formatTimestamp(failure.at)}</strong>
-                    <span>批次: {failure.batchSize}</span>
+                    <span>{l('Batch:', '批次:')} {failure.batchSize}</span>
                   </div>
-                  <div className={styles.failureReason}>{failure.reason ?? '未知错误'}</div>
+                  <div className={styles.failureReason}>{failure.reason ?? l('Unknown error', '未知错误')}</div>
                   {failure.targetUrl || failure.timeoutSeconds != null || failure.statusCode != null || failure.errorType ? (
                     <div className={styles.panelMeta}>
                       {failure.method ?? 'POST'} {failure.targetUrl ?? '—'}
-                      {failure.timeoutSeconds != null ? ` · 超时: ${failure.timeoutSeconds}s` : ''}
+                      {failure.timeoutSeconds != null ? l(` · Timeout: ${failure.timeoutSeconds}s`, ` · 超时: ${failure.timeoutSeconds}s`) : ''}
                       {failure.statusCode != null ? ` · HTTP ${failure.statusCode}` : ''}
                       {failure.errorType ? ` · ${failure.errorType}` : ''}
                     </div>
                   ) : null}
                   {failure.errorMessage && failure.errorMessage !== failure.reason ? (
-                    <div className={styles.panelMeta}>原始错误: {failure.errorMessage}</div>
+                    <div className={styles.panelMeta}>{l('Raw error:', '原始错误:')} {failure.errorMessage}</div>
                   ) : null}
-                  {failure.operation ? <div className={styles.panelMeta}>操作: {failure.operation}</div> : null}
+                  {failure.operation ? <div className={styles.panelMeta}>{l('Operation:', '操作:')} {failure.operation}</div> : null}
                   <div className={styles.failureSamples}>
                     {failure.sampleEvents.length === 0 ? (
-                      <span>无样本事件</span>
+                      <span>{l('No sample events', '无样本事件')}</span>
                     ) : (
                       failure.sampleEvents.map((sample, sampleIndex) => (
                         <code key={`${sample.eventId ?? sample.eventName}-${sampleIndex}`}>
@@ -1865,8 +1867,8 @@ function AuditPage() {
       <Modal
         open={Boolean(stageDetailModalStage && stageDetail)}
         onClose={() => setStageDetailModalStage(null)}
-        title={stageDetail ? `阶段详情: ${stageDetail.stage}` : '阶段详情'}
-        subtitle={stageDetail ? `事件数 ${stageDetail.total} · 异常 ${stageDetail.errors}` : undefined}
+        title={stageDetail ? l(`Stage Details: ${stageDetail.stage}`, `阶段详情: ${stageDetail.stage}`) : l('Stage Details', '阶段详情')}
+        subtitle={stageDetail ? l(`Events ${stageDetail.total} · Errors ${stageDetail.errors}`, `事件数 ${stageDetail.total} · 异常 ${stageDetail.errors}`) : undefined}
         size="lg"
       >
         {stageDetail ? (
@@ -1881,7 +1883,7 @@ function AuditPage() {
                   <span className={styles.stageEventErrors}>err:{item.errors}</span>
                 </li>
               ))}
-              {stageDetail.events.length === 0 ? <li>暂无事件明细</li> : null}
+              {stageDetail.events.length === 0 ? <li>{l('No event details', '暂无事件明细')}</li> : null}
             </ul>
             {stageDetail.explainLines.map((line, index) => (
               <div key={`line-${index}`} className={styles.funnelExplainInsight}>
@@ -1900,7 +1902,7 @@ function AuditPage() {
                         <strong>{item.total}</strong>
                       </li>
                     ))}
-                    {stageDetail.strategyRoutes.length === 0 ? <li>暂无</li> : null}
+                    {stageDetail.strategyRoutes.length === 0 ? <li>{l('None', '暂无')}</li> : null}
                   </ul>
                 </div>
                 <div>
@@ -1913,7 +1915,7 @@ function AuditPage() {
                         <strong>{item.total}</strong>
                       </li>
                     ))}
-                    {stageDetail.marketRoutes.length === 0 ? <li>暂无</li> : null}
+                    {stageDetail.marketRoutes.length === 0 ? <li>{l('None', '暂无')}</li> : null}
                   </ul>
                 </div>
               </div>
@@ -1921,15 +1923,15 @@ function AuditPage() {
             {stageDetail.subscriptionFanout?.available ? (
               <div className={styles.funnelExplainSummary}>
                 <span>
-                  策略数：
+                  {l('Strategies:', '策略数：')}
                   <strong>{stageDetail.subscriptionFanout.strategyCount}</strong>
                 </span>
                 <span>
-                  覆盖 symbol：
+                  {l('Symbols covered:', '覆盖 symbol：')}
                   <strong>{stageDetail.subscriptionFanout.uniqueSymbolCount}</strong>
                 </span>
                 <span>
-                  平均每个 symbol 被策略复用：
+                  {l('Average strategies per symbol:', '平均每个 symbol 被策略复用：')}
                   <strong>
                     {stageDetail.subscriptionFanout.avgStrategiesPerSymbol == null ||
                     Number.isNaN(stageDetail.subscriptionFanout.avgStrategiesPerSymbol)
@@ -1941,7 +1943,7 @@ function AuditPage() {
             ) : null}
           </div>
         ) : (
-          <div className={styles.emptyReport}>暂无详情</div>
+          <div className={styles.emptyReport}>{l('No details', '暂无详情')}</div>
         )}
       </Modal>
     </div>

@@ -20,6 +20,10 @@ import {
 } from '@services/llmApi';
 import { useAppSelector } from '@store/hooks';
 import { formatNewsTimestamp } from '@utils/newsTime';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 const EMPTY_CONFIG: NewsLlmConfig = {
   symbols: [],
@@ -39,8 +43,8 @@ const createPromptTemplate = (): NewsLlmPromptTemplate => {
   const suffix = Math.random().toString(16).slice(2, 8);
   return {
     id: `prompt-${Date.now()}-${suffix}`,
-    name: '新模板',
-    template: '请根据新闻内容输出交易信号，格式为 JSON：{symbol, action, confidence}。',
+    name: l('New Template', '新模板'),
+    template: l('Generate a trading signal from the news content as JSON: {symbol, action, confidence}.', '请根据新闻内容输出交易信号，格式为 JSON：{symbol, action, confidence}。'),
     updatedAt: new Date().toISOString()
   };
 };
@@ -65,11 +69,12 @@ const parseJsonInput = (value: string, label: string): Record<string, unknown> |
   try {
     return JSON.parse(value) as Record<string, unknown>;
   } catch {
-    throw new Error(`${label} JSON 格式错误，请检查后再保存。`);
+    throw new Error(l(`${label} contains invalid JSON. Check it before saving.`, `${label} JSON 格式错误，请检查后再保存。`));
   }
 };
 
 function NewsLlmTradeConfigPage() {
+  useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [config, setConfig] = useState<NewsLlmConfig>(EMPTY_CONFIG);
   const [marketDataInput, setMarketDataInput] = useState('');
@@ -78,7 +83,7 @@ function NewsLlmTradeConfigPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [testSample, setTestSample] = useState('以 NVDA 为例，输出今日新闻解读。');
+  const [testSample, setTestSample] = useState(() => l('Use NVDA as an example and summarize today\'s news.', '以 NVDA 为例，输出今日新闻解读。'));
   const [testStatus, setTestStatus] = useState<string | null>(null);
 
   const activePrompt = useMemo(
@@ -88,7 +93,7 @@ function NewsLlmTradeConfigPage() {
 
   const refreshConfig = useCallback(async () => {
     if (!token) {
-      setError('当前尚未登录，无法读取配置。');
+      setError(l('You are not signed in, so configuration cannot be loaded.', '当前尚未登录，无法读取配置。'));
       return;
     }
     setLoading(true);
@@ -133,7 +138,7 @@ function NewsLlmTradeConfigPage() {
       setMarketDataInput(formatJson(baseConfig.marketData ?? null));
       setPositionDataInput(formatJson(baseConfig.positionData ?? null));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '读取配置失败');
+      setError(err instanceof Error ? err.message : l('Failed to load configuration', '读取配置失败'));
     } finally {
       setLoading(false);
     }
@@ -193,15 +198,15 @@ function NewsLlmTradeConfigPage() {
 
   const handleSave = async () => {
     if (!token) {
-      setError('当前尚未登录，无法保存配置。');
+      setError(l('You are not signed in, so configuration cannot be saved.', '当前尚未登录，无法保存配置。'));
       return;
     }
     setSaving(true);
     setError(null);
     setSuccess(null);
     try {
-      const marketData = parseJsonInput(marketDataInput, '市场数据');
-      const positionData = parseJsonInput(positionDataInput, '持仓数据');
+      const marketData = parseJsonInput(marketDataInput, l('Market Data', '市场数据'));
+      const positionData = parseJsonInput(positionDataInput, l('Position Data', '持仓数据'));
       const llmConfig: LlmProviderConfig = {
         url: config.llm.url,
         token: config.llm.token,
@@ -258,9 +263,9 @@ function NewsLlmTradeConfigPage() {
         },
         prompts: updatedTemplates
       }));
-      setSuccess('配置已通过主程序接口保存并同步到新闻服务。');
+      setSuccess(l('Configuration saved through the main API and synchronized to the news service.', '配置已通过主程序接口保存并同步到新闻服务。'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败');
+      setError(err instanceof Error ? err.message : l('Save failed', '保存失败'));
     } finally {
       setSaving(false);
     }
@@ -268,18 +273,18 @@ function NewsLlmTradeConfigPage() {
 
   const handleTest = async () => {
     if (!token) {
-      setTestStatus('当前尚未登录，无法执行测试。');
+      setTestStatus(l('You are not signed in, so the test cannot run.', '当前尚未登录，无法执行测试。'));
       return;
     }
-    setTestStatus('正在调用 LLM 服务进行测试…');
+    setTestStatus(l('Calling the LLM service for testing…', '正在调用 LLM 服务进行测试…'));
     try {
       const result = await testNewsLlmPrompt(token, {
         promptId: config.activePromptId,
         sample: testSample
       });
-      setTestStatus(result.ok ? `测试成功：${result.message}` : `测试失败：${result.message}`);
+      setTestStatus(result.ok ? l(`Test succeeded: ${result.message}`, `测试成功：${result.message}`) : l(`Test failed: ${result.message}`, `测试失败：${result.message}`));
     } catch (err) {
-      setTestStatus(err instanceof Error ? err.message : '测试失败');
+      setTestStatus(err instanceof Error ? err.message : l('Test failed', '测试失败'));
     }
   };
 
@@ -287,10 +292,10 @@ function NewsLlmTradeConfigPage() {
     <div className={layoutStyles.page}>
       <PageHeader
         title="News LLM Trade"
-        description="通过主程序接口维护新闻 LLM 交易配置与 prompt 模板。"
+        description={l('Manage news LLM trading configuration and prompt templates through the main API.', '通过主程序接口维护新闻 LLM 交易配置与 prompt 模板。')}
         actions={[
           {
-            label: loading ? '刷新中…' : '刷新配置',
+            label: loading ? l('Refreshing…', '刷新中…') : l('Refresh Configuration', '刷新配置'),
             variant: 'outline',
             onClick: refreshConfig,
             disabled: loading
@@ -303,15 +308,15 @@ function NewsLlmTradeConfigPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>订阅标的与抓取频率</h2>
-              <div className={styles.sectionHint}>控制新闻订阅 symbol 与抓取间隔（秒）。</div>
+              <h2 className={styles.sectionTitle}>{l('Subscribed Symbols and Fetch Frequency', '订阅标的与抓取频率')}</h2>
+              <div className={styles.sectionHint}>{l('Control news subscription symbols and fetch intervals in seconds.', '控制新闻订阅 symbol 与抓取间隔（秒）。')}</div>
             </div>
             <button type="button" className={styles.secondaryButton} onClick={addSymbol}>
-              新增标的
+              {l('Add Symbol', '新增标的')}
             </button>
           </div>
           {config.symbols.length === 0 ? (
-            <div className={styles.sectionHint}>暂无订阅标的，请点击“新增标的”添加。</div>
+            <div className={styles.sectionHint}>{l('No subscribed symbols. Click “Add Symbol” to add one.', '暂无订阅标的，请点击“新增标的”添加。')}</div>
           ) : (
             <div className={styles.cardGrid}>
               {config.symbols.map((item, index) => (
@@ -326,7 +331,7 @@ function NewsLlmTradeConfigPage() {
                     />
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>抓取间隔（秒）</label>
+                    <label className={styles.label}>{l('Fetch Interval (seconds)', '抓取间隔（秒）')}</label>
                     <input
                       type="number"
                       className={styles.input}
@@ -341,14 +346,14 @@ function NewsLlmTradeConfigPage() {
                         checked={item.enabled}
                         onChange={(event) => updateSymbol(index, { enabled: event.target.checked })}
                       />
-                      启用订阅
+                      {l('Enable Subscription', '启用订阅')}
                     </label>
                     <button
                       type="button"
                       className={styles.secondaryButton}
                       onClick={() => removeSymbol(index)}
                     >
-                      移除
+                      {l('Remove', '移除')}
                     </button>
                   </div>
                 </div>
@@ -360,8 +365,8 @@ function NewsLlmTradeConfigPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>LLM 服务配置</h2>
-              <div className={styles.sectionHint}>配置调用地址、Token 与模型参数。</div>
+              <h2 className={styles.sectionTitle}>{l('LLM Service Configuration', 'LLM 服务配置')}</h2>
+              <div className={styles.sectionHint}>{l('Configure endpoint, token, and model parameters.', '配置调用地址、Token 与模型参数。')}</div>
             </div>
           </div>
           <div className={styles.formGrid}>
@@ -375,7 +380,7 @@ function NewsLlmTradeConfigPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>访问 Token</label>
+              <label className={styles.label}>{l('Access Token', '访问 Token')}</label>
               <input
                 className={styles.input}
                 value={config.llm.token}
@@ -384,7 +389,7 @@ function NewsLlmTradeConfigPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>模型名称</label>
+              <label className={styles.label}>{l('Model Name', '模型名称')}</label>
               <input
                 className={styles.input}
                 value={config.llm.model}
@@ -393,7 +398,7 @@ function NewsLlmTradeConfigPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>超时（秒）</label>
+              <label className={styles.label}>{l('Timeout (seconds)', '超时（秒）')}</label>
               <input
                 type="number"
                 className={styles.input}
@@ -412,21 +417,21 @@ function NewsLlmTradeConfigPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>Prompt 模板管理</h2>
-              <div className={styles.sectionHint}>维护模板内容并指定当前使用模板。</div>
+              <h2 className={styles.sectionTitle}>{l('Prompt Template Management', 'Prompt 模板管理')}</h2>
+              <div className={styles.sectionHint}>{l('Maintain template content and choose the active template.', '维护模板内容并指定当前使用模板。')}</div>
             </div>
             <button type="button" className={styles.secondaryButton} onClick={addPrompt}>
-              新增模板
+              {l('Add Template', '新增模板')}
             </button>
           </div>
           {config.prompts.length === 0 ? (
-            <div className={styles.sectionHint}>暂无模板，请点击“新增模板”创建。</div>
+            <div className={styles.sectionHint}>{l('No templates. Click “Add Template” to create one.', '暂无模板，请点击“新增模板”创建。')}</div>
           ) : (
             <div className={styles.cardGrid}>
               {config.prompts.map((prompt, index) => (
                 <div key={prompt.id} className={styles.card}>
                   <div className={styles.field}>
-                    <label className={styles.label}>模板名称</label>
+                    <label className={styles.label}>{l('Template Name', '模板名称')}</label>
                     <input
                       className={styles.input}
                       value={prompt.name}
@@ -434,28 +439,28 @@ function NewsLlmTradeConfigPage() {
                     />
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>模板内容</label>
+                    <label className={styles.label}>{l('Template Content', '模板内容')}</label>
                     <textarea
                       className={styles.textarea}
                       value={prompt.template}
                       onChange={(event) => updatePrompt(index, { template: event.target.value })}
                     />
                   </div>
-                  <div className={styles.sectionHint}>更新时间：{formatNewsTimestamp(prompt.updatedAt)}</div>
+                  <div className={styles.sectionHint}>{l('Updated At:', '更新时间：')}{formatNewsTimestamp(prompt.updatedAt)}</div>
                   <div className={styles.buttonRow}>
                     <button
                       type="button"
                       className={styles.primaryButton}
                       onClick={() => setConfig((prev) => ({ ...prev, activePromptId: prompt.id }))}
                     >
-                      {config.activePromptId === prompt.id ? '当前模板' : '设为当前'}
+                      {config.activePromptId === prompt.id ? l('Current Template', '当前模板') : l('Set Active', '设为当前')}
                     </button>
                     <button
                       type="button"
                       className={styles.secondaryButton}
                       onClick={() => removePrompt(index)}
                     >
-                      删除
+                      {l('Delete', '删除')}
                     </button>
                   </div>
                 </div>
@@ -463,11 +468,11 @@ function NewsLlmTradeConfigPage() {
             </div>
           )}
           <div className={styles.field}>
-            <label className={styles.label}>当前模板预览</label>
-            <pre className={styles.codeBlock}>{activePrompt?.template ?? '未选择模板'}</pre>
+            <label className={styles.label}>{l('Active Template Preview', '当前模板预览')}</label>
+            <pre className={styles.codeBlock}>{activePrompt?.template ?? l('No template selected', '未选择模板')}</pre>
           </div>
           <div className={styles.field}>
-            <label className={styles.label}>测试输入</label>
+            <label className={styles.label}>{l('Test Input', '测试输入')}</label>
             <textarea
               className={styles.textarea}
               value={testSample}
@@ -476,7 +481,7 @@ function NewsLlmTradeConfigPage() {
           </div>
           <div className={styles.buttonRow}>
             <button type="button" className={styles.secondaryButton} onClick={handleTest}>
-              发送测试
+              {l('Run Test', '发送测试')}
             </button>
             {testStatus ? <span className={styles.sectionHint}>{testStatus}</span> : null}
           </div>
@@ -485,13 +490,13 @@ function NewsLlmTradeConfigPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>市场数据与持仓数据</h2>
-              <div className={styles.sectionHint}>通过主程序接口读取与保存 JSON 配置。</div>
+              <h2 className={styles.sectionTitle}>{l('Market and Position Data', '市场数据与持仓数据')}</h2>
+              <div className={styles.sectionHint}>{l('Load and save JSON configuration through the main API.', '通过主程序接口读取与保存 JSON 配置。')}</div>
             </div>
           </div>
           <div className={styles.formGrid}>
             <div className={styles.field}>
-              <label className={styles.label}>市场数据 JSON</label>
+              <label className={styles.label}>{l('Market Data JSON', '市场数据 JSON')}</label>
               <textarea
                 className={styles.textarea}
                 value={marketDataInput}
@@ -500,7 +505,7 @@ function NewsLlmTradeConfigPage() {
               />
             </div>
             <div className={styles.field}>
-              <label className={styles.label}>持仓数据 JSON</label>
+              <label className={styles.label}>{l('Position Data JSON', '持仓数据 JSON')}</label>
               <textarea
                 className={styles.textarea}
                 value={positionDataInput}
@@ -514,16 +519,16 @@ function NewsLlmTradeConfigPage() {
         <section className={styles.panel}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>保存配置</h2>
-              <div className={styles.sectionHint}>保存后将通过主程序接口同步到新闻服务。</div>
+              <h2 className={styles.sectionTitle}>{l('Save Configuration', '保存配置')}</h2>
+              <div className={styles.sectionHint}>{l('Saving synchronizes the configuration to the news service through the main API.', '保存后将通过主程序接口同步到新闻服务。')}</div>
             </div>
           </div>
           <div className={styles.buttonRow}>
             <button type="button" className={styles.primaryButton} onClick={handleSave} disabled={saving}>
-              {saving ? '保存中…' : '保存配置'}
+              {saving ? l('Saving…', '保存中…') : l('Save Configuration', '保存配置')}
             </button>
             <button type="button" className={styles.secondaryButton} onClick={refreshConfig} disabled={loading}>
-              重新加载
+              {l('Reload', '重新加载')}
             </button>
           </div>
           {success ? <div className={`${styles.statusMessage} ${styles.statusSuccess}`}>{success}</div> : null}

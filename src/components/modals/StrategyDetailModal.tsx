@@ -93,14 +93,16 @@ function StrategyDetailModal({
         className={panelStyles.headerToggleButton}
         onClick={() => setPerformanceModalOpen(true)}
       >
-        绩效
+        {t('modals.strategy_detail.actions.performance', 'Performance')}
       </button>
       <button
         type="button"
         className={panelStyles.headerToggleButton}
         onClick={() => setHeaderExpanded((current) => !current)}
       >
-        {headerExpanded ? '收起日志' : '展开日志'}
+        {headerExpanded
+          ? t('modals.strategy_detail.actions.collapse_logs', 'Collapse Logs')
+          : t('modals.strategy_detail.actions.expand_logs', 'Expand Logs')}
       </button>
       {strategy && onDelete ? (
         <button

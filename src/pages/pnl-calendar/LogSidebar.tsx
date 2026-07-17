@@ -27,9 +27,9 @@ function LogSidebar({
     type === 'weekly'
       ? t('pnl_calendar.logs.type_weekly')
       : type === 'monthly'
-        ? '月复盘'
+        ? t('pnl_calendar.logs.type_monthly', 'Monthly Review')
         : type === 'yearly'
-          ? '年复盘'
+          ? t('pnl_calendar.logs.type_yearly', 'Yearly Review')
           : t('pnl_calendar.logs.type_daily');
 
   const formatLogSummary = (log: TradeLogRecord): string => {

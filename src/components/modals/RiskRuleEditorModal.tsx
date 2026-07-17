@@ -6,6 +6,10 @@ import type { RiskRuleItem } from '@features/dashboard/types';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { formatPriceWithTick } from '@features/dashboard/utils/priceFormatting';
 import { computeExpectedPnl, priceFromDirectionalOffset } from '../../utils/riskDefaults';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 export interface RiskRuleRecommendations {
   stopLossPrice?: number | null;
@@ -322,6 +326,7 @@ function RiskRuleEditorModal({
   onSubmit,
   onClose
 }: RiskRuleEditorModalProps) {
+  useTranslation();
   const [form, setForm] = useState<FormState>(() => createInitialState(rule, defaults));
   const [protectiveStopAcknowledged, setProtectiveStopAcknowledged] = useState<boolean>(
     form.type !== 'trailing'
@@ -485,8 +490,8 @@ function RiskRuleEditorModal({
 
   const lossLimitModeHint =
     form.lossLimit.mode === 'amount'
-      ? '以账户货币计的未实现亏损上限'
-      : '按名义持仓金额计算的小数比例（例如 0.05 = 5%）';
+      ? l('Maximum unrealized loss in account currency', '以账户货币计的未实现亏损上限')
+      : l('Decimal ratio of notional position value (for example, 0.05 = 5%)', '按名义持仓金额计算的小数比例（例如 0.05 = 5%）');
 
   const lossLimitPerUnitText =
     lossLimitPerUnit != null ? formatCurrency(-lossLimitPerUnit) : null;
@@ -496,16 +501,16 @@ function RiskRuleEditorModal({
   const referenceChips = useMemo(() => {
     const chips: string[] = [];
     if (basePrice != null && !Number.isNaN(basePrice)) {
-      chips.push(`基准价 ${formatPriceValue(basePrice, effectiveSymbol)}`);
+      chips.push(l(`Base price ${formatPriceValue(basePrice, effectiveSymbol)}`, `基准价 ${formatPriceValue(basePrice, effectiveSymbol)}`));
     }
     if (quantity != null && !Number.isNaN(quantity)) {
       const directionLabel =
-        direction === 'short' ? '空头' : direction === 'long' ? '多头' : '持仓';
+        direction === 'short' ? l('Short', '空头') : direction === 'long' ? l('Long', '多头') : l('Position', '持仓');
       const quantityLabel = Math.abs(quantity).toLocaleString('en-US');
       chips.push(`${directionLabel} ${quantityLabel}`);
     }
     if (leverageLabel) {
-      chips.push(`杠杆 ${leverageLabel}`);
+      chips.push(l(`Leverage ${leverageLabel}`, `杠杆 ${leverageLabel}`));
     }
     return chips;
   }, [basePrice, direction, effectiveSymbol, leverageLabel, quantity]);
@@ -728,11 +733,11 @@ function RiskRuleEditorModal({
 
     if (form.type === 'trailing') {
       if (!hasLossLimitValue) {
-        setLocalError('请先设置保护性止损阈值（金额或比例需大于 0）。');
+        setLocalError(l('Set a protective stop-loss threshold first (amount or percentage must be greater than 0).', '请先设置保护性止损阈值（金额或比例需大于 0）。'));
         return;
       }
       if (!protectiveStopAcknowledged) {
-        setLocalError('请勾选确认，确保保护性止损阈值已核对或覆盖。');
+        setLocalError(l('Confirm that the protective stop-loss threshold has been reviewed or overridden.', '请勾选确认，确保保护性止损阈值已核对或覆盖。'));
         return;
       }
     }
@@ -791,24 +796,24 @@ function RiskRuleEditorModal({
 
   const symbolLabel = rule?.symbol ?? defaults?.symbol ?? context?.symbol ?? null;
   const modalTitle = rule
-    ? `编辑风险规则 · ${symbolLabel ?? '全局'}`
-    : `新增风险规则${symbolLabel ? ` · ${symbolLabel}` : ''}`;
+    ? l(`Edit Risk Rule · ${symbolLabel ?? 'Global'}`, `编辑风险规则 · ${symbolLabel ?? '全局'}`)
+    : l(`Add Risk Rule${symbolLabel ? ` · ${symbolLabel}` : ''}`, `新增风险规则${symbolLabel ? ` · ${symbolLabel}` : ''}`);
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={modalTitle}
-      subtitle="配置风控止损、止盈、仓位及 ATR 规则。"
+      subtitle={l('Configure risk stop-loss, take-profit, position, and ATR rules.', '配置风控止损、止盈、仓位及 ATR 规则。')}
       size="lg"
     >
       <form className={styles.form} onSubmit={handleSubmit}>
         <section className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h3 className={styles.sectionTitle}>基础信息</h3>
+            <h3 className={styles.sectionTitle}>{l('Basic Information', '基础信息')}</h3>
             <div className={styles.switchGroup}>
               <label className={styles.switchLabel} htmlFor="risk-rule-enabled">
-                启用
+                {l('Enabled', '启用')}
               </label>
               <input
                 id="risk-rule-enabled"
@@ -822,19 +827,19 @@ function RiskRuleEditorModal({
           </div>
           <div className={styles.gridTwoCols}>
             <label className={styles.field}>
-              <span className={styles.label}>合约代码</span>
+              <span className={styles.label}>{l('Symbol', '合约代码')}</span>
               <input
                 className={styles.input}
                 type="text"
                 value={form.symbol}
-                placeholder="例如 MNQ"
+                placeholder={l('e.g. MNQ', '例如 MNQ')}
                 onChange={(event) =>
                   setForm((previous) => ({ ...previous, symbol: event.target.value }))
                 }
               />
             </label>
             <label className={styles.field}>
-              <span className={styles.label}>规则类型</span>
+              <span className={styles.label}>{l('Rule Type', '规则类型')}</span>
               <select
                 className={styles.select}
                 value={form.type}
@@ -848,9 +853,9 @@ function RiskRuleEditorModal({
                   setProtectiveStopAcknowledged(nextType !== 'trailing');
                 }}
               >
-                <option value="fixed">固定</option>
-                <option value="trailing">价格跟踪</option>
-                <option value="atr_trailing">ATR 跟踪</option>
+                <option value="fixed">{l('Fixed', '固定')}</option>
+                <option value="trailing">{l('Price Trailing', '价格跟踪')}</option>
+                <option value="atr_trailing">{l('ATR Trailing', 'ATR 跟踪')}</option>
               </select>
             </label>
           </div>
@@ -869,10 +874,10 @@ function RiskRuleEditorModal({
           <div className={styles.sectionHeader}>
             <h3 className={styles.sectionTitle}>
               {form.type === 'fixed'
-                ? '固定止损 / 止盈'
+                ? l('Fixed Stop Loss / Take Profit', '固定止损 / 止盈')
                 : form.type === 'atr_trailing'
-                  ? 'ATR 跟踪参数'
-                  : '跟踪参数'}
+                  ? l('ATR Trailing Parameters', 'ATR 跟踪参数')
+                  : l('Trailing Parameters', '跟踪参数')}
             </h3>
           </div>
 
@@ -880,7 +885,7 @@ function RiskRuleEditorModal({
             <>
               <div className={styles.gridThreeCols}>
                 <label className={styles.field}>
-                  <span className={styles.label}>止损偏移</span>
+                  <span className={styles.label}>{l('Stop-loss Offset', '止损偏移')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -894,22 +899,22 @@ function RiskRuleEditorModal({
                     }
                   />
                   <span className={styles.hint}>
-                    负值表示亏损金额
+                    {l('Negative values represent loss amounts', '负值表示亏损金额')}
                     {recommendedStopLossPrice != null ? (
                       <>
-                        {' · '}参考：{formatPriceValue(recommendedStopLossPrice, effectiveSymbol)}
+                        {' · '}{l('Reference:', '参考：')}{formatPriceValue(recommendedStopLossPrice, effectiveSymbol)}
                         {recommendedStopLossOffset != null
                           ? ` (${formatSignedOffset(recommendedStopLossOffset)})`
                           : null}
                         {recommendedStopLossRatio
-                          ? ` · 比例：${recommendedStopLossRatio}`
+                          ? l(` · Ratio: ${recommendedStopLossRatio}`, ` · 比例：${recommendedStopLossRatio}`)
                           : null}
                       </>
                     ) : null}
                   </span>
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>止盈偏移</span>
+                  <span className={styles.label}>{l('Take-profit Offset', '止盈偏移')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -923,26 +928,26 @@ function RiskRuleEditorModal({
                     }
                   />
                   <span className={styles.hint}>
-                    正值表示盈利目标
+                    {l('Positive values represent profit targets', '正值表示盈利目标')}
                     {recommendedTakeProfitPrice != null ? (
                       <>
-                        {' · '}参考：{formatPriceValue(recommendedTakeProfitPrice, effectiveSymbol)}
+                        {' · '}{l('Reference:', '参考：')}{formatPriceValue(recommendedTakeProfitPrice, effectiveSymbol)}
                         {recommendedTakeProfitOffset != null
                           ? ` (${formatSignedOffset(recommendedTakeProfitOffset)})`
                           : null}
                         {recommendedTakeProfitRatio
-                          ? ` · 比例：${recommendedTakeProfitRatio}`
+                          ? l(` · Ratio: ${recommendedTakeProfitRatio}`, ` · 比例：${recommendedTakeProfitRatio}`)
                           : null}
                       </>
                     ) : null}
                   </span>
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>最长持仓时长</span>
+                  <span className={styles.label}>{l('Maximum Hold Duration', '最长持仓时长')}</span>
                   <input
                     className={styles.input}
                     type="text"
-                    placeholder="例如 1d、2h、30m"
+                    placeholder={l('e.g. 1d, 2h, 30m', '例如 1d、2h、30m')}
                     value={form.maxTimeSpan}
                     onChange={(event) =>
                       setForm((previous) => ({
@@ -956,24 +961,24 @@ function RiskRuleEditorModal({
 
               <div className={styles.previewRow}>
                 <div className={clsx(styles.previewCard, styles.previewLoss)}>
-                  <span className={styles.previewLabel}>预期止损 PnL</span>
+                  <span className={styles.previewLabel}>{l('Expected Stop-loss PnL', '预期止损 PnL')}</span>
                   <span className={stopLossValueClass}>{formatCurrency(stopLossPreview)}</span>
                 </div>
                 <div className={clsx(styles.previewCard, styles.previewProfit)}>
-                  <span className={styles.previewLabel}>预期止盈 PnL</span>
+                  <span className={styles.previewLabel}>{l('Expected Take-profit PnL', '预期止盈 PnL')}</span>
                   <span className={takeProfitValueClass}>{formatCurrency(takeProfitPreview)}</span>
                 </div>
               </div>
 
               <div className={styles.pricePreviewRow}>
                 <div className={styles.pricePreviewCard}>
-                  <span className={styles.previewLabel}>预期止损价</span>
+                  <span className={styles.previewLabel}>{l('Expected Stop-loss Price', '预期止损价')}</span>
                   <span className={styles.previewValue}>
                     {formatPriceValue(stopLossPricePreview, effectiveSymbol)}
                   </span>
                 </div>
                 <div className={styles.pricePreviewCard}>
-                  <span className={styles.previewLabel}>预期止盈价</span>
+                  <span className={styles.previewLabel}>{l('Expected Take-profit Price', '预期止盈价')}</span>
                   <span className={styles.previewValue}>
                     {formatPriceValue(takeProfitPricePreview, effectiveSymbol)}
                   </span>
@@ -984,7 +989,7 @@ function RiskRuleEditorModal({
             <>
               <div className={styles.gridThreeCols}>
                 <label className={styles.field}>
-                  <span className={styles.label}>跟踪距离</span>
+                  <span className={styles.label}>{l('Trailing Distance', '跟踪距离')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -999,7 +1004,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>ATR 百分比</span>
+                  <span className={styles.label}>{l('ATR Percentage', 'ATR 百分比')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1017,7 +1022,7 @@ function RiskRuleEditorModal({
 
               <div className={styles.atrGrid}>
                 <label className={styles.field}>
-                  <span className={styles.label}>ATR 回溯</span>
+                  <span className={styles.label}>{l('ATR Lookback', 'ATR 回溯')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1033,7 +1038,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>Bar 分钟数</span>
+                  <span className={styles.label}>{l('Bar Minutes', 'Bar 分钟数')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1049,7 +1054,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>流数据间隔 (s)</span>
+                  <span className={styles.label}>{l('Stream Interval (s)', '流数据间隔 (s)')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1065,7 +1070,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>刷新节流 (s)</span>
+                  <span className={styles.label}>{l('Update Throttle (s)', '刷新节流 (s)')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1081,7 +1086,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>止损倍数</span>
+                  <span className={styles.label}>{l('Stop-loss Multiple', '止损倍数')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1096,7 +1101,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>止盈倍数</span>
+                  <span className={styles.label}>{l('Take-profit Multiple', '止盈倍数')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1111,7 +1116,7 @@ function RiskRuleEditorModal({
                   />
                 </label>
                 <label className={styles.field}>
-                  <span className={styles.label}>Delta 阈值</span>
+                  <span className={styles.label}>{l('Delta Threshold', 'Delta 阈值')}</span>
                   <input
                     className={styles.input}
                     type="number"
@@ -1132,31 +1137,30 @@ function RiskRuleEditorModal({
 
         <section className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h3 className={styles.sectionTitle}>仓位与亏损限制</h3>
+            <h3 className={styles.sectionTitle}>{l('Position and Loss Limits', '仓位与亏损限制')}</h3>
           </div>
           {form.type === 'trailing' ? (
             <div className={styles.protectiveNotice}>
               <div className={styles.protectiveHeader}>
-                <span className={styles.protectiveBadge}>保护性止损</span>
+                <span className={styles.protectiveBadge}>{l('Protective Stop Loss', '保护性止损')}</span>
                 <p className={styles.protectiveText}>
-                  跟踪规则需要配合保护性止损阈值；系统会根据基准价、方向与仓位规模给出参考值，
-                  也可根据策略自行调整。
+                  {l('Trailing rules require a protective stop-loss threshold. The system provides a reference based on base price, direction, and position size, which you may adjust for the strategy.', '跟踪规则需要配合保护性止损阈值；系统会根据基准价、方向与仓位规模给出参考值，也可根据策略自行调整。')}
                 </p>
               </div>
               <div className={styles.protectiveMetrics}>
                 {recommendedLossAmountText ? (
                   <span className={styles.protectiveMetric}>
-                    参考金额阈值：<strong>{recommendedLossAmountText}</strong>
+                    {l('Reference amount threshold:', '参考金额阈值：')}<strong>{recommendedLossAmountText}</strong>
                   </span>
                 ) : null}
                 {recommendedLossPercentText ? (
                   <span className={styles.protectiveMetric}>
-                    参考比例阈值：<strong>{recommendedLossPercentText}</strong>
+                    {l('Reference percentage threshold:', '参考比例阈值：')}<strong>{recommendedLossPercentText}</strong>
                   </span>
                 ) : null}
                 {!recommendedLossAmountText && !recommendedLossPercentText ? (
                   <span className={styles.protectiveMetricMuted}>
-                    暂无法计算参考值，请补充基准价、仓位手数或回撤参数。
+                    {l('A reference cannot be calculated yet. Provide a base price, position size, or drawdown parameters.', '暂无法计算参考值，请补充基准价、仓位手数或回撤参数。')}
                   </span>
                 ) : null}
               </div>
@@ -1168,11 +1172,11 @@ function RiskRuleEditorModal({
                   disabled={!canApplyRecommendedLossLimit}
                   title={
                     canApplyRecommendedLossLimit
-                      ? '使用系统参考的保护性止损阈值'
-                      : '补充行情上下文后可计算参考阈值'
+                      ? l('Use the system reference protective stop-loss threshold', '使用系统参考的保护性止损阈值')
+                      : l('Add market context to calculate a reference threshold', '补充行情上下文后可计算参考阈值')
                   }
                 >
-                  使用参考值
+                  {l('Use Reference', '使用参考值')}
                 </button>
                 <label className={styles.protectiveCheckbox}>
                   <input
@@ -1186,17 +1190,17 @@ function RiskRuleEditorModal({
                       }
                     }}
                   />
-                  <span>我已确认保护性止损阈值</span>
+                  <span>{l('I have confirmed the protective stop-loss threshold', '我已确认保护性止损阈值')}</span>
                 </label>
               </div>
               {!hasLossLimitValue ? (
-                <p className={styles.protectiveHint}>填写金额或比例后方可确认。</p>
+                <p className={styles.protectiveHint}>{l('Enter an amount or percentage before confirming.', '填写金额或比例后方可确认。')}</p>
               ) : null}
             </div>
           ) : null}
           <div className={styles.gridThreeCols}>
             <label className={styles.field}>
-              <span className={styles.label}>净头寸上限</span>
+              <span className={styles.label}>{l('Net Position Limit', '净头寸上限')}</span>
               <input
                 className={styles.input}
                 type="number"
@@ -1211,7 +1215,7 @@ function RiskRuleEditorModal({
               />
             </label>
             <label className={styles.field}>
-              <span className={styles.label}>多头上限</span>
+              <span className={styles.label}>{l('Long Position Limit', '多头上限')}</span>
               <input
                 className={styles.input}
                 type="number"
@@ -1226,7 +1230,7 @@ function RiskRuleEditorModal({
               />
             </label>
             <label className={styles.field}>
-              <span className={styles.label}>空头上限</span>
+              <span className={styles.label}>{l('Short Position Limit', '空头上限')}</span>
               <input
                 className={styles.input}
                 type="number"
@@ -1243,7 +1247,7 @@ function RiskRuleEditorModal({
           </div>
           <div className={styles.lossLimitGroup}>
             <div className={styles.lossLimitHeader}>
-              <span className={styles.label}>未实现亏损阈值</span>
+              <span className={styles.label}>{l('Unrealized Loss Threshold', '未实现亏损阈值')}</span>
               <div className={styles.lossLimitToggleGroup}>
                 <button
                   type="button"
@@ -1253,7 +1257,7 @@ function RiskRuleEditorModal({
                   )}
                   onClick={() => handleLossLimitModeChange('amount')}
                 >
-                  金额
+                  {l('Amount', '金额')}
                 </button>
                 <button
                   type="button"
@@ -1263,7 +1267,7 @@ function RiskRuleEditorModal({
                   )}
                   onClick={() => handleLossLimitModeChange('percent')}
                 >
-                  比例
+                  {l('Percentage', '比例')}
                 </button>
               </div>
             </div>
@@ -1285,10 +1289,10 @@ function RiskRuleEditorModal({
             </div>
             <span className={styles.hint}>
               {lossLimitModeHint}
-              {recommendedLossAmountText ? ` · 参考金额：${recommendedLossAmountText}` : null}
-              {recommendedLossPercentText ? ` · 参考比例：${recommendedLossPercentText}` : null}
+              {recommendedLossAmountText ? l(` · Reference amount: ${recommendedLossAmountText}`, ` · 参考金额：${recommendedLossAmountText}`) : null}
+              {recommendedLossPercentText ? l(` · Reference percentage: ${recommendedLossPercentText}`, ` · 参考比例：${recommendedLossPercentText}`) : null}
               {lossLimitPerUnitText
-                ? ` · 最高亏损金额（每合约/股）：${lossLimitPerUnitText}`
+                ? l(` · Maximum loss per contract/share: ${lossLimitPerUnitText}`, ` · 最高亏损金额（每合约/股）：${lossLimitPerUnitText}`)
                 : null}
             </span>
           </div>
@@ -1296,12 +1300,12 @@ function RiskRuleEditorModal({
 
         <section className={styles.section}>
           <label className={clsx(styles.field, styles.notesField)}>
-            <span className={styles.label}>备注</span>
+            <span className={styles.label}>{l('Notes', '备注')}</span>
             <textarea
               className={clsx(styles.input, styles.textarea)}
               rows={3}
               value={form.notes}
-              placeholder="记录风控规则说明或执行条件"
+              placeholder={l('Record the risk-rule description or execution conditions', '记录风控规则说明或执行条件')}
               onChange={(event) =>
                 setForm((previous) => ({ ...previous, notes: event.target.value }))
               }
@@ -1318,14 +1322,14 @@ function RiskRuleEditorModal({
             onClick={onClose}
             disabled={submitting}
           >
-            取消
+            {l('Cancel', '取消')}
           </button>
           <button
             type="submit"
             className={clsx(styles.footerButton, styles.submitButton)}
             disabled={submitting}
           >
-            {submitting ? '保存中…' : rule ? '保存修改' : '新增规则'}
+            {submitting ? l('Saving…', '保存中…') : rule ? l('Save Changes', '保存修改') : l('Add Rule', '新增规则')}
           </button>
         </div>
       </form>

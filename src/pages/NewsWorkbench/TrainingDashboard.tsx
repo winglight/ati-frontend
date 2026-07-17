@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import type { ModelMetadata, NewsServiceEvent, SentimentSignal } from '@services/newsService';
 import styles from './NewsWorkbench.module.css';
 import { formatNewsTimestamp } from '@utils/newsTime';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 export interface TrainingDashboardProps {
   events: NewsServiceEvent[];
@@ -42,6 +46,7 @@ function TrainingDashboard({
   onSubmitTraining,
   onActivateModel
 }: TrainingDashboardProps) {
+  useTranslation();
   const [dataset, setDataset] = useState('baseline');
   const [notes, setNotes] = useState('');
 
@@ -56,49 +61,49 @@ function TrainingDashboard({
     <section className={styles.section} aria-label="training-dashboard">
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.sectionTitle}>训练监控与模型管理</h2>
+          <h2 className={styles.sectionTitle}>{l('Training Monitor and Model Management', '训练监控与模型管理')}</h2>
           <p className={styles.sectionDescription}>
-            查看实时事件流、提交新的训练任务并在候选模型之间切换灰度/激活状态。
+            {l('View real-time events, submit training jobs, and switch rollout or active status between candidate models.', '查看实时事件流、提交新的训练任务并在候选模型之间切换灰度/激活状态。')}
           </p>
         </div>
         <div className={styles.sectionDescription}>
-          当前激活模型：{activeModelVersion ?? '未知'}
+          {l('Active Model:', '当前激活模型：')}{activeModelVersion ?? l('Unknown', '未知')}
         </div>
       </div>
       <div className={styles.sectionBody}>
         <form className={styles.formRow} onSubmit={handleSubmit}>
           <div className={styles.formControl}>
-            <label htmlFor="news-training-dataset">训练数据集</label>
+            <label htmlFor="news-training-dataset">{l('Training Dataset', '训练数据集')}</label>
             <input
               id="news-training-dataset"
               value={dataset}
               onChange={(event) => setDataset(event.target.value)}
-              placeholder="如 baseline / headline-2024"
+              placeholder={l('e.g. baseline / headline-2024', '如 baseline / headline-2024')}
             />
           </div>
           <div className={styles.formControl} style={{ flex: '2 1 240px' }}>
-            <label htmlFor="news-training-notes">备注</label>
+            <label htmlFor="news-training-notes">{l('Notes', '备注')}</label>
             <textarea
               id="news-training-notes"
               rows={3}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="可选，用于记录实验目的或参数"
+              placeholder={l('Optional; record the experiment purpose or parameters', '可选，用于记录实验目的或参数')}
             />
           </div>
           <div className={styles.formActions}>
             <button type="submit" className={styles.primaryButton} disabled={submitting}>
-              {submitting ? '提交中…' : '提交训练任务'}
+              {submitting ? l('Submitting…', '提交中…') : l('Submit Training Job', '提交训练任务')}
             </button>
           </div>
         </form>
         {submissionError ? <p className={styles.errorText}>{submissionError}</p> : null}
         <div>
           <h3 className={styles.sectionTitle} style={{ fontSize: '16px' }}>
-            模型候选概览
+            {l('Candidate Model Overview', '模型候选概览')}
           </h3>
           {popularVersions.length === 0 ? (
-            <p className={styles.sectionDescription}>尚未产生情绪信号，无法统计模型热度。</p>
+            <p className={styles.sectionDescription}>{l('No sentiment signals are available to measure model activity.', '尚未产生情绪信号，无法统计模型热度。')}</p>
           ) : (
             <div className={styles.eventList} style={{ maxHeight: '160px' }}>
               {popularVersions.map(({ version, count }) => {
@@ -107,12 +112,12 @@ function TrainingDashboard({
                   ? Object.entries(metadata.metrics)
                       .map(([key, value]) => `${key}: ${value.toFixed(3)}`)
                       .join(' · ')
-                  : '暂无指标';
+                  : l('No metrics', '暂无指标');
                 return (
                   <div key={version} className={styles.eventItem}>
                     <div className={styles.eventMeta}>
-                      <span>版本：{version}</span>
-                      <span>采样次数：{count}</span>
+                      <span>{l('Version:', '版本：')}{version}</span>
+                      <span>{l('Samples:', '采样次数：')}{count}</span>
                     </div>
                     <div className={styles.sectionDescription}>{metricsText}</div>
                     {onActivateModel ? (
@@ -123,7 +128,7 @@ function TrainingDashboard({
                           onClick={() => onActivateModel(version)}
                           disabled={activeModelVersion === version}
                         >
-                          {activeModelVersion === version ? '已激活' : '激活该版本'}
+                          {activeModelVersion === version ? l('Active', '已激活') : l('Activate Version', '激活该版本')}
                         </button>
                       </div>
                     ) : null}
@@ -135,10 +140,10 @@ function TrainingDashboard({
         </div>
         <div>
           <h3 className={styles.sectionTitle} style={{ fontSize: '16px' }}>
-            实时事件
+            {l('Live Events', '实时事件')}
           </h3>
           {events.length === 0 ? (
-            <p className={styles.sectionDescription}>尚未接收到事件，可稍后刷新或检查服务状态。</p>
+            <p className={styles.sectionDescription}>{l('No events received. Refresh later or check service status.', '尚未接收到事件，可稍后刷新或检查服务状态。')}</p>
           ) : (
             <div className={styles.eventList}>
               {events.map((event) => (

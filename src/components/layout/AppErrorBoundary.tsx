@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { store } from '@store/index';
 import { addToast } from '@store/slices/toastSlice';
+import i18n from '@i18n';
 import styles from './AppErrorBoundary.module.css';
 
 interface AppErrorBoundaryProps {
@@ -18,13 +19,13 @@ interface AppErrorBoundaryState {
 
 function buildDebugText(error: Error, errorInfo: ErrorInfo | null, compact: boolean) {
   const rows = [
-    ['页面', typeof window !== 'undefined' ? window.location.href : undefined],
-    ['操作', compact ? '打开或刷新弹窗面板' : '渲染页面组件'],
-    ['错误', error.message || String(error)],
+    [i18n.t('system_error.debug.page'), typeof window !== 'undefined' ? window.location.href : undefined],
+    [i18n.t('system_error.debug.action'), compact ? i18n.t('system_error.actions.open_panel') : i18n.t('system_error.actions.render_page')],
+    [i18n.t('system_error.debug.error'), error.message || String(error)],
     ['Stack', error.stack],
     ['Component stack', errorInfo?.componentStack],
-    ['预期', '页面组件错误应显示可复制的错误提示，不应导致整页白屏。'],
-    ['结果', compact ? '弹窗面板渲染被 Error Boundary 拦截。' : '页面区域渲染被 Error Boundary 拦截。']
+    [i18n.t('system_error.debug.expected'), i18n.t('system_error.expected')],
+    [i18n.t('system_error.debug.result'), compact ? i18n.t('system_error.result_panel') : i18n.t('system_error.result_page')]
   ];
   return rows
     .filter(([, value]) => typeof value === 'string' && value.trim().length > 0)
@@ -89,21 +90,21 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     this.setState({ errorInfo });
-    console.error('主程序页面渲染失败', error, errorInfo);
+    console.error(i18n.t('system_error.console_render_failed'), error, errorInfo);
     const debugText = buildDebugText(error, errorInfo, Boolean(this.props.compact));
     store.dispatch(
       addToast({
-        title: '页面组件渲染失败',
-        message: error.message || '页面组件渲染时发生异常',
+        title: i18n.t('system_error.toast.title'),
+        message: error.message || i18n.t('system_error.toast.message'),
         variant: 'error',
         duration: 30000,
         preventDuplicates: true,
         debug: {
           page: typeof window !== 'undefined' ? window.location.href : undefined,
-          action: this.props.compact ? '打开或刷新弹窗面板' : '渲染页面组件',
+          action: this.props.compact ? i18n.t('system_error.actions.open_panel') : i18n.t('system_error.actions.render_page'),
           console: debugText,
-          expected: '页面组件错误应显示可复制的错误提示，不应导致整页白屏。',
-          result: this.props.compact ? '弹窗面板渲染被 Error Boundary 拦截。' : '页面区域渲染被 Error Boundary 拦截。'
+          expected: i18n.t('system_error.expected'),
+          result: this.props.compact ? i18n.t('system_error.result_panel') : i18n.t('system_error.result_page')
         }
       })
     );
@@ -137,8 +138,8 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
     this.setState({ copied: false });
     store.dispatch(
       addToast({
-        title: '复制失败',
-        message: '浏览器阻止了自动复制，请手动选中调试信息复制。',
+        title: i18n.t('system_error.copy_failed.title'),
+        message: i18n.t('system_error.copy_failed.message'),
         variant: 'error',
         duration: 3000,
         preventDuplicates: true
@@ -157,31 +158,31 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
     return (
       <div className={styles.wrapper}>
         <section className={styles.panel} role="alert">
-          <p className={styles.eyebrow}>页面组件异常</p>
-          <h2 className={styles.title}>{compact ? '这个面板暂时无法显示' : '页面没有崩掉，但有一个组件渲染失败了'}</h2>
+          <p className={styles.eyebrow}>{i18n.t('system_error.boundary.eyebrow')}</p>
+          <h2 className={styles.title}>{compact ? i18n.t('system_error.boundary.compact_title') : i18n.t('system_error.boundary.title')}</h2>
           <p className={styles.message}>
             {compact
-              ? '请关闭后重试，或刷新页面重新加载资源。'
-              : '刚才的操作触发了前端渲染异常。已拦截该错误，避免整页变成空白。'}
+              ? i18n.t('system_error.boundary.compact_message')
+              : i18n.t('system_error.boundary.message')}
           </p>
           <div className={styles.actions}>
             <button type="button" className={`${styles.button} ${styles.primaryButton}`} onClick={this.handleRetry}>
-              重试
+              {i18n.t('system_error.boundary.retry')}
             </button>
             {this.props.onDismiss ? (
               <button type="button" className={styles.button} onClick={this.props.onDismiss}>
-                关闭面板
+                {i18n.t('system_error.boundary.close_panel')}
               </button>
             ) : null}
             <button type="button" className={styles.button} onClick={() => void this.handleCopy()}>
-              {copied ? '已复制' : '复制调试信息'}
+              {copied ? i18n.t('system_error.boundary.copied') : i18n.t('system_error.boundary.copy_debug')}
             </button>
             <button type="button" className={styles.button} onClick={this.handleReload}>
-              刷新页面
+              {i18n.t('system_error.boundary.reload')}
             </button>
           </div>
           <details className={styles.details}>
-            <summary>调试信息</summary>
+            <summary>{i18n.t('system_error.boundary.debug_info')}</summary>
             <pre>{buildDebugText(error, errorInfo, compact)}</pre>
           </details>
         </section>

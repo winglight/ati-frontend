@@ -60,6 +60,7 @@
       "logs": "日志",
       "optimizerPlans": "优化计划"
     },
+    "quick_menu": { "open": "打开快捷菜单" },
     "user": { "guest": "访客用户", "role_guest": "访客模式", "version": "版本" },
     "lang": {
       "label": "语言",
@@ -397,7 +398,9 @@
         "quantity": "数量",
         "avg_price": "均价",
         "mark_price": "最新价",
-        "pnl": "浮动盈亏"
+        "pnl": "浮动盈亏",
+        "sl_price": "SL价格",
+        "tp_price": "TP价格"
       },
       "quick": {
         "close": "平仓",
@@ -465,6 +468,7 @@
       "filter_pnl": "PnL",
       "empty": "暂无委托记录",
       "card": {
+        "order_id_title": "订单ID {{id}}",
         "status": {
           "working": "挂单",
           "pending": "待触发",
@@ -1199,6 +1203,40 @@
     }
   },
   
+  "spec_panel": {
+    "title": "SPEC 策略列表",
+    "filters": { "running": "已启动", "all": "全部" },
+    "actions": { "performance": "绩效", "refresh": "刷新", "processing": "处理中...", "start": "启动", "stop": "停止" },
+    "empty": { "running": "当前没有已启动的 SPEC v2 策略。", "all": "当前还没有已部署的 SPEC v2 策略。" },
+    "status": { "running": "运行中", "error": "异常", "stopped": "已停止" },
+    "metrics": { "daily_pnl": "日内 PnL", "daily_trades": "日内交易次数" },
+    "logs": { "risk": "风控", "signal": "信号" },
+    "errors": { "load": "加载 SPEC 策略列表失败", "update_status": "更新 SPEC 运行状态失败" }
+  },
+  "system_error": {
+    "console_render_failed": "主程序页面渲染失败",
+    "actions": { "open_panel": "打开或刷新弹窗面板", "render_page": "渲染页面组件" },
+    "debug": { "page": "页面", "action": "操作", "error": "错误", "request": "请求", "response": "响应", "expected": "预期", "result": "结果" },
+    "expected": "页面组件错误应显示可复制的错误提示，不应导致整页白屏。",
+    "result_panel": "弹窗面板渲染被 Error Boundary 拦截。",
+    "result_page": "页面区域渲染被 Error Boundary 拦截。",
+    "toast": { "title": "页面组件渲染失败", "message": "页面组件渲染时发生异常" },
+    "copy_failed": { "title": "复制失败", "message": "浏览器阻止了自动复制，请手动选中调试信息复制。" },
+    "boundary": {
+      "eyebrow": "页面组件异常",
+      "compact_title": "这个面板暂时无法显示",
+      "title": "页面没有崩掉，但有一个组件渲染失败了",
+      "compact_message": "请关闭后重试，或刷新页面重新加载资源。",
+      "message": "刚才的操作触发了前端渲染异常。已拦截该错误，避免整页变成空白。",
+      "retry": "重试",
+      "close_panel": "关闭面板",
+      "copied": "已复制",
+      "copy_debug": "复制调试信息",
+      "reload": "刷新页面",
+      "debug_info": "调试信息"
+    },
+    "issue": { "submit_failed": "提交 issue 失败", "hide_debug": "隐藏调试信息", "show_debug": "显示调试信息", "submitted": "已提交", "submitting": "提交中...", "submit": "提交 issue" }
+  },
   "risk_rules": {
     "loading": "正在加载风控规则与指标...",
     "page": {

@@ -22,6 +22,10 @@ import {
 import { addToast } from '@store/slices/toastSlice';
 import { fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
 import { buildDemoModeToast } from '@utils/demoMode';
+import i18n, { useTranslation } from '@i18n';
+
+const l = (english: string, chinese: string): string =>
+  (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 interface NotificationCenterModalProps {
   open: boolean;
@@ -65,10 +69,10 @@ const fromInputValue = (value: string): string | null => {
 };
 
 const severityLabels: Record<'all' | 'info' | 'warning' | 'error', string> = {
-  all: '全部',
-  info: '信息',
-  warning: '警告',
-  error: '错误'
+  all: 'all',
+  info: 'info',
+  warning: 'warning',
+  error: 'error'
 };
 
 const formatNumber = (value: number | null | undefined, digits = 2): string => {
@@ -81,7 +85,7 @@ const formatNumber = (value: number | null | undefined, digits = 2): string => {
 const resolveHaltStatusLabel = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
 ): string => {
-  return diagnostics.halt_active ?? diagnostics.daily_halt ? '已触发' : '未触发';
+  return diagnostics.halt_active ?? diagnostics.daily_halt ? l('Triggered', '已触发') : l('Not Triggered', '未触发');
 };
 
 const resolveHaltReasonSummary = (
@@ -95,8 +99,8 @@ const resolveHaltReasonSummary = (
   }
   if (diagnostics.halt_active ?? diagnostics.daily_halt) {
     return diagnostics.trigger_snapshot
-      ? '全局停交易窗口仍在生效'
-      : '全局停交易窗口仍在生效（历史触发快照缺失）';
+      ? l('The global trading halt window remains active', '全局停交易窗口仍在生效')
+      : l('The global trading halt window remains active (historical trigger snapshot missing)', '全局停交易窗口仍在生效（历史触发快照缺失）');
   }
   return '—';
 };
@@ -115,6 +119,7 @@ const resolveSnapshotReasonSummary = (
 };
 
 function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps) {
+  useTranslation();
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const token = useAppSelector((state) => state.auth.token);
@@ -142,7 +147,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const [haltDiagnostics, setHaltDiagnostics] = useState<Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>> | null>(
     null
   );
-  const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>('全局停牌详情');
+  const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>(() => l('Global Halt Details', '全局停牌详情'));
 
   useEffect(() => {
     if (!open) {
@@ -328,7 +333,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     async (title: string) => {
       setHaltDiagnosticsTitle(title);
       if (!token) {
-        setHaltDiagnosticsError('无法获取详情：缺少认证信息');
+        setHaltDiagnosticsError(l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息'));
         setHaltDiagnostics(null);
         setHaltDiagnosticsOpen(true);
         return;
@@ -343,7 +348,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         if (error instanceof RiskApiError) {
           setHaltDiagnosticsError(error.message);
         } else {
-          setHaltDiagnosticsError('加载全局停牌详情失败');
+          setHaltDiagnosticsError(l('Failed to load global halt details', '加载全局停牌详情失败'));
         }
       } finally {
         setHaltDiagnosticsLoading(false);
@@ -365,12 +370,12 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       <Modal
         open={open}
         onClose={onClose}
-        title="通知中心"
+        title={l('Notification Center', '通知中心')}
         size="lg"
         headerActions={
           <div className={styles.headerButtons}>
             <button type="button" className={styles.settingsButton} onClick={() => setSettingsOpen(true)}>
-              通知设置
+              {l('Notification Settings', '通知设置')}
             </button>
             <button
               type="button"
@@ -378,7 +383,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               onClick={handleMarkAllRead}
               disabled={!unreadCount}
             >
-              全部已读
+              {l('Mark All Read', '全部已读')}
             </button>
             <button
               type="button"
@@ -386,7 +391,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               onClick={handleRefresh}
               disabled={loading}
             >
-              {loading ? '刷新中…' : '刷新'}
+              {loading ? l('Refreshing…', '刷新中…') : l('Refresh', '刷新')}
             </button>
           </div>
         }
@@ -394,29 +399,29 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         <div className={styles.layout}>
           <div className={styles.summaryRow}>
             <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>全部</span>
+              <span className={styles.summaryLabel}>{l('Total', '全部')}</span>
               <span className={styles.summaryValue}>{total}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>未读</span>
+              <span className={styles.summaryLabel}>{l('Unread', '未读')}</span>
               <span className={styles.summaryValue}>{unreadCount}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>筛选结果</span>
+              <span className={styles.summaryLabel}>{l('Filtered', '筛选结果')}</span>
               <span className={styles.summaryValue}>{filteredItems.length}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>筛选未读</span>
+              <span className={styles.summaryLabel}>{l('Filtered Unread', '筛选未读')}</span>
               <span className={styles.summaryValue}>{filteredUnreadCount}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>最近刷新</span>
+              <span className={styles.summaryLabel}>{l('Last Refreshed', '最近刷新')}</span>
               <span className={styles.summaryValue}>{lastFetchedAt ? formatTime(lastFetchedAt) : '—'}</span>
             </div>
           </div>
           <div className={styles.filterBar}>
             <div className={styles.filterGroup}>
-              <label htmlFor="filterSeverity">级别</label>
+              <label htmlFor="filterSeverity">{l('Severity', '级别')}</label>
               <div className={styles.severityTabs}>
                 {(Object.keys(severityLabels) as Array<'all' | 'info' | 'warning' | 'error'>).map((key) => {
                   const count =
@@ -431,7 +436,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                       className={`${styles.severityTab} ${active ? styles.severityTabActive : ''}`.trim()}
                       onClick={() => handleSeveritySelect(key)}
                     >
-                      <span>{severityLabels[key]}</span>
+                      <span>{l(key === 'all' ? 'All' : key.charAt(0).toUpperCase() + key.slice(1), key === 'all' ? '全部' : key === 'info' ? '信息' : key === 'warning' ? '警告' : '错误')}</span>
                       <span className={styles.severityCount}>{count}</span>
                     </button>
                   );
@@ -440,7 +445,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             </div>
             <div className={styles.filterControls}>
               <div className={styles.filterField}>
-                <label htmlFor="notificationStatus">状态</label>
+                <label htmlFor="notificationStatus">{l('Status', '状态')}</label>
                 <select
                   id="notificationStatus"
                   value={statusFilter}
@@ -448,19 +453,19 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 >
                   {availableStatuses.map((value) => (
                     <option key={value || 'all'} value={value}>
-                      {value ? value.toUpperCase() : '全部'}
+                      {value ? value.toUpperCase() : l('All', '全部')}
                     </option>
                   ))}
                 </select>
               </div>
               <div className={styles.filterField}>
-                <label htmlFor="notificationChannel">渠道</label>
+                <label htmlFor="notificationChannel">{l('Channel', '渠道')}</label>
                 <select
                   id="notificationChannel"
                   value={channelFilter}
                   onChange={(event) => setChannelFilter(event.target.value)}
                 >
-                  <option value="">全部</option>
+                  <option value="">{l('All', '全部')}</option>
                   {availableChannels.map((channel) => (
                     <option key={channel} value={channel}>
                       {channel}
@@ -469,7 +474,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 </select>
               </div>
               <div className={styles.filterField}>
-                <label htmlFor="notificationSince">起始时间</label>
+                <label htmlFor="notificationSince">{l('Since', '起始时间')}</label>
                 <input
                   id="notificationSince"
                   type="datetime-local"
@@ -478,17 +483,17 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 />
               </div>
               <div className={styles.filterField}>
-                <label htmlFor="notificationSearch">关键字</label>
+                <label htmlFor="notificationSearch">{l('Keyword', '关键字')}</label>
                 <input
                   id="notificationSearch"
                   type="search"
-                  placeholder="标题 / 内容 / 渠道"
+                  placeholder={l('Title / content / channel', '标题 / 内容 / 渠道')}
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                 />
               </div>
               <div className={styles.filterToggle}>
-                <label htmlFor="notificationUnreadOnly">仅未读</label>
+                <label htmlFor="notificationUnreadOnly">{l('Unread Only', '仅未读')}</label>
                 <label className={styles.switch}>
                   <input
                     id="notificationUnreadOnly"
@@ -502,10 +507,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             </div>
             <div className={styles.filterActions}>
               <button type="button" className={styles.primaryButton} onClick={applyFilters}>
-                应用筛选
+                {l('Apply Filters', '应用筛选')}
               </button>
               <button type="button" className={styles.ghostButton} onClick={handleReset}>
-                重置
+                {l('Reset', '重置')}
               </button>
             </div>
           </div>
@@ -513,12 +518,12 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>渠道</th>
-                  <th>事件</th>
-                  <th>消息内容</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th>{l('Time', '时间')}</th>
+                  <th>{l('Channel', '渠道')}</th>
+                  <th>{l('Event', '事件')}</th>
+                  <th>{l('Message', '消息内容')}</th>
+                  <th>{l('Status', '状态')}</th>
+                  <th>{l('Actions', '操作')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -539,19 +544,19 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                       <td>{item.event || item.title || '—'}</td>
                       <td>
                         <div className={styles.messageCell}>
-                          <div className={styles.messageTitle}>{item.title || '系统通知'}</div>
+                          <div className={styles.messageTitle}>{item.title || l('System Notification', '系统通知')}</div>
                           <div className={styles.messageBody}>{item.message || '—'}</div>
                           {isGlobalHaltItem(item.message, item.event) ? (
                             <button
                               type="button"
                               className={styles.detailButton}
-                              onClick={() => handleOpenHaltDiagnostics(item.title || '全局停牌详情')}
+                              onClick={() => handleOpenHaltDiagnostics(item.title || l('Global Trading Halt Details', '全局停牌详情'))}
                             >
-                              查看详情
+                              {l('View Details', '查看详情')}
                             </button>
                           ) : null}
                           {item.errorDetail ? (
-                            <div className={styles.errorText}>错误：{item.errorDetail}</div>
+                            <div className={styles.errorText}>{l('Error:', '错误：')} {item.errorDetail}</div>
                           ) : null}
                         </div>
                       </td>
@@ -560,7 +565,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                           <span>{item.status ? item.status.toUpperCase() : '—'}</span>
                           {item.acknowledgedAt ? (
                             <span className={styles.statusNote}>
-                              已确认：{formatTime(item.acknowledgedAt)}
+                              {l('Acknowledged:', '已确认：')} {formatTime(item.acknowledgedAt)}
                             </span>
                           ) : null}
                         </div>
@@ -573,7 +578,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                             onClick={() => handleMarkRead(item.id)}
                             disabled={item.read || acknowledging}
                           >
-                            {acknowledging ? '操作中…' : item.read ? '已读' : '标记已读'}
+                            {acknowledging ? l('Working…', '操作中…') : item.read ? l('Read', '已读') : l('Mark Read', '标记已读')}
                           </button>
                           <button
                             type="button"
@@ -581,7 +586,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                             onClick={() => handleDelete(item.id)}
                             disabled={deleting}
                           >
-                            {deleting ? '删除中…' : '删除'}
+                            {deleting ? l('Deleting…', '删除中…') : l('Delete', '删除')}
                           </button>
                         </div>
                       </td>
@@ -592,10 +597,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   <tr>
                     <td colSpan={6} className={styles.emptyState}>
                       {loading
-                        ? '正在同步最新通知数据...'
+                        ? l('Syncing latest notifications...', '正在同步最新通知数据...')
                         : items.length
-                          ? '没有符合筛选条件的通知。'
-                          : '暂无通知，系统运行正常。'}
+                          ? l('No notifications match the filters.', '没有符合筛选条件的通知。')
+                          : l('No notifications. The system is operating normally.', '暂无通知，系统运行正常。')}
                     </td>
                   </tr>
                 ) : null}
@@ -611,36 +616,36 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         title={haltDiagnosticsTitle}
         size="md"
       >
-        {haltDiagnosticsLoading ? <div className={styles.detailsStatus}>加载中…</div> : null}
+        {haltDiagnosticsLoading ? <div className={styles.detailsStatus}>{l('Loading…', '加载中…')}</div> : null}
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
           <div className={styles.detailsBody}>
             <div className={styles.detailsRow}>
-              <span className={styles.detailsLabel}>状态</span>
+              <span className={styles.detailsLabel}>{l('Status', '状态')}</span>
               <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
             </div>
             <div className={styles.detailsRow}>
-              <span className={styles.detailsLabel}>有效至</span>
+              <span className={styles.detailsLabel}>{l('Valid Until', '有效至')}</span>
               <span className={styles.detailsValue}>{haltDiagnostics.halt_until ?? '—'}</span>
             </div>
             <div className={styles.detailsRow}>
-              <span className={styles.detailsLabel}>剩余中断</span>
+              <span className={styles.detailsLabel}>{l('Remaining Halt', '剩余中断')}</span>
               <span className={styles.detailsValue}>{haltDiagnostics.remaining_duration ?? '—'}</span>
             </div>
             <div className={styles.detailsRow}>
-              <span className={styles.detailsLabel}>触发摘要</span>
+              <span className={styles.detailsLabel}>{l('Trigger Summary', '触发摘要')}</span>
               <span className={styles.detailsValue}>{resolveHaltReasonSummary(haltDiagnostics)}</span>
             </div>
             {showTriggerSnapshot ? (
               <>
                 <div className={styles.detailsSection}>
-                  <h4 className={styles.detailsTitle}>触发时摘要</h4>
+                  <h4 className={styles.detailsTitle}>{l('Trigger Snapshot', '触发时摘要')}</h4>
                   <div className={styles.detailsRow}>
-                    <span className={styles.detailsLabel}>触发条件</span>
+                    <span className={styles.detailsLabel}>{l('Trigger Conditions', '触发条件')}</span>
                     <span className={styles.detailsValue}>{resolveSnapshotReasonSummary(haltDiagnostics)}</span>
                   </div>
                   <div className={styles.detailsRow}>
-                    <span className={styles.detailsLabel}>触发时间</span>
+                    <span className={styles.detailsLabel}>{l('Triggered At', '触发时间')}</span>
                     <span className={styles.detailsValue}>
                       {haltDiagnostics.trigger_snapshot?.captured_at
                         ? formatTime(haltDiagnostics.trigger_snapshot.captured_at)
@@ -649,26 +654,26 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   </div>
                 </div>
                 <div className={styles.detailsSection}>
-                  <h4 className={styles.detailsTitle}>触发时阈值</h4>
+                  <h4 className={styles.detailsTitle}>{l('Thresholds at Trigger', '触发时阈值')}</h4>
                   <div className={styles.detailsGrid}>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>最大回撤</span>
+                      <span className={styles.detailsLabel}>{l('Max Drawdown', '最大回撤')}</span>
                       <span className={styles.detailsValue}>
                         {formatNumber(snapshotThresholds?.max_drawdown_ratio, 4)}
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>连亏笔数</span>
+                      <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                       <span className={styles.detailsValue}>{snapshotThresholds?.max_loss_streak_trades ?? '—'}</span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>连亏天数</span>
+                      <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                       <span className={styles.detailsValue}>
                         {snapshotThresholds?.consecutive_loss_days_threshold ?? '—'}
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>日内亏损</span>
+                      <span className={styles.detailsLabel}>{l('Daily Loss', '日内亏损')}</span>
                       <span className={styles.detailsValue}>
                         {snapshotThresholds?.daily_max_loss != null
                           ? formatNumber(snapshotThresholds.daily_max_loss, 2)
@@ -678,38 +683,38 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   </div>
                 </div>
                 <div className={styles.detailsSection}>
-                  <h4 className={styles.detailsTitle}>触发时指标</h4>
+                  <h4 className={styles.detailsTitle}>{l('Metrics at Trigger', '触发时指标')}</h4>
                   <div className={styles.detailsGrid}>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>回撤比例</span>
+                      <span className={styles.detailsLabel}>{l('Drawdown Ratio', '回撤比例')}</span>
                       <span className={styles.detailsValue}>
                         {formatNumber(snapshotMetrics?.drawdown_ratio, 4)}
                       </span>
                       <span className={styles.detailsBadge}>
-                        {snapshotTriggers?.drawdown ? '已触发' : '未触发'}
+                        {snapshotTriggers?.drawdown ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>当日盈亏</span>
+                      <span className={styles.detailsLabel}>{l('Daily PnL', '当日盈亏')}</span>
                       <span className={styles.detailsValue}>
                         {snapshotMetrics?.daily_pnl != null ? formatNumber(snapshotMetrics.daily_pnl, 2) : '—'}
                       </span>
                       <span className={styles.detailsBadge}>
-                        {snapshotTriggers?.daily_max_loss ? '已触发' : '未触发'}
+                        {snapshotTriggers?.daily_max_loss ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>连亏笔数</span>
+                      <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                       <span className={styles.detailsValue}>{snapshotMetrics?.loss_streak_trades ?? '—'}</span>
                       <span className={styles.detailsBadge}>
-                        {snapshotTriggers?.loss_streak_trades ? '已触发' : '未触发'}
+                        {snapshotTriggers?.loss_streak_trades ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>连亏天数</span>
+                      <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                       <span className={styles.detailsValue}>{snapshotMetrics?.loss_streak_days ?? '—'}</span>
                       <span className={styles.detailsBadge}>
-                        {snapshotTriggers?.loss_streak_days ? '已触发' : '未触发'}
+                        {snapshotTriggers?.loss_streak_days ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                       </span>
                     </div>
                   </div>
@@ -717,26 +722,26 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               </>
             ) : (
               <div className={styles.detailsSection}>
-                <h4 className={styles.detailsTitle}>触发阈值</h4>
+                <h4 className={styles.detailsTitle}>{l('Trigger Thresholds', '触发阈值')}</h4>
                 <div className={styles.detailsGrid}>
                   <div className={styles.detailsCard}>
-                    <span className={styles.detailsLabel}>最大回撤</span>
+                    <span className={styles.detailsLabel}>{l('Max Drawdown', '最大回撤')}</span>
                     <span className={styles.detailsValue}>
                       {formatNumber(haltDiagnostics.thresholds.max_drawdown_ratio, 4)}
                     </span>
                   </div>
                   <div className={styles.detailsCard}>
-                    <span className={styles.detailsLabel}>连亏笔数</span>
+                    <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                     <span className={styles.detailsValue}>{haltDiagnostics.thresholds.max_loss_streak_trades}</span>
                   </div>
                   <div className={styles.detailsCard}>
-                    <span className={styles.detailsLabel}>连亏天数</span>
+                    <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                     <span className={styles.detailsValue}>
                       {haltDiagnostics.thresholds.consecutive_loss_days_threshold}
                     </span>
                   </div>
                   <div className={styles.detailsCard}>
-                    <span className={styles.detailsLabel}>日内亏损</span>
+                    <span className={styles.detailsLabel}>{l('Daily Loss', '日内亏损')}</span>
                     <span className={styles.detailsValue}>
                       {haltDiagnostics.thresholds.daily_max_loss != null
                         ? formatNumber(haltDiagnostics.thresholds.daily_max_loss, 2)
@@ -747,47 +752,47 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               </div>
             )}
             <div className={styles.detailsSection}>
-              <h4 className={styles.detailsTitle}>当前实时指标</h4>
+              <h4 className={styles.detailsTitle}>{l('Current Live Metrics', '当前实时指标')}</h4>
               <div className={styles.detailsGrid}>
                 <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>回撤比例</span>
+                  <span className={styles.detailsLabel}>{l('Drawdown Ratio', '回撤比例')}</span>
                   <span className={styles.detailsValue}>
                     {formatNumber(haltDiagnostics.metrics.drawdown_ratio, 4)}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.drawdown ? '已触发' : '未触发'}
+                    {haltDiagnostics.triggers.drawdown ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>当日盈亏</span>
+                  <span className={styles.detailsLabel}>{l('Daily PnL', '当日盈亏')}</span>
                   <span className={styles.detailsValue}>
                     {haltDiagnostics.metrics.daily_pnl != null
                       ? formatNumber(haltDiagnostics.metrics.daily_pnl, 2)
                       : '—'}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.daily_max_loss ? '已触发' : '未触发'}
+                    {haltDiagnostics.triggers.daily_max_loss ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>连亏笔数</span>
+                  <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics.loss_streak_trades}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.loss_streak_trades ? '已触发' : '未触发'}
+                    {haltDiagnostics.triggers.loss_streak_trades ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>连亏天数</span>
+                  <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics.loss_streak_days}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.loss_streak_days ? '已触发' : '未触发'}
+                    {haltDiagnostics.triggers.loss_streak_days ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
               </div>
             </div>
             {haltDiagnostics.active_reasons?.length ? (
               <div className={styles.detailsSection}>
-                <h4 className={styles.detailsTitle}>命中条件</h4>
+                <h4 className={styles.detailsTitle}>{l('Matched Conditions', '命中条件')}</h4>
                 <div className={styles.detailsGrid}>
                   {haltDiagnostics.active_reasons.map((reason) => (
                     <div key={reason} className={styles.detailsCard}>
