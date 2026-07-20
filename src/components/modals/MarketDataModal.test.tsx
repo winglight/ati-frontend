@@ -1,7 +1,7 @@
 import React from 'react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { JSDOM } from 'jsdom';
 import type { ActiveSubscriptionSummaryPayload } from '@services/marketApi';
@@ -297,27 +297,6 @@ const createStore = (
   return createJsonResponse({});
 };
 
-type Assertion = (condition: unknown, message: string) => asserts condition;
-
-const assert: Assertion = (condition, message) => {
-  if (!condition) {
-    throw new Error(message);
-  }
-};
-
-const clickCoverageTab = async (user: ReturnType<typeof userEvent.setup>) => {
-  const coverageTab = (await waitFor(() => {
-    const button = Array.from(document.querySelectorAll('button')).find((element) =>
-      element.textContent?.includes('缓存管理')
-    );
-    if (!button) {
-      throw new Error('Cache management tab should exist');
-    }
-    return button;
-  })) as HTMLButtonElement;
-  await user.click(coverageTab);
-};
-
 await (async () => {
   fetchCalls.length = 0;
   directoryResponseSymbols = mockDirectorySymbols;
@@ -331,8 +310,19 @@ await (async () => {
       <MarketDataModal open onClose={() => undefined} />
     </Provider>
   );
-  const user = userEvent.setup({ document: window.document });
-  await clickCoverageTab(user);
+  await waitFor(() => {
+    const buttons = Array.from(document.querySelectorAll('button'));
+    if (buttons.some((element) => element.textContent?.includes('缓存管理'))) {
+      throw new Error('Cache management tab must not be rendered');
+    }
+    if (buttons.some((element) => element.textContent?.includes('Backfill'))) {
+      throw new Error('Backfill action must not be rendered');
+    }
+  });
+  renderResult.unmount();
+  await cleanup();
+  return;
+  /* Legacy backfill interaction coverage removed with the product capability.
   await waitFor(() => {
     const refreshValue = document.querySelector('.refreshValue') as HTMLElement | null;
     if (!refreshValue || !refreshValue.textContent || refreshValue.textContent.trim() === '—') {
@@ -446,9 +436,10 @@ await (async () => {
 
   renderResult.unmount();
   await cleanup();
+  */
 })();
 
-console.log('MarketDataModal backfill command interaction test passed');
+console.log('MarketDataModal cache tab removal test passed');
 
 await (async () => {
   fetchCalls.length = 0;
@@ -916,6 +907,7 @@ await (async () => {
 
 console.log('MarketDataModal telemetry summary fallback test passed');
 
+/* Legacy cache-tab refresh coverage removed with the cache-management tab.
 await (async () => {
   fetchCalls.length = 0;
   directoryResponseSymbols = mockDirectorySymbols;
@@ -1038,6 +1030,7 @@ await (async () => {
 })();
 
 console.log('MarketDataModal repeated cache refresh test passed');
+*/
 
 Date.now = originalDateNow;
 
