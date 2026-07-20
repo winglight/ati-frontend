@@ -22,6 +22,18 @@ export interface CloudIssuePayload {
   context?: Record<string, unknown>;
 }
 
+export class CloudIssueSubmissionError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+    public readonly retryAfterSeconds?: number
+  ) {
+    super(message);
+    this.name = 'CloudIssueSubmissionError';
+  }
+}
+
 export const issuePayloadFromToast = (
   message: string,
   debug?: ToastDebugPayload
@@ -59,7 +71,22 @@ export const submitCloudIssue = async (token: string, payload: CloudIssuePayload
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || '提交 issue 失败');
+    let detail: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown };
+      detail = parsed.detail && typeof parsed.detail === 'object' && !Array.isArray(parsed.detail)
+        ? parsed.detail as Record<string, unknown>
+        : null;
+    } catch {
+      detail = null;
+    }
+    const message = typeof detail?.message === 'string' ? detail.message : text || '提交 issue 失败';
+    throw new CloudIssueSubmissionError(
+      message,
+      response.status,
+      typeof detail?.code === 'string' ? detail.code : undefined,
+      typeof detail?.retryAfterSeconds === 'number' ? detail.retryAfterSeconds : undefined
+    );
   }
   return (await response.json()) as Record<string, unknown>;
 };
