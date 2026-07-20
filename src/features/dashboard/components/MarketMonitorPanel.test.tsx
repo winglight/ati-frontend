@@ -190,6 +190,14 @@ const renderPanel = (
 };
 
 (() => {
+  const markup = renderPanel('connected', { status: 'ready' });
+  assert(
+    !markup.includes('>Risk<') && !markup.includes('>风控<'),
+    'K-line toolbar should not render the obsolete risk button'
+  );
+})();
+
+(() => {
   const next = buildRenderableBars(
     baseBars,
     4213,
