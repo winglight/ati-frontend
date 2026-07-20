@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import type {
@@ -20,9 +20,6 @@ import CandlestickChart, { PriceOverlay } from './CandlestickChart';
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
 import { formatPriceWithTick } from '../utils/priceFormatting';
-import {
-  directionalOffsetFromPrice
-} from '../../../utils/riskDefaults';
 
 const l = (english: string, chinese: string) =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -115,22 +112,6 @@ const formatPercent = (value: number | null | undefined): string => {
   return `${sign}${value.toFixed(2)}%`;
 };
 
-const formatSignedNumber = (value: number | null | undefined, fractionDigits = 2): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  const absValue = Math.abs(value);
-  const formatted =
-    fractionDigits === 2 ? numberFormatter.format(absValue) : absValue.toFixed(fractionDigits);
-  if (value > 0) {
-    return `+${formatted}`;
-  }
-  if (value < 0) {
-    return `-${formatted}`;
-  }
-  return formatted;
-};
-
 const formatCurrency = (value: number | null | undefined): string => {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '—';
@@ -187,18 +168,6 @@ const formatTimeRange = (value: MarketAvailability | null): string => {
 };
 
 // 已移除 DOM 信号时间格式化，避免保留无用函数
-
-const parsePrice = (value: string): number | null => {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  return parsed;
-};
 
 const floorTimestampToInterval = (timestamp: string, intervalSeconds: number): string | null => {
   if (!timestamp || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
@@ -567,15 +536,10 @@ const computeDistribution = (
   monitorActive,
   selectedDuration,
   position,
-  riskRule,
-  riskRuleSaving,
-  lastSavedRuleId,
   onSymbolChange,
   onTimeframeChange,
     onToggleMonitor,
     onDurationChange,
-  onSaveRiskRule,
-  onToggleRiskRule,
     onRetryConnection,
   exitTarget = null
   }: MarketMonitorPanelProps) {
@@ -718,64 +682,6 @@ const computeDistribution = (
       previousBar?.open
     ]
   );
-  const trailingStateRef = useRef<TrailingSnapshot | null>(null);
-  const trailingKeyRef = useRef<string | null>(null);
-  const trailingSnapshot = useMemo(() => {
-    if (!riskRule || riskRule.type !== 'trailing' || !position) {
-      trailingStateRef.current = null;
-      trailingKeyRef.current = null;
-      return null;
-    }
-    const key = `${riskRule.id}:${position.id ?? position.symbol}:${position.direction}`;
-    if (trailingKeyRef.current !== key) {
-      trailingStateRef.current = null;
-      trailingKeyRef.current = key;
-    }
-    const price = effectiveLastPrice != null && Number.isFinite(effectiveLastPrice) ? effectiveLastPrice : null;
-    const snapshot = advanceTrailingSnapshot(trailingStateRef.current, position, price);
-    trailingStateRef.current = snapshot;
-    return snapshot;
-  }, [effectiveLastPrice, position, riskRule]);
-
-  const resolvedStopLoss = useMemo(
-    () => resolveRiskPrice(riskRule, 'stopLoss', position, effectiveLastPrice ?? null, trailingSnapshot),
-    [riskRule, position, effectiveLastPrice, trailingSnapshot]
-  );
-  const resolvedTakeProfit = useMemo(
-    () =>
-      resolveRiskPrice(riskRule, 'takeProfit', position, effectiveLastPrice ?? null, trailingSnapshot),
-    [riskRule, position, effectiveLastPrice, trailingSnapshot]
-  );
-
-  const [stopLossInput, setStopLossInput] = useState('');
-  const [takeProfitInput, setTakeProfitInput] = useState('');
-  const [dirty, setDirty] = useState(false);
-  const [riskDropdownOpen, setRiskDropdownOpen] = useState(false);
-
-  const fixedRule = riskRule?.type === 'fixed';
-
-  useEffect(() => {
-    if (!fixedRule) {
-      setStopLossInput('');
-      setTakeProfitInput('');
-      setDirty(false);
-      return;
-    }
-    setStopLossInput(resolvedStopLoss != null ? resolvedStopLoss.toFixed(2) : '');
-    setTakeProfitInput(resolvedTakeProfit != null ? resolvedTakeProfit.toFixed(2) : '');
-    setDirty(false);
-  }, [fixedRule, resolvedStopLoss, resolvedTakeProfit, riskRule?.id, selectedSymbol]);
-
-  useEffect(() => {
-    if (!lastSavedRuleId || !riskRule || lastSavedRuleId !== riskRule.id) {
-      return;
-    }
-    if (!fixedRule) {
-      return;
-    }
-    setDirty(false);
-  }, [fixedRule, lastSavedRuleId, riskRule]);
-
   useEffect(() => {
     if (!DEBUG_MARKET_MONITOR) {
       return;
@@ -811,11 +717,6 @@ const computeDistribution = (
 
   const hasPosition = Boolean(position && Number.isFinite(position.quantity) && position.quantity !== 0);
 
-  const stopLossPrice = fixedRule ? parsePrice(stopLossInput) : resolvedStopLoss;
-  const takeProfitPrice = fixedRule ? parsePrice(takeProfitInput) : resolvedTakeProfit;
-
-  const avgPrice = position?.avgPrice ?? null;
-  const markPrice = position?.markPrice ?? effectiveLastPrice ?? null;
   const positionSymbol = position?.symbol ?? selectedSymbol;
   const symbolMetadata = useMemo(() => {
     const target = positionSymbol?.toUpperCase() ?? selectedSymbol?.toUpperCase();
@@ -830,85 +731,6 @@ const computeDistribution = (
     return symbols.find((item) => item.symbol.toUpperCase() === root) ?? null;
   }, [positionSymbol, selectedSymbol, symbols]);
   const priceTickSize = symbolMetadata?.tickSize ?? undefined;
-  const stopLossPercent =
-    avgPrice && stopLossPrice != null ? ((stopLossPrice - avgPrice) / avgPrice) * 100 : null;
-  const takeProfitPercent =
-    avgPrice && takeProfitPrice != null ? ((takeProfitPrice - avgPrice) / avgPrice) * 100 : null;
-  const stopLossDelta =
-    avgPrice != null && stopLossPrice != null ? stopLossPrice - avgPrice : null;
-  const takeProfitDelta =
-    avgPrice != null && takeProfitPrice != null ? takeProfitPrice - avgPrice : null;
-
-  const positionQuantity = position ? Math.abs(position.quantity ?? 0) : null;
-  const positionDirection = position?.direction === 'short' ? -1 : 1;
-  const rawMultiplier = position?.multiplier ?? null;
-  const positionMultiplier =
-    rawMultiplier != null && Number.isFinite(rawMultiplier) && Math.abs(rawMultiplier) > 0
-      ? Math.abs(rawMultiplier)
-      : 1;
-
-  const stopLossExpectation =
-    stopLossPrice != null && markPrice != null && positionQuantity
-      ? (stopLossPrice - markPrice) * positionQuantity * positionDirection * positionMultiplier
-      : null;
-  const takeProfitExpectation =
-    takeProfitPrice != null && markPrice != null && positionQuantity
-      ? (takeProfitPrice - markPrice) * positionQuantity * positionDirection * positionMultiplier
-      : null;
-
-  const riskRewardRatio =
-    stopLossExpectation != null && takeProfitExpectation != null && stopLossExpectation !== 0
-      ? Math.abs(takeProfitExpectation / stopLossExpectation)
-      : null;
-  const stopLossDeltaClass =
-    stopLossDelta == null || Number.isNaN(stopLossDelta)
-      ? ''
-      : stopLossDelta > 0
-        ? styles.riskPositive
-        : stopLossDelta < 0
-          ? styles.riskNegative
-          : styles.riskNeutral;
-  const takeProfitDeltaClass =
-    takeProfitDelta == null || Number.isNaN(takeProfitDelta)
-      ? ''
-      : takeProfitDelta > 0
-        ? styles.riskPositive
-        : takeProfitDelta < 0
-          ? styles.riskNegative
-          : styles.riskNeutral;
-  const stopLossPercentClass =
-    stopLossPercent == null || Number.isNaN(stopLossPercent)
-      ? ''
-      : stopLossPercent > 0
-        ? styles.riskPositive
-        : stopLossPercent < 0
-          ? styles.riskNegative
-          : styles.riskNeutral;
-  const takeProfitPercentClass =
-    takeProfitPercent == null || Number.isNaN(takeProfitPercent)
-      ? ''
-      : takeProfitPercent > 0
-        ? styles.riskPositive
-        : takeProfitPercent < 0
-          ? styles.riskNegative
-          : styles.riskNeutral;
-  const stopLossExpectationClass =
-    stopLossExpectation == null || Number.isNaN(stopLossExpectation)
-      ? styles.riskNeutralValue
-      : stopLossExpectation < 0
-        ? styles.riskLossValue
-        : stopLossExpectation > 0
-          ? styles.riskProfitValue
-          : styles.riskNeutralValue;
-  const takeProfitExpectationClass =
-    takeProfitExpectation == null || Number.isNaN(takeProfitExpectation)
-      ? styles.riskNeutralValue
-      : takeProfitExpectation < 0
-        ? styles.riskLossValue
-        : takeProfitExpectation > 0
-          ? styles.riskProfitValue
-          : styles.riskNeutralValue;
-  const riskRewardDisplay = riskRewardRatio != null ? `${riskRewardRatio.toFixed(2)}:1` : '—';
 
   const formattedLastPrice = formatPriceWithTick(effectiveClosePrice, positionSymbol, {
     tickSize: priceTickSize
@@ -969,14 +791,7 @@ const computeDistribution = (
         price: overlayStopLossPrice,
         label: `SL ${formatNumber(overlayStopLossPrice)}`,
         color: '#f87171',
-        dashed: true,
-        draggable: Boolean(fixedRule && position),
-        onDrag: fixedRule
-          ? (price) => {
-              setStopLossInput(price.toFixed(2));
-              setDirty(true);
-            }
-          : undefined
+        dashed: true
       });
     }
     if (overlayTakeProfitPrice != null) {
@@ -985,21 +800,13 @@ const computeDistribution = (
         price: overlayTakeProfitPrice,
         label: `TP ${formatNumber(overlayTakeProfitPrice)}`,
         color: '#22c55e',
-        dashed: true,
-        draggable: Boolean(fixedRule && position),
-        onDrag: fixedRule
-          ? (price) => {
-              setTakeProfitInput(price.toFixed(2));
-              setDirty(true);
-            }
-          : undefined
+        dashed: true
       });
     }
     return next;
   }, [
     effectiveLastPrice,
     hasPosition,
-    fixedRule,
     overlayStopLossPrice,
     overlayTakeProfitPrice,
     position,
@@ -1125,50 +932,6 @@ const computeDistribution = (
 
   // 删除 DOM 与信号摘要逻辑
 
-  const canSave = Boolean(
-    fixedRule &&
-      position &&
-      (dirty || stopLossPrice !== resolvedStopLoss || takeProfitPrice !== resolvedTakeProfit)
-  );
-
-  const handleSaveRules = () => {
-    if (!fixedRule || !riskRule || !position) {
-      return;
-    }
-    const avg = position.avgPrice ?? 0;
-    const direction = position.direction;
-    const stopLossOffset =
-      stopLossPrice != null && (direction === 'long' || direction === 'short')
-        ? directionalOffsetFromPrice(avg, stopLossPrice, direction)
-        : null;
-    const takeProfitOffset =
-      takeProfitPrice != null && (direction === 'long' || direction === 'short')
-        ? directionalOffsetFromPrice(avg, takeProfitPrice, direction)
-        : null;
-    onSaveRiskRule({
-      ruleId: riskRule.id,
-      symbol: riskRule.symbol ?? selectedSymbol,
-      enabled: riskRule.enabled,
-      type: 'fixed',
-      stopLossOffset,
-      takeProfitOffset,
-      trailingDistance: riskRule.trailingDistance ?? null,
-      trailingPercent: riskRule.trailingPercent ?? null,
-      maxTimeSpan: riskRule.maxTimeSpan ?? null,
-      positionLimit: riskRule.positionLimit ?? null,
-      lossLimit: riskRule.lossLimit ?? null,
-      notes: riskRule.notes ?? null,
-      atrConfig: riskRule.atrConfig ?? null
-    });
-  };
-
-  const handleToggleRule = () => {
-    if (!riskRule) {
-      return;
-    }
-    onToggleRiskRule(riskRule, !riskRule.enabled);
-  };
-
   return (
     <section className={styles.panel}>
       <div className={styles.toolbar}>
@@ -1225,142 +988,19 @@ const computeDistribution = (
           </div>
         </div>
         <div className={styles.toolbarActions}>
-          <div className={styles.riskDropdown}>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={() => setRiskDropdownOpen((open) => !open)}
-              aria-expanded={riskDropdownOpen}
-              aria-haspopup="menu"
-            >
-              {t('dashboard.kline.controls.risk')}
-            </button>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={() => onToggleMonitor()}
-              aria-label={t('dashboard.kline.controls.hide_aria')}
-              title={t('dashboard.kline.controls.hide')}
-            >
-              x
-            </button>
-            {riskDropdownOpen ? (
-              <div className={styles.riskDropdownMenu} role="menu">
-                <div className={`${styles.riskCard} ${styles.dropdownRiskCard}`.trim()}>
-                  <div className={styles.riskHeader}>
-                    <span>{t('dashboard.kline.risk.title')}</span>
-                    <div className={styles.riskControls}>
-                      <label className={styles.switch}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(riskRule?.enabled)}
-                          onChange={handleToggleRule}
-                          disabled={!riskRule}
-                        />
-                        <span>{t('dashboard.kline.risk.enable')}</span>
-                      </label>
-                      <button
-                        type="button"
-                        className={styles.saveButton}
-                        onClick={() => {
-                          handleSaveRules();
-                          setRiskDropdownOpen(false);
-                        }}
-                        disabled={!canSave || riskRuleSaving}
-                      >
-                        {t('dashboard.kline.risk.save')}
-                      </button>
-                    </div>
-                  </div>
-                  <div className={styles.riskMeta}>
-                    {riskRule
-                      ? `${t('dashboard.kline.risk.meta.type_prefix')}${
-                          riskRule.type === 'atr_trailing'
-                            ? t('dashboard.kline.risk.type_labels.atr_trailing')
-                            : riskRule.type === 'trailing'
-                              ? t('dashboard.kline.risk.type_labels.trailing')
-                              : t('dashboard.kline.risk.type_labels.fixed')
-                        }${riskRule.enabled ? '' : t('dashboard.kline.risk.meta.disabled_suffix')}`
-                      : t('dashboard.kline.risk.meta.none')}
-                  </div>
-                  <div className={styles.riskFields}>
-                    <div className={`${styles.riskField} ${styles.riskStopLoss}`.trim()}>
-                      <span className={styles.riskFieldLabel}>{t('dashboard.kline.risk.fields.stop_loss')}</span>
-                      <div className={styles.riskFieldValue}>
-                        {fixedRule ? (
-                          <input
-                            type="number"
-                            className={styles.riskInput}
-                            value={stopLossInput}
-                            step="0.01"
-                            placeholder="—"
-                            onChange={(event) => {
-                              setStopLossInput(event.target.value);
-                              setDirty(true);
-                            }}
-                            disabled={!position}
-                          />
-                        ) : (
-                          <span className={styles.readonlyValue}>{formatNumber(resolvedStopLoss)}</span>
-                        )}
-                      </div>
-                      <div className={styles.riskFieldDelta}>
-                        <span className={stopLossDeltaClass}>{formatSignedNumber(stopLossDelta)}</span>
-                        <span className={stopLossPercentClass}>{formatPercent(stopLossPercent)}</span>
-                      </div>
-                    </div>
-                    <div className={`${styles.riskField} ${styles.riskTakeProfit}`.trim()}>
-                      <span className={styles.riskFieldLabel}>{t('dashboard.kline.risk.fields.take_profit')}</span>
-                      <div className={styles.riskFieldValue}>
-                        {fixedRule ? (
-                          <input
-                            type="number"
-                            className={styles.riskInput}
-                            value={takeProfitInput}
-                            step="0.01"
-                            placeholder="—"
-                            onChange={(event) => {
-                              setTakeProfitInput(event.target.value);
-                              setDirty(true);
-                            }}
-                            disabled={!position}
-                          />
-                        ) : (
-                          <span className={styles.readonlyValue}>{formatNumber(resolvedTakeProfit)}</span>
-                        )}
-                      </div>
-                      <div className={styles.riskFieldDelta}>
-                        <span className={takeProfitDeltaClass}>{formatSignedNumber(takeProfitDelta)}</span>
-                        <span className={takeProfitPercentClass}>{formatPercent(takeProfitPercent)}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className={styles.riskSummary}>
-                    <div className={`${styles.riskSummaryItem} ${styles.riskSummaryLoss}`.trim()}>
-                      <span className={styles.riskSummaryLabel}>{t('dashboard.kline.risk.summary.stop_loss_expectation')}</span>
-                      <span className={`${styles.riskSummaryValue} ${stopLossExpectationClass}`.trim()}>
-                        {formatCurrency(stopLossExpectation)}
-                      </span>
-                    </div>
-                    <div className={`${styles.riskSummaryItem} ${styles.riskSummaryCenter}`.trim()}>
-                      <span className={styles.riskSummaryLabel}>{t('dashboard.kline.risk.summary.rrr')}</span>
-                      <span className={styles.riskSummaryValue}>{riskRewardDisplay}</span>
-                    </div>
-                    <div className={`${styles.riskSummaryItem} ${styles.riskSummaryProfit}`.trim()}>
-                      <span className={styles.riskSummaryLabel}>{t('dashboard.kline.risk.summary.take_profit_expectation')}</span>
-                      <span className={`${styles.riskSummaryValue} ${takeProfitExpectationClass}`.trim()}>
-                        {formatCurrency(takeProfitExpectation)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
+          <button
+            type="button"
+            className={styles.actionButton}
+            onClick={() => onToggleMonitor()}
+            aria-label={t('dashboard.kline.controls.hide_aria')}
+            title={t('dashboard.kline.controls.hide')}
+          >
+            x
+          </button>
         </div>
       </div>
       <div className={styles.body}>
-        {/* DOM 趋势、信号与内联风控面板已移除；风控功能已迁移至工具栏下拉 */}
+        {/* DOM 趋势、信号与内联风控面板已移除。 */}
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
