@@ -573,7 +573,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     updatedAt: subscriptionUpdatedAt,
     telemetry: subscriptionTelemetry
   } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
-  const showCacheTab = !demoMode;
+  // File-backed cache management and product backfill were removed.  Redis
+  // history status remains available on the Historical Cache tab.
+  const showCacheTab = false;
 
   useEffect(() => {
     if (!showCacheTab && activeTab === 'cache') {
@@ -2518,7 +2520,9 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
               </div>
               <div className={styles.subsMetaRow}>
                 <span className={styles.subsMetaLabel}>{l('Target Window', '目标窗口')}</span>
-                <span className={styles.subsMetaValue}>1000 bars</span>
+                <span className={styles.subsMetaValue}>
+                  {`${historyCacheItems.reduce((maximum, item) => Math.max(maximum, item.maxBars ?? 0), 0) || 1000} bars`}
+                </span>
               </div>
             </div>
             <div className={styles.buttonGroup}>
