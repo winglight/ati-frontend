@@ -7,7 +7,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { logout } from '@store/slices/authSlice';
 import { canRecoverStoredSession, loadStoredSession } from '@store/thunks/auth';
 import { isSessionExpiredError } from '@utils/authSessionError';
-import { issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
+import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -45,6 +45,11 @@ function RouteError({ status, message }: RouteErrorProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
+  const cloudBound = Boolean(
+    !licenseSnapshot?.activation_required &&
+      (licenseSnapshot?.environment_id || licenseSnapshot?.runtime_lease || licenseSnapshot?.cloud_authorization?.enabled)
+  );
   const navigate = useNavigate();
   const error = useOptionalRouteError();
   const effectiveStatus = status ?? error?.status ?? 500;
@@ -69,7 +74,7 @@ function RouteError({ status, message }: RouteErrorProps) {
   );
 
   const handleSubmitIssue = async () => {
-    if (!token || submittingIssue || issueSubmitted) {
+    if (!token || !cloudBound || submittingIssue || issueSubmitted) {
       return;
     }
     setSubmittingIssue(true);
@@ -78,7 +83,21 @@ function RouteError({ status, message }: RouteErrorProps) {
       await submitCloudIssue(token, issuePayloadFromToast(`HTTP ${effectiveStatus}: ${effectiveMessage}`, diagnostic));
       setIssueSubmitted(true);
     } catch (submitError) {
-      setIssueError(submitError instanceof Error ? submitError.message : l('Failed to submit Issue', '提交 issue 失败'));
+      if (submitError instanceof CloudIssueSubmissionError) {
+        if (submitError.code === 'duplicate_issue') {
+          setIssueSubmitted(true);
+          setIssueError(l('This error has already been submitted.', '该错误已提交过，无需重复提交。'));
+        } else if (submitError.code === 'cloud_membership_required') {
+          setIssueError(l('Bind an active Cloud membership before submitting issues.', '绑定有效的云平台会员后才能提交 issue。'));
+        } else if (submitError.code === 'issue_rate_limited') {
+          const seconds = submitError.retryAfterSeconds ?? 60;
+          setIssueError(l(`Please wait ${seconds} seconds before submitting another issue.`, `提交过于频繁，请等待 ${seconds} 秒后再试。`));
+        } else {
+          setIssueError(submitError.message);
+        }
+      } else {
+        setIssueError(submitError instanceof Error ? submitError.message : l('Failed to submit Issue', '提交 issue 失败'));
+      }
     } finally {
       setSubmittingIssue(false);
     }
@@ -125,7 +144,7 @@ function RouteError({ status, message }: RouteErrorProps) {
           <button type="button" onClick={() => navigate(-1)}>
             {l('Go Back', '返回上一页')}
           </button>
-          {token ? (
+          {token && cloudBound ? (
             <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
               {issueSubmitted ? l('Issue Submitted', 'Issue 已提交') : submittingIssue ? l('Submitting...', '提交中...') : l('Submit Issue', '提交 Issue')}
             </button>
