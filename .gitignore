@@ -8,3 +8,4 @@ tests/
 !tests/
 tests/*
 !tests/path-loader.mjs
+*.tsbuildinfo
