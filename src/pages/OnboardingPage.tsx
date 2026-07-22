@@ -70,7 +70,44 @@ function OnboardingPage() {
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const canBindLocalEnvironment = Boolean(authToken);
-  const bindingGraceExpired = Boolean(license?.activation_required);
+  const onboardingReason = license?.onboarding_reason ?? null;
+
+  const onboardingMessage = useMemo(() => {
+    switch (onboardingReason) {
+      case 'membership_expired':
+        return {
+          title: l('Cloud Membership Expired', '会员已过期'),
+          detail: l(
+            'The membership currently linked to this local environment is no longer valid. Trading services remain stopped, but local sign-in and membership recovery are available.',
+            '当前本地环境绑定的云平台会员已失效。交易及业务服务保持停止，但仍可登录本地系统并恢复会员授权。'
+          )
+        };
+      case 'cloud_membership_unbound':
+        return {
+          title: l('Cloud Membership Not Linked', '没有绑定云平台会员'),
+          detail: l(
+            'This local environment is not linked to an active Cloud Platform membership. Subscribe first or link another eligible Cloud Platform account.',
+            '当前本地环境尚未绑定有效的云平台会员。你可以先重新订阅，或绑定其他具备有效会员的云平台账号。'
+          )
+        };
+      case 'trial_ended':
+        return {
+          title: l('Trial Ended', '试用期已结束'),
+          detail: l(
+            'The local trial has ended. Trading services remain stopped until an active Cloud Platform membership is linked.',
+            '本地试用期已结束。绑定有效的云平台会员前，交易及业务服务将继续保持停止。'
+          )
+        };
+      default:
+        return {
+          title: l('Checking Membership Status', '正在检查会员状态'),
+          detail: l(
+            'The local application is loading the current authorization state.',
+            '本地主程序正在读取当前授权状态。'
+          )
+        };
+    }
+  }, [onboardingReason]);
 
   const [eula, setEula] = useState<EulaPayload | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
@@ -189,15 +226,16 @@ function OnboardingPage() {
     <div className={styles.page}>
       <div className={styles.panel}>
         <div className={styles.eyebrow}>ATI Local License</div>
-        <h1 className={styles.title}>{l('Local Environment Not Authorized', '本地环境尚未授权')}</h1>
+        <h1 className={styles.title}>{onboardingMessage.title}</h1>
         <p className={styles.lead}>
-          {l('This local environment must be linked to a Cloud Platform account. Subscription details and purchases are handled on the Cloud Platform product page; this page only handles EULA acceptance and device linking.', '当前本地运行环境需要绑定云平台账号。订阅资料和购买入口已迁移到云平台产品页，本地页面只负责 EULA 确认和本机绑定。')}
+          {onboardingMessage.detail}
         </p>
-        {bindingGraceExpired ? (
-          <div className={styles.error}>
-            {l('The 24-hour linking grace period has ended. Core features and backend services are disabled; only the main app and Cloud linking remain available. Complete linking first.', '新安装 24 小时绑定宽限期已结束，系统基础功能和后台服务已禁用。当前仅保留主程序与云端绑定能力，请先完成绑定。')}
-          </div>
-        ) : null}
+        <div className={styles.recoveryNotice}>
+          {l(
+            'The main API and frontend stay online so you can sign in and recover access. Other backend and trading services remain disabled until authorization succeeds.',
+            '主程序后端与前端会保持运行，以便你登录并恢复授权；其他后台及交易服务在授权成功前仍保持停用。'
+          )}
+        </div>
         <div className={styles.notice}>
           {l('ATI may only run with an IB Paper account. Connecting to or using IB Live is strictly prohibited. Strategies, signals, and trading flows are for education and research only and are not investment advice.', 'ATI 仅允许运行在 IB Paper 账号下，严禁连接或使用 IB Live。系统中的策略、信号和交易流程仅用于教育与研究，不构成任何投资建议。')}
         </div>
@@ -219,11 +257,11 @@ function OnboardingPage() {
 
         <div className={styles.cloudActionPanel}>
           <div>
-            <div className={styles.sectionTitle}>{l('Cloud Platform Product Page', '云平台产品页')}</div>
-            <p className={styles.sectionText}>{l('View subscription tiers and pricing and complete purchases on Cloud Platform.', '查看当前订阅等级和价格，并在云平台完成购买。')}</p>
+            <div className={styles.sectionTitle}>{l('Renew Membership', '重新订阅会员')}</div>
+            <p className={styles.sectionText}>{l('Open the Cloud Platform membership page to choose a plan and renew access.', '前往云平台会员页面选择方案并重新订阅。')}</p>
           </div>
           <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
-            {l('Open Cloud Platform Product Page', '打开云平台产品页')}
+            {l('Go to Membership Platform', '去会员平台重新订阅')}
           </a>
         </div>
 
@@ -259,7 +297,7 @@ function OnboardingPage() {
             disabled={!canBindLocalEnvironment || !eulaAccepted || onboardingStatus === 'loading'}
             onClick={() => void openCloudBinding()}
           >
-            {l('Purchased — Link This Device', '已购买，绑定当前本机')}
+            {l('Link Another Cloud Membership', '重新绑定其他云平台会员')}
           </button>
         </div>
       </div>
