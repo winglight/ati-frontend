@@ -780,11 +780,19 @@ await (async () => {
       throw new Error('Subscribers with different sources should render two distinct rows');
     }
     const rowTexts = rows.map((row) => row.textContent ?? '');
-    if (!rowTexts.some((text) => text.includes('strategy-service') && text.includes('Dom1'))) {
-      throw new Error('First subscriber row should display the strategy-service source and Dom1 label');
+    if (!rowTexts.some((text) => text.includes('strategy-s…') && text.includes('Dom1'))) {
+      throw new Error('First subscriber row should display the truncated strategy-service source and Dom1 label');
     }
-    if (!rowTexts.some((text) => text.includes('momentum-service') && text.includes('Momentum5'))) {
-      throw new Error('Second subscriber row should display the momentum-service source and Momentum5 label');
+    if (!rowTexts.some((text) => text.includes('momentum-s…') && text.includes('Momentum5'))) {
+      throw new Error('Second subscriber row should display the truncated momentum-service source and Momentum5 label');
+    }
+    const sources = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="market-data-subscriber-source"]')
+    );
+    const strategySource = sources.find((source) => source.title === 'strategy-service');
+    const momentumSource = sources.find((source) => source.title === 'momentum-service');
+    if (strategySource?.textContent !== 'strategy-s…' || momentumSource?.textContent !== 'momentum-s…') {
+      throw new Error('Long subscriber sources should show 10 characters and expose the full value as a hint');
     }
   });
 

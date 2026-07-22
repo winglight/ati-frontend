@@ -55,7 +55,6 @@ import {
   type SaveRiskRuleArgs
 } from '@store/thunks/riskRules';
 import {
-  loadStrategies,
   loadStrategyTemplates,
   loadStrategyFiles,
   startStrategy,
@@ -1172,10 +1171,6 @@ function DashboardPage() {
     [demoMode, dispatch]
   );
 
-  const handleRefreshStrategies = useCallback(() => {
-    void dispatch(loadStrategies({ refresh: true }));
-  }, [dispatch]);
-
   const handleDeleteStrategy = useCallback(
     (strategyId: string) => {
       if (demoMode) {
@@ -1432,7 +1427,6 @@ function DashboardPage() {
                   onEdit={handleEditStrategy}
                   onToggle={handleToggleStrategy}
                   onCreate={handleCreateStrategy}
-                  onRefresh={handleRefreshStrategies}
                   metricsById={strategyMetricsMap}
                   performanceById={strategyPerformanceSnapshots}
                   runtimeById={strategyRuntimeMap}

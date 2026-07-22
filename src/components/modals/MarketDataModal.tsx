@@ -52,6 +52,16 @@ import i18n, { useTranslation } from '@i18n';
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
+const SUBSCRIPTION_SOURCE_MAX_LENGTH = 10;
+
+const truncateSubscriptionSource = (source: string): string => {
+  const characters = Array.from(source);
+  if (characters.length <= SUBSCRIPTION_SOURCE_MAX_LENGTH) {
+    return source;
+  }
+  return `${characters.slice(0, SUBSCRIPTION_SOURCE_MAX_LENGTH).join('')}…`;
+};
+
 interface MarketDataModalProps {
   open: boolean;
   onClose: () => void;
@@ -1714,6 +1724,26 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     [extractStreamSource]
   );
 
+  const renderSubscriberSource = useCallback(
+    (
+      subscriber: MarketSubscriptionStreamSubscriberPayload | null,
+      stream: MarketSubscriptionStreamPayload
+    ) => {
+      const source = formatSubscriberSource(subscriber, stream);
+      const isTruncated = Array.from(source).length > SUBSCRIPTION_SOURCE_MAX_LENGTH;
+      return (
+        <span
+          className={styles.subscriberSource}
+          data-testid="market-data-subscriber-source"
+          title={isTruncated ? source : undefined}
+        >
+          {truncateSubscriptionSource(source)}
+        </span>
+      );
+    },
+    [formatSubscriberSource]
+  );
+
   const formatReferenceCountDisplay = useCallback(
     (
       subscriber: MarketSubscriptionStreamSubscriberPayload | null,
@@ -2111,7 +2141,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
                         <div>{row.type}</div>
                       </>
                     )}
-                    <div>{formatSubscriberSource(row.subscriber, row.stream)}</div>
+                    <div>{renderSubscriberSource(row.subscriber, row.stream)}</div>
                     <div>{renderSubscriberCell(row.subscriber)}</div>
                     <div>{formatReferenceCountDisplay(row.subscriber, row.stream)}</div>
                     <div>{renderRecoveryCell(row.stream)}</div>
@@ -2151,11 +2181,11 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     },
     [
       formatReferenceCountDisplay,
-      formatSubscriberSource,
       handleResubscribe,
       handleStopSubscription,
       handleSubscriptionSort,
       renderRecoveryCell,
+      renderSubscriberSource,
       renderSubscriberCell,
       resubscribingKey,
       stopKeyFor,

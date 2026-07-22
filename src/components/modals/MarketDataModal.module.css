@@ -939,6 +939,12 @@
   word-break: break-word;
 }
 
+.subscriberSource {
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
 .subsTableEmpty {
   background: #ffffff;
   color: #64748b;
