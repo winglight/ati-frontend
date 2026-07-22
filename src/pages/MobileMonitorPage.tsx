@@ -33,6 +33,7 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
+import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import {
@@ -1353,7 +1354,9 @@ function MobileMonitorPage() {
               <span className={styles.smallText}>{l('Severe', '严重')} {severeNotifications.length}</span>
             </div>
             <div className={styles.listStack}>
-              {notificationsState.items.slice(0, 5).map((item) => (
+              {notificationsState.items.slice(0, 5).map((item) => {
+                const content = resolveNotificationContent(item);
+                return (
                 <article
                   key={item.id}
                   className={clsx(styles.logCard, styles.noticeCard, {
@@ -1362,12 +1365,13 @@ function MobileMonitorPage() {
                   })}
                 >
                   <div>
-                    <div className={styles.listTitle}>{item.title}</div>
-                    <div className={styles.listSub}>{item.message}</div>
+                    <div className={styles.listTitle}>{content.title}</div>
+                    <div className={styles.listSub}>{content.message}</div>
                   </div>
                   <div className={styles.smallText}>{formatTime(item.timestamp)}</div>
                 </article>
-              ))}
+                );
+              })}
               {!notificationsState.items.length ? <div className={styles.emptyState}>{l('No notifications.', '暂无通知。')}</div> : null}
             </div>
             <div className={styles.sectionHeader}>

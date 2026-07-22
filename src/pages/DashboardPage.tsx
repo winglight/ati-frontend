@@ -38,6 +38,7 @@ import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { setSelectedSymbol, setSelectedTimeframe, updateDepthSnapshot } from '@store/slices/marketSlice';
 import { acknowledgeNotificationById } from '@store/thunks/notifications';
 import { markNotificationRead } from '@store/slices/notificationsSlice';
+import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { refreshAccountSummary, refreshAccountPositions } from '@store/thunks/account';
 import {
   cancelOrderById,
@@ -1299,9 +1300,10 @@ function DashboardPage() {
       {(() => {
         const item = notificationsState.items.find((n) => !n.read && (n.event === 'GLOBAL_TRADING_HALTED'));
         if (!item) return null;
+        const content = resolveNotificationContent(item);
         return (
           <div className={styles.accountWarningBanner} role="alert">
-            {item.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {item.message}
+            {content.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {content.message}
             <button
               className={styles.secondaryButton}
               style={{ marginLeft: '0.75rem' }}

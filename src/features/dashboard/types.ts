@@ -546,6 +546,7 @@ export interface NotificationItem {
   status?: string | null;
   event?: string | null;
   errorDetail?: string | null;
+  localizedContent?: Partial<Record<'en' | 'zh', { title?: string | null; message?: string | null }>>;
 }
 
 export interface DepthEntry {

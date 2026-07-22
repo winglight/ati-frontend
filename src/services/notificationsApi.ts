@@ -127,6 +127,27 @@ const extractString = (value: unknown): string | null => {
   return trimmed;
 };
 
+const extractLocalizedContent = (
+  value: unknown
+): NotificationItem['localizedContent'] | undefined => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const result: NonNullable<NotificationItem['localizedContent']> = {};
+  for (const locale of ['en', 'zh'] as const) {
+    const candidate = (value as Record<string, unknown>)[locale];
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      continue;
+    }
+    const title = extractString((candidate as Record<string, unknown>).title);
+    const message = extractString((candidate as Record<string, unknown>).message);
+    if (title || message) {
+      result[locale] = { title, message };
+    }
+  }
+  return Object.keys(result).length ? result : undefined;
+};
+
 export const mapNotificationRecord = (payload: NotificationRecordPayload): NotificationItem => {
   const metadata = (payload.metadata ?? {}) as Record<string, unknown>;
   const timestamp = normalizeTimestampToUtc(payload.created_at) ?? payload.created_at ?? new Date().toISOString();
@@ -161,6 +182,7 @@ export const mapNotificationRecord = (payload: NotificationRecordPayload): Notif
     extractString(metadata.title) ??
     extractString(metadata.category) ??
     '系统通知';
+  const localizedContent = extractLocalizedContent(metadata.localized_content);
 
   return {
     id: coerceIdentifier(payload.id),
@@ -173,7 +195,8 @@ export const mapNotificationRecord = (payload: NotificationRecordPayload): Notif
     channel,
     status,
     event,
-    errorDetail
+    errorDetail,
+    localizedContent
   };
 };
 
