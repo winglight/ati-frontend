@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useAppSelector } from '@store/hooks';
 import type { NotificationItem } from '@features/dashboard/types';
 import type { NotificationSettingsResponse } from '@services/notificationSettingsApi';
+import { resolveNotificationContent } from '@utils/notificationLocalization';
+import i18n from '@i18n';
 
 const hasBrowserNotificationSupport = (): boolean =>
   typeof window !== 'undefined' && 'Notification' in window;
@@ -42,8 +44,9 @@ const showBrowserNotification = (notification: NotificationItem) => {
   if (!hasBrowserNotificationSupport() || Notification.permission !== 'granted') {
     return;
   }
-  const title = notification.title || '通知';
-  const body = notification.message;
+  const content = resolveNotificationContent(notification);
+  const title = content.title || (i18n.language.startsWith('en') ? 'Notification' : '通知');
+  const body = content.message;
   try {
     new Notification(title, {
       body,

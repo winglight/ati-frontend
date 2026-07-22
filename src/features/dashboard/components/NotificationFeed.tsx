@@ -1,4 +1,5 @@
 import type { RequestStatus } from '@store/slices/notificationsSlice';
+import { resolveNotificationContent } from '@utils/notificationLocalization';
 import i18n, { useTranslation } from '@i18n';
 import PanelCard, { PanelAction } from './PanelCard';
 import styles from './NotificationFeed.module.css';
@@ -89,6 +90,7 @@ function NotificationFeed({
           {notifications.map((notification) => {
             const acknowledging = acknowledgingIds?.includes(notification.id);
             const deleting = deletingIds?.includes(notification.id);
+            const content = resolveNotificationContent(notification);
 
             return (
               <article
@@ -99,7 +101,7 @@ function NotificationFeed({
               >
                 <div className={styles.itemHeader}>
                   <div className={styles.itemInfo}>
-                    <span className={styles.title}>{notification.title}</span>
+                    <span className={styles.title}>{content.title}</span>
                     <span className={styles.timestamp}>
                       {new Date(notification.timestamp).toLocaleTimeString()}
                     </span>
@@ -125,7 +127,7 @@ function NotificationFeed({
                     ) : null}
                   </div>
                 </div>
-                <p className={styles.message}>{notification.message}</p>
+                <p className={styles.message}>{content.message}</p>
               </article>
             );
           })}

@@ -23,6 +23,7 @@ import { addToast } from '@store/slices/toastSlice';
 import { fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
+import { resolveNotificationContent } from '@utils/notificationLocalization';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -216,9 +217,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       }
       if (filters.search) {
         const keyword = filters.search.toLowerCase();
+        const content = resolveNotificationContent(item);
         const text = [
-          item.title,
-          item.message,
+          content.title,
+          content.message,
           item.channel ?? '',
           item.status ?? '',
           item.event ?? '',
@@ -530,6 +532,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 {filteredItems.map((item) => {
                   const acknowledging = acknowledgingIds.includes(item.id);
                   const deleting = deletingIds.includes(item.id);
+                  const content = resolveNotificationContent(item);
                   return (
                     <tr key={item.id} className={item.read ? '' : styles.rowUnread}>
                       <td>{formatTime(item.timestamp)}</td>
@@ -541,16 +544,16 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                           {item.channel || '—'}
                         </div>
                       </td>
-                      <td>{item.event || item.title || '—'}</td>
+                      <td>{item.event || content.title || '—'}</td>
                       <td>
                         <div className={styles.messageCell}>
-                          <div className={styles.messageTitle}>{item.title || l('System Notification', '系统通知')}</div>
-                          <div className={styles.messageBody}>{item.message || '—'}</div>
-                          {isGlobalHaltItem(item.message, item.event) ? (
+                          <div className={styles.messageTitle}>{content.title || l('System Notification', '系统通知')}</div>
+                          <div className={styles.messageBody}>{content.message || '—'}</div>
+                          {isGlobalHaltItem(content.message, item.event) ? (
                             <button
                               type="button"
                               className={styles.detailButton}
-                              onClick={() => handleOpenHaltDiagnostics(item.title || l('Global Trading Halt Details', '全局停牌详情'))}
+                              onClick={() => handleOpenHaltDiagnostics(content.title || l('Global Trading Halt Details', '全局停牌详情'))}
                             >
                               {l('View Details', '查看详情')}
                             </button>
