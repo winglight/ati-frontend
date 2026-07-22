@@ -47,12 +47,12 @@ state = reducer(
       {
         profileId: 'sim', displayName: 'Sim', environment: 'SIMULATED', enabled: true,
         installed: true, configured: true, configurationStatus: 'valid', active: true,
-        adapterVersion: null, protocolVersion: null, diagnosticCodes: []
+        adapterVersion: null, protocolVersion: null, executionMode: null, dryRun: null, diagnosticCodes: []
       },
       {
         profileId: 'ibkr_paper', displayName: 'IBKR', environment: 'PAPER', enabled: true,
         installed: true, configured: true, configurationStatus: 'valid', active: false,
-        adapterVersion: null, protocolVersion: null, diagnosticCodes: []
+        adapterVersion: null, protocolVersion: null, executionMode: null, dryRun: null, diagnosticCodes: []
       }
     ],
     operation: null,
