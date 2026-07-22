@@ -74,6 +74,7 @@ export interface SubscriptionSnapshot {
 
 export interface LicenseSnapshot {
   license_state: string;
+  onboarding_reason: 'membership_expired' | 'cloud_membership_unbound' | 'trial_ended' | null;
   environment_id: string | null;
   install_id: string | null;
   installed_at?: string | null;
