@@ -27,6 +27,8 @@ export interface BrokerProfile {
   active: boolean;
   adapterVersion: string | null;
   protocolVersion: string | null;
+  executionMode: string | null;
+  dryRun: boolean | null;
   diagnosticCodes: string[];
 }
 
@@ -57,6 +59,15 @@ export interface BrokerRuntimeSnapshot {
   profiles: BrokerProfile[];
   operation: BrokerSwitchOperation | null;
   gateActive: boolean;
+}
+
+export interface BrokerExecutionModeChange {
+  profileId: string;
+  previousExecutionMode: string;
+  executionMode: 'dry_run' | 'read_only';
+  changed: boolean;
+  status: string;
+  operationId: string | null;
 }
 
 export interface BrokerRuntimeErrorOptions {
@@ -119,6 +130,8 @@ export const mapBrokerProfile = (value: unknown): BrokerProfile => {
     active: asBoolean(payload.active),
     adapterVersion: asNullableString(payload.adapter_version),
     protocolVersion: asNullableString(payload.protocol_version),
+    executionMode: asNullableString(payload.execution_mode),
+    dryRun: typeof payload.dry_run === 'boolean' ? payload.dry_run : null,
     diagnosticCodes: asStringArray(payload.diagnostic_codes)
   };
 };
@@ -234,6 +247,42 @@ const requestBrokerRuntime = async (path: string, init: RequestInit = {}): Promi
 
 export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
   mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters'));
+
+export const changeBrokerExecutionMode = async (
+  adapterId: string,
+  executionMode: 'dry_run' | 'read_only'
+): Promise<BrokerExecutionModeChange> => {
+  const payload = asObject(
+    await requestBrokerRuntime(
+      `/runtime/broker-adapters/${encodeURIComponent(adapterId)}/execution-mode`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ execution_mode: executionMode, confirm: true })
+      }
+    )
+  );
+  const profileId = asString(payload.profile_id);
+  const returnedMode = asString(payload.execution_mode);
+  if (
+    !profileId ||
+    (returnedMode !== 'dry_run' && returnedMode !== 'read_only') ||
+    typeof payload.changed !== 'boolean'
+  ) {
+    throw new BrokerRuntimeApiError(
+      'Broker runtime returned an invalid execution-mode result',
+      { system: true, response: payload }
+    );
+  }
+  return {
+    profileId,
+    previousExecutionMode: asString(payload.previous_execution_mode),
+    executionMode: returnedMode,
+    changed: payload.changed,
+    status: asString(payload.status),
+    operationId: asNullableString(payload.operation_id)
+  };
+};
 
 export const activateBrokerAdapter = async (
   adapterId: string,

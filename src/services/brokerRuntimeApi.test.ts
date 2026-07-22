@@ -5,6 +5,7 @@ const assert = (condition: unknown, message: string): void => {
 import {
   activateBrokerAdapter,
   BrokerRuntimeApiError,
+  changeBrokerExecutionMode,
   createBrokerSwitchIdempotencyKey,
   fetchBrokerAdapters,
   mapBrokerRuntimeSnapshot
@@ -33,6 +34,8 @@ const snapshot = mapBrokerRuntimeSnapshot({
       configured: true,
       configuration_status: 'valid',
       active: true,
+      execution_mode: 'dry_run',
+      dry_run: true,
       diagnostic_codes: ['safe-code']
     }
   ],
@@ -43,6 +46,8 @@ const snapshot = mapBrokerRuntimeSnapshot({
 
 assert(snapshot.profiles.length === 2, 'Profile mapper should preserve backend order');
 assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
+assert(snapshot.profiles[1]?.executionMode === 'dry_run', 'Execution mode should be projected');
+assert(snapshot.profiles[1]?.dryRun === true, 'Dry-run switch state should be projected');
 assert(
   !('credential' in (snapshot as unknown as Record<string, unknown>)),
   'Runtime projection must ignore credentials'
@@ -85,6 +90,33 @@ assert(headers.get('Idempotency-Key') === 'idem-1', 'Activate must send the stab
 assert(
   !('authorizedOverrides' in (operation as unknown as Record<string, unknown>)),
   'Operation UI projection must ignore maintenance overrides'
+);
+
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  capturedRequests.push({ url: String(input), init });
+  return new Response(
+    JSON.stringify({
+      profile_id: 'projectx_topstep',
+      previous_execution_mode: 'dry_run',
+      execution_mode: 'read_only',
+      changed: true,
+      status: 'completed',
+      operation_id: 'bmode-1'
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } }
+  );
+}) as typeof fetch;
+
+const modeChange = await changeBrokerExecutionMode('projectx_topstep', 'read_only');
+assert(modeChange.executionMode === 'read_only', 'Execution-mode response should be mapped');
+const modeRequest = capturedRequests[1];
+assert(
+  modeRequest?.url.endsWith('/runtime/broker-adapters/projectx_topstep/execution-mode'),
+  'Execution-mode request should use the controlled settings endpoint'
+);
+assert(
+  modeRequest?.init?.body === JSON.stringify({ execution_mode: 'read_only', confirm: true }),
+  'Execution-mode request should include explicit confirmation'
 );
 
 globalThis.fetch = (async () =>

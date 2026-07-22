@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from '@i18n';
 import type { BrokerAdapterInfo } from '@services/systemApi';
 import {
+  BrokerRuntimeApiError,
+  changeBrokerExecutionMode,
   createBrokerSwitchIdempotencyKey,
   type BrokerProfile
 } from '@services/brokerRuntimeApi';
@@ -11,7 +13,8 @@ import {
   cancelBrokerActivation,
   prepareBrokerActivation
 } from '@store/slices/brokerRuntimeSlice';
-import { activateBrokerAdapter } from '@store/thunks/brokerRuntime';
+import { activateBrokerAdapter, loadBrokerRuntime } from '@store/thunks/brokerRuntime';
+import { addToast } from '@store/slices/toastSlice';
 import BrokerAdapterSwitchConfirmModal from '@components/modals/BrokerAdapterSwitchConfirmModal';
 import styles from './BrokerAdapterSelector.module.css';
 
@@ -29,6 +32,14 @@ export const BROKER_ADAPTER_SWITCH_UI_ENABLED = (() => {
 
 export const isBrokerProfileSelectable = (profile: BrokerProfile): boolean =>
   profile.enabled && profile.installed && profile.configured && !profile.active;
+
+export const nextProjectXSafeExecutionMode = (
+  current: string | null
+): 'dry_run' | 'read_only' | null => {
+  if (current === 'dry_run') return 'read_only';
+  if (current === 'read_only') return 'dry_run';
+  return null;
+};
 
 const isTerminalStatus = (status?: string | null): boolean =>
   ['blocked', 'completed', 'failed_rolled_back', 'failed_manual_intervention'].includes(
@@ -49,6 +60,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
   const runtime = useAppSelector((state) => state.brokerRuntime);
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [modeChanging, setModeChanging] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -172,6 +184,54 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
     }
   };
 
+  const changeDryRunMode = async () => {
+    if (
+      !activeProfile ||
+      activeProfile.profileId !== 'projectx_topstep' ||
+      !['dry_run', 'read_only'].includes(activeProfile.executionMode ?? '') ||
+      modeChanging ||
+      switching
+    ) return;
+    const targetMode = nextProjectXSafeExecutionMode(activeProfile.executionMode);
+    if (!targetMode) return;
+    const confirmation = targetMode === 'dry_run'
+      ? t('topbar.broker_switch.execution_mode.confirm_dry_run')
+      : t('topbar.broker_switch.execution_mode.confirm_read_only');
+    if (!globalThis.confirm(confirmation)) return;
+    setModeChanging(true);
+    try {
+      const result = await changeBrokerExecutionMode(activeProfile.profileId, targetMode);
+      await dispatch(loadBrokerRuntime()).unwrap();
+      dispatch(addToast({
+        message: t('topbar.broker_switch.execution_mode.completed', {
+          mode: result.executionMode
+        }),
+        variant: 'success',
+        duration: 5000,
+        preventDuplicates: true
+      }));
+    } catch (error) {
+      const apiError = error instanceof BrokerRuntimeApiError ? error : null;
+      const businessFailure = apiError?.status === 409 || apiError?.system === false;
+      dispatch(addToast({
+        message: error instanceof Error
+          ? error.message
+          : t('topbar.broker_switch.execution_mode.failed'),
+        variant: businessFailure ? 'warning' : 'error',
+        duration: 5000,
+        preventDuplicates: true,
+        debug: businessFailure ? undefined : {
+          action: 'change broker execution mode',
+          expected: 'Backend safely restarts and verifies the selected execution mode',
+          result: error instanceof Error ? error.message : 'unknown failure',
+          request: `profile=${activeProfile.profileId}; target=${targetMode}`
+        }
+      }));
+    } finally {
+      setModeChanging(false);
+    }
+  };
+
   if (!interactive) {
     return (
       <span
@@ -230,7 +290,10 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
               >
                 <span className={styles.optionMain}>
                   <strong>{profile.displayName}</strong>
-                  <span>{profile.environment}</span>
+                  <span>
+                    {profile.environment}
+                    {profile.executionMode ? ` · ${profile.executionMode}` : ''}
+                  </span>
                 </span>
                 <span className={styles.optionState}>
                   {profile.active
@@ -242,6 +305,29 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
               </button>
             );
           })}
+          {activeProfile?.profileId === 'projectx_topstep' &&
+          ['dry_run', 'read_only'].includes(activeProfile.executionMode ?? '') ? (
+            <div className={styles.modeSetting}>
+              <span>
+                <strong>{t('topbar.broker_switch.execution_mode.dry_run')}</strong>
+                <small>{t('topbar.broker_switch.execution_mode.description')}</small>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={activeProfile.executionMode === 'dry_run'}
+                aria-label={t('topbar.broker_switch.execution_mode.dry_run')}
+                className={clsx(
+                  styles.modeSwitch,
+                  activeProfile.executionMode === 'dry_run' && styles.modeSwitchEnabled
+                )}
+                disabled={modeChanging || switching}
+                onClick={changeDryRunMode}
+              >
+                <span aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       <BrokerAdapterSwitchConfirmModal

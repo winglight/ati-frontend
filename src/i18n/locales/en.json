@@ -51,6 +51,14 @@
         "completed": "Broker adapter switched to {{adapter}}",
         "rolled_back": "Switch failed and was rolled back to {{adapter}}",
         "manual_intervention": "Broker switch {{operation}} requires administrator recovery"
+      },
+      "execution_mode": {
+        "dry_run": "Local dry-run",
+        "description": "On: local simulated orders. Off: provider read-only. Real execution is never enabled here.",
+        "confirm_dry_run": "Switch to local dry-run? The backend will require a flat account, restart Broker Runner, and verify the new mode.",
+        "confirm_read_only": "Switch to provider read-only? The backend will require a flat account, validate ProjectX access, restart Broker Runner, and verify the new mode.",
+        "completed": "Broker execution mode changed to {{mode}}",
+        "failed": "Failed to change broker execution mode"
       }
     },
     "data": { "error": "Failed to load subscription summary" },

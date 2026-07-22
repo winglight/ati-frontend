@@ -51,6 +51,14 @@
         "completed": "Broker Adapter 已切换到 {{adapter}}",
         "rolled_back": "切换失败，已回滚到 {{adapter}}",
         "manual_intervention": "Broker 切换 {{operation}} 需要管理员恢复"
+      },
+      "execution_mode": {
+        "dry_run": "本地 dry-run",
+        "description": "开启：本地模拟订单；关闭：Provider 只读。此开关永远不会启用真实交易。",
+        "confirm_dry_run": "切换到本地 dry-run？后端将要求账户为空仓，重启 Broker Runner 并验证新模式。",
+        "confirm_read_only": "切换到 Provider 只读？后端将要求账户为空仓、验证 ProjectX 访问、重启 Broker Runner 并验证新模式。",
+        "completed": "Broker 执行模式已切换为 {{mode}}",
+        "failed": "Broker 执行模式切换失败"
       }
     },
     "data": { "error": "加载订阅统计失败" },
