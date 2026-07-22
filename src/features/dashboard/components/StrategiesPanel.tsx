@@ -115,7 +115,6 @@ interface StrategiesPanelProps {
   onEdit: (strategy: StrategyItem) => void;
   onToggle: (strategy: StrategyItem) => void;
   onCreate: () => void;
-  onRefresh?: () => void;
   metricsById?: Record<string, StrategyMetricsSnapshot | null | undefined>;
   performanceById?: Record<string, StrategyPerformanceSnapshot | null | undefined>;
   runtimeById?: Record<string, StrategyRuntimeDetail | null | undefined>;
@@ -597,7 +596,6 @@ function StrategiesPanel({
   onEdit,
   onToggle,
   onCreate,
-  onRefresh,
   metricsById,
   performanceById,
   runtimeById,
@@ -629,10 +627,9 @@ function StrategiesPanel({
         { value: 'ee', label: 'EE', onClick: () => navigate('/exit-engine') },
         { value: 'sim', label: 'Sim', onClick: () => navigate('/simulation') },
         { value: 'add', label: t('dashboard_strategies.actions.add'), onClick: onCreate },
-        onRefresh ? { value: 'refresh', label: t('dashboard_strategies.actions.refresh'), onClick: onRefresh } : null,
         { value: 'performance', label: t('dashboard_strategies.actions.performance'), onClick: () => setPerformanceOpen(true) }
       ].filter(Boolean) as Array<{ value: string; label: string; onClick?: () => void }>,
-    [navigate, onCreate, onRefresh, t]
+    [navigate, onCreate, t]
   );
 
   const visibleStrategies = useMemo(() => {

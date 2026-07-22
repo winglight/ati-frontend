@@ -724,9 +724,6 @@ function SpecStrategiesPanel() {
               <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
                 {t('spec_panel.actions.performance')}
               </button>
-              <button type="button" className={styles.actionButton} onClick={() => void refresh()}>
-                {t('spec_panel.actions.refresh')}
-              </button>
             </div>
           </div>
         }
