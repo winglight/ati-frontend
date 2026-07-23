@@ -210,7 +210,6 @@ export const syncCloudLicense = async (
   token: string,
   payload: {
     cloud_session_token: string;
-    cloud_gateway_url?: string | null;
     cloud_runtime_token?: string | null;
     cloud_runtime_token_expires_at?: string | null;
   }

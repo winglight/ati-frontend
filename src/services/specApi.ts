@@ -304,20 +304,6 @@ export interface SpecRuntimeRecommendationResponse {
 
 export type SpecRuntimeReportPeriod = 'daily' | 'weekly' | 'monthly';
 
-export interface SpecRuntimePeriodReportScope {
-  deploymentIds?: number[];
-  packageIds?: string[];
-  statuses?: string[];
-}
-
-export interface SpecRuntimePeriodReportGeneratePayload {
-  periodType: SpecRuntimeReportPeriod;
-  periodStart?: string | null;
-  periodEnd?: string | null;
-  includeLlm?: boolean;
-  scope?: SpecRuntimePeriodReportScope;
-}
-
 export interface SpecRuntimePeriodReportListItem {
   reportId: string;
   periodType: SpecRuntimeReportPeriod | string;
@@ -1150,27 +1136,6 @@ export const saveSpecRuntimeBaseline = async (
     body: JSON.stringify(payload)
   });
 
-export const generateSpecRuntimeEvaluationReport = async (
-  token: string,
-  payload: { deploymentId: number; periodType?: 'daily' | 'weekly' | 'monthly'; includeLlm?: boolean }
-): Promise<SpecRuntimeEvaluationReportSummary> =>
-  requestJson<SpecRuntimeEvaluationReportSummary>('/spec/runtime/evaluation/reports/generate', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      periodType: payload.periodType ?? 'daily',
-      deploymentId: payload.deploymentId,
-      includeLlm: payload.includeLlm ?? false
-    })
-  });
-
-export const evaluateSpecRuntimeDeployment = async (
-  token: string,
-  deploymentId: number
-): Promise<SpecRuntimeEvaluationReportSummary> =>
-  requestJson<SpecRuntimeEvaluationReportSummary>(`/spec/deployments/${deploymentId}/evaluation/evaluate`, token, {
-    method: 'POST'
-  });
-
 export const fetchSpecRuntimeDrift = async (
   token: string,
   deploymentId: number
@@ -1216,6 +1181,16 @@ export const fetchSpecRuntimeEvaluationReport = async (
     method: 'GET'
   });
 
+export const evaluateSpecRuntimeEvaluationReportWithLlm = async (
+  token: string,
+  reportId: string
+): Promise<SpecRuntimeEvaluationReportSummary> =>
+  requestJson<SpecRuntimeEvaluationReportSummary>(
+    `/spec/runtime/evaluation/reports/${encodeURIComponent(reportId)}/llm-evaluation`,
+    token,
+    { method: 'POST' }
+  );
+
 export const saveSpecRuntimeEvaluationReportManualLlmEvaluation = async (
   token: string,
   reportId: string,
@@ -1229,21 +1204,6 @@ export const saveSpecRuntimeEvaluationReportManualLlmEvaluation = async (
       body: JSON.stringify(payload)
     }
   );
-
-export const generateSpecRuntimePeriodReport = async (
-  token: string,
-  payload: SpecRuntimePeriodReportGeneratePayload
-): Promise<SpecRuntimePeriodReportSummary> =>
-  requestJson<SpecRuntimePeriodReportSummary>('/spec/runtime/reports/generate', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      periodType: payload.periodType,
-      periodStart: payload.periodStart ?? null,
-      periodEnd: payload.periodEnd ?? null,
-      includeLlm: payload.includeLlm ?? true,
-      scope: payload.scope ?? { deploymentIds: [], packageIds: [], statuses: ['running'] }
-    })
-  });
 
 export const fetchSpecRuntimePeriodReports = async (
   token: string,
@@ -1303,6 +1263,16 @@ export const fetchSpecRuntimePeriodReport = async (
   requestJson<SpecRuntimePeriodReportSummary>(`/spec/runtime/reports/${encodeURIComponent(reportId)}`, token, {
     method: 'GET'
   });
+
+export const evaluateSpecRuntimePeriodReportWithLlm = async (
+  token: string,
+  reportId: string
+): Promise<SpecRuntimePeriodReportSummary> =>
+  requestJson<SpecRuntimePeriodReportSummary>(
+    `/spec/runtime/reports/${encodeURIComponent(reportId)}/llm-evaluation`,
+    token,
+    { method: 'POST' }
+  );
 
 export const saveSpecRuntimePeriodReportManualLlmEvaluation = async (
   token: string,

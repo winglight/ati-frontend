@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
+import { CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 import styles from './SideNavigation.module.css';
 
 interface SideNavigationProps {
@@ -34,11 +35,7 @@ const upgradeFeatureByPath: Record<string, string> = {
 };
 
 const studioUpgradeUrl = (feature: string): string => {
-  const host = window.location.hostname;
-  const studioOrigin = host === 'localhost' || host === '127.0.0.1'
-    ? 'http://localhost:5274'
-    : 'https://ati-studio.broyustudio.com';
-  const url = new URL('/workflows', studioOrigin);
+  const url = new URL('/workflows', CLOUD_STUDIO_URL);
   url.searchParams.set('upgrade', 'pro');
   url.searchParams.set('feature', feature);
   return url.toString();
