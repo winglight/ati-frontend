@@ -59,6 +59,55 @@
   line-height: 1.6;
 }
 
+.progressPanel {
+  padding: var(--spacing-lg);
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.progressHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-lg);
+}
+
+.progressMessage {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.progressPercent {
+  color: var(--color-primary-dark);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.progressTrack {
+  height: 10px;
+  overflow: hidden;
+  margin-top: var(--spacing-md);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.progressBar {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-primary), #60a5fa);
+  transition: width 320ms ease;
+}
+
+.progressHint {
+  margin-top: var(--spacing-sm);
+  color: var(--color-text-tertiary);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 .metaGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
