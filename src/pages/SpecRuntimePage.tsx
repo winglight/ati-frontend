@@ -938,13 +938,26 @@ function SpecRuntimePage() {
     if (!token) {
       return;
     }
+    const compatibility = workflow.adapterCompatibility;
+    if (compatibility?.requiresSymbolChange) {
+      const confirmed = window.confirm(
+        l(
+          `${compatibility.adapterId} supports ${compatibility.supportedAssetClasses.join(', ') || 'no declared asset classes'}, but this workflow requests ${compatibility.requestedAssetClasses.join(', ') || 'an undeclared asset class'} for ${compatibility.requestedSymbols.join(', ') || 'its configured symbols'}. Import it for review and replace unsupported symbols${compatibility.recommendedSymbols.length ? ` with adapter-configured examples such as ${compatibility.recommendedSymbols.join(', ')}` : ''} before deployment?`,
+          `${compatibility.adapterId} 支持 ${compatibility.supportedAssetClasses.join('、') || '未声明的交易对象'}，但该 workflow 为 ${compatibility.requestedSymbols.join('、') || '已配置 symbol'} 请求了 ${compatibility.requestedAssetClasses.join('、') || '未声明的资产类别'}。是否仍导入以供检查，并在部署前替换不支持的 symbol${compatibility.recommendedSymbols.length ? `（adapter 配置示例：${compatibility.recommendedSymbols.join('、')}）` : ''}？`,
+        ),
+      );
+      if (!confirmed) {
+        return;
+      }
+    }
     setBusyAction(`import-cloud-${workflow.workflowId}`);
     setError(null);
     setFeedback(null);
     try {
       const response = await importSpecCloudWorkflow(token, {
         workflowId: workflow.workflowId,
-        overwriteExisting: false
+        overwriteExisting: false,
+        acknowledgeAdapterCompatibility: Boolean(compatibility?.requiresSymbolChange)
       });
       setImportResult(response.importResult);
       setFeedback(l(`Imported ${response.package.name} / ${response.version.versionLabel} from the cloud.`, `已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`));
@@ -1214,7 +1227,23 @@ function SpecRuntimePage() {
                         <span className={styles.listMeta}>{l('Version', '版本')} {formatObjectVersion(item.latestVersionNo)}</span>
                       </button>
                     ))}
-                    {packages.length === 0 ? <div className={styles.empty}>{l('No SPEC packages have been imported locally.', '本地还没有导入任何 SPEC。')}</div> : null}
+                    {packages.length === 0 ? (
+                      <div className={styles.cloudAuthNotice}>
+                        <div>
+                          {l(
+                            'No local SPEC is installed. Start with SMC Generic State Machine from Cloud SPECs.',
+                            '本地还没有导入 SPEC。建议先从 Cloud SPECs 导入 SMC Generic State Machine。',
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.secondaryButton}
+                          onClick={() => setSidebarMode('cloud')}
+                        >
+                          {l('Browse Cloud SPECs', '查看 Cloud SPECs')}
+                        </button>
+                      </div>
+                    ) : null}
                     {localSpecsHasMore ? (
                       <div className={styles.listPagerHint}>{l(`Showing ${visiblePackages.length} / ${packages.length}. Scroll to load more.`, `已显示 ${visiblePackages.length} / ${packages.length}，滚动到底加载下一页。`)}</div>
                     ) : packages.length > SPEC_LIST_PAGE_SIZE ? (
@@ -1270,6 +1299,24 @@ function SpecRuntimePage() {
                           <div className={styles.listMeta}>
                             {item.boundStrategyName ?? item.boundStrategyId ?? l('No strategy bound', '未绑定策略')} · {formatDateTime(item.updatedAt)}
                           </div>
+                          {item.adapterCompatibility ? (
+                            <div className={styles.listMeta}>
+                              {item.adapterCompatibility.environment === 'SIMULATED'
+                                ? l(
+                                    `${item.adapterCompatibility.adapterId} is simulated; workflow symbols remain unchanged.`,
+                                    `${item.adapterCompatibility.adapterId} 为模拟 adapter，workflow symbol 保持不变。`,
+                                  )
+                                : item.adapterCompatibility.requiresSymbolChange
+                                  ? l(
+                                      `${item.adapterCompatibility.adapterId} supports ${item.adapterCompatibility.supportedAssetClasses.join(', ')}; this workflow requests ${item.adapterCompatibility.requestedAssetClasses.join(', ')}. Review symbols before deployment.`,
+                                      `${item.adapterCompatibility.adapterId} 支持 ${item.adapterCompatibility.supportedAssetClasses.join('、')}；该 workflow 请求 ${item.adapterCompatibility.requestedAssetClasses.join('、')}，部署前需检查 symbol。`,
+                                    )
+                                  : l(
+                                      `${item.adapterCompatibility.adapterId} supports the workflow asset scope (${item.adapterCompatibility.requestedAssetClasses.join(', ') || 'not declared'}).`,
+                                      `${item.adapterCompatibility.adapterId} 支持该 workflow 的交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、') || '未声明'}）。`,
+                                    )}
+                            </div>
+                          ) : null}
                         </div>
                         <button
                           type="button"

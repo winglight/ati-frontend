@@ -333,7 +333,14 @@ function StrategiesPage() {
           </button>
         </div>
         {specError ? <div className={specStyles.specEmpty}>{specError}</div> : null}
-        {!specError && specPackages.length === 0 ? <div className={specStyles.specEmpty}>{t('strategies.spec.empty', 'No SPEC strategies are installed.')}</div> : null}
+        {!specError && specPackages.length === 0 ? (
+          <div className={specStyles.specEmpty}>
+            {t(
+              'strategies.spec.empty',
+              'No SPEC strategies are installed. Open SPEC Runtime, switch to Cloud SPECs, and import SMC Generic State Machine to get started.',
+            )}
+          </div>
+        ) : null}
         {specPackages.length > 0 ? (
           <div className={specStyles.specList}>
             {specPackages.map((item) => (
