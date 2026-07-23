@@ -117,6 +117,19 @@ export interface SpecCloudWorkflowSummary {
   boundStrategyName?: string | null;
   online: boolean;
   updatedAt?: string | null;
+  requestedSymbols: string[];
+  requestedAssetClasses: string[];
+  adapterCompatibility?: {
+    adapterId: string;
+    environment: string;
+    supportedAssetClasses: string[];
+    requestedAssetClasses: string[];
+    requestedSymbols: string[];
+    compatible: boolean | null;
+    requiresSymbolChange: boolean;
+    defaultAssetClass?: string | null;
+    recommendedSymbols: string[];
+  } | null;
 }
 
 export interface SpecDeploymentSummary {
@@ -749,6 +762,7 @@ export const importSpecCloudWorkflow = async (
   request: {
     workflowId: string;
     overwriteExisting?: boolean;
+    acknowledgeAdapterCompatibility?: boolean;
   }
 ): Promise<SpecBundleSaveResponse> =>
   requestJson<SpecBundleSaveResponse>('/specs/cloud/workflows/import', token, {
