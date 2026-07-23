@@ -8,6 +8,7 @@ import { addToast } from '@store/slices/toastSlice';
 import PageHeader from './components/PageHeader';
 import pageStyles from './PageLayout.module.css';
 import styles from './SpecRuntimePage.module.css';
+import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
 import {
   checkSpecPackageUpdates,
   applySpecRiskEEEditable,
@@ -59,7 +60,7 @@ const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
 const DEFAULT_UPDATE_CHANNEL = 'stable';
-const CLOUD_PLATFORM_LOGIN_URL = 'https://ati.broyustudio.com/login';
+const CLOUD_PLATFORM_LOGIN_URL = `${CLOUD_PLATFORM_URL}/login`;
 const SPEC_LIST_PAGE_SIZE = 10;
 
 type SidebarMode = 'local' | 'cloud';

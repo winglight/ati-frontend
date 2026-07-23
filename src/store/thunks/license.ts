@@ -89,7 +89,6 @@ export const syncCloudLicenseFromCallback = createAsyncThunk<
   LicenseSnapshot,
   {
     cloudSessionToken: string;
-    cloudGatewayUrl?: string | null;
     cloudRuntimeToken?: string | null;
     cloudRuntimeTokenExpiresAt?: string | null;
   },
@@ -103,7 +102,6 @@ export const syncCloudLicenseFromCallback = createAsyncThunk<
   try {
     return await syncCloudLicense(token, {
       cloud_session_token: payload.cloudSessionToken,
-      cloud_gateway_url: payload.cloudGatewayUrl ?? null,
       cloud_runtime_token: payload.cloudRuntimeToken ?? null,
       cloud_runtime_token_expires_at: payload.cloudRuntimeTokenExpiresAt ?? null
     });

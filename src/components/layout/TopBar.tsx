@@ -22,6 +22,7 @@ import {
   persistStoredCredentials
 } from '@store/thunks/auth';
 import BrokerAdapterSelector from './BrokerAdapterSelector';
+import { CLOUD_PLATFORM_URL, CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 
 interface TopBarProps {
   onOpenData: () => void;
@@ -30,14 +31,8 @@ interface TopBarProps {
   onOpenConfiguration: () => void;
 }
 
-const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
-const DEFAULT_CLOUD_STUDIO_URL = 'https://ati-studio.broyustudio.com';
-const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
-const LOCAL_CLOUD_STUDIO_URL = 'http://localhost:5274';
-const DEFAULT_CLOUD_GATEWAY_URL = 'https://ati-gateway.broyustudio.com';
-const CLOUD_PLATFORM_ORIGIN = 'https://ati.broyustudio.com';
-const CLOUD_GATEWAY_ORIGIN = 'https://ati-gateway.broyustudio.com';
-const CLOUD_STUDIO_ORIGIN = 'https://ati-studio.broyustudio.com';
+const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
+const CLOUD_STUDIO_ORIGIN = new URL(CLOUD_STUDIO_URL).origin;
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error' },
   { value: 'usage_problem' },
@@ -60,61 +55,6 @@ const formatCloudUserLabel = (
     return `${displayName} · ${email}`;
   }
   return displayName || email || fallback;
-};
-
-const normalizeCloudGatewayUrl = (value?: string | null): string => {
-  const trimmed = String(value ?? '').trim();
-  return (trimmed || DEFAULT_CLOUD_GATEWAY_URL).replace(/\/+$/, '');
-};
-
-const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
-  const browserHostname =
-    typeof window !== 'undefined' && window.location?.hostname
-      ? window.location.hostname.toLowerCase()
-      : '';
-  const isLocalBrowser =
-    browserHostname === 'localhost' ||
-    browserHostname === '127.0.0.1' ||
-    browserHostname === '0.0.0.0';
-  const buildEnv = import.meta.env as ImportMetaEnv & {
-    APP_ENV?: string;
-    VITE_APP_ENV?: string;
-  };
-  if (!isLocalBrowser) {
-    return false;
-  }
-  // System info is loaded asynchronously.  A production-built local frontend
-  // must not briefly fall back to the public Cloud URL before APP_ENV arrives.
-  const serverEnv = String(appEnv ?? '').trim().toLowerCase();
-  if (serverEnv) {
-    return serverEnv === 'development' || serverEnv === 'local' || serverEnv === 'dev';
-  }
-  const env = String(buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
-    .trim()
-    .toLowerCase();
-  if (import.meta.env.DEV || env === 'development' || env === 'local') {
-    return true;
-  }
-  // When the local backend has not returned its environment yet, local is the
-  // safe development default. A received APP_ENV=production above opts in to
-  // the public platform explicitly.
-  return true;
-};
-
-const resolveCloudPlatformUrl = (appEnv?: string | null): string => {
-  return isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_PLATFORM_URL : DEFAULT_CLOUD_PLATFORM_URL;
-};
-
-const resolveCloudStudioUrl = (appEnv?: string | null): string => {
-  return isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_STUDIO_URL : DEFAULT_CLOUD_STUDIO_URL;
-};
-
-const getUrlOrigin = (value: string): string | null => {
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
 };
 
 const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery']): string => {
@@ -207,12 +147,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
-  const cloudGatewayUrl = normalizeCloudGatewayUrl(cloudAuthorization?.gateway_url);
-  const cloudPlatformUrl = resolveCloudPlatformUrl(systemInfo?.appEnv);
-  const cloudStudioUrl = resolveCloudStudioUrl(systemInfo?.appEnv);
-  const cloudGatewayOrigin = getUrlOrigin(cloudGatewayUrl);
-  const cloudPlatformOrigin = getUrlOrigin(cloudPlatformUrl);
-  const cloudStudioOrigin = getUrlOrigin(cloudStudioUrl);
+  const cloudStudioUrl = CLOUD_STUDIO_URL;
   const snapshotCloudBound = Boolean(
     !licenseSnapshot?.activation_required &&
       (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
@@ -586,11 +521,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   useEffect(() => {
     const handleCloudBindMessage = (event: MessageEvent) => {
       if (
-        event.origin !== cloudGatewayOrigin &&
-        event.origin !== cloudPlatformOrigin &&
-        event.origin !== cloudStudioOrigin &&
         event.origin !== CLOUD_PLATFORM_ORIGIN &&
-        event.origin !== CLOUD_GATEWAY_ORIGIN &&
         event.origin !== CLOUD_STUDIO_ORIGIN
       ) {
         return;
@@ -600,7 +531,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         sessionToken?: string;
         runtimeToken?: string;
         runtimeTokenExpiresAt?: string | null;
-        gatewayUrl?: string;
       } | null;
       if (!payload || payload.type !== 'ati-cloud-local-bind-complete' || !payload.sessionToken || !authToken) {
         return;
@@ -610,8 +540,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         syncCloudLicenseFromCallback({
           cloudSessionToken: payload.sessionToken,
           cloudRuntimeToken: payload.runtimeToken ?? null,
-          cloudRuntimeTokenExpiresAt: payload.runtimeTokenExpiresAt ?? null,
-          cloudGatewayUrl: payload.gatewayUrl || cloudGatewayUrl,
+          cloudRuntimeTokenExpiresAt: payload.runtimeTokenExpiresAt ?? null
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
@@ -651,7 +580,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       window.removeEventListener('message', handleCloudBindMessage);
     };
-  }, [authToken, cloudGatewayOrigin, cloudGatewayUrl, cloudPlatformOrigin, cloudStudioOrigin, dispatch, t]);
+  }, [authToken, dispatch, t]);
 
   return (
     <header className={styles.topBar}>

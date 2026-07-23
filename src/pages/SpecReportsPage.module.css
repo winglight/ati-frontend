@@ -182,22 +182,6 @@
   cursor: not-allowed;
 }
 
-.llmCostMark {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  background: #20c978;
-  color: #06110d;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1;
-  vertical-align: middle;
-  white-space: nowrap;
-  flex: 0 0 auto;
-}
-
 .errorBox {
   border: 1px solid rgba(248, 113, 113, 0.45);
   border-radius: var(--radius-md);

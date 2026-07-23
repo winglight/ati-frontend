@@ -11,10 +11,11 @@ import {
   fetchSpecRuntimePeriodReport,
   fetchSpecRuntimePeriodReports,
   fetchSpecRuntimeEvaluationReport,
+  evaluateSpecRuntimeEvaluationReportWithLlm,
+  evaluateSpecRuntimePeriodReportWithLlm,
   fetchSpecRuntimeReportCatalog,
   fetchSpecRuntimeEvaluationSettings,
   fetchSpecRuntimeReportTaskRuns,
-  generateSpecRuntimePeriodReport,
   saveSpecRuntimeEvaluationReportManualLlmEvaluation,
   saveSpecRuntimeEvaluationSettings,
   saveSpecRuntimePeriodReportManualLlmEvaluation,
@@ -90,6 +91,13 @@ const asList = (value: unknown): Array<Record<string, unknown>> =>
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+const formatStrategyVersions = (value: unknown): string => {
+  const labels = asList(value)
+    .map((item) => asText(item.versionLabel, item.versionId == null ? '' : `#${String(item.versionId)}`))
+    .filter(Boolean);
+  return labels.length ? labels.join(', ') : 'No traded Studio version recorded';
+};
 
 const asScheduledReportDetails = (details: Record<string, unknown>): ScheduledReportDetail[] =>
   asList(details.reports).map((item) => ({
@@ -219,15 +227,6 @@ const isLlmFailureStatus = (statusValue: unknown): boolean => {
   return statusText.includes('failed') || statusText.includes('error') || statusText.includes('parse');
 };
 
-function LlmCostMark() {
-  const title = l('LLM operations may consume model credits or incur service costs.', '调用 LLM 的操作可能消耗模型调用额度或产生服务成本。');
-  return (
-    <span className={styles.llmCostMark} title={title} aria-label={title}>
-      $
-    </span>
-  );
-}
-
 const recentOrders = (item: SpecRuntimeEvaluationReportSummary | null): Array<Record<string, unknown>> =>
   asList(reportPerformance(item).recentOrders);
 
@@ -304,8 +303,7 @@ function SpecReportsPage() {
   const [periodType, setPeriodType] = useState<ReportPeriodFilter>(initialQuery.periodType);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(initialQuery.reportId);
   const [report, setReport] = useState<SpecRuntimePeriodReportSummary | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [generating, setGenerating] = useState<'local' | 'llm' | null>(null);
+  const [llmEvaluatingReportId, setLlmEvaluatingReportId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -337,7 +335,6 @@ function SpecReportsPage() {
 
   const loadReports = useCallback(async (preferredReportId?: string | null) => {
     if (!token) return;
-    setLoading(true);
     setError(null);
     try {
       const periodResponse = await fetchSpecRuntimePeriodReports(token, { limit: 100 });
@@ -352,8 +349,6 @@ function SpecReportsPage() {
       const message = nextError instanceof Error ? nextError.message : l('Failed to load SPEC reports', '加载 SPEC reports 失败');
       setError(message);
       setReport(null);
-    } finally {
-      setLoading(false);
     }
   }, [token]);
 
@@ -474,14 +469,11 @@ function SpecReportsPage() {
   const handleSelectReport = useCallback(async (reportId: string) => {
     if (!token || reportId === selectedReportId) return;
     setSelectedReportId(reportId);
-    setLoading(true);
     setError(null);
     try {
       setReport(await fetchSpecRuntimePeriodReport(token, reportId));
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : l('Failed to load report details', '加载报告详情失败'));
-    } finally {
-      setLoading(false);
     }
   }, [selectedReportId, token]);
 
@@ -610,38 +602,31 @@ function SpecReportsPage() {
     }
   }, [demoMode, dispatch, loadCatalog, manualEvaluationTarget, manualEvaluationText, token]);
 
-  const handleGenerate = useCallback(async (includeLlm: boolean) => {
+  const handleEvaluateWithLlm = useCallback(async (target: ManualEvaluationTarget) => {
     if (demoMode) {
       dispatch(addToast(buildDemoModeToast()));
       return;
     }
     if (!token) return;
-    setGenerating(includeLlm ? 'llm' : 'local');
+    setLlmEvaluatingReportId(target.reportId);
     setError(null);
     try {
-      const generationPeriod: SpecRuntimeReportPeriod = periodType === 'all' ? 'daily' : periodType;
-      const generated = await generateSpecRuntimePeriodReport(token, {
-        periodType: generationPeriod,
-        includeLlm,
-        scope: { deploymentIds: [], packageIds: [], statuses: ['running'] }
-      });
-      if (generated.status === 'skipped') {
-        setReport(generated);
-        dispatch(addToast({ message: generated.skipReason ?? 'No trades in this period. Report skipped.', variant: 'warning' }));
-      } else {
-        dispatch(addToast({ message: 'SPEC report generated.', variant: 'success' }));
-        await loadReports(generated.reportId ?? null);
+      if (target.type === 'period') {
+        const updated = await evaluateSpecRuntimePeriodReportWithLlm(token, target.reportId);
+        setReport(updated);
         await loadCatalog(0);
+      } else {
+        setLegacyReport(await evaluateSpecRuntimeEvaluationReportWithLlm(token, target.reportId));
       }
-      await loadTaskRuns();
+      dispatch(addToast({ message: 'LLM evaluation completed.', variant: 'success' }));
     } catch (nextError) {
-      const message = nextError instanceof Error ? nextError.message : l('Failed to generate report', '生成报告失败');
+      const message = nextError instanceof Error ? nextError.message : l('Failed to evaluate report with LLM', 'LLM 评估报告失败');
       setError(message);
       dispatch(addToast({ message, variant: 'error' }));
     } finally {
-      setGenerating(null);
+      setLlmEvaluatingReportId(null);
     }
-  }, [demoMode, dispatch, loadCatalog, loadReports, loadTaskRuns, periodType, token]);
+  }, [demoMode, dispatch, loadCatalog, token]);
 
   const overall = report?.overall ?? {};
   const comparison = report?.comparison ?? {};
@@ -685,12 +670,6 @@ function SpecReportsPage() {
           </button>
           <button type="button" className={styles.secondaryButton} onClick={() => setSettingsModalOpen(true)} disabled={settingsLoading}>
             Settings
-          </button>
-          <button type="button" className={styles.secondaryButton} onClick={() => void handleGenerate(false)} disabled={loading || Boolean(generating)}>
-            {generating === 'local' ? 'Generating...' : 'Generate'}
-          </button>
-          <button type="button" className={styles.primaryButton} onClick={() => void handleGenerate(true)} disabled={loading || Boolean(generating)}>
-            {generating === 'llm' ? 'Generating...' : 'Generate with LLM'} <LlmCostMark />
           </button>
         </div>
       </section>
@@ -778,6 +757,14 @@ function SpecReportsPage() {
         <>
           <section className={styles.legacySummary}>
             <div>
+              <span>Strategy / Studio version</span>
+              <p>
+                {asText(reportPerformance(legacyReport).strategyName, asText(reportPerformance(legacyReport).packageName))}
+                {' · '}
+                {formatStrategyVersions(reportPerformance(legacyReport).strategyVersions)}
+              </p>
+            </div>
+            <div>
               <span>Summary</span>
               <p>{asText(reportData(legacyReport).summary, 'No summary available.')}</p>
             </div>
@@ -805,6 +792,14 @@ function SpecReportsPage() {
                     Open LLM log
                   </button>
                 ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => void handleEvaluateWithLlm({ type: 'evaluation', reportId: legacyReport.reportId, periodType: legacyReport.periodType })}
+                  disabled={llmEvaluatingReportId === legacyReport.reportId}
+                >
+                  {llmEvaluatingReportId === legacyReport.reportId ? 'Evaluating...' : 'Evaluate with LLM'}
+                </button>
                 {isLlmFailureStatus(reportLlmStatus(legacyReport)) ? (
                   <button
                     type="button"
@@ -1021,6 +1016,16 @@ function SpecReportsPage() {
                 <h3>LLM Evaluation</h3>
                 <div className={styles.headerActions}>
                   <span>{asText(llmEvaluation.status, 'not_requested')}</span>
+                  {report?.reportId ? (
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => void handleEvaluateWithLlm({ type: 'period', reportId: report.reportId ?? '', periodType: report.periodType })}
+                      disabled={llmEvaluatingReportId === report.reportId}
+                    >
+                      {llmEvaluatingReportId === report.reportId ? 'Evaluating...' : 'Evaluate with LLM'}
+                    </button>
+                  ) : null}
                   {report?.reportId && isLlmFailureStatus(report.llmStatus ?? llmEvaluation.status) ? (
                     <button
                       type="button"
@@ -1072,6 +1077,7 @@ function SpecReportsPage() {
                       <td>{formatNumber(item.rank)}</td>
                       <td>
                         <strong>{asText(item.strategyName)}</strong>
+                        <span>Studio version: {formatStrategyVersions(item.strategyVersions)}</span>
                         <span>{asText(item.packageKey ?? item.deploymentId, '')}</span>
                       </td>
                       <td>{asText(item.symbol)}</td>

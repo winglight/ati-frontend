@@ -14,46 +14,10 @@ import {
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
+import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
-
-const DEFAULT_CLOUD_PLATFORM_URL = 'https://ati.broyustudio.com';
-const LOCAL_CLOUD_PLATFORM_URL = 'http://localhost:5273';
-
-const isDevelopmentEnvironment = (appEnv?: string | null): boolean => {
-  const browserHostname =
-    typeof window !== 'undefined' && window.location?.hostname
-      ? window.location.hostname.toLowerCase()
-      : '';
-  const isLocalBrowser =
-    browserHostname === 'localhost' ||
-    browserHostname === '127.0.0.1' ||
-    browserHostname === '0.0.0.0';
-  const buildEnv = import.meta.env as ImportMetaEnv & {
-    APP_ENV?: string;
-    VITE_APP_ENV?: string;
-  };
-  if (!isLocalBrowser) {
-    return false;
-  }
-  // The backend system-info request is asynchronous. Keep the initial local
-  // binding target local even when this frontend was built in production mode.
-  const serverEnv = String(appEnv ?? '').trim().toLowerCase();
-  if (serverEnv) {
-    return serverEnv === 'development' || serverEnv === 'local' || serverEnv === 'dev';
-  }
-  const env = String(buildEnv.VITE_APP_ENV || buildEnv.APP_ENV || buildEnv.MODE || '')
-    .trim()
-    .toLowerCase();
-  if (import.meta.env.DEV || env === 'development' || env === 'local') {
-    return true;
-  }
-  return true;
-};
-
-const resolveCloudPlatformUrl = (appEnv?: string | null): string =>
-  isDevelopmentEnvironment(appEnv) ? LOCAL_CLOUD_PLATFORM_URL : DEFAULT_CLOUD_PLATFORM_URL;
 
 function OnboardingPage() {
   useTranslation();
@@ -62,7 +26,6 @@ function OnboardingPage() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
-  const systemInfo = useAppSelector((state) => state.system.info);
   const license = useAppSelector((state) => state.license.snapshot);
   const licenseStatus = useAppSelector((state) => state.license.status);
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
@@ -157,12 +120,10 @@ function OnboardingPage() {
     if (!cloudSessionToken.trim()) {
       return;
     }
-    const cloudGatewayUrl = params.get('cloud_gateway_url') ?? params.get('cloud_gateway') ?? null;
     setHandledCloudCallback(true);
     void dispatch(
       syncCloudLicenseFromCallback({
         cloudSessionToken: cloudSessionToken.trim(),
-        cloudGatewayUrl,
         cloudRuntimeToken: cloudRuntimeToken.trim() || null,
         cloudRuntimeTokenExpiresAt
       })
@@ -174,12 +135,7 @@ function OnboardingPage() {
     });
   }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname, location.search, navigate]);
 
-  const cloudPlatformUrl = useMemo(
-    () => resolveCloudPlatformUrl(systemInfo?.appEnv),
-    [systemInfo?.appEnv]
-  );
-
-  const productUrl = useMemo(() => `${cloudPlatformUrl}/#pricing`, [cloudPlatformUrl]);
+  const productUrl = `${CLOUD_PLATFORM_URL}/#pricing`;
   const openCloudBinding = async () => {
     const returnUrl =
       typeof window !== 'undefined'

@@ -5,6 +5,7 @@ import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
+import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
 
 const DashboardPage = lazy(() => import('@pages/DashboardPage'));
 const LoginPage = lazy(() => import('@pages/LoginPage'));
@@ -103,8 +104,7 @@ function FeatureGate({
 
 function SubscriptionRequiredRedirect({ feature }: { feature: string }) {
   useEffect(() => {
-    const local = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const studio = new URL('/workflows', local ? 'http://localhost:5274' : 'https://ati-studio.broyustudio.com');
+    const studio = new URL('/workflows', CLOUD_STUDIO_URL);
     studio.searchParams.set('upgrade', 'pro');
     studio.searchParams.set('feature', feature);
     window.location.replace(studio.toString());
