@@ -3,14 +3,16 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   acceptCurrentEula,
   fetchCurrentEula,
+  syncCloudLicenseWithProgress,
+  type LicenseRecoveryProgress,
   type EulaPayload
 } from '@services/licenseApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
   loadLicenseSnapshot,
-  startLicenseOnboarding,
-  syncCloudLicenseFromCallback
+  startLicenseOnboarding
 } from '@store/thunks/license';
+import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
@@ -18,6 +20,41 @@ import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
+
+type RecoveryPhase = 'idle' | 'running' | 'complete' | 'failed';
+
+const recoveryMessage = (progress: LicenseRecoveryProgress | null): string => {
+  if (!progress) return '';
+  if (progress.phase === 'binding') {
+    return l('Confirming Cloud membership…', '正在确认云平台会员…');
+  }
+  if (progress.phase === 'license_ready') {
+    return l('Authorization confirmed. Preparing local services…', '授权已确认，正在准备本地服务…');
+  }
+  const serviceNames: Record<string, [string, string]> = {
+    'broker-runner': ['Broker Runner and adapter', 'Broker Runner 与交易 Adapter'],
+    'market-data': ['Market Data', 'Market Data 行情服务'],
+    account: ['Account', 'Account 账户服务'],
+    orders: ['Orders', 'Orders 订单服务'],
+    risk: ['Risk', 'Risk 风控服务'],
+    strategy: ['Strategy', 'Strategy 策略服务'],
+    audit: ['Audit', 'Audit 审计服务'],
+    simulation: ['Simulation', 'Simulation 仿真服务'],
+    'strategy-spec': ['Strategy Spec', 'Strategy Spec 服务']
+  };
+  const service = serviceNames[progress.service ?? ''];
+  const serviceLabel = service ? l(service[0], service[1]) : progress.service ?? '';
+  if (progress.phase === 'restarting') {
+    return l(`Starting ${serviceLabel}…`, `正在启动 ${serviceLabel}…`);
+  }
+  if (progress.phase === 'ready') {
+    return l(`${serviceLabel} is ready.`, `${serviceLabel} 已就绪。`);
+  }
+  if (progress.phase === 'complete') {
+    return l('All local services are ready. Opening ATI…', '所有本地服务均已就绪，正在进入 ATI…');
+  }
+  return progress.detail || l('Local service recovery failed.', '本地服务恢复失败。');
+};
 
 function OnboardingPage() {
   useTranslation();
@@ -76,6 +113,9 @@ function OnboardingPage() {
   const [eulaAccepted, setEulaAccepted] = useState(false);
   const [showEula, setShowEula] = useState(false);
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
+  const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>('idle');
+  const [recoveryProgress, setRecoveryProgress] = useState<LicenseRecoveryProgress | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   useEffect(() => {
     if (licenseStatus === 'idle') {
@@ -102,10 +142,20 @@ function OnboardingPage() {
   }, []);
 
   useEffect(() => {
-    if (license?.activation_required === false && license.license_state !== 'unbound') {
+    if (
+      recoveryPhase === 'idle' &&
+      license?.activation_required === false &&
+      license.license_state !== 'unbound'
+    ) {
       navigate('/', { replace: true });
     }
-  }, [license, navigate]);
+  }, [license, navigate, recoveryPhase]);
+
+  useEffect(() => {
+    if (recoveryPhase !== 'complete') return;
+    const timer = window.setTimeout(() => navigate('/', { replace: true }), 1200);
+    return () => window.clearTimeout(timer);
+  }, [navigate, recoveryPhase]);
 
   useEffect(() => {
     if (handledCloudCallback || !authToken) {
@@ -121,18 +171,45 @@ function OnboardingPage() {
       return;
     }
     setHandledCloudCallback(true);
-    void dispatch(
-      syncCloudLicenseFromCallback({
-        cloudSessionToken: cloudSessionToken.trim(),
-        cloudRuntimeToken: cloudRuntimeToken.trim() || null,
-        cloudRuntimeTokenExpiresAt
-      })
-    ).then((action) => {
-      if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
-        const cleaned = `${location.pathname}${location.hash ?? ''}`;
-        navigate(cleaned, { replace: true });
-      }
+    setRecoveryPhase('running');
+    setRecoveryError(null);
+    setRecoveryProgress({
+      type: 'progress',
+      phase: 'binding',
+      progress: 1
     });
+    void syncCloudLicenseWithProgress(
+      authToken,
+      {
+        cloud_session_token: cloudSessionToken.trim(),
+        cloud_runtime_token: cloudRuntimeToken.trim() || null,
+        cloud_runtime_token_expires_at: cloudRuntimeTokenExpiresAt
+      },
+      (progress) => {
+        setRecoveryProgress(progress);
+        if (progress.snapshot) {
+          dispatch(hydrateLicenseSnapshot(progress.snapshot));
+        }
+      }
+    )
+      .then((snapshot) => {
+        dispatch(hydrateLicenseSnapshot(snapshot));
+        window.history.replaceState(null, '', `${location.pathname}${location.hash ?? ''}`);
+        setRecoveryProgress({
+          type: 'complete',
+          phase: 'complete',
+          progress: 100,
+          snapshot
+        });
+        setRecoveryPhase('complete');
+      })
+      .catch((syncError: unknown) => {
+        const detail = syncError instanceof Error
+          ? syncError.message
+          : l('Local service recovery failed.', '本地服务恢复失败。');
+        setRecoveryError(detail);
+        setRecoveryPhase('failed');
+      });
   }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname, location.search, navigate]);
 
   const productUrl = `${CLOUD_PLATFORM_URL}/#pricing`;
@@ -186,6 +263,39 @@ function OnboardingPage() {
         <p className={styles.lead}>
           {onboardingMessage.detail}
         </p>
+        {recoveryPhase !== 'idle' ? (
+          <section className={styles.progressPanel} aria-live="polite">
+            <div className={styles.progressHeader}>
+              <div>
+                <div className={styles.sectionTitle}>
+                  {l('Starting local trading services', '正在启动本地交易服务')}
+                </div>
+                <div className={styles.progressMessage}>{recoveryMessage(recoveryProgress)}</div>
+              </div>
+              <div className={styles.progressPercent}>
+                {Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%
+              </div>
+            </div>
+            <div
+              className={styles.progressTrack}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}
+            >
+              <div
+                className={styles.progressBar}
+                style={{ width: `${Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%` }}
+              />
+            </div>
+            <div className={styles.progressHint}>
+              {l(
+                'Keep this page open. ATI will continue automatically after every required service is ready.',
+                '请保持此页面打开。所有必要服务就绪后，ATI 将自动进入主页面。'
+              )}
+            </div>
+          </section>
+        ) : null}
         <div className={styles.recoveryNotice}>
           {l(
             'The main API and frontend stay online so you can sign in and recover access. Other backend and trading services remain disabled until authorization succeeds.',
@@ -235,7 +345,7 @@ function OnboardingPage() {
           {showEula && eula ? <pre className={styles.eulaContent}>{eula.content}</pre> : null}
         </div>
 
-        {error ? <div className={styles.error}>{error}</div> : null}
+        {recoveryError || error ? <div className={styles.error}>{recoveryError || error}</div> : null}
 
         <div className={styles.actions}>
           {!canBindLocalEnvironment ? (
@@ -250,7 +360,13 @@ function OnboardingPage() {
           <button
             type="button"
             className={styles.primaryButton}
-            disabled={!canBindLocalEnvironment || !eulaAccepted || onboardingStatus === 'loading'}
+            disabled={
+              !canBindLocalEnvironment ||
+              !eulaAccepted ||
+              onboardingStatus === 'loading' ||
+              recoveryPhase === 'running' ||
+              recoveryPhase === 'complete'
+            }
             onClick={() => void openCloudBinding()}
           >
             {l('Link Another Cloud Membership', '重新绑定其他云平台会员')}
