@@ -60,7 +60,7 @@ const DEFAULT_EVALUATION_SETTINGS: SpecRuntimeEvaluationSettings = {
   dailyReportTime: '01:00',
   weeklyReportDay: 'MON',
   monthlyReportDay: 'LAST_TRADING_DAY',
-  llmEnabled: true,
+  llmEnabled: false,
   minPaperTradesForJudgement: 30,
   driftThresholds: {
     tradeCountDeviationWarning: 0.4,
@@ -1261,14 +1261,9 @@ function SpecReportsPage() {
               />
               Evaluation enabled
             </label>
-            <label className={styles.checkboxLabel}>
-              <input
-                type="checkbox"
-                checked={settings.llmEnabled}
-                onChange={(event) => setSettings((current) => ({ ...current, llmEnabled: event.target.checked }))}
-              />
-              LLM enabled
-            </label>
+            <div className={styles.checkboxLabel}>
+              LLM evaluation is manual only. Generate reports first, then use “Evaluate with LLM”.
+            </div>
             <label className={styles.checkboxLabel}>
               <input
                 type="checkbox"
