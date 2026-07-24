@@ -227,6 +227,11 @@ const isLlmFailureStatus = (statusValue: unknown): boolean => {
   return statusText.includes('failed') || statusText.includes('error') || statusText.includes('parse');
 };
 
+const isLlmEvaluationPending = (statusValue: unknown): boolean => {
+  const statusText = String(statusValue ?? '').trim().toLowerCase();
+  return statusText === 'evaluation_queued' || statusText === 'evaluation_running';
+};
+
 const recentOrders = (item: SpecRuntimeEvaluationReportSummary | null): Array<Record<string, unknown>> =>
   asList(reportPerformance(item).recentOrders);
 
@@ -618,7 +623,7 @@ function SpecReportsPage() {
       } else {
         setLegacyReport(await evaluateSpecRuntimeEvaluationReportWithLlm(token, target.reportId));
       }
-      dispatch(addToast({ message: 'LLM evaluation completed.', variant: 'success' }));
+      dispatch(addToast({ message: 'LLM evaluation queued.', variant: 'success' }));
     } catch (nextError) {
       const message = nextError instanceof Error ? nextError.message : l('Failed to evaluate report with LLM', 'LLM 评估报告失败');
       setError(message);
@@ -627,6 +632,65 @@ function SpecReportsPage() {
       setLlmEvaluatingReportId(null);
     }
   }, [demoMode, dispatch, loadCatalog, token]);
+
+  useEffect(() => {
+    const reportId = report?.reportId;
+    const statusValue = report?.llmStatus ?? report?.llmEvaluation?.status;
+    if (!token || !reportId || !isLlmEvaluationPending(statusValue)) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = async () => {
+      try {
+        const updated = await fetchSpecRuntimePeriodReport(token, reportId);
+        if (!active) return;
+        setReport(updated);
+        const nextStatus = updated.llmStatus ?? updated.llmEvaluation?.status;
+        if (isLlmEvaluationPending(nextStatus)) {
+          timer = setTimeout(() => void refresh(), 1500);
+        } else {
+          void loadCatalog(0);
+        }
+      } catch (nextError) {
+        if (active) {
+          setError(nextError instanceof Error ? nextError.message : l('Failed to refresh LLM evaluation', '刷新 LLM 评估失败'));
+        }
+      }
+    };
+    timer = setTimeout(() => void refresh(), 500);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [loadCatalog, report?.llmEvaluation?.status, report?.llmStatus, report?.reportId, token]);
+
+  useEffect(() => {
+    const reportId = legacyReport?.reportId;
+    const statusValue = reportLlmStatus(legacyReport);
+    if (!token || !reportId || !isLlmEvaluationPending(statusValue)) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = async () => {
+      try {
+        const updated = await fetchSpecRuntimeEvaluationReport(token, reportId);
+        if (!active) return;
+        setLegacyReport(updated);
+        if (isLlmEvaluationPending(reportLlmStatus(updated))) {
+          timer = setTimeout(() => void refresh(), 1500);
+        } else {
+          void loadCatalog(0);
+        }
+      } catch (nextError) {
+        if (active) {
+          setLegacyReportError(nextError instanceof Error ? nextError.message : l('Failed to refresh LLM evaluation', '刷新 LLM 评估失败'));
+        }
+      }
+    };
+    timer = setTimeout(() => void refresh(), 500);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [legacyReport, loadCatalog, token]);
 
   const overall = report?.overall ?? {};
   const comparison = report?.comparison ?? {};
@@ -796,9 +860,16 @@ function SpecReportsPage() {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => void handleEvaluateWithLlm({ type: 'evaluation', reportId: legacyReport.reportId, periodType: legacyReport.periodType })}
-                  disabled={llmEvaluatingReportId === legacyReport.reportId}
+                  disabled={
+                    llmEvaluatingReportId === legacyReport.reportId
+                    || isLlmEvaluationPending(reportLlmStatus(legacyReport))
+                  }
                 >
-                  {llmEvaluatingReportId === legacyReport.reportId ? 'Evaluating...' : 'Evaluate with LLM'}
+                  {isLlmEvaluationPending(reportLlmStatus(legacyReport))
+                    ? 'Evaluation queued...'
+                    : llmEvaluatingReportId === legacyReport.reportId
+                      ? 'Submitting...'
+                      : 'Evaluate with LLM'}
                 </button>
                 {isLlmFailureStatus(reportLlmStatus(legacyReport)) ? (
                   <button
@@ -1021,9 +1092,16 @@ function SpecReportsPage() {
                       type="button"
                       className={styles.secondaryButton}
                       onClick={() => void handleEvaluateWithLlm({ type: 'period', reportId: report.reportId ?? '', periodType: report.periodType })}
-                      disabled={llmEvaluatingReportId === report.reportId}
+                      disabled={
+                        llmEvaluatingReportId === report.reportId
+                        || isLlmEvaluationPending(report.llmStatus ?? llmEvaluation.status)
+                      }
                     >
-                      {llmEvaluatingReportId === report.reportId ? 'Evaluating...' : 'Evaluate with LLM'}
+                      {isLlmEvaluationPending(report.llmStatus ?? llmEvaluation.status)
+                        ? 'Evaluation queued...'
+                        : llmEvaluatingReportId === report.reportId
+                          ? 'Submitting...'
+                          : 'Evaluate with LLM'}
                     </button>
                   ) : null}
                   {report?.reportId && isLlmFailureStatus(report.llmStatus ?? llmEvaluation.status) ? (
