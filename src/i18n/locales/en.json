@@ -27,6 +27,60 @@
       "active": "Active",
       "available": "Available",
       "not_configured": "Unavailable",
+      "help": {
+        "open": "View adapter capabilities and limits",
+        "title": "Broker adapter capabilities and limits",
+        "subtitle": "Only adapters enabled in this system are shown; the active manifest takes precedence.",
+        "adapter": "Adapter",
+        "purpose": "Intended use",
+        "products": "Supported trading products",
+        "features_title": "Main capabilities",
+        "limits_title": "Limits",
+        "not_declared": "Not declared by the current configuration",
+        "note": "Actual availability also depends on installation state, account permissions, market-data subscriptions, market hours, and third-party services. Simulation and Paper results do not represent live performance.",
+        "assets": {
+          "STK": "Stocks",
+          "ETF": "ETFs",
+          "FUT": "Futures",
+          "CRYPTO": "Crypto"
+        },
+        "features": {
+          "account": "Account, positions, and PnL",
+          "orders": "Orders: {{orders}}; time in force: {{tif}}",
+          "market_data": "Historical data, real-time prices, and tick-by-tick data",
+          "scanner": "Market scanner",
+          "shorting": "Short selling"
+        },
+        "limits": {
+          "paper_only": "Paper accounts only; no live trading",
+          "simulated_only": "Local simulation only; no broker connection",
+          "no_options": "No options",
+          "no_fractional": "No fractional quantities",
+          "no_replace": "No order replacement",
+          "no_scanner": "No market scanner"
+        },
+        "profile": {
+          "default": {
+            "purpose": "Provides broker connectivity and trading capabilities according to the current system configuration."
+          },
+          "sim": {
+            "purpose": "Local development, demonstrations, strategy validation, and end-to-end tests without a broker account.",
+            "limit": "Fixed instruments and generated market data; does not represent broker execution or live markets."
+          },
+          "ibkr_paper": {
+            "purpose": "Validate stock and futures workflows against an Interactive Brokers Paper account through IB Gateway.",
+            "limit": "Requires an IBKR Paper account, IB Gateway, and relevant market-data subscriptions; no DOM."
+          },
+          "alpaca_paper": {
+            "purpose": "Validate US stock and ETF workflows against Alpaca Paper.",
+            "limit": "Whole shares and configured iex/sip feed only; no futures, crypto, extended hours, or market depth."
+          },
+          "projectx_topstep": {
+            "purpose": "Validate TopstepX / ProjectX futures workflows according to the system configuration.",
+            "limit": "Current capabilities are constrained by execution mode and the configured contract allowlist."
+          }
+        }
+      },
       "status": {
         "connected": "Connected",
         "switching": "Switching",

@@ -27,6 +27,60 @@
       "active": "当前使用",
       "available": "可切换",
       "not_configured": "不可用",
+      "help": {
+        "open": "查看 Adapter 功能和限制",
+        "title": "Broker Adapter 功能与限制",
+        "subtitle": "仅显示当前系统已启用的 Adapter；能力优先读取正在运行的 manifest。",
+        "adapter": "Adapter",
+        "purpose": "用途",
+        "products": "支持的交易产品",
+        "features_title": "主要功能",
+        "limits_title": "限制",
+        "not_declared": "当前配置未声明",
+        "note": "实际可用性还取决于当前安装、账户权限、行情订阅、市场时间和第三方服务状态。模拟或 Paper 结果不代表实盘表现。",
+        "assets": {
+          "STK": "股票",
+          "ETF": "ETF",
+          "FUT": "期货",
+          "CRYPTO": "数字资产"
+        },
+        "features": {
+          "account": "账户、持仓与 PnL",
+          "orders": "订单：{{orders}}；有效期：{{tif}}",
+          "market_data": "历史行情、实时价格与逐笔数据",
+          "scanner": "市场扫描",
+          "shorting": "支持卖空"
+        },
+        "limits": {
+          "paper_only": "仅限 Paper 账户，不支持实盘",
+          "simulated_only": "仅限本地模拟，不连接券商",
+          "no_options": "不支持期权",
+          "no_fractional": "不支持碎股/小数数量",
+          "no_replace": "不支持改单",
+          "no_scanner": "不支持市场扫描"
+        },
+        "profile": {
+          "default": {
+            "purpose": "按当前系统配置提供 Broker 连接与交易能力。"
+          },
+          "sim": {
+            "purpose": "无需券商账户，用于本地开发、演示、策略验证和端到端测试。",
+            "limit": "固定交易品种和系统生成行情；不代表券商成交或真实市场表现。"
+          },
+          "ibkr_paper": {
+            "purpose": "通过 IB Gateway 连接 Interactive Brokers Paper 账户，验证股票和期货流程。",
+            "limit": "需要 IBKR Paper 账户、IB Gateway 和对应行情订阅；不支持 DOM。"
+          },
+          "alpaca_paper": {
+            "purpose": "连接 Alpaca Paper，验证美国股票和 ETF 流程。",
+            "limit": "仅支持整股和 iex/sip 配置的数据源；不支持期货、数字资产、延长时段和市场深度。"
+          },
+          "projectx_topstep": {
+            "purpose": "按系统配置验证 TopstepX / ProjectX 期货流程。",
+            "limit": "当前能力受 execution mode 和配置的合约白名单约束。"
+          }
+        }
+      },
       "status": {
         "connected": "已连接",
         "switching": "切换中",

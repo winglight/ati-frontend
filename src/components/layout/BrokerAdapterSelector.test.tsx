@@ -6,6 +6,10 @@ import {
   isBrokerProfileSelectable,
   nextProjectXSafeExecutionMode
 } from './BrokerAdapterSelector.js';
+import {
+  resolveBrokerCapabilities,
+  resolveBrokerTradingProducts
+} from '../modals/BrokerAdapterHelpModal.js';
 import type { BrokerProfile } from '../../services/brokerRuntimeApi.js';
 
 const profile = (overrides: Partial<BrokerProfile>): BrokerProfile => ({
@@ -22,6 +26,7 @@ const profile = (overrides: Partial<BrokerProfile>): BrokerProfile => ({
   executionMode: null,
   dryRun: null,
   diagnosticCodes: [],
+  capabilities: null,
   ...overrides
 });
 
@@ -33,5 +38,28 @@ assert(isBrokerProfileSelectable(profile({ enabled: false })) === false, 'Disabl
 assert(nextProjectXSafeExecutionMode('dry_run') === 'read_only', 'Disabling dry-run should select read-only');
 assert(nextProjectXSafeExecutionMode('read_only') === 'dry_run', 'Enabling dry-run should select local simulation');
 assert(nextProjectXSafeExecutionMode('provider_api') === null, 'The settings switch must never enter or exit provider_api');
+const activeIbkr = profile({
+  profileId: 'ibkr_paper',
+  active: true,
+  capabilities: {
+    assetClasses: ['STK', 'FUT', 'CRYPTO'],
+    orderTypes: [],
+    timeInForce: [],
+    marketDataStreams: [],
+    accountFeatures: [],
+    supportsFractional: false,
+    supportsShorting: true,
+    supportsReplace: false,
+    supportsPartialFills: true,
+    supportsScanner: true,
+    supportsOptions: false,
+    supportsFutures: true,
+    symbolExamples: {}
+  }
+});
+assert(
+  resolveBrokerTradingProducts(activeIbkr, resolveBrokerCapabilities(activeIbkr)).join(',') === 'STK,FUT',
+  'IBKR trading products must match implemented order methods and exclude market-data-only assets'
+);
 
 console.log('BrokerAdapterSelector behavior tests passed');
