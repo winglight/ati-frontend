@@ -36,6 +36,22 @@ const snapshot = mapBrokerRuntimeSnapshot({
       active: true,
       execution_mode: 'dry_run',
       dry_run: true,
+      capabilities: {
+        asset_classes: ['STK', 'FUT'],
+        order_types: ['MKT', 'LMT'],
+        time_in_force: ['DAY'],
+        market_data_streams: ['historical_bars'],
+        account_features: ['summary', 'positions'],
+        supports_fractional: false,
+        supports_shorting: true,
+        supports_replace: false,
+        supports_partial_fills: true,
+        supports_scanner: true,
+        supports_options: false,
+        supports_futures: true,
+        symbol_examples: { STK: ['AAPL'] },
+        native: { credential: 'must-be-ignored' }
+      },
       diagnostic_codes: ['safe-code']
     }
   ],
@@ -48,6 +64,14 @@ assert(snapshot.profiles.length === 2, 'Profile mapper should preserve backend o
 assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
 assert(snapshot.profiles[1]?.executionMode === 'dry_run', 'Execution mode should be projected');
 assert(snapshot.profiles[1]?.dryRun === true, 'Dry-run switch state should be projected');
+assert(
+  snapshot.profiles[1]?.capabilities?.assetClasses.join(',') === 'STK,FUT',
+  'Public manifest capabilities should be projected'
+);
+assert(
+  !('native' in ((snapshot.profiles[1]?.capabilities ?? {}) as unknown as Record<string, unknown>)),
+  'Native capability metadata must not enter frontend state'
+);
 assert(
   !('credential' in (snapshot as unknown as Record<string, unknown>)),
   'Runtime projection must ignore credentials'

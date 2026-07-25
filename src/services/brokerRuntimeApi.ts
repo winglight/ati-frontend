@@ -16,6 +16,22 @@ export const BROKER_SWITCH_STATUSES = [
 
 export type BrokerSwitchStatus = (typeof BROKER_SWITCH_STATUSES)[number];
 
+export interface BrokerCapabilities {
+  assetClasses: string[];
+  orderTypes: string[];
+  timeInForce: string[];
+  marketDataStreams: string[];
+  accountFeatures: string[];
+  supportsFractional: boolean;
+  supportsShorting: boolean;
+  supportsReplace: boolean;
+  supportsPartialFills: boolean;
+  supportsScanner: boolean;
+  supportsOptions: boolean;
+  supportsFutures: boolean;
+  symbolExamples: Record<string, string[]>;
+}
+
 export interface BrokerProfile {
   profileId: string;
   displayName: string;
@@ -30,6 +46,7 @@ export interface BrokerProfile {
   executionMode: string | null;
   dryRun: boolean | null;
   diagnosticCodes: string[];
+  capabilities: BrokerCapabilities | null;
 }
 
 export interface BrokerSwitchBlocker {
@@ -114,6 +131,33 @@ const asBoolean = (value: unknown): boolean => value === true;
 const asStringArray = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((item) => asString(item)).filter(Boolean) : [];
 
+const asStringArrayRecord = (value: unknown): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(asObject(value))
+      .map(([key, items]) => [key, asStringArray(items)] as const)
+      .filter(([, items]) => items.length > 0)
+  );
+
+const mapBrokerCapabilities = (value: unknown): BrokerCapabilities | null => {
+  const payload = asObject(value);
+  if (!Object.keys(payload).length) return null;
+  return {
+    assetClasses: asStringArray(payload.asset_classes),
+    orderTypes: asStringArray(payload.order_types),
+    timeInForce: asStringArray(payload.time_in_force),
+    marketDataStreams: asStringArray(payload.market_data_streams),
+    accountFeatures: asStringArray(payload.account_features),
+    supportsFractional: asBoolean(payload.supports_fractional),
+    supportsShorting: asBoolean(payload.supports_shorting),
+    supportsReplace: asBoolean(payload.supports_replace),
+    supportsPartialFills: asBoolean(payload.supports_partial_fills),
+    supportsScanner: asBoolean(payload.supports_scanner),
+    supportsOptions: asBoolean(payload.supports_options),
+    supportsFutures: asBoolean(payload.supports_futures),
+    symbolExamples: asStringArrayRecord(payload.symbol_examples)
+  };
+};
+
 const isBrokerSwitchStatus = (value: string): value is BrokerSwitchStatus =>
   (BROKER_SWITCH_STATUSES as readonly string[]).includes(value);
 
@@ -132,7 +176,8 @@ export const mapBrokerProfile = (value: unknown): BrokerProfile => {
     protocolVersion: asNullableString(payload.protocol_version),
     executionMode: asNullableString(payload.execution_mode),
     dryRun: typeof payload.dry_run === 'boolean' ? payload.dry_run : null,
-    diagnosticCodes: asStringArray(payload.diagnostic_codes)
+    diagnosticCodes: asStringArray(payload.diagnostic_codes),
+    capabilities: mapBrokerCapabilities(payload.capabilities)
   };
 };
 

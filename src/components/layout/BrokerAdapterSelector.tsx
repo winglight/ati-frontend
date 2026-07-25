@@ -16,6 +16,7 @@ import {
 import { activateBrokerAdapter, loadBrokerRuntime } from '@store/thunks/brokerRuntime';
 import { addToast } from '@store/slices/toastSlice';
 import BrokerAdapterSwitchConfirmModal from '@components/modals/BrokerAdapterSwitchConfirmModal';
+import BrokerAdapterHelpModal from '@components/modals/BrokerAdapterHelpModal';
 import styles from './BrokerAdapterSelector.module.css';
 
 interface BrokerAdapterSelectorProps {
@@ -60,6 +61,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
   const runtime = useAppSelector((state) => state.brokerRuntime);
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [modeChanging, setModeChanging] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -275,6 +277,21 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
           aria-label={t('topbar.broker_switch.menu_label')}
           onKeyDown={handleMenuKeyDown}
         >
+          <div className={styles.menuHeader}>
+            <span>{t('topbar.broker_switch.menu_label')}</span>
+            <button
+              type="button"
+              className={styles.helpButton}
+              aria-label={t('topbar.broker_switch.help.open')}
+              title={t('topbar.broker_switch.help.open')}
+              onClick={() => {
+                setOpen(false);
+                setHelpOpen(true);
+              }}
+            >
+              ?
+            </button>
+          </div>
           {runtime.profiles.map((profile, index) => {
             const selectable = isBrokerProfileSelectable(profile);
             return (
@@ -337,6 +354,14 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
         submitting={runtime.activateStatus === 'loading'}
         onClose={closeConfirmation}
         onConfirm={confirmSwitch}
+      />
+      <BrokerAdapterHelpModal
+        open={helpOpen}
+        profiles={runtime.profiles}
+        onClose={() => {
+          setHelpOpen(false);
+          triggerRef.current?.focus();
+        }}
       />
     </div>
   );
