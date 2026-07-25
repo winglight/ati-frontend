@@ -1,6 +1,7 @@
 import { logout } from '@store/slices/authSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
+import { loadLicenseSnapshot } from '@store/thunks/license';
 import type { AppStore } from '@store/index';
 
 interface FailureState {
@@ -22,6 +23,7 @@ const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
+let membershipRedirecting = false;
 let sessionRecoveryReloading = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
@@ -171,6 +173,13 @@ const extractErrorMessage = (payload: Record<string, unknown> | null): string | 
     return message.trim();
   }
   return null;
+};
+
+const extractErrorCode = (payload: Record<string, unknown> | null): string | null => {
+  if (!payload) return null;
+  const detail = toRecord(payload.detail);
+  const code = detail?.code ?? payload.code;
+  return typeof code === 'string' && code.trim() ? code.trim() : null;
 };
 
 const extractErrorStacktrace = (payload: Record<string, unknown> | null): string | null => {
@@ -388,9 +397,23 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const rawResponseText = truncate(await response.clone().text());
     const responsePayload = parseJsonRecord(rawResponseText);
     const errorMessage = extractErrorMessage(responsePayload);
+    const errorCode = extractErrorCode(responsePayload);
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
+    if (
+      errorCode === 'cloud_membership_expired'
+      || errorCode === 'cloud_membership_required'
+    ) {
+      if (!membershipRedirecting) {
+        membershipRedirecting = true;
+        void store.dispatch(loadLicenseSnapshot());
+        if (!window.location.pathname.startsWith('/onboarding')) {
+          window.location.assign('/onboarding');
+        }
+      }
+      return response;
+    }
     const failureState = isAuthRequest(url)
       ? { count: 1, lastFailedAt: nowMs(), cooldownUntil: 0, statusCode }
       : recordFailure(key, statusCode);
