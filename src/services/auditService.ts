@@ -502,6 +502,8 @@ export interface AuditIssueQuery {
   status?: string;
   severity?: string;
   stage?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface AuditEventQuery {
@@ -526,6 +528,12 @@ export const fetchAuditIssues = async (token: string, query?: AuditIssueQuery): 
   }
   if (query?.stage) {
     params.set('stage', query.stage);
+  }
+  if (query?.from) {
+    params.set('from', query.from);
+  }
+  if (query?.to) {
+    params.set('to', query.to);
   }
   const queryString = params.toString();
   const path = queryString ? `/audit/issues?${queryString}` : '/audit/issues';

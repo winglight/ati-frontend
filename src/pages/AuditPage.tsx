@@ -364,7 +364,7 @@ function AuditPage() {
       const [funnelResult, explainResult, issueItems, collectorResult] = await Promise.all([
         fetchAuditFunnel(token, rangeQuery),
         fetchAuditFunnelExplain(token, rangeQuery),
-        fetchAuditIssues(token),
+        fetchAuditIssues(token, rangeQuery),
         fetchAuditCollectorStats(token)
       ]);
       setFunnel(funnelResult);

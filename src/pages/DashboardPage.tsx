@@ -48,7 +48,7 @@ import {
   submitOrder,
   syncOrdersWithBroker
 } from '@store/thunks/orders';
-import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
+import { DASHBOARD_ORDERS_PAGE_SIZE } from '@utils/constants';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import {
   saveRiskRule,
@@ -396,9 +396,9 @@ function DashboardPage() {
 
   useEffect(() => {
     if (accountStatus === 'succeeded' && ordersState.status === 'idle' && token) {
-      void dispatch(fetchOrders({ page: ordersState.page, pageSize: ordersState.pageSize }));
+      void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
     }
-  }, [accountStatus, dispatch, ordersState.page, ordersState.pageSize, ordersState.status, token]);
+  }, [accountStatus, dispatch, ordersState.page, ordersState.status, token]);
 
   useEffect(() => {
     if (accountStatus !== 'succeeded' || !token) {
@@ -932,7 +932,7 @@ function DashboardPage() {
   );
 
   const handleRefreshOrders = useCallback(() => {
-    void dispatch(fetchOrders({ page: ordersState.page, pageSize: ORDERS_DEFAULT_PAGE_SIZE }));
+    void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
   }, [dispatch, ordersState.page]);
 
   const handleSyncOrders = useCallback(() => {

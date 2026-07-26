@@ -9,19 +9,19 @@ import {
   activateExitRule,
   deleteExitTemplate,
   deleteRiskRuleById,
-  fetchExitEngineSummary,
+  fetchExitLogsPage,
+  fetchExitOrdersPage,
+  fetchExitPageOverview,
   fetchExitTemplates,
-  fetchRiskSpecSummary,
-  normalizeExitEngineSummary,
   saveExitSettings,
   saveExitTemplate,
-  type ExitEngineSummaryResponse,
-  type RiskSpecSummaryResponse,
+  type ExitLogPage,
+  type ExitOrderPage,
+  type ExitPageOverviewResponse,
   type ExitSymbolSummaryItem,
   type ExitTemplateInput,
   type ExitTemplateRecord
 } from '@services/riskApi';
-import { listOrders } from '@services/ordersApi';
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
@@ -35,12 +35,40 @@ import styles from './ExitEnginePage.module.css';
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
-const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
+const DEFAULT_OVERVIEW: ExitPageOverviewResponse = {
   items: [],
-  logs: [],
-  orders: [],
-  intents: [],
+  metrics: {
+    strategy_signals: 0,
+    exit_updates: 0,
+    triggered_orders: 0,
+    intercepted_orders: 0,
+    blocked_orders: 0
+  },
+  signal_sources: {},
+  spec: {
+    spec_version: 'risk-spec/v0',
+    asset_rules: 0,
+    global_rules: 0,
+    exit_templates: 0,
+    guardrails_loaded: false
+  },
   timestamp: null
+};
+
+const EMPTY_LOG_PAGE: ExitLogPage = {
+  items: [],
+  total: 0,
+  page: 1,
+  page_size: 10,
+  has_next: false
+};
+
+const EMPTY_ORDER_PAGE: ExitOrderPage = {
+  items: [],
+  total: 0,
+  page: 1,
+  page_size: 10,
+  has_next: false
 };
 
 type AssetFormState = {
@@ -126,14 +154,12 @@ type TemplateFormState = {
   partial2Fraction: string;
 };
 
-type ExitOrderRow = ExitEngineSummaryResponse['orders'][number];
+type ExitOrderRow = ExitOrderPage['items'][number];
 type CloseOrderRow = ExitOrderRow & {
   strategy?: string | null;
   reason?: string | null;
   details?: Record<string, unknown> | null;
 };
-
-const HISTORICAL_EXIT_ORDER_PAGE_SIZE = 120;
 
 const EMPTY_TEMPLATE_FORM: TemplateFormState = {
   id: '',
@@ -370,60 +396,11 @@ function formatPrice(value: number | null | undefined): string {
   });
 }
 
-function parseTimestamp(input: string | null | undefined): Date | null {
-  const text = (input ?? '').trim();
-  if (!text) {
-    return null;
-  }
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  return date;
-}
-
-function isTodayTimestamp(input: string | null | undefined): boolean {
-  const date = parseTimestamp(input);
-  if (!date) {
-    return false;
-  }
+function currentLocalDayRange(): { start: string; end: string } {
   const now = new Date();
-  return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
-  );
-}
-
-function looksLikeExitOrder(order: {
-  source?: string | null;
-  notes?: string | null;
-  ruleId?: string | null;
-  raw?: Record<string, unknown>;
-}): boolean {
-  const raw = order.raw ?? {};
-  const metadata = (raw.metadata ?? {}) as Record<string, unknown>;
-  const actionToken = toText(raw.action ?? metadata.action).toLowerCase();
-  const noteToken = toText(order.notes).toLowerCase();
-  const sourceToken = toText(order.source).toLowerCase();
-  const ruleToken = toText(order.ruleId).toLowerCase();
-
-  if (toBool(raw.close_position) || toBool(raw.reduce_only) || toBool(metadata.close_position) || toBool(metadata.reduce_only)) {
-    return true;
-  }
-  if (actionToken.includes('close') || actionToken.includes('flatten') || actionToken.includes('reduce') || actionToken.includes('exit')) {
-    return true;
-  }
-  if (noteToken.includes('strategy_exit') || noteToken.includes('risk') || noteToken.includes('tp') || noteToken.includes('sl')) {
-    return true;
-  }
-  if (sourceToken.includes('risk') || sourceToken.includes('exit')) {
-    return true;
-  }
-  if (ruleToken.includes('strategy_exit') || ruleToken.includes('target:') || ruleToken.includes('intent:')) {
-    return true;
-  }
-  return false;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return { start: start.toISOString(), end: end.toISOString() };
 }
 
 function extractOrderStrategy(order: CloseOrderRow): string | null {
@@ -462,27 +439,6 @@ function extractOrderReason(order: CloseOrderRow): string | null {
     }
   }
   return null;
-}
-
-function toCloseOrderRow(item: ExitOrderRow): CloseOrderRow {
-  return {
-    ...item,
-    strategy: null,
-    reason: toText(item.action) || null,
-    details: null
-  };
-}
-
-function mergeOrders(primary: CloseOrderRow[], fallback: CloseOrderRow[]): CloseOrderRow[] {
-  const merged = [...primary, ...fallback];
-  const dedup = new Map<string, CloseOrderRow>();
-  for (const item of merged) {
-    const key = `${toText(item.order_id)}|${toText(item.symbol)}|${toText(item.timestamp)}|${toText(item.action)}`;
-    if (!dedup.has(key)) {
-      dedup.set(key, item);
-    }
-  }
-  return Array.from(dedup.values()).sort((a, b) => toText(b.timestamp).localeCompare(toText(a.timestamp)));
 }
 
 function resolveTemplateSettings(template: ExitTemplateRecord | null | undefined): Record<string, unknown> {
@@ -870,9 +826,12 @@ function ExitEnginePage() {
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const location = useLocation();
   const navigate = useNavigate();
-  const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
+  const [summary, setSummary] = useState<ExitPageOverviewResponse>(DEFAULT_OVERVIEW);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
-  const [historicalExitOrders, setHistoricalExitOrders] = useState<CloseOrderRow[]>([]);
+  const [exitOrders, setExitOrders] = useState<ExitOrderPage>(EMPTY_ORDER_PAGE);
+  const [orderPageNumber, setOrderPageNumber] = useState(1);
+  const [logPage, setLogPage] = useState<ExitLogPage>(EMPTY_LOG_PAGE);
+  const [logPageNumber, setLogPageNumber] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -883,7 +842,6 @@ function ExitEnginePage() {
   const [assetForm, setAssetForm] = useState<AssetFormState>(EMPTY_ASSET_FORM);
   const [assetEditingRuleId, setAssetEditingRuleId] = useState('');
   const [assetSettingsModalOpen, setAssetSettingsModalOpen] = useState(false);
-  const [riskSpecSummary, setRiskSpecSummary] = useState<RiskSpecSummaryResponse | null>(null);
   const [assetSaveFeedback, setAssetSaveFeedback] = useState<{
     variant: 'success' | 'error';
     message: string;
@@ -935,78 +893,31 @@ function ExitEnginePage() {
     });
   }, [templateForm.exitMode]);
 
-  useEffect(() => {
-    if (!token) {
-      setRiskSpecSummary(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const summary = await fetchRiskSpecSummary(token);
-        if (!cancelled) {
-          setRiskSpecSummary(summary);
-        }
-      } catch {
-        if (!cancelled) {
-          setRiskSpecSummary(null);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const loadLogPage = useCallback(async (page: number): Promise<void> => {
+    if (!token) return;
+    const result = await fetchExitLogsPage(token, {
+      page,
+      pageSize: 10,
+      ...currentLocalDayRange()
+    });
+    setLogPage(result);
+    setLogPageNumber(result.page);
   }, [token]);
 
-  const fetchHistoricalCloseOrders = useCallback(async (): Promise<CloseOrderRow[]> => {
-    if (!token) {
-      return [];
-    }
-    const ordersResult = await listOrders(token, { pageSize: HISTORICAL_EXIT_ORDER_PAGE_SIZE });
-    const rows = ordersResult.items
-      .filter((order) => looksLikeExitOrder(order))
-      .map((order) => {
-        const raw = order.raw ?? {};
-        const metadata = (raw.metadata ?? {}) as Record<string, unknown>;
-        const action = toText(raw.action || metadata.action || metadata.intent || 'close_position') || 'close_position';
-        const reason = toText(
-          metadata.exit_reason ||
-            metadata.reason ||
-            metadata.trigger_reason ||
-            metadata.intent ||
-            metadata.action ||
-            order.notes ||
-            action
-        );
-        const strategy = toText(
-          order.strategyName ||
-            order.strategy ||
-            metadata.strategy_name ||
-            metadata.strategy ||
-            metadata.strategy_id
-        );
-        return {
-          timestamp: order.executedAt ?? order.updatedAt ?? order.createdAt ?? '',
-          symbol: order.symbol,
-          rule_id: order.ruleId ?? null,
-          action,
-          quantity: order.quantity,
-          order_id: order.id,
-          status: order.status,
-          pnl: order.pnl ?? order.realizedPnl ?? null,
-          commission: order.commission ?? null,
-          strategy: strategy || null,
-          reason: reason || null,
-          details: {
-            ...raw,
-            metadata,
-            raw_status: order.rawStatus ?? null,
-            source: order.source,
-            notes: order.notes ?? null
-          }
-        } as CloseOrderRow;
-      });
-    return mergeOrders([], rows).slice(0, HISTORICAL_EXIT_ORDER_PAGE_SIZE);
+  const loadOrderPage = useCallback(async (page: number): Promise<void> => {
+    if (!token) return;
+    const result = await fetchExitOrdersPage(token, {
+      page,
+      pageSize: 10,
+      ...currentLocalDayRange()
+    });
+    setExitOrders(result);
+    setOrderPageNumber(result.page);
+  }, [token]);
+
+  const refreshOverview = useCallback(async (): Promise<void> => {
+    if (!token) return;
+    setSummary(await fetchExitPageOverview(token, currentLocalDayRange()));
   }, [token]);
 
   const refreshAll = useCallback(
@@ -1019,15 +930,20 @@ function ExitEnginePage() {
       }
       setError(null);
       try {
-        const [summaryData, templateData, closeOrders] = await Promise.all([
-          fetchExitEngineSummary(token, { limit: 200, includeDetails: true }),
+        const range = currentLocalDayRange();
+        const [summaryData, templateData, closeOrders, logs] = await Promise.all([
+          fetchExitPageOverview(token, range),
           fetchExitTemplates(token),
-          fetchHistoricalCloseOrders()
+          fetchExitOrdersPage(token, { page: 1, pageSize: 10, ...range }),
+          fetchExitLogsPage(token, { page: 1, pageSize: 10, ...range })
         ]);
 
         setSummary(summaryData);
         setTemplates(templateData);
-        setHistoricalExitOrders(closeOrders);
+        setExitOrders(closeOrders);
+        setOrderPageNumber(1);
+        setLogPage(logs);
+        setLogPageNumber(1);
       } catch (err) {
       setError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载 Exit Engine 数据失败'));
       } finally {
@@ -1036,7 +952,7 @@ function ExitEnginePage() {
         }
       }
     },
-    [token, fetchHistoricalCloseOrders]
+    [token]
   );
 
   useEffect(() => {
@@ -1065,7 +981,7 @@ function ExitEnginePage() {
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
-            setSummary(normalizeExitEngineSummary(envelope.payload));
+            void refreshOverview().catch(() => undefined);
             return;
           }
         } catch (_error) {
@@ -1085,101 +1001,26 @@ function ExitEnginePage() {
     return () => {
       handle?.dispose();
     };
-  }, [refreshAll, token]);
+  }, [refreshOverview, token]);
 
-  const summaryCloseOrders = useMemo(
-    () => (summary.orders ?? []).map((item) => toCloseOrderRow(item)),
-    [summary.orders]
-  );
-  const mergedOrders = useMemo(
-    () => mergeOrders(summaryCloseOrders, historicalExitOrders),
-    [summaryCloseOrders, historicalExitOrders]
-  );
-  const todayOrders = useMemo(
-    () => mergedOrders.filter((item) => isTodayTimestamp(item.timestamp)),
-    [mergedOrders]
-  );
-  const todayLogs = useMemo(
-    () => summary.logs.filter((item) => isTodayTimestamp(item.timestamp)),
-    [summary.logs]
-  );
-  const todayIntents = useMemo(
-    () => summary.intents.filter((item) => isTodayTimestamp(item.timestamp)),
-    [summary.intents]
-  );
-
-  const aggregate = useMemo(() => {
-    const statsTotals = summary.items.reduce(
-      (acc, item) => {
-        acc.strategySignals += Number(item.stats.strategy_signals_processed ?? 0);
-        acc.exitUpdates += Number(item.stats.exit_price_updates ?? 0);
-        acc.triggered += Number(item.stats.triggered_orders ?? 0);
-        acc.intercepted += Number(item.stats.intercepted_orders ?? 0);
-        acc.blocked += Number(item.stats.blocked_orders ?? 0);
-        return acc;
-      },
-      { strategySignals: 0, exitUpdates: 0, triggered: 0, intercepted: 0, blocked: 0 }
-    );
-
-    const fromIntents = todayIntents.length;
-    const fromIntentLogs = todayLogs.filter((item) =>
-      toText(item.event).toLowerCase().includes('strategy.intent')
-    ).length;
-    const fromExitUpdates = todayLogs.filter((item) => {
-      const token = toText(item.event).toLowerCase();
-      return token.includes('update') || token.includes('price') || token.includes('settings');
-    }).length;
-    const fromTriggered = todayOrders.length;
-    const fromIntercepted = todayLogs.filter((item) =>
-      toText(item.event).toLowerCase().includes('intercept')
-    ).length;
-    const fromBlocked = todayLogs.filter((item) => {
-      const token = toText(item.event).toLowerCase();
-      return token.includes('block') || token.includes('reject') || token.includes('ignored');
-    }).length;
-    const fromConfiguredLevels = summary.items.filter((item) => {
-      const s = item.settings;
-      return (
-        s.stop_loss_price != null ||
-        s.take_profit_price != null ||
-        s.stop_loss_offset != null ||
-        s.take_profit_offset != null
-      );
-    }).length;
-
-    return {
-      strategySignals: Math.max(
-        fromIntents,
-        fromIntentLogs,
-        fromTriggered,
-        statsTotals.strategySignals
-      ),
-      exitUpdates: Math.max(fromExitUpdates, fromConfiguredLevels, statsTotals.exitUpdates),
-      triggeredOrders: Math.max(fromTriggered, statsTotals.triggered),
-      interceptedOrders: Math.max(fromIntercepted, statsTotals.intercepted),
-      blockedOrders: Math.max(fromBlocked, statsTotals.blocked)
-    };
-  }, [summary.items, todayIntents.length, todayLogs, todayOrders.length]);
+  const aggregate = {
+    strategySignals: summary.metrics.strategy_signals,
+    exitUpdates: summary.metrics.exit_updates,
+    triggeredOrders: summary.metrics.triggered_orders,
+    interceptedOrders: summary.metrics.intercepted_orders,
+    blockedOrders: summary.metrics.blocked_orders
+  };
 
   const intentsBySymbol = useMemo(() => {
     const map = new Map<string, { strategies: string[]; action: string | null }>();
-    for (const intent of summary.intents ?? []) {
-      const symbol = (intent.symbol ?? '').toUpperCase();
-      if (!symbol) {
-        continue;
-      }
-      const strategy = toText(intent.strategy_id);
-      const current = map.get(symbol) ?? { strategies: [], action: null };
-      if (strategy && !current.strategies.includes(strategy)) {
-        current.strategies.push(strategy);
-      }
-      if (!current.action && intent.action) {
-        current.action = intent.action;
-      }
-      map.set(symbol, current);
+    for (const [symbol, source] of Object.entries(summary.signal_sources)) {
+      map.set(symbol.toUpperCase(), {
+        strategies: source.strategies,
+        action: source.action ?? null
+      });
     }
     return map;
-  }, [summary.intents]);
+  }, [summary.signal_sources]);
 
   const runtimeCards = useMemo(() => {
     return summary.items.map((item) => {
@@ -1878,11 +1719,11 @@ function ExitEnginePage() {
       />
 
       <div className={styles.syncStatus}>
-        risk spec: {riskSpecSummary?.specVersion ?? 'risk-spec/v0'} · {l('asset rules:', 'asset rules：')}
-        {riskSpecSummary?.assetRules.length ?? 0} · {l('global rules:', 'global rules：')}
-        {riskSpecSummary?.globalRules.length ?? 0} · {l('exit templates:', 'exit templates：')}
-        {riskSpecSummary?.exitTemplates.length ?? 0} · guardrails:
-        {riskSpecSummary?.guardrails ? 'loaded' : '—'}
+        risk spec: {summary.spec.spec_version} · {l('asset rules:', 'asset rules：')}
+        {summary.spec.asset_rules} · {l('global rules:', 'global rules：')}
+        {summary.spec.global_rules} · {l('exit templates:', 'exit templates：')}
+        {summary.spec.exit_templates} · guardrails:
+        {summary.spec.guardrails_loaded ? 'loaded' : '—'}
       </div>
 
       <div className={styles.syncStatus}>
@@ -2732,7 +2573,7 @@ function ExitEnginePage() {
       <section className={styles.panel}>
         <h3>{l('Risk / Exit Logs', '风控/退出日志')}</h3>
         <ul className={styles.logs}>
-          {summary.logs.slice(0, 80).map((item, index) => (
+          {logPage.items.map((item, index) => (
             <li key={`${item.timestamp}-${index}`}>
               <span>{item.timestamp}</span>
               <span>{item.symbol ?? '-'}</span>
@@ -2740,6 +2581,30 @@ function ExitEnginePage() {
             </li>
           ))}
         </ul>
+        <div className={styles.pagination}>
+          <span>
+            {l('Page', '第')} {logPage.page} / {Math.max(1, Math.ceil(logPage.total / 10))}
+            {' · '}{l('Total', '共')} {logPage.total}
+          </span>
+          <div>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={logPageNumber <= 1}
+              onClick={() => void loadLogPage(logPageNumber - 1)}
+            >
+              {l('Previous', '上一页')}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={!logPage.has_next}
+              onClick={() => void loadLogPage(logPageNumber + 1)}
+            >
+              {l('Next', '下一页')}
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className={styles.panel}>
@@ -2760,7 +2625,7 @@ function ExitEnginePage() {
             </tr>
           </thead>
           <tbody>
-            {todayOrders.slice(0, 120).map((item, index) => (
+            {exitOrders.items.map((item, index) => (
               <tr key={`${item.timestamp}-${item.order_id}-${index}`}>
                 <td>{item.timestamp || '-'}</td>
                 <td>{item.symbol ?? '-'}</td>
@@ -2784,6 +2649,30 @@ function ExitEnginePage() {
             ))}
           </tbody>
         </table>
+        <div className={styles.pagination}>
+          <span>
+            {l('Page', '第')} {exitOrders.page} / {Math.max(1, Math.ceil(exitOrders.total / 10))}
+            {' · '}{l('Total', '共')} {exitOrders.total}
+          </span>
+          <div>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={orderPageNumber <= 1}
+              onClick={() => void loadOrderPage(orderPageNumber - 1)}
+            >
+              {l('Previous', '上一页')}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={!exitOrders.has_next}
+              onClick={() => void loadOrderPage(orderPageNumber + 1)}
+            >
+              {l('Next', '下一页')}
+            </button>
+          </div>
+        </div>
       </section>
 
       {selectedOrder ? (

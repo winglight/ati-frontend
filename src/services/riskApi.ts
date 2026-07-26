@@ -761,6 +761,16 @@ export interface RiskSpecSummaryResponse {
   guardrails?: Record<string, unknown> | null;
 }
 
+export interface RiskSpecCounts {
+  spec_version: string;
+  strategy_rules: number;
+  asset_rules: number;
+  global_rules: number;
+  exit_templates: number;
+  guardrails_loaded: boolean;
+  generated_at?: string | null;
+}
+
 export const fetchGlobalRiskSettings = async (
   token: string
 ): Promise<GlobalRiskSettingsPayload> => {
@@ -795,6 +805,9 @@ export const fetchRiskSpecSummary = async (
   const endpoint = query ? `/risk/spec-summary?${query}` : '/risk/spec-summary';
   return fetchJson<RiskSpecSummaryResponse>(endpoint, token, { method: 'GET' });
 };
+
+export const fetchRiskSpecCounts = async (token: string): Promise<RiskSpecCounts> =>
+  fetchJson<RiskSpecCounts>('/risk/spec-counts', token, { method: 'GET' });
 
 export const fetchRiskSimSettings = async (
   token: string
@@ -964,6 +977,57 @@ export interface ExitEngineSummaryResponse {
   timestamp?: string | null;
 }
 
+export interface ExitPageOverviewResponse {
+  items: ExitSymbolSummaryItem[];
+  metrics: {
+    strategy_signals: number;
+    exit_updates: number;
+    triggered_orders: number;
+    intercepted_orders: number;
+    blocked_orders: number;
+  };
+  signal_sources: Record<string, { strategies: string[]; action?: string | null }>;
+  spec: {
+    spec_version: string;
+    asset_rules: number;
+    global_rules: number;
+    exit_templates: number;
+    guardrails_loaded: boolean;
+  };
+  timestamp?: string | null;
+}
+
+export interface ExitLogPage {
+  items: ExitEngineSummaryResponse['logs'];
+  total: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+}
+
+export interface ExitOrderPage {
+  items: Array<ExitEngineSummaryResponse['orders'][number] & {
+    strategy?: string | null;
+    reason?: string | null;
+    details?: Record<string, unknown> | null;
+  }>;
+  total: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+}
+
+export interface ExitSimulationOverview {
+  active_symbols: string[];
+  metrics: {
+    dry_run_intents: number;
+    executed_intents: number;
+    exec_plan_ready: number;
+  };
+  recent_intents: ExitIntentItem[];
+  timestamp?: string | null;
+}
+
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
@@ -1068,6 +1132,67 @@ export const fetchExitEngineSummary = async (
   const payload = await fetchJson<unknown>(endpoint, token, { method: 'GET' });
   return normalizeExitEngineSummary(payload);
 };
+
+const appendDateRange = (
+  searchParams: URLSearchParams,
+  range: { start?: string; end?: string }
+): void => {
+  if (range.start) searchParams.set('start', range.start);
+  if (range.end) searchParams.set('end', range.end);
+};
+
+export const fetchExitPageOverview = async (
+  token: string,
+  range: { start?: string; end?: string } = {}
+): Promise<ExitPageOverviewResponse> => {
+  const searchParams = new URLSearchParams();
+  appendDateRange(searchParams, range);
+  const query = searchParams.toString();
+  return fetchJson<ExitPageOverviewResponse>(
+    query ? `/risk/exit/page-overview?${query}` : '/risk/exit/page-overview',
+    token,
+    { method: 'GET' }
+  );
+};
+
+export const fetchExitLogsPage = async (
+  token: string,
+  { page = 1, pageSize = 10, ...range }: {
+    page?: number;
+    pageSize?: number;
+    start?: string;
+    end?: string;
+  } = {}
+): Promise<ExitLogPage> => {
+  const searchParams = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize)
+  });
+  appendDateRange(searchParams, range);
+  return fetchJson<ExitLogPage>(`/risk/exit/logs?${searchParams}`, token, { method: 'GET' });
+};
+
+export const fetchExitOrdersPage = async (
+  token: string,
+  { page = 1, pageSize = 10, ...range }: {
+    page?: number;
+    pageSize?: number;
+    start?: string;
+    end?: string;
+  } = {}
+): Promise<ExitOrderPage> => {
+  const searchParams = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize)
+  });
+  appendDateRange(searchParams, range);
+  return fetchJson<ExitOrderPage>(`/risk/exit/orders?${searchParams}`, token, { method: 'GET' });
+};
+
+export const fetchExitSimulationOverview = async (
+  token: string
+): Promise<ExitSimulationOverview> =>
+  fetchJson<ExitSimulationOverview>('/risk/exit/simulation-overview', token, { method: 'GET' });
 
 export const saveExitSettings = async (
   token: string,

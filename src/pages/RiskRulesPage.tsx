@@ -11,7 +11,7 @@ import RiskMetricsPanel from '@features/risk/components/RiskMetricsPanel';
 import RiskEventsPanel from '@features/risk/components/RiskEventsPanel';
 import type { RootState } from '@store/index';
 import { RiskRealtimeClient } from '@services/riskRealtime';
-import { fetchRiskSpecSummary, type RiskSpecSummaryResponse } from '@services/riskApi';
+import { fetchRiskSpecCounts, type RiskSpecCounts } from '@services/riskApi';
 
 function RiskRulesPage() {
   const { t } = useTranslation();
@@ -26,7 +26,7 @@ function RiskRulesPage() {
   const realtimeError = riskState.realtimeError;
 
   const realtimeRef = useRef<RiskRealtimeClient | null>(null);
-  const [riskSpecSummary, setRiskSpecSummary] = useState<RiskSpecSummaryResponse | null>(null);
+  const [riskSpecCounts, setRiskSpecCounts] = useState<RiskSpecCounts | null>(null);
 
   useEffect(() => {
     if (!token || status !== 'idle') {
@@ -53,19 +53,19 @@ function RiskRulesPage() {
 
   useEffect(() => {
     if (!token) {
-      setRiskSpecSummary(null);
+      setRiskSpecCounts(null);
       return;
     }
     let cancelled = false;
     void (async () => {
       try {
-        const summary = await fetchRiskSpecSummary(token);
+        const summary = await fetchRiskSpecCounts(token);
         if (!cancelled) {
-          setRiskSpecSummary(summary);
+          setRiskSpecCounts(summary);
         }
       } catch {
         if (!cancelled) {
-          setRiskSpecSummary(null);
+          setRiskSpecCounts(null);
         }
       }
     })();
@@ -90,11 +90,11 @@ function RiskRulesPage() {
       />
       <div className={styles.card}>
         <strong>Risk Spec Summary</strong>
-        <div>strategy rules: {riskSpecSummary?.strategyRules.length ?? 0}</div>
-        <div>asset rules: {riskSpecSummary?.assetRules.length ?? 0}</div>
-        <div>global rules: {riskSpecSummary?.globalRules.length ?? 0}</div>
-        <div>exit templates: {riskSpecSummary?.exitTemplates.length ?? 0}</div>
-        <div>guardrails: {riskSpecSummary?.guardrails ? 'loaded' : '—'}</div>
+        <div>strategy rules: {riskSpecCounts?.strategy_rules ?? 0}</div>
+        <div>asset rules: {riskSpecCounts?.asset_rules ?? 0}</div>
+        <div>global rules: {riskSpecCounts?.global_rules ?? 0}</div>
+        <div>exit templates: {riskSpecCounts?.exit_templates ?? 0}</div>
+        <div>guardrails: {riskSpecCounts?.guardrails_loaded ? 'loaded' : '—'}</div>
       </div>
       <div className={styles.gridTwoColumn}>
         <div className={styles.column}>
