@@ -3,6 +3,7 @@ import { addToast } from '@store/slices/toastSlice';
 import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
 import { loadLicenseSnapshot } from '@store/thunks/license';
 import type { AppStore } from '@store/index';
+import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
 
 interface FailureState {
   count: number;
@@ -24,6 +25,7 @@ const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
 let membershipRedirecting = false;
+let subscriptionUpgradeRedirecting = false;
 let sessionRecoveryReloading = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
@@ -411,6 +413,22 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
         if (!window.location.pathname.startsWith('/onboarding')) {
           window.location.assign('/onboarding');
         }
+      }
+      return response;
+    }
+    if (
+      errorCode === 'cloud_subscription_upgrade_required'
+      || errorCode === 'subscription_required'
+      || errorCode === 'entitlement_required'
+      || errorCode === 'history_window_upgrade_required'
+    ) {
+      if (!subscriptionUpgradeRedirecting) {
+        subscriptionUpgradeRedirecting = true;
+        const detail = toRecord(responsePayload?.detail);
+        const studio = new URL('/workflows', CLOUD_STUDIO_URL);
+        studio.searchParams.set('upgrade', detail?.requiredPlan === 'pro' ? 'pro' : 'research');
+        studio.searchParams.set('feature', String(detail?.feature || 'this capability'));
+        window.location.replace(studio.toString());
       }
       return response;
     }
