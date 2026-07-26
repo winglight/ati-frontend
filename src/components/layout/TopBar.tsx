@@ -106,6 +106,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const isCloudAdmin = isCloudAdminRuntimeLease(licenseSnapshot?.runtime_lease);
   const pnlLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.pnl_calendar.enabled'] !== true);
   const auditLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.audit.enabled'] !== true);
+  const logsLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.logs.enabled'] !== true);
   const { t, i18n } = useTranslation();
   const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
@@ -642,8 +643,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 {t('topbar.buttons.notifications')}
                 {unreadCount > 0 ? <span className={styles.badge}>{unreadCount}</span> : null}
               </button>
-              <button type="button" className={styles.iconButton} onClick={onOpenLogs}>
-                {t('topbar.buttons.logs')}
+              <button
+                type="button"
+                className={clsx(styles.iconButton, logsLocked && styles.lockedFeature)}
+                onClick={() => logsLocked ? navigate('/logs') : onOpenLogs()}
+                title={logsLocked ? 'Logs require an eligible membership. Click to upgrade.' : undefined}
+              >
+                {t('topbar.buttons.logs')} {logsLocked ? <ProLockIcon /> : null}
               </button>
             </>
           ) : null}
@@ -717,13 +723,17 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   </button>
                   <button
                     type="button"
-                    className={styles.mobileMenuItem}
+                    className={clsx(styles.mobileMenuItem, logsLocked && styles.lockedFeature)}
                     onClick={() => {
-                      onOpenLogs();
+                      if (logsLocked) {
+                        navigate('/logs');
+                      } else {
+                        onOpenLogs();
+                      }
                       setMobileMenuOpen(false);
                     }}
                   >
-                    {t('topbar.buttons.logs')}
+                    {t('topbar.buttons.logs')} {logsLocked ? <ProLockIcon /> : null}
                   </button>
                 </>
               ) : null}

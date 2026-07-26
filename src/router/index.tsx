@@ -96,20 +96,36 @@ function FeatureGate({
         ? 'Strategy reports'
         : entitlement === 'local_trading.audit.enabled'
           ? 'Audit analysis'
-          : 'Runtime simulation';
-    return <SubscriptionRequiredRedirect feature={feature} />;
+          : entitlement === 'local_trading.spec_runtime.enabled'
+            ? 'SPEC Runtime'
+            : entitlement === 'local_trading.logs.enabled'
+              ? 'Logs'
+              : entitlement === 'local_trading.exit_rules.enabled'
+                ? 'Exit Engine'
+                : 'Runtime simulation';
+    const requiredPlan = entitlement === 'local_trading.logs.enabled'
+      || entitlement === 'local_trading.exit_rules.enabled'
+      ? 'research'
+      : 'pro';
+    return <SubscriptionRequiredRedirect feature={feature} requiredPlan={requiredPlan} />;
   }
   return children;
 }
 
-function SubscriptionRequiredRedirect({ feature }: { feature: string }) {
+function SubscriptionRequiredRedirect({
+  feature,
+  requiredPlan = 'pro'
+}: {
+  feature: string;
+  requiredPlan?: 'research' | 'pro';
+}) {
   useEffect(() => {
     const studio = new URL('/workflows', CLOUD_STUDIO_URL);
-    studio.searchParams.set('upgrade', 'pro');
+    studio.searchParams.set('upgrade', requiredPlan);
     studio.searchParams.set('feature', feature);
     window.location.replace(studio.toString());
-  }, [feature]);
-  return <LoadingIndicator message="Opening your Pro upgrade options…" />;
+  }, [feature, requiredPlan]);
+  return <LoadingIndicator message="Opening membership options…" />;
 }
 
 const baseRoutes: RouteObject[] = [
@@ -135,7 +151,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/exit-engine',
-    element: <ExitEnginePage />,
+    element: <FeatureGate entitlement="local_trading.exit_rules.enabled"><ExitEnginePage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
@@ -185,7 +201,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/spec-runtime',
-    element: <SpecRuntimePage />,
+    element: <FeatureGate service="strategy_spec" entitlement="local_trading.spec_runtime.enabled"><SpecRuntimePage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
@@ -200,7 +216,7 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/logs',
-    element: <LogsPage />,
+    element: <FeatureGate entitlement="local_trading.logs.enabled"><LogsPage /></FeatureGate>,
     errorElement: <RouteError />
   },
   {
