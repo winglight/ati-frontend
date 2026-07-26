@@ -11,12 +11,11 @@ import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { buildDemoModeToast } from '@utils/demoMode';
 import {
   fetchRiskSimSettings,
-  fetchExitEngineSummary,
+  fetchExitSimulationOverview,
   fetchExitTemplates,
-  normalizeExitEngineSummary,
   updateRiskSimSettings,
   publishExitIntent,
-  type ExitEngineSummaryResponse,
+  type ExitSimulationOverview,
   type ExitIntentItem,
   type RiskSimSettingsPayload,
   type ExitTemplateRecord
@@ -157,11 +156,14 @@ const DEFAULT_SIM_TEMPLATES: SimulationTemplate[] = [
   }
 ];
 
-const DEFAULT_SUMMARY: ExitEngineSummaryResponse = {
-  items: [],
-  logs: [],
-  orders: [],
-  intents: [],
+const DEFAULT_SIMULATION_OVERVIEW: ExitSimulationOverview = {
+  active_symbols: [],
+  metrics: {
+    dry_run_intents: 0,
+    executed_intents: 0,
+    exec_plan_ready: 0
+  },
+  recent_intents: [],
   timestamp: null
 };
 
@@ -220,10 +222,6 @@ function isDryRunIntent(intent: ExitIntentItem): boolean {
     return false;
   }
   return Boolean((simulation as Record<string, unknown>).dry_run);
-}
-
-function hasExecutedOrder(intent: ExitIntentItem): boolean {
-  return Boolean(intent.order && typeof intent.order === 'object');
 }
 
 function deriveExecutionMode(settings: RiskSimSettingsPayload | null): string {
@@ -322,7 +320,7 @@ function ExitSimulationConsolePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [summary, setSummary] = useState<ExitEngineSummaryResponse>(DEFAULT_SUMMARY);
+  const [summary, setSummary] = useState<ExitSimulationOverview>(DEFAULT_SIMULATION_OVERVIEW);
   const [exitTemplates, setExitTemplates] = useState<ExitTemplateRecord[]>([]);
   const [simulationTemplates, setSimulationTemplates] = useState<SimulationTemplate[]>([]);
   const [simSettings, setSimSettings] = useState<RiskSimSettingsPayload | null>(null);
@@ -465,7 +463,7 @@ function ExitSimulationConsolePage() {
         };
         if (currentTab === 'overview') {
           const [summaryData, templateData, simulationTemplateData, simSettingsData, orderFlowConfigData] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
+            loadOptional('Exit Summary', () => fetchExitSimulationOverview(token), DEFAULT_SIMULATION_OVERVIEW),
             loadOptional('Exit Templates', () => fetchExitTemplates(token), [] as ExitTemplateRecord[]),
             loadOptional('Simulation Templates', () => listSimulationTemplates(token), [] as SimulationTemplate[]),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
@@ -497,7 +495,7 @@ function ExitSimulationConsolePage() {
             simRunDetailsData,
             counterfactualRowsData
           ] = await Promise.all([
-            loadOptional('Exit Summary', () => fetchExitEngineSummary(token, { limit: 120, includeDetails: true }), DEFAULT_SUMMARY),
+            loadOptional('Exit Summary', () => fetchExitSimulationOverview(token), DEFAULT_SIMULATION_OVERVIEW),
             loadOptional('Risk Sim Settings', () => fetchRiskSimSettings(token), null),
             loadOptional('Account Positions', () => fetchAccountPositions(token), {
               data: {
@@ -875,7 +873,7 @@ function ExitSimulationConsolePage() {
             return;
           }
           if (eventName === 'risk.exit.summary' && payload.payload && typeof payload.payload === 'object') {
-            setSummary(normalizeExitEngineSummary(payload.payload));
+            void fetchExitSimulationOverview(token).then(setSummary).catch(() => undefined);
           }
           if (eventName.startsWith('risk.') || eventName.startsWith('orders.')) {
             setSimConnectionState('connected');
@@ -975,21 +973,18 @@ function ExitSimulationConsolePage() {
   }, [activeTab, intentForm.symbol, marketConnectionState, simulationForm.symbol, token]);
 
   const stats = useMemo(() => {
-    const dryRunIntents = summary.intents.filter((item) => isDryRunIntent(item));
-    const executedIntents = summary.intents.filter((item) => hasExecutedOrder(item));
-    const execPlanReady = summary.intents.filter((item) => Boolean(item.exec_plan_id));
     return {
-      activeSymbols: summary.items.length,
+      activeSymbols: summary.active_symbols.length,
       exitTemplates: exitTemplates.length,
       simulationTemplates: simulationTemplates.length,
-      dryRunIntents: dryRunIntents.length,
-      executedIntents: executedIntents.length,
-      execPlanReady: execPlanReady.length
+      dryRunIntents: summary.metrics.dry_run_intents,
+      executedIntents: summary.metrics.executed_intents,
+      execPlanReady: summary.metrics.exec_plan_ready
     };
-  }, [exitTemplates.length, simulationTemplates.length, summary.intents, summary.items.length]);
+  }, [exitTemplates.length, simulationTemplates.length, summary]);
 
   const comparisonRows = useMemo(() => {
-    return summary.intents
+    return summary.recent_intents
       .slice()
       .reverse()
       .slice(0, 12)
@@ -1018,22 +1013,21 @@ function ExitSimulationConsolePage() {
           lossProb: summaryPayload ? toText(summaryPayload.p_loss ?? '-') : '-'
         };
       });
-  }, [summary.intents]);
+  }, [summary.recent_intents]);
 
   const symbolOptions = useMemo(() => {
     return Array.from(
       new Set(
         [
           ...positionSymbols,
-          ...summary.items.map((item) => item.symbol),
-          ...summary.orders.map((item) => toText(item.symbol)),
-          ...summary.intents.map((item) => toText(item.symbol))
+          ...summary.active_symbols,
+          ...summary.recent_intents.map((item) => toText(item.symbol))
         ]
           .map((item) => item.trim().toUpperCase())
           .filter(Boolean)
       )
     ).slice(0, 30);
-  }, [positionSymbols, summary.items, summary.orders, summary.intents]);
+  }, [positionSymbols, summary.active_symbols, summary.recent_intents]);
 
   const currentMode = deriveExecutionMode(simSettings);
 
@@ -1680,7 +1674,7 @@ function ExitSimulationConsolePage() {
     try {
       const next = await updateRiskSimSettings(token, patch);
       setSimSettings(next);
-      const refreshed = await fetchExitEngineSummary(token, { limit: 120, includeDetails: true });
+      const refreshed = await fetchExitSimulationOverview(token);
       setSummary(refreshed);
       setSuccessMessage(l(`Execution mode updated to ${next.execution_mode ?? next.effective_mode}`, `执行模式已更新为 ${next.execution_mode ?? next.effective_mode}`));
     } catch (err) {
@@ -2057,7 +2051,7 @@ function ExitSimulationConsolePage() {
         }
       });
       setLatestIntent(result);
-      const refreshed = await fetchExitEngineSummary(token, { limit: 120, includeDetails: true });
+      const refreshed = await fetchExitSimulationOverview(token);
       setSummary(refreshed);
       setTab('order-flow');
       setSuccessMessage(

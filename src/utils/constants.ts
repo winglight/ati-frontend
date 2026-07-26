@@ -1,1 +1,2 @@
 export const ORDERS_DEFAULT_PAGE_SIZE = 100;
+export const DASHBOARD_ORDERS_PAGE_SIZE = 50;

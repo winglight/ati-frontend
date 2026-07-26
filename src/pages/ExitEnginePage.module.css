@@ -392,6 +392,21 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.pagination > div {
+  display: flex;
+  gap: 8px;
+}
+
 .modalBackdrop {
   position: fixed;
   inset: 0;

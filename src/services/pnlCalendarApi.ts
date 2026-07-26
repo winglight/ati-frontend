@@ -1,7 +1,6 @@
 import type { OrderItem } from '@features/dashboard/types';
 import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { resolveRequestUrl } from './config.js';
-import { listOrders } from './ordersApi';
 
 export interface PnLCalendarTrade {
   TransactionID: string;
@@ -599,25 +598,6 @@ export const mapPnLCalendarTrades = (orders: OrderItem[]): PnLCalendarTrade[] =>
         AttributedStrategyNames: []
       };
     });
-};
-
-export const listPnLCalendarTrades = async (token: string): Promise<PnLCalendarTrade[]> => {
-  const pageSize = 500;
-  let page = 1;
-  let hasNext = true;
-  const items: OrderItem[] = [];
-
-  while (hasNext) {
-    const orders = await listOrders(token, { page, pageSize });
-    items.push(...orders.items);
-    hasNext = orders.hasNext;
-    page += 1;
-    if (!orders.hasNext || orders.items.length === 0) {
-      break;
-    }
-  }
-
-  return mapPnLCalendarTrades(items);
 };
 
 const toRecord = (value: unknown): Record<string, unknown> =>
