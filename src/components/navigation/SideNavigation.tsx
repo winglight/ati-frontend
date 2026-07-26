@@ -24,19 +24,30 @@ const lockedEntitlementByPath: Record<string, string> = {
   '/reports': 'local_trading.reports.enabled',
   '/simulation': 'local_trading.simulation.enabled',
   '/pnl-calendar': 'local_trading.pnl_calendar.enabled',
-  '/audit': 'local_trading.audit.enabled'
+  '/audit': 'local_trading.audit.enabled',
+  '/spec-runtime': 'local_trading.spec_runtime.enabled',
+  '/logs': 'local_trading.logs.enabled',
+  '/exit-engine': 'local_trading.exit_rules.enabled'
 };
 
 const upgradeFeatureByPath: Record<string, string> = {
   '/reports': 'Strategy reports',
   '/simulation': 'Runtime simulation',
   '/pnl-calendar': 'PnL Calendar',
-  '/audit': 'Audit analysis'
+  '/audit': 'Audit analysis',
+  '/spec-runtime': 'SPEC Runtime',
+  '/logs': 'Logs',
+  '/exit-engine': 'Exit Engine'
 };
 
-const studioUpgradeUrl = (feature: string): string => {
+const upgradePlanByPath: Record<string, 'research' | 'pro'> = {
+  '/exit-engine': 'research',
+  '/logs': 'research'
+};
+
+const studioUpgradeUrl = (feature: string, path: string): string => {
   const url = new URL('/workflows', CLOUD_STUDIO_URL);
-  url.searchParams.set('upgrade', 'pro');
+  url.searchParams.set('upgrade', upgradePlanByPath[path] ?? 'pro');
   url.searchParams.set('feature', feature);
   return url.toString();
 };
@@ -140,7 +151,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
                   onClick={(event) => {
                     if (!locked) return;
                     event.preventDefault();
-                    window.location.assign(studioUpgradeUrl(feature));
+                    window.location.assign(studioUpgradeUrl(feature, link.to));
                   }}
                   title={locked ? `${feature} requires Pro. Click to upgrade.` : undefined}
                 >
