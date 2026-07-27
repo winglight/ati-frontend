@@ -154,7 +154,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     if (!open) {
       return;
     }
-    void dispatch(fetchNotifications({ limit: 50 }));
+    void dispatch(fetchNotifications({ limit: 15 }));
   }, [dispatch, open]);
 
   useEffect(() => {
@@ -264,7 +264,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
 
   const handleRefresh = () => {
     void dispatch(
-      fetchNotifications({ limit: 50, unreadOnly: filters.unreadOnly ? true : undefined })
+      fetchNotifications({ limit: 15, unreadOnly: filters.unreadOnly ? true : undefined })
     );
   };
 
@@ -299,7 +299,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     dispatch(setNotificationSince(sinceIso));
     dispatch(setNotificationSearch(searchInput.trim()));
     void dispatch(
-      fetchNotifications({ limit: 50, unreadOnly: unreadOnly ? true : undefined })
+      fetchNotifications({ limit: 15, unreadOnly: unreadOnly ? true : undefined })
     );
   };
 
@@ -314,7 +314,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     setSinceInput('');
     setSearchInput('');
     setUnreadOnly(false);
-    void dispatch(fetchNotifications({ limit: 50 }));
+    void dispatch(fetchNotifications({ limit: 15 }));
   };
 
   const handleSeveritySelect = (value: 'all' | 'info' | 'warning' | 'error') => {
