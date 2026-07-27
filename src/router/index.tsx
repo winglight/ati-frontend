@@ -5,7 +5,7 @@ import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
-import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
+import { requestMembershipPurchase } from '@services/membershipPurchase';
 
 const DashboardPage = lazy(() => import('@pages/DashboardPage'));
 const LoginPage = lazy(() => import('@pages/LoginPage'));
@@ -125,12 +125,15 @@ function SubscriptionRequiredRedirect({
   requiredPlan?: 'research' | 'pro';
 }) {
   useEffect(() => {
-    const studio = new URL('/workflows', CLOUD_STUDIO_URL);
-    studio.searchParams.set('upgrade', requiredPlan);
-    studio.searchParams.set('feature', feature);
-    window.location.replace(studio.toString());
+    requestMembershipPurchase({
+      reason: 'capability_required',
+      feature,
+      requiredPlan,
+      message: `${feature} requires ${requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research'} or a higher membership.`,
+      returnOnCancel: true
+    });
   }, [feature, requiredPlan]);
-  return <LoadingIndicator message="Opening membership options…" />;
+  return <LoadingIndicator message="等待确认是否打开 Studio 会员中心…" />;
 }
 
 const baseRoutes: RouteObject[] = [
