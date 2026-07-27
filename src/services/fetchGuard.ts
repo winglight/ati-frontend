@@ -4,6 +4,10 @@ import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '
 import { loadLicenseSnapshot } from '@store/thunks/license';
 import type { AppStore } from '@store/index';
 import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
+import {
+  isCloudAdminRuntimeLease,
+  type LicenseSnapshot
+} from './licenseApi';
 
 interface FailureState {
   count: number;
@@ -31,6 +35,29 @@ let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
+
+const membershipPlanRank = (planCode: unknown): number => {
+  const normalized = String(planCode ?? '').trim().toLowerCase();
+  if (normalized.includes('pro') || normalized.includes('enterprise')) return 2;
+  if (normalized.includes('research')) return 1;
+  if (normalized.includes('free')) return 0;
+  return -1;
+};
+
+const snapshotSatisfiesUpgrade = (
+  snapshot: LicenseSnapshot,
+  detail: Record<string, unknown> | null
+): boolean => {
+  if (isCloudAdminRuntimeLease(snapshot.runtime_lease)) return true;
+  const entitlement = typeof detail?.entitlement === 'string' ? detail.entitlement : '';
+  if (entitlement && snapshot.runtime_lease?.entitlements?.[entitlement] === true) return true;
+  const requiredPlan = detail?.requiredPlan === 'pro' ? 'pro' : 'research';
+  const currentPlan = snapshot.runtime_lease?.plan_code ?? snapshot.subscription?.plan_code;
+  return (
+    snapshot.activation_required !== true
+    && membershipPlanRank(currentPlan) >= membershipPlanRank(requiredPlan)
+  );
+};
 
 const isAuthSessionRequest = (url: string): boolean => url.includes('/api/auth/me');
 
@@ -409,10 +436,19 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     ) {
       if (!membershipRedirecting) {
         membershipRedirecting = true;
-        void store.dispatch(loadLicenseSnapshot());
-        if (!window.location.pathname.startsWith('/onboarding')) {
-          window.location.assign('/onboarding');
-        }
+        void store.dispatch(loadLicenseSnapshot()).unwrap()
+          .then((snapshot) => {
+            if (
+              snapshot.activation_required
+              && !window.location.pathname.startsWith('/onboarding')
+            ) {
+              window.location.assign('/onboarding');
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            membershipRedirecting = false;
+          });
       }
       return response;
     }
@@ -425,10 +461,24 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       if (!subscriptionUpgradeRedirecting) {
         subscriptionUpgradeRedirecting = true;
         const detail = toRecord(responsePayload?.detail);
-        const studio = new URL('/workflows', CLOUD_STUDIO_URL);
-        studio.searchParams.set('upgrade', detail?.requiredPlan === 'pro' ? 'pro' : 'research');
-        studio.searchParams.set('feature', String(detail?.feature || 'this capability'));
-        window.location.replace(studio.toString());
+        void store.dispatch(loadLicenseSnapshot()).unwrap()
+          .then((snapshot) => {
+            if (snapshot.activation_required) {
+              if (!window.location.pathname.startsWith('/onboarding')) {
+                window.location.assign('/onboarding');
+              }
+              return;
+            }
+            if (snapshotSatisfiesUpgrade(snapshot, detail)) return;
+            const studio = new URL('/workflows', CLOUD_STUDIO_URL);
+            studio.searchParams.set('upgrade', detail?.requiredPlan === 'pro' ? 'pro' : 'research');
+            studio.searchParams.set('feature', String(detail?.feature || 'this capability'));
+            window.location.replace(studio.toString());
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            subscriptionUpgradeRedirecting = false;
+          });
       }
       return response;
     }

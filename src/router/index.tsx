@@ -49,6 +49,7 @@ function RequireAuthLayout() {
   const authToken = useAppSelector((state) => state.auth.token);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const licenseStatus = useAppSelector((state) => state.license.status);
+  const licenseError = useAppSelector((state) => state.license.error);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const activationRequired = Boolean(licenseSnapshot?.activation_required);
@@ -61,8 +62,8 @@ function RequireAuthLayout() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (licenseStatus === 'idle' || licenseStatus === 'loading') {
-    return <LoadingIndicator message="正在检查会员与本地授权状态..." />;
+  if (licenseStatus !== 'succeeded' || !licenseSnapshot) {
+    return <LoadingIndicator message={licenseError || '正在检查会员与本地授权状态...'} />;
   }
 
   if (activationRequired) {
@@ -82,6 +83,10 @@ function FeatureGate({
   children: ReactElement;
 }) {
   const snapshot = useAppSelector((state) => state.license.snapshot);
+  const licenseStatus = useAppSelector((state) => state.license.status);
+  if (licenseStatus !== 'succeeded' || !snapshot) {
+    return <LoadingIndicator message="正在确认最新会员与功能授权..." />;
+  }
   if (snapshot?.activation_required) {
     return <Navigate to="/onboarding" replace />;
   }
