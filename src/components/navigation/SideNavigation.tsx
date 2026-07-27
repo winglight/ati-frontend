@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
-import { CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
+import { requestMembershipPurchase } from '@services/membershipPurchase';
 import styles from './SideNavigation.module.css';
 
 interface SideNavigationProps {
@@ -43,13 +43,6 @@ const upgradeFeatureByPath: Record<string, string> = {
 const upgradePlanByPath: Record<string, 'research' | 'pro'> = {
   '/exit-engine': 'research',
   '/logs': 'research'
-};
-
-const studioUpgradeUrl = (feature: string, path: string): string => {
-  const url = new URL('/workflows', CLOUD_STUDIO_URL);
-  url.searchParams.set('upgrade', upgradePlanByPath[path] ?? 'pro');
-  url.searchParams.set('feature', feature);
-  return url.toString();
 };
 
 const LEFT_NAV: NavGroup[] = [
@@ -151,9 +144,17 @@ function SideNavigation({ variant }: SideNavigationProps) {
                   onClick={(event) => {
                     if (!locked) return;
                     event.preventDefault();
-                    window.location.assign(studioUpgradeUrl(feature, link.to));
+                    const requiredPlan = upgradePlanByPath[link.to] ?? 'pro';
+                    requestMembershipPurchase({
+                      reason: 'capability_required',
+                      feature,
+                      requiredPlan,
+                      message: `${feature} requires ${requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research'} or a higher membership.`
+                    });
                   }}
-                  title={locked ? `${feature} requires Pro. Click to upgrade.` : undefined}
+                  title={locked
+                    ? `${feature} requires ${upgradePlanByPath[link.to] === 'research' ? 'ATI Research' : 'ATI Pro'} or higher.`
+                    : undefined}
                 >
                   <span className={styles.linkLabel}>
                     {isEnglish

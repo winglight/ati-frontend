@@ -1,13 +1,8 @@
 import { logout } from '@store/slices/authSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
-import { loadLicenseSnapshot } from '@store/thunks/license';
 import type { AppStore } from '@store/index';
-import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
-import {
-  isCloudAdminRuntimeLease,
-  type LicenseSnapshot
-} from './licenseApi';
+import { requestMembershipPurchase } from './membershipPurchase';
 
 interface FailureState {
   count: number;
@@ -28,36 +23,11 @@ const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
-let membershipRedirecting = false;
-let subscriptionUpgradeRedirecting = false;
 let sessionRecoveryReloading = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
-
-const membershipPlanRank = (planCode: unknown): number => {
-  const normalized = String(planCode ?? '').trim().toLowerCase();
-  if (normalized.includes('pro') || normalized.includes('enterprise')) return 2;
-  if (normalized.includes('research')) return 1;
-  if (normalized.includes('free')) return 0;
-  return -1;
-};
-
-const snapshotSatisfiesUpgrade = (
-  snapshot: LicenseSnapshot,
-  detail: Record<string, unknown> | null
-): boolean => {
-  if (isCloudAdminRuntimeLease(snapshot.runtime_lease)) return true;
-  const entitlement = typeof detail?.entitlement === 'string' ? detail.entitlement : '';
-  if (entitlement && snapshot.runtime_lease?.entitlements?.[entitlement] === true) return true;
-  const requiredPlan = detail?.requiredPlan === 'pro' ? 'pro' : 'research';
-  const currentPlan = snapshot.runtime_lease?.plan_code ?? snapshot.subscription?.plan_code;
-  return (
-    snapshot.activation_required !== true
-    && membershipPlanRank(currentPlan) >= membershipPlanRank(requiredPlan)
-  );
-};
 
 const isAuthSessionRequest = (url: string): boolean => url.includes('/api/auth/me');
 
@@ -434,22 +404,14 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       errorCode === 'cloud_membership_expired'
       || errorCode === 'cloud_membership_required'
     ) {
-      if (!membershipRedirecting) {
-        membershipRedirecting = true;
-        void store.dispatch(loadLicenseSnapshot()).unwrap()
-          .then((snapshot) => {
-            if (
-              snapshot.activation_required
-              && !window.location.pathname.startsWith('/onboarding')
-            ) {
-              window.location.assign('/onboarding');
-            }
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            membershipRedirecting = false;
-          });
-      }
+      const detail = toRecord(responsePayload?.detail);
+      requestMembershipPurchase({
+        reason: errorCode === 'cloud_membership_expired'
+          ? 'membership_expired'
+          : 'membership_required',
+        feature: String(detail?.feature || 'Local trading system'),
+        message: errorMessage || undefined
+      });
       return response;
     }
     if (
@@ -457,29 +419,19 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       || errorCode === 'subscription_required'
       || errorCode === 'entitlement_required'
       || errorCode === 'history_window_upgrade_required'
+      || errorCode === 'insufficient_credits'
+      || statusCode === 402
     ) {
-      if (!subscriptionUpgradeRedirecting) {
-        subscriptionUpgradeRedirecting = true;
-        const detail = toRecord(responsePayload?.detail);
-        void store.dispatch(loadLicenseSnapshot()).unwrap()
-          .then((snapshot) => {
-            if (snapshot.activation_required) {
-              if (!window.location.pathname.startsWith('/onboarding')) {
-                window.location.assign('/onboarding');
-              }
-              return;
-            }
-            if (snapshotSatisfiesUpgrade(snapshot, detail)) return;
-            const studio = new URL('/workflows', CLOUD_STUDIO_URL);
-            studio.searchParams.set('upgrade', detail?.requiredPlan === 'pro' ? 'pro' : 'research');
-            studio.searchParams.set('feature', String(detail?.feature || 'this capability'));
-            window.location.replace(studio.toString());
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            subscriptionUpgradeRedirecting = false;
-          });
-      }
+      const detail = toRecord(responsePayload?.detail);
+      const creditsRequired = errorCode === 'insufficient_credits' || statusCode === 402;
+      requestMembershipPurchase({
+        reason: creditsRequired ? 'credits_required' : 'capability_required',
+        feature: String(detail?.feature || 'this capability'),
+        message: errorMessage || undefined,
+        requiredPlan: creditsRequired
+          ? undefined
+          : detail?.requiredPlan === 'pro' ? 'pro' : 'research'
+      });
       return response;
     }
     const failureState = isAuthRequest(url)

@@ -11,6 +11,7 @@ import { useAppDispatch } from '@store/hooks';
 import { loadStoredSession } from '@store/thunks/auth';
 import { useLocation } from 'react-router-dom';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
+import MembershipPurchasePrompt from '@components/MembershipPurchasePrompt';
 
 function App() {
   const element = useAppRoutes();
@@ -87,6 +88,7 @@ function App() {
   if (isMobileRoute) {
     return (
       <>
+        <MembershipPurchasePrompt />
         <AnalyticsTracker />
         <AppRealtimeBootstrap />
         <AppErrorBoundary resetKeys={[location.pathname]}>
@@ -101,6 +103,7 @@ function App() {
 
   return (
     <AppShell>
+      <MembershipPurchasePrompt />
       <AnalyticsTracker />
       <AppRealtimeBootstrap />
       <AppErrorBoundary resetKeys={[location.pathname]}>
