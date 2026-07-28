@@ -448,6 +448,64 @@ const formatStaleness = (value: number | null): string => {
   return `${Math.round(seconds / 86400)}d`;
 };
 
+export const localizeSubscriptionReason = (payload: Record<string, unknown>): string | null => {
+  const reasonCode = readString(payload.reasonCode ?? payload.reason_code)?.toLowerCase();
+  const timeframe = readString(payload.timeframe) ?? 'bars';
+  const subscriptionId = readString(
+    payload.subscriptionId ?? payload.subscription_id
+  ) ?? 'subscription';
+  const recoveryStatus = readString(
+    payload.recoveryStatus ?? payload.recovery_status
+  ) ?? 'none';
+  switch (reasonCode) {
+    case 'live_push_unprocessed':
+      return l(
+        `${timeframe} received a real-time market-data push, but the deployment has not processed the latest closed bar yet. The runtime will be woken to catch up.`,
+        `${timeframe} 已收到 market-data 实时 push，但 deployment 尚未处理到最新已闭合 bar；系统会唤醒运行循环补跑。`
+      );
+    case 'history_cache_stale':
+      return l(
+        `${timeframe} market-data pushes are updating, but the historical cache is stale. The runtime will refresh this input from the market-data history API.`,
+        `${timeframe} 的 market-data 推送仍在更新，但历史缓存已过期；策略运行会从 market-data 历史接口刷新输入。`
+      );
+    case 'history_unavailable_no_push':
+      return l(
+        `${timeframe} historical bars are unavailable and no real-time bar push has arrived. Recovery status: ${recoveryStatus}.`,
+        `${timeframe} 未加载到历史 bars，且尚未收到实时 bar push。自动恢复状态：${recoveryStatus}。`
+      );
+    case 'history_loaded_no_push':
+      return l(
+        `${timeframe} historical bars are loaded, but no new real-time push has arrived.`,
+        `${timeframe} 已加载历史 bars，但还没有新的实时 push。`
+      );
+    case 'snapshot_unavailable':
+      return l(
+        `The market-data subscription snapshot is temporarily unavailable. The system is rechecking ${subscriptionId}.`,
+        `market-data 订阅快照暂时不可用，系统正在重新确认 ${subscriptionId}。`
+      );
+    case 'subscription_missing':
+      return l(
+        `${subscriptionId} is missing from market-data. Recovery status: ${recoveryStatus}.`,
+        `market-data 中未找到当前订阅 ${subscriptionId}，自动恢复状态：${recoveryStatus}。`
+      );
+    case 'market_closed': {
+      const nextOpen = readString(payload.nextMarketOpenAt ?? payload.next_market_open_at);
+      return l(
+        `${timeframe} market is closed, so subscription delay checks are paused${nextOpen ? ` until ${formatTimestamp(nextOpen)}` : ''}.`,
+        `${timeframe} 市场当前关闭，订阅延迟检查已暂停${nextOpen ? `；将在 ${formatTimestamp(nextOpen)} 开市后恢复` : ''}。`
+      );
+    }
+    default: {
+      const rawReason = readString(payload.reason) ?? readString(payload.message);
+      const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+      if (english && rawReason && /[\u3400-\u9fff]/u.test(rawReason)) {
+        return 'The subscription requires attention. Refresh the runtime status for current recovery details.';
+      }
+      return rawReason;
+    }
+  }
+};
+
 const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   const payload = isRecord(event.payload) ? event.payload : {};
   const summary = isRecord(payload.summary) ? payload.summary : null;
@@ -1443,7 +1501,7 @@ function SpecStrategyDetailModal({
         stalenessSeconds ?? 0,
         processingLagSeconds ?? 0
       );
-      const reason = readString(payload.reason) ?? readString(payload.message);
+      const reason = localizeSubscriptionReason(payload);
       const keys = [
         subscriptionId ? `id:${subscriptionId}` : null,
         requestedSubscriptionId ? `id:${requestedSubscriptionId}` : null,
