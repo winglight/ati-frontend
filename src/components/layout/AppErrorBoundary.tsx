@@ -77,7 +77,7 @@ export async function copyTextToClipboard(text: string) {
   }
 }
 
-class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
+export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   state: AppErrorBoundaryState = {
     error: null,
     errorInfo: null,
@@ -87,6 +87,18 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
   static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return { error };
   }
+
+  componentDidMount() {
+    i18n.on('languageChanged', this.handleLanguageChanged);
+  }
+
+  componentWillUnmount() {
+    i18n.off('languageChanged', this.handleLanguageChanged);
+  }
+
+  handleLanguageChanged = () => {
+    this.forceUpdate();
+  };
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     this.setState({ errorInfo });

@@ -1,0 +1,32 @@
+import i18n from '../../i18n/index.js';
+import { localizeSubscriptionReason } from './SpecStrategyDetailModal.js';
+
+const assert = (condition: unknown, message: string): void => {
+  if (!condition) {
+    throw new Error(message);
+  }
+};
+
+await i18n.changeLanguage('en');
+
+const localized = localizeSubscriptionReason({
+  reasonCode: 'live_push_unprocessed',
+  timeframe: '1h',
+  reason: '1h 已收到 market-data 实时 push，但 deployment 尚未处理到最新 bar。',
+});
+assert(
+  localized?.startsWith('1h received a real-time market-data push') === true,
+  'English subscription status must use the reason code instead of the Chinese backend reason'
+);
+assert(
+  !/[\u3400-\u9fff]/u.test(localized ?? ''),
+  'English subscription status must not contain Chinese text'
+);
+
+const unknownLocalized = localizeSubscriptionReason({
+  reason: '未知的中文订阅错误',
+});
+assert(
+  unknownLocalized === 'The subscription requires attention. Refresh the runtime status for current recovery details.',
+  'Unknown Chinese backend reasons must use the English fallback in English mode'
+);
