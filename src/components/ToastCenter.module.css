@@ -68,6 +68,12 @@
   overflow-wrap: anywhere;
 }
 
+.timestamp {
+  color: #9fb3a8;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
 .statusCode {
   border-radius: 999px;
   padding: 0.1rem 0.35rem;

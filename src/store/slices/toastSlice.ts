@@ -16,6 +16,7 @@ export interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
+  createdAt: string;
   duration?: number;
   title?: string;
   statusCode?: number;
@@ -66,6 +67,7 @@ const toastSlice = createSlice({
             id,
             message: payload.message,
             variant: payload.variant ?? 'info',
+            createdAt: new Date().toISOString(),
             duration: payload.duration ?? DEFAULT_DURATION,
             preventDuplicates: payload.preventDuplicates ?? false,
             title: payload.title,
