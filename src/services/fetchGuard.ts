@@ -23,7 +23,7 @@ const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
 let unauthorizedRedirecting = false;
-let sessionRecoveryReloading = false;
+let sessionRecoveryInFlight = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
@@ -248,6 +248,27 @@ const clearFailure = (key: string): void => {
   failureMap.delete(key);
 };
 
+const clearUnauthorizedFailures = (): void => {
+  for (const [key, state] of failureMap.entries()) {
+    if (state.statusCode === 401) {
+      failureMap.delete(key);
+    }
+  }
+};
+
+export const shouldRecoverSessionFromUnauthorized = (
+  response: Pick<Response, 'status' | 'headers'>,
+  url: string
+): boolean => {
+  if (response.status !== 401 || isAuthRequest(url)) {
+    return false;
+  }
+  const tokenVerified = response.headers.get('X-Auth-Token-Verified')?.toLowerCase() === 'true';
+  const userPresent = response.headers.get('X-Auth-User-Present')?.toLowerCase() === 'true';
+  const authError = response.headers.get('X-Auth-Error')?.trim().toLowerCase();
+  return !(tokenVerified && userPresent && (!authError || authError === 'none'));
+};
+
 const toVariant = (statusCode: number): 'error' | 'warning' | 'info' => {
   if (statusCode >= 500) {
     return 'error';
@@ -302,16 +323,27 @@ const handleUnauthorized = (
   responseText: string
 ): void => {
   if (canRecoverStoredSession()) {
-    if (!sessionRecoveryReloading) {
-      sessionRecoveryReloading = true;
+    if (!sessionRecoveryInFlight) {
+      sessionRecoveryInFlight = true;
       const recovery = store.dispatch(loadStoredSession());
       void recovery
         .unwrap()
         .then(() => {
-          window.location.reload();
+          sessionRecoveryInFlight = false;
+          clearUnauthorizedFailures();
+          dispatchRequestToast(store, {
+            statusCode: 200,
+            method,
+            url,
+            requestBody,
+            responseText,
+            message: '登录状态已恢复，页面将使用新会话重新请求数据',
+            expected: '恢复会话且不刷新整页',
+            result: '自动登录成功，已更新当前会话'
+          });
         })
         .catch(() => {
-          sessionRecoveryReloading = false;
+          sessionRecoveryInFlight = false;
           persistAccessToken(null);
           store.dispatch(logout());
           if (!window.location.pathname.startsWith('/login')) {
@@ -439,8 +471,25 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       : recordFailure(key, statusCode);
 
     if (statusCode === 401) {
-      if (!isAuthRequest(url)) {
+      if (shouldRecoverSessionFromUnauthorized(response, url)) {
         handleUnauthorized(store, method, url, requestBody, responseText);
+      } else if (!isAuthRequest(url)) {
+        dispatchRequestToast(store, {
+          statusCode,
+          method,
+          url,
+          requestBody,
+          responseText,
+          consoleText: collectRelatedConsoleErrors({
+            method,
+            url,
+            statusCode,
+            statusText: response.statusText
+          }),
+          message: `接口拒绝了已验证会话：${method} ${url}`,
+          expected: '业务接口接受已验证的当前会话',
+          result: '接口返回 401，但登录 token 已验证；未触发自动登录或页面刷新'
+        });
       }
       return response;
     }
