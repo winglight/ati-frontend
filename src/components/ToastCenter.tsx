@@ -3,6 +3,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
 import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
 import { useTranslation } from '@i18n';
+import { formatLocalDateTime } from '@utils/dateTime';
 import styles from './ToastCenter.module.css';
 
 interface ToastCenterProps {
@@ -14,6 +15,7 @@ interface ToastMessageProps {
   title?: string;
   message: string;
   variant: 'success' | 'error' | 'info' | 'warning';
+  createdAt: string;
   statusCode?: number;
   debug?: ToastDebugPayload;
   duration?: number;
@@ -48,6 +50,7 @@ const ToastMessage = ({
   title,
   message,
   variant,
+  createdAt,
   statusCode,
   debug,
   duration,
@@ -55,7 +58,7 @@ const ToastMessage = ({
   token,
   cloudBound
 }: ToastMessageProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [submittingIssue, setSubmittingIssue] = useState(false);
@@ -131,6 +134,9 @@ const ToastMessage = ({
           {typeof statusCode === 'number' ? <span className={styles.statusCode}>{statusCode}</span> : null}
           <span>{message}</span>
         </div>
+        <time className={styles.timestamp} dateTime={createdAt}>
+          {formatLocalDateTime(createdAt, i18n.language, true)}
+        </time>
         {variant === 'error' ? (
           <div className={styles.actions}>
             {debugText ? (
@@ -187,6 +193,7 @@ const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
           title={toast.title}
           message={toast.message}
           variant={toast.variant}
+          createdAt={toast.createdAt}
           statusCode={toast.statusCode}
           debug={toast.debug}
           duration={toast.duration}
