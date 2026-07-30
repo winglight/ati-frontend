@@ -24,48 +24,48 @@ function App() {
 
     switch (pathname) {
       case '/':
-        return 'ALGO Trader - Dashboard';
+        return 'Algo Trader - Dashboard';
       case '/orders':
-        return 'ALGO Trader - Orders';
+        return 'Algo Trader - Orders';
       case '/mobile':
-        return 'ALGO Trader - Mobile Monitor';
+        return 'Algo Trader - Mobile Monitor';
       case '/strategies':
-        return 'ALGO Trader - Strategies';
+        return 'Algo Trader - Strategies';
       case '/risk-rules':
-        return 'ALGO Trader - Risk Rules';
+        return 'Algo Trader - Risk Rules';
       case '/exit-engine':
-        return 'ALGO Trader - Exit Engine';
+        return 'Algo Trader - Exit Engine';
       case '/simulation':
-        return 'ALGO Trader - Simulation Console';
+        return 'Algo Trader - Simulation Console';
       case '/pnl-calendar':
-        return 'ALGO Trader - PnL Calendar';
+        return 'Algo Trader - PnL Calendar';
       case '/audit':
-        return 'ALGO Trader - Audit';
+        return 'Algo Trader - Audit';
       case '/settings':
-        return 'ALGO Trader - Settings';
+        return 'Algo Trader - Settings';
       case '/logs':
-        return 'ALGO Trader - Logs';
+        return 'Algo Trader - Logs';
       case '/docs':
-        return 'ALGO Trader - Documentation';
+        return 'Algo Trader - Documentation';
       case '/model-ops':
-        return 'ALGO Trader - Model Ops';
+        return 'Algo Trader - Model Ops';
       case '/news-workbench':
-        return 'ALGO Trader - News Workbench';
+        return 'Algo Trader - News Workbench';
       case '/news-llm-trade':
       case '/news-llm-trade/config':
-        return 'ALGO Trader - News LLM Trade';
+        return 'Algo Trader - News LLM Trade';
       case '/news-llm-trade/news':
-        return 'ALGO Trader - News LLM News';
+        return 'Algo Trader - News LLM News';
       case '/news-llm-trade/logs':
-        return 'ALGO Trader - News LLM Logs';
+        return 'Algo Trader - News LLM Logs';
       case '/news-llm-trade/signals':
-        return 'ALGO Trader - News LLM Signals';
+        return 'Algo Trader - News LLM Signals';
       case '/login':
-        return 'ALGO Trader - Login';
+        return 'Algo Trader - Login';
       case '/onboarding':
-        return 'ALGO Trader - Onboarding';
+        return 'Algo Trader - Onboarding';
       default:
-        return 'ALGO Trader';
+        return 'Algo Trader';
     }
   }, [location.pathname]);
 
