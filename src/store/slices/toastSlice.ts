@@ -36,6 +36,7 @@ const initialState: ToastState = {
 };
 
 const DEFAULT_DURATION = 3000;
+const DEFAULT_ERROR_DURATION = 30000;
 
 const toastSlice = createSlice({
   name: 'toast',
@@ -62,13 +63,14 @@ const toastSlice = createSlice({
         debug?: ToastDebugPayload;
       }) {
         const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const variant = payload.variant ?? 'info';
         return {
           payload: {
             id,
             message: payload.message,
-            variant: payload.variant ?? 'info',
+            variant,
             createdAt: new Date().toISOString(),
-            duration: payload.duration ?? DEFAULT_DURATION,
+            duration: payload.duration ?? (variant === 'error' ? DEFAULT_ERROR_DURATION : DEFAULT_DURATION),
             preventDuplicates: payload.preventDuplicates ?? false,
             title: payload.title,
             statusCode: payload.statusCode,

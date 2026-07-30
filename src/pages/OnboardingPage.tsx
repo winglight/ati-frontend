@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  acceptCurrentEula,
-  fetchCurrentEula,
   syncCloudLicenseWithProgress,
-  type LicenseRecoveryProgress,
-  type EulaPayload
+  type LicenseRecoveryProgress
 } from '@services/licenseApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
@@ -13,7 +10,6 @@ import {
   startLicenseOnboarding
 } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
-import { isAnonymousAccessAllowed } from '@store/publicSession';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
 import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
@@ -67,8 +63,6 @@ function OnboardingPage() {
   const licenseStatus = useAppSelector((state) => state.license.status);
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
   const error = useAppSelector((state) => state.license.error);
-  const allowAnonymous = isAnonymousAccessAllowed();
-  const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const canBindLocalEnvironment = Boolean(authToken);
   const onboardingReason = license?.onboarding_reason ?? null;
 
@@ -78,8 +72,8 @@ function OnboardingPage() {
         return {
           title: l('Cloud Membership Expired', '会员已过期'),
           detail: l(
-            'The membership currently linked to this local environment is no longer valid. Trading services remain stopped, but local sign-in and membership recovery are available.',
-            '当前本地环境绑定的云平台会员已失效。交易及业务服务保持停止，但仍可登录本地系统并恢复会员授权。'
+            'The membership currently linked to this local environment is no longer valid.',
+            '当前本地环境绑定的云平台会员已失效。'
           )
         };
       case 'cloud_membership_unbound':
@@ -109,37 +103,17 @@ function OnboardingPage() {
     }
   }, [onboardingReason]);
 
-  const [eula, setEula] = useState<EulaPayload | null>(null);
-  const [eulaAccepted, setEulaAccepted] = useState(false);
-  const [showEula, setShowEula] = useState(false);
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
   const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>('idle');
   const [recoveryProgress, setRecoveryProgress] = useState<LicenseRecoveryProgress | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const bindingWindowRef = useRef<Window | null>(null);
 
   useEffect(() => {
     if (licenseStatus === 'idle') {
       void dispatch(loadLicenseSnapshot());
     }
   }, [dispatch, licenseStatus]);
-
-  useEffect(() => {
-    let active = true;
-    void fetchCurrentEula()
-      .then((payload) => {
-        if (active) {
-          setEula(payload);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setEula(null);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (
@@ -157,19 +131,12 @@ function OnboardingPage() {
     return () => window.clearTimeout(timer);
   }, [navigate, recoveryPhase]);
 
-  useEffect(() => {
-    if (handledCloudCallback || !authToken) {
-      return;
-    }
-    const params = new URLSearchParams(location.search);
-    const cloudSessionToken =
-      params.get('cloud_session_token') ?? params.get('ati_cloud_session') ?? '';
-    const cloudRuntimeToken = params.get('cloud_runtime_token') ?? params.get('runtime_token') ?? '';
-    const cloudRuntimeTokenExpiresAt =
-      params.get('cloud_runtime_token_expires_at') ?? params.get('runtime_token_expires_at') ?? null;
-    if (!cloudSessionToken.trim()) {
-      return;
-    }
+  const recoverCloudLicense = useCallback((credentials: {
+    cloudSessionToken: string;
+    cloudRuntimeToken?: string | null;
+    cloudRuntimeTokenExpiresAt?: string | null;
+  }) => {
+    if (handledCloudCallback || !authToken || !credentials.cloudSessionToken.trim()) return;
     setHandledCloudCallback(true);
     setRecoveryPhase('running');
     setRecoveryError(null);
@@ -181,9 +148,9 @@ function OnboardingPage() {
     void syncCloudLicenseWithProgress(
       authToken,
       {
-        cloud_session_token: cloudSessionToken.trim(),
-        cloud_runtime_token: cloudRuntimeToken.trim() || null,
-        cloud_runtime_token_expires_at: cloudRuntimeTokenExpiresAt
+        cloud_session_token: credentials.cloudSessionToken.trim(),
+        cloud_runtime_token: credentials.cloudRuntimeToken?.trim() || null,
+        cloud_runtime_token_expires_at: credentials.cloudRuntimeTokenExpiresAt ?? null
       },
       (progress) => {
         setRecoveryProgress(progress);
@@ -210,10 +177,48 @@ function OnboardingPage() {
         setRecoveryError(detail);
         setRecoveryPhase('failed');
       });
-  }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname, location.search, navigate]);
+  }, [authToken, dispatch, handledCloudCallback, location.hash, location.pathname]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    recoverCloudLicense({
+      cloudSessionToken:
+        params.get('cloud_session_token') ?? params.get('ati_cloud_session') ?? '',
+      cloudRuntimeToken:
+        params.get('cloud_runtime_token') ?? params.get('runtime_token') ?? '',
+      cloudRuntimeTokenExpiresAt:
+        params.get('cloud_runtime_token_expires_at') ?? params.get('runtime_token_expires_at')
+    });
+  }, [location.search, recoverCloudLicense]);
+
+  useEffect(() => {
+    const handleCloudBinding = (event: MessageEvent) => {
+      if (
+        event.source !== bindingWindowRef.current ||
+        !event.data ||
+        event.data.type !== 'ati-cloud-local-bind-complete'
+      ) {
+        return;
+      }
+      recoverCloudLicense({
+        cloudSessionToken: String(event.data.sessionToken ?? ''),
+        cloudRuntimeToken: String(event.data.runtimeToken ?? ''),
+        cloudRuntimeTokenExpiresAt: event.data.runtimeTokenExpiresAt
+          ? String(event.data.runtimeTokenExpiresAt)
+          : null
+      });
+      bindingWindowRef.current = null;
+    };
+    window.addEventListener('message', handleCloudBinding);
+    return () => window.removeEventListener('message', handleCloudBinding);
+  }, [recoverCloudLicense]);
 
   const productUrl = `${CLOUD_PLATFORM_URL}/#pricing`;
   const openCloudBinding = async () => {
+    if (authStatus !== 'authenticated' || !authToken) {
+      navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
+      return;
+    }
     const returnUrl =
       typeof window !== 'undefined'
         ? `${window.location.origin}${location.pathname}`
@@ -226,18 +231,6 @@ function OnboardingPage() {
     if (!startLicenseOnboarding.fulfilled.match(onboardingAction)) {
       return;
     }
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: '/onboarding' } });
-      return;
-    }
-    if (!authToken) {
-      return;
-    }
-    try {
-      await acceptCurrentEula(authToken);
-    } catch {
-      return;
-    }
     try {
       const response = await fetch('/api/license/cloud/bind-request', {
         method: 'POST',
@@ -248,7 +241,11 @@ function OnboardingPage() {
       });
       const payload = await response.json().catch(() => ({})) as { studioUrl?: string; detail?: string };
       if (!response.ok || !payload.studioUrl) return;
-      window.open(payload.studioUrl, 'ati-cloud-bind', 'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes');
+      bindingWindowRef.current = window.open(
+        payload.studioUrl,
+        'ati-cloud-bind',
+        'popup=yes,width=1120,height=860,resizable=yes,scrollbars=yes'
+      );
     } catch {
       // The existing onboarding error state remains visible; no legacy manual
       // binding URL is used as a fallback.
@@ -296,16 +293,6 @@ function OnboardingPage() {
             </div>
           </section>
         ) : null}
-        <div className={styles.recoveryNotice}>
-          {l(
-            'The main API and frontend stay online so you can sign in and recover access. Other backend and trading services remain disabled until authorization succeeds.',
-            '主程序后端与前端会保持运行，以便你登录并恢复授权；其他后台及交易服务在授权成功前仍保持停用。'
-          )}
-        </div>
-        <div className={styles.notice}>
-          {l('ATI may only run with an IB Paper account. Connecting to or using IB Live is strictly prohibited. Strategies, signals, and trading flows are for education and research only and are not investment advice.', 'ATI 仅允许运行在 IB Paper 账号下，严禁连接或使用 IB Live。系统中的策略、信号和交易流程仅用于教育与研究，不构成任何投资建议。')}
-        </div>
-
         <div className={styles.metaGrid}>
           <div>
             <div className={styles.metaLabel}>License State</div>
@@ -331,20 +318,6 @@ function OnboardingPage() {
           </a>
         </div>
 
-        <div className={styles.eulaSection}>
-          <label className={styles.checkboxRow}>
-            <input type="checkbox" checked={eulaAccepted} onChange={(event) => setEulaAccepted(event.target.checked)} />
-            <span>
-              {l('I have read and accept the current EULA', '我已阅读并同意当前 EULA')}
-              {eula ? l(` (version ${eula.version})`, `（版本 ${eula.version}）`) : ''}
-            </span>
-          </label>
-          <button type="button" className={styles.textButton} onClick={() => setShowEula((current) => !current)}>
-            {showEula ? l('Hide EULA', '收起 EULA') : l('View EULA', '查看 EULA')}
-          </button>
-          {showEula && eula ? <pre className={styles.eulaContent}>{eula.content}</pre> : null}
-        </div>
-
         {recoveryError || error ? <div className={styles.error}>{recoveryError || error}</div> : null}
 
         <div className={styles.actions}>
@@ -362,7 +335,6 @@ function OnboardingPage() {
             className={styles.primaryButton}
             disabled={
               !canBindLocalEnvironment ||
-              !eulaAccepted ||
               onboardingStatus === 'loading' ||
               recoveryPhase === 'running' ||
               recoveryPhase === 'complete'

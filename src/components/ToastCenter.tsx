@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
 import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
@@ -65,16 +65,35 @@ const ToastMessage = ({
   const [issueSubmitted, setIssueSubmitted] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
   const [autoDismissEnabled, setAutoDismissEnabled] = useState(true);
+  const [hovered, setHovered] = useState(false);
   const debugText = useMemo(() => toDebugText(debug, t), [debug, t]);
   const effectiveDuration = duration ?? ERROR_AUTO_DISMISS_MS;
+  const dismissDeadlineRef = useRef(Date.now() + effectiveDuration);
+  const hoverStartedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!autoDismissEnabled) {
+    if (!autoDismissEnabled || hovered) {
       return undefined;
     }
-    const timer = window.setTimeout(() => onDismiss(id), effectiveDuration);
+    const remainingDuration = Math.max(0, dismissDeadlineRef.current - Date.now());
+    const timer = window.setTimeout(() => onDismiss(id), remainingDuration);
     return () => window.clearTimeout(timer);
-  }, [autoDismissEnabled, effectiveDuration, id, onDismiss]);
+  }, [autoDismissEnabled, hovered, id, onDismiss]);
+
+  const handleMouseEnter = () => {
+    if (hoverStartedAtRef.current == null) {
+      hoverStartedAtRef.current = Date.now();
+    }
+    setHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverStartedAtRef.current != null) {
+      dismissDeadlineRef.current += Date.now() - hoverStartedAtRef.current;
+      hoverStartedAtRef.current = null;
+    }
+    setHovered(false);
+  };
 
   const handleCopy = async () => {
     if (!debugText) {
@@ -122,6 +141,8 @@ const ToastMessage = ({
   return (
     <div
       className={`${styles.toast} ${styles[variant]}`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       onClickCapture={() => {
         if (variant === 'error') {
           setAutoDismissEnabled(false);

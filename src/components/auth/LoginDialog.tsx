@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { readAutoLoginPreference, readStoredCredentials } from '@store/thunks/auth';
+import { fetchCurrentEula, type EulaPayload } from '@services/licenseApi';
 import styles from './LoginDialog.module.css';
 import i18n, { useTranslation } from '@i18n';
 
@@ -11,7 +12,12 @@ interface LoginDialogProps {
   open: boolean;
   loading?: boolean;
   error?: string;
-  onSubmit: (credentials: { username: string; password: string; autoLogin: boolean }) => void;
+  onSubmit: (credentials: {
+    username: string;
+    password: string;
+    autoLogin: boolean;
+    eulaAccepted: boolean;
+  }) => void;
 }
 
 function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProps) {
@@ -21,11 +27,31 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [autoLogin, setAutoLogin] = useState(false);
+  const [eula, setEula] = useState<EulaPayload | null>(null);
+  const [eulaAccepted, setEulaAccepted] = useState(false);
+  const [showEula, setShowEula] = useState(false);
 
   useEffect(() => {
     if (open && usernameRef.current) {
       usernameRef.current.focus();
     }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setEulaAccepted(false);
+    setShowEula(false);
+    void fetchCurrentEula()
+      .then((payload) => {
+        if (active) setEula(payload);
+      })
+      .catch(() => {
+        if (active) setEula(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -89,12 +115,17 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
     event.preventDefault();
     const submittedUsername = (usernameRef.current?.value ?? username).trim();
     const submittedPassword = passwordRef.current?.value ?? password;
-    if (!submittedUsername || !submittedPassword.trim() || loading) {
+    if (!submittedUsername || !submittedPassword.trim() || !eulaAccepted || loading) {
       return;
     }
     setUsername(submittedUsername);
     setPassword(submittedPassword);
-    onSubmit({ username: submittedUsername, password: submittedPassword, autoLogin });
+    onSubmit({
+      username: submittedUsername,
+      password: submittedPassword,
+      autoLogin,
+      eulaAccepted
+    });
   };
 
   if (!open) {
@@ -158,11 +189,35 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               <span className={styles.autoLoginDescription}>{l('Remember the username and password and sign in automatically next time.', '记住用户名和密码，下一次自动登录。')}</span>
             </div>
           </label>
+          <div className={styles.eulaSection}>
+            <label className={styles.eulaRow}>
+              <input
+                type="checkbox"
+                checked={eulaAccepted}
+                onChange={(event) => setEulaAccepted(event.target.checked)}
+                disabled={loading}
+              />
+              <span>
+                {l('I have read and accept the current EULA', '我已阅读并同意当前 EULA')}
+                {eula ? l(` (version ${eula.version})`, `（版本 ${eula.version}）`) : ''}
+              </span>
+            </label>
+            {eula ? (
+              <button
+                type="button"
+                className={styles.eulaButton}
+                onClick={() => setShowEula((current) => !current)}
+              >
+                {showEula ? l('Hide EULA', '收起 EULA') : l('View EULA', '查看 EULA')}
+              </button>
+            ) : null}
+            {showEula && eula ? <pre className={styles.eulaContent}>{eula.content}</pre> : null}
+          </div>
           <div className={styles.actions}>
             <button
               type="submit"
               className={clsx(styles.submitButton, { [styles.submitButtonLoading]: loading })}
-              disabled={loading}
+              disabled={loading || !eulaAccepted}
             >
               {loading ? l('Signing In…', '登录中…') : l('Sign In', '登录')}
             </button>
