@@ -41,24 +41,6 @@
   line-height: 1.7;
 }
 
-.notice {
-  padding: var(--spacing-md);
-  border: 1px solid rgba(201, 169, 79, 0.32);
-  border-radius: var(--radius-md);
-  background: rgba(201, 169, 79, 0.1);
-  color: #76570f;
-  line-height: 1.6;
-}
-
-.recoveryNotice {
-  padding: var(--spacing-md);
-  border: 1px solid rgba(37, 99, 235, 0.28);
-  border-radius: var(--radius-md);
-  background: rgba(37, 99, 235, 0.08);
-  color: #1e40af;
-  line-height: 1.6;
-}
-
 .progressPanel {
   padding: var(--spacing-lg);
   border: 1px solid rgba(37, 99, 235, 0.3);
@@ -115,8 +97,7 @@
 }
 
 .metaGrid > div,
-.cloudActionPanel,
-.eulaSection {
+.cloudActionPanel {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -163,45 +144,6 @@
   border-radius: var(--radius-md);
   background: rgba(220, 38, 38, 0.1);
   color: #b91c1c;
-  line-height: 1.6;
-}
-
-.eulaSection {
-  padding: var(--spacing-lg);
-}
-
-.checkboxRow {
-  display: flex;
-  gap: var(--spacing-sm);
-  align-items: flex-start;
-  color: var(--color-text-primary);
-}
-
-.checkboxRow input {
-  margin-top: 3px;
-}
-
-.textButton {
-  margin-top: var(--spacing-md);
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--color-primary-dark);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.eulaContent {
-  max-height: 260px;
-  overflow: auto;
-  margin: var(--spacing-md) 0 0;
-  padding: var(--spacing-md);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-hover);
-  color: var(--color-text-secondary);
-  white-space: pre-wrap;
-  font-size: 0.82rem;
   line-height: 1.6;
 }
 

@@ -31,6 +31,7 @@ import {
   installSpecPackageUpdate,
   isSpecCloudAuthRequiredError,
   saveSpecRuntimeBaseline,
+  SpecApiError,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -970,7 +971,22 @@ function SpecRuntimePage() {
         handleCloudWorkflowLoadError(nextError, l('Failed to import cloud workflow', '导入云端 workflow 失败'));
         return;
       }
-      setError(nextError instanceof Error ? nextError.message : l('Failed to import cloud workflow', '导入云端 workflow 失败'));
+      const message = nextError instanceof Error ? nextError.message : l('Failed to import cloud workflow', '导入云端 workflow 失败');
+      dispatch(addToast({
+        title: l('Cloud workflow import failed', '云端 workflow 导入失败'),
+        message,
+        variant: 'error',
+        duration: 30000,
+        statusCode: nextError instanceof SpecApiError ? nextError.status : undefined,
+        debug: {
+          page: window.location.pathname,
+          action: 'POST /specs/cloud/workflows/import',
+          request: JSON.stringify({ workflowId: workflow.workflowId, overwriteExisting: false }),
+          response: nextError instanceof SpecApiError ? nextError.detail ?? nextError.message : message,
+          expected: l('Import the cloud workflow into the local SPEC library.', '将云端 workflow 导入本地 SPEC 库。'),
+          result: message
+        }
+      }));
     } finally {
       setBusyAction(null);
     }
@@ -1256,7 +1272,7 @@ function SpecRuntimePage() {
                   <div className={styles.sectionHeader}>
                     <div>
                       <h2 className={styles.sectionTitle}>Cloud SPECs</h2>
-                      <p className={styles.sectionHint}>{l('Import a cloud workflow directly into the local SPEC library.', '从云端 workflow 直接导入到本地 SPEC 库。')}</p>
+                      <p className={styles.sectionHint}>{l('Import directly from Cloud Studio into the local SPEC library.', '从云端studio直接导入到本地 SPEC 库。')}</p>
                     </div>
                     <button
                       type="button"
@@ -1295,26 +1311,18 @@ function SpecRuntimePage() {
                             <span className={styles.listTitle}>{item.name}</span>
                             <span className={styles.statusPill}>{item.status ?? 'draft'}</span>
                           </div>
-                          <div className={styles.listDescription}>{item.description || l('No workflow description provided', '未提供 workflow 描述')}</div>
+                          {item.description ? <div className={styles.listDescription}>{item.description}</div> : null}
                           <div className={styles.listMeta}>
-                            {item.boundStrategyName ?? item.boundStrategyId ?? l('No strategy bound', '未绑定策略')} · {formatDateTime(item.updatedAt)}
+                            {item.boundStrategyName ?? item.boundStrategyId
+                              ? `${item.boundStrategyName ?? item.boundStrategyId} · ${formatDateTime(item.updatedAt)}`
+                              : formatDateTime(item.updatedAt)}
                           </div>
-                          {item.adapterCompatibility ? (
+                          {item.adapterCompatibility?.requiresSymbolChange ? (
                             <div className={styles.listMeta}>
-                              {item.adapterCompatibility.environment === 'SIMULATED'
-                                ? l(
-                                    `${item.adapterCompatibility.adapterId} is simulated; workflow symbols remain unchanged.`,
-                                    `${item.adapterCompatibility.adapterId} 为模拟 adapter，workflow symbol 保持不变。`,
-                                  )
-                                : item.adapterCompatibility.requiresSymbolChange
-                                  ? l(
-                                      `${item.adapterCompatibility.adapterId} supports ${item.adapterCompatibility.supportedAssetClasses.join(', ')}; this workflow requests ${item.adapterCompatibility.requestedAssetClasses.join(', ')}. Review symbols before deployment.`,
-                                      `${item.adapterCompatibility.adapterId} 支持 ${item.adapterCompatibility.supportedAssetClasses.join('、')}；该 workflow 请求 ${item.adapterCompatibility.requestedAssetClasses.join('、')}，部署前需检查 symbol。`,
-                                    )
-                                  : l(
-                                      `${item.adapterCompatibility.adapterId} supports the workflow asset scope (${item.adapterCompatibility.requestedAssetClasses.join(', ') || 'not declared'}).`,
-                                      `${item.adapterCompatibility.adapterId} 支持该 workflow 的交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、') || '未声明'}）。`,
-                                    )}
+                              {l(
+                                `The current adapter ${item.adapterCompatibility.adapterId} does not support all declared workflow asset classes (${item.adapterCompatibility.requestedAssetClasses.join(', ')}). Review symbols before deployment.`,
+                                `当前交易接口 ${item.adapterCompatibility.adapterId} 不支持该 workflow 声明的全部交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、')}），部署前需检查 symbol。`,
+                              )}
                             </div>
                           ) : null}
                         </div>

@@ -2,7 +2,7 @@ import { lazy, useEffect, type ReactElement } from 'react';
 import { useRoutes, RouteObject, Navigate, Outlet, useLocation } from 'react-router-dom';
 import RouteError from '@components/layout/RouteError';
 import { useAppSelector } from '@store/hooks';
-import { isAnonymousAccessAllowed } from '@store/publicSession';
+import { isAnonymousAccessAllowed, resolvePublicAccessToken } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
 import { requestMembershipPurchase } from '@services/membershipPurchase';
@@ -71,6 +71,30 @@ function RequireAuthLayout() {
   }
 
   return <Outlet />;
+}
+
+function RequireOnboardingAuth() {
+  const location = useLocation();
+  const authStatus = useAppSelector((state) => state.auth.status);
+  const authToken = useAppSelector((state) => state.auth.token);
+  const hasLocalAccountSession =
+    authStatus === 'authenticated'
+    && Boolean(authToken)
+    && authToken !== resolvePublicAccessToken();
+
+  if (authStatus === 'loading') {
+    return <LoadingIndicator message="正在检查本地登录状态..." />;
+  }
+  if (!hasLocalAccountSession) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
+  return <OnboardingPage />;
 }
 
 function FeatureGate({
@@ -257,7 +281,7 @@ const routes: RouteObject[] = [
   },
   {
     path: '/onboarding',
-    element: <OnboardingPage />,
+    element: <RequireOnboardingAuth />,
     errorElement: <RouteError />
   },
   {

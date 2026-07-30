@@ -1,5 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { fetchCurrentUser, login, AuthApiError, SessionUser } from '@services/authApi';
+import { acceptCurrentEula } from '@services/licenseApi';
 import type { RootState } from '@store/index';
 import { isJwtExpired } from '@utils/authToken';
 
@@ -188,15 +189,19 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
 
 export const loginWithCredentials = createAsyncThunk<
   AuthPayload,
-  { username: string; password: string; autoLogin: boolean },
+  { username: string; password: string; autoLogin: boolean; eulaAccepted: boolean },
   { rejectValue: string; state: RootState }
 >(
   'auth/loginWithCredentials',
-  async ({ username, password, autoLogin }, thunkAPI) => {
+  async ({ username, password, autoLogin, eulaAccepted }, thunkAPI) => {
     try {
+      if (!eulaAccepted) {
+        throw new AuthApiError('请先阅读并同意当前 EULA');
+      }
       const { accessToken } = await login(username, password);
       persistAccessToken(accessToken);
       const user = await fetchCurrentUser(accessToken);
+      await acceptCurrentEula(accessToken);
       if (autoLogin) {
         persistAutoLoginPreference(true);
         persistStoredCredentials({ username, password });

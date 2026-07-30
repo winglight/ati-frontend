@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import LoginDialog from '@components/auth/LoginDialog';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loginWithCredentials } from '@store/thunks/auth';
-import { isAnonymousAccessAllowed } from '@store/publicSession';
+import { isAnonymousAccessAllowed, resolvePublicAccessToken } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import i18n, { useTranslation } from '@i18n';
 
@@ -23,9 +23,13 @@ function LoginPage() {
   const authToken = useAppSelector((state) => state.auth.token);
   const authError = useAppSelector((state) => state.auth.error);
   const allowAnonymous = isAnonymousAccessAllowed();
-  const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const state = location.state as LocationState | null;
   const redirectTarget = state?.from ?? '/';
+  const requiresLocalAccount = redirectTarget.startsWith('/onboarding');
+  const hasAuthenticatedToken = authStatus === 'authenticated' && Boolean(authToken);
+  const isAuthenticated = requiresLocalAccount
+    ? hasAuthenticatedToken && authToken !== resolvePublicAccessToken()
+    : allowAnonymous || hasAuthenticatedToken;
 
   useEffect(() => {
     if (!isAuthenticated) {

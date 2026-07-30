@@ -37,7 +37,12 @@ await (async () => {
     JSON.stringify({ username: 'stale-user', password: 'stale-password' }),
   );
 
-  const submissions: Array<{ username: string; password: string; autoLogin: boolean }> = [];
+  const submissions: Array<{
+    username: string;
+    password: string;
+    autoLogin: boolean;
+    eulaAccepted: boolean;
+  }> = [];
   const container = window.document.createElement('div');
   window.document.body.appendChild(container);
 
@@ -53,6 +58,7 @@ await (async () => {
 
   const usernameInput = view.getByLabelText('用户名') as HTMLInputElement;
   const passwordInput = view.getByLabelText('密码') as HTMLInputElement;
+  const eulaCheckbox = view.getByLabelText(/我已阅读并同意当前 EULA/) as HTMLInputElement;
 
   await waitFor(() => {
     const currentUsername: string = usernameInput.value;
@@ -65,8 +71,9 @@ await (async () => {
     }
   });
 
-  usernameInput.value = 'fresh-user';
-  passwordInput.value = 'fresh-password';
+  fireEvent.change(usernameInput, { target: { value: 'fresh-user' } });
+  fireEvent.change(passwordInput, { target: { value: 'fresh-password' } });
+  fireEvent.click(eulaCheckbox);
 
   const form: HTMLFormElement | null = usernameInput.closest('form');
   if (!form) {
@@ -78,7 +85,7 @@ await (async () => {
     throw new Error('提交登录表单后应触发一次 onSubmit');
   }
   const submittedCredentials:
-    | { username: string; password: string; autoLogin: boolean }
+    | { username: string; password: string; autoLogin: boolean; eulaAccepted: boolean }
     | undefined = submissions[0];
   if (!submittedCredentials) {
     throw new Error('应存在已提交的登录凭据');
@@ -94,6 +101,9 @@ await (async () => {
   }
   if (!submittedAutoLogin) {
     throw new Error('自动登录应保持选中状态');
+  }
+  if (!submittedCredentials.eulaAccepted) {
+    throw new Error('登录时应提交 EULA 同意状态');
   }
 
   cleanup();
