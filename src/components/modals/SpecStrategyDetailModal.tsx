@@ -599,6 +599,7 @@ const EVENT_DETAIL_LABELS: Record<string, string> = {
   timeframe: 'interval',
   timestamp: l('Time', '时间'),
   workflowId: 'workflow',
+  decisionMeta: 'decision Meta',
 };
 
 const EVENT_DETAIL_ORDER = [
@@ -616,6 +617,7 @@ const EVENT_DETAIL_ORDER = [
   'nodeId',
   'nodeType',
   'timestamp',
+  'decisionMeta',
   'latestSignalAction',
   'eventName',
 ] as const;

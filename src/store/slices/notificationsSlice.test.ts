@@ -105,6 +105,47 @@ const runTests = () => {
   assert(snapshot.items[0]?.id === 'sys:market-data-1', '通知快照应按时间倒序排列');
   assert(snapshot.unreadCount === snapshot.unreadIds.length, '快照合并后未读计数应保持同步');
 
+  const riskBeforeNewerSystem = notificationsReducer(
+    initialState,
+    mergeNotificationsSnapshot({
+      items: [
+        {
+          id: 'risk-old',
+          severity: 'warning',
+          title: '风险告警 · MES',
+          message: 'Position risk threshold reached',
+          timestamp: '2026-02-18T01:00:00.000Z',
+          channel: 'risk.alert',
+          event: 'strategy.risk.threshold'
+        },
+        {
+          id: 'system-newer',
+          severity: 'info',
+          title: '系统通知',
+          message: 'Runtime is ready',
+          timestamp: '2026-02-18T01:05:00.000Z',
+          channel: 'system'
+        }
+      ]
+    })
+  );
+  const throttledBehindNewerSystem = notificationsReducer(
+    riskBeforeNewerSystem,
+    pushNotification({
+      id: 'risk-duplicate',
+      severity: 'warning',
+      title: '风险告警 · MES',
+      message: 'Position risk threshold reached',
+      timestamp: '2026-02-18T01:00:20.000Z',
+      channel: 'risk.alert',
+      event: 'strategy.risk.threshold'
+    })
+  );
+  assert(
+    throttledBehindNewerSystem.items.map((item) => item.id).join(',') === 'system-newer,risk-old',
+    '节流合并通知后仍应按时间倒序排列'
+  );
+
   let bulk = snapshot;
   for (let index = 0; index < 180; index += 1) {
     bulk = notificationsReducer(
