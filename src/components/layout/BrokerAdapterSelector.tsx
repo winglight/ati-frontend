@@ -172,15 +172,16 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
 
   const confirmSwitch = async () => {
     if (!runtime.pendingTargetId || !runtime.pendingIdempotencyKey) return;
+    const activation = dispatch(
+      activateBrokerAdapter({
+        adapterId: runtime.pendingTargetId,
+        idempotencyKey: runtime.pendingIdempotencyKey
+      })
+    );
+    setConfirmOpen(false);
+    triggerRef.current?.focus();
     try {
-      await dispatch(
-        activateBrokerAdapter({
-          adapterId: runtime.pendingTargetId,
-          idempotencyKey: runtime.pendingIdempotencyKey
-        })
-      ).unwrap();
-      setConfirmOpen(false);
-      triggerRef.current?.focus();
+      await activation.unwrap();
     } catch {
       // The thunk classifies the failure and emits the appropriate toast.
     }

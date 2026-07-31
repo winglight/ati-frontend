@@ -1,4 +1,8 @@
-import { mapSpecDeploymentSummary } from './specApi.js';
+import {
+  formatSpecApiErrorDetail,
+  mapSpecDeploymentSummary,
+  SpecApiError
+} from './specApi.js';
 
 const assert = (condition: unknown, message: string): void => {
   if (!condition) {
@@ -33,4 +37,27 @@ assert(mapped?.runtimeState.symbol === 'MNQ', 'runtime state payload should be p
 assert(Array.isArray(mapped?.subscriptionBindings), 'subscription bindings should stay as arrays');
 assert(mapSpecDeploymentSummary({ deploymentId: 'bad' }) === null, 'invalid payloads should be rejected');
 
+const compatibilityDetail = {
+  code: 'broker_adapter_compatibility_acknowledgement_required',
+  compatibility: {
+    adapterId: 'alpaca_paper',
+    environment: 'PAPER',
+    supportedAssetClasses: ['ETF', 'STK'],
+    requestedAssetClasses: ['NON_OPTION'],
+    requestedSymbols: ['MNQ'],
+    compatible: false,
+    requiresSymbolChange: true,
+    defaultAssetClass: null,
+    recommendedSymbols: []
+  }
+};
+const compatibilityError = new SpecApiError(
+  formatSpecApiErrorDetail(compatibilityDetail),
+  409,
+  compatibilityDetail
+);
+assert(
+  compatibilityError.message === 'broker_adapter_compatibility_acknowledgement_required',
+  'structured SPEC errors should use their code instead of [object Object]'
+);
 console.log('specApi mapping tests passed');

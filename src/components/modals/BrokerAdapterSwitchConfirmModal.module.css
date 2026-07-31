@@ -9,18 +9,93 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.9rem;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  border: 1px solid var(--color-primary);
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.5);
+  background: var(--color-primary-soft);
+  color: var(--color-text-primary);
   text-align: center;
 }
 
 .checks {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.7rem;
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
   color: var(--color-text-secondary);
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.55rem;
+}
+
+.statusPassed,
+.statusFailed,
+.statusPending {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.statusPassed {
+  color: #ffffff;
+  background: var(--color-primary);
+}
+
+.statusFailed {
+  color: #ffffff;
+  background: #dc2626;
+}
+
+.statusPending {
+  color: var(--color-text-secondary);
+  background: var(--color-surface-hover);
+}
+
+.checkLabel {
+  color: var(--color-text-primary);
+}
+
+.reason {
+  margin: 0.25rem 0 0;
+  color: #b91c1c;
+  font-size: 0.86rem;
+}
+
+.validationMessage {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+}
+
+.validationError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #b91c1c;
+  background: #fef2f2;
+  font-size: 0.86rem;
+}
+
+.validationError button {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  cursor: pointer;
 }
 
 .notice {
@@ -41,21 +116,22 @@
   padding: 0.55rem 1rem;
   border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.35);
-  color: #f8fafc;
   cursor: pointer;
 }
 
 .primaryButton {
-  border-color: rgba(53, 229, 141, 0.55);
-  background: rgba(20, 133, 82, 0.85);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
 }
 
 .secondaryButton {
-  background: rgba(51, 65, 85, 0.72);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
 }
 
 .primaryButton:disabled,
 .secondaryButton:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.6;
 }

@@ -32,6 +32,7 @@ import {
   isSpecCloudAuthRequiredError,
   saveSpecRuntimeBaseline,
   SpecApiError,
+  formatSpecApiErrorDetail,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -941,15 +942,16 @@ function SpecRuntimePage() {
     }
     const compatibility = workflow.adapterCompatibility;
     if (compatibility?.requiresSymbolChange) {
-      const confirmed = window.confirm(
-        l(
-          `${compatibility.adapterId} supports ${compatibility.supportedAssetClasses.join(', ') || 'no declared asset classes'}, but this workflow requests ${compatibility.requestedAssetClasses.join(', ') || 'an undeclared asset class'} for ${compatibility.requestedSymbols.join(', ') || 'its configured symbols'}. Import it for review and replace unsupported symbols${compatibility.recommendedSymbols.length ? ` with adapter-configured examples such as ${compatibility.recommendedSymbols.join(', ')}` : ''} before deployment?`,
-          `${compatibility.adapterId} 支持 ${compatibility.supportedAssetClasses.join('、') || '未声明的交易对象'}，但该 workflow 为 ${compatibility.requestedSymbols.join('、') || '已配置 symbol'} 请求了 ${compatibility.requestedAssetClasses.join('、') || '未声明的资产类别'}。是否仍导入以供检查，并在部署前替换不支持的 symbol${compatibility.recommendedSymbols.length ? `（adapter 配置示例：${compatibility.recommendedSymbols.join('、')}）` : ''}？`,
+      dispatch(addToast({
+        title: l('Adapter compatibility warning', 'Adapter 兼容性提示'),
+        message: l(
+          `${compatibility.adapterId} does not support all assets requested by this workflow (${compatibility.requestedAssetClasses.join(', ') || 'undeclared'}; symbols: ${compatibility.requestedSymbols.join(', ') || 'none'}). The workflow will still be imported. Review unsupported symbols before deployment.`,
+          `${compatibility.adapterId} 不支持该 workflow 请求的全部交易对象（${compatibility.requestedAssetClasses.join('、') || '未声明'}；symbol：${compatibility.requestedSymbols.join('、') || '无'}）。导入仍会继续，请在部署前检查不支持的 symbol。`,
         ),
-      );
-      if (!confirmed) {
-        return;
-      }
+        variant: 'warning',
+        duration: 12000,
+        preventDuplicates: true
+      }));
     }
     setBusyAction(`import-cloud-${workflow.workflowId}`);
     setError(null);
@@ -957,8 +959,7 @@ function SpecRuntimePage() {
     try {
       const response = await importSpecCloudWorkflow(token, {
         workflowId: workflow.workflowId,
-        overwriteExisting: false,
-        acknowledgeAdapterCompatibility: Boolean(compatibility?.requiresSymbolChange)
+        overwriteExisting: false
       });
       setImportResult(response.importResult);
       setFeedback(l(`Imported ${response.package.name} / ${response.version.versionLabel} from the cloud.`, `已从云端导入 ${response.package.name} / ${response.version.versionLabel}。`));
@@ -982,7 +983,9 @@ function SpecRuntimePage() {
           page: window.location.pathname,
           action: 'POST /specs/cloud/workflows/import',
           request: JSON.stringify({ workflowId: workflow.workflowId, overwriteExisting: false }),
-          response: nextError instanceof SpecApiError ? nextError.detail ?? nextError.message : message,
+          response: nextError instanceof SpecApiError
+            ? formatSpecApiErrorDetail(nextError.detail) || nextError.message
+            : message,
           expected: l('Import the cloud workflow into the local SPEC library.', '将云端 workflow 导入本地 SPEC 库。'),
           result: message
         }
