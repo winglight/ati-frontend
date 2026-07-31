@@ -47,7 +47,7 @@
   gap: var(--spacing-md);
 }
 
-.autoLogin {
+.optionCard {
   display: flex;
   align-items: flex-start;
   gap: var(--spacing-sm);
@@ -58,85 +58,52 @@
   cursor: pointer;
 }
 
-.autoLoginCheckbox {
+.optionCheckbox {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
   margin-top: 3px;
+  padding: 0;
+  accent-color: var(--color-primary);
   cursor: pointer;
 }
 
-.autoLoginCheckbox:disabled {
+.optionCheckbox:disabled {
   cursor: not-allowed;
 }
 
-.autoLoginDisabled {
+.optionCardDisabled {
   cursor: not-allowed;
   opacity: 0.7;
 }
 
-.autoLoginTexts {
+.optionTexts {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.autoLoginTitle {
+.optionTitle {
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--color-text-primary);
+  line-height: 1.45;
 }
 
-.autoLoginDescription {
+.optionDescription {
   font-size: 0.8rem;
   color: var(--color-text-secondary);
 }
 
-.eulaSection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: 2px 0;
-}
-
-.eulaRow {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  color: var(--color-text-primary);
-  font-size: 0.9rem;
-  line-height: 1.45;
-  cursor: pointer;
-}
-
-.eulaRow input {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-  padding: 0;
-  accent-color: var(--color-primary);
-}
-
-.eulaButton {
-  width: fit-content;
-  padding: 0;
-  border: 0;
-  background: transparent;
+.eulaLink {
   color: var(--color-primary);
   font-weight: 600;
-  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.eulaContent {
-  max-height: 180px;
-  margin: 0;
-  padding: var(--spacing-sm);
-  overflow: auto;
-  white-space: pre-wrap;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.8rem;
-  line-height: 1.5;
+.eulaLink:hover {
+  color: var(--color-primary-hover, var(--color-primary));
 }
 
 .field {
