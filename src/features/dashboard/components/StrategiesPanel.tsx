@@ -604,8 +604,6 @@ function StrategiesPanel({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
-  const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
-  const [selectedFilter, setSelectedFilter] = useState<'__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener'>('__ALL__');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
   const dispatch = useAppDispatch();
@@ -632,16 +630,7 @@ function StrategiesPanel({
     [navigate, onCreate, t]
   );
 
-  const visibleStrategies = useMemo(() => {
-    const scopedStrategies =
-      statusScope === 'running'
-        ? strategies.filter((strategy) => strategy.status === 'running' || strategy.status === 'starting')
-        : strategies;
-    if (selectedFilter === '__ALL__') {
-      return scopedStrategies;
-    }
-    return scopedStrategies.filter((strategy) => resolveStrategyKind(strategy) === selectedFilter);
-  }, [strategies, selectedFilter, statusScope]);
+  const visibleStrategies = strategies;
   const shouldUpdateRuntimeCountdown = useMemo(
     () =>
       visibleStrategies.some((strategy) => {
@@ -699,37 +688,6 @@ function StrategiesPanel({
         title={t('dashboard_strategies.title')}
         headerMeta={
           <div className={specStyles.headerControls}>
-            <div className={specStyles.filterGroup}>
-              <div className={specStyles.tagGroup}>
-                {[
-                  { key: 'running', label: t('dashboard_strategies.scope.running') },
-                  { key: 'all', label: t('dashboard_strategies.scope.all') }
-                ].map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={`${specStyles.tag} ${statusScope === item.key ? specStyles.tagSelected : ''}`}
-                    onClick={() => setStatusScope(item.key as 'running' | 'all')}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <div className={specStyles.tagGroup}>
-                {[{ key: '__ALL__', label: t('strategies.filters.all') }, ...['DOM', 'Bar', 'AI', 'Screener'].map((label) => ({ key: label, label }))].map(
-                  (item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={`${specStyles.tag} ${selectedFilter === item.key ? specStyles.tagSelected : ''}`}
-                      onClick={() => setSelectedFilter(item.key as '__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener')}
-                    >
-                      {item.label}
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
             <div className={specStyles.actionGroup}>
               {actionOptions.map((action) => (
                 <button

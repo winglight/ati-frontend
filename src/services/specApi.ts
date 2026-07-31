@@ -105,6 +105,18 @@ export interface SpecUpdateCheckItem {
   error?: string | null;
 }
 
+export interface SpecBrokerCompatibility {
+  adapterId: string;
+  environment: string;
+  supportedAssetClasses: string[];
+  requestedAssetClasses: string[];
+  requestedSymbols: string[];
+  compatible: boolean | null;
+  requiresSymbolChange: boolean;
+  defaultAssetClass?: string | null;
+  recommendedSymbols: string[];
+}
+
 export interface SpecCloudWorkflowSummary {
   workflowId: string;
   name: string;
@@ -119,17 +131,7 @@ export interface SpecCloudWorkflowSummary {
   updatedAt?: string | null;
   requestedSymbols: string[];
   requestedAssetClasses: string[];
-  adapterCompatibility?: {
-    adapterId: string;
-    environment: string;
-    supportedAssetClasses: string[];
-    requestedAssetClasses: string[];
-    requestedSymbols: string[];
-    compatible: boolean | null;
-    requiresSymbolChange: boolean;
-    defaultAssetClass?: string | null;
-    recommendedSymbols: string[];
-  } | null;
+  adapterCompatibility?: SpecBrokerCompatibility | null;
 }
 
 export interface SpecDeploymentSummary {
@@ -678,15 +680,34 @@ type RequestInitWithJson = RequestInit & {
 
 export class SpecApiError extends Error {
   status: number;
-  detail?: string;
+  detail?: unknown;
 
-  constructor(message: string, status: number, detail?: string) {
+  constructor(message: string, status: number, detail?: unknown) {
     super(message);
     this.name = 'SpecApiError';
     this.status = status;
     this.detail = detail;
   }
 }
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+
+export const formatSpecApiErrorDetail = (detail: unknown): string => {
+  if (typeof detail === 'string') return detail;
+  const record = asRecord(detail);
+  if (!record) return '';
+  for (const candidate of [record.message, record.detail, record.error, record.code]) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return '';
+  }
+};
 
 export const isSpecCloudAuthRequiredError = (error: unknown): boolean => {
   if (error instanceof SpecApiError) {
@@ -721,12 +742,12 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitWith
 
     if (!response.ok) {
       let message = `SPEC request failed: ${response.status}`;
-      let detail: string | undefined;
+      let detail: unknown;
       try {
-        const payload = (await response.json()) as { detail?: string };
-        if (payload?.detail) {
+        const payload = (await response.json()) as { detail?: unknown };
+        if (payload && Object.prototype.hasOwnProperty.call(payload, 'detail')) {
           detail = payload.detail;
-          message = detail;
+          message = formatSpecApiErrorDetail(detail) || message;
         }
       } catch {
         // ignore malformed error payloads

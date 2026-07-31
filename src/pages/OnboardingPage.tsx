@@ -260,39 +260,6 @@ function OnboardingPage() {
         <p className={styles.lead}>
           {onboardingMessage.detail}
         </p>
-        {recoveryPhase !== 'idle' ? (
-          <section className={styles.progressPanel} aria-live="polite">
-            <div className={styles.progressHeader}>
-              <div>
-                <div className={styles.sectionTitle}>
-                  {l('Starting local trading services', '正在启动本地交易服务')}
-                </div>
-                <div className={styles.progressMessage}>{recoveryMessage(recoveryProgress)}</div>
-              </div>
-              <div className={styles.progressPercent}>
-                {Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%
-              </div>
-            </div>
-            <div
-              className={styles.progressTrack}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}
-            >
-              <div
-                className={styles.progressBar}
-                style={{ width: `${Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%` }}
-              />
-            </div>
-            <div className={styles.progressHint}>
-              {l(
-                'Keep this page open. ATI will continue automatically after every required service is ready.',
-                '请保持此页面打开。所有必要服务就绪后，ATI 将自动进入主页面。'
-              )}
-            </div>
-          </section>
-        ) : null}
         <div className={styles.metaGrid}>
           <div>
             <div className={styles.metaLabel}>License State</div>
@@ -345,6 +312,63 @@ function OnboardingPage() {
           </button>
         </div>
       </div>
+      {recoveryPhase === 'running' || recoveryPhase === 'complete' ? (
+        <div className={styles.recoveryBackdrop}>
+          <section
+            className={styles.recoveryDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-busy={recoveryPhase === 'running'}
+            aria-labelledby="local-runtime-recovery-title"
+            aria-describedby="local-runtime-recovery-message local-runtime-recovery-hint"
+          >
+            <div className={styles.recoveryStatusIcon} aria-hidden="true">
+              <span />
+            </div>
+            <div>
+              <h2 id="local-runtime-recovery-title" className={styles.recoveryTitle}>
+                {recoveryPhase === 'complete'
+                  ? l('Local services are ready', '本地服务已准备就绪')
+                  : l('Restarting local containers', '系统正在重启本地容器')}
+              </h2>
+              <p
+                id="local-runtime-recovery-message"
+                className={styles.progressMessage}
+                aria-live="polite"
+              >
+                {recoveryMessage(recoveryProgress)}
+              </p>
+            </div>
+            <div className={styles.progressHeader}>
+              <div className={styles.progressLabel}>
+                {l('Startup progress', '启动进度')}
+              </div>
+              <div className={styles.progressPercent}>
+                {Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%
+              </div>
+            </div>
+            <div
+              className={styles.progressTrack}
+              role="progressbar"
+              aria-label={l('Local container restart progress', '本地容器重启进度')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}
+            >
+              <div
+                className={styles.progressBar}
+                style={{ width: `${Math.max(0, Math.min(100, recoveryProgress?.progress ?? 0))}%` }}
+              />
+            </div>
+            <p id="local-runtime-recovery-hint" className={styles.progressHint}>
+              {l(
+                'This usually takes 1–2 minutes. Keep this page open; ATI will continue automatically when the containers are ready.',
+                '这通常需要 1–2 分钟。请保持此页面打开，容器就绪后 ATI 将自动进入主页面。'
+              )}
+            </p>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

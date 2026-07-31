@@ -41,22 +41,70 @@
   line-height: 1.7;
 }
 
-.progressPanel {
+.recoveryBackdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: var(--spacing-lg);
-  border: 1px solid rgba(37, 99, 235, 0.3);
-  border-radius: var(--radius-md);
-  background: rgba(37, 99, 235, 0.06);
+  background: rgba(7, 17, 31, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.recoveryDialog {
+  width: min(560px, 100%);
+  padding: clamp(24px, 4vw, 36px);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: 0 28px 70px rgba(7, 17, 31, 0.28);
+}
+
+.recoveryStatusIcon {
+  width: 46px;
+  height: 46px;
+  margin-bottom: var(--spacing-lg);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.recoveryStatusIcon span {
+  width: 24px;
+  height: 24px;
+  border: 3px solid rgba(37, 99, 235, 0.22);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: recoverySpin 900ms linear infinite;
+}
+
+.recoveryTitle {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.35rem;
+  line-height: 1.35;
 }
 
 .progressHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-lg);
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-xl);
+}
+
+.progressLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 .progressMessage {
-  margin-top: 6px;
+  min-height: 1.5em;
+  margin: 8px 0 0;
   color: var(--color-text-secondary);
   line-height: 1.5;
 }
@@ -84,10 +132,22 @@
 }
 
 .progressHint {
-  margin-top: var(--spacing-sm);
+  margin: var(--spacing-md) 0 0;
   color: var(--color-text-tertiary);
   font-size: 0.82rem;
   line-height: 1.5;
+}
+
+@keyframes recoverySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recoveryStatusIcon span {
+    animation: none;
+  }
 }
 
 .metaGrid {

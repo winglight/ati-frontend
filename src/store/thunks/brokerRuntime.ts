@@ -4,6 +4,8 @@ import {
   activateBrokerAdapter as activateBrokerAdapterRequest,
   BrokerRuntimeApiError,
   fetchBrokerAdapters,
+  fetchBrokerSwitchOperation,
+  isBrokerSwitchTerminal,
   type BrokerRuntimeSnapshot,
   type BrokerSwitchOperation
 } from '@services/brokerRuntimeApi';
@@ -59,7 +61,21 @@ export const activateBrokerAdapter = createAsyncThunk<
   { state: RootState; rejectValue: BrokerRuntimeRejectedValue }
 >('brokerRuntime/activate', async ({ adapterId, idempotencyKey }, thunkAPI) => {
   try {
-    return await activateBrokerAdapterRequest(adapterId, idempotencyKey);
+    let operation = await activateBrokerAdapterRequest(adapterId, idempotencyKey);
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (!isBrokerSwitchTerminal(operation)) {
+      if (Date.now() >= deadline) {
+        throw new BrokerRuntimeApiError(
+          `Broker adapter switch ${operation.operationId} did not finish within five minutes`,
+          { system: true }
+        );
+      }
+      await new Promise((resolve) => globalThis.setTimeout(resolve, 1000));
+      operation = await fetchBrokerSwitchOperation(operation.operationId);
+    }
+    const toast = brokerSwitchToast(operation);
+    if (toast) thunkAPI.dispatch(toast);
+    return operation;
   } catch (error) {
     const apiError =
       error instanceof BrokerRuntimeApiError
@@ -113,12 +129,20 @@ export const brokerSwitchToast = (operation: BrokerSwitchOperation) => {
   }
   if (operation.status === 'failed_rolled_back') {
     return addToast({
-      message: i18n.t('topbar.broker_switch.toast.rolled_back', {
-        adapter: operation.previousAdapterId
-      }),
+      message:
+        operation.errorMessage ||
+        i18n.t('topbar.broker_switch.toast.rolled_back', {
+          adapter: operation.previousAdapterId
+        }),
       variant: 'warning',
       duration: 5000,
-      preventDuplicates: true
+      preventDuplicates: true,
+      debug: {
+        action: 'broker adapter switch',
+        expected: `Activate ${operation.targetAdapterId}`,
+        result: operation.errorMessage ?? operation.errorCode ?? operation.status,
+        response: `operation_id=${operation.operationId}`
+      }
     });
   }
   if (operation.status === 'failed_manual_intervention') {

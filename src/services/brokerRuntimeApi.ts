@@ -78,6 +78,12 @@ export interface BrokerRuntimeSnapshot {
   gateActive: boolean;
 }
 
+export interface BrokerTargetValidation {
+  adapterId: string;
+  valid: boolean;
+  blockers: BrokerSwitchBlocker[];
+}
+
 export interface BrokerExecutionModeChange {
   profileId: string;
   previousExecutionMode: string;
@@ -292,6 +298,54 @@ const requestBrokerRuntime = async (path: string, init: RequestInit = {}): Promi
 
 export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
   mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters'));
+
+export const validateBrokerAdapter = async (
+  adapterId: string
+): Promise<BrokerTargetValidation> => {
+  const payload = asObject(
+    await requestBrokerRuntime(
+      `/runtime/broker-adapters/${encodeURIComponent(adapterId)}/validate`,
+      { method: 'POST' }
+    )
+  );
+  const blockers = Array.isArray(payload.blockers)
+    ? payload.blockers.map((item): BrokerSwitchBlocker => {
+        const blocker = asObject(item);
+        return {
+          code: asString(blocker.code, 'broker_switch_preflight_unavailable'),
+          source: asString(blocker.source, 'unknown'),
+          message: asString(blocker.message, 'Broker adapter switch preflight failed'),
+          details: asObject(blocker.details)
+        };
+      })
+    : [];
+  return {
+    adapterId: asString(payload.adapter_id, adapterId),
+    valid: payload.valid === true && blockers.length === 0,
+    blockers
+  };
+};
+
+export const fetchBrokerSwitchOperation = async (
+  operationId: string
+): Promise<BrokerSwitchOperation> => {
+  const payload = await requestBrokerRuntime(
+    `/runtime/broker-adapter-switches/${encodeURIComponent(operationId)}`
+  );
+  const operation = mapBrokerSwitchOperation(payload);
+  if (!operation) {
+    throw new BrokerRuntimeApiError('Broker runtime returned an invalid switch operation', {
+      system: true,
+      response: payload
+    });
+  }
+  return operation;
+};
+
+export const isBrokerSwitchTerminal = (operation: BrokerSwitchOperation): boolean =>
+  ['blocked', 'completed', 'failed_rolled_back', 'failed_manual_intervention'].includes(
+    operation.status
+  );
 
 export const changeBrokerExecutionMode = async (
   adapterId: string,
