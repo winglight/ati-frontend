@@ -66,7 +66,14 @@ const CLOUD_PLATFORM_LOGIN_URL = `${CLOUD_PLATFORM_URL}/login`;
 const SPEC_LIST_PAGE_SIZE = 10;
 
 type SidebarMode = 'local' | 'cloud';
-type ActiveModal = 'create' | 'import' | 'deployment' | 'risk-ee' | null;
+type ActiveModal =
+  | 'create'
+  | 'import'
+  | 'deployment'
+  | 'risk-ee'
+  | 'delete-spec'
+  | 'delete-deployment'
+  | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
 type RuntimeEditorFieldDetail = {
@@ -774,12 +781,6 @@ function SpecRuntimePage() {
     if (!token || selectedPackageId == null || !selectedPackage) {
       return;
     }
-    const confirmed = window.confirm(
-      l(`Delete SPEC “${selectedPackage.name}”? This also deletes all versions, related deployments, and runtime events.`, `确认删除 SPEC “${selectedPackage.name}” 吗？这会同时删除它的所有版本、关联 deployment 和 runtime events。`)
-    );
-    if (!confirmed) {
-      return;
-    }
     setBusyAction('delete-spec');
     setError(null);
     setFeedback(null);
@@ -804,12 +805,6 @@ function SpecRuntimePage() {
       return;
     }
     if (!token || selectedDeploymentId == null || !deploymentDetail) {
-      return;
-    }
-    const confirmed = window.confirm(
-      l(`Delete deployment #${deploymentDetail.deploymentId}? This also deletes its related runtime events.`, `确认删除 deployment #${deploymentDetail.deploymentId} 吗？这会删除该 deployment 及其关联 runtime events。`)
-    );
-    if (!confirmed) {
       return;
     }
     setBusyAction('delete-deployment');
@@ -1373,7 +1368,7 @@ function SpecRuntimePage() {
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.dangerButton}`}
-                      onClick={() => void handleDeleteSelectedPackage()}
+                      onClick={() => openMutationModal('delete-spec')}
                       disabled={busyAction === 'delete-spec'}
                     >
                       Delete
@@ -1463,7 +1458,7 @@ function SpecRuntimePage() {
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.dangerButton}`}
-                      onClick={() => void handleDeleteSelectedDeployment()}
+                      onClick={() => openMutationModal('delete-deployment')}
                       disabled={busyAction === 'delete-deployment'}
                     >
                       Delete
@@ -1656,6 +1651,76 @@ function SpecRuntimePage() {
           </main>
         </div>
       </div>
+
+      <Modal
+        open={activeModal === 'delete-spec'}
+        onClose={closeModal}
+        title={l('Delete SPEC', '删除 SPEC')}
+        subtitle={l('This action cannot be undone.', '此操作无法撤销。')}
+        size="md"
+      >
+        <div className={styles.confirmDialog}>
+          <p>
+            {selectedPackage
+              ? l(
+                  `Delete SPEC “${selectedPackage.name}”? This also deletes all versions, related deployments, and runtime events.`,
+                  `确认删除 SPEC “${selectedPackage.name}” 吗？这会同时删除它的所有版本、关联 deployment 和 runtime events。`
+                )
+              : null}
+          </p>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.secondaryButton} onClick={closeModal}>
+              {l('Cancel', '取消')}
+            </button>
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${styles.dangerButton}`}
+              onClick={() => {
+                closeModal();
+                void handleDeleteSelectedPackage();
+              }}
+              disabled={busyAction === 'delete-spec'}
+            >
+              {l('Delete', '删除')}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={activeModal === 'delete-deployment'}
+        onClose={closeModal}
+        title={l('Delete deployment', '删除 deployment')}
+        subtitle={l('This action cannot be undone.', '此操作无法撤销。')}
+        size="md"
+      >
+        <div className={styles.confirmDialog}>
+          <p>
+            {deploymentDetail
+              ? l(
+                  `Delete deployment #${deploymentDetail.deploymentId}? This also deletes its related runtime events.`,
+                  `确认删除 deployment #${deploymentDetail.deploymentId} 吗？这会删除该 deployment 及其关联 runtime events。`
+                )
+              : null}
+          </p>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.secondaryButton} onClick={closeModal}>
+              {l('Cancel', '取消')}
+            </button>
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${styles.dangerButton}`}
+              onClick={() => {
+                closeModal();
+                void handleDeleteSelectedDeployment();
+              }}
+              disabled={busyAction === 'delete-deployment'}
+            >
+              {l('Delete', '删除')}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={activeModal === 'create'}

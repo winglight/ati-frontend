@@ -50,9 +50,6 @@ const initialState: NotificationsState = {
   }
 };
 
-const sortByTimestampDesc = (a: NotificationItem, b: NotificationItem) =>
-  new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-
 const RISK_ALERT_THROTTLE_MS = 60_000;
 const MAX_NOTIFICATIONS = 100;
 
@@ -62,6 +59,11 @@ const toMillis = (value: string | undefined): number => {
   }
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const sortByTimestampDesc = (a: NotificationItem, b: NotificationItem) => {
+  const timeDifference = toMillis(b.timestamp) - toMillis(a.timestamp);
+  return timeDifference || b.id.localeCompare(a.id);
 };
 
 const buildThrottleKey = (item: NotificationItem): string => {
@@ -140,8 +142,7 @@ const notificationsSlice = createSlice({
           read: false
         };
         state.items.splice(existingIndex, 1);
-        state.items.unshift(merged);
-        state.items = state.items.slice(0, MAX_NOTIFICATIONS);
+        state.items = dedupeNotifications([merged, ...state.items]).slice(0, MAX_NOTIFICATIONS);
         syncUnreadState(state);
         return;
       }
