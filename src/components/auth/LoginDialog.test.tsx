@@ -56,9 +56,22 @@ await (async () => {
     { container },
   );
 
-  const usernameInput = view.getByLabelText('用户名') as HTMLInputElement;
-  const passwordInput = view.getByLabelText('密码') as HTMLInputElement;
-  const eulaCheckbox = view.getByLabelText(/我已阅读并同意当前 EULA/) as HTMLInputElement;
+  const usernameInput = view.getByLabelText(/^(用户名|Username)$/) as HTMLInputElement;
+  const passwordInput = view.getByLabelText(/^(密码|Password)$/) as HTMLInputElement;
+  const eulaCheckbox = view.getByLabelText(
+    /我已阅读并同意当前 EULA|I have read and accept the current EULA/,
+  ) as HTMLInputElement;
+  const eulaLink = view.getByRole('link', { name: 'EULA' }) as HTMLAnchorElement;
+
+  if (eulaLink.href !== 'https://ati.broyustudio.com/terms') {
+    throw new Error('EULA 应链接到产品网站的用户协议页面');
+  }
+  if (
+    view.queryByText(/版本 draft-|version draft-/i) ||
+    view.queryByText(/查看 EULA|View EULA/)
+  ) {
+    throw new Error('登录窗不应显示 EULA 版本或独立查看按钮');
+  }
 
   await waitFor(() => {
     const currentUsername: string = usernameInput.value;
