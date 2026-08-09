@@ -80,6 +80,10 @@ const frontendProxy = {
         target: devProxyTarget,
         changeOrigin: true
     },
+    '/runtime': {
+        target: devProxyTarget,
+        changeOrigin: true
+    },
     '^/spec(?:/|$)': {
         target: devProxyTarget,
         changeOrigin: true
@@ -165,6 +169,7 @@ function spaNavigationFallback() {
     };
 }
 export default defineConfig({
+    envDir: path.resolve(__dirname, '..'),
     plugins: [spaNavigationFallback(), react()],
     cacheDir: '.vite',
     optimizeDeps: {
