@@ -61,5 +61,15 @@ assert(
   resolveBrokerTradingProducts(activeIbkr, resolveBrokerCapabilities(activeIbkr)).join(',') === 'STK,FUT',
   'IBKR trading products must match implemented order methods and exclude market-data-only assets'
 );
+const okxDemo = profile({ profileId: 'ccxt_crypto', displayName: 'OKX Demo Spot (CCXT)' });
+const okxCapabilities = resolveBrokerCapabilities(okxDemo);
+assert(okxCapabilities?.assetClasses.join(',') === 'CRYPTO_SPOT', 'OKX Demo must expose Spot only');
+assert(okxCapabilities?.orderTypes.join(',') === 'MKT,LMT', 'OKX Demo order scope must stay bounded');
+assert(okxCapabilities?.timeInForce.join(',') === 'GTC', 'OKX Demo must expose GTC only');
+assert(okxCapabilities?.supportsShorting === false, 'OKX Demo Spot must not claim shorting');
+assert(
+  resolveBrokerTradingProducts(okxDemo, okxCapabilities).join(',') === 'CRYPTO_SPOT',
+  'OKX Demo trading product must come from the reviewed frontend capability boundary'
+);
 
 console.log('BrokerAdapterSelector behavior tests passed');

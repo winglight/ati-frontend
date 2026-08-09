@@ -59,6 +59,21 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsFutures: false,
     symbolExamples: { STK: ['AAPL', 'TSLA', 'NVDA'], ETF: ['SPY', 'QQQ'] }
   },
+  ccxt_crypto: {
+    assetClasses: ['CRYPTO_SPOT'],
+    orderTypes: ['MKT', 'LMT'],
+    timeInForce: ['GTC'],
+    marketDataStreams: ['historical_bars', 'realtime_price', 'tick_by_tick'],
+    accountFeatures: ['summary', 'positions', 'position_updates', 'reconciliation_v2'],
+    supportsFractional: true,
+    supportsShorting: false,
+    supportsReplace: false,
+    supportsPartialFills: true,
+    supportsScanner: false,
+    supportsOptions: false,
+    supportsFutures: false,
+    symbolExamples: { CRYPTO_SPOT: ['BTC/USDT', 'ETH/USDT'] }
+  },
   projectx_topstep: {
     assetClasses: ['FUT'],
     orderTypes: ['MKT', 'LMT', 'STP', 'STP LMT'],
@@ -128,6 +143,10 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
   const formatLimits = (profile: BrokerProfile, capabilities: BrokerCapabilities | null): string[] => {
     const values: string[] = [];
     if (profile.environment === 'PAPER') values.push(t('topbar.broker_switch.help.limits.paper_only'));
+    if (profile.profileId === 'ccxt_crypto') {
+      values.push(t('topbar.broker_switch.help.limits.demo_only'));
+      values.push(t('topbar.broker_switch.help.limits.no_margin_or_borrow'));
+    }
     if (profile.environment === 'SIMULATED') values.push(t('topbar.broker_switch.help.limits.simulated_only'));
     if (capabilities && !capabilities.supportsOptions) values.push(t('topbar.broker_switch.help.limits.no_options'));
     if (capabilities && !capabilities.supportsFractional) values.push(t('topbar.broker_switch.help.limits.no_fractional'));

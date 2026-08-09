@@ -42,7 +42,8 @@
           "STK": "股票",
           "ETF": "ETF",
           "FUT": "期货",
-          "CRYPTO": "数字资产"
+          "CRYPTO": "数字资产",
+          "CRYPTO_SPOT": "数字资产现货"
         },
         "features": {
           "account": "账户、持仓与 PnL",
@@ -53,6 +54,8 @@
         },
         "limits": {
           "paper_only": "仅限 Paper 账户，不支持实盘",
+          "demo_only": "仅连接 OKX Demo Trading，禁止 Production endpoint",
+          "no_margin_or_borrow": "不支持保证金、借币、转账或提现",
           "simulated_only": "仅限本地模拟，不连接券商",
           "no_options": "不支持期权",
           "no_fractional": "不支持碎股/小数数量",
@@ -74,6 +77,10 @@
           "alpaca_paper": {
             "purpose": "连接 Alpaca Paper，验证美国股票和 ETF 流程。",
             "limit": "仅支持整股和 iex/sip 配置的数据源；不支持期货、数字资产、延长时段和市场深度。"
+          },
+          "ccxt_crypto": {
+            "purpose": "通过 CCXT Pro 连接 OKX Demo Trading，验证 BTC/USDT 与 ETH/USDT 现货流程。",
+            "limit": "仅支持 Market 与 Limit GTC；所有数据和交易门禁默认关闭，界面不显示或编辑凭据。"
           },
           "projectx_topstep": {
             "purpose": "按系统配置验证 TopstepX / ProjectX 期货流程。",
