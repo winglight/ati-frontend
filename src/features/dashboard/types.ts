@@ -12,6 +12,19 @@ export interface AccountSummary {
   pnlRealizedToday?: number | null;
   marginRatio: number;
   updatedAt: string;
+  valuations?: Partial<Record<AccountValuationCurrency, AccountValuation>>;
+}
+
+export type AccountValuationCurrency = 'USD' | 'USDT' | 'USDC';
+
+export interface AccountValuation {
+  currency: AccountValuationCurrency;
+  balance: number;
+  equity: number;
+  available: number;
+  marginUsed: number;
+  pnlRealized: number;
+  pnlUnrealized: number;
 }
 
 export interface AccountAnalyticsPoint {

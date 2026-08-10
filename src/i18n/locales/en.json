@@ -378,7 +378,8 @@
       },
       "labels": {
         "account": "Account",
-        "currency": "Currency"
+        "currency": "Currency",
+        "valuation_currency": "Asset value unit"
       },
       "metrics": {
         "equity": "Account Equity",
