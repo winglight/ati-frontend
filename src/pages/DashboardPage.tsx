@@ -162,6 +162,7 @@ function DashboardPage() {
   const positions = useAppSelector((state) => state.account.positions);
   const accountStatus = useAppSelector((state) => state.account.status);
   const accountWarning = useAppSelector((state) => state.account.serviceWarning);
+  const activeBrokerAdapterId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
   const ordersState = useAppSelector((state) => state.orders);
   const orders = useMemo(() => ordersState.items, [ordersState.items]);
   const riskState = useAppSelector((state) => state.risk);
@@ -1323,6 +1324,7 @@ function DashboardPage() {
           <div className={styles.panelSlot}>
             <AccountSummaryCard
               account={accountSummary!}
+              activeAdapterId={activeBrokerAdapterId}
               onRefresh={handleRefreshAccount}
             />
           </div>

@@ -31,6 +31,27 @@ assert(summary.pnlRealized === 12345.67, 'Realized PnL should parse numeric stri
 assert(summary.pnlUnrealized === -1234.56, 'Unrealized PnL should parse negative values wrapped in parentheses');
 assert(summary.pnlRealizedToday === 845.12, 'Realized today should parse optional field values when metrics are absent');
 
+const ccxtSummary = mapAccountSummary({
+  account: 'okx-demo',
+  currency: 'USD',
+  updated_at: '2026-08-10T04:00:00Z',
+  metrics: {
+    NetLiquidation: 72_000,
+    TotalCashValue: 72_000,
+    AvailableFunds: 72_000,
+    NetLiquidationUSDT: 72_000,
+    TotalCashValueUSDT: 72_000,
+    AvailableFundsUSDT: 72_000,
+    NetLiquidationUSDC: 72_000,
+    TotalCashValueUSDC: 72_000,
+    AvailableFundsUSDC: 72_000
+  },
+  fields: {}
+});
+assert(ccxtSummary.currency === 'USD', 'CCXT default valuation should be USD');
+assert(ccxtSummary.valuations?.USDT?.equity === 72_000, 'USDT valuation should be mapped');
+assert(ccxtSummary.valuations?.USDC?.equity === 72_000, 'USDC valuation should be mapped');
+
 console.log('accountApi summary mapping tests passed');
 
 const positionsPayload = {

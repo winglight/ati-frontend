@@ -378,7 +378,8 @@
       },
       "labels": {
         "account": "账户",
-        "currency": "币种"
+        "currency": "币种",
+        "valuation_currency": "资产价值单位"
       },
       "metrics": {
         "equity": "账户净值",

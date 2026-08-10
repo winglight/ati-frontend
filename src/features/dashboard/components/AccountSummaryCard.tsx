@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from '@i18n';
 import clsx from 'clsx';
 import PanelCard, { PanelAction } from './PanelCard';
 import styles from './AccountSummaryCard.module.css';
-import { AccountSummary } from '../types';
+import type { AccountSummary, AccountValuationCurrency } from '../types';
 import { formatDashboardCurrency, formatDashboardCurrencyTitle } from '../utils/currencyFormatting';
 
 interface AccountSummaryCardProps {
   account: AccountSummary;
+  activeAdapterId?: string | null;
   onRefresh?: () => void;
   onViewDetails?: () => void;
 }
@@ -25,9 +26,39 @@ function formatUpdatedTime(value: string, locale: string) {
   });
 }
 
-function AccountSummaryCard({ account, onRefresh, onViewDetails }: AccountSummaryCardProps) {
+export const accountValuationCurrencies = (
+  activeAdapterId: string | null | undefined
+): AccountValuationCurrency[] => (
+  activeAdapterId === 'ccxt_crypto' ? ['USD', 'USDT', 'USDC'] : ['USD']
+);
+
+function AccountSummaryCard({
+  account,
+  activeAdapterId,
+  onRefresh,
+  onViewDetails
+}: AccountSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [showAccountId, setShowAccountId] = useState(false);
+  const [valuationCurrency, setValuationCurrency] = useState<AccountValuationCurrency>('USD');
+  const valuationSelectId = useId();
+  const allowedValuationCurrencies = accountValuationCurrencies(activeAdapterId);
+
+  useEffect(() => {
+    if (!allowedValuationCurrencies.includes(valuationCurrency)) {
+      setValuationCurrency('USD');
+    }
+  }, [allowedValuationCurrencies, valuationCurrency]);
+
+  const valuation = account.valuations?.[valuationCurrency] ?? {
+    currency: valuationCurrency,
+    balance: account.balance,
+    equity: account.equity,
+    available: account.available,
+    marginUsed: account.marginUsed,
+    pnlRealized: account.pnlRealized,
+    pnlUnrealized: account.pnlUnrealized
+  };
 
   const maskedAccountId = useMemo(() => {
     const id = account.accountId ?? '';
@@ -53,43 +84,43 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails }: AccountSummar
     {
       key: 'equity',
       label: t('dashboard.account.metrics.equity'),
-      value: formatDashboardCurrency(account.equity, account.currency),
-      title: formatDashboardCurrencyTitle(account.equity, account.currency),
+      value: formatDashboardCurrency(valuation.equity, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.equity, valuation.currency),
       variant: 'strong'
     },
     {
       key: 'balance',
       label: t('dashboard.account.metrics.balance'),
-      value: formatDashboardCurrency(account.balance, account.currency),
-      title: formatDashboardCurrencyTitle(account.balance, account.currency)
+      value: formatDashboardCurrency(valuation.balance, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.balance, valuation.currency)
     },
     {
       key: 'available',
       label: t('dashboard.account.metrics.available'),
-      value: formatDashboardCurrency(account.available, account.currency),
-      title: formatDashboardCurrencyTitle(account.available, account.currency)
+      value: formatDashboardCurrency(valuation.available, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.available, valuation.currency)
     },
     {
       key: 'marginUsed',
       label: t('dashboard.account.metrics.margin_used'),
-      value: formatDashboardCurrency(account.marginUsed, account.currency),
-      title: formatDashboardCurrencyTitle(account.marginUsed, account.currency)
+      value: formatDashboardCurrency(valuation.marginUsed, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.marginUsed, valuation.currency)
     },
     {
       key: 'pnlRealized',
       label: t('dashboard.account.metrics.realized_pnl'),
-      value: formatDashboardCurrency(account.pnlRealized, account.currency),
-      title: formatDashboardCurrencyTitle(account.pnlRealized, account.currency),
+      value: formatDashboardCurrency(valuation.pnlRealized, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.pnlRealized, valuation.currency),
       variant: 'pnl',
-      positive: account.pnlRealized >= 0
+      positive: valuation.pnlRealized >= 0
     },
     {
       key: 'pnlUnrealized',
       label: t('dashboard.account.metrics.unrealized_pnl'),
-      value: formatDashboardCurrency(account.pnlUnrealized, account.currency),
-      title: formatDashboardCurrencyTitle(account.pnlUnrealized, account.currency),
+      value: formatDashboardCurrency(valuation.pnlUnrealized, valuation.currency),
+      title: formatDashboardCurrencyTitle(valuation.pnlUnrealized, valuation.currency),
       variant: 'pnl',
-      positive: account.pnlUnrealized >= 0
+      positive: valuation.pnlUnrealized >= 0
     }
   ];
 
@@ -121,6 +152,27 @@ function AccountSummaryCard({ account, onRefresh, onViewDetails }: AccountSummar
           </button>
         </div>
         {updatedTime ? <div className={styles.updatedTime}>{updatedTime}</div> : null}
+      </div>
+      <div className={styles.valuationRow}>
+        <label htmlFor={valuationSelectId} className={styles.valuationLabel}>
+          {t('dashboard.account.labels.valuation_currency')}
+        </label>
+        <div className={styles.selectWrap}>
+          <select
+            id={valuationSelectId}
+            className={styles.valuationSelect}
+            value={valuationCurrency}
+            onChange={(event) => setValuationCurrency(event.target.value as AccountValuationCurrency)}
+            aria-label={t('dashboard.account.labels.valuation_currency')}
+          >
+            {allowedValuationCurrencies.map((currency) => (
+              <option key={currency} value={currency}>{currency}</option>
+            ))}
+          </select>
+          <svg viewBox="0 0 20 20" className={styles.selectChevron} aria-hidden="true">
+            <path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
       </div>
       <div className={styles.metricsGrid}>
         {metricItems.map((item) => (

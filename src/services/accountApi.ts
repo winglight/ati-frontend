@@ -1,4 +1,9 @@
-import type { AccountSummary, PositionItem } from '@features/dashboard/types';
+import type {
+  AccountSummary,
+  AccountValuation,
+  AccountValuationCurrency,
+  PositionItem
+} from '@features/dashboard/types';
 import { getTickValue, normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
 import {
   buildGetRequestCoalesceKey,
@@ -256,48 +261,96 @@ const optionalMetric = (
 export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummary => {
   const metrics = payload.metrics ?? {};
   const fields = payload.fields ?? {};
-  const equity = metric(metrics, fields, ['NetLiquidation', 'EquityWithLoanValue']);
-  const available = metric(metrics, fields, ['AvailableFunds', 'ExcessLiquidity'], equity);
-  const balance = metric(metrics, fields, ['TotalCashValue', 'CashBalance'], equity);
-  const marginUsed = metric(
-    metrics,
-    fields,
-    ['InitialMarginRequirement', 'FullInitMarginReq', 'MaintenanceMargin'],
-    Math.max(equity - available, 0)
-  );
-  const realized = metric(metrics, fields, [
-    'RealizedPnL',
-    'realized_pnl',
-    'RealizedPnl',
-    'RealizedPNL',
-    'PNLRealized',
-    'pnl_realized',
-    'PnLRealized'
-  ]);
-  const unrealized = metric(metrics, fields, [
-    'UnrealizedPnL',
-    'unrealized_pnl',
-    'UnrealizedPnl',
-    'UnrealizedPNL',
-    'PNLUnrealized',
-    'pnl_unrealized',
-    'PnLUnrealized'
-  ]);
+  const valuation = (
+    currency: AccountValuationCurrency,
+    suffix = ''
+  ): AccountValuation => {
+    const equity = metric(metrics, fields, [
+      `NetLiquidation${suffix}`,
+      `EquityWithLoanValue${suffix}`
+    ]);
+    const available = metric(
+      metrics,
+      fields,
+      [`AvailableFunds${suffix}`, `ExcessLiquidity${suffix}`],
+      equity
+    );
+    const balance = metric(
+      metrics,
+      fields,
+      [`TotalCashValue${suffix}`, `CashBalance${suffix}`],
+      equity
+    );
+    const marginUsed = metric(
+      metrics,
+      fields,
+      [
+        `InitialMarginRequirement${suffix}`,
+        `FullInitMarginReq${suffix}`,
+        `MaintenanceMargin${suffix}`
+      ],
+      Math.max(equity - available, 0)
+    );
+    const pnlRealized = metric(metrics, fields, [
+      `RealizedPnL${suffix}`,
+      `realized_pnl${suffix}`,
+      `RealizedPnl${suffix}`,
+      `RealizedPNL${suffix}`,
+      `PNLRealized${suffix}`,
+      `pnl_realized${suffix}`,
+      `PnLRealized${suffix}`
+    ]);
+    const pnlUnrealized = metric(metrics, fields, [
+      `UnrealizedPnL${suffix}`,
+      `unrealized_pnl${suffix}`,
+      `UnrealizedPnl${suffix}`,
+      `UnrealizedPNL${suffix}`,
+      `PNLUnrealized${suffix}`,
+      `pnl_unrealized${suffix}`,
+      `PnLUnrealized${suffix}`
+    ]);
+    return {
+      currency,
+      balance,
+      equity,
+      available,
+      marginUsed,
+      pnlRealized,
+      pnlUnrealized
+    };
+  };
+  const baseCurrency = payload.currency === 'USDT' || payload.currency === 'USDC'
+    ? payload.currency
+    : 'USD';
+  const base = valuation(baseCurrency);
+  const valuations: AccountSummary['valuations'] = { [baseCurrency]: base };
+  for (const currency of ['USDT', 'USDC'] as const) {
+    const suffix = currency;
+    const hasExplicitValuation = [
+      `NetLiquidation${suffix}`,
+      `TotalCashValue${suffix}`,
+      `AvailableFunds${suffix}`
+    ].some((key) => findMetricKey(metrics, key) !== undefined || findMetricKey(fields, key) !== undefined);
+    if (hasExplicitValuation) {
+      valuations[currency] = valuation(currency, suffix);
+    }
+  }
   const realizedToday = optionalMetric(metrics, fields, ['DailyPnL', 'RealizedPnLToday', 'PnLDay']);
-  const marginRatio = equity > 0 ? marginUsed / equity : 0;
+  const marginRatio = base.equity > 0 ? base.marginUsed / base.equity : 0;
 
   return {
     accountId: payload.account,
-    currency: payload.currency,
-    balance,
-    equity,
-    available,
-    marginUsed,
-    pnlRealized: realized,
-    pnlUnrealized: unrealized,
+    currency: base.currency,
+    balance: base.balance,
+    equity: base.equity,
+    available: base.available,
+    marginUsed: base.marginUsed,
+    pnlRealized: base.pnlRealized,
+    pnlUnrealized: base.pnlUnrealized,
     pnlRealizedToday: realizedToday,
     marginRatio,
-    updatedAt: payload.updated_at
+    updatedAt: payload.updated_at,
+    valuations
   };
 };
 
