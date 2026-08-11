@@ -1,0 +1,50 @@
+import styles from './screeners.module.css';
+
+export interface ParameterControl {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'boolean' | 'time' | 'select';
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: string[];
+  hint?: string;
+}
+
+interface Props {
+  controls: ParameterControl[];
+  values: Record<string, unknown>;
+  onChange: (key: string, value: unknown) => void;
+}
+
+export default function DynamicParameterForm({ controls, values, onChange }: Props) {
+  return (
+    <div className={styles.formGrid}>
+      {controls.map((control) => (
+        <label className={styles.fieldLabel} key={control.key} title={control.hint}>
+          <span>{control.label}</span>
+          {control.type === 'boolean' ? (
+            <input type="checkbox" checked={Boolean(values[control.key])} onChange={(event) => onChange(control.key, event.target.checked)} />
+          ) : control.type === 'select' ? (
+            <select value={String(values[control.key] ?? '')} onChange={(event) => onChange(control.key, event.target.value)}>
+              {control.options?.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          ) : (
+            <input
+              type={control.type}
+              value={String(values[control.key] ?? '')}
+              min={control.min}
+              max={control.max}
+              step={control.step}
+              onChange={(event) => onChange(
+                control.key,
+                control.type === 'number' ? Number(event.target.value) : event.target.value
+              )}
+            />
+          )}
+          {control.hint ? <small>{control.hint}</small> : null}
+        </label>
+      ))}
+    </div>
+  );
+}

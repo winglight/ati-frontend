@@ -1,0 +1,126 @@
+import { resolveRequestUrl } from './config.js';
+import type {
+  ScreenerCapabilityProfile,
+  ScreenerDefinition,
+  ScreenerPage,
+  ScreenerSummaryItem
+} from '@features/screeners/types';
+
+export class ScreenersApiError extends Error {
+  constructor(message: string, public readonly status?: number, public readonly code?: string) {
+    super(message);
+    this.name = 'ScreenersApiError';
+  }
+}
+
+const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetch(resolveRequestUrl(path), {
+    credentials: 'include',
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.headers ?? {})
+    }
+  });
+  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const detail = payload?.detail;
+    const record = detail && typeof detail === 'object' ? detail as Record<string, unknown> : null;
+    const code = String(record?.code ?? payload?.code ?? 'screeners_request_failed');
+    throw new ScreenersApiError(code, response.status, code);
+  }
+  return payload as T;
+};
+
+const unwrapDefinition = (value: unknown): ScreenerDefinition => {
+  const record = value as Record<string, unknown>;
+  return (record.definition ?? record) as ScreenerDefinition;
+};
+
+export const fetchScreenerSummaries = (signal?: AbortSignal): Promise<{ items: ScreenerSummaryItem[] }> =>
+  request('/screeners/summary', { signal });
+
+export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal): Promise<ScreenerDefinition> =>
+  unwrapDefinition(await request(`/screeners/definitions/${encodeURIComponent(id)}`, { signal }));
+
+export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerCapabilityProfile> =>
+  request('/screeners/adapters/current/capability', { signal });
+
+export const fetchScreenerCandidates = (
+  id: string,
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal
+): Promise<ScreenerPage> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidates?offset=${offset}&limit=${limit}`,
+  { signal }
+);
+
+export const fetchScreenerEvents = (
+  id: string,
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal
+): Promise<ScreenerPage> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/events?offset=${offset}&limit=${limit}`,
+  { signal }
+);
+
+export const searchScreenerCatalog = (
+  query: string,
+  kind: string,
+  signal?: AbortSignal
+): Promise<ScreenerPage> => request(
+  `/screeners/catalog/items?q=${encodeURIComponent(query)}&kind=${encodeURIComponent(kind)}&limit=20`,
+  { signal }
+);
+
+export const createSmallCapHodScreener = (
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<ScreenerDefinition> => request('/screeners/presets/small-cap-hod', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+  signal
+}).then(unwrapDefinition);
+
+export const createScreenerDefinition = async (
+  definition: ScreenerDefinition,
+  signal?: AbortSignal
+): Promise<ScreenerDefinition> => unwrapDefinition(await request('/screeners/definitions', {
+  method: 'POST',
+  body: JSON.stringify(definition),
+  signal
+}));
+
+export const updateScreenerDefinition = (
+  definition: ScreenerDefinition,
+  signal?: AbortSignal
+): Promise<ScreenerDefinition> => request(`/screeners/definitions/${encodeURIComponent(definition.id)}`, {
+  method: 'PATCH',
+  headers: { 'If-Match': String(definition.revision) },
+  body: JSON.stringify(definition),
+  signal
+}).then(unwrapDefinition);
+
+export type ScreenerRuntimeCommand = 'start' | 'pause' | 'resume' | 'stop';
+
+export const controlScreenerRuntime = (
+  id: string,
+  command: ScreenerRuntimeCommand,
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/${command}`,
+  { method: 'POST', signal }
+);
+
+export const createScreenerPreview = (
+  id: string,
+  revision: number,
+  throughStage: string,
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/previews`,
+  { method: 'POST', body: JSON.stringify({ revision, throughStage }), signal }
+);

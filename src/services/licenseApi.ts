@@ -84,6 +84,12 @@ export interface LicenseSnapshot {
   activation_session_id: string | null;
   allowed_services: string[];
   service_policies: Record<string, { enabled?: boolean; nav_visible?: boolean }>;
+  features?: {
+    screeners?: {
+      enabled?: boolean;
+      visible?: boolean;
+    };
+  } | null;
   subscription: SubscriptionSnapshot;
   available_plans: AvailablePlan[];
   cloud_authorization?: {

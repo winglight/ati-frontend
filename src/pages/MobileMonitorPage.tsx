@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from 'react';
 import clsx from 'clsx';
 import { useStore } from 'react-redux';
@@ -59,6 +59,8 @@ import {
 import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import styles from './MobileMonitorPage.module.css';
 import i18n, { useTranslation } from '@i18n';
+
+const MobileScreenersSection = lazy(() => import('@features/screeners/components/MobileScreenersSection'));
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -495,6 +497,9 @@ function MobileMonitorPage() {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const token = useAppSelector((state) => state.auth.token);
+  const screenersVisible = useAppSelector(
+    (state) => state.license.snapshot?.features?.screeners?.visible === true
+  );
   const account = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
   const accountStatus = useAppSelector((state) => state.account.status);
@@ -1262,6 +1267,9 @@ function MobileMonitorPage() {
                 </div>
               )) : <div className={styles.emptyState}>{strategyGroup === 'spec' && specStatus === 'loading' ? l('Loading Spec strategies.', 'Spec 策略加载中。') : l('No strategy records.', '暂无策略记录。')}</div>}
             </div>
+            {screenersVisible && strategiesLoaded ? (
+              <Suspense fallback={null}><MobileScreenersSection /></Suspense>
+            ) : null}
           </section>
 
           <section className={styles.panel} aria-label={l('Charts', '图表')}>
