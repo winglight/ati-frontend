@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+
+const source = (path: string) => readFileSync(path, 'utf8');
+const featureRoot = 'src/features/screeners';
+
+const files = (root: string): string[] => readdirSync(root).flatMap((name) => {
+  const path = join(root, name);
+  return statSync(path).isDirectory() ? files(path) : [path];
+});
+
+describe('Screeners frontend architecture contracts', () => {
+  it('keeps the feature hidden and lazy until the server projection is visible', () => {
+    const desktop = source('src/pages/DashboardPage.tsx');
+    const mobile = source('src/pages/MobileMonitorPage.tsx');
+    assert.match(desktop, /lazy\(\(\) => import\('@features\/screeners\/components\/ScreenersPanel'\)\)/);
+    assert.match(desktop, /features\?\.screeners\?\.visible === true/);
+    assert.match(desktop, /screenersVisible \? \(/);
+    assert.match(mobile, /features\?\.screeners\?\.visible === true/);
+    assert.match(mobile, /screenersVisible && strategiesLoaded/);
+  });
+
+  it('contains no polling fallback or provider-specific component tree', () => {
+    const combined = [
+      ...files(featureRoot),
+      'src/services/screenersApi.ts',
+      'src/services/screenersRealtime.ts'
+    ].filter((path) => /\.(ts|tsx)$/.test(path) && !path.endsWith('.test.ts') && !path.endsWith('.test.tsx')).map(source).join('\n');
+    assert.doesNotMatch(combined, /setInterval|setTimeout/);
+    assert.doesNotMatch(combined, /IBScreenerForm|AlpacaScreenerForm|reqScannerSubscription|watch_ohlcv/);
+    assert.doesNotMatch(combined, /provider\s*===\s*['"](?:ib|alpaca)['"]/i);
+  });
+
+  it('uses one summary request and lazy tab pagination', () => {
+    const api = source('src/services/screenersApi.ts');
+    const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    assert.match(api, /request\('\/screeners\/summary'/);
+    assert.match(panel, /lazy\(\(\) => import\('\.\/ScreenerDetailModal'\)\)/);
+    assert.match(detail, /tab !== 'results' && tab !== 'logs'/);
+    assert.match(detail, /offset, 50/);
+  });
+
+  it('renders the adapter context at every wizard step and blocks unsupported progress', () => {
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    assert.match(wizard, /AdapterContextBanner capability=\{capability\} step=\{stepKey\}/);
+    assert.match(wizard, /severity === 'BLOCKING'/);
+    assert.match(wizard, /disabled=\{blocking \|\| invalid \|\| busy\}/);
+    assert.match(wizard, /combination: 'ALL'/);
+    assert.match(wizard, /filterCombination: 'ALL'/);
+  });
+
+  it('requires three characters and exposes an accessible catalog combobox', () => {
+    const combo = source('src/features/screeners/components/CatalogCombobox.tsx');
+    assert.match(combo, /trim\(\)\.length < 3/);
+    assert.match(combo, /role="combobox"/);
+    assert.match(combo, /aria-activedescendant/);
+    assert.match(combo, /event\.key === 'ArrowDown'/);
+    assert.match(combo, /event\.key === 'Enter'/);
+  });
+});

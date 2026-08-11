@@ -91,6 +91,7 @@ const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
+const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
 
 const CHART_DURATION_VALUES = new Set(['1d', '1w', '1M', '1y']);
 
@@ -207,6 +208,9 @@ function DashboardPage() {
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const monitorDuration = useAppSelector((state) => state.monitor.duration);
   const token = useAppSelector((state) => state.auth.token);
+  const screenersVisible = useAppSelector(
+    (state) => state.license.snapshot?.features?.screeners?.visible === true
+  );
 
   const fallbackTimeframe = useMemo(
     () => selectedTimeframe ?? timeframes[0]?.value ?? '5m',
@@ -1437,6 +1441,15 @@ function DashboardPage() {
               </Suspense>
             </LazyOnVisible>
           </div>
+          {screenersVisible ? (
+            <div className={styles.panelSlot}>
+              <LazyOnVisible minHeight={280}>
+                <Suspense fallback={null}>
+                  <ScreenersPanel />
+                </Suspense>
+              </LazyOnVisible>
+            </div>
+          ) : null}
         </section>
       </div>
       {exitEngineSyncReady ? (

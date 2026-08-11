@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import reducer, {
+  initialScreenersState,
+  screenersRealtimeEnvelopeReceived
+} from './screenersSlice.js';
+import { loadScreenerSummaries } from '@store/thunks/screeners';
+
+describe('screenersSlice realtime ordering', () => {
+  it('hydrates the one-request dashboard summary', () => {
+    const state = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({
+      items: [{
+        definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
+        runtime: { state: 'RUNNING', summary: { candidateCount: 4 } }
+      }]
+    }, 'request-1'));
+    assert.deepEqual(state.order, ['small-cap-hod']);
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'RUNNING');
+  });
+
+  it('ignores out-of-order deltas and detects a sequence gap', () => {
+    let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      sequence: 10,
+      payload: { screenerId: 'small-cap-hod', state: 'RUNNING' }
+    }));
+    state = reducer(state, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      sequence: 9,
+      payload: { screenerId: 'small-cap-hod', state: 'ERROR' }
+    }));
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'RUNNING');
+    assert.equal(state.realtime.ignoredOutOfOrder, 1);
+
+    state = reducer(state, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      sequence: 12,
+      payload: { screenerId: 'small-cap-hod', state: 'DEGRADED' }
+    }));
+    assert.equal(state.realtime.needsSnapshot, true);
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'DEGRADED');
+  });
+
+  it('accepts a reconnect snapshot and clears the gap marker', () => {
+    const base = {
+      ...initialScreenersState,
+      realtime: { ...initialScreenersState.realtime, lastSequence: 12, needsSnapshot: true }
+    };
+    const state = reducer(base, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      sequence: 20,
+      payload: {
+        snapshot: true,
+        screenerId: 'small-cap-hod',
+        runtime: { state: 'RUNNING', summary: { candidateCount: 7 } }
+      }
+    }));
+    assert.equal(state.realtime.needsSnapshot, false);
+    assert.equal(state.realtime.lastSequence, 20);
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'RUNNING');
+  });
+
+  it('stores preview stage output by run without mixing runtime state', () => {
+    const state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.stage.completed',
+        payload: { stage: 'FILTERS', count: 2, top10: [{ symbol: 'ABCD' }] }
+      }
+    }));
+    assert.equal(state.previewByRunId['preview-1'].eventType, 'screener.preview.stage.completed');
+    assert.deepEqual(state.order, []);
+  });
+});

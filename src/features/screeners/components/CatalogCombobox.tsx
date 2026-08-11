@@ -1,0 +1,115 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { searchScreenerCatalog } from '@services/screenersApi';
+import styles from './screeners.module.css';
+
+interface CatalogItem {
+  key?: string;
+  name?: string;
+  description?: string;
+  item_key?: string;
+}
+
+interface Props {
+  kind: string;
+  label: string;
+  value?: CatalogItem | null;
+  onChange: (value: CatalogItem) => void;
+}
+
+export default function CatalogCombobox({ kind, label, value, onChange }: Props) {
+  const listId = useId();
+  const controllerRef = useRef<AbortController | null>(null);
+  const [query, setQuery] = useState(value?.name ?? value?.key ?? '');
+  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  const runSearch = async (next: string) => {
+    setQuery(next);
+    if (next.trim().length < 3) {
+      controllerRef.current?.abort();
+      setItems([]);
+      setOpen(false);
+      return;
+    }
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    try {
+      const result = await searchScreenerCatalog(next.trim(), kind, controller.signal);
+      setItems(result.items as CatalogItem[]);
+      setActive(0);
+      setOpen(true);
+    } catch {
+      if (!controller.signal.aborted) {
+        setItems([]);
+      }
+    }
+  };
+
+  const select = (item: CatalogItem) => {
+    onChange(item);
+    setQuery(item.name ?? item.key ?? item.item_key ?? '');
+    setOpen(false);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!open || !items.length) {
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActive((current) => Math.min(items.length - 1, current + 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((current) => Math.max(0, current - 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      select(items[active]);
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <label className={styles.fieldLabel}>
+      <span>{label}</span>
+      <input
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open ? `${listId}-${active}` : undefined}
+        value={query}
+        placeholder="至少输入 3 个字符搜索"
+        onChange={(event) => void runSearch(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {open ? (
+        <ul id={listId} role="listbox" className={styles.comboList}>
+          {items.map((item, index) => {
+            const key = item.key ?? item.item_key ?? String(index);
+            return (
+              <li
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                className={index === active ? styles.comboActive : undefined}
+                key={key}
+                title={item.description}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => select(item)}
+              >
+                <strong>{item.name ?? key}</strong>
+                <code>{key}</code>
+                {item.description ? <small>{item.description}</small> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </label>
+  );
+}

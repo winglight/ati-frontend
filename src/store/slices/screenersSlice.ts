@@ -1,0 +1,134 @@
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import type {
+  ScreenerRealtimeEnvelope,
+  ScreenerRuntimeSummary,
+  ScreenerSummaryItem
+} from '@features/screeners/types';
+import { loadScreenerSummaries } from '@store/thunks/screeners';
+
+export interface ScreenersState {
+  itemsById: Record<string, ScreenerSummaryItem>;
+  order: string[];
+  status: 'idle' | 'loading' | 'succeeded' | 'failed';
+  error: string | null;
+  realtime: {
+    connected: boolean;
+    lastSequence: number | null;
+    needsSnapshot: boolean;
+    ignoredOutOfOrder: number;
+  };
+  recentEventsById: Record<string, Record<string, unknown>[]>;
+  previewByRunId: Record<string, Record<string, unknown>>;
+}
+
+export const initialScreenersState: ScreenersState = {
+  itemsById: {},
+  order: [],
+  status: 'idle',
+  error: null,
+  realtime: {
+    connected: false,
+    lastSequence: null,
+    needsSnapshot: false,
+    ignoredOutOfOrder: 0
+  },
+  recentEventsById: {},
+  previewByRunId: {}
+};
+
+const readId = (payload: Record<string, unknown>): string =>
+  String(payload.screenerId ?? payload.screener_id ?? '').trim();
+
+const screenersSlice = createSlice({
+  name: 'screeners',
+  initialState: initialScreenersState,
+  reducers: {
+    screenersRealtimeConnectionChanged(state, action: PayloadAction<boolean>) {
+      state.realtime.connected = action.payload;
+    },
+    screenersRealtimeEnvelopeReceived(state, action: PayloadAction<ScreenerRealtimeEnvelope>) {
+      const envelope = action.payload;
+      const sequence = envelope.sequence ?? (
+        typeof envelope.payload.sequence === 'number' ? envelope.payload.sequence : undefined
+      );
+      const isSnapshot = envelope.payload.snapshot === true;
+      if (typeof sequence === 'number' && state.realtime.lastSequence !== null) {
+        if (!isSnapshot && sequence <= state.realtime.lastSequence) {
+          state.realtime.ignoredOutOfOrder += 1;
+          return;
+        }
+        if (!isSnapshot && sequence > state.realtime.lastSequence + 1) {
+          state.realtime.needsSnapshot = true;
+        }
+      }
+      if (typeof sequence === 'number') {
+        state.realtime.lastSequence = sequence;
+      }
+      if (isSnapshot) {
+        state.realtime.needsSnapshot = false;
+      }
+
+      if (envelope.event === 'screener.preview.event') {
+        const runId = String(envelope.payload.runId ?? '').trim();
+        if (runId) state.previewByRunId[runId] = envelope.payload;
+        return;
+      }
+      const id = readId(envelope.payload);
+      if (!id) {
+        return;
+      }
+      if (envelope.event === 'screener.runtime.summary') {
+        const runtime = (
+          envelope.payload.runtime && typeof envelope.payload.runtime === 'object'
+            ? envelope.payload.runtime
+            : envelope.payload
+        ) as ScreenerRuntimeSummary;
+        const current = state.itemsById[id];
+        state.itemsById[id] = {
+          definition: current?.definition ?? { id, name: id },
+          runtime
+        };
+        if (!state.order.includes(id)) {
+          state.order.push(id);
+        }
+      } else {
+        const events = state.recentEventsById[id] ?? [];
+        state.recentEventsById[id] = [envelope.payload, ...events].slice(0, 20);
+      }
+    },
+    screenersSnapshotRequested(state) {
+      state.realtime.needsSnapshot = false;
+    }
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(loadScreenerSummaries.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(loadScreenerSummaries.fulfilled, (state, action) => {
+        state.status = 'succeeded';
+        state.itemsById = Object.fromEntries(
+          action.payload.items.map((item) => [item.definition.id, item])
+        );
+        state.order = action.payload.items.map((item) => item.definition.id);
+        state.realtime.needsSnapshot = false;
+      })
+      .addCase(loadScreenerSummaries.rejected, (state, action) => {
+        if (action.meta.aborted) {
+          state.status = state.order.length ? 'succeeded' : 'idle';
+          return;
+        }
+        state.status = 'failed';
+        state.error = action.payload ?? 'screeners_request_failed';
+      });
+  }
+});
+
+export const {
+  screenersRealtimeConnectionChanged,
+  screenersRealtimeEnvelopeReceived,
+  screenersSnapshotRequested
+} = screenersSlice.actions;
+
+export default screenersSlice.reducer;
