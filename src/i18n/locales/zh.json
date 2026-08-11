@@ -512,8 +512,7 @@
         "rename_prompt": "请输入新的分组名称",
         "delete_group": "删除分组",
         "group_type": {
-          "manual": "手动",
-          "screener": "策略"
+          "manual": "手动"
         },
         "empty_group": "该分组暂无 symbol",
         "symbol_placeholder": "输入 symbol，例如 AAPL",
@@ -1189,10 +1188,7 @@
       "sections": {
         "basic": { "title": "基本信息" },
         "windows": { "title": "交易时段", "format_hint": "时间格式支持 HH:mm 或 HH:mm:ss" },
-        "parameters": { "title": "参数配置" },
-        "screener": { "title": "筛选器配置" },
-        "screener_filters": { "title": "动态过滤器" },
-        "screener_schedule": { "title": "调度配置" }
+        "parameters": { "title": "参数配置" }
       },
       "fields": {
         "name": { "label": "策略名称", "placeholder": "例如：趋势策略 A" },
@@ -1209,45 +1205,6 @@
         "param_type": { "label": "类型", "placeholder": "例如：number / string / boolean" },
         "param_value": { "label": "取值", "placeholder": "请输入参数数值" },
         "param_desc": { "label": "描述", "placeholder": "参数用途说明" }
-      },
-      "screener": {
-        "fields": {
-          "instrument": { "label": "Instrument", "placeholder": "例如：STK" },
-          "location": { "label": "Location", "placeholder": "例如：STK.US" },
-          "scan_code": { "label": "Scan Code", "placeholder": "例如：TOP_PERC_GAIN" },
-          "number_of_rows": { "label": "Number of Rows", "placeholder": "例如：25" }
-        },
-        "status": {
-          "loading": "正在加载筛选器元数据…",
-          "failed": "筛选器元数据加载失败。",
-          "ready": "元数据已就绪，可直接选择 IB 选项。"
-        }
-      },
-      "screener_filters": {
-        "empty": "暂无过滤器，点击“新增筛选条件”进行添加。",
-        "field": { "label": "字段", "placeholder": "选择筛选字段" },
-        "value": { "label": "取值", "placeholder": "请输入筛选值" }
-      },
-      "screener_schedule": {
-        "mode": {
-          "label": "调度模式",
-          "manual": "手动",
-          "hourly": "每小时",
-          "daily": "每日",
-          "weekly": "每周",
-          "monthly": "每月"
-        },
-        "minute": { "label": "分钟偏移", "placeholder": "0 - 59" },
-        "time": { "label": "运行时间" },
-        "weekday": {
-          "label": "星期",
-          "mon": "周一",
-          "tue": "周二",
-          "wed": "周三",
-          "thu": "周四",
-          "fri": "周五"
-        },
-        "day": { "label": "日期", "placeholder": "1 - 31" }
       },
       "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
       "template": { "manual": "手动配置" },

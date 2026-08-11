@@ -57,37 +57,9 @@ import {
   fetchStrategyPerformanceCalendar
 } from '@services/strategyApi';
 import { addToast } from '@store/slices/toastSlice';
-import { isScreenerStrategy } from '@features/strategies/utils/strategyKind';
-import { SCREENER_KEYWORDS, includesKeyword } from '@features/strategies/components/strategyKeywords';
 
 const normalizeStrategyId = (value: string | number): string =>
   typeof value === 'string' ? value : String(value);
-
-const isScreenerOrUnknown = (id: string, state: RootState): boolean => {
-  const item = state.strategies.items.find((entry) => entry.id === id);
-  
-  if (isScreenerStrategy(item ?? null)) {
-    return true;
-  }
-
-  // Double check with details if item is missing or incomplete
-  if (!item) {
-    const detail = state.strategies.details[id];
-    if (detail) {
-      if (detail.screenerProfile) {
-        return true;
-      }
-      if (detail.dataSource && includesKeyword(detail.dataSource, SCREENER_KEYWORDS)) {
-        return true;
-      }
-    } else {
-      // If we have no info about the strategy (neither item nor detail), 
-      // we should not fetch metrics blindly to avoid 404s for potential screeners
-      return true;
-    }
-  }
-  return false;
-};
 
 const ensureAuthToken = (thunkAPI: { getState: () => RootState }, message: string): string => {
   const token = thunkAPI.getState().auth.token;
@@ -168,12 +140,6 @@ export const loadStrategyPerformanceSummary = createAsyncThunk<
     const state = getState();
     const id = normalizeStrategyId(params.strategyId);
     
-    // Check if it's a screener strategy
-    const item = state.strategies.items.find((entry) => entry.id === id);
-    if (isScreenerStrategy(item ?? null)) {
-      return false;
-    }
-
     const status = state.strategies.summaryStatus[id];
     if (status === 'loading') {
       return false;
@@ -238,9 +204,6 @@ export const loadStrategyPerformanceOrders = createAsyncThunk<
     const state = getState();
     const id = normalizeStrategyId(params.strategyId);
     
-    if (isScreenerOrUnknown(id, state)) {
-      return false;
-    }
     return true;
   }
 });
@@ -276,9 +239,6 @@ export const loadStrategyPerformanceCharts = createAsyncThunk<
   condition: (params, { getState }) => {
     const state = getState();
     const id = normalizeStrategyId(params.strategyId);
-    if (isScreenerOrUnknown(id, state)) {
-      return false;
-    }
     return true;
   }
 });
@@ -314,10 +274,6 @@ export const loadStrategyPerformanceCalendar = createAsyncThunk<
   condition: (params, { getState }) => {
     const state = getState();
     const id = normalizeStrategyId(params.strategyId);
-    const item = state.strategies.items.find((entry) => entry.id === id);
-    if (isScreenerStrategy(item ?? null)) {
-      return false;
-    }
     return true;
   }
 });
@@ -399,10 +355,6 @@ export const loadStrategyMetrics = createAsyncThunk<
     const state = getState();
     const id = normalizeStrategyId(params.strategyId);
     
-    if (isScreenerOrUnknown(id, state)) {
-      return false;
-    }
-
     const existing = state.strategies.metrics[id];
     const periodMatches = existing?.period === params.period;
     if (periodMatches) {
@@ -546,8 +498,6 @@ export interface SaveStrategyArgs {
   active?: boolean;
   tags?: string[];
   filePath?: string | null;
-  screenerProfile?: Record<string, unknown> | null;
-  screenerSchedule?: Record<string, unknown> | null;
 }
 
 const toMutationPayload = (payload: SaveStrategyArgs): StrategyMutationPayload => ({
@@ -562,9 +512,7 @@ const toMutationPayload = (payload: SaveStrategyArgs): StrategyMutationPayload =
   enabled: payload.enabled,
   active: payload.active,
   tags: payload.tags ?? null,
-  filePath: payload.filePath ?? null,
-  screenerProfile: payload.screenerProfile ?? undefined,
-  screenerSchedule: payload.screenerSchedule ?? undefined
+  filePath: payload.filePath ?? null
 });
 
 export const startStrategy = createAsyncThunk<

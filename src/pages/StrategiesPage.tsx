@@ -27,13 +27,13 @@ import { addToast } from '@store/slices/toastSlice';
 import type { StrategyItem, StrategyPerformanceSnapshot } from '@features/dashboard/types';
 import PageHeader from './components/PageHeader';
 import headerStyles from './components/PageHeader.module.css';
-import { DOM_KEYWORDS, KLINE_KEYWORDS, SCREENER_KEYWORDS, includesKeyword } from '@features/strategies/components/strategyKeywords';
+import { DOM_KEYWORDS, KLINE_KEYWORDS, includesKeyword } from '@features/strategies/components/strategyKeywords';
 import styles from './PageLayout.module.css';
 import specStyles from './StrategiesPage.module.css';
 import { fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 
-type StrategyFilter = '__ALL__' | 'DOM' | 'Bar' | 'AI' | 'Screener';
+type StrategyFilter = '__ALL__' | 'DOM' | 'Bar' | 'AI';
 
 function StrategiesPage() {
   const { t } = useTranslation();
@@ -130,7 +130,7 @@ function StrategiesPage() {
     });
   }, [strategies]);
 
-  const resolveStrategyKind = (strategy: StrategyItem): 'DOM' | 'Bar' | 'AI' | 'Screener' | null => {
+  const resolveStrategyKind = (strategy: StrategyItem): 'DOM' | 'Bar' | 'AI' | null => {
     if (typeof strategy.isKlineStrategy === 'boolean') {
       return strategy.isKlineStrategy ? 'Bar' : 'DOM';
     }
@@ -148,23 +148,9 @@ function StrategiesPage() {
       if (!normalized) continue;
       if (includesKeyword(normalized, DOM_KEYWORDS)) return 'DOM';
       if (includesKeyword(normalized, KLINE_KEYWORDS)) return 'Bar';
-      if (includesKeyword(normalized, SCREENER_KEYWORDS)) return 'Screener';
       if (normalized.includes('ai') || normalized.includes('ml') || normalized.includes('model')) return 'AI';
     }
     return null;
-  };
-
-  const isScreenerStrategy = (strategy: StrategyItem | null): boolean => {
-    if (!strategy) {
-      return false;
-    }
-    if (strategy.templateId?.toLowerCase() === 'screener') {
-      return true;
-    }
-    if (strategy.screenerProfile) {
-      return true;
-    }
-    return resolveStrategyKind(strategy) === 'Screener';
   };
 
   const visibleStrategies = useMemo(() => {
@@ -375,7 +361,7 @@ function StrategiesPage() {
                 >
                   {t('strategies.filters.all')}
                 </button>
-                {(['DOM', 'Bar', 'AI', 'Screener'] as const).map((label) => (
+                {(['DOM', 'Bar', 'AI'] as const).map((label) => (
                   <button
                     key={label}
                     type="button"
@@ -408,9 +394,9 @@ function StrategiesPage() {
                 <button
                   type="button"
                   className={headerStyles.outline}
-                  disabled={!selectedId || isScreenerStrategy(selectedStrategy)}
+                  disabled={!selectedId}
                   onClick={() => {
-                    if (!selectedId || isScreenerStrategy(selectedStrategy)) {
+                    if (!selectedId) {
                       return;
                     }
                     void dispatch(loadStrategyPerformanceSummary({ strategyId: selectedId, period: 'day', page: 1, pageSize: 10 }));

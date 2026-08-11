@@ -131,9 +131,7 @@ const createStrategyItem = (
   specDeploymentId:
     typeof partial.specDeploymentId === 'number' ? partial.specDeploymentId : null,
   specPackageKey: partial.specPackageKey ?? null,
-  specVersionLabel: partial.specVersionLabel ?? null,
-  screenerProfile: partial.screenerProfile ?? null,
-  screenerSchedule: partial.screenerSchedule ?? null
+  specVersionLabel: partial.specVersionLabel ?? null
 });
 
 const toStrategyKey = (value: string | number): string =>
@@ -180,9 +178,7 @@ const updateStrategyItemFromDetail = (
       detail.specDeploymentId ?? state.items[index].specDeploymentId ?? null,
     specPackageKey: detail.specPackageKey ?? state.items[index].specPackageKey ?? null,
     specVersionLabel:
-      detail.specVersionLabel ?? state.items[index].specVersionLabel ?? null,
-    screenerProfile: detail.screenerProfile ?? state.items[index].screenerProfile ?? null,
-    screenerSchedule: detail.screenerSchedule ?? state.items[index].screenerSchedule ?? null
+      detail.specVersionLabel ?? state.items[index].specVersionLabel ?? null
   });
 };
 

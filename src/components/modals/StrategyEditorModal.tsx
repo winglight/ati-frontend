@@ -1,11 +1,8 @@
 import {
   ChangeEvent,
-  ClipboardEvent,
   FormEvent,
-  useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState
 } from 'react';
 import i18n, { useTranslation } from '@i18n';
@@ -16,23 +13,9 @@ import type {
   StrategyItem,
   StrategyParameterConfig,
   StrategyScheduleWindow,
-  StrategyTemplateItem,
-  ScreenerScheduleMode
+  StrategyTemplateItem
 } from '@features/dashboard/types';
 import type { SaveStrategyArgs } from '@store/thunks/strategies';
-import { useAppSelector } from '@store/hooks';
-import {
-  fetchScreenerMetadata,
-  getStrategyDetailSnapshot,
-  type ScreenerFilterDefinition,
-  type ScreenerMetadata
-} from '@services/strategyApi';
-import {
-  streamScreenerAiGenerate,
-  type ScreenerAiConditionsResult
-} from '@services/screenerAiApi';
-import { FieldHelp } from '@components/FieldHelp';
-import LlmLogViewerModal from './LlmLogViewerModal';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -70,26 +53,6 @@ interface ParameterDraft {
   step?: number | null;
 }
 
-interface ScreenerFilterDraft {
-  id: string;
-  field: string;
-  value: string;
-}
-
-interface ScreenerScheduleDraft {
-  mode: ScreenerScheduleMode;
-  time: string;
-  minute: string;
-  weekday: string;
-  day: string;
-}
-
-interface ComboboxOption {
-  value: string;
-  label: string;
-  description?: string | null;
-}
-
 interface FormState {
   name: string;
   symbol: string;
@@ -105,28 +68,12 @@ interface FormState {
   strategyFile: string;
   fileMode: 'new' | 'existing';
   autoGenerateFile: boolean;
-  screenerInstrument: string;
-  screenerLocation: string;
-  screenerScanCode: string;
-  screenerNumberOfRows: string;
-  screenerFilters: ScreenerFilterDraft[];
-  screenerSchedule: ScreenerScheduleDraft;
 }
 
 const createId = (): string => Math.random().toString(36).slice(2, 10);
-const MAX_SCREENER_AI_IMAGES = 3;
 
 const DEFAULT_WINDOW: StrategyScheduleWindow = { start: '00:00', end: '23:59' };
 const EMPTY_WINDOW: StrategyScheduleWindow = { start: '', end: '' };
-const DEFAULT_SCREENER_SCHEDULE: ScreenerScheduleDraft = {
-  mode: 'manual',
-  time: '09:30',
-  minute: '0',
-  weekday: 'mon',
-  day: '1'
-};
-const SCREENER_BASE_FIELDS = new Set(['instrument', 'location_code', 'scan_code', 'number_of_rows']);
-const SCREENER_FILTER_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 const createWindowDraft = (
   window?: StrategyScheduleWindow | null,
@@ -149,141 +96,6 @@ const formatParameterValue = (value: unknown): string => {
   }
   return String(value);
 };
-
-const fileToDataUri = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      if (result) {
-        resolve(result);
-      } else {
-        reject(new Error(l('Failed to read image', '图片读取失败')));
-      }
-    };
-    reader.onerror = () => reject(new Error(l('Failed to read image', '图片读取失败')));
-    reader.readAsDataURL(file);
-  });
-
-const filterComboboxOptions = (options: ComboboxOption[], query: string): ComboboxOption[] => {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) {
-    return options.slice(0, 60);
-  }
-  return options
-    .filter((option) => {
-      const haystack = `${option.value} ${option.label} ${option.description ?? ''}`.toLowerCase();
-      return haystack.includes(normalized);
-    })
-    .slice(0, 60);
-};
-
-function FilterCombobox({
-  value,
-  options,
-  placeholder,
-  onChange
-}: {
-  value: string;
-  options: ComboboxOption[];
-  placeholder?: string;
-  onChange: (nextValue: string) => void;
-}) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const [inputValue, setInputValue] = useState(value);
-
-  useEffect(() => {
-    setInputValue(value);
-  }, [value]);
-
-  const filteredOptions = useMemo(
-    () => filterComboboxOptions(options, inputValue),
-    [options, inputValue]
-  );
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleClickOutside = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      window.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [open]);
-
-  return (
-    <div className={styles.combobox} ref={containerRef}>
-      <input
-        className={styles.input}
-        value={inputValue}
-        placeholder={placeholder}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
-            setOpen(true);
-          }
-          if (event.key === 'Escape') {
-            setOpen(false);
-          }
-        }}
-        onChange={(event) => {
-          const nextValue = event.target.value;
-          setInputValue(nextValue);
-          setOpen(true);
-        }}
-        onBlur={() => {
-          if (!inputValue.trim()) {
-            onChange('');
-            return;
-          }
-          const normalized = inputValue.trim().toLowerCase();
-          const matched = options.find(
-            (option) =>
-              option.value.toLowerCase() === normalized ||
-              option.label.toLowerCase() === normalized
-          );
-          if (matched) {
-            onChange(matched.value);
-            setInputValue(matched.value);
-          }
-        }}
-      />
-      {open ? (
-        <div className={styles.comboboxList}>
-          {filteredOptions.length ? (
-            filteredOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={styles.comboboxItem}
-                onClick={() => {
-                  setInputValue(option.value);
-                  onChange(option.value);
-                  setOpen(false);
-                }}
-              >
-                <span className={styles.comboboxLabel}>{option.label}</span>
-                <span className={styles.comboboxValue}>{option.value}</span>
-                {option.description ? (
-                  <span className={styles.comboboxDescription}>{option.description}</span>
-                ) : null}
-              </button>
-            ))
-          ) : (
-            <div className={styles.comboboxEmpty}>{l('No matching options', '暂无匹配选项')}</div>
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 const toParameterDraft = (parameter: StrategyParameterConfig): ParameterDraft => {
   const rawValue =
@@ -319,47 +131,6 @@ const createEmptyParameter = (): ParameterDraft => ({
   max: null,
   step: null
 });
-
-const toScreenerFilterDraft = (entry: [string, unknown]): ScreenerFilterDraft => ({
-  id: createId(),
-  field: entry[0],
-  value: formatParameterValue(entry[1])
-});
-
-const createEmptyScreenerFilter = (): ScreenerFilterDraft => ({
-  id: createId(),
-  field: '',
-  value: ''
-});
-
-const isScreenerTemplate = (templateId: string | null | undefined): boolean =>
-  (templateId ?? '').trim().toLowerCase() === 'screener';
-
-const coerceScheduleMode = (value: unknown): ScreenerScheduleMode => {
-  const normalized = typeof value === 'string' ? value.toLowerCase() : '';
-  if (normalized === 'hourly' || normalized === 'daily' || normalized === 'weekly' || normalized === 'monthly') {
-    return normalized;
-  }
-  return 'manual';
-};
-
-const normalizeScreenerSchedule = (value: Record<string, unknown> | null | undefined): ScreenerScheduleDraft => {
-  if (!value) {
-    return { ...DEFAULT_SCREENER_SCHEDULE };
-  }
-  const mode = coerceScheduleMode(value.mode);
-  const time = typeof value.time === 'string' ? value.time : DEFAULT_SCREENER_SCHEDULE.time;
-  const minute = value.minute !== undefined && value.minute !== null ? String(value.minute) : DEFAULT_SCREENER_SCHEDULE.minute;
-  const weekday = typeof value.weekday === 'string' ? value.weekday : DEFAULT_SCREENER_SCHEDULE.weekday;
-  const day = value.day !== undefined && value.day !== null ? String(value.day) : DEFAULT_SCREENER_SCHEDULE.day;
-  return {
-    mode,
-    time,
-    minute,
-    weekday,
-    day
-  };
-};
 
 const parseParameterValue = (value: string): unknown => {
   const trimmed = value.trim();
@@ -408,136 +179,6 @@ const normalizeParameters = (parameters: ParameterDraft[]): StrategyParameterCon
     }));
 };
 
-const parseScreenerFilterValue = (
-  value: string,
-  definition?: ScreenerFilterDefinition | null
-): unknown => {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (!definition) {
-    const lowered = trimmed.toLowerCase();
-    if (lowered === 'true') {
-      return true;
-    }
-    if (lowered === 'false') {
-      return false;
-    }
-    const parsed = Number(trimmed);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-    return trimmed;
-  }
-  const normalizedType = definition.type.toLowerCase();
-  if (normalizedType.includes('bool')) {
-    if (trimmed === 'true' || trimmed === 'false') {
-      return trimmed === 'true';
-    }
-  }
-  if (
-    normalizedType.includes('int') ||
-    normalizedType.includes('float') ||
-    normalizedType.includes('double') ||
-    normalizedType.includes('decimal') ||
-    normalizedType.includes('number')
-  ) {
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) ? parsed : trimmed;
-  }
-  return trimmed;
-};
-
-const buildScreenerProfile = (
-  state: FormState,
-  filterDefinitions: ScreenerFilterDefinition[]
-): Record<string, unknown> => {
-  const profile: Record<string, unknown> = {
-    instrument: state.screenerInstrument.trim(),
-    location_code: state.screenerLocation.trim(),
-    scan_code: state.screenerScanCode.trim()
-  };
-  const numberOfRows = state.screenerNumberOfRows.trim();
-  if (numberOfRows) {
-    const parsed = Number(numberOfRows);
-    profile.number_of_rows = Number.isFinite(parsed) ? parsed : numberOfRows;
-  }
-
-  const definitionMap = filterDefinitions.reduce<Record<string, ScreenerFilterDefinition>>((acc, def) => {
-    acc[def.name] = def;
-    return acc;
-  }, {});
-
-  state.screenerFilters.forEach((filter) => {
-    const key = filter.field.trim();
-    if (!key) {
-      return;
-    }
-    const value = parseScreenerFilterValue(filter.value, definitionMap[key] ?? null);
-    if (value === null || value === undefined || value === '') {
-      return;
-    }
-    profile[key] = value;
-  });
-
-  return profile;
-};
-
-const buildScreenerSchedulePayload = (
-  draft: ScreenerScheduleDraft
-): Record<string, unknown> | null => {
-  if (draft.mode === 'manual') {
-    return null;
-  }
-  const toTimeWindow = (value: string): StrategyScheduleWindow | null => {
-    if (!value) {
-      return null;
-    }
-    const [hourRaw, minuteRaw] = value.split(':');
-    const hour = Number(hourRaw);
-    const minute = Number(minuteRaw);
-    if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
-      return null;
-    }
-    const endMinute = minute + 1;
-    const endHour = endMinute >= 60 ? (hour + 1) % 24 : hour;
-    const normalizedMinute = endMinute % 60;
-    const start = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    const end = `${String(endHour).padStart(2, '0')}:${String(normalizedMinute).padStart(2, '0')}`;
-    return { start, end };
-  };
-  const payload: Record<string, unknown> = { mode: draft.mode };
-  if (draft.mode === 'hourly') {
-    const minute = Number(draft.minute);
-    if (Number.isFinite(minute)) {
-      payload.minute = minute;
-    }
-  }
-  if (draft.mode === 'daily') {
-    payload.time = draft.time.trim();
-  }
-  if (draft.mode === 'weekly') {
-    payload.time = draft.time.trim();
-    payload.weekday = draft.weekday;
-  }
-  if (draft.mode === 'monthly') {
-    payload.time = draft.time.trim();
-    const day = Number(draft.day);
-    if (Number.isFinite(day)) {
-      payload.day = day;
-    }
-  }
-  if (draft.mode !== 'hourly') {
-    const timeWindow = toTimeWindow(draft.time.trim());
-    if (timeWindow) {
-      payload.windows = [timeWindow];
-    }
-  }
-  payload.skip_weekends = true;
-  return payload;
-};
-
 const defaultFormState: FormState = {
   name: '',
   symbol: '',
@@ -552,13 +193,7 @@ const defaultFormState: FormState = {
   tags: '',
   strategyFile: '',
   fileMode: 'new',
-  autoGenerateFile: true,
-  screenerInstrument: '',
-  screenerLocation: '',
-  screenerScanCode: '',
-  screenerNumberOfRows: '3',
-  screenerFilters: [],
-  screenerSchedule: { ...DEFAULT_SCREENER_SCHEDULE }
+  autoGenerateFile: true
 };
 
 const STRATEGY_FILE_BASE = 'src/strategies';
@@ -744,31 +379,6 @@ const toStrategyNameFromFile = (filePath: string): string => {
     .join('');
 };
 
-const buildScreenerDrafts = (
-  profile: Record<string, unknown> | null
-): {
-  instrument: string;
-  location: string;
-  scanCode: string;
-  numberOfRows: string;
-  filters: ScreenerFilterDraft[];
-} => {
-  const instrument = typeof profile?.instrument === 'string' ? profile.instrument : '';
-  const location = typeof profile?.location_code === 'string' ? profile.location_code : '';
-  const scanCode = typeof profile?.scan_code === 'string' ? profile.scan_code : '';
-  const numberOfRows =
-    profile?.number_of_rows !== undefined && profile?.number_of_rows !== null
-      ? String(profile.number_of_rows)
-      : defaultFormState.screenerNumberOfRows;
-  const filters = profile
-    ? Object.entries(profile)
-        .filter(([key]) => !SCREENER_BASE_FIELDS.has(key))
-        .map((entry) => toScreenerFilterDraft(entry))
-    : [];
-
-  return { instrument, location, scanCode, numberOfRows, filters };
-};
-
 function StrategyEditorModal({
   open,
   strategy,
@@ -784,23 +394,9 @@ function StrategyEditorModal({
   onClose
 }: StrategyEditorModalProps) {
   const { t } = useTranslation();
-  const token = useAppSelector((state) => state.auth.token);
   const [formState, setFormState] = useState<FormState>(defaultFormState);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [metadataAppliedFor, setMetadataAppliedFor] = useState<string | null>(null);
-  const [screenerMetadata, setScreenerMetadata] = useState<ScreenerMetadata | null>(null);
-  const [screenerMetadataStatus, setScreenerMetadataStatus] = useState<
-    'idle' | 'loading' | 'succeeded' | 'failed'
-  >('idle');
-  const [screenerMetadataError, setScreenerMetadataError] = useState<string | null>(null);
-  const [detailLoadedFor, setDetailLoadedFor] = useState<string | null>(null);
-  const [screenerAiInput, setScreenerAiInput] = useState('');
-  const [screenerAiImages, setScreenerAiImages] = useState<string[]>([]);
-  const [screenerAiImageNames, setScreenerAiImageNames] = useState<string[]>([]);
-  const [screenerAiGenerating, setScreenerAiGenerating] = useState(false);
-  const [screenerAiRawResponse, setScreenerAiRawResponse] = useState('');
-  const [screenerAiError, setScreenerAiError] = useState<string | null>(null);
-  const [screenerAiLogsOpen, setScreenerAiLogsOpen] = useState(false);
 
   const availableTemplates = useMemo(() => {
     const merged: StrategyTemplateItem[] = [];
@@ -847,15 +443,6 @@ function StrategyEditorModal({
       }
     });
 
-    if (!merged.some((template) => template.id === 'screener')) {
-      merged.push({
-        id: 'screener',
-        name: 'Screener',
-        description: l('IB screener strategy', 'IB 筛选器策略'),
-        parameters: null
-      });
-    }
-
     return merged.sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
   }, [files, templates]);
 
@@ -864,13 +451,6 @@ function StrategyEditorModal({
       setFormState(defaultFormState);
       setValidationError(null);
       setMetadataAppliedFor(null);
-      setScreenerAiInput('');
-      setScreenerAiImages([]);
-      setScreenerAiImageNames([]);
-      setScreenerAiGenerating(false);
-      setScreenerAiRawResponse('');
-      setScreenerAiError(null);
-      setScreenerAiLogsOpen(false);
       return;
     }
 
@@ -881,12 +461,6 @@ function StrategyEditorModal({
     const parameters = strategy?.parameters?.length
       ? strategy.parameters.map((parameter) => toParameterDraft(parameter))
       : [];
-
-    const screenerProfile = (strategy?.screenerProfile ?? null) as Record<string, unknown> | null;
-    const screenerDrafts = buildScreenerDrafts(screenerProfile);
-    const screenerSchedule = normalizeScreenerSchedule(
-      (strategy?.screenerSchedule ?? null) as Record<string, unknown> | null
-    );
 
     const normalizedExistingFilePath = normalizeExistingFilePath(
       (strategy as { filePath?: string | null } | null)?.filePath ?? null
@@ -909,110 +483,16 @@ function StrategyEditorModal({
       tags: strategy?.tags?.join(', ') ?? '',
       strategyFile: derivedStrategyFile,
       fileMode: derivedFileMode,
-      autoGenerateFile: !normalizedExistingFilePath,
-      screenerInstrument: screenerDrafts.instrument,
-      screenerLocation: screenerDrafts.location,
-      screenerScanCode: screenerDrafts.scanCode,
-      screenerNumberOfRows: screenerDrafts.numberOfRows,
-      screenerFilters: screenerDrafts.filters,
-      screenerSchedule
+      autoGenerateFile: !normalizedExistingFilePath
     });
     setValidationError(null);
     setMetadataAppliedFor(null);
-    setDetailLoadedFor(null);
-    setScreenerAiInput('');
-    setScreenerAiImages([]);
-    setScreenerAiImageNames([]);
-    setScreenerAiGenerating(false);
-    setScreenerAiRawResponse('');
-    setScreenerAiError(null);
-    setScreenerAiLogsOpen(false);
   }, [open, strategy]);
-
-  useEffect(() => {
-    if (!open || !strategy?.id || !token) {
-      return;
-    }
-    if (detailLoadedFor === strategy.id) {
-      return;
-    }
-    const missingScreener =
-      !strategy.screenerProfile ||
-      Object.keys(strategy.screenerProfile as Record<string, unknown>).length === 0;
-    if (!missingScreener) {
-      setDetailLoadedFor(strategy.id);
-      return;
-    }
-    let active = true;
-    getStrategyDetailSnapshot(token, strategy.id)
-      .then(({ detail }) => {
-        if (!active || detail?.id !== strategy.id) {
-          return;
-        }
-        const profile = (detail.screenerProfile ?? null) as Record<string, unknown> | null;
-        const schedule = (detail.screenerSchedule ?? null) as Record<string, unknown> | null;
-        const screenerDrafts = buildScreenerDrafts(profile);
-        setFormState((previous) => {
-          const shouldApply =
-            !previous.screenerInstrument &&
-            !previous.screenerLocation &&
-            !previous.screenerScanCode &&
-            previous.screenerFilters.length === 0;
-          if (!shouldApply) {
-            return previous;
-          }
-          return {
-            ...previous,
-            screenerInstrument: screenerDrafts.instrument,
-            screenerLocation: screenerDrafts.location,
-            screenerScanCode: screenerDrafts.scanCode,
-            screenerNumberOfRows: screenerDrafts.numberOfRows,
-            screenerFilters: screenerDrafts.filters,
-            screenerSchedule: normalizeScreenerSchedule(schedule)
-          };
-        });
-      })
-      .catch(() => {
-        if (!active) {
-          return;
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setDetailLoadedFor(strategy.id);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [detailLoadedFor, open, strategy?.id, strategy?.screenerProfile, token]);
 
   const selectedTemplate = useMemo(
     () => availableTemplates.find((template) => template.id === formState.templateId) ?? null,
     [availableTemplates, formState.templateId]
   );
-  const isScreener = useMemo(() => isScreenerTemplate(formState.templateId), [formState.templateId]);
-
-  useEffect(() => {
-    if (!open || !isScreener || !token) {
-      return;
-    }
-    if (screenerMetadataStatus === 'loading' || screenerMetadataStatus === 'succeeded') {
-      return;
-    }
-    setScreenerMetadataStatus('loading');
-    setScreenerMetadataError(null);
-    fetchScreenerMetadata(token)
-      .then((metadata) => {
-        setScreenerMetadata(metadata);
-        setScreenerMetadataStatus('succeeded');
-      })
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : l('Failed to load screener metadata', '加载筛选器元数据失败');
-        setScreenerMetadataError(message);
-        setScreenerMetadataStatus('failed');
-      });
-  }, [open, isScreener, token, screenerMetadataStatus]);
 
   useEffect(() => {
     if (!open) {
@@ -1201,217 +681,6 @@ function StrategyEditorModal({
     }));
   };
 
-  const handleScreenerProfileChange = (field: keyof FormState) => (
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const value = event.target.value;
-    setFormState((previous) => ({
-      ...previous,
-      [field]: value
-    }));
-  };
-
-  const handleScreenerProfileValue = (field: keyof FormState) => (value: string) => {
-    setFormState((previous) => ({
-      ...previous,
-      [field]: value
-    }));
-  };
-
-  const updateScreenerFilter = (
-    id: string,
-    field: keyof ScreenerFilterDraft,
-    value: string
-  ) => {
-    setFormState((previous) => ({
-      ...previous,
-      screenerFilters: previous.screenerFilters.map((filter) =>
-        filter.id === id
-          ? {
-              ...filter,
-              [field]: value
-            }
-          : filter
-      )
-    }));
-  };
-
-  const handleScreenerFilterChange = (id: string, field: keyof ScreenerFilterDraft) => (
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    updateScreenerFilter(id, field, event.target.value);
-  };
-
-  const handleAddScreenerFilter = () => {
-    setFormState((previous) => ({
-      ...previous,
-      screenerFilters: [...previous.screenerFilters, createEmptyScreenerFilter()]
-    }));
-  };
-
-  const handleRemoveScreenerFilter = (id: string) => {
-    setFormState((previous) => ({
-      ...previous,
-      screenerFilters: previous.screenerFilters.filter((filter) => filter.id !== id)
-    }));
-  };
-
-  const handleScreenerScheduleChange = (field: keyof ScreenerScheduleDraft) => (
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const value = event.target.value;
-    setFormState((previous) => ({
-      ...previous,
-      screenerSchedule: {
-        ...previous.screenerSchedule,
-        [field]: value
-      }
-    }));
-  };
-
-  const applyScreenerAiConditions = useCallback(
-    (conditions: ScreenerAiConditionsResult | null | undefined) => {
-      if (!conditions) {
-        return;
-      }
-      setFormState((previous) => {
-        const next: FormState = { ...previous };
-        if (typeof conditions.instrument === 'string' && conditions.instrument.trim()) {
-          next.screenerInstrument = conditions.instrument.trim();
-        }
-        if (
-          typeof conditions.location_code === 'string' &&
-          conditions.location_code.trim()
-        ) {
-          next.screenerLocation = conditions.location_code.trim();
-        }
-        if (typeof conditions.scan_code === 'string' && conditions.scan_code.trim()) {
-          next.screenerScanCode = conditions.scan_code.trim();
-        }
-        if (typeof conditions.number_of_rows === 'number' && Number.isFinite(conditions.number_of_rows)) {
-          next.screenerNumberOfRows = String(Math.max(1, Math.floor(conditions.number_of_rows)));
-        }
-        if (Array.isArray(conditions.filters)) {
-          const mappedFilters = conditions.filters
-            .filter((entry) => entry && typeof entry.field === 'string' && entry.field.trim())
-            .map((entry) => ({
-              id: createId(),
-              field: entry.field.trim(),
-              value: formatParameterValue(entry.value)
-            }));
-          if (mappedFilters.length) {
-            next.screenerFilters = mappedFilters;
-          }
-        }
-        return next;
-      });
-    },
-    []
-  );
-
-  const appendScreenerAiImages = useCallback(
-    async (files: File[]) => {
-      const imageFiles = files.filter((file) => file.type.startsWith('image/'));
-      if (!imageFiles.length) {
-        return;
-      }
-      const remaining = Math.max(0, MAX_SCREENER_AI_IMAGES - screenerAiImages.length);
-      if (remaining <= 0) {
-        setScreenerAiError(l(`Upload up to ${MAX_SCREENER_AI_IMAGES} images`, `最多上传 ${MAX_SCREENER_AI_IMAGES} 张图片`));
-        return;
-      }
-      const selectedFiles = imageFiles.slice(0, remaining);
-      try {
-        const encoded = await Promise.all(selectedFiles.map((file) => fileToDataUri(file)));
-        setScreenerAiImages((previous) => [...previous, ...encoded]);
-        setScreenerAiImageNames((previous) => [
-          ...previous,
-          ...selectedFiles.map((file) => file.name || `image-${Date.now()}`)
-        ]);
-        setScreenerAiError(null);
-      } catch {
-        setScreenerAiError(l('Failed to read image. Try again.', '图片读取失败，请重试'));
-      }
-    },
-    [screenerAiImages.length]
-  );
-
-  const handleScreenerAiImageUpload = async (
-    event: ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = event.target.files ? Array.from(event.target.files) : [];
-    await appendScreenerAiImages(files);
-    event.target.value = '';
-  };
-
-  const handleScreenerAiPaste = async (
-    event: ClipboardEvent<HTMLTextAreaElement>
-  ) => {
-    const items = Array.from(event.clipboardData?.items ?? []);
-    const files = items
-      .filter((item) => item.type.startsWith('image/'))
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => Boolean(file));
-    if (!files.length) {
-      return;
-    }
-    event.preventDefault();
-    await appendScreenerAiImages(files);
-  };
-
-  const handleRemoveScreenerAiImage = (index: number) => {
-    setScreenerAiImages((previous) => previous.filter((_, idx) => idx !== index));
-    setScreenerAiImageNames((previous) => previous.filter((_, idx) => idx !== index));
-  };
-
-  const handleGenerateScreenerAiConditions = async () => {
-    if (!token) {
-      setScreenerAiError(l('You are not signed in, so AI cannot be called', '当前尚未登录，无法调用 AI'));
-      return;
-    }
-    if (!screenerAiInput.trim() && !screenerAiImages.length) {
-      setScreenerAiError(l('Enter a condition description or upload an image', '请输入条件描述或上传图片'));
-      return;
-    }
-    setScreenerAiGenerating(true);
-    setScreenerAiError(null);
-    setScreenerAiRawResponse('');
-    const currentProfile = buildScreenerProfile(formState, screenerFilterDefinitions);
-    try {
-      await streamScreenerAiGenerate(
-        token,
-        {
-          user_input: screenerAiInput.trim(),
-          images: screenerAiImages,
-          current_profile: currentProfile
-        },
-        {
-          onEvent: (event) => {
-            if (event.type === 'delta') {
-              setScreenerAiRawResponse((previous) => previous + event.content);
-              return;
-            }
-            if (event.type === 'result') {
-              if (typeof event.raw_text === 'string' && event.raw_text.trim()) {
-                setScreenerAiRawResponse(event.raw_text);
-              }
-              applyScreenerAiConditions(event.conditions);
-              return;
-            }
-            if (event.type === 'error') {
-              setScreenerAiError(event.message);
-            }
-          }
-        }
-      );
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : l('AI condition generation failed', 'AI 条件生成失败');
-      setScreenerAiError(message);
-    } finally {
-      setScreenerAiGenerating(false);
-    }
-  };
-
   const tagsList = useMemo(() => {
     return formState.tags
       .split(',')
@@ -1419,422 +688,23 @@ function StrategyEditorModal({
       .filter((tag) => tag.length > 0);
   }, [formState.tags]);
 
-  const allScreenerFilterDefinitions = useMemo(
-    () => screenerMetadata?.filters ?? [],
-    [screenerMetadata?.filters]
-  );
-  const screenerInstrumentOptions = useMemo(() => {
-    const options = screenerMetadata?.instruments ?? [];
-    const seen = new Set<string>();
-    return options.filter((option) => {
-      const key = option.value.trim().toLowerCase();
-      if (!key || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }, [screenerMetadata?.instruments]);
-  const screenerLocationOptions = useMemo(() => {
-    const options = screenerMetadata?.locations ?? [];
-    const seen = new Set<string>();
-    return options.filter((option) => {
-      const key = option.value.trim().toLowerCase();
-      if (!key || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }, [screenerMetadata?.locations]);
-
-  const normalizedOptionText = useCallback((value: string) => value.trim().toLowerCase(), []);
-  const screenerFilterDefinitions = useMemo(() => {
-    if (!allScreenerFilterDefinitions.length) {
-      return formState.screenerFilters
-        .map((filter) => filter.field.trim())
-        .filter(Boolean)
-        .map((field) => ({
-          name: field,
-          label: field,
-          type: 'number',
-          description: l('This field comes from the current strategy or AI response and is not in the metadata catalog.', '字段来自当前策略/AI 返回，未出现在元数据清单中。'),
-          options: null,
-          group: null,
-          min: null,
-          max: null,
-          step: null
-        }));
-    }
-    const normalizedInstrument = normalizedOptionText(formState.screenerInstrument);
-    let baseDefinitions = allScreenerFilterDefinitions;
-    if (!normalizedInstrument) {
-      baseDefinitions = allScreenerFilterDefinitions;
-    } else {
-      const matchedInstrument = screenerInstrumentOptions.find(
-        (option) =>
-          normalizedOptionText(option.value) === normalizedInstrument ||
-          normalizedOptionText(option.label) === normalizedInstrument
-      );
-      const filterGroups = (matchedInstrument?.filters ?? [])
-        .map((entry) => entry.trim().toUpperCase())
-        .filter(Boolean);
-      if (!filterGroups.length) {
-        baseDefinitions = allScreenerFilterDefinitions;
-      } else {
-        baseDefinitions = allScreenerFilterDefinitions.filter((definition) => {
-          if (!definition.group) {
-            return true;
-          }
-          return filterGroups.includes(definition.group.trim().toUpperCase());
-        });
-      }
-    }
-    const known = new Set(baseDefinitions.map((definition) => definition.name.toLowerCase()));
-    const extraDefinitions = formState.screenerFilters
-      .map((filter) => filter.field.trim())
-      .filter(Boolean)
-      .filter((field) => !known.has(field.toLowerCase()))
-      .map((field) => ({
-        name: field,
-        label: field,
-        type: 'number',
-        description: l('This field comes from the current strategy or AI response and is not in the metadata catalog.', '字段来自当前策略/AI 返回，未出现在元数据清单中。'),
-        options: null,
-        group: null,
-        min: null,
-        max: null,
-        step: null
-      }));
-    return [...baseDefinitions, ...extraDefinitions];
-  }, [
-    allScreenerFilterDefinitions,
-    formState.screenerFilters,
-    formState.screenerInstrument,
-    normalizedOptionText,
-    screenerInstrumentOptions
-  ]);
-  const screenerFilterOptions = useMemo<ComboboxOption[]>(() => {
-    return screenerFilterDefinitions.map((definition) => ({
-      value: definition.name,
-      label: definition.label,
-      description: definition.description
-    }));
-  }, [screenerFilterDefinitions]);
-  const screenerFilterNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const definition of screenerFilterDefinitions) {
-      if (!definition.name) continue;
-      map.set(definition.name.toLowerCase(), definition.name);
-      if (definition.label) {
-        map.set(definition.label.toLowerCase(), definition.name);
-      }
-    }
-    return map;
-  }, [screenerFilterDefinitions]);
-  const resolveInstrumentTokens = useCallback(
-    (rawValue: string) => {
-      const normalized = normalizedOptionText(rawValue);
-      if (!normalized) {
-        return [] as string[];
-      }
-      const matched = screenerInstrumentOptions.find(
-        (option) =>
-          normalizedOptionText(option.value) === normalized ||
-          normalizedOptionText(option.label) === normalized
-      );
-      const candidates = [
-        matched?.value ?? rawValue,
-        matched?.label ?? rawValue,
-      ].filter((value) => Boolean(value));
-      const tokens = new Set<string>();
-      candidates.forEach((candidate) => {
-        const candidateNormalized = normalizedOptionText(String(candidate));
-        if (!candidateNormalized) {
-          return;
-        }
-        tokens.add(candidateNormalized);
-        const prefix = candidateNormalized.split('.')[0]?.trim();
-        if (prefix) {
-          tokens.add(prefix);
-        }
-      });
-      return Array.from(tokens);
-    },
-    [normalizedOptionText, screenerInstrumentOptions]
-  );
-
-  const screenerScanCodeOptions = useMemo(() => {
-    const options = screenerMetadata?.scanCodes ?? [];
-    const seen = new Set<string>();
-    const filtered = options.filter((option) => {
-      const key = option.value.trim().toLowerCase();
-      if (!key || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    const instrumentTokens = resolveInstrumentTokens(formState.screenerInstrument);
-    if (!instrumentTokens.length) {
-      return formState.screenerScanCode.trim()
-        ? [
-            {
-              value: formState.screenerScanCode.trim(),
-              label: formState.screenerScanCode.trim(),
-              description: null
-            }
-          ]
-        : [];
-    }
-    const matched = filtered.filter((option) => {
-      const instruments = option.instruments ?? [];
-      if (!instruments.length) {
-        return true;
-      }
-      return instruments.some((entry) => {
-        const normalized = entry.trim().toUpperCase();
-        return instrumentTokens.some((token) => {
-          const tokenUpper = token.trim().toUpperCase();
-          return (
-            normalized === tokenUpper ||
-            normalized.startsWith(`${tokenUpper}.`) ||
-            tokenUpper.startsWith(`${normalized}.`)
-          );
-        });
-      });
-    });
-    const hasMatch = matched.some(
-      (option) =>
-        normalizedOptionText(option.value) === normalizedOptionText(formState.screenerScanCode) ||
-        normalizedOptionText(option.label) === normalizedOptionText(formState.screenerScanCode)
-    );
-    if (formState.screenerScanCode.trim() && !hasMatch) {
-      return [
-        ...matched,
-        {
-          value: formState.screenerScanCode.trim(),
-          label: formState.screenerScanCode.trim(),
-          description: null
-        }
-      ];
-    }
-    return matched.length ? matched : filtered;
-  }, [
-    formState.screenerInstrument,
-    formState.screenerScanCode,
-    normalizedOptionText,
-    screenerMetadata?.scanCodes,
-    resolveInstrumentTokens
-  ]);
-  const screenerFilterMap = useMemo(() => {
-    return screenerFilterDefinitions.reduce<Record<string, ScreenerFilterDefinition>>((acc, definition) => {
-      acc[definition.name] = definition;
-      return acc;
-    }, {});
-  }, [screenerFilterDefinitions]);
-
-  const screenerInstrumentTokens = useMemo(
-    () => resolveInstrumentTokens(formState.screenerInstrument),
-    [formState.screenerInstrument, resolveInstrumentTokens]
-  );
-
-  useEffect(() => {
-    if (!open || !isScreener || !screenerMetadata) {
-      return;
-    }
-    const normalizeValue = (value: string, options: { value: string; label: string }[]) => {
-      const normalized = normalizedOptionText(value);
-      if (!normalized) {
-        return value;
-      }
-      const matched = options.find(
-        (option) =>
-          normalizedOptionText(option.value) === normalized ||
-          normalizedOptionText(option.label) === normalized
-      );
-      return matched?.value ?? value;
-    };
-    const nextInstrument = normalizeValue(formState.screenerInstrument, screenerInstrumentOptions);
-    const nextLocation = normalizeValue(formState.screenerLocation, screenerLocationOptions);
-    const nextScanCode = normalizeValue(
-      formState.screenerScanCode,
-      (screenerMetadata.scanCodes ?? []).map((option) => ({
-        value: option.value,
-        label: option.label
-      }))
-    );
-    if (
-      nextInstrument === formState.screenerInstrument &&
-      nextLocation === formState.screenerLocation &&
-      nextScanCode === formState.screenerScanCode
-    ) {
-      return;
-    }
-    setFormState((previous) => ({
-      ...previous,
-      screenerInstrument: nextInstrument,
-      screenerLocation: nextLocation,
-      screenerScanCode: nextScanCode
-    }));
-  }, [
-    formState.screenerInstrument,
-    formState.screenerLocation,
-    formState.screenerScanCode,
-    isScreener,
-    normalizedOptionText,
-    open,
-    screenerInstrumentOptions,
-    screenerLocationOptions,
-    screenerMetadata
-  ]);
-
-  const filteredLocationOptions = useMemo(() => {
-    if (!screenerInstrumentTokens.length) {
-      return [];
-    }
-    const filtered = screenerLocationOptions.filter((option) => {
-      const value = normalizedOptionText(option.value);
-      const label = normalizedOptionText(option.label);
-      return screenerInstrumentTokens.some((token) => {
-        return (
-          value === token ||
-          label === token ||
-          value.startsWith(`${token}.`) ||
-          value.startsWith(`${token}_`) ||
-          label.startsWith(`${token}.`) ||
-          label.startsWith(`${token} `)
-        );
-      });
-    });
-    return filtered.length ? filtered : screenerLocationOptions;
-  }, [normalizedOptionText, screenerInstrumentTokens, screenerLocationOptions]);
-
-  useEffect(() => {
-    if (!formState.screenerLocation.trim()) {
-      return;
-    }
-    if (!filteredLocationOptions.length) {
-      return;
-    }
-    const normalized = normalizedOptionText(formState.screenerLocation);
-    const matches = filteredLocationOptions.some(
-      (option) =>
-        normalizedOptionText(option.value) === normalized ||
-        normalizedOptionText(option.label) === normalized
-    );
-    if (!matches) {
-      setFormState((previous) => ({
-        ...previous,
-        screenerLocation: ''
-      }));
-    }
-  }, [filteredLocationOptions, formState.screenerLocation, normalizedOptionText]);
-
-  useEffect(() => {
-    if (!formState.screenerScanCode.trim()) {
-      return;
-    }
-    const normalized = normalizedOptionText(formState.screenerScanCode);
-    const matches = screenerScanCodeOptions.some(
-      (option) =>
-        normalizedOptionText(option.value) === normalized ||
-        normalizedOptionText(option.label) === normalized
-    );
-    if (!matches) {
-      setFormState((previous) => ({
-        ...previous,
-        screenerScanCode: ''
-      }));
-    }
-  }, [
-    formState.screenerScanCode,
-    normalizedOptionText,
-    screenerScanCodeOptions,
-    screenerInstrumentTokens.length
-  ]);
-
-  const scanCodeHelpDescription = useMemo(() => {
-    if (!screenerScanCodeOptions.length) {
-      return l('No available options', '暂无可用选项');
-    }
-    return (
-      <div className={styles.scanCodeHelpList}>
-        {screenerScanCodeOptions.map((option) => (
-          <div key={option.value} className={styles.scanCodeHelpItem}>
-            <div className={styles.scanCodeHelpTitle}>{option.label}</div>
-            <div className={styles.scanCodeHelpCode}>{option.value}</div>
-            <div className={styles.scanCodeHelpDescription}>
-              {option.description ?? l('No description', '暂无描述')}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }, [screenerScanCodeOptions]);
-
-  const locationHelpDescription = useMemo(() => {
-    if (!filteredLocationOptions.length) {
-      return l('No available options', '暂无可用选项');
-    }
-    return (
-      <div className={styles.scanCodeHelpList}>
-        {filteredLocationOptions.map((option) => (
-          <div key={option.value} className={styles.scanCodeHelpItem}>
-            <div className={styles.scanCodeHelpTitle}>{option.label}</div>
-            <div className={styles.scanCodeHelpCode}>{option.value}</div>
-            <div className={styles.scanCodeHelpDescription}>
-              {option.description ?? l('No description', '暂无描述')}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }, [filteredLocationOptions]);
 
   const selectedFileValue = formState.fileMode === 'existing' ? formState.strategyFile : '__new__';
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const isScreenerStrategy = isScreenerTemplate(formState.templateId);
     if (!formState.name.trim()) {
       setValidationError(l('Enter a strategy name', '请输入策略名称'));
       return;
     }
     const resolvedSymbol = formState.symbol.trim();
-    if (!isScreenerStrategy && !resolvedSymbol) {
+    if (!resolvedSymbol) {
       setValidationError(l('Enter a trading symbol', '请输入交易合约代码'));
       return;
     }
-    if (isScreenerStrategy) {
-      if (!formState.screenerInstrument.trim()) {
-        setValidationError(l('Enter an Instrument', '请输入 Instrument'));
-        return;
-      }
-      if (!formState.screenerLocation.trim()) {
-        setValidationError(l('Enter a Location', '请输入 Location'));
-        return;
-      }
-      if (!formState.screenerScanCode.trim()) {
-        setValidationError(l('Enter a Scan Code', '请输入 Scan Code'));
-        return;
-      }
-      if (!formState.screenerNumberOfRows.trim()) {
-        setValidationError(l('Enter Number of Rows', '请输入 Number of Rows'));
-        return;
-      }
-      const invalidFilter = formState.screenerFilters.find((filter) => {
-        const key = filter.field.trim();
-        return key && !SCREENER_FILTER_FIELD_PATTERN.test(key);
-      });
-      if (invalidFilter) {
-        setValidationError(l('Invalid screener field format. Use letters, numbers, underscores, and hyphens only.', '筛选字段格式无效，仅支持字母、数字、下划线和中划线'));
-        return;
-      }
-    }
 
     const windows = normalizeScheduleWindows(formState.windows);
-    if (!isScreenerStrategy && !windows.length) {
+    if (!windows.length) {
       setValidationError(l('Configure at least one trading window', '至少需要设置一个交易时段'));
       return;
     }
@@ -1861,12 +731,6 @@ function StrategyEditorModal({
       active: formState.active,
       tags: tagsList
     };
-
-    if (isScreenerStrategy) {
-      payload.screenerProfile = buildScreenerProfile(formState, screenerFilterDefinitions);
-      const schedulePayload = buildScreenerSchedulePayload(formState.screenerSchedule);
-      payload.screenerSchedule = schedulePayload ?? null;
-    }
 
     const filePath = resolvedStrategyFile.trim();
     if (filePath) {
@@ -2021,334 +885,6 @@ function StrategyEditorModal({
           </label>
         </section>
 
-        {isScreener ? (
-          <>
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <h3 className={styles.sectionTitle}>{t('modals.strategy_editor.sections.screener.title')}</h3>
-              </div>
-              <div className={styles.fieldGrid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>{t('modals.strategy_editor.screener.fields.instrument.label')}</span>
-                  <FilterCombobox
-                    value={formState.screenerInstrument}
-                    options={screenerInstrumentOptions.map((option) => ({
-                      value: option.value,
-                      label: option.label,
-                      description: option.description ?? undefined
-                    }))}
-                    placeholder={l('Select', '请选择')}
-                    onChange={handleScreenerProfileValue('screenerInstrument')}
-                  />
-                  <span className={styles.fieldTip}>{l('e.g. STK', '例如：STK')}</span>
-                </label>
-                <FieldHelp
-                  className={styles.field}
-                  label={t('modals.strategy_editor.screener.fields.location.label')}
-                  description={locationHelpDescription}
-                >
-                  <FilterCombobox
-                    value={formState.screenerLocation}
-                    options={filteredLocationOptions.map((option) => ({
-                      value: option.value,
-                      label: option.label,
-                      description: option.description ?? undefined
-                    }))}
-                    placeholder={
-                      screenerInstrumentTokens.length ? l('Select', '请选择') : l('Select Instrument first', '请先选择 Instrument')
-                    }
-                    onChange={handleScreenerProfileValue('screenerLocation')}
-                  />
-                  <span className={styles.fieldTip}>{l('e.g. STK.US', '例如：STK.US')}</span>
-                </FieldHelp>
-                <FieldHelp
-                  className={styles.field}
-                  label={t('modals.strategy_editor.screener.fields.scan_code.label')}
-                  description={scanCodeHelpDescription}
-                >
-                  <FilterCombobox
-                    value={formState.screenerScanCode}
-                    options={screenerScanCodeOptions.map((option) => ({
-                      value: option.value,
-                      label: option.label,
-                      description: option.description ?? undefined
-                    }))}
-                    placeholder={
-                      screenerInstrumentTokens.length ? l('Select', '请选择') : l('Select Instrument first', '请先选择 Instrument')
-                    }
-                    onChange={handleScreenerProfileValue('screenerScanCode')}
-                  />
-                  <span className={styles.fieldTip}>{l('e.g. TOP_PERC_GAIN', '例如：TOP_PERC_GAIN')}</span>
-                </FieldHelp>
-                <label className={styles.field}>
-                  <span className={styles.label}>{t('modals.strategy_editor.screener.fields.number_of_rows.label')}</span>
-                  <input
-                    className={styles.input}
-                    type="number"
-                    min={1}
-                    value={formState.screenerNumberOfRows}
-                    onChange={handleScreenerProfileChange('screenerNumberOfRows')}
-                    placeholder={t('modals.strategy_editor.screener.fields.number_of_rows.placeholder')}
-                  />
-                </label>
-              </div>
-              <div className={styles.sectionHint}>
-                {screenerMetadataStatus === 'loading'
-                  ? t('modals.strategy_editor.screener.status.loading')
-                  : screenerMetadataStatus === 'failed'
-                    ? screenerMetadataError ?? t('modals.strategy_editor.screener.status.failed')
-                    : t('modals.strategy_editor.screener.status.ready')}
-              </div>
-            </section>
-
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <h3 className={styles.sectionTitle}>{t('modals.strategy_editor.sections.screener_filters.title')}</h3>
-                <button type="button" className={styles.addButton} onClick={handleAddScreenerFilter}>
-                  {t('modals.strategy_editor.actions.add_filter')}
-                </button>
-              </div>
-              {formState.screenerFilters.length === 0 ? (
-                <div className={styles.sectionHint}>{t('modals.strategy_editor.screener_filters.empty')}</div>
-              ) : null}
-              <div className={styles.filterList}>
-                {formState.screenerFilters.map((filter) => {
-                  const definition = screenerFilterMap[filter.field] ?? null;
-                  const normalizedType = (definition?.type ?? '').toLowerCase();
-                  const isBoolean = normalizedType.includes('bool');
-                  const isNumber =
-                    normalizedType.includes('int') ||
-                    normalizedType.includes('float') ||
-                    normalizedType.includes('double') ||
-                    normalizedType.includes('decimal') ||
-                    normalizedType.includes('number');
-                  return (
-                    <div key={filter.id} className={styles.filterRow}>
-                      <div className={styles.filterGrid}>
-                        <label className={styles.field}>
-                          <span className={styles.label}>{t('modals.strategy_editor.screener_filters.field.label')}</span>
-                          <FilterCombobox
-                            value={filter.field}
-                            options={screenerFilterOptions}
-                            placeholder={t('modals.strategy_editor.screener_filters.field.placeholder')}
-                            onChange={(value) => {
-                              const normalized = value.trim().toLowerCase();
-                              const canonical = normalized
-                                ? screenerFilterNameMap.get(normalized)
-                                : undefined;
-                              updateScreenerFilter(filter.id, 'field', canonical ?? value);
-                            }}
-                          />
-                        </label>
-                        <label className={styles.field}>
-                          <span className={styles.label}>{t('modals.strategy_editor.screener_filters.value.label')}</span>
-                          {definition?.options?.length ? (
-                            <select
-                              className={styles.select}
-                              value={filter.value}
-                              onChange={handleScreenerFilterChange(filter.id, 'value')}
-                            >
-                              <option value="">{t('modals.strategy_editor.screener_filters.value.placeholder')}</option>
-                              {definition.options.map((option) => (
-                                <option key={option.value} value={String(option.value)}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          ) : isBoolean ? (
-                            <select
-                              className={styles.select}
-                              value={filter.value}
-                              onChange={handleScreenerFilterChange(filter.id, 'value')}
-                            >
-                              <option value="">{t('modals.strategy_editor.screener_filters.value.placeholder')}</option>
-                              <option value="true">True</option>
-                              <option value="false">False</option>
-                            </select>
-                          ) : (
-                            <input
-                              className={styles.input}
-                              type={isNumber ? 'number' : 'text'}
-                              min={definition?.min ?? undefined}
-                              max={definition?.max ?? undefined}
-                              step={definition?.step ?? (isNumber ? 'any' : undefined)}
-                              value={filter.value}
-                              onChange={handleScreenerFilterChange(filter.id, 'value')}
-                              placeholder={definition?.description ?? t('modals.strategy_editor.screener_filters.value.placeholder')}
-                            />
-                          )}
-                        </label>
-                        <button
-                          type="button"
-                          className={styles.removeButton}
-                          onClick={() => handleRemoveScreenerFilter(filter.id)}
-                        >
-                          {t('modals.strategy_editor.actions.remove')}
-                        </button>
-                      </div>
-                      {definition?.description ? (
-                        <div className={styles.filterHint}>{definition.description}</div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <h3 className={styles.sectionTitle}>{l('AI Condition Generation', 'AI 条件生成')}</h3>
-                <button
-                  type="button"
-                  className={styles.addButton}
-                  onClick={handleGenerateScreenerAiConditions}
-                  disabled={screenerAiGenerating}
-                >
-                  {screenerAiGenerating ? l('Generating…', '生成中…') : l('Generate Conditions', '生成条件')}
-                </button>
-              </div>
-              <label className={styles.field}>
-                <span className={styles.label}>{l('Natural-language Input (image paste supported)', '自然语言输入（支持粘贴图片）')}</span>
-                <textarea
-                  className={styles.textarea}
-                  value={screenerAiInput}
-                  onChange={(event) => setScreenerAiInput(event.target.value)}
-                  onPaste={handleScreenerAiPaste}
-                  placeholder={l('e.g. Find US stocks above $20 with active volume and strong five-day gains.', '例如：帮我筛选美股，价格大于 20、成交量活跃、近5日涨幅较好的标的。')}
-                />
-              </label>
-              <div className={styles.aiUploadRow}>
-                <label className={styles.addButton}>
-                  {l('Upload Images', '上传图片')}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className={styles.hiddenInput}
-                    onChange={handleScreenerAiImageUpload}
-                  />
-                </label>
-                <span className={styles.fieldTip}>{l(`Up to ${MAX_SCREENER_AI_IMAGES} images; screenshot paste supported`, `最多 ${MAX_SCREENER_AI_IMAGES} 张，支持粘贴截图`)}</span>
-              </div>
-              {screenerAiImageNames.length ? (
-                <div className={styles.aiImageList}>
-                  {screenerAiImageNames.map((name, index) => (
-                    <div key={`${name}-${index}`} className={styles.aiImageItem}>
-                      <span>{name}</span>
-                      <button
-                        type="button"
-                        className={styles.removeButton}
-                        onClick={() => handleRemoveScreenerAiImage(index)}
-                      >
-                        {l('Remove', '移除')}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              {screenerAiError ? <div className={styles.error}>{screenerAiError}</div> : null}
-              <label className={styles.field}>
-                <span className={styles.label}>{l('AI Response (streaming)', 'AI 返回内容（流式）')}</span>
-                <textarea
-                  className={styles.textarea}
-                  value={screenerAiRawResponse}
-                  readOnly
-                  placeholder={l('Streaming response appears here.', '流式返回内容会显示在这里。')}
-                />
-              </label>
-              <div className={styles.sectionHeader}>
-                <h4 className={styles.sectionTitle}>{l('AI Logs', 'AI 日志')}</h4>
-                <button
-                  type="button"
-                  className={styles.refreshButton}
-                  onClick={() => setScreenerAiLogsOpen(true)}
-                >
-                  {l('View Logs', '查看日志')}
-                </button>
-              </div>
-              <div className={styles.sectionHint}>{l('Select “View Logs” to inspect screener AI call records in a dialog.', '点击“查看日志”在弹窗中查看 screener AI 调用记录。')}</div>
-            </section>
-
-            <section className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <h3 className={styles.sectionTitle}>{t('modals.strategy_editor.sections.screener_schedule.title')}</h3>
-              </div>
-              <div className={styles.fieldGrid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>{t('modals.strategy_editor.screener_schedule.mode.label')}</span>
-                  <select
-                    className={styles.select}
-                    value={formState.screenerSchedule.mode}
-                    onChange={handleScreenerScheduleChange('mode')}
-                  >
-                    <option value="manual">{t('modals.strategy_editor.screener_schedule.mode.manual')}</option>
-                    <option value="hourly">{t('modals.strategy_editor.screener_schedule.mode.hourly')}</option>
-                    <option value="daily">{t('modals.strategy_editor.screener_schedule.mode.daily')}</option>
-                    <option value="weekly">{t('modals.strategy_editor.screener_schedule.mode.weekly')}</option>
-                    <option value="monthly">{t('modals.strategy_editor.screener_schedule.mode.monthly')}</option>
-                  </select>
-                </label>
-                {formState.screenerSchedule.mode === 'hourly' ? (
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('modals.strategy_editor.screener_schedule.minute.label')}</span>
-                    <input
-                      className={styles.input}
-                      type="number"
-                      min={0}
-                      max={59}
-                      value={formState.screenerSchedule.minute}
-                      onChange={handleScreenerScheduleChange('minute')}
-                      placeholder={t('modals.strategy_editor.screener_schedule.minute.placeholder')}
-                    />
-                  </label>
-                ) : null}
-                {formState.screenerSchedule.mode === 'daily' ||
-                formState.screenerSchedule.mode === 'weekly' ||
-                formState.screenerSchedule.mode === 'monthly' ? (
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('modals.strategy_editor.screener_schedule.time.label')}</span>
-                    <input
-                      className={styles.input}
-                      type="time"
-                      value={formState.screenerSchedule.time}
-                      onChange={handleScreenerScheduleChange('time')}
-                    />
-                  </label>
-                ) : null}
-                {formState.screenerSchedule.mode === 'weekly' ? (
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('modals.strategy_editor.screener_schedule.weekday.label')}</span>
-                    <select
-                      className={styles.select}
-                      value={formState.screenerSchedule.weekday}
-                      onChange={handleScreenerScheduleChange('weekday')}
-                    >
-                      <option value="mon">{t('modals.strategy_editor.screener_schedule.weekday.mon')}</option>
-                      <option value="tue">{t('modals.strategy_editor.screener_schedule.weekday.tue')}</option>
-                      <option value="wed">{t('modals.strategy_editor.screener_schedule.weekday.wed')}</option>
-                      <option value="thu">{t('modals.strategy_editor.screener_schedule.weekday.thu')}</option>
-                      <option value="fri">{t('modals.strategy_editor.screener_schedule.weekday.fri')}</option>
-                    </select>
-                  </label>
-                ) : null}
-                {formState.screenerSchedule.mode === 'monthly' ? (
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('modals.strategy_editor.screener_schedule.day.label')}</span>
-                    <input
-                      className={styles.input}
-                      type="number"
-                      min={1}
-                      max={31}
-                      value={formState.screenerSchedule.day}
-                      onChange={handleScreenerScheduleChange('day')}
-                      placeholder={t('modals.strategy_editor.screener_schedule.day.placeholder')}
-                    />
-                  </label>
-                ) : null}
-              </div>
-            </section>
-          </>
-        ) : (
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3 className={styles.sectionTitle}>{t('modals.strategy_editor.sections.windows.title')}</h3>
@@ -2395,9 +931,7 @@ function StrategyEditorModal({
               ))}
             </div>
           </section>
-        )}
 
-        {!isScreener ? (
           <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <h3 className={styles.sectionTitle}>{t('modals.strategy_editor.sections.parameters.title')}</h3>
@@ -2475,7 +1009,6 @@ function StrategyEditorModal({
               ))}
             </div>
           </section>
-        ) : null}
 
         {validationError ? <div className={styles.error}>{validationError}</div> : null}
         {error ? <div className={styles.error}>{error}</div> : null}
@@ -2494,12 +1027,6 @@ function StrategyEditorModal({
         </div>
       </form>
       </Modal>
-      <LlmLogViewerModal
-        open={screenerAiLogsOpen}
-        module="screener"
-        title={l('Screener AI Logs', 'Screener AI 日志')}
-        onClose={() => setScreenerAiLogsOpen(false)}
-      />
     </>
   );
 }

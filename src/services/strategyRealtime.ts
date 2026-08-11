@@ -38,7 +38,6 @@ import {
   type WebSocketSubscription
 } from './websocketHub';
 import { normalizeTimestampToUtc } from '../utils/timezone.js';
-import { isScreenerStrategy } from '@features/strategies/utils/strategyKind';
 
 interface StrategyRealtimeClientOptions {
   dispatch: AppDispatch;
@@ -1360,9 +1359,6 @@ export class StrategyRealtimeClient {
     const existing = existingByIncomingId ?? existingByLegacy;
     const id = incomingId ?? existing?.id ?? legacyId;
     if (!id) {
-      return;
-    }
-    if (existing && isScreenerStrategy(existing)) {
       return;
     }
     const metricsPayload: StrategyMetricsResponse = {

@@ -75,15 +75,13 @@ import {
   type RuntimeLogEntry
 } from './runtimeMetrics';
 import { includesKeyword, KLINE_KEYWORDS } from './strategyKeywords';
-import { isScreenerStrategy as checkIsScreenerStrategy } from '../utils/strategyKind';
-import ScreenerDetailPanel from './ScreenerDetailPanel';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 export { formatTimestamp } from './formatTimestamp';
 
-type DetailTab = 'summary' | 'risk' | 'orders' | 'visual' | 'candles' | 'calendar' | 'screener';
+type DetailTab = 'summary' | 'risk' | 'orders' | 'visual' | 'candles' | 'calendar';
 
 type MetricValue = number | string | null | undefined;
 
@@ -2812,33 +2810,6 @@ function StrategyDetailPanel({
     }
     return includesKeyword(normalizedRuntimeTemplate, KLINE_KEYWORDS);
   }, [explicitIsKlineStrategy, normalizedRuntimeTemplate]);
-  const isScreenerStrategy = useMemo(
-    () =>
-      checkIsScreenerStrategy(strategy) ||
-      (strategy
-        ? checkIsScreenerStrategy({
-            ...strategy,
-            templateId: normalizedRuntimeTemplate,
-            screenerProfile: detail?.screenerProfile ?? strategy.screenerProfile
-          })
-        : false),
-    [normalizedRuntimeTemplate, detail?.screenerProfile, strategy]
-  );
-
-  useEffect(() => {
-    if (activeTab === 'screener' && !isScreenerStrategy) {
-      setActiveTab('summary');
-    }
-  }, [activeTab, isScreenerStrategy]);
-
-  useEffect(() => {
-    if (!strategy?.id) {
-      return;
-    }
-    if (isScreenerStrategy) {
-      setActiveTab('screener');
-    }
-  }, [isScreenerStrategy, strategy?.id]);
   const isDynamicOrbStrategy = useMemo(
     () => normalizedRuntimeTemplate.includes('dynamic_orb_breakout'),
     [normalizedRuntimeTemplate]
@@ -2919,7 +2890,7 @@ function StrategyDetailPanel({
       section: StrategyPerformanceSection,
       options: { page?: number; pageSize?: number } = {}
     ) => {
-      if (!strategy?.id || isScreenerStrategy) {
+      if (!strategy?.id) {
         return;
       }
       const resolvedPage = section === 'orders' ? options.page ?? 1 : options.page;
@@ -3011,7 +2982,7 @@ function StrategyDetailPanel({
         setSectionLoading((prev) => ({ ...prev, [section]: false }));
       }
     },
-    [dispatch, strategy?.id, selectedPeriod, performanceFromStore?.calendar, isScreenerStrategy]
+    [dispatch, strategy?.id, selectedPeriod, performanceFromStore?.calendar]
   );
 
   const detailRequestingRef = useRef<boolean>(false);
@@ -4757,7 +4728,6 @@ function StrategyDetailPanel({
     if (!active || !strategy?.id) return;
     if (exitModeString !== 'atr' && exitModeString !== 'trailing_atr') return;
     if (!authToken) return;
-    if (isScreenerStrategy) return;
     const symbol = candlesSymbol ?? detail?.primarySymbol ?? strategy?.symbol ?? null;
     if (!symbol) return;
     const ownerId = `strategy-detail:${strategy.id}:latest-price`;
@@ -4813,7 +4783,6 @@ function StrategyDetailPanel({
     candlesSymbol,
     detail?.primarySymbol,
     strategy?.symbol,
-    isScreenerStrategy,
     active,
     getSecondarySubscription
   ]);
@@ -4822,11 +4791,10 @@ function StrategyDetailPanel({
     if (!active || !strategy?.id) return;
     if (exitModeString !== 'atr' && exitModeString !== 'trailing_atr') return;
     if (candlestickBars.length) return;
-    if (isScreenerStrategy) return;
     void dispatch(
       loadStrategyCandles({ strategyId: strategy.id, interval: resolvedCandlesInterval ?? '5m' })
     );
-  }, [dispatch, strategy?.id, exitModeString, candlestickBars.length, resolvedCandlesInterval, isScreenerStrategy, active]);
+  }, [dispatch, strategy?.id, exitModeString, candlestickBars.length, resolvedCandlesInterval, active]);
 
   const klineIntervalOptions = useMemo(
     () => buildKlineOptions(klineIntervalInfo, DEFAULT_KLINE_INTERVAL_OPTIONS),
@@ -5613,8 +5581,7 @@ function StrategyDetailPanel({
         ) : null}
       </header>
 
-      {!isScreenerStrategy ? (
-        <>
+      <>
           <div className={styles.kpiGrid}>
             {summaryCards.map((card) => (
               <div key={card.label} className={styles.kpiCard}>
@@ -5633,15 +5600,13 @@ function StrategyDetailPanel({
               )}
             </span>
           </div>
-        </>
-      ) : null}
+      </>
 
       {fallbackMode === 'http-polling' ? (
         <div className={styles.notice}>{l('HTTP polling mode is active; data may refresh less frequently.', '已进入 HTTP 轮询模式，数据刷新频率可能降低。')}</div>
       ) : null}
 
-      {!isScreenerStrategy ? (
-        <nav className={styles.tabNav}>
+      <nav className={styles.tabNav}>
           <button
             type="button"
             className={activeTab === 'summary' ? styles.activeTab : styles.tabButton}
@@ -5684,18 +5649,10 @@ function StrategyDetailPanel({
           >
             PnL Calendar
           </button>
-        </nav>
-      ) : null}
+      </nav>
 
       <section className={styles.tabPanel}>
-        {isScreenerStrategy ? (
-          strategy?.id ? (
-            <ScreenerDetailPanel strategy={strategy} detail={detail ?? null} />
-          ) : (
-            <div className={styles.statusMessage}>{l('No strategies match the current filter.', '暂无可用的筛选策略。')}</div>
-          )
-        ) : null}
-        {!isScreenerStrategy && activeTab === 'summary' ? (
+        {activeTab === 'summary' ? (
           <div className={styles.summaryGrid}>
             <div className={styles.summaryColumn}>
               {summaryMode === 'kline' ? (
@@ -6964,7 +6921,7 @@ function StrategyDetailPanel({
           </div>
         ) : null}
 
-        {activeTab === 'risk' && !isScreenerStrategy ? (
+        {activeTab === 'risk' ? (
           <div className={styles.riskSection}>
             <div className={styles.riskForm}>
               {riskLoading ? (
@@ -7063,7 +7020,7 @@ function StrategyDetailPanel({
           </div>
         ) : null}
 
-        {activeTab === 'orders' && !isScreenerStrategy ? (
+        {activeTab === 'orders' ? (
           <div className={styles.ordersSection}>
             <div className={styles.ordersMeta}>
               <div className={styles.ordersMetaGroup}>
@@ -7204,7 +7161,7 @@ function StrategyDetailPanel({
           </div>
         ) : null}
 
-        {activeTab === 'visual' && !isScreenerStrategy ? (
+        {activeTab === 'visual' ? (
           <div className={styles.visualSection}>
             {chartsLoading && !performanceCharts ? (
               <div className={styles.statusMessage}>{l('Loading chart data...', '图表数据加载中...')}</div>
@@ -7241,7 +7198,7 @@ function StrategyDetailPanel({
           </div>
         ) : null}
 
-        {activeTab === 'calendar' && !isScreenerStrategy ? (
+        {activeTab === 'calendar' ? (
           <div className={styles.calendarSection}>
             {calendarLoading && !calendarData ? (
               <div className={styles.statusMessage}>{l('Loading calendar data...', '日历数据加载中...')}</div>
@@ -7259,7 +7216,7 @@ function StrategyDetailPanel({
           </div>
         ) : null}
 
-        {activeTab === 'candles' && !isScreenerStrategy ? (
+        {activeTab === 'candles' ? (
           <div className={styles.candlesSection}>
             <div className={styles.candlesControls}>
               <label htmlFor="candles-interval">Interval</label>

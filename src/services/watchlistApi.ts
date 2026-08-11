@@ -127,7 +127,7 @@ const mapWatchlistGroup = (payload: WatchlistGroupPayload): WatchlistGroup => {
   return {
     id: groupId,
     name: typeof payload.name === 'string' ? payload.name : 'Untitled',
-    groupType: payload.group_type === 'screener' ? 'screener' : 'manual',
+    groupType: 'manual',
     strategyId:
       payload.strategy_ref_id === null || payload.strategy_ref_id === undefined
         ? null

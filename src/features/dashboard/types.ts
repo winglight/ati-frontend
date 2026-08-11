@@ -62,7 +62,7 @@ export interface WatchlistItem {
 export interface WatchlistGroup {
   id: string;
   name: string;
-  groupType: 'manual' | 'screener';
+  groupType: 'manual';
   strategyId: string | null;
   sortOrder: number;
   items: WatchlistItem[];
@@ -180,28 +180,6 @@ export interface StrategyScheduleConfig {
   windows: StrategyScheduleWindow[];
   timezone?: string | null;
   timezoneNotice?: string | null;
-}
-
-export type ScreenerScheduleMode = 'manual' | 'hourly' | 'daily' | 'weekly' | 'monthly';
-
-export interface ScreenerProfileConfig {
-  instrument?: string | null;
-  location_code?: string | null;
-  scan_code?: string | null;
-  number_of_rows?: number | null;
-  [key: string]: unknown;
-}
-
-export interface ScreenerScheduleConfig {
-  mode?: ScreenerScheduleMode | null;
-  time?: string | null;
-  minute?: number | null;
-  weekday?: string | null;
-  day?: number | null;
-  timezone?: string | null;
-  skip_weekends?: boolean | null;
-  windows?: StrategyScheduleWindow[] | null;
-  [key: string]: unknown;
 }
 
 export interface StrategyParameterOption {
@@ -403,8 +381,6 @@ export interface StrategyItem {
   specPackageKey?: string | null;
   specVersionLabel?: string | null;
   exit_config?: Array<Record<string, unknown>> | null;
-  screenerProfile?: ScreenerProfileConfig | null;
-  screenerSchedule?: ScreenerScheduleConfig | null;
 }
 
 export interface StrategyRuntimeLogEntry {
@@ -508,8 +484,6 @@ export interface StrategyDetailSummary {
   parameterDefinitions?: StrategyParameterConfig[] | null;
   isKlineStrategy?: boolean;
   exit_config?: Array<Record<string, unknown>> | null;
-  screenerProfile?: ScreenerProfileConfig | null;
-  screenerSchedule?: ScreenerScheduleConfig | null;
 }
 
 export interface StrategyRiskSettings {
