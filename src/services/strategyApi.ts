@@ -71,8 +71,6 @@ export interface StrategyMutationPayload {
   active?: boolean;
   tags?: string[] | null;
   filePath?: string | null;
-  screenerProfile?: Record<string, unknown> | null;
-  screenerSchedule?: Record<string, unknown> | null;
 }
 
 export interface StrategyTemplateListResponse {
@@ -121,8 +119,6 @@ export interface StrategyRecordPayload {
   trigger_count?: number | string | null;
   last_triggered_at?: string | null;
   exit_config?: Array<Record<string, unknown>> | null;
-  screener_profile?: Record<string, unknown> | null;
-  screener_schedule?: Record<string, unknown> | null;
   spec_deployment_id?: number | string | null;
   spec_package_key?: string | null;
   spec_version_label?: string | null;
@@ -268,8 +264,6 @@ export interface StrategyConfigResponsePayload {
   last_triggered_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  screener_profile?: Record<string, unknown> | null;
-  screener_schedule?: Record<string, unknown> | null;
   spec_deployment_id?: number | string | null;
   spec_package_key?: string | null;
   spec_version_label?: string | null;
@@ -839,19 +833,6 @@ const mapMetricsSnapshot = (
     return null;
   }
   
-  // Check if this is a screener strategy (identified by 'screener_profile' in payload or keywords)
-  // We should not map metrics for screener strategies as they don't have PnL/trades
-  const record = payload as StrategyRecordPayload;
-  if (record.screener_profile) {
-    return null;
-  }
-  if (record.data_source && (record.data_source.includes('screener') || record.data_source.includes('screen'))) {
-    return null;
-  }
-  if (record.template && (record.template.includes('screener') || record.template.includes('screen'))) {
-    return null;
-  }
-
   const normalized: Record<string, number | string> = {};
   for (const [key, value] of Object.entries(metrics)) {
     if (typeof value === 'number') {
@@ -1408,9 +1389,7 @@ const mapStrategyDetailSummary = (
     updatedAt: typeof payload.updated_at === 'string' ? payload.updated_at : null,
     parameters: payload.parameters ?? null,
     parameterDefinitions: mapParameterDefinitionsFromConfig(payload),
-    exit_config: null,
-    screenerProfile: toRecordOrNull(payload.screener_profile),
-    screenerSchedule: toRecordOrNull(payload.screener_schedule)
+    exit_config: null
   };
   if (Array.isArray(payload.exit_config) && payload.exit_config.length > 0) {
     summary.exit_config = payload.exit_config;
@@ -2522,9 +2501,7 @@ export const mapStrategyRecord = (payload: StrategyRecordPayload): StrategyItem 
       toStringOrNull(payload.spec_package_key ?? parameterRecord?.spec_package_key),
     specVersionLabel:
       toStringOrNull(payload.spec_version_label ?? parameterRecord?.spec_version_label),
-    exit_config: Array.isArray(payload.exit_config) ? payload.exit_config : null,
-    screenerProfile: toRecordOrNull(payload.screener_profile),
-    screenerSchedule: toRecordOrNull(payload.screener_schedule)
+    exit_config: Array.isArray(payload.exit_config) ? payload.exit_config : null
   };
 };
 
@@ -3206,13 +3183,6 @@ const toStrategyMutationBody = (payload: StrategyMutationPayload): Record<string
 
   body.filePath = filePath;
 
-  if (payload.screenerProfile !== undefined) {
-    body.screener_profile = payload.screenerProfile;
-  }
-  if (payload.screenerSchedule !== undefined) {
-    body.screener_schedule = payload.screenerSchedule;
-  }
-
   return body;
 };
 
@@ -3455,463 +3425,4 @@ export const saveStrategyRiskSettingsRequest = async (
 ): Promise<StrategyRiskSettings> => {
   const payload = await postStrategyRiskSettings(token, params);
   return mapRiskSettingsRecord(params.strategyId, payload.risk_settings ?? null);
-};
-
-export interface ScreenerMetadataOption {
-  value: string;
-  label: string;
-  description: string | null;
-  instruments?: string[] | null;
-  filters?: string[] | null;
-}
-
-export interface ScreenerFilterDefinition {
-  name: string;
-  label: string;
-  type: string;
-  description: string | null;
-  options?: ScreenerMetadataOption[] | null;
-  group?: string | null;
-  min?: number | null;
-  max?: number | null;
-  step?: number | null;
-}
-
-export interface ScreenerMetadata {
-  source: string | null;
-  raw?: string | null;
-  instruments: ScreenerMetadataOption[];
-  locations: ScreenerMetadataOption[];
-  scanCodes: ScreenerMetadataOption[];
-  filters: ScreenerFilterDefinition[];
-}
-
-export interface ScreenerResultSymbol {
-  id: string;
-  symbol: string;
-  rank?: number | null;
-  metadata?: Record<string, unknown> | null;
-  openPrice?: number | null;
-  closePrice?: number | null;
-  returnRate?: number | null;
-}
-
-export interface ScreenerResultRecord {
-  id: number | string;
-  strategyId: number | string;
-  runId: string;
-  runAt?: string | null;
-  tradingDate?: string | null;
-  screenerProfile?: Record<string, unknown> | null;
-  screenerSchedule?: Record<string, unknown> | null;
-  symbols?: ScreenerResultSymbol[] | null;
-}
-
-const parseScreenerMetadataOptions = (nodes: Element[]): ScreenerMetadataOption[] => {
-  const options: ScreenerMetadataOption[] = [];
-  nodes.forEach((node) => {
-    const value =
-      node.querySelector('name')?.textContent?.trim() ||
-      node.querySelector('value')?.textContent?.trim() ||
-      node.querySelector('code')?.textContent?.trim() ||
-      node.querySelector('scanCode')?.textContent?.trim() ||
-      node.querySelector('location')?.textContent?.trim() ||
-      node.querySelector('instrument')?.textContent?.trim() ||
-      node.getAttribute('name')?.trim() ||
-      node.getAttribute('value')?.trim() ||
-      node.getAttribute('code')?.trim() ||
-      '';
-    if (!value) {
-      return;
-    }
-    const description = node.querySelector('description')?.textContent?.trim() || null;
-    const label =
-      node.querySelector('displayName')?.textContent?.trim() ||
-      node.querySelector('label')?.textContent?.trim() ||
-      description ||
-      value;
-    options.push({ value, label, description });
-  });
-  return options;
-};
-
-const splitValueList = (value: string): string[] => {
-  if (!value) {
-    return [];
-  }
-  return value
-    .split(/[;,]+/)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-};
-
-const toNumberOrNull = (value: string | null): number | null => {
-  if (!value) {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const parseScreenerMetadataFilters = (nodes: Element[]): ScreenerFilterDefinition[] => {
-  const filters: ScreenerFilterDefinition[] = [];
-  nodes.forEach((node) => {
-    const name =
-      node.querySelector('name')?.textContent?.trim() ||
-      node.getAttribute('name')?.trim() ||
-      '';
-    if (!name) {
-      return;
-    }
-    const label =
-      node.querySelector('displayName')?.textContent?.trim() ||
-      node.querySelector('label')?.textContent?.trim() ||
-      name;
-    const type =
-      node.querySelector('type')?.textContent?.trim() ||
-      node.getAttribute('type')?.trim() ||
-      'string';
-    const description = node.querySelector('description')?.textContent?.trim() || null;
-    const valueListRaw = node.querySelector('valueList')?.textContent?.trim() || '';
-    const options = splitValueList(valueListRaw).map((value) => ({ value, label: value, description: null }));
-    const min = toNumberOrNull(node.querySelector('minValue')?.textContent ?? null);
-    const max = toNumberOrNull(node.querySelector('maxValue')?.textContent ?? null);
-    const step = toNumberOrNull(node.querySelector('increment')?.textContent ?? null);
-    filters.push({
-      name,
-      label,
-      type,
-      description,
-      options: options.length ? options : null,
-      min,
-      max,
-      step
-    });
-  });
-  return filters;
-};
-
-const normalizeMetadataOption = (entry: unknown): ScreenerMetadataOption | null => {
-  if (typeof entry === 'string') {
-    const trimmed = entry.trim();
-    if (!trimmed) {
-      return null;
-    }
-    return { value: trimmed, label: trimmed, description: null };
-  }
-  if (entry && typeof entry === 'object') {
-    const record = entry as Record<string, unknown>;
-    const rawValue =
-      record.value ??
-      record.code ??
-      record.name ??
-      record.id ??
-      record.key ??
-      record.scan_code ??
-      record.scanCode ??
-      '';
-    const rawLabel =
-      record.label ??
-      record.displayName ??
-      record.title ??
-      record.name ??
-      record.description ??
-      rawValue;
-    const value = typeof rawValue === 'string' ? rawValue.trim() : String(rawValue ?? '').trim();
-    if (!value) {
-      return null;
-    }
-    const label = typeof rawLabel === 'string' ? rawLabel.trim() : String(rawLabel ?? '').trim();
-    const description =
-      typeof record.description === 'string' ? record.description.trim() : null;
-    const instruments = normalizeInstrumentList(record.instruments);
-    const filters = normalizeStringList(record.filters);
-    return {
-      value,
-      label: label || value,
-      description: description || null,
-      instruments,
-      filters
-    };
-  }
-  return null;
-};
-
-const normalizeInstrumentList = (value: unknown): string[] | null => {
-  if (Array.isArray(value)) {
-    const items = value
-      .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
-      .filter((entry) => entry.length > 0);
-    return items.length ? items : null;
-  }
-  if (typeof value === 'string') {
-    const items = value
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0);
-    return items.length ? items : null;
-  }
-  return null;
-};
-
-const normalizeStringList = (value: unknown): string[] | null => {
-  if (Array.isArray(value)) {
-    const items = value
-      .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
-      .filter((entry) => entry.length > 0);
-    return items.length ? items : null;
-  }
-  if (typeof value === 'string') {
-    const items = value
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0);
-    return items.length ? items : null;
-  }
-  return null;
-};
-
-const normalizeMetadataOptions = (entries: unknown): ScreenerMetadataOption[] => {
-  if (!Array.isArray(entries)) {
-    return [];
-  }
-  return entries
-    .map((entry) => normalizeMetadataOption(entry))
-    .filter((entry): entry is ScreenerMetadataOption => Boolean(entry));
-};
-
-const normalizeFilterDefinitions = (entries: unknown): ScreenerFilterDefinition[] => {
-  if (!Array.isArray(entries)) {
-    return [];
-  }
-  return entries
-    .map((entry): ScreenerFilterDefinition | null => {
-      if (!entry || typeof entry !== 'object') {
-        return null;
-      }
-      const record = entry as Record<string, unknown>;
-      const name = record.name ?? record.key ?? record.id ?? '';
-      if (typeof name !== 'string' || !name.trim()) {
-        return null;
-      }
-      const label = typeof record.label === 'string' ? record.label : name;
-      const type = typeof record.type === 'string' ? record.type : 'string';
-      const description =
-        typeof record.description === 'string' ? record.description : null;
-      const options = normalizeMetadataOptions(record.options);
-      return {
-        name: name.trim(),
-        label,
-        type,
-        description,
-        options: options.length ? options : null,
-        group: typeof record.group === 'string' ? record.group : null,
-        min: typeof record.min === 'number' ? record.min : null,
-        max: typeof record.max === 'number' ? record.max : null,
-        step: typeof record.step === 'number' ? record.step : null
-      } satisfies ScreenerFilterDefinition;
-    })
-    .filter((entry): entry is ScreenerFilterDefinition => Boolean(entry));
-};
-
-const parseScreenerMetadataPayload = (
-  payload: { source?: string | null; metadata?: unknown }
-): ScreenerMetadata => {
-  const source = typeof payload.source === 'string' ? payload.source : null;
-  const raw = typeof payload.metadata === 'string' ? payload.metadata : null;
-  const payloadRecord = payload as Record<string, unknown>;
-  const instrumentTypes = normalizeMetadataOptions(payloadRecord.instrumentTypes);
-  const locationCodes = normalizeMetadataOptions(payloadRecord.locationCodes);
-  const scanCodesFromPayload = normalizeMetadataOptions(
-    payloadRecord.scanCodes ?? payloadRecord.scan_codes
-  );
-  const filterDefinitions = normalizeFilterDefinitions(payloadRecord.filterDefinitions);
-  if (
-    instrumentTypes.length ||
-    locationCodes.length ||
-    scanCodesFromPayload.length ||
-    filterDefinitions.length
-  ) {
-    return {
-      source,
-      raw: raw ?? null,
-      instruments: instrumentTypes,
-      locations: locationCodes,
-      scanCodes: scanCodesFromPayload,
-      filters: filterDefinitions
-    };
-  }
-  const metadataObject =
-    payload.metadata && typeof payload.metadata === 'object'
-      ? (payload.metadata as Record<string, unknown>)
-      : null;
-  const rawText = raw?.trim() ?? '';
-  const jsonCandidate = rawText.startsWith('{') || rawText.startsWith('[');
-  const parsedFromRaw = (() => {
-    if (!jsonCandidate) {
-      return null;
-    }
-    try {
-      return JSON.parse(rawText) as Record<string, unknown>;
-    } catch (_error) {
-      return null;
-    }
-  })();
-
-  const normalizedMetadata = metadataObject || parsedFromRaw;
-  if (normalizedMetadata) {
-    const instruments = normalizeMetadataOptions(normalizedMetadata.instruments);
-    const locations = normalizeMetadataOptions(normalizedMetadata.locations);
-    const scanCodes = normalizeMetadataOptions(
-      normalizedMetadata.scanCodes ?? normalizedMetadata.scan_codes
-    );
-    const filters = normalizeFilterDefinitions(
-      normalizedMetadata.filters ?? normalizedMetadata.filterDefinitions
-    );
-    if (instruments.length || locations.length || scanCodes.length || filters.length) {
-      return {
-        source,
-        raw: raw ?? null,
-        instruments,
-        locations,
-        scanCodes,
-        filters
-      };
-    }
-  }
-  if (!raw) {
-    return {
-      source,
-      raw: raw ?? null,
-      instruments: [],
-      locations: [],
-      scanCodes: [],
-      filters: []
-    };
-  }
-  if (typeof DOMParser === 'undefined') {
-    return {
-      source,
-      raw,
-      instruments: [],
-      locations: [],
-      scanCodes: [],
-      filters: []
-    };
-  }
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(raw, 'application/xml');
-    const instruments = parseScreenerMetadataOptions(
-      Array.from(doc.querySelectorAll('InstrumentList > Instrument'))
-    );
-    const locations = parseScreenerMetadataOptions(
-      Array.from(doc.querySelectorAll('LocationList > Location'))
-    );
-    const scanCodes = parseScreenerMetadataOptions(
-      Array.from(doc.querySelectorAll('ScanCodeList > ScanCode'))
-    );
-    const filters = parseScreenerMetadataFilters(Array.from(doc.querySelectorAll('TagList > Tag')));
-    return {
-      source,
-      raw,
-      instruments,
-      locations,
-      scanCodes,
-      filters
-    };
-  } catch (_error) {
-    return {
-      source,
-      raw,
-      instruments: [],
-      locations: [],
-      scanCodes: [],
-      filters: []
-    };
-  }
-};
-
-const createScreenerIdentifier = (): string => Math.random().toString(36).slice(2, 10);
-
-const mapScreenerResultSymbol = (payload: Record<string, unknown>): ScreenerResultSymbol => {
-  const id = toIdentifier(payload.id, payload.symbol) ?? createScreenerIdentifier();
-  return {
-    id,
-    symbol: typeof payload.symbol === 'string' ? payload.symbol : '--',
-    rank: toNumber(payload.rank),
-    metadata: toRecordOrNull(payload.metadata),
-    openPrice: toNumber(payload.open_price),
-    closePrice: toNumber(payload.close_price),
-    returnRate: toNumber(payload.return_rate)
-  };
-};
-
-const mapScreenerResultRecord = (payload: Record<string, unknown>): ScreenerResultRecord => {
-  const id =
-    (payload.id as number | string | undefined) ??
-    (typeof payload.run_id === 'string' ? payload.run_id : createScreenerIdentifier());
-  const strategyId = (payload.strategy_id ?? payload.strategyId ?? '') as number | string;
-  const runId = typeof payload.run_id === 'string' ? payload.run_id : String(payload.run_id ?? '');
-  const symbols = Array.isArray(payload.symbols)
-    ? payload.symbols.map((entry) => mapScreenerResultSymbol(entry as Record<string, unknown>))
-    : null;
-  return {
-    id,
-    strategyId,
-    runId,
-    runAt: typeof payload.run_at === 'string' ? payload.run_at : null,
-    tradingDate: typeof payload.trading_date === 'string' ? payload.trading_date : null,
-    screenerProfile: toRecordOrNull(payload.screener_profile),
-    screenerSchedule: toRecordOrNull(payload.screener_schedule),
-    symbols
-  };
-};
-
-export const fetchScreenerMetadata = async (token: string): Promise<ScreenerMetadata> => {
-  const response = await requestJson<{ source?: string | null; metadata?: unknown }>(
-    '/strategies/screener/metadata',
-    token
-  );
-  return parseScreenerMetadataPayload(response ?? {});
-};
-
-export const listScreenerResults = async (
-  token: string,
-  strategyId: string
-): Promise<ScreenerResultRecord[]> => {
-  const response = await requestJson<{ results?: Array<Record<string, unknown>> }>(
-    `/strategies/${strategyId}/screener/results`,
-    token
-  );
-  return Array.isArray(response.results)
-    ? response.results.map((entry) => mapScreenerResultRecord(entry))
-    : [];
-};
-
-export const fetchScreenerResult = async (
-  token: string,
-  strategyId: string,
-  runId: string
-): Promise<ScreenerResultRecord | null> => {
-  const response = await requestJson<{ result?: Record<string, unknown> | null }>(
-    `/strategies/${strategyId}/screener/results/${runId}`,
-    token
-  );
-  if (response.result && typeof response.result === 'object') {
-    return mapScreenerResultRecord(response.result);
-  }
-  return null;
-};
-
-export const runScreenerRequest = async (
-  token: string,
-  strategyId: string
-): Promise<Record<string, unknown> | null> => {
-  const response = await requestJson<{ run?: Record<string, unknown> | null }>(
-    `/strategies/${strategyId}/run`,
-    token,
-    { method: 'POST' }
-  );
-  return response.run ?? null;
 };

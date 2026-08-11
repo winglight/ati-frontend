@@ -14,7 +14,7 @@ import type {
   StrategyRiskLogEntry,
   StrategyRuntimeDetail
 } from '../types';
-import { resolveStrategyKind, isScreenerStrategy } from '../../strategies/utils/strategyKind';
+import { resolveStrategyKind } from '../../strategies/utils/strategyKind';
 import { buildDomRuntimeMetrics, buildKlineRuntimeMetrics } from '@features/strategies/components/runtimeMetrics';
 import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone } from '../../../utils/timezone.js';
 import {
@@ -712,13 +712,10 @@ function StrategiesPanel({
           {visibleStrategies.map((strategy) => {
             const statusClass = statusClassMap[strategy.status];
             const statusLabel = statusLabelMap[strategy.status];
-            const isScreener = isScreenerStrategy(strategy);
-            const { dailyPnl, dailyTrades } = isScreener
-              ? { dailyPnl: null, dailyTrades: null }
-              : getStrategyDailyStats(strategy, {
-                  metrics: metricsById?.[strategy.id],
-                  performance: performanceById?.[strategy.id]
-                });
+            const { dailyPnl, dailyTrades } = getStrategyDailyStats(strategy, {
+              metrics: metricsById?.[strategy.id],
+              performance: performanceById?.[strategy.id]
+            });
             const pnlClass =
               dailyPnl === null
                 ? ''
@@ -790,10 +787,9 @@ function StrategiesPanel({
             const hasSubscriptionData = !!(domMetrics || klineMetrics);
             const receivingInfo = (() => {
               // Desired format: "Dom/Bar: On/Off/Linking"
-              const makeLabel = (kind: 'DOM' | 'Bar' | 'AI' | 'Screener' | null): string => {
+              const makeLabel = (kind: 'DOM' | 'Bar' | 'AI' | null): string => {
                 if (kind === 'DOM') return 'Dom';
                 if (kind === 'Bar') return 'Bar';
-                if (kind === 'Screener') return 'Screener';
                 return '';
               };
 

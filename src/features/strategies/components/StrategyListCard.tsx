@@ -13,7 +13,7 @@ import {
 } from '@features/strategies/utils/dailyStats';
 import type { RequestStatus } from '@store/slices/strategiesSlice';
 import styles from './StrategyListCard.module.css';
-import { DOM_KEYWORDS, KLINE_KEYWORDS, SCREENER_KEYWORDS, includesKeyword } from './strategyKeywords';
+import { DOM_KEYWORDS, KLINE_KEYWORDS, includesKeyword } from './strategyKeywords';
 
 const l = (english: string, chinese: string) =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -46,7 +46,7 @@ const statusBadge = (status: StrategyItem['status']) => {
   }
 };
 
-const resolveSubscriptionType = (strategy: StrategyItem): 'D' | 'C' | 'S' | null => {
+const resolveSubscriptionType = (strategy: StrategyItem): 'D' | 'C' | null => {
   if (typeof strategy.isKlineStrategy === 'boolean') {
     return strategy.isKlineStrategy ? 'C' : 'D';
   }
@@ -76,9 +76,6 @@ const resolveSubscriptionType = (strategy: StrategyItem): 'D' | 'C' | 'S' | null
     }
     if (includesKeyword(normalized, KLINE_KEYWORDS)) {
       return 'C';
-    }
-    if (includesKeyword(normalized, SCREENER_KEYWORDS)) {
-      return 'S';
     }
   }
 
@@ -113,13 +110,10 @@ function StrategyListCard({
             const isSelected = strategy.id === selectedId;
             const subscriptionType = resolveSubscriptionType(strategy);
             const operationErrorMessage = operationErrors[strategy.id];
-            const isScreener = subscriptionType === 'S';
-            const { dailyPnl, dailyTrades } = isScreener
-              ? { dailyPnl: null, dailyTrades: null }
-              : getStrategyDailyStats(strategy, {
-                  metrics: metricsById[strategy.id] ?? null,
-                  performance: performanceById[strategy.id] ?? null
-                });
+            const { dailyPnl, dailyTrades } = getStrategyDailyStats(strategy, {
+              metrics: metricsById[strategy.id] ?? null,
+              performance: performanceById[strategy.id] ?? null
+            });
             const handleStartStop = (event: MouseEvent<HTMLButtonElement>) => {
               event.stopPropagation();
               if (isLoading) {
@@ -169,23 +163,7 @@ function StrategyListCard({
                     <span className={badge.className}>{badge.label}</span>
                   </div>
                   <div className={styles.metrics}>
-                    {isScreener ? (
-                      <>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>{l('Scanned Symbols', '扫描代码')}</span>
-                          <span className={styles.metricValue}>
-                            {strategy.screenerProfile?.scan_code ?? '—'}
-                          </span>
-                        </div>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>{l('Results', '结果数量')}</span>
-                          <span className={styles.metricValue}>
-                            {strategy.screenerProfile?.number_of_rows ?? '—'}
-                          </span>
-                        </div>
-                      </>
-                    ) : (
-                      <>
+                    <>
                         <div className={styles.metricItem}>
                           <span className={styles.metricLabel}>{l('Daily PnL', '日内 PnL')}</span>
                           <span
@@ -204,8 +182,7 @@ function StrategyListCard({
                           <span className={styles.metricLabel}>{l('Daily Trades', '日内交易次数')}</span>
                           <span className={styles.metricValue}>{formatDailyTrades(dailyTrades)}</span>
                         </div>
-                      </>
-                    )}
+                    </>
                   </div>
                 </div>
                 <div className={styles.actionsSection}>

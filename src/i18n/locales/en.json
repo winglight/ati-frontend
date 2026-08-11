@@ -512,8 +512,7 @@
         "rename_prompt": "Enter a new group name",
         "delete_group": "Delete Group",
         "group_type": {
-          "manual": "Manual",
-          "screener": "Screener"
+          "manual": "Manual"
         },
         "empty_group": "No symbols in this group",
         "symbol_placeholder": "Input symbol, e.g. AAPL",
@@ -1190,10 +1189,7 @@
       "sections": {
         "basic": { "title": "Basic Info" },
         "windows": { "title": "Trading Windows", "format_hint": "Time format: HH:mm or HH:mm:ss" },
-        "parameters": { "title": "Parameters" },
-        "screener": { "title": "Screener Profile" },
-        "screener_filters": { "title": "Dynamic Filters" },
-        "screener_schedule": { "title": "Screener Schedule" }
+        "parameters": { "title": "Parameters" }
       },
       "fields": {
         "name": { "label": "Strategy Name", "placeholder": "e.g., Trend Strategy A" },
@@ -1210,45 +1206,6 @@
         "param_type": { "label": "Type", "placeholder": "e.g., number / string / boolean" },
         "param_value": { "label": "Value", "placeholder": "Enter parameter value" },
         "param_desc": { "label": "Description", "placeholder": "Explain parameter usage" }
-      },
-      "screener": {
-        "fields": {
-          "instrument": { "label": "Instrument", "placeholder": "e.g., STK" },
-          "location": { "label": "Location", "placeholder": "e.g., STK.US" },
-          "scan_code": { "label": "Scan Code", "placeholder": "e.g., TOP_PERC_GAIN" },
-          "number_of_rows": { "label": "Number of Rows", "placeholder": "e.g., 25" }
-        },
-        "status": {
-          "loading": "Loading screener metadata...",
-          "failed": "Failed to load screener metadata.",
-          "ready": "Metadata ready; pick values from IB options."
-        }
-      },
-      "screener_filters": {
-        "empty": "No filters yet. Add one to refine the scan.",
-        "field": { "label": "Filter Field", "placeholder": "Select a field" },
-        "value": { "label": "Value", "placeholder": "Enter a value" }
-      },
-      "screener_schedule": {
-        "mode": {
-          "label": "Run Mode",
-          "manual": "Manual",
-          "hourly": "Hourly",
-          "daily": "Daily",
-          "weekly": "Weekly",
-          "monthly": "Monthly"
-        },
-        "minute": { "label": "Minute Offset", "placeholder": "0 - 59" },
-        "time": { "label": "Run Time" },
-        "weekday": {
-          "label": "Weekday",
-          "mon": "Monday",
-          "tue": "Tuesday",
-          "wed": "Wednesday",
-          "thu": "Thursday",
-          "fri": "Friday"
-        },
-        "day": { "label": "Day of Month", "placeholder": "1 - 31" }
       },
       "mode": { "live": "Live", "paper": "Paper", "backtest": "Backtest" },
       "template": { "manual": "Manual configuration" },

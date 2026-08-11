@@ -5,7 +5,6 @@ import { useAppSelector } from '@store/hooks';
 import { fetchStrategiesPerformanceEvaluate } from '@services/strategyApi';
 import type { StrategyItem } from '@features/dashboard/types';
 import { buildZonedDate, formatDateKey, getLocalTimezone, getZonedDateParts } from '../utils/dateAggregation';
-import { isScreenerStrategy } from '../utils/strategyKind';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -145,9 +144,7 @@ export default function StrategyPerformanceModal({
   const evaluate = useCallback(async () => {
     setLoading(true);
     try {
-      const ids = visibleStrategies
-        .filter((s) => !isScreenerStrategy(s))
-        .map((s) => s.id);
+      const ids = visibleStrategies.map((s) => s.id);
 
       if (ids.length === 0) {
         setLoading(false);
@@ -189,7 +186,6 @@ export default function StrategyPerformanceModal({
       void e;
       const next: Record<string, AggregatedMetrics> = {};
       for (const s of visibleStrategies) {
-        if (isScreenerStrategy(s)) continue;
         next[s.id] = {
           id: s.id,
           name: s.name,

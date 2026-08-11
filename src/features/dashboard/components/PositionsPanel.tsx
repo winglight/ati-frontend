@@ -1234,10 +1234,7 @@ function PositionsPanel({
         {sortedWatchlistGroups.length > 0 ? (
           <div className={styles.watchlistTable}>
             {sortedWatchlistGroups.map((group) => {
-              const isManual = group.groupType === 'manual';
-              const groupBadge = isManual
-                ? t('dashboard.positions.watchlist.group_type.manual', '手动')
-                : t('dashboard.positions.watchlist.group_type.screener', '策略');
+              const groupBadge = t('dashboard.positions.watchlist.group_type.manual', '手动');
 
               return (
                 <section
@@ -1252,7 +1249,7 @@ function PositionsPanel({
                     event.dataTransfer.effectAllowed = 'move';
                   }}
                   onDragOver={(event) => {
-                    if (!onReorderWatchlistGroups && !(isManual && onMoveWatchlistItem)) {
+                    if (!onReorderWatchlistGroups && !onMoveWatchlistItem) {
                       return;
                     }
                     event.preventDefault();
@@ -1261,7 +1258,7 @@ function PositionsPanel({
                   onDrop={(event) => {
                     event.preventDefault();
                     const itemData = parseItemDragData(event);
-                    if (itemData && isManual && onMoveWatchlistItem) {
+                    if (itemData && onMoveWatchlistItem) {
                       onMoveWatchlistItem(itemData.itemId, group.id, group.items.length);
                       return;
                     }
@@ -1302,7 +1299,7 @@ function PositionsPanel({
                         type="button"
                         className={styles.watchlistGroupTitleButton}
                         onDoubleClick={() => {
-                          if (!isManual || !onRenameWatchlistGroup || watchlistBusy) {
+                          if (!onRenameWatchlistGroup || watchlistBusy) {
                             return;
                           }
                           setEditingGroup({ groupId: group.id, value: group.name });
@@ -1312,33 +1309,31 @@ function PositionsPanel({
                       </button>
                     )}
                     <span
-                      className={`${styles.groupTypeBadge} ${isManual ? styles.groupTypeManual : styles.groupTypeScreener}`}
+                      className={`${styles.groupTypeBadge} ${styles.groupTypeManual}`}
                     >
                       {groupBadge}
                     </span>
-                    {isManual ? (
-                      <button
-                        type="button"
-                        className={styles.watchlistDeleteButton}
-                        onClick={() => onDeleteWatchlistGroup?.(group.id)}
-                        disabled={watchlistBusy || !onDeleteWatchlistGroup}
-                      >
-                        Del
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.watchlistDeleteButton}
+                      onClick={() => onDeleteWatchlistGroup?.(group.id)}
+                      disabled={watchlistBusy || !onDeleteWatchlistGroup}
+                    >
+                      Del
+                    </button>
                   </div>
 
                   <div
                     className={styles.watchlistRows}
                     onDragOver={(event) => {
-                      if (!isManual || !onMoveWatchlistItem) {
+                      if (!onMoveWatchlistItem) {
                         return;
                       }
                       event.preventDefault();
                       event.dataTransfer.dropEffect = 'move';
                     }}
                     onDrop={(event) => {
-                      if (!isManual || !onMoveWatchlistItem) {
+                      if (!onMoveWatchlistItem) {
                         return;
                       }
                       event.preventDefault();
@@ -1361,23 +1356,23 @@ function PositionsPanel({
                         <div
                           key={item.id}
                           className={styles.watchlistQuoteRow}
-                          draggable={isManual && Boolean(onMoveWatchlistItem)}
+                          draggable={Boolean(onMoveWatchlistItem)}
                           onDragStart={(event) => {
-                            if (!isManual || !onMoveWatchlistItem) {
+                            if (!onMoveWatchlistItem) {
                               return;
                             }
                             event.dataTransfer.setData('text/plain', `item:${item.id}:${group.id}`);
                             event.dataTransfer.effectAllowed = 'move';
                           }}
                           onDragOver={(event) => {
-                            if (!isManual || !onMoveWatchlistItem) {
+                            if (!onMoveWatchlistItem) {
                               return;
                             }
                             event.preventDefault();
                             event.dataTransfer.dropEffect = 'move';
                           }}
                           onDrop={(event) => {
-                            if (!isManual || !onMoveWatchlistItem) {
+                            if (!onMoveWatchlistItem) {
                               return;
                             }
                             event.preventDefault();
@@ -1417,7 +1412,7 @@ function PositionsPanel({
                                 className={styles.watchlistSymbolButton}
                                 onClick={() => onSelectSymbol(item.symbol)}
                                 onDoubleClick={() => {
-                                  if (!isManual || !onUpdateWatchlistItem || watchlistBusy) {
+                                  if (!onUpdateWatchlistItem || watchlistBusy) {
                                     return;
                                   }
                                   setEditingItem({ itemId: item.id, value: item.symbol });
@@ -1446,16 +1441,14 @@ function PositionsPanel({
                           })}
 
                           <div className={styles.watchlistRowActionCell}>
-                            {isManual ? (
-                              <button
-                                type="button"
-                                className={styles.watchlistDeleteButton}
-                                onClick={() => onDeleteWatchlistItem?.(item.id)}
-                                disabled={watchlistBusy || !onDeleteWatchlistItem}
-                              >
-                                Del
-                              </button>
-                            ) : null}
+                            <button
+                              type="button"
+                              className={styles.watchlistDeleteButton}
+                              onClick={() => onDeleteWatchlistItem?.(item.id)}
+                              disabled={watchlistBusy || !onDeleteWatchlistItem}
+                            >
+                              Del
+                            </button>
                           </div>
                         </div>
                       );
