@@ -1066,7 +1066,10 @@
     "title": "策略列表",
     "actions": { "add": "新增", "refresh": "刷新", "performance": "绩效", "select_action": "操作" },
     "scope": { "running": "已启动", "all": "全部" },
-    "empty": "暂无策略，点击“新增”快速创建。",
+    "empty": {
+      "running": "当前没有已启动的策略。",
+      "all": "暂无策略，点击“新增”快速创建。"
+    },
     "card": {
       "status": { "running": "运行中", "stopped": "已停止", "error": "异常", "starting": "启动中" },
       "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
