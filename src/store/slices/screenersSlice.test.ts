@@ -72,4 +72,27 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(state.previewByRunId['preview-1'].eventType, 'screener.preview.stage.completed');
     assert.deepEqual(state.order, []);
   });
+
+  it('keeps the last stage result when a terminal preview event arrives', () => {
+    let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.stage.completed',
+        payload: { stage: 'FILTERS', count: 2, top10: [{ symbol: 'ABCD' }] }
+      }
+    }));
+    state = reducer(state, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.completed',
+        payload: { filters: 2, stagesCompleted: 4 }
+      }
+    }));
+    assert.equal(state.previewByRunId['preview-1'].eventType, 'screener.preview.completed');
+    assert.deepEqual(state.previewByRunId['preview-1'].lastStagePayload, {
+      stage: 'FILTERS', count: 2, top10: [{ symbol: 'ABCD' }]
+    });
+  });
 });

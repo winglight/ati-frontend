@@ -1138,6 +1138,8 @@
       "saving": "Saving…",
       "discardConfirm": "Discard unsaved Screener changes?",
       "delete": "Remove",
+      "add": "Add",
+      "cancel": "Cancel",
       "selectAgain": "Choose another field",
       "confirm": "Confirm",
       "catalog": {
@@ -1145,6 +1147,17 @@
         "searchScanners": "Search all Scanner Codes",
         "conditionTitle": "Add filter condition",
         "searchFields": "Search all Adapter Scanner Fields",
+        "groups": "Common catalog groups",
+        "group": {
+          "popular": "Popular",
+          "movers": "Movers",
+          "volume": "Volume",
+          "descriptive": "Descriptive",
+          "fundamental": "Fundamental",
+          "technical": "Technical",
+          "news": "News",
+          "all": "All"
+        },
         "operator": "Operator",
         "threshold": "Threshold",
         "customTitle": "Custom field and condition",
@@ -1161,7 +1174,7 @@
         "hasNews": "Has news"
       }
     },
-    "preview": { "title": "Preview results", "running": "Running…", "symbols": "{{count}} symbols" },
+    "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols" },
     "table": { "updated": "Updated", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "time": "Time", "stageSymbol": "Stage / Symbol", "trace": "Input / Output / Error" },
     "detail": {
       "createTitle": "New Screener",

@@ -30,6 +30,9 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
   const [open, setOpen] = useState(false);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(() => {
+    setQuery(value?.name ?? value?.key ?? value?.item_key ?? '');
+  }, [value]);
 
   const runSearch = async (next: string) => {
     setQuery(next);

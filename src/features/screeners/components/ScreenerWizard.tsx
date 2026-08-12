@@ -38,6 +38,8 @@ interface CustomRule {
   value: string | number | boolean | Array<string | number>;
 }
 
+type CatalogGroup = 'POPULAR' | 'MOVERS' | 'VOLUME' | 'DESCRIPTIVE' | 'FUNDAMENTAL' | 'TECHNICAL' | 'NEWS' | 'ALL';
+
 interface Draft {
   id: string;
   name: string;
@@ -58,17 +60,35 @@ const DEFAULT_FIELD_RULES: FieldRule[] = [
   { key: 'has_news', name: 'Has news', valueType: 'boolean', operators: ['EQ'], operator: 'EQ', value: true, source: 'FIELD' }
 ];
 
-const COMMON_SCANNERS: CatalogItem[] = [
-  { key: 'TOP_PERC_GAIN', name: 'Top Percentage Gainers', description: 'Stocks with the largest percentage gains.' },
-  { key: 'HOT_BY_VOLUME', name: 'Hot by Volume', description: 'Stocks with unusually high trading volume.' }
+const COMMON_SCANNERS: Array<CatalogItem & { group: CatalogGroup }> = [
+  { key: 'TOP_PERC_GAIN', name: 'Top Percentage Gainers', description: 'Stocks with the largest percentage gains.', group: 'MOVERS' },
+  { key: 'HOT_BY_VOLUME', name: 'Hot by Volume', description: 'Stocks with unusually high trading volume.', group: 'VOLUME' }
 ];
 
-const COMMON_FIELDS: Array<CatalogItem & { source: RuleSource; defaultOperator: Operator; defaultValue: number | boolean }> = [
-  { key: 'priceAbove', name: 'Minimum price', description: 'IB scanner lower price bound.', value_type: 'number', operators: ['GTE'], source: 'NATIVE', defaultOperator: 'GTE', defaultValue: 2 },
-  { key: 'priceBelow', name: 'Maximum price', description: 'IB scanner upper price bound.', value_type: 'number', operators: ['LTE'], source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20 },
-  { key: 'floatSharesBelow', name: 'Maximum float shares', description: 'Maximum freely tradable shares.', value_type: 'number', operators: ['LTE'], source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20_000_000 },
-  { key: 'has_news', name: 'Has news', description: 'Require recent company news.', value_type: 'boolean', operators: ['EQ'], source: 'FIELD', defaultOperator: 'EQ', defaultValue: true }
+const COMMON_FIELDS: Array<CatalogItem & { group: CatalogGroup; source: RuleSource; defaultOperator: Operator; defaultValue: number | boolean }> = [
+  { key: 'priceAbove', name: 'Minimum price', description: 'IB scanner lower price bound.', value_type: 'number', operators: ['GTE'], group: 'DESCRIPTIVE', source: 'NATIVE', defaultOperator: 'GTE', defaultValue: 2 },
+  { key: 'priceBelow', name: 'Maximum price', description: 'IB scanner upper price bound.', value_type: 'number', operators: ['LTE'], group: 'DESCRIPTIVE', source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20 },
+  { key: 'floatSharesBelow', name: 'Maximum float shares', description: 'Maximum freely tradable shares.', value_type: 'number', operators: ['LTE'], group: 'FUNDAMENTAL', source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20_000_000 },
+  { key: 'change_pct', name: 'Price change (%)', description: 'Percentage change from the previous regular-session close.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 10 },
+  { key: 'volume', name: 'Current volume', description: 'Current session trading volume.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 100_000 },
+  { key: 'has_news', name: 'Has news', description: 'Require recent company news.', value_type: 'boolean', operators: ['EQ'], group: 'NEWS', source: 'FIELD', defaultOperator: 'EQ', defaultValue: true }
 ];
+
+const OPERATOR_LABELS: Record<Operator, string> = {
+  EQ: '=',
+  NE: '!=',
+  GT: '>',
+  GTE: '>=',
+  LT: '<',
+  LTE: '<=',
+  BETWEEN: 'BETWEEN',
+  IN: 'IN'
+};
+
+const formatRuleValue = (ruleValue: FieldRule['value'] | CustomRule['value']): string => {
+  if (Array.isArray(ruleValue)) return ruleValue.map((item) => typeof item === 'number' ? item.toLocaleString('en-US') : String(item)).join(', ');
+  return typeof ruleValue === 'number' ? ruleValue.toLocaleString('en-US') : String(ruleValue);
+};
 
 const asOperator = (value: unknown, fallback: Operator = 'EQ'): Operator => {
   const candidate = String(value ?? '').toUpperCase();
@@ -229,8 +249,11 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState(definition ?? null);
   const [scannerPickerOpen, setScannerPickerOpen] = useState(false);
+  const [scannerEditor, setScannerEditor] = useState<CatalogItem | null>(null);
+  const [scannerGroup, setScannerGroup] = useState<CatalogGroup>('POPULAR');
   const [fieldPickerOpen, setFieldPickerOpen] = useState(false);
   const [fieldEditor, setFieldEditor] = useState<FieldRule | null>(null);
+  const [fieldGroup, setFieldGroup] = useState<CatalogGroup>('DESCRIPTIVE');
   const [customEditorOpen, setCustomEditorOpen] = useState(false);
   const [customEditor, setCustomEditor] = useState<CustomRule | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -246,9 +269,21 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     return translationKeys[key] ? t(`screeners.wizard.common.${translationKeys[key]}`) : fallback;
   };
   const previewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
-  const previewPayload = previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
+  const previewEventType = String(previewEnvelope?.eventType ?? '');
+  const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType);
+  const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled';
+  const previewPayload = previewEnvelope?.lastStagePayload && typeof previewEnvelope.lastStagePayload === 'object'
+    ? previewEnvelope.lastStagePayload as Record<string, unknown>
+    : previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
+      ? previewEnvelope.payload as Record<string, unknown>
+    : {};
+  const previewTerminalPayload = previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
     ? previewEnvelope.payload as Record<string, unknown>
     : {};
+  const previewError = previewFailed
+    ? String((previewTerminalPayload.error as Record<string, unknown> | undefined)?.code ?? previewTerminalPayload.errorCode ?? 'screener_preview_failed')
+    : null;
+  const previewRunning = previewAccepted && !previewTerminal;
   const previewTop10 = Array.isArray(previewPayload.top10)
     ? previewPayload.top10.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     : [];
@@ -277,6 +312,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const selectScanner = (item: CatalogItem) => {
     const key = String(item.key ?? item.item_key ?? '');
     if (key && !draft.discoveryKeys.includes(key)) update('discoveryKeys', [...draft.discoveryKeys, key]);
+    setScannerEditor(null);
     setScannerPickerOpen(false);
   };
 
@@ -401,10 +437,13 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
             <section className={styles.ruleSection}>
               <div className={styles.sectionHeading}><strong>{t('screeners.wizard.filterConditions')}</strong><button type="button" onClick={() => { setFieldEditor(null); setFieldPickerOpen(true); }}>{t('screeners.wizard.addCondition')}</button></div>
               <div className={styles.ruleList}>{draft.fieldRules.map((rule) => (
-                <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
+                <div className={styles.ruleRow} key={rule.key}>
+                  <button className={styles.ruleEdit} type="button" onClick={() => { setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
                   <span><strong>{commonFieldName(rule.key, rule.name)}</strong><code>{rule.key}</code></span>
-                  <b>{rule.operator}</b><span>{Array.isArray(rule.value) ? rule.value.join(', ') : String(rule.value)}</span>
-                </button>
+                  <b>{OPERATOR_LABELS[rule.operator]}</b><span>{formatRuleValue(rule.value)}</span>
+                  </button>
+                  <button className={styles.ruleDelete} type="button" aria-label={`${t('screeners.wizard.delete')} ${commonFieldName(rule.key, rule.name)}`} onClick={() => update('fieldRules', draft.fieldRules.filter((item) => item.key !== rule.key))}>×</button>
+                </div>
               ))}</div>
             </section>
           </div>
@@ -417,9 +456,9 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
               setCustomEditorOpen(true);
             }}>{t('screeners.wizard.addCustomField')}</button></div>
             <div className={styles.ruleList}>{draft.customRules.map((rule) => (
-              <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setCustomEditor({ ...rule }); setCustomEditorOpen(true); }}>
+              <button className={styles.customRuleRow} type="button" key={rule.key} onClick={() => { setCustomEditor({ ...rule }); setCustomEditorOpen(true); }}>
                 <span><strong>{rule.name}</strong><code>{rule.key}</code><small>{rule.expression}</small></span>
-                <b>{rule.operator}</b><span>{Array.isArray(rule.value) ? rule.value.join(', ') : String(rule.value)}</span>
+                <b>{OPERATOR_LABELS[rule.operator]}</b><span>{formatRuleValue(rule.value)}</span>
               </button>
             ))}</div>
           </section>
@@ -433,8 +472,8 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         ) : null}
         {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
-        {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : t('screeners.wizard.preview')}</button> : null}
-        {previewAccepted ? <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} /> : null}
+        {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
+        {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} /> : null}
       </div>
       <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>{t('screeners.wizard.previous')}</button>
@@ -446,10 +485,17 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         )}
       </footer>
 
-      <Modal open={scannerPickerOpen} onClose={() => setScannerPickerOpen(false)} title={t('screeners.wizard.catalog.scannerTitle')} size="md">
-        <div className={styles.pickerBody}>
-          <div className={styles.commonOptions}>{COMMON_SCANNERS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => selectScanner(item)}><strong>{item.name}</strong><code>{item.key}</code></button>)}</div>
-          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} onChange={selectScanner} />
+      <Modal open={scannerPickerOpen} onClose={() => { setScannerPickerOpen(false); setScannerEditor(null); }} title={t('screeners.wizard.catalog.scannerTitle')} size="md">
+        <div className={styles.pickerBody} onKeyDown={(event) => {
+          if (event.key === 'Enter') event.preventDefault();
+        }}>
+          <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
+            {(['POPULAR', 'MOVERS', 'VOLUME', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={scannerGroup === group} className={scannerGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setScannerGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
+          </div>
+          <div className={styles.commonOptions}>{COMMON_SCANNERS.filter((item) => scannerGroup === 'ALL' || scannerGroup === 'POPULAR' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
+          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
+          {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
+          <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.add')}</button></div>
         </div>
       </Modal>
 
@@ -457,13 +503,16 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         <div className={styles.pickerBody}>
           {!fieldEditor ? (
             <>
-              <div className={styles.commonOptions}>{COMMON_FIELDS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code></button>)}</div>
+              <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
+                {(['DESCRIPTIVE', 'FUNDAMENTAL', 'TECHNICAL', 'NEWS', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={fieldGroup === group} className={fieldGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setFieldGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
+              </div>
+              <div className={styles.commonOptions}>{COMMON_FIELDS.filter((item) => fieldGroup === 'ALL' || item.group === fieldGroup).map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
               <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} onChange={editCatalogField} />
             </>
           ) : (
             <>
               <div className={styles.selectedCatalog}><strong>{commonFieldName(fieldEditor.key, fieldEditor.name)}</strong><code>{fieldEditor.key}</code>{fieldEditor.description ? <p>{fieldEditor.description}</p> : null}</div>
-              <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={fieldEditor.operator} onChange={(event) => setFieldEditor({ ...fieldEditor, operator: asOperator(event.target.value) })}>{fieldEditor.operators.map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+              <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={fieldEditor.operator} onChange={(event) => setFieldEditor({ ...fieldEditor, operator: asOperator(event.target.value) })}>{fieldEditor.operators.map((operator) => <option key={operator} value={operator}>{OPERATOR_LABELS[operator]}</option>)}</select></label>
               <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.threshold')}</span>{fieldEditor.valueType === 'boolean' ? (
                 <select value={String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: event.target.value === 'true' })}><option value="true">true</option><option value="false">false</option></select>
               ) : <input type={fieldEditor.valueType === 'number' && !['BETWEEN', 'IN'].includes(fieldEditor.operator) ? 'number' : 'text'} value={Array.isArray(fieldEditor.value) ? fieldEditor.value.join(', ') : String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: parseValue(event.target.value, fieldEditor.valueType, fieldEditor.operator) })} />}</label>
@@ -481,7 +530,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
           </div>
           <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.formula')}</span><textarea rows={4} value={customEditor.expression} onChange={(event) => setCustomEditor({ ...customEditor, expression: event.target.value })} /><small>{t('screeners.wizard.catalog.formulaHint')}</small></label>
           <div className={styles.formGrid}>
-            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={customEditor.operator} onChange={(event) => setCustomEditor({ ...customEditor, operator: asOperator(event.target.value) })}>{['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'].map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={customEditor.operator} onChange={(event) => setCustomEditor({ ...customEditor, operator: asOperator(event.target.value) })}>{(['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'] as Operator[]).map((operator) => <option key={operator} value={operator}>{OPERATOR_LABELS[operator]}</option>)}</select></label>
             <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.threshold')}</span><input value={Array.isArray(customEditor.value) ? customEditor.value.join(', ') : String(customEditor.value)} onChange={(event) => setCustomEditor({ ...customEditor, value: parseValue(event.target.value, 'number', customEditor.operator) })} /></label>
           </div>
           <div className={styles.editorActions}>{draft.customRules.some((item) => item.key === customEditor.key) ? <button type="button" onClick={deleteCustomRule}>{t('screeners.wizard.delete')}</button> : null}<button type="button" className={styles.primary} onClick={saveCustomRule}>{t('screeners.wizard.confirm')}</button></div>

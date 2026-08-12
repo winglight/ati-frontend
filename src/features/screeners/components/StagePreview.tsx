@@ -2,6 +2,8 @@ import styles from './screeners.module.css';
 import { useTranslation } from '@i18n';
 
 interface Props {
+  status?: 'RUNNING' | 'COMPLETED' | 'FAILED';
+  error?: string | null;
   count?: number | null;
   items?: Array<Record<string, unknown>>;
 }
@@ -11,14 +13,15 @@ const value = (item: Record<string, unknown>, key: string) => {
   return field == null || field === '' ? '—' : String(field);
 };
 
-export default function StagePreview({ count, items = [] }: Props) {
+export default function StagePreview({ status = 'RUNNING', error, count, items = [] }: Props) {
   const { t } = useTranslation();
   return (
     <aside className={styles.previewBox}>
       <div>
         <strong>{t('screeners.preview.title')}</strong>
-        <span>{count == null ? t('screeners.preview.running') : t('screeners.preview.symbols', { count })}</span>
+        <span>{status === 'RUNNING' ? t('screeners.preview.running') : status === 'FAILED' ? t('screeners.preview.failed') : t('screeners.preview.symbols', { count: count ?? 0 })}</span>
       </div>
+      {error ? <p className={styles.previewError} role="alert">{error}</p> : null}
       {items.length ? (
         <div className={styles.previewTableWrap}>
           <table className={styles.previewTable}>
