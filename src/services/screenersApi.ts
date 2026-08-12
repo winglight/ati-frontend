@@ -124,3 +124,13 @@ export const createScreenerPreview = (
   `/screeners/definitions/${encodeURIComponent(id)}/previews`,
   { method: 'POST', body: JSON.stringify({ revision, throughStage }), signal }
 );
+
+export const createScreenerDraftPreview = (
+  definition: ScreenerDefinition,
+  throughStage: string,
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> => request('/screeners/previews', {
+  method: 'POST',
+  body: JSON.stringify({ definition, throughStage, maxSymbols: 10 }),
+  signal
+});

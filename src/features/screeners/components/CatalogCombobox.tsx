@@ -2,11 +2,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { searchScreenerCatalog } from '@services/screenersApi';
 import styles from './screeners.module.css';
 
-interface CatalogItem {
+export interface CatalogItem {
   key?: string;
   name?: string;
   description?: string;
   item_key?: string;
+  value_type?: string | null;
+  operators?: string[];
+  enumValues?: string[];
 }
 
 interface Props {

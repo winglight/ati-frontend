@@ -62,7 +62,8 @@ describe('Screeners frontend architecture contracts', () => {
     assert.doesNotMatch(wizard, /\['discovery', '发现源'\]/);
     assert.doesNotMatch(wizard, /label: 'Screener Key'/);
     assert.match(wizard, /stepKey === 'basics'/);
-    assert.match(wizard, /stepKey !== 'basics'/);
+    assert.match(wizard, /添加 Scanner Code/);
+    assert.match(wizard, /添加筛选条件/);
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
 
@@ -90,15 +91,19 @@ describe('Screeners frontend architecture contracts', () => {
     }
   });
 
-  it('renders the adapter context at every wizard step and blocks unsupported progress', () => {
+  it('keeps adapter constraints without repeating the adapter banner in the wizard', () => {
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const notice = source('src/features/screeners/components/SemanticNotice.tsx');
-    assert.match(wizard, /AdapterContextBanner capability=\{capability\} step=\{stepKey\}/);
+    assert.doesNotMatch(wizard, /AdapterContextBanner/);
     assert.match(wizard, /severity === 'BLOCKING'/);
     assert.match(wizard, /disabled=\{blocking \|\| invalid \|\| busy\}/);
     assert.match(wizard, /combination: 'ALL'/);
     assert.match(wizard, /filterCombination: 'ALL'/);
+    assert.match(wizard, /Screener 开始时间/);
+    assert.match(wizard, /America\/New_York/);
+    assert.match(wizard, /createScreenerDraftPreview/);
+    assert.doesNotMatch(wizard, /\['actions', '动作'\]/);
     assert.match(detail, /createMode && !capability\.v1StartAllowed/);
     assert.match(detail, /切换到 IBKR Paper Adapter/);
     assert.match(notice, /t\(titleKey/);

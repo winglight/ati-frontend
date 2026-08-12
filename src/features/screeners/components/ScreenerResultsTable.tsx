@@ -3,11 +3,13 @@ import styles from './screeners.module.css';
 interface Props {
   items: Array<Record<string, unknown>>;
   empty: string;
+  selectedSymbol?: string;
+  onSelect?: (symbol: string) => void;
 }
 
 const text = (value: unknown) => value == null || value === '' ? '—' : String(value);
 
-export default function ScreenerResultsTable({ items, empty }: Props) {
+export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect }: Props) {
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
 
   return (
@@ -21,7 +23,11 @@ export default function ScreenerResultsTable({ items, empty }: Props) {
             ? item.fields as Record<string, unknown>
             : {};
           return (
-            <tr key={String(item.symbol_key ?? item.id ?? index)}>
+            <tr
+              key={String(item.symbol_key ?? item.id ?? index)}
+              className={selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : undefined}
+              onClick={() => onSelect?.(String(item.symbol ?? ''))}
+            >
               <td>{text(item.updated_at ?? item.last_seen_at)}</td>
               <td><code>{text(item.symbol)}</code></td>
               <td>{text(fields.sector)}</td>

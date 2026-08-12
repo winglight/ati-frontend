@@ -37,6 +37,12 @@
 .loadMore { align-self: center; margin-top: .75rem; }
 .actionPanel { display: flex; flex-direction: column; gap: 1rem; }
 .actionPanel > div { display: flex; gap: .5rem; }
+.actionCard { display: flex; flex-direction: column; gap: .65rem; padding: .85rem; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
+.actionCard p, .actionCard small { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
+.inlineAction { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.inlineAction select { min-width: 0; padding: .5rem .6rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); }
+.selectedResultRow { background: var(--color-surface-hover); }
+.traceTable tbody tr { cursor: pointer; }
 .unsupportedAdapter { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; border: 1px solid #fca5a5; border-radius: 8px; background: #fff7ed; color: #7c2d12; }
 .unsupportedAdapter p { margin: 0; line-height: 1.55; }
 .unsupportedAdapter button { align-self: flex-start; border: 1px solid #fdba74; border-radius: 7px; background: #fff; color: #9a3412; padding: .5rem .8rem; cursor: pointer; }
@@ -78,6 +84,25 @@
 .previewTable th, .previewTable td { padding: .35rem .45rem; border-bottom: 1px solid var(--color-border-subtle); text-align: left; white-space: nowrap; }
 .previewTable th { color: var(--color-text-secondary); font-weight: 600; }
 .reviewJson { max-height: 300px; margin: 0; padding: 1rem; overflow: auto; border-radius: 8px; background: #0f172a; color: #dbeafe; font-size: .72rem; }
+.ruleSection { display: flex; flex-direction: column; gap: .65rem; padding: .8rem; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
+.sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.sectionHeading button, .previewButton, .editorActions button { border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); padding: .45rem .7rem; cursor: pointer; }
+.previewButton { align-self: flex-end; border-color: var(--color-primary); color: var(--color-primary); }
+.ruleList { display: flex; flex-direction: column; gap: .4rem; }
+.ruleRow { display: grid; grid-template-columns: minmax(0, 1fr) 80px minmax(100px, .5fr); align-items: center; gap: .75rem; width: 100%; padding: .6rem .7rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); text-align: left; cursor: pointer; }
+.ruleRow > span:first-child { display: flex; min-width: 0; flex-direction: column; gap: .15rem; }
+.ruleRow code, .selectedCatalog code, .commonOptions code { color: var(--color-text-secondary); font-size: .7rem; }
+.ruleRow small { overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.pickerBody { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.commonOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.commonOptions button { display: flex; min-width: 0; flex-direction: column; gap: .2rem; padding: .65rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); text-align: left; cursor: pointer; }
+.commonOptions button:hover, .ruleRow:hover { background: var(--color-surface-hover); }
+.selectedCatalog { padding: .7rem; border-radius: 7px; background: var(--color-surface-hover); }
+.selectedCatalog { display: flex; flex-direction: column; gap: .2rem; }
+.selectedCatalog p, .detectorIntro p { margin: 0; color: var(--color-text-secondary); font-size: .78rem; line-height: 1.5; }
+.editorActions { display: flex; justify-content: flex-end; gap: .5rem; }
+.editorActions .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.detectorIntro { display: flex; flex-direction: column; gap: .35rem; padding: .8rem; border-radius: 8px; background: var(--color-surface-hover); }
 
 @media (max-width: 1100px) {
   .rowMain { grid-template-columns: minmax(180px, 1fr) auto minmax(240px, 1fr); }
@@ -96,6 +121,10 @@
   .stepper button { width: max-content; }
   .stepper button:not(.stepActive button) { font-size: 0; }
   .formGrid { grid-template-columns: 1fr; }
+  .commonOptions { grid-template-columns: 1fr; }
+  .inlineAction { grid-template-columns: 1fr; }
+  .ruleRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .ruleRow > span:last-child { grid-column: 1 / -1; }
   .adapterBinding { width: 100%; margin-left: 0; }
 }
 

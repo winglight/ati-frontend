@@ -3,9 +3,6 @@ import styles from './screeners.module.css';
 interface Props {
   count?: number | null;
   items?: Array<Record<string, unknown>>;
-  busy?: boolean;
-  disabled?: boolean;
-  onPreview?: () => void;
 }
 
 const value = (item: Record<string, unknown>, key: string) => {
@@ -13,12 +10,12 @@ const value = (item: Record<string, unknown>, key: string) => {
   return field == null || field === '' ? '—' : String(field);
 };
 
-export default function StagePreview({ count, items = [], busy, disabled, onPreview }: Props) {
+export default function StagePreview({ count, items = [] }: Props) {
   return (
     <aside className={styles.previewBox}>
       <div>
-        <strong>当前步骤预览</strong>
-        <span>{count == null ? '尚未运行' : `${count} 个 Symbols`}</span>
+        <strong>预览结果</strong>
+        <span>{count == null ? '正在运行…' : `${count} 个 Symbols`}</span>
       </div>
       {items.length ? (
         <div className={styles.previewTableWrap}>
@@ -35,10 +32,6 @@ export default function StagePreview({ count, items = [], busy, disabled, onPrev
           </table>
         </div>
       ) : null}
-      <button type="button" disabled={disabled || busy} onClick={onPreview}>
-        {busy ? '正在启动…' : '运行到此步骤'}
-      </button>
-      {disabled ? <small>先保存 Definition 后才可运行真实预览；预览不会执行 Actions。</small> : null}
     </aside>
   );
 }
