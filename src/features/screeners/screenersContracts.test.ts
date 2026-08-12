@@ -89,7 +89,10 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /filterCombination: 'ALL'/);
     assert.match(detail, /createMode && !capability\.v1StartAllowed/);
     assert.match(detail, /切换到 IBKR Paper Adapter/);
-    assert.match(notice, /Screener V1 仅支持 Interactive Brokers/);
+    assert.match(notice, /t\(titleKey/);
+    assert.match(notice, /t\(messageKey/);
+    assert.match(notice, /screeners\.notices\.blockers/);
+    assert.doesNotMatch(notice, /<span>\{code\}<\/span>/);
   });
 
   it('requires three characters and exposes an accessible catalog combobox', () => {

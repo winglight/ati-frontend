@@ -1086,6 +1086,28 @@
     "empty": "No screeners yet; click Add to create"
   },
 
+  "screeners": {
+    "notices": {
+      "default": {
+        "infoTitle": "Adapter information",
+        "blockingTitle": "Unable to continue"
+      },
+      "ibEntitlement": {
+        "title": "IB market data subscription",
+        "message": "Real-time prices and consolidated market data depend on the subscriptions enabled for the current IB account. Missing subscriptions may make fields delayed or unavailable; verify them before running the screener."
+      },
+      "startBlocked": {
+        "title": "Unable to continue",
+        "message": "The current Broker Adapter cannot create or start Screener V1: {{reasons}}"
+      },
+      "blockers": {
+        "screener_adapter_not_supported": "The current Adapter does not declare Screener capability",
+        "screener_discovery_not_supported": "The current Adapter has no supported discovery source",
+        "screener_provider_not_available_in_v1": "Screener V1 supports Interactive Brokers only"
+      }
+    }
+  },
+
   "modals": {
     "common": {
       "cancel": "Cancel",
