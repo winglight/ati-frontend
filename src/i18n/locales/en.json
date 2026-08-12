@@ -1076,6 +1076,13 @@
     }
   },
 
+  "screeners_panel": {
+    "title": "Screeners",
+    "actions": { "add": "Add" },
+    "loading": "Loading screeners…",
+    "empty": "No screeners yet; click Add to create"
+  },
+
   "modals": {
     "common": {
       "cancel": "Cancel",
@@ -1279,7 +1286,7 @@
     "title": "SPEC Strategies",
     "filters": { "running": "Running", "all": "All" },
     "actions": { "performance": "Performance", "refresh": "Refresh", "processing": "Processing...", "start": "Start", "stop": "Stop" },
-    "empty": { "running": "No running SPEC v2 strategies.", "all": "No deployed SPEC v2 strategies." },
+    "empty": { "running": "No running SPEC strategies.", "all": "No deployed SPEC strategies." },
     "status": { "running": "Running", "error": "Error", "stopped": "Stopped" },
     "metrics": { "daily_pnl": "Daily PnL", "daily_trades": "Daily Trades" },
     "logs": { "risk": "Risk", "signal": "Signal" },

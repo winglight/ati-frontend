@@ -27,7 +27,7 @@
 }
 
 .empty {
-  padding: 2.25rem 1rem;
+  padding: 2rem 1rem;
   text-align: center;
   color: var(--color-text-tertiary);
   border: 1px dashed rgba(148, 163, 184, 0.4);

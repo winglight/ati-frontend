@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import PanelCard from '@features/dashboard/components/PanelCard';
+import { useTranslation } from '@i18n';
 import { useAppDispatch } from '@store/hooks';
 import { loadScreenerSummaries } from '@store/thunks/screeners';
 import { controlScreenerRuntime, type ScreenerRuntimeCommand } from '@services/screenersApi';
@@ -10,6 +11,7 @@ import styles from './screeners.module.css';
 const ScreenerDetailModal = lazy(() => import('./ScreenerDetailModal'));
 
 export default function ScreenersPanel() {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -40,14 +42,12 @@ export default function ScreenersPanel() {
 
   return (
     <PanelCard
-      title="Screeners"
-      subtitle="实时发现、筛选、事件检测与策略启动"
-      headerMeta={<span className={state.realtime.connected ? styles.live : styles.offline}>{state.realtime.connected ? '● LIVE' : '○ CONNECTING'}</span>}
-      actions={[{ label: '+ Screener', variant: 'primary', onClick: () => setCreateOpen(true) }]}
+      title={t('screeners_panel.title')}
+      actions={[{ label: t('screeners_panel.actions.add'), onClick: () => setCreateOpen(true) }]}
     >
       {error || state.error ? <div className={styles.error}>{error ?? state.error}</div> : null}
-      {state.status === 'loading' && !state.order.length ? <div className={styles.empty}>正在加载 Screeners…</div> : null}
-      {state.status !== 'loading' && !state.order.length ? <div className={styles.empty}>尚未创建 Screener。创建第一个 Small Cap HOD Momentum。</div> : null}
+      {state.status === 'loading' && !state.order.length ? <div className={styles.empty}>{t('screeners_panel.loading')}</div> : null}
+      {state.status !== 'loading' && !state.order.length ? <div className={styles.empty}>{t('screeners_panel.empty')}</div> : null}
       <div className={styles.rows}>
         {state.order.map((id) => (
           <ScreenerRow key={id} item={state.itemsById[id]} busy={busyId === id} onOpen={() => setSelectedId(id)} onControl={(command) => void control(id, command)} />
