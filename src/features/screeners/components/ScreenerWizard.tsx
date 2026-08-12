@@ -1,127 +1,171 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Modal from '@components/modals/Modal';
 import {
   createScreenerDefinition,
-  createScreenerPreview,
+  createScreenerDraftPreview,
   updateScreenerDefinition
 } from '@services/screenersApi';
+import { useAppSelector } from '@store/hooks';
 import type { ScreenerCapabilityProfile, ScreenerDefinition } from '../types';
-import AdapterContextBanner from './AdapterContextBanner';
-import CatalogCombobox from './CatalogCombobox';
+import CatalogCombobox, { type CatalogItem } from './CatalogCombobox';
 import DynamicParameterForm, { type ParameterControl } from './DynamicParameterForm';
 import SemanticNotice from './SemanticNotice';
 import StagePreview from './StagePreview';
 import styles from './screeners.module.css';
-import { useAppSelector } from '@store/hooks';
 
 const STEPS = [
   ['basics', '基础设置'],
-  ['fields', '字段'],
   ['customFields', '自定义字段'],
-  ['filters', '过滤条件'],
   ['detector', '事件检测'],
-  ['runtime', '运行时段'],
-  ['actions', '动作'],
   ['review', '检查并保存']
 ] as const;
 
-const PREVIEW_STAGE: Record<string, string> = {
-  fields: 'FIELDS',
-  customFields: 'CUSTOM_FIELDS',
-  filters: 'FILTERS',
-  detector: 'FILTERS',
-  runtime: 'FILTERS',
-  actions: 'FILTERS',
-  review: 'FILTERS'
-};
+type Operator = 'EQ' | 'NE' | 'GT' | 'GTE' | 'LT' | 'LTE' | 'BETWEEN' | 'IN';
+type RuleSource = 'NATIVE' | 'FIELD';
+
+interface FieldRule {
+  key: string;
+  name: string;
+  description?: string;
+  valueType: string;
+  operators: Operator[];
+  operator: Operator;
+  value: string | number | boolean | Array<string | number>;
+  source: RuleSource;
+}
+
+interface CustomRule {
+  key: string;
+  name: string;
+  expression: string;
+  operator: Operator;
+  value: string | number | boolean | Array<string | number>;
+}
 
 interface Draft {
   id: string;
   name: string;
-  priceAbove: number;
-  priceBelow: number;
-  floatSharesBelow: number;
-  relativeVolumeAtLeast: number;
-  requireNews: boolean;
   discoveryKeys: string[];
-  nativeParameters: Record<string, string | number | boolean>;
-  expression: string;
+  fieldRules: FieldRule[];
+  customRules: CustomRule[];
   minBreakPct: number;
   cooldownSeconds: number;
-  sessionStart: string;
-  sessionEnd: string;
-  actionMode: 'MANUAL' | 'AUTO_PAPER';
-  browserNotification: boolean;
-  telegramNotification: boolean;
-  strategyPackageId: number;
-  strategyVersionId: number;
-  deploymentTemplateId: string;
+  screenerStart: string;
+  screenerEnd: string;
+  timezone: string;
 }
 
+const DEFAULT_FIELD_RULES: FieldRule[] = [
+  { key: 'priceAbove', name: 'Minimum price', valueType: 'number', operators: ['GTE'], operator: 'GTE', value: 2, source: 'NATIVE' },
+  { key: 'priceBelow', name: 'Maximum price', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20, source: 'NATIVE' },
+  { key: 'floatSharesBelow', name: 'Maximum float shares', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20_000_000, source: 'NATIVE' },
+  { key: 'has_news', name: 'Has news', valueType: 'boolean', operators: ['EQ'], operator: 'EQ', value: true, source: 'FIELD' }
+];
+
+const COMMON_SCANNERS: CatalogItem[] = [
+  { key: 'TOP_PERC_GAIN', name: 'Top Percentage Gainers', description: 'Stocks with the largest percentage gains.' },
+  { key: 'HOT_BY_VOLUME', name: 'Hot by Volume', description: 'Stocks with unusually high trading volume.' }
+];
+
+const COMMON_FIELDS: Array<CatalogItem & { source: RuleSource; defaultOperator: Operator; defaultValue: number | boolean }> = [
+  { key: 'priceAbove', name: 'Minimum price', description: 'IB scanner lower price bound.', value_type: 'number', operators: ['GTE'], source: 'NATIVE', defaultOperator: 'GTE', defaultValue: 2 },
+  { key: 'priceBelow', name: 'Maximum price', description: 'IB scanner upper price bound.', value_type: 'number', operators: ['LTE'], source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20 },
+  { key: 'floatSharesBelow', name: 'Maximum float shares', description: 'Maximum freely tradable shares.', value_type: 'number', operators: ['LTE'], source: 'NATIVE', defaultOperator: 'LTE', defaultValue: 20_000_000 },
+  { key: 'has_news', name: 'Has news', description: 'Require recent company news.', value_type: 'boolean', operators: ['EQ'], source: 'FIELD', defaultOperator: 'EQ', defaultValue: true }
+];
+
+const asOperator = (value: unknown, fallback: Operator = 'EQ'): Operator => {
+  const candidate = String(value ?? '').toUpperCase();
+  return ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN', 'IN'].includes(candidate)
+    ? candidate as Operator
+    : fallback;
+};
+
+const defaultOperators = (item: CatalogItem): Operator[] => {
+  const values = (item.operators ?? []).map((value) => asOperator(value));
+  if (values.length) return values;
+  return item.value_type === 'boolean' ? ['EQ', 'NE'] : ['EQ', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'];
+};
+
+const parseValue = (value: string, valueType: string, operator: Operator): FieldRule['value'] => {
+  if (valueType === 'boolean') return value === 'true';
+  if (operator === 'BETWEEN' || operator === 'IN') {
+    return value.split(',').map((item) => item.trim()).filter(Boolean).map((item) => valueType === 'number' ? Number(item) : item);
+  }
+  return valueType === 'number' ? Number(value) : value;
+};
+
 const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
-  const priceFilter = definition?.filters.find((item) => item.fieldKey === 'price');
-  const rvolFilter = definition?.filters.find((item) => item.fieldKey === 'relative_volume');
-  const values = Array.isArray(priceFilter?.value) ? priceFilter.value : [2, 20];
-  const custom = definition?.customFields.find((item) => item.key === 'relative_volume');
+  const source = definition?.discoverySources[0] as Record<string, unknown> | undefined;
+  const parameters = (source?.parameters ?? {}) as Record<string, string | number | boolean>;
+  const parameterOperators = (source?.parameterOperators ?? {}) as Record<string, string>;
+  const nativeRules = Object.entries(parameters).map(([key, value]): FieldRule => ({
+    key,
+    name: COMMON_FIELDS.find((item) => item.key === key)?.name ?? key,
+    valueType: typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string',
+    operators: COMMON_FIELDS.find((item) => item.key === key)?.operators?.map((item) => asOperator(item)) ?? [asOperator(parameterOperators[key])],
+    operator: asOperator(parameterOperators[key], COMMON_FIELDS.find((item) => item.key === key)?.defaultOperator ?? 'EQ'),
+    value,
+    source: 'NATIVE'
+  }));
+  const nativeKeys = new Set(nativeRules.map((item) => item.key));
+  const fieldRules = (definition?.filters ?? [])
+    .filter((filter) => !(definition?.customFields ?? []).some((custom) => custom.key === filter.fieldKey))
+    .map((filter): FieldRule => ({
+      key: String(filter.fieldKey),
+      name: COMMON_FIELDS.find((item) => item.key === filter.fieldKey)?.name ?? String(filter.fieldKey),
+      valueType: typeof filter.value === 'boolean' ? 'boolean' : typeof filter.value === 'number' ? 'number' : 'string',
+      operators: [asOperator(filter.operator)],
+      operator: asOperator(filter.operator),
+      value: filter.value as FieldRule['value'],
+      source: 'FIELD'
+    }));
+  const customRules = (definition?.customFields ?? []).map((custom): CustomRule => {
+    const filter = (definition?.filters ?? []).find((item) => item.fieldKey === custom.key);
+    return {
+      key: String(custom.key),
+      name: String(custom.name ?? custom.key),
+      expression: String(custom.expression ?? ''),
+      operator: asOperator(filter?.operator, 'GTE'),
+      value: (filter?.value ?? 0) as CustomRule['value']
+    };
+  });
   return {
     id: definition?.id ?? `small-cap-hod-${Date.now().toString(36)}`,
     name: definition?.name ?? 'Small Cap - High of Day Momentum',
-    priceAbove: Number(values[0] ?? 2),
-    priceBelow: Number(values[1] ?? 20),
-    floatSharesBelow: Number((definition?.discoverySources[0]?.parameters as Record<string, unknown> | undefined)?.floatSharesBelow ?? 20_000_000),
-    relativeVolumeAtLeast: Number(rvolFilter?.value ?? 5),
-    requireNews: Boolean(definition?.filters.some((item) => item.fieldKey === 'has_news') ?? true),
     discoveryKeys: definition?.discoverySources.map((item) => String(item.catalogKey)) ?? ['TOP_PERC_GAIN', 'HOT_BY_VOLUME'],
-    nativeParameters: {
-      ...((definition?.discoverySources[0]?.parameters as Record<string, string | number | boolean> | undefined) ?? {})
-    },
-    expression: String(custom?.expression ?? 'sessionCumVolume / mean_by_session_time(sessionCumVolume, 20)'),
+    fieldRules: nativeRules.length || fieldRules.length
+      ? [...nativeRules, ...fieldRules.filter((item) => !nativeKeys.has(item.key))]
+      : DEFAULT_FIELD_RULES.map((item) => ({ ...item })),
+    customRules: customRules.length ? customRules : [{
+      key: 'relative_volume',
+      name: 'Relative Volume',
+      expression: 'sessionCumVolume / mean_by_session_time(sessionCumVolume, 20)',
+      operator: 'GTE',
+      value: 5
+    }],
     minBreakPct: Number(definition?.detector.minBreakPct ?? 0),
     cooldownSeconds: Number(definition?.detector.cooldownSeconds ?? 60),
-    sessionStart: String(definition?.runtime.sessionStart ?? '04:00'),
-    sessionEnd: String(definition?.runtime.sessionEnd ?? '16:00'),
-    actionMode: definition?.actions.mode === 'AUTO_PAPER' ? 'AUTO_PAPER' : 'MANUAL',
-    browserNotification: Boolean(definition?.actions.browserNotification ?? true),
-    telegramNotification: Boolean(definition?.actions.telegramNotification ?? false),
-    strategyPackageId: Number(definition?.actions.strategyPackageId ?? 0),
-    strategyVersionId: Number(definition?.actions.strategyVersionId ?? 0),
-    deploymentTemplateId: String(definition?.actions.deploymentTemplateId ?? '')
+    screenerStart: String(definition?.runtime.sessionStart ?? '04:00'),
+    screenerEnd: String(definition?.runtime.sessionEnd ?? '16:00'),
+    timezone: String(definition?.runtime.timezone ?? 'America/New_York')
   };
 };
 
 const controlsByStep: Record<string, ParameterControl[]> = {
   basics: [
-    { key: 'name', label: '名称', type: 'text' }
-  ],
-  filters: [
-    { key: 'priceAbove', label: '最低价格', type: 'number', min: 0.01, step: 0.01 },
-    { key: 'priceBelow', label: '最高价格', type: 'number', min: 0.01, step: 0.01 },
-    { key: 'floatSharesBelow', label: '最大 Float Shares', type: 'number', min: 1 },
-    { key: 'relativeVolumeAtLeast', label: '最小 Relative Volume', type: 'number', min: 0.01, step: 0.1 },
-    { key: 'requireNews', label: '必须有新闻', type: 'boolean' }
+    { key: 'name', label: '名称', type: 'text' },
+    { key: 'screenerStart', label: 'Screener 开始时间', type: 'time' },
+    { key: 'screenerEnd', label: 'Screener 结束时间', type: 'time' },
+    { key: 'timezone', label: '时区', type: 'select', options: ['America/New_York', 'UTC', 'Asia/Shanghai'], hint: '默认使用纽约时间（America/New_York），并自动处理夏令时。' }
   ],
   detector: [
-    { key: 'minBreakPct', label: 'HOD 最小突破比例 %', type: 'number', min: 0, step: 0.01 },
-    { key: 'cooldownSeconds', label: '事件冷却秒数', type: 'number', min: 0, max: 86400 }
-  ],
-  runtime: [
-    { key: 'sessionStart', label: 'Session 开始', type: 'time' },
-    { key: 'sessionEnd', label: 'Session 结束', type: 'time' }
-  ],
-  actions: [
-    { key: 'actionMode', label: '动作模式', type: 'select', options: ['MANUAL', 'AUTO_PAPER'] },
-    { key: 'browserNotification', label: '浏览器通知', type: 'boolean' },
-    { key: 'telegramNotification', label: 'Telegram 通知', type: 'boolean' },
-    { key: 'strategyPackageId', label: 'Strategy Package ID', type: 'number', min: 0 },
-    { key: 'strategyVersionId', label: 'Strategy Version ID', type: 'number', min: 0 },
-    { key: 'deploymentTemplateId', label: 'Deployment Template ID', type: 'text', hint: 'AUTO_PAPER 必须精确指定三个目标字段' }
+    { key: 'minBreakPct', label: '最小突破比例 (%)', type: 'number', min: 0, step: 0.01, hint: '新价格必须比此前的当日最高价至少高出该比例。0 表示只要创出新高即可。' },
+    { key: 'cooldownSeconds', label: '事件冷却时间（秒）', type: 'number', min: 0, max: 86400, hint: '同一股票触发一次后，在这段时间内不重复通知或执行动作。' }
   ]
 };
 
-const buildDefinition = (
-  draft: Draft,
-  capability: ScreenerCapabilityProfile,
-  current?: ScreenerDefinition | null
-): ScreenerDefinition => {
+const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, current?: ScreenerDefinition | null): ScreenerDefinition => {
   const catalogVersion = capability.catalogVersions.active ?? Object.values(capability.catalogVersions)[0] ?? 'unknown';
   const binding = current?.adapterBinding ?? {
     bindingId: `binding-${crypto.randomUUID()}`,
@@ -131,15 +175,14 @@ const buildDefinition = (
     connectionProfileId: capability.adapter.id,
     createdWithCapabilityVersion: capability.profileId
   };
-  const nativeParameters = {
-    ...draft.nativeParameters,
-    priceAbove: draft.priceAbove,
-    priceBelow: draft.priceBelow,
-    floatSharesBelow: draft.floatSharesBelow
-  };
+  const nativeRules = draft.fieldRules.filter((item) => item.source === 'NATIVE');
+  const logicalRules = draft.fieldRules.filter((item) => item.source === 'FIELD');
+  const parameters = Object.fromEntries(nativeRules.map((item) => [item.key, item.value]));
+  const parameterOperators = Object.fromEntries(nativeRules.map((item) => [item.key, item.operator]));
+  const selectedFields = new Set(['price', 'sessionCumVolume', 'high_of_day', ...logicalRules.map((item) => item.key)]);
   return {
     schemaVersion: 'screener.definition.v1',
-    id: current?.id ?? draft.id.trim(),
+    id: current?.id ?? draft.id,
     revision: current?.revision ?? 1,
     name: draft.name.trim(),
     adapterBinding: binding,
@@ -150,32 +193,24 @@ const buildDefinition = (
       instrument: 'STK',
       locationCode: 'STK.US.MAJOR',
       maxRows: 50,
-      parameters: nativeParameters
+      parameters,
+      parameterOperators
     })),
     combination: 'ALL',
-    fields: [
-      { key: 'price' }, { key: 'sessionCumVolume' }, { key: 'high_of_day' },
-      ...(draft.requireNews ? [{ key: 'has_news' }] : [])
-    ],
-    customFields: [{ key: 'relative_volume', name: 'Relative Volume', expression: draft.expression }],
+    fields: [...selectedFields].map((key) => ({ key })),
+    customFields: draft.customRules.map(({ key, name, expression }) => ({ key, name, expression })),
     filters: [
-      { fieldKey: 'price', operator: 'BETWEEN', value: [draft.priceAbove, draft.priceBelow] },
-      { fieldKey: 'relative_volume', operator: 'GTE', value: draft.relativeVolumeAtLeast },
-      ...(draft.requireNews ? [{ fieldKey: 'has_news', operator: 'EQ', value: true }] : [])
+      ...logicalRules.map(({ key, operator, value }) => ({ fieldKey: key, operator, value })),
+      ...draft.customRules.map(({ key, operator, value }) => ({ fieldKey: key, operator, value }))
     ],
     filterCombination: 'ALL',
     detector: { type: 'NEW_HIGH_OF_DAY', minBreakPct: draft.minBreakPct, cooldownSeconds: draft.cooldownSeconds },
-    runtime: { mode: 'SESSION', timezone: 'America/New_York', sessionStart: draft.sessionStart, sessionEnd: draft.sessionEnd, candidateTtlSeconds: 60 },
+    runtime: { mode: 'SESSION', timezone: draft.timezone, sessionStart: draft.screenerStart, sessionEnd: draft.screenerEnd, candidateTtlSeconds: 60 },
     actions: {
       ...(current?.actions ?? {}),
-      mode: draft.actionMode,
-      browserNotification: draft.browserNotification,
-      telegramNotification: draft.telegramNotification,
-      ...(draft.actionMode === 'AUTO_PAPER' ? {
-        strategyPackageId: draft.strategyPackageId,
-        strategyVersionId: draft.strategyVersionId,
-        deploymentTemplateId: draft.deploymentTemplateId
-      } : {})
+      mode: current?.actions.mode ?? 'MANUAL',
+      browserNotification: true,
+      telegramNotification: Boolean(current?.actions.telegramNotification ?? false)
     }
   } as ScreenerDefinition;
 };
@@ -196,6 +231,11 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const [previewRunId, setPreviewRunId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState(definition ?? null);
+  const [scannerPickerOpen, setScannerPickerOpen] = useState(false);
+  const [fieldPickerOpen, setFieldPickerOpen] = useState(false);
+  const [fieldEditor, setFieldEditor] = useState<FieldRule | null>(null);
+  const [customEditorOpen, setCustomEditorOpen] = useState(false);
+  const [customEditor, setCustomEditor] = useState<CustomRule | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
   const [stepKey, stepLabel] = STEPS[stepIndex];
@@ -209,23 +249,62 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey) && notice.severity !== 'INFO');
   const blocking = notices.some((notice) => notice.severity === 'BLOCKING') || capability.steps[stepKey]?.supported === false;
   const invalid = !draft.name.trim()
-    || !draft.id.trim()
     || !draft.discoveryKeys.length
-    || draft.priceAbove >= draft.priceBelow
-    || (draft.actionMode === 'AUTO_PAPER' && (!draft.strategyPackageId || !draft.strategyVersionId || !draft.deploymentTemplateId.trim()));
+    || draft.screenerStart >= draft.screenerEnd;
+  const canPreview = (stepKey === 'basics' && draft.discoveryKeys.length > 0)
+    || (stepKey === 'customFields' && draft.discoveryKeys.length > 0 && draft.customRules.length > 0);
 
-  const update = (key: string, value: unknown) => {
-    setDraft((current) => ({ ...current, [key]: value }));
+  const markChanged = () => {
+    setPreviewAccepted(false);
+    setPreviewRunId(null);
     if (!dirty) {
       setDirty(true);
       onDirtyChange(true);
     }
   };
 
+  const update = (key: string, value: unknown) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    markChanged();
+  };
+
+  const selectScanner = (item: CatalogItem) => {
+    const key = String(item.key ?? item.item_key ?? '');
+    if (key && !draft.discoveryKeys.includes(key)) update('discoveryKeys', [...draft.discoveryKeys, key]);
+    setScannerPickerOpen(false);
+  };
+
+  const editCatalogField = (item: CatalogItem & { source?: RuleSource; defaultOperator?: Operator; defaultValue?: number | boolean }) => {
+    const key = String(item.key ?? item.item_key ?? '');
+    const operators = defaultOperators(item);
+    setFieldEditor({
+      key,
+      name: String(item.name ?? key),
+      description: item.description,
+      valueType: String(item.value_type ?? 'number'),
+      operators,
+      operator: item.defaultOperator ?? operators[0],
+      value: item.defaultValue ?? (item.value_type === 'boolean' ? true : 0),
+      source: item.source ?? 'NATIVE'
+    });
+  };
+
+  const saveFieldRule = () => {
+    if (!fieldEditor?.key) return;
+    update('fieldRules', [...draft.fieldRules.filter((item) => item.key !== fieldEditor.key), fieldEditor]);
+    setFieldPickerOpen(false);
+    setFieldEditor(null);
+  };
+
+  const saveCustomRule = () => {
+    if (!customEditor?.key.trim() || !customEditor.expression.trim()) return;
+    update('customRules', [...draft.customRules.filter((item) => item.key !== customEditor.key), customEditor]);
+    setCustomEditorOpen(false);
+    setCustomEditor(null);
+  };
+
   const save = async () => {
-    if (blocking || invalid) {
-      return;
-    }
+    if (blocking || invalid) return;
     setBusy(true);
     setError(null);
     controllerRef.current?.abort();
@@ -248,14 +327,19 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   };
 
   const preview = async () => {
-    if (!lastSaved) return;
+    if (!canPreview || blocking || invalid) return;
     setBusy(true);
     setError(null);
+    setPreviewAccepted(false);
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const accepted = await createScreenerPreview(lastSaved.id, lastSaved.revision, PREVIEW_STAGE[stepKey], controller.signal);
+      const accepted = await createScreenerDraftPreview(
+        buildDefinition(draft, capability, lastSaved),
+        stepKey === 'basics' ? 'DISCOVERY' : 'CUSTOM_FIELDS',
+        controller.signal
+      );
       setPreviewRunId(String(accepted.runId ?? ''));
       setPreviewAccepted(true);
     } catch (reason) {
@@ -277,48 +361,54 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         ))}
       </ol>
       <div className={styles.wizardBody}>
-        <AdapterContextBanner capability={capability} step={stepKey} />
         {notices.map((notice) => <SemanticNotice key={notice.code} {...notice} />)}
-        <header className={styles.stepHeader}><h3>{stepIndex + 1}. {stepLabel}</h3><p>页面只编辑统一 Logical Definition；执行方式由当前 Adapter 的 Capability 编译决定。</p></header>
+        <header className={styles.stepHeader}><h3>{stepIndex + 1}. {stepLabel}</h3></header>
 
         {controlsByStep[stepKey] ? <DynamicParameterForm controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
+
         {stepKey === 'basics' ? (
           <div className={styles.stack}>
-            <p>多个发现源固定使用交集（ALL），不支持并集。</p>
-            <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`删除 ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
-            <CatalogCombobox kind="discovery_source" label="添加 Scanner Code" onChange={(item) => {
-              const key = String(item.key ?? item.item_key ?? '');
-              if (key && !draft.discoveryKeys.includes(key)) update('discoveryKeys', [...draft.discoveryKeys, key]);
-            }} />
-            <CatalogCombobox kind="native_field" label="添加 Adapter Scanner Field / 参数" onChange={(item) => {
-              const key = String(item.key ?? item.item_key ?? '');
-              if (key && !(key in draft.nativeParameters)) update('nativeParameters', { ...draft.nativeParameters, [key]: 0 });
-            }} />
-            {Object.keys(draft.nativeParameters).length ? (
-              <div className={styles.formGrid}>
-                {Object.entries(draft.nativeParameters).map(([key, value]) => (
-                  <label className={styles.fieldLabel} key={key}>
-                    <span>{key}</span>
-                    <input value={String(value)} onChange={(event) => update('nativeParameters', { ...draft.nativeParameters, [key]: event.target.value })} />
-                    <button type="button" onClick={() => {
-                      const next = { ...draft.nativeParameters };
-                      delete next[key];
-                      update('nativeParameters', next);
-                    }}>删除</button>
-                  </label>
-                ))}
-              </div>
-            ) : null}
+            <section className={styles.ruleSection}>
+              <div className={styles.sectionHeading}><strong>Scanner Codes</strong><button type="button" onClick={() => setScannerPickerOpen(true)}>添加 Scanner Code</button></div>
+              <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`删除 ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
+            </section>
+            <section className={styles.ruleSection}>
+              <div className={styles.sectionHeading}><strong>筛选条件</strong><button type="button" onClick={() => { setFieldEditor(null); setFieldPickerOpen(true); }}>添加条件</button></div>
+              <div className={styles.ruleList}>{draft.fieldRules.map((rule) => (
+                <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
+                  <span><strong>{rule.name}</strong><code>{rule.key}</code></span>
+                  <b>{rule.operator}</b><span>{Array.isArray(rule.value) ? rule.value.join(', ') : String(rule.value)}</span>
+                </button>
+              ))}</div>
+            </section>
           </div>
         ) : null}
-        {stepKey === 'fields' ? <div className={styles.readonlyList}><code>price</code><code>sessionCumVolume</code><code>high_of_day</code>{draft.requireNews ? <code>has_news</code> : null}</div> : null}
-        {stepKey === 'customFields' ? <label className={styles.fieldLabel}><span>relative_volume</span><textarea value={draft.expression} rows={4} onChange={(event) => update('expression', event.target.value)} /><small>仅支持默认字段、允许的函数及 + - * / 和括号；由共享 Feature Engine 校验。</small></label> : null}
+
+        {stepKey === 'customFields' ? (
+          <section className={styles.ruleSection}>
+            <div className={styles.sectionHeading}><strong>自定义字段和条件</strong><button type="button" onClick={() => {
+              setCustomEditor({ key: '', name: '', expression: '', operator: 'GTE', value: 0 });
+              setCustomEditorOpen(true);
+            }}>添加自定义字段</button></div>
+            <div className={styles.ruleList}>{draft.customRules.map((rule) => (
+              <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setCustomEditor({ ...rule }); setCustomEditorOpen(true); }}>
+                <span><strong>{rule.name}</strong><code>{rule.key}</code><small>{rule.expression}</small></span>
+                <b>{rule.operator}</b><span>{Array.isArray(rule.value) ? rule.value.join(', ') : String(rule.value)}</span>
+              </button>
+            ))}</div>
+          </section>
+        ) : null}
+
+        {stepKey === 'detector' ? (
+          <section className={styles.detectorIntro}>
+            <strong>HOD（High of Day，当日最高价）</strong>
+            <p>系统持续观察已经通过筛选的股票；当最新成交价超过该股票此前的当日最高价时，产生一次“新 HOD”事件。</p>
+          </section>
+        ) : null}
         {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
-        {previewAccepted ? <div className={styles.success}>预览任务已接受；逐步结果会通过实时事件更新，不轮询。</div> : null}
-        {stepKey !== 'basics' ? (
-          <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} disabled={!lastSaved || blocking} busy={busy} onPreview={() => void preview()} />
-        ) : null}
+        {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || blocking || invalid} onClick={() => void preview()}>{busy ? '预览启动中…' : 'Preview'}</button> : null}
+        {previewAccepted ? <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} /> : null}
       </div>
       <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>上一步</button>
@@ -329,6 +419,48 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
           <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => void save()}>{busy ? '保存中…' : '保存 Definition'}</button>
         )}
       </footer>
+
+      <Modal open={scannerPickerOpen} onClose={() => setScannerPickerOpen(false)} title="添加 Scanner Code" size="md">
+        <div className={styles.pickerBody}>
+          <div className={styles.commonOptions}>{COMMON_SCANNERS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => selectScanner(item)}><strong>{item.name}</strong><code>{item.key}</code></button>)}</div>
+          <CatalogCombobox kind="discovery_source" label="搜索全部 Scanner Codes" onChange={selectScanner} />
+        </div>
+      </Modal>
+
+      <Modal open={fieldPickerOpen} onClose={() => { setFieldPickerOpen(false); setFieldEditor(null); }} title="添加筛选条件" size="md">
+        <div className={styles.pickerBody}>
+          {!fieldEditor ? (
+            <>
+              <div className={styles.commonOptions}>{COMMON_FIELDS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{item.name}</strong><code>{item.key}</code></button>)}</div>
+              <CatalogCombobox kind="native_field" label="搜索全部 Adapter Scanner Fields" onChange={editCatalogField} />
+            </>
+          ) : (
+            <>
+              <div className={styles.selectedCatalog}><strong>{fieldEditor.name}</strong><code>{fieldEditor.key}</code>{fieldEditor.description ? <p>{fieldEditor.description}</p> : null}</div>
+              <label className={styles.fieldLabel}><span>条件</span><select value={fieldEditor.operator} onChange={(event) => setFieldEditor({ ...fieldEditor, operator: asOperator(event.target.value) })}>{fieldEditor.operators.map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+              <label className={styles.fieldLabel}><span>阈值</span>{fieldEditor.valueType === 'boolean' ? (
+                <select value={String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: event.target.value === 'true' })}><option value="true">true</option><option value="false">false</option></select>
+              ) : <input type={fieldEditor.valueType === 'number' && !['BETWEEN', 'IN'].includes(fieldEditor.operator) ? 'number' : 'text'} value={Array.isArray(fieldEditor.value) ? fieldEditor.value.join(', ') : String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: parseValue(event.target.value, fieldEditor.valueType, fieldEditor.operator) })} />}</label>
+              <div className={styles.editorActions}><button type="button" onClick={() => setFieldEditor(null)}>重新选择</button><button type="button" className={styles.primary} onClick={saveFieldRule}>确定</button></div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal open={customEditorOpen} onClose={() => { setCustomEditorOpen(false); setCustomEditor(null); }} title="自定义字段和条件" size="md">
+        {customEditor ? <div className={styles.pickerBody}>
+          <div className={styles.formGrid}>
+            <label className={styles.fieldLabel}><span>字段 Key</span><input value={customEditor.key} onChange={(event) => setCustomEditor({ ...customEditor, key: event.target.value.trim().replace(/\s+/g, '_') })} /></label>
+            <label className={styles.fieldLabel}><span>名称</span><input value={customEditor.name} onChange={(event) => setCustomEditor({ ...customEditor, name: event.target.value })} /></label>
+          </div>
+          <label className={styles.fieldLabel}><span>计算公式</span><textarea rows={4} value={customEditor.expression} onChange={(event) => setCustomEditor({ ...customEditor, expression: event.target.value })} /><small>可使用系统字段、受支持函数、+ - * / 和括号；由共享 Feature Engine 校验。</small></label>
+          <div className={styles.formGrid}>
+            <label className={styles.fieldLabel}><span>条件</span><select value={customEditor.operator} onChange={(event) => setCustomEditor({ ...customEditor, operator: asOperator(event.target.value) })}>{['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'].map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+            <label className={styles.fieldLabel}><span>阈值</span><input value={Array.isArray(customEditor.value) ? customEditor.value.join(', ') : String(customEditor.value)} onChange={(event) => setCustomEditor({ ...customEditor, value: parseValue(event.target.value, 'number', customEditor.operator) })} /></label>
+          </div>
+          <div className={styles.editorActions}><button type="button" className={styles.primary} onClick={saveCustomRule}>确定</button></div>
+        </div> : null}
+      </Modal>
     </div>
   );
 }
