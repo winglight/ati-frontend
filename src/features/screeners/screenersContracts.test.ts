@@ -44,6 +44,13 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /ScreenerResultsTable/);
   });
 
+  it('does not cancel summary requests when their Redux status changes', () => {
+    const hook = source('src/features/screeners/hooks/useScreenersFeed.ts');
+    assert.match(hook, /return \(\) => task\.abort\(\);\n\s*}, \[dispatch, token\]\);/);
+    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*void dispatch\(loadScreenerSummaries\(\)\);/);
+    assert.doesNotMatch(hook, /const task = dispatch\(loadScreenerSummaries\(\)\);\n\s*return \(\) => task\.abort\(\);\n\s*}, \[dispatch, state\./);
+  });
+
   it('shows classification in every stage preview and final results', () => {
     const preview = source('src/features/screeners/components/StagePreview.tsx');
     const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
