@@ -32,7 +32,7 @@ function BrokerAdapterSwitchConfirmModal({
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   const [validation, setValidation] = useState<BrokerTargetValidation | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [validationNonce, setValidationNonce] = useState(0);
+  const [validationRequest, setValidationRequest] = useState(0);
   const validating = open && Boolean(target) && validation === null && validationError === null;
 
   useEffect(() => {
@@ -65,20 +65,11 @@ function BrokerAdapterSwitchConfirmModal({
       cancelled = true;
       controller.abort();
     };
-  }, [open, t, target, validationNonce]);
+  }, [open, t, target, validationRequest]);
 
   useEffect(() => {
     if (open && validation?.valid) confirmRef.current?.focus();
   }, [open, validation?.valid]);
-
-  useEffect(() => {
-    if (!open || !validation || validation.valid) return;
-    const timer = globalThis.setTimeout(
-      () => setValidationNonce((value) => value + 1),
-      5000
-    );
-    return () => globalThis.clearTimeout(timer);
-  }, [open, validation]);
 
   const checks = useMemo(() => {
     const blockers = validation?.blockers ?? [];
@@ -201,13 +192,13 @@ function BrokerAdapterSwitchConfirmModal({
         ) : null}
         {validation && !validation.valid ? (
           <p className={styles.validationMessage}>
-            {t('topbar.broker_switch.confirm.rechecking')}
+            {t('topbar.broker_switch.confirm.retry_manually')}
           </p>
         ) : null}
         {validationError ? (
           <div className={styles.validationError} role="alert">
             <span>{validationError}</span>
-            <button type="button" onClick={() => setValidationNonce((value) => value + 1)}>
+            <button type="button" onClick={() => setValidationRequest((value) => value + 1)}>
               {t('common.retry')}
             </button>
           </div>

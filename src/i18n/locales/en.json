@@ -117,6 +117,11 @@
       "status": {
         "connected": "Connected",
         "switching": "Switching",
+        "validating": "Validating",
+        "restarting": "Restarting target",
+        "verifying": "Verifying target",
+        "refreshing": "Refreshing services",
+        "rolling_back": "Rolling back",
         "intervention": "Recovery required",
         "unknown": "Status unknown"
       },
@@ -128,7 +133,7 @@
         "check_strategies": "No Legacy Strategy or Strategy Spec deployment may be running.",
         "pause_side_effects": "New orders and strategy starts are paused while switching.",
         "checking": "Checking the current runtime state…",
-        "rechecking": "Unmet conditions are rechecked automatically every 5 seconds.",
+        "retry_manually": "Resolve the blockers, then reopen this dialog to validate again.",
         "validation_failed": "Unable to complete the adapter switch safety checks.",
         "validation_timed_out": "The target broker did not connect in time. Verify the broker gateway, then retry.",
         "reason_spec_running": "{{count}} Strategy Spec deployment is still running. Stop it before switching.",
