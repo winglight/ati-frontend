@@ -140,7 +140,6 @@
         "reason_target_unavailable": "The target Adapter is unavailable or is already active.",
         "reason_target_not_configured": "The target Adapter is not fully configured.",
         "reason_target_probe_failed": "The target Adapter failed its connection and read-only probe.",
-        "reason_current_not_ready": "The current Adapter is not ready.",
         "reason_selection_changed": "The active Adapter state does not match the persisted selection. Refresh after the runtime state stabilizes.",
         "reason_switch_in_progress": "Another Adapter switch is already in progress.",
         "reason_preflight_unavailable": "The {{source}} safety check is currently unavailable.",

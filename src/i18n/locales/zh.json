@@ -140,7 +140,6 @@
         "reason_target_unavailable": "目标 Adapter 当前不可用，或者已经是活动 Adapter。",
         "reason_target_not_configured": "目标 Adapter 尚未完成配置。",
         "reason_target_probe_failed": "目标 Adapter 未通过连接和只读探测。",
-        "reason_current_not_ready": "当前 Adapter 尚未就绪。",
         "reason_selection_changed": "当前 Adapter 状态与持久化选择不一致，请等待运行状态稳定后刷新。",
         "reason_switch_in_progress": "当前已有另一个 Adapter 切换正在进行。",
         "reason_preflight_unavailable": "暂时无法完成 {{source}} 安全检查。",
