@@ -72,6 +72,10 @@
 .previewBox { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: auto; padding: .75rem; border: 1px dashed var(--color-border-subtle); border-radius: 8px; }
 .previewBox > div:first-child { display: flex; flex-direction: column; margin-right: auto; }
 .previewBox small { flex-basis: 100%; color: var(--color-text-secondary); }
+.previewTableWrap { flex-basis: 100%; max-width: 100%; overflow-x: auto; }
+.previewTable { width: 100%; border-collapse: collapse; font-size: .72rem; }
+.previewTable th, .previewTable td { padding: .35rem .45rem; border-bottom: 1px solid var(--color-border-subtle); text-align: left; white-space: nowrap; }
+.previewTable th { color: var(--color-text-secondary); font-weight: 600; }
 .reviewJson { max-height: 300px; margin: 0; padding: 1rem; overflow: auto; border-radius: 8px; background: #0f172a; color: #dbeafe; font-size: .72rem; }
 
 @media (max-width: 1100px) {
