@@ -120,4 +120,17 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(combo, /event\.key === 'ArrowDown'/);
     assert.match(combo, /event\.key === 'Enter'/);
   });
+
+  it('formats filter rules and keeps preview state driven by pushed terminal events', () => {
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    const slice = source('src/store/slices/screenersSlice.ts');
+    assert.match(wizard, /GTE: '>='/);
+    assert.match(wizard, /LTE: '<='/);
+    assert.match(wizard, /toLocaleString\('en-US'\)/);
+    assert.match(wizard, /className=\{styles\.ruleDelete\}/);
+    assert.match(wizard, /disabled=\{busy \|\| previewRunning/);
+    assert.match(wizard, /scannerEditor && selectScanner\(scannerEditor\)/);
+    assert.match(wizard, /catalogGroups/);
+    assert.match(slice, /lastStagePayload/);
+  });
 });

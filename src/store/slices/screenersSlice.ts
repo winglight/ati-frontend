@@ -70,7 +70,18 @@ const screenersSlice = createSlice({
 
       if (envelope.event === 'screener.preview.event') {
         const runId = String(envelope.payload.runId ?? '').trim();
-        if (runId) state.previewByRunId[runId] = envelope.payload;
+        if (runId) {
+          const current = state.previewByRunId[runId] ?? {};
+          const eventType = String(envelope.payload.eventType ?? '');
+          const stagePayload = eventType === 'screener.preview.stage.completed'
+            ? envelope.payload.payload
+            : current.lastStagePayload;
+          state.previewByRunId[runId] = {
+            ...current,
+            ...envelope.payload,
+            ...(stagePayload && typeof stagePayload === 'object' ? { lastStagePayload: stagePayload } : {})
+          };
+        }
         return;
       }
       const id = readId(envelope.payload);

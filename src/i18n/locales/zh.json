@@ -1137,6 +1137,8 @@
       "saving": "保存中…",
       "discardConfirm": "放弃尚未保存的 Screener 修改？",
       "delete": "删除",
+      "add": "添加",
+      "cancel": "取消",
       "selectAgain": "重新选择",
       "confirm": "确定",
       "catalog": {
@@ -1144,6 +1146,17 @@
         "searchScanners": "搜索全部 Scanner Codes",
         "conditionTitle": "添加筛选条件",
         "searchFields": "搜索全部 Adapter Scanner Fields",
+        "groups": "常用目录分组",
+        "group": {
+          "popular": "常用",
+          "movers": "涨跌幅",
+          "volume": "成交量",
+          "descriptive": "描述",
+          "fundamental": "基本面",
+          "technical": "技术指标",
+          "news": "新闻",
+          "all": "全部"
+        },
         "operator": "条件",
         "threshold": "阈值",
         "customTitle": "自定义字段和条件",
@@ -1160,7 +1173,7 @@
         "hasNews": "必须有新闻"
       }
     },
-    "preview": { "title": "预览结果", "running": "正在运行…", "symbols": "{{count}} 个 Symbols" },
+    "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols" },
     "table": { "updated": "更新时间", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "time": "时间", "stageSymbol": "阶段 / Symbol", "trace": "输入 / 输出 / 错误" },
     "detail": {
       "createTitle": "新建 Screener",
