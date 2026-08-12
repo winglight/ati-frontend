@@ -131,6 +131,7 @@
         "checking": "Checking the current runtime state…",
         "rechecking": "Unmet conditions are rechecked automatically every 5 seconds.",
         "validation_failed": "Unable to complete the adapter switch safety checks.",
+        "validation_timed_out": "The target broker did not connect in time. Verify the broker gateway, then retry.",
         "reason_spec_running": "{{count}} Strategy Spec deployment is still running. Stop it before switching.",
         "reason_spec_running_other": "{{count}} Strategy Spec deployments are still running. Stop them before switching.",
         "reason_legacy_running": "{{count}} Legacy Strategy is still running. Stop it before switching.",
