@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
+import { resolveLicenseStartupAction } from '@services/licenseApi';
 import {
   buildStudioMembershipPurchaseUrl,
   LOCAL_MEMBERSHIP_PURCHASE_EVENT,
   type MembershipPurchaseRequest
 } from '@services/membershipPurchase';
+import { useAppSelector } from '@store/hooks';
 
 const reasonText = (
   request: MembershipPurchaseRequest,
@@ -47,6 +49,8 @@ const reasonText = (
 export default function MembershipPurchasePrompt() {
   const { i18n } = useTranslation();
   const [request, setRequest] = useState<MembershipPurchaseRequest | null>(null);
+  const license = useAppSelector((state) => state.license.snapshot);
+  const automaticPromptKeyRef = useRef<string | null>(null);
   const chinese = i18n.language.toLowerCase().startsWith('zh');
 
   useEffect(() => {
@@ -59,6 +63,20 @@ export default function MembershipPurchasePrompt() {
     window.addEventListener(LOCAL_MEMBERSHIP_PURCHASE_EVENT, handleRequest);
     return () => window.removeEventListener(LOCAL_MEMBERSHIP_PURCHASE_EVENT, handleRequest);
   }, []);
+
+  useEffect(() => {
+    if (resolveLicenseStartupAction(license) !== 'membership') {
+      automaticPromptKeyRef.current = null;
+      return;
+    }
+    const promptKey = license?.environment_id || license?.install_id || 'bound-membership-invalid';
+    if (automaticPromptKeyRef.current === promptKey) return;
+    automaticPromptKeyRef.current = promptKey;
+    setRequest({
+      reason: 'membership_expired',
+      feature: 'Local trading system'
+    });
+  }, [license]);
 
   if (!request) return null;
   const copy = reasonText(request, chinese);

@@ -8,7 +8,7 @@ import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
 import { updateUserPreferences } from '@services/authApi';
-import { LicenseApiError, fetchCloudAccountSummary, isCloudAdminRuntimeLease, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
+import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
@@ -149,11 +149,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
   const cloudStudioUrl = CLOUD_STUDIO_URL;
-  const snapshotCloudBound = Boolean(
-    !licenseSnapshot?.activation_required &&
-      (licenseSnapshot?.environment_id || runtimeLease || cloudAuthorization?.enabled)
-  );
-  const cloudBound = cloudBindingActiveOverride === false ? false : snapshotCloudBound;
+  const snapshotCloudBound = hasCloudEnvironmentBinding(licenseSnapshot);
+  const cloudBound = cloudBindingActiveOverride ?? snapshotCloudBound;
   const cloudAccountFetchable = Boolean(
     cloudBound &&
       (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
@@ -175,8 +172,8 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     runtimeLease?.offline_hard_deadline_at ||
     null;
   const bindingGraceExpiresAt = licenseSnapshot?.binding_grace_expires_at ?? null;
-  const bindingGraceExpired = Boolean(licenseSnapshot?.activation_required && !cloudBound);
-  const bindingOnlyMode = Boolean(licenseSnapshot?.activation_required && !cloudBound);
+  const bindingRequired = Boolean(licenseSnapshot?.activation_required && !cloudBound);
+  const bindingOnlyMode = bindingRequired;
   const cloudBindBusy = cloudBindStatus !== 'idle';
   const cloudBindMessage =
     cloudBindStatus === 'syncing'
@@ -505,7 +502,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   }, [authToken, cloudBound, dispatch, t, userMenuOpen]);
 
   useEffect(() => {
-    if (!bindingGraceExpired) {
+    if (!bindingRequired) {
       return;
     }
     const promptKey =
@@ -517,7 +514,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     }
     bindingPromptKeyRef.current = promptKey;
     setBindingRequiredModalOpen(true);
-  }, [bindingGraceExpired, licenseSnapshot?.install_id, licenseSnapshot?.machine_fingerprint_hash]);
+  }, [bindingRequired, licenseSnapshot?.install_id, licenseSnapshot?.machine_fingerprint_hash]);
 
   useEffect(() => {
     const handleCloudBindMessage = (event: MessageEvent) => {
@@ -813,7 +810,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 ) : (
                   <div className={styles.subscriptionUnbound}>
                     <p>
-                      {bindingGraceExpired
+                      {bindingRequired
                         ? t('topbar.cloud.grace_expired')
                         : t('topbar.cloud.grace_deadline', { time: formatDateTime(bindingGraceExpiresAt) })}
                     </p>
@@ -941,7 +938,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </Modal>
       <Modal
-        open={bindingRequiredModalOpen && bindingGraceExpired}
+        open={bindingRequiredModalOpen && bindingRequired}
         onClose={() => setBindingRequiredModalOpen(false)}
         title={t('topbar.binding_required.title')}
         subtitle={t('topbar.binding_required.subtitle')}

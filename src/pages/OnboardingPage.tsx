@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  resolveLicenseStartupAction,
   syncCloudLicenseWithProgress,
   type LicenseRecoveryProgress
 } from '@services/licenseApi';
@@ -65,8 +66,18 @@ function OnboardingPage() {
   const error = useAppSelector((state) => state.license.error);
   const canBindLocalEnvironment = Boolean(authToken);
   const onboardingReason = license?.onboarding_reason ?? null;
+  const startupAction = resolveLicenseStartupAction(license);
 
   const onboardingMessage = useMemo(() => {
+    if (startupAction === 'binding') {
+      return {
+        title: l('Cloud Membership Not Linked', '没有绑定云平台会员'),
+        detail: l(
+          'This local environment is not linked to a Cloud Platform membership. Link a Cloud account before checking membership validity.',
+          '当前本地环境尚未绑定云平台会员。请先绑定云平台账号，再检查会员是否有效。'
+        )
+      };
+    }
     switch (onboardingReason) {
       case 'membership_expired':
         return {
@@ -101,7 +112,7 @@ function OnboardingPage() {
           )
         };
     }
-  }, [onboardingReason]);
+  }, [onboardingReason, startupAction]);
 
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
   const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>('idle');
@@ -275,15 +286,17 @@ function OnboardingPage() {
           </div>
         </div>
 
-        <div className={styles.cloudActionPanel}>
-          <div>
-            <div className={styles.sectionTitle}>{l('Renew Membership', '重新订阅会员')}</div>
-            <p className={styles.sectionText}>{l('Open the Cloud Platform membership page to choose a plan and renew access.', '前往云平台会员页面选择方案并重新订阅。')}</p>
+        {startupAction === 'membership' ? (
+          <div className={styles.cloudActionPanel}>
+            <div>
+              <div className={styles.sectionTitle}>{l('Renew Membership', '重新订阅会员')}</div>
+              <p className={styles.sectionText}>{l('Open the Cloud Platform membership page to choose a plan and renew access.', '前往云平台会员页面选择方案并重新订阅。')}</p>
+            </div>
+            <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
+              {l('Go to Membership Platform', '去会员平台重新订阅')}
+            </a>
           </div>
-          <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
-            {l('Go to Membership Platform', '去会员平台重新订阅')}
-          </a>
-        </div>
+        ) : null}
 
         {recoveryError || error ? <div className={styles.error}>{recoveryError || error}</div> : null}
 
@@ -308,7 +321,9 @@ function OnboardingPage() {
             }
             onClick={() => void openCloudBinding()}
           >
-            {l('Link Another Cloud Membership', '重新绑定其他云平台会员')}
+            {startupAction === 'binding'
+              ? l('Link Cloud Membership', '绑定云平台会员')
+              : l('Link Another Cloud Membership', '重新绑定其他云平台会员')}
           </button>
         </div>
       </div>
