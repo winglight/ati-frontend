@@ -25,6 +25,5 @@
     "src/**/__tests__/**",
     "src/**/*.stories.ts",
     "src/**/*.stories.tsx"
-  ],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  ]
 }
