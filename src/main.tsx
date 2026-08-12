@@ -6,6 +6,7 @@ import App from './App';
 import { store } from './store';
 import { installGlobalFetchGuard } from '@services/fetchGuard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
+import { installChunkLoadRecovery } from '@utils/chunkLoadRecovery';
 import '@styles/global.css';
 import './i18n';
 
@@ -21,6 +22,7 @@ globalWithEnv.__VITE_ENV__ = {
 
 const globalWithFlags = globalThis as typeof globalThis & { __ALGOTRADER_SKIP_AUTH__?: boolean };
 globalWithFlags.__ALGOTRADER_SKIP_AUTH__ = false;
+installChunkLoadRecovery();
 installGlobalFetchGuard(store);
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
