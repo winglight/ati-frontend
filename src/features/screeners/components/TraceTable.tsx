@@ -1,4 +1,5 @@
 import styles from './screeners.module.css';
+import { useTranslation } from '@i18n';
 
 interface Props {
   items: Array<Record<string, unknown>>;
@@ -6,13 +7,14 @@ interface Props {
 }
 
 export default function TraceTable({ items, empty }: Props) {
+  const { t } = useTranslation();
   if (!items.length) {
     return <div className={styles.empty}>{empty}</div>;
   }
   return (
     <div className={styles.tableWrap}>
       <table className={styles.traceTable}>
-        <thead><tr><th>时间</th><th>阶段 / Symbol</th><th>状态</th><th>输入 / 输出 / 错误</th></tr></thead>
+        <thead><tr><th>{t('screeners.table.time')}</th><th>{t('screeners.table.stageSymbol')}</th><th>{t('screeners.table.status')}</th><th>{t('screeners.table.trace')}</th></tr></thead>
         <tbody>
           {items.map((item, index) => (
             <tr key={String(item.id ?? item.event_id ?? index)}>

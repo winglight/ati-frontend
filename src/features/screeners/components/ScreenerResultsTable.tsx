@@ -1,4 +1,5 @@
 import styles from './screeners.module.css';
+import { useTranslation } from '@i18n';
 
 interface Props {
   items: Array<Record<string, unknown>>;
@@ -10,13 +11,14 @@ interface Props {
 const text = (value: unknown) => value == null || value === '' ? '—' : String(value);
 
 export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect }: Props) {
+  const { t } = useTranslation();
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
 
   return (
     <div className={styles.tableWrap}>
       <table className={styles.traceTable}>
         <thead>
-          <tr><th>更新时间</th><th>Symbol</th><th>Sector</th><th>Industry</th><th>Sub-industry</th><th>状态</th><th>字段</th></tr>
+          <tr><th>{t('screeners.table.updated')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.sector')}</th><th>{t('screeners.table.industry')}</th><th>{t('screeners.table.subIndustry')}</th><th>{t('screeners.table.status')}</th><th>{t('screeners.table.fields')}</th></tr>
         </thead>
         <tbody>{items.map((item, index) => {
           const fields = item.fields && typeof item.fields === 'object'

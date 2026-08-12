@@ -65,6 +65,7 @@
 .stepHeader h3, .stepHeader p { margin: 0; }
 .stepHeader p { margin-top: .25rem; color: var(--color-text-secondary); font-size: .8rem; }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.basicsForm > label:first-child { grid-column: 1 / -1; }
 .fieldLabel { position: relative; display: flex; min-width: 0; flex-direction: column; gap: .35rem; color: var(--color-text-secondary); font-size: .78rem; }
 .fieldLabel input:not([type='checkbox']), .fieldLabel select, .fieldLabel textarea { width: 100%; box-sizing: border-box; padding: .55rem .65rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); font: inherit; }
 .fieldLabel textarea { resize: vertical; font-family: ui-monospace, monospace; }

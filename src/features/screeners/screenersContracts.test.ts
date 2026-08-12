@@ -58,12 +58,12 @@ describe('Screeners frontend architecture contracts', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     assert.doesNotMatch(detail, /subtitle="统一 Logical Definition/);
-    assert.match(wizard, /\['basics', '基础设置'\]/);
-    assert.doesNotMatch(wizard, /\['discovery', '发现源'\]/);
+    assert.match(wizard, /STEP_KEYS = \['basics', 'customFields', 'detector', 'review'\]/);
+    assert.doesNotMatch(wizard, /STEP_KEYS = \[[^\]]*'discovery'/);
     assert.doesNotMatch(wizard, /label: 'Screener Key'/);
     assert.match(wizard, /stepKey === 'basics'/);
-    assert.match(wizard, /添加 Scanner Code/);
-    assert.match(wizard, /添加筛选条件/);
+    assert.match(wizard, /screeners\.wizard\.addScannerCode/);
+    assert.match(wizard, /screeners\.wizard\.catalog\.conditionTitle/);
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
 
@@ -100,12 +100,12 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /disabled=\{blocking \|\| invalid \|\| busy\}/);
     assert.match(wizard, /combination: 'ALL'/);
     assert.match(wizard, /filterCombination: 'ALL'/);
-    assert.match(wizard, /Screener 开始时间/);
+    assert.match(wizard, /screeners\.wizard\.fields\.start/);
     assert.match(wizard, /America\/New_York/);
     assert.match(wizard, /createScreenerDraftPreview/);
-    assert.doesNotMatch(wizard, /\['actions', '动作'\]/);
+    assert.doesNotMatch(wizard, /STEP_KEYS = \[[^\]]*actions/);
     assert.match(detail, /createMode && !capability\.v1StartAllowed/);
-    assert.match(detail, /切换到 IBKR Paper Adapter/);
+    assert.match(detail, /screeners\.detail\.unsupportedAction/);
     assert.match(notice, /t\(titleKey/);
     assert.match(notice, /t\(messageKey/);
     assert.match(notice, /screeners\.notices\.blockers/);

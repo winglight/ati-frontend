@@ -15,11 +15,12 @@ interface Props {
   controls: ParameterControl[];
   values: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
+  className?: string;
 }
 
-export default function DynamicParameterForm({ controls, values, onChange }: Props) {
+export default function DynamicParameterForm({ controls, values, onChange, className }: Props) {
   return (
-    <div className={styles.formGrid}>
+    <div className={`${styles.formGrid} ${className ?? ''}`.trim()}>
       {controls.map((control) => (
         <label className={styles.fieldLabel} key={control.key} title={control.hint}>
           <span>{control.label}</span>
