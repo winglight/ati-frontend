@@ -322,6 +322,12 @@ export const fetchCloudAccountSummary = async (token: string): Promise<CloudAcco
     headers: authHeaders(token)
   });
 
+export const revalidateCloudBinding = async (token: string): Promise<LicenseSnapshot> =>
+  requestJson<LicenseSnapshot>('/api/license/cloud/revalidate', {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
+
 export const changeBillingInterval = async (
   token: string,
   billingInterval: 'monthly' | 'yearly'
