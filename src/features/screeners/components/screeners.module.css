@@ -1,7 +1,5 @@
 .rows, .stack { display: flex; flex-direction: column; gap: .75rem; }
-.live { color: #059669; font-weight: 700; }
-.offline { color: var(--color-text-secondary); }
-.empty { padding: 1.5rem; text-align: center; color: var(--color-text-secondary); border: 1px dashed var(--color-border-subtle); border-radius: 10px; }
+.empty { padding: 2rem 1rem; text-align: center; color: var(--color-text-tertiary); border: 1px dashed rgba(148, 163, 184, 0.4); border-radius: var(--radius-md); background: rgba(148, 163, 184, 0.08); }
 .error, .noticeBlocking { padding: .75rem 1rem; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: #b91c1c; }
 .success { padding: .7rem 1rem; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857; }
 .screenerRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-surface); overflow: hidden; }

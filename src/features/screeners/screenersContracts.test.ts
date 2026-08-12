@@ -51,6 +51,14 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /ScreenerResultsTable/);
   });
 
+  it('uses the shared dashboard panel header and translated empty state', () => {
+    const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
+    assert.match(panel, /title=\{t\('screeners_panel\.title'\)\}/);
+    assert.match(panel, /label: t\('screeners_panel\.actions\.add'\)/);
+    assert.match(panel, /t\('screeners_panel\.empty'\)/);
+    assert.doesNotMatch(panel, /subtitle=|headerMeta=|\+ Screener|variant: 'primary'/);
+  });
+
   it('does not cancel summary requests when their Redux status changes', () => {
     const hook = source('src/features/screeners/hooks/useScreenersFeed.ts');
     assert.match(hook, /return \(\) => task\.abort\(\);\n\s*}, \[dispatch, token\]\);/);

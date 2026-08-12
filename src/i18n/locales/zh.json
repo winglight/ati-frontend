@@ -1075,6 +1075,13 @@
     }
   },
 
+  "screeners_panel": {
+    "title": "Screeners",
+    "actions": { "add": "新增" },
+    "loading": "正在加载 Screeners…",
+    "empty": "暂无 Screener，点击“新增”快速创建。"
+  },
+
   "modals": {
     "common": {
       "cancel": "取消",
@@ -1278,7 +1285,7 @@
     "title": "SPEC 策略列表",
     "filters": { "running": "已启动", "all": "全部" },
     "actions": { "performance": "绩效", "refresh": "刷新", "processing": "处理中...", "start": "启动", "stop": "停止" },
-    "empty": { "running": "当前没有已启动的 SPEC v2 策略。", "all": "当前还没有已部署的 SPEC v2 策略。" },
+    "empty": { "running": "当前没有已启动的 SPEC 策略。", "all": "当前还没有已部署的 SPEC 策略。" },
     "status": { "running": "运行中", "error": "异常", "stopped": "已停止" },
     "metrics": { "daily_pnl": "日内 PnL", "daily_trades": "日内交易次数" },
     "logs": { "risk": "风控", "signal": "信号" },

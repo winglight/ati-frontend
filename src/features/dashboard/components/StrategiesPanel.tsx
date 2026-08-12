@@ -604,6 +604,7 @@ function StrategiesPanel({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
+  const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { statusById: subscriptionResyncStatus, resync } = useStrategiesResyncController();
   const dispatch = useAppDispatch();
@@ -630,7 +631,12 @@ function StrategiesPanel({
     [navigate, onCreate, t]
   );
 
-  const visibleStrategies = strategies;
+  const visibleStrategies = useMemo(
+    () => statusScope === 'running'
+      ? strategies.filter((strategy) => strategy.status === 'running' || strategy.status === 'starting')
+      : strategies,
+    [statusScope, strategies]
+  );
   const shouldUpdateRuntimeCountdown = useMemo(
     () =>
       visibleStrategies.some((strategy) => {
@@ -688,6 +694,20 @@ function StrategiesPanel({
         title={t('dashboard_strategies.title')}
         headerMeta={
           <div className={specStyles.headerControls}>
+            <div className={specStyles.filterGroup}>
+              <div className={specStyles.tagGroup}>
+                {(['running', 'all'] as const).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    className={`${specStyles.tag} ${statusScope === scope ? specStyles.tagSelected : ''}`}
+                    onClick={() => setStatusScope(scope)}
+                  >
+                    {t(`dashboard_strategies.scope.${scope}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className={specStyles.actionGroup}>
               {actionOptions.map((action) => (
                 <button
