@@ -54,6 +54,18 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /ScreenerResultsTable/);
   });
 
+  it('keeps the create header compact and merges name with discovery', () => {
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    assert.doesNotMatch(detail, /subtitle="统一 Logical Definition/);
+    assert.match(wizard, /\['basics', '基础设置'\]/);
+    assert.doesNotMatch(wizard, /\['discovery', '发现源'\]/);
+    assert.doesNotMatch(wizard, /label: 'Screener Key'/);
+    assert.match(wizard, /stepKey === 'basics'/);
+    assert.match(wizard, /stepKey !== 'basics'/);
+    assert.match(wizard, /notice\.severity !== 'INFO'/);
+  });
+
   it('uses the shared dashboard panel header and translated empty state', () => {
     const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
     assert.match(panel, /title=\{t\('screeners_panel\.title'\)\}/);

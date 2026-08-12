@@ -128,7 +128,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   };
 
   return (
-    <Modal open title={createMode ? '新建 Screener' : item?.definition.name ?? 'Screener'} subtitle="统一 Logical Definition · Adapter 能力驱动" size="xl" onClose={requestClose}>
+    <Modal open title={createMode ? '新建 Screener' : item?.definition.name ?? 'Screener'} size="xl" onClose={requestClose}>
       <nav className={styles.modalTabs} aria-label="Screener 详情">
         {TABS.filter(([key]) => !createMode || key === 'configuration').map(([key, label]) => (
           <button type="button" key={key} className={tab === key ? styles.tabActive : undefined} onClick={() => setTab(key)}>{label}</button>
