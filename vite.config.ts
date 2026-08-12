@@ -85,6 +85,10 @@ const frontendProxy = {
     target: devProxyTarget,
     changeOrigin: true
   },
+  '/screeners': {
+    target: devProxyTarget,
+    changeOrigin: true
+  },
   '^/spec(?:/|$)': {
     target: devProxyTarget,
     changeOrigin: true

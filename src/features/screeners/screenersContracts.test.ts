@@ -22,6 +22,13 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(mobile, /screenersVisible && strategiesLoaded/);
   });
 
+  it('routes Screeners HTTP calls through the local Backend gateway', () => {
+    const vite = source('vite.config.ts');
+    const api = source('src/services/screenersApi.ts');
+    assert.match(vite, /['"]\/screeners['"]:\s*\{/);
+    assert.match(api, /request\('\/screeners\/summary'/);
+  });
+
   it('contains no polling fallback or provider-specific component tree', () => {
     const combined = [
       ...files(featureRoot),
