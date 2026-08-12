@@ -24,8 +24,11 @@ describe('Screeners frontend architecture contracts', () => {
 
   it('routes Screeners HTTP calls through the local Backend gateway', () => {
     const vite = source('vite.config.ts');
+    const packageJson = source('package.json');
     const api = source('src/services/screenersApi.ts');
     assert.match(vite, /['"]\/screeners['"]:\s*\{/);
+    assert.match(packageJson, /vite preview --config vite\.config\.ts/);
+    assert.match(packageJson, /vite --config vite\.config\.ts/);
     assert.match(api, /request\('\/screeners\/summary'/);
   });
 
