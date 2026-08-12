@@ -69,11 +69,16 @@ describe('Screeners frontend architecture contracts', () => {
 
   it('renders the adapter context at every wizard step and blocks unsupported progress', () => {
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const notice = source('src/features/screeners/components/SemanticNotice.tsx');
     assert.match(wizard, /AdapterContextBanner capability=\{capability\} step=\{stepKey\}/);
     assert.match(wizard, /severity === 'BLOCKING'/);
     assert.match(wizard, /disabled=\{blocking \|\| invalid \|\| busy\}/);
     assert.match(wizard, /combination: 'ALL'/);
     assert.match(wizard, /filterCombination: 'ALL'/);
+    assert.match(detail, /createMode && !capability\.v1StartAllowed/);
+    assert.match(detail, /切换到 IBKR Paper Adapter/);
+    assert.match(notice, /Screener V1 仅支持 Interactive Brokers/);
   });
 
   it('requires three characters and exposes an accessible catalog combobox', () => {
