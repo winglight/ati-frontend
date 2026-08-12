@@ -35,6 +35,24 @@ const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
 
 const isAuthRequest = (url: string): boolean => isAuthSessionRequest(url) || isAuthLoginRequest(url);
 
+const GOOGLE_ANALYTICS_HOST_SUFFIX = 'google-analytics.com';
+const GOOGLE_ANALYTICS_PATHS = new Set(['/collect', '/g/collect', '/j/collect', '/mp/collect']);
+
+export const shouldIgnoreRequestFailure = (url: string): boolean => {
+  try {
+    const baseUrl = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+    const parsedUrl = new URL(url, baseUrl);
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const isGoogleAnalyticsHost =
+      hostname === GOOGLE_ANALYTICS_HOST_SUFFIX
+      || hostname.endsWith(`.${GOOGLE_ANALYTICS_HOST_SUFFIX}`)
+      || hostname === 'stats.g.doubleclick.net';
+    return isGoogleAnalyticsHost && GOOGLE_ANALYTICS_PATHS.has(parsedUrl.pathname);
+  } catch (_error) {
+    return false;
+  }
+};
+
 const toRequestKey = (input: RequestInfo | URL, init?: RequestInit): string => {
   const method = (init?.method ?? 'GET').toUpperCase();
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -399,6 +417,14 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = toMethod(input, init);
     const url = toUrl(input);
+
+    // Analytics is best-effort third-party telemetry. Its no-cors requests can
+    // legitimately yield opaque status-0 responses and must not be treated as
+    // trading-system API failures, throttled, or surfaced to the user.
+    if (shouldIgnoreRequestFailure(url)) {
+      return originalFetch(input, init);
+    }
+
     const key = toRequestKey(input, init);
     const requestBody = truncate(safeStringify(init?.body ?? ''));
 

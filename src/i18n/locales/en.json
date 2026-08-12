@@ -8,6 +8,32 @@
     "boolean": { "yes": "Yes", "no": "No" },
     "unconfigured": "Not configured"
   },
+  "notifications": {
+    "risk_alert": {
+      "title": "Risk Alert · {{symbol}}"
+    },
+    "global_halt": {
+      "title": "Risk Alert · {{scope}}",
+      "headline": "Global trading halt triggered (scope: {{scope}}).",
+      "remaining": "Remaining interruption: {{duration}}.",
+      "resume": "Resume time: {{until}}.",
+      "triggered_rules": "Triggered rules: {{reasons}}.",
+      "outcome": "Outcome: New positions and order submission are blocked.",
+      "fallback_reason": "Global trading halt protection remains active",
+      "duration": {
+        "day": "{{count}}d",
+        "hour": "{{count}}h",
+        "minute": "{{count}}m",
+        "second": "{{count}}s"
+      },
+      "reason": {
+        "drawdown": "Drawdown {{value}} ≥ threshold {{threshold}}",
+        "loss_streak_trades": "Consecutive losing trades {{value}} ≥ threshold {{threshold}}",
+        "daily_max_loss": "Daily PnL {{value}} ≤ threshold {{threshold}}",
+        "loss_streak_days": "Consecutive losing days {{value}} ≥ threshold {{threshold}}"
+      }
+    }
+  },
   "topbar": {
     "brand": { "title": "ALGO Trader" },
     "status": {

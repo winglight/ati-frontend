@@ -1,4 +1,5 @@
 import type { AppDispatch } from '@store/index';
+import i18n from '@i18n';
 import { pushNotification } from '@store/slices/notificationsSlice';
 import {
   pushRiskEvent,
@@ -9,6 +10,7 @@ import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import type { RiskEventItem } from '@features/risk/types';
 import { mapRiskMetrics } from './riskApi';
 import type { RiskMetricsPayload } from './riskApi';
+import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
@@ -175,17 +177,28 @@ export class RiskRealtimeClient {
     if (!payload) {
       return;
     }
-    const event = toRiskEvent(payload);
+    const localizedContent = buildGlobalHaltLocalizedContent(payload.symbol, payload.metrics);
+    const locale = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en')
+      ? 'en'
+      : 'zh';
+    const selectedContent = localizedContent?.[locale];
+    const event = toRiskEvent({
+      ...payload,
+      message: selectedContent?.message?.trim() || payload.message
+    });
     this.dispatch(pushRiskEvent(event));
     this.dispatch(
       pushNotification({
         id: event.id,
         severity: toNotificationSeverity(event.level),
-        title: `风险告警 · ${event.symbol}`,
+        title: selectedContent?.title?.trim() || i18n.t('notifications.risk_alert.title', {
+          symbol: event.symbol
+        }),
         message: event.message,
         timestamp: event.createdAt,
         channel: 'risk.alert',
-        event: typeof event.metrics?.event === 'string' ? event.metrics.event : null
+        event: typeof event.metrics?.event === 'string' ? event.metrics.event : null,
+        localizedContent
       })
     );
   }

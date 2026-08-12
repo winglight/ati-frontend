@@ -1,4 +1,4 @@
-import { shouldRecoverSessionFromUnauthorized } from './fetchGuard';
+import { shouldIgnoreRequestFailure, shouldRecoverSessionFromUnauthorized } from './fetchGuard';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -37,4 +37,34 @@ assertEqual(
   ),
   false,
   'The auth session probe must handle its own 401 without recursive recovery'
+);
+
+assertEqual(
+  shouldIgnoreRequestFailure('https://www.google-analytics.com/g/collect?v=2&tid=G-TEST'),
+  true,
+  'Google Analytics browser collection failures should be ignored'
+);
+
+assertEqual(
+  shouldIgnoreRequestFailure('https://region1.google-analytics.com/g/collect?v=2&tid=G-TEST'),
+  true,
+  'Google Analytics regional collection failures should be ignored'
+);
+
+assertEqual(
+  shouldIgnoreRequestFailure('https://stats.g.doubleclick.net/g/collect?v=2&tid=G-TEST'),
+  true,
+  'Google Analytics DoubleClick collection failures should be ignored'
+);
+
+assertEqual(
+  shouldIgnoreRequestFailure('https://www.google-analytics.com/debug'),
+  false,
+  'Only known analytics collection endpoints should be ignored'
+);
+
+assertEqual(
+  shouldIgnoreRequestFailure('/api/orders'),
+  false,
+  'Trading-system API failures must still be handled'
 );
