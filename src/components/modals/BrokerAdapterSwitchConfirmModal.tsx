@@ -117,8 +117,6 @@ function BrokerAdapterSwitchConfirmModal({
         return t('topbar.broker_switch.confirm.reason_target_not_configured');
       case 'broker_switch_target_probe_failed':
         return t('topbar.broker_switch.confirm.reason_target_probe_failed');
-      case 'broker_switch_current_not_ready':
-        return t('topbar.broker_switch.confirm.reason_current_not_ready');
       case 'broker_switch_manifest_mismatch':
       case 'broker_switch_selection_changed':
         return t('topbar.broker_switch.confirm.reason_selection_changed');
