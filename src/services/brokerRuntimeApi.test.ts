@@ -8,7 +8,6 @@ import {
   changeBrokerExecutionMode,
   createBrokerSwitchIdempotencyKey,
   fetchBrokerAdapters,
-  fetchBrokerSwitchOperation,
   mapBrokerRuntimeSnapshot,
   validateBrokerAdapter
 } from './brokerRuntimeApi.js';
@@ -122,35 +121,6 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   capturedRequests.push({ url: String(input), init });
   return new Response(
     JSON.stringify({
-      operation_id: 'op-1',
-      previous_adapter_id: 'sim',
-      target_adapter_id: 'ibkr_paper',
-      status: 'blocked',
-      transition_sequence: 2,
-      blockers: [{
-        code: 'broker_switch_preflight_unavailable',
-        source: 'orders',
-        message: 'Required service preflight is unavailable',
-        details: {}
-      }],
-      created_at: '2026-07-16T00:00:00Z',
-      updated_at: '2026-07-16T00:00:01Z'
-    }),
-    { status: 200, headers: { 'content-type': 'application/json' } }
-  );
-}) as typeof fetch;
-
-const polledOperation = await fetchBrokerSwitchOperation('op-1');
-assert(polledOperation.status === 'blocked', 'Operation polling should map terminal failures');
-assert(
-  capturedRequests[1]?.url.endsWith('/runtime/broker-adapter-switches/op-1'),
-  'Operation polling should use the switch status endpoint'
-);
-
-globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-  capturedRequests.push({ url: String(input), init });
-  return new Response(
-    JSON.stringify({
       adapter_id: 'sim',
       valid: false,
       blockers: [{
@@ -171,7 +141,7 @@ assert(
   'Full switch preflight should retain the exact running deployment count'
 );
 assert(
-  capturedRequests[2]?.url.endsWith('/runtime/broker-adapters/sim/validate'),
+  capturedRequests[1]?.url.endsWith('/runtime/broker-adapters/sim/validate'),
   'Full switch preflight should use the target validation endpoint'
 );
 
@@ -211,7 +181,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 
 const modeChange = await changeBrokerExecutionMode('projectx_topstep', 'read_only');
 assert(modeChange.executionMode === 'read_only', 'Execution-mode response should be mapped');
-const modeRequest = capturedRequests[3];
+const modeRequest = capturedRequests[2];
 assert(
   modeRequest?.url.endsWith('/runtime/broker-adapters/projectx_topstep/execution-mode'),
   'Execution-mode request should use the controlled settings endpoint'

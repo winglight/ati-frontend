@@ -373,27 +373,6 @@ export const validateBrokerAdapter = async (
   };
 };
 
-export const fetchBrokerSwitchOperation = async (
-  operationId: string
-): Promise<BrokerSwitchOperation> => {
-  const payload = await requestBrokerRuntime(
-    `/runtime/broker-adapter-switches/${encodeURIComponent(operationId)}`
-  );
-  const operation = mapBrokerSwitchOperation(payload);
-  if (!operation) {
-    throw new BrokerRuntimeApiError('Broker runtime returned an invalid switch operation', {
-      system: true,
-      response: payload
-    });
-  }
-  return operation;
-};
-
-export const isBrokerSwitchTerminal = (operation: BrokerSwitchOperation): boolean =>
-  ['blocked', 'completed', 'failed_rolled_back', 'failed_manual_intervention'].includes(
-    operation.status
-  );
-
 export const changeBrokerExecutionMode = async (
   adapterId: string,
   executionMode: 'dry_run' | 'read_only'

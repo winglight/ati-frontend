@@ -117,6 +117,11 @@
       "status": {
         "connected": "已连接",
         "switching": "切换中",
+        "validating": "正在预检",
+        "restarting": "正在重启目标",
+        "verifying": "正在验证目标",
+        "refreshing": "正在刷新服务",
+        "rolling_back": "正在回滚",
         "intervention": "需要管理员恢复",
         "unknown": "状态未知"
       },
@@ -128,7 +133,7 @@
         "check_strategies": "不能存在运行中的 Legacy Strategy 或 Strategy Spec deployment。",
         "pause_side_effects": "切换期间暂停新订单和新策略启动。",
         "checking": "正在检查当前运行状态…",
-        "rechecking": "程序每 5 秒自动重新检查尚未满足的条件。",
+        "retry_manually": "请先处理阻塞项，然后重新打开弹窗再次验证。",
         "validation_failed": "无法完成 Adapter 切换安全检查。",
         "validation_timed_out": "目标 Broker 未能及时连接，请检查 Broker Gateway 后重试。",
         "reason_spec_running": "当前依然有 {{count}} 个 Strategy Spec deployment 处于运行状态，需要先停止。",

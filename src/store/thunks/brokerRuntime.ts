@@ -4,8 +4,6 @@ import {
   activateBrokerAdapter as activateBrokerAdapterRequest,
   BrokerRuntimeApiError,
   fetchBrokerAdapters,
-  fetchBrokerSwitchOperation,
-  isBrokerSwitchTerminal,
   type BrokerRuntimeSnapshot,
   type BrokerSwitchOperation
 } from '@services/brokerRuntimeApi';
@@ -61,21 +59,10 @@ export const activateBrokerAdapter = createAsyncThunk<
   { state: RootState; rejectValue: BrokerRuntimeRejectedValue }
 >('brokerRuntime/activate', async ({ adapterId, idempotencyKey }, thunkAPI) => {
   try {
-    let operation = await activateBrokerAdapterRequest(adapterId, idempotencyKey);
-    const deadline = Date.now() + 5 * 60 * 1000;
-    while (!isBrokerSwitchTerminal(operation)) {
-      if (Date.now() >= deadline) {
-        throw new BrokerRuntimeApiError(
-          `Broker adapter switch ${operation.operationId} did not finish within five minutes`,
-          { system: true }
-        );
-      }
-      await new Promise((resolve) => globalThis.setTimeout(resolve, 1000));
-      operation = await fetchBrokerSwitchOperation(operation.operationId);
-    }
-    const toast = brokerSwitchToast(operation);
-    if (toast) thunkAPI.dispatch(toast);
-    return operation;
+    // Activation is asynchronous. The POST returns the accepted operation
+    // once; all subsequent transitions arrive through /ws/events and are
+    // applied by AppRealtimeBootstrap. Never poll the operation endpoint.
+    return await activateBrokerAdapterRequest(adapterId, idempotencyKey);
   } catch (error) {
     const apiError =
       error instanceof BrokerRuntimeApiError

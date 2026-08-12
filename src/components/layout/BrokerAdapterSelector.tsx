@@ -47,6 +47,25 @@ const isTerminalStatus = (status?: string | null): boolean =>
     status ?? ''
   );
 
+const switchProgressKey = (status?: string | null): string => {
+  switch (status) {
+    case 'gating':
+    case 'validating':
+      return 'validating';
+    case 'staging':
+    case 'restarting_target':
+      return 'restarting';
+    case 'verifying_target':
+      return 'verifying';
+    case 'refreshing_dependents':
+      return 'refreshing';
+    case 'rolling_back':
+      return 'rolling_back';
+    default:
+      return 'switching';
+  }
+};
+
 const environmentClass = (environment: string): string => {
   const normalized = environment.trim().toLowerCase();
   if (normalized === 'paper') return styles.environmentPaper;
@@ -107,7 +126,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
   const label = activeProfile?.displayName ?? fallback?.label ?? t('topbar.broker_switch.unavailable');
   const environment = activeProfile?.environment ?? fallback?.environment ?? 'UNKNOWN';
   const statusLabel = switching
-    ? t('topbar.broker_switch.status.switching')
+    ? t(`topbar.broker_switch.status.${switchProgressKey(operationStatus)}`)
     : manualIntervention
       ? t('topbar.broker_switch.status.intervention')
       : fallback?.status === 'unknown' && !activeProfile
