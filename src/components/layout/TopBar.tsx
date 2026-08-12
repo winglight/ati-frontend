@@ -8,7 +8,7 @@ import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
 import { updateUserPreferences } from '@services/authApi';
-import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
+import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, revalidateCloudBinding, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
@@ -483,6 +483,18 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       })
       .catch((error) => {
         if (active) {
+          if (error instanceof LicenseApiError && error.status != null && error.status >= 400 && error.status < 500) {
+            void revalidateCloudBinding(authToken)
+              .then((snapshot) => {
+                if (!active) return;
+                dispatch(hydrateLicenseSnapshot(snapshot));
+                if (snapshot.activation_required || !hasCloudEnvironmentBinding(snapshot)) {
+                  setCloudBindingActiveOverride(false);
+                  setCloudAccountSummary(null);
+                }
+              })
+              .catch(() => undefined);
+          }
           dispatch(addToast({
             message: error instanceof Error ? error.message : t('topbar.toast.cloud_account_failed'),
             variant: error instanceof LicenseApiError && error.status != null && error.status < 500
