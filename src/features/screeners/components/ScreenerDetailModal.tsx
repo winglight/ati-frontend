@@ -13,6 +13,7 @@ import type {
   ScreenerSummaryItem
 } from '../types';
 import ScreenerWizard from './ScreenerWizard';
+import ScreenerResultsTable from './ScreenerResultsTable';
 import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
 
@@ -143,7 +144,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           <pre className={styles.summaryJson}>{JSON.stringify(item?.runtime?.summary ?? {}, null, 2)}</pre>
         </div>
       ) : null}
-      {tab === 'results' ? <><TraceTable items={items} empty={loading ? '正在加载结果…' : '暂无候选结果'} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>加载更多</button> : null}</> : null}
+      {tab === 'results' ? <><ScreenerResultsTable items={items} empty={loading ? '正在加载结果…' : '暂无候选结果'} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>加载更多</button> : null}</> : null}
       {tab === 'logs' ? <><p className={styles.retentionHint}>逐步输入、输出与错误保留 7 天。</p><TraceTable items={items} empty={loading ? '正在加载日志…' : '暂无运行日志'} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>加载更多</button> : null}</> : null}
       {tab === 'configuration' ? capability && (createMode || definition) ? (
         <ScreenerWizard capability={capability} definition={definition} onDirtyChange={setDirty} onSaved={(saved) => { setDefinition(saved); onChanged(); }} />

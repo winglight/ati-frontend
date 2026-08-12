@@ -41,6 +41,16 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(panel, /lazy\(\(\) => import\('\.\/ScreenerDetailModal'\)\)/);
     assert.match(detail, /tab !== 'results' && tab !== 'logs'/);
     assert.match(detail, /offset, 50/);
+    assert.match(detail, /ScreenerResultsTable/);
+  });
+
+  it('shows classification in every stage preview and final results', () => {
+    const preview = source('src/features/screeners/components/StagePreview.tsx');
+    const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
+    for (const field of ['sector', 'industry', 'subIndustry']) {
+      assert.match(preview, new RegExp(field));
+      assert.match(results, new RegExp(field));
+    }
   });
 
   it('renders the adapter context at every wizard step and blocks unsupported progress', () => {

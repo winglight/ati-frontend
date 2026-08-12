@@ -208,7 +208,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     ? previewEnvelope.payload as Record<string, unknown>
     : {};
   const previewTop10 = Array.isArray(previewPayload.top10)
-    ? previewPayload.top10.map((item) => String((item as Record<string, unknown>).symbol ?? '')).filter(Boolean)
+    ? previewPayload.top10.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     : [];
   const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey));
   const blocking = notices.some((notice) => notice.severity === 'BLOCKING') || capability.steps[stepKey]?.supported === false;
@@ -320,7 +320,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
         {previewAccepted ? <div className={styles.success}>预览任务已接受；逐步结果会通过实时事件更新，不轮询。</div> : null}
-        <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} symbols={previewTop10} disabled={!lastSaved || blocking} busy={busy} onPreview={() => void preview()} />
+        <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} disabled={!lastSaved || blocking} busy={busy} onPreview={() => void preview()} />
       </div>
       <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>上一步</button>
