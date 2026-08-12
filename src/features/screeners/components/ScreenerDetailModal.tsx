@@ -147,7 +147,19 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
       {tab === 'results' ? <><ScreenerResultsTable items={items} empty={loading ? '正在加载结果…' : '暂无候选结果'} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>加载更多</button> : null}</> : null}
       {tab === 'logs' ? <><p className={styles.retentionHint}>逐步输入、输出与错误保留 7 天。</p><TraceTable items={items} empty={loading ? '正在加载日志…' : '暂无运行日志'} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>加载更多</button> : null}</> : null}
       {tab === 'configuration' ? capability && (createMode || definition) ? (
-        <ScreenerWizard capability={capability} definition={definition} onDirtyChange={setDirty} onSaved={(saved) => { setDefinition(saved); onChanged(); }} />
+        createMode && !capability.v1StartAllowed ? (
+          <section className={styles.unsupportedAdapter} role="alert">
+            <strong>当前 Broker Adapter 不支持 Screener V1</strong>
+            <p>
+              当前正在使用 {capability.adapter.displayName}（{capability.adapter.id}）。
+              Screener V1 仅支持 Interactive Brokers，不能用 CCXT、Sim 或其他 Adapter 创建后自动转换。
+            </p>
+            <p>请关闭此弹窗，在页面顶部切换到 IBKR Paper Adapter，然后重新点击“+ Screener”。</p>
+            <button type="button" onClick={onClose}>关闭并切换 Broker Adapter</button>
+          </section>
+        ) : (
+          <ScreenerWizard capability={capability} definition={definition} onDirtyChange={setDirty} onSaved={(saved) => { setDefinition(saved); onChanged(); }} />
+        )
       ) : <div className={styles.empty}>{loading ? '正在加载 Definition 与 Adapter Capability…' : 'Capability 不可用'}</div> : null}
       {tab === 'actions' ? (
         <div className={styles.actionPanel}>
