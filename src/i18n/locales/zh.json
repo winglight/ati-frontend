@@ -131,6 +131,7 @@
         "checking": "正在检查当前运行状态…",
         "rechecking": "程序每 5 秒自动重新检查尚未满足的条件。",
         "validation_failed": "无法完成 Adapter 切换安全检查。",
+        "validation_timed_out": "目标 Broker 未能及时连接，请检查 Broker Gateway 后重试。",
         "reason_spec_running": "当前依然有 {{count}} 个 Strategy Spec deployment 处于运行状态，需要先停止。",
         "reason_spec_running_other": "当前依然有 {{count}} 个 Strategy Spec deployment 处于运行状态，需要先停止。",
         "reason_legacy_running": "当前依然有 {{count}} 个 Legacy Strategy 处于运行状态，需要先停止。",

@@ -175,6 +175,25 @@ assert(
   'Full switch preflight should use the target validation endpoint'
 );
 
+globalThis.fetch = ((_: string | URL | Request, init?: RequestInit) =>
+  new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener(
+      'abort',
+      () => reject(new DOMException('The operation was aborted', 'AbortError')),
+      { once: true }
+    );
+  })) as typeof fetch;
+try {
+  await validateBrokerAdapter('ibkr_paper', undefined, 1);
+  throw new Error('A hanging adapter preflight should time out');
+} catch (error) {
+  assert(error instanceof BrokerRuntimeApiError, 'Validation timeout should map to BrokerRuntimeApiError');
+  assert(
+    (error as BrokerRuntimeApiError).code === 'broker_runtime_request_timeout',
+    'Validation timeout should expose a stable error code'
+  );
+}
+
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   capturedRequests.push({ url: String(input), init });
   return new Response(

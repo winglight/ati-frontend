@@ -2,6 +2,7 @@ import Modal from './Modal';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from '@i18n';
 import {
+  BrokerRuntimeApiError,
   validateBrokerAdapter,
   type BrokerProfile,
   type BrokerSwitchBlocker,
@@ -41,16 +42,20 @@ function BrokerAdapterSwitchConfirmModal({
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setValidation(null);
     setValidationError(null);
-    void validateBrokerAdapter(target.profileId)
+    void validateBrokerAdapter(target.profileId, controller.signal)
       .then((result) => {
         if (!cancelled) setValidation(result);
       })
       .catch((error) => {
         if (!cancelled) {
           setValidationError(
-            error instanceof Error
+            error instanceof BrokerRuntimeApiError &&
+              error.code === 'broker_runtime_request_timeout'
+              ? t('topbar.broker_switch.confirm.validation_timed_out')
+              : error instanceof Error
               ? error.message
               : t('topbar.broker_switch.confirm.validation_failed')
           );
@@ -58,6 +63,7 @@ function BrokerAdapterSwitchConfirmModal({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [open, t, target, validationNonce]);
 

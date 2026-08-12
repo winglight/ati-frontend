@@ -272,40 +272,87 @@ const errorFromResponse = (response: Response, body: unknown): BrokerRuntimeApiE
   });
 };
 
-const requestBrokerRuntime = async (path: string, init: RequestInit = {}): Promise<unknown> => {
+const requestBrokerRuntime = async (
+  path: string,
+  init: RequestInit = {},
+  timeoutMs?: number
+): Promise<unknown> => {
   let response: Response;
+  const timeoutController = timeoutMs ? new AbortController() : null;
+  let timedOut = false;
+  const forwardAbort = () => timeoutController?.abort();
+  if (timeoutController && init.signal) {
+    if (init.signal.aborted) {
+      timeoutController.abort();
+    } else {
+      init.signal.addEventListener('abort', forwardAbort, { once: true });
+    }
+  }
+  const timeoutId = timeoutController
+    ? globalThis.setTimeout(() => {
+        timedOut = true;
+        timeoutController.abort();
+      }, timeoutMs)
+    : null;
+  const cleanup = () => {
+    if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
+    init.signal?.removeEventListener('abort', forwardAbort);
+  };
   try {
     response = await fetch(resolveRequestUrl(path), {
       credentials: 'include',
       ...init,
+      signal: timeoutController?.signal ?? init.signal,
       headers: {
         Accept: 'application/json',
         ...(init.headers ?? {})
       }
     });
   } catch (error) {
+    cleanup();
+    if (timedOut) {
+      throw new BrokerRuntimeApiError('Broker adapter safety checks timed out', {
+        code: 'broker_runtime_request_timeout',
+        system: true
+      });
+    }
     throw new BrokerRuntimeApiError(
       error instanceof Error ? error.message : 'Broker runtime network request failed',
       { system: true }
     );
   }
-  const body = await parseResponseBody(response);
-  if (!response.ok) {
-    throw errorFromResponse(response, body);
+  try {
+    const body = await parseResponseBody(response);
+    if (!response.ok) {
+      throw errorFromResponse(response, body);
+    }
+    return body;
+  } catch (error) {
+    if (timedOut) {
+      throw new BrokerRuntimeApiError('Broker adapter safety checks timed out', {
+        code: 'broker_runtime_request_timeout',
+        system: true
+      });
+    }
+    throw error;
+  } finally {
+    cleanup();
   }
-  return body;
 };
 
 export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
   mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters'));
 
 export const validateBrokerAdapter = async (
-  adapterId: string
+  adapterId: string,
+  signal?: AbortSignal,
+  timeoutMs = 12_000
 ): Promise<BrokerTargetValidation> => {
   const payload = asObject(
     await requestBrokerRuntime(
       `/runtime/broker-adapters/${encodeURIComponent(adapterId)}/validate`,
-      { method: 'POST' }
+      { method: 'POST', signal },
+      timeoutMs
     )
   );
   const blockers = Array.isArray(payload.blockers)
