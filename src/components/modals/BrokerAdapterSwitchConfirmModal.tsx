@@ -91,13 +91,11 @@ function BrokerAdapterSwitchConfirmModal({
       'broker_switch_deployment_running'
     ]);
     const orders = blockers.filter((blocker) => orderCodes.has(blocker.code));
-    const positions = blockers.filter((blocker) => blocker.code === 'broker_switch_positions_present');
     const strategies = blockers.filter((blocker) => strategyCodes.has(blocker.code));
-    const categorized = new Set([...orders, ...positions, ...strategies]);
+    const categorized = new Set([...orders, ...strategies]);
     const system = blockers.filter((blocker) => !categorized.has(blocker));
     return [
       { id: 'orders', label: t('topbar.broker_switch.confirm.check_orders'), blockers: orders },
-      { id: 'positions', label: t('topbar.broker_switch.confirm.check_positions'), blockers: positions },
       { id: 'strategies', label: t('topbar.broker_switch.confirm.check_strategies'), blockers: strategies },
       { id: 'gate', label: t('topbar.broker_switch.confirm.pause_side_effects'), blockers: system }
     ];
@@ -113,8 +111,6 @@ function BrokerAdapterSwitchConfirmModal({
       case 'broker_switch_open_orders_present':
       case 'broker_switch_partial_fill_present':
         return t('topbar.broker_switch.confirm.reason_orders', { count });
-      case 'broker_switch_positions_present':
-        return t('topbar.broker_switch.confirm.reason_positions', { count });
       case 'broker_switch_target_not_available':
         return t('topbar.broker_switch.confirm.reason_target_unavailable');
       case 'broker_switch_target_not_configured':

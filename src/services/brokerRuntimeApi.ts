@@ -346,7 +346,7 @@ export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
 export const validateBrokerAdapter = async (
   adapterId: string,
   signal?: AbortSignal,
-  timeoutMs = 12_000
+  timeoutMs = 60_000
 ): Promise<BrokerTargetValidation> => {
   const payload = asObject(
     await requestBrokerRuntime(
