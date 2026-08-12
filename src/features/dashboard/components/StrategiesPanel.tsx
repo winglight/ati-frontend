@@ -726,7 +726,7 @@ function StrategiesPanel({
         }
       >
       {visibleStrategies.length === 0 ? (
-        <div className={styles.empty}>{t('dashboard_strategies.empty')}</div>
+        <div className={styles.empty}>{t(`dashboard_strategies.empty.${statusScope}`)}</div>
       ) : (
         <div className={styles.grid}>
           {visibleStrategies.map((strategy) => {
