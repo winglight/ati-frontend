@@ -14,12 +14,12 @@ export const useScreenersFeed = () => {
   const state = useAppSelector((root) => root.screeners);
 
   useEffect(() => {
-    if (!token || state.status !== 'idle') {
+    if (!token) {
       return;
     }
     const task = dispatch(loadScreenerSummaries());
     return () => task.abort();
-  }, [dispatch, state.status, token]);
+  }, [dispatch, token]);
 
   useEffect(() => {
     if (!token) {
@@ -38,8 +38,7 @@ export const useScreenersFeed = () => {
       return;
     }
     dispatch(screenersSnapshotRequested());
-    const task = dispatch(loadScreenerSummaries());
-    return () => task.abort();
+    void dispatch(loadScreenerSummaries());
   }, [dispatch, state.realtime.needsSnapshot, state.status, token]);
 
   return state;
