@@ -133,6 +133,24 @@ export interface LicenseSnapshot {
   } | null;
 }
 
+export type LicenseStartupAction = 'binding' | 'membership' | null;
+
+export const hasCloudEnvironmentBinding = (
+  snapshot: LicenseSnapshot | null | undefined
+): boolean => Boolean(
+  snapshot?.environment_id
+  || snapshot?.runtime_lease
+  || snapshot?.cloud_authorization?.enabled
+  || snapshot?.cloud_authorization?.environment_id
+);
+
+export const resolveLicenseStartupAction = (
+  snapshot: LicenseSnapshot | null | undefined
+): LicenseStartupAction => {
+  if (!snapshot?.activation_required) return null;
+  return hasCloudEnvironmentBinding(snapshot) ? 'membership' : 'binding';
+};
+
 export interface EulaPayload {
   version: string;
   document_path: string;

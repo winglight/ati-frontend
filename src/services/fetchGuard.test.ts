@@ -1,4 +1,8 @@
-import { shouldIgnoreRequestFailure, shouldRecoverSessionFromUnauthorized } from './fetchGuard';
+import {
+  isCloudBindingRequiredFailure,
+  shouldIgnoreRequestFailure,
+  shouldRecoverSessionFromUnauthorized
+} from './fetchGuard';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -67,4 +71,22 @@ assertEqual(
   shouldIgnoreRequestFailure('/api/orders'),
   false,
   'Trading-system API failures must still be handled'
+);
+
+assertEqual(
+  isCloudBindingRequiredFailure('cloud_binding_required'),
+  true,
+  'A dedicated binding error must open the binding flow instead of membership purchase'
+);
+
+assertEqual(
+  isCloudBindingRequiredFailure('cloud_membership_required', 'cloud_membership_unbound'),
+  true,
+  'A legacy unbound membership response must not open membership purchase'
+);
+
+assertEqual(
+  isCloudBindingRequiredFailure('cloud_membership_expired', 'membership_expired'),
+  false,
+  'An expired bound membership must still open membership purchase'
 );

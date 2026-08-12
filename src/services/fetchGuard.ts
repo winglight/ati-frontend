@@ -53,6 +53,14 @@ export const shouldIgnoreRequestFailure = (url: string): boolean => {
   }
 };
 
+export const isCloudBindingRequiredFailure = (
+  errorCode: string | null,
+  onboardingReason?: string | null
+): boolean => (
+  errorCode === 'cloud_binding_required'
+  || (errorCode === 'cloud_membership_required' && onboardingReason === 'cloud_membership_unbound')
+);
+
 const toRequestKey = (input: RequestInfo | URL, init?: RequestInit): string => {
   const method = (init?.method ?? 'GET').toUpperCase();
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -458,16 +466,22 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
+    const membershipDetail = toRecord(responsePayload?.detail);
+    const onboardingReason = String(membershipDetail?.onboardingReason || '');
+    if (isCloudBindingRequiredFailure(errorCode, onboardingReason)) {
+      // The license route guard opens the local binding flow. An unbound
+      // environment must not be mistaken for an expired membership purchase.
+      return response;
+    }
     if (
       errorCode === 'cloud_membership_expired'
       || errorCode === 'cloud_membership_required'
     ) {
-      const detail = toRecord(responsePayload?.detail);
       requestMembershipPurchase({
         reason: errorCode === 'cloud_membership_expired'
           ? 'membership_expired'
           : 'membership_required',
-        feature: String(detail?.feature || 'Local trading system'),
+        feature: String(membershipDetail?.feature || 'Local trading system'),
         message: errorMessage || undefined
       });
       return response;
