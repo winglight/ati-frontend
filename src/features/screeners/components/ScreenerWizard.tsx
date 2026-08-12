@@ -14,8 +14,7 @@ import styles from './screeners.module.css';
 import { useAppSelector } from '@store/hooks';
 
 const STEPS = [
-  ['basics', '基础信息'],
-  ['discovery', '发现源'],
+  ['basics', '基础设置'],
   ['fields', '字段'],
   ['customFields', '自定义字段'],
   ['filters', '过滤条件'],
@@ -26,8 +25,6 @@ const STEPS = [
 ] as const;
 
 const PREVIEW_STAGE: Record<string, string> = {
-  basics: 'DISCOVERY',
-  discovery: 'DISCOVERY',
   fields: 'FIELDS',
   customFields: 'CUSTOM_FIELDS',
   filters: 'FILTERS',
@@ -93,7 +90,6 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
 
 const controlsByStep: Record<string, ParameterControl[]> = {
   basics: [
-    { key: 'id', label: 'Screener Key', type: 'text', hint: '创建后不可更改' },
     { key: 'name', label: '名称', type: 'text' }
   ],
   filters: [
@@ -210,7 +206,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const previewTop10 = Array.isArray(previewPayload.top10)
     ? previewPayload.top10.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     : [];
-  const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey));
+  const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey) && notice.severity !== 'INFO');
   const blocking = notices.some((notice) => notice.severity === 'BLOCKING') || capability.steps[stepKey]?.supported === false;
   const invalid = !draft.name.trim()
     || !draft.id.trim()
@@ -286,7 +282,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         <header className={styles.stepHeader}><h3>{stepIndex + 1}. {stepLabel}</h3><p>页面只编辑统一 Logical Definition；执行方式由当前 Adapter 的 Capability 编译决定。</p></header>
 
         {controlsByStep[stepKey] ? <DynamicParameterForm controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
-        {stepKey === 'discovery' ? (
+        {stepKey === 'basics' ? (
           <div className={styles.stack}>
             <p>多个发现源固定使用交集（ALL），不支持并集。</p>
             <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`删除 ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
@@ -320,7 +316,9 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
         {previewAccepted ? <div className={styles.success}>预览任务已接受；逐步结果会通过实时事件更新，不轮询。</div> : null}
-        <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} disabled={!lastSaved || blocking} busy={busy} onPreview={() => void preview()} />
+        {stepKey !== 'basics' ? (
+          <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} disabled={!lastSaved || blocking} busy={busy} onPreview={() => void preview()} />
+        ) : null}
       </div>
       <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>上一步</button>
