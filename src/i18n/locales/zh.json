@@ -1085,6 +1085,28 @@
     "empty": "暂无 Screener，点击“新增”快速创建。"
   },
 
+  "screeners": {
+    "notices": {
+      "default": {
+        "infoTitle": "Adapter 提示",
+        "blockingTitle": "无法继续"
+      },
+      "ibEntitlement": {
+        "title": "IB 行情订阅提示",
+        "message": "实时价格和全市场行情取决于当前 IB 账户已开通的行情订阅。缺少订阅时，部分字段可能延迟或不可用；运行 Screener 前请先确认订阅权限。"
+      },
+      "startBlocked": {
+        "title": "无法继续",
+        "message": "当前 Broker Adapter 无法创建或启动 Screener V1：{{reasons}}"
+      },
+      "blockers": {
+        "screener_adapter_not_supported": "当前 Adapter 未声明 Screener 能力",
+        "screener_discovery_not_supported": "当前 Adapter 没有可用的发现源",
+        "screener_provider_not_available_in_v1": "Screener V1 仅支持 Interactive Brokers"
+      }
+    }
+  },
+
   "modals": {
     "common": {
       "cancel": "取消",
