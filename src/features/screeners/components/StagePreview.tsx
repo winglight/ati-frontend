@@ -1,4 +1,5 @@
 import styles from './screeners.module.css';
+import { useTranslation } from '@i18n';
 
 interface Props {
   count?: number | null;
@@ -11,16 +12,17 @@ const value = (item: Record<string, unknown>, key: string) => {
 };
 
 export default function StagePreview({ count, items = [] }: Props) {
+  const { t } = useTranslation();
   return (
     <aside className={styles.previewBox}>
       <div>
-        <strong>预览结果</strong>
-        <span>{count == null ? '正在运行…' : `${count} 个 Symbols`}</span>
+        <strong>{t('screeners.preview.title')}</strong>
+        <span>{count == null ? t('screeners.preview.running') : t('screeners.preview.symbols', { count })}</span>
       </div>
       {items.length ? (
         <div className={styles.previewTableWrap}>
           <table className={styles.previewTable}>
-            <thead><tr><th>Symbol</th><th>Sector</th><th>Industry</th><th>Sub-industry</th></tr></thead>
+            <thead><tr><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.sector')}</th><th>{t('screeners.table.industry')}</th><th>{t('screeners.table.subIndustry')}</th></tr></thead>
             <tbody>{items.slice(0, 10).map((item, index) => (
               <tr key={`${value(item, 'symbolKey')}-${index}`}>
                 <td><code>{value(item, 'symbol')}</code></td>

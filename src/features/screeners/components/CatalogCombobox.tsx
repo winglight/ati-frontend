@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { searchScreenerCatalog } from '@services/screenersApi';
 import styles from './screeners.module.css';
+import { useTranslation } from '@i18n';
 
 export interface CatalogItem {
   key?: string;
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export default function CatalogCombobox({ kind, label, value, onChange }: Props) {
+  const { t } = useTranslation();
   const listId = useId();
   const controllerRef = useRef<AbortController | null>(null);
   const [query, setQuery] = useState(value?.name ?? value?.key ?? '');
@@ -86,7 +88,7 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
         aria-controls={listId}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         value={query}
-        placeholder="至少输入 3 个字符搜索"
+        placeholder={t('screeners.wizard.catalog.searchPlaceholder')}
         onChange={(event) => void runSearch(event.target.value)}
         onKeyDown={onKeyDown}
       />

@@ -6,6 +6,7 @@ import {
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { useAppSelector } from '@store/hooks';
+import { useTranslation } from '@i18n';
 import type { ScreenerCapabilityProfile, ScreenerDefinition } from '../types';
 import CatalogCombobox, { type CatalogItem } from './CatalogCombobox';
 import DynamicParameterForm, { type ParameterControl } from './DynamicParameterForm';
@@ -13,12 +14,7 @@ import SemanticNotice from './SemanticNotice';
 import StagePreview from './StagePreview';
 import styles from './screeners.module.css';
 
-const STEPS = [
-  ['basics', '基础设置'],
-  ['customFields', '自定义字段'],
-  ['detector', '事件检测'],
-  ['review', '检查并保存']
-] as const;
+const STEP_KEYS = ['basics', 'customFields', 'detector', 'review'] as const;
 
 type Operator = 'EQ' | 'NE' | 'GT' | 'GTE' | 'LT' | 'LTE' | 'BETWEEN' | 'IN';
 type RuleSource = 'NATIVE' | 'FIELD';
@@ -152,19 +148,6 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
   };
 };
 
-const controlsByStep: Record<string, ParameterControl[]> = {
-  basics: [
-    { key: 'name', label: '名称', type: 'text' },
-    { key: 'screenerStart', label: 'Screener 开始时间', type: 'time' },
-    { key: 'screenerEnd', label: 'Screener 结束时间', type: 'time' },
-    { key: 'timezone', label: '时区', type: 'select', options: ['America/New_York', 'UTC', 'Asia/Shanghai'], hint: '默认使用纽约时间（America/New_York），并自动处理夏令时。' }
-  ],
-  detector: [
-    { key: 'minBreakPct', label: '最小突破比例 (%)', type: 'number', min: 0, step: 0.01, hint: '新价格必须比此前的当日最高价至少高出该比例。0 表示只要创出新高即可。' },
-    { key: 'cooldownSeconds', label: '事件冷却时间（秒）', type: 'number', min: 0, max: 86400, hint: '同一股票触发一次后，在这段时间内不重复通知或执行动作。' }
-  ]
-};
-
 const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, current?: ScreenerDefinition | null): ScreenerDefinition => {
   const catalogVersion = capability.catalogVersions.active ?? Object.values(capability.catalogVersions)[0] ?? 'unknown';
   const binding = current?.adapterBinding ?? {
@@ -223,6 +206,20 @@ interface Props {
 }
 
 export default function ScreenerWizard({ capability, definition, onSaved, onDirtyChange }: Props) {
+  const { t } = useTranslation();
+  const steps = useMemo(() => STEP_KEYS.map((key) => [key, t(`screeners.wizard.steps.${key}`)] as const), [t]);
+  const controlsByStep = useMemo<Record<string, ParameterControl[]>>(() => ({
+    basics: [
+      { key: 'name', label: t('screeners.wizard.fields.name'), type: 'text' },
+      { key: 'screenerStart', label: t('screeners.wizard.fields.start'), type: 'time' },
+      { key: 'screenerEnd', label: t('screeners.wizard.fields.end'), type: 'time' },
+      { key: 'timezone', label: t('screeners.wizard.fields.timezone'), type: 'select', options: ['America/New_York', 'UTC', 'Asia/Shanghai'], hint: t('screeners.wizard.fields.timezoneHint') }
+    ],
+    detector: [
+      { key: 'minBreakPct', label: t('screeners.wizard.fields.minBreak'), type: 'number', min: 0, step: 0.01, hint: t('screeners.wizard.fields.minBreakHint') },
+      { key: 'cooldownSeconds', label: t('screeners.wizard.fields.cooldown'), type: 'number', min: 0, max: 86400, hint: t('screeners.wizard.fields.cooldownHint') }
+    ]
+  }), [t]);
   const [stepIndex, setStepIndex] = useState(0);
   const [draft, setDraft] = useState<Draft>(() => fromDefinition(definition));
   const [busy, setBusy] = useState(false);
@@ -238,7 +235,16 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const [customEditor, setCustomEditor] = useState<CustomRule | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
-  const [stepKey, stepLabel] = STEPS[stepIndex];
+  const [stepKey, stepLabel] = steps[stepIndex];
+  const commonFieldName = (key: string, fallback: string) => {
+    const translationKeys: Record<string, string> = {
+      priceAbove: 'minimumPrice',
+      priceBelow: 'maximumPrice',
+      floatSharesBelow: 'maximumFloat',
+      has_news: 'hasNews'
+    };
+    return translationKeys[key] ? t(`screeners.wizard.common.${translationKeys[key]}`) : fallback;
+  };
   const previewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
   const previewPayload = previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
     ? previewEnvelope.payload as Record<string, unknown>
@@ -296,9 +302,23 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     setFieldEditor(null);
   };
 
+  const deleteFieldRule = () => {
+    if (!fieldEditor) return;
+    update('fieldRules', draft.fieldRules.filter((item) => item.key !== fieldEditor.key));
+    setFieldPickerOpen(false);
+    setFieldEditor(null);
+  };
+
   const saveCustomRule = () => {
     if (!customEditor?.key.trim() || !customEditor.expression.trim()) return;
     update('customRules', [...draft.customRules.filter((item) => item.key !== customEditor.key), customEditor]);
+    setCustomEditorOpen(false);
+    setCustomEditor(null);
+  };
+
+  const deleteCustomRule = () => {
+    if (!customEditor) return;
+    update('customRules', draft.customRules.filter((item) => item.key !== customEditor.key));
     setCustomEditorOpen(false);
     setCustomEditor(null);
   };
@@ -335,9 +355,15 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
+      const fullDefinition = buildDefinition(draft, capability, lastSaved);
+      const previewDefinition = stepKey === 'basics' ? {
+        ...fullDefinition,
+        customFields: [],
+        filters: fullDefinition.filters.filter((item) => !draft.customRules.some((custom) => custom.key === item.fieldKey))
+      } as ScreenerDefinition : fullDefinition;
       const accepted = await createScreenerDraftPreview(
-        buildDefinition(draft, capability, lastSaved),
-        stepKey === 'basics' ? 'DISCOVERY' : 'CUSTOM_FIELDS',
+        previewDefinition,
+        'FILTERS',
         controller.signal
       );
       setPreviewRunId(String(accepted.runId ?? ''));
@@ -353,8 +379,8 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
 
   return (
     <div className={styles.wizard}>
-      <ol className={styles.stepper} aria-label="Screener 设置步骤">
-        {STEPS.map((step, index) => (
+      <ol className={styles.stepper} aria-label={t('screeners.wizard.steps.basics')}>
+        {steps.map((step, index) => (
           <li key={step[0]} className={index === stepIndex ? styles.stepActive : index < stepIndex ? styles.stepDone : undefined}>
             <button type="button" onClick={() => setStepIndex(index)}><span>{index + 1}</span>{step[1]}</button>
           </li>
@@ -364,19 +390,19 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {notices.map((notice) => <SemanticNotice key={notice.code} {...notice} />)}
         <header className={styles.stepHeader}><h3>{stepIndex + 1}. {stepLabel}</h3></header>
 
-        {controlsByStep[stepKey] ? <DynamicParameterForm controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
+        {controlsByStep[stepKey] ? <DynamicParameterForm className={stepKey === 'basics' ? styles.basicsForm : undefined} controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
 
         {stepKey === 'basics' ? (
           <div className={styles.stack}>
             <section className={styles.ruleSection}>
-              <div className={styles.sectionHeading}><strong>Scanner Codes</strong><button type="button" onClick={() => setScannerPickerOpen(true)}>添加 Scanner Code</button></div>
-              <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`删除 ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
+              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.scannerCodes')}</strong><button type="button" onClick={() => setScannerPickerOpen(true)}>{t('screeners.wizard.addScannerCode')}</button></div>
+              <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`${t('screeners.wizard.delete')} ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
             </section>
             <section className={styles.ruleSection}>
-              <div className={styles.sectionHeading}><strong>筛选条件</strong><button type="button" onClick={() => { setFieldEditor(null); setFieldPickerOpen(true); }}>添加条件</button></div>
+              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.filterConditions')}</strong><button type="button" onClick={() => { setFieldEditor(null); setFieldPickerOpen(true); }}>{t('screeners.wizard.addCondition')}</button></div>
               <div className={styles.ruleList}>{draft.fieldRules.map((rule) => (
                 <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
-                  <span><strong>{rule.name}</strong><code>{rule.key}</code></span>
+                  <span><strong>{commonFieldName(rule.key, rule.name)}</strong><code>{rule.key}</code></span>
                   <b>{rule.operator}</b><span>{Array.isArray(rule.value) ? rule.value.join(', ') : String(rule.value)}</span>
                 </button>
               ))}</div>
@@ -386,10 +412,10 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
 
         {stepKey === 'customFields' ? (
           <section className={styles.ruleSection}>
-            <div className={styles.sectionHeading}><strong>自定义字段和条件</strong><button type="button" onClick={() => {
+            <div className={styles.sectionHeading}><strong>{t('screeners.wizard.customFields')}</strong><button type="button" onClick={() => {
               setCustomEditor({ key: '', name: '', expression: '', operator: 'GTE', value: 0 });
               setCustomEditorOpen(true);
-            }}>添加自定义字段</button></div>
+            }}>{t('screeners.wizard.addCustomField')}</button></div>
             <div className={styles.ruleList}>{draft.customRules.map((rule) => (
               <button className={styles.ruleRow} type="button" key={rule.key} onClick={() => { setCustomEditor({ ...rule }); setCustomEditorOpen(true); }}>
                 <span><strong>{rule.name}</strong><code>{rule.key}</code><small>{rule.expression}</small></span>
@@ -401,64 +427,64 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
 
         {stepKey === 'detector' ? (
           <section className={styles.detectorIntro}>
-            <strong>HOD（High of Day，当日最高价）</strong>
-            <p>系统持续观察已经通过筛选的股票；当最新成交价超过该股票此前的当日最高价时，产生一次“新 HOD”事件。</p>
+            <strong>{t('screeners.wizard.hodTitle')}</strong>
+            <p>{t('screeners.wizard.hodDescription')}</p>
           </section>
         ) : null}
         {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
-        {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || blocking || invalid} onClick={() => void preview()}>{busy ? '预览启动中…' : 'Preview'}</button> : null}
+        {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : t('screeners.wizard.preview')}</button> : null}
         {previewAccepted ? <StagePreview count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} /> : null}
       </div>
       <footer className={styles.wizardFooter}>
-        <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>上一步</button>
-        <span>{dirty ? '有未保存修改' : lastSaved ? `已保存 revision ${lastSaved.revision}` : '尚未保存'}</span>
-        {stepIndex < STEPS.length - 1 ? (
-          <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => setStepIndex((value) => value + 1)}>下一步</button>
+        <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>{t('screeners.wizard.previous')}</button>
+        <span>{dirty ? t('screeners.wizard.unsavedChanges') : lastSaved ? t('screeners.wizard.savedRevision', { revision: lastSaved.revision }) : t('screeners.wizard.notSaved')}</span>
+        {stepIndex < steps.length - 1 ? (
+          <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => setStepIndex((value) => value + 1)}>{t('screeners.wizard.next')}</button>
         ) : (
-          <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => void save()}>{busy ? '保存中…' : '保存 Definition'}</button>
+          <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => void save()}>{busy ? t('screeners.wizard.saving') : t('screeners.wizard.save')}</button>
         )}
       </footer>
 
-      <Modal open={scannerPickerOpen} onClose={() => setScannerPickerOpen(false)} title="添加 Scanner Code" size="md">
+      <Modal open={scannerPickerOpen} onClose={() => setScannerPickerOpen(false)} title={t('screeners.wizard.catalog.scannerTitle')} size="md">
         <div className={styles.pickerBody}>
           <div className={styles.commonOptions}>{COMMON_SCANNERS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => selectScanner(item)}><strong>{item.name}</strong><code>{item.key}</code></button>)}</div>
-          <CatalogCombobox kind="discovery_source" label="搜索全部 Scanner Codes" onChange={selectScanner} />
+          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} onChange={selectScanner} />
         </div>
       </Modal>
 
-      <Modal open={fieldPickerOpen} onClose={() => { setFieldPickerOpen(false); setFieldEditor(null); }} title="添加筛选条件" size="md">
+      <Modal open={fieldPickerOpen} onClose={() => { setFieldPickerOpen(false); setFieldEditor(null); }} title={t('screeners.wizard.catalog.conditionTitle')} size="md">
         <div className={styles.pickerBody}>
           {!fieldEditor ? (
             <>
-              <div className={styles.commonOptions}>{COMMON_FIELDS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{item.name}</strong><code>{item.key}</code></button>)}</div>
-              <CatalogCombobox kind="native_field" label="搜索全部 Adapter Scanner Fields" onChange={editCatalogField} />
+              <div className={styles.commonOptions}>{COMMON_FIELDS.map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code></button>)}</div>
+              <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} onChange={editCatalogField} />
             </>
           ) : (
             <>
-              <div className={styles.selectedCatalog}><strong>{fieldEditor.name}</strong><code>{fieldEditor.key}</code>{fieldEditor.description ? <p>{fieldEditor.description}</p> : null}</div>
-              <label className={styles.fieldLabel}><span>条件</span><select value={fieldEditor.operator} onChange={(event) => setFieldEditor({ ...fieldEditor, operator: asOperator(event.target.value) })}>{fieldEditor.operators.map((operator) => <option key={operator}>{operator}</option>)}</select></label>
-              <label className={styles.fieldLabel}><span>阈值</span>{fieldEditor.valueType === 'boolean' ? (
+              <div className={styles.selectedCatalog}><strong>{commonFieldName(fieldEditor.key, fieldEditor.name)}</strong><code>{fieldEditor.key}</code>{fieldEditor.description ? <p>{fieldEditor.description}</p> : null}</div>
+              <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={fieldEditor.operator} onChange={(event) => setFieldEditor({ ...fieldEditor, operator: asOperator(event.target.value) })}>{fieldEditor.operators.map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+              <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.threshold')}</span>{fieldEditor.valueType === 'boolean' ? (
                 <select value={String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: event.target.value === 'true' })}><option value="true">true</option><option value="false">false</option></select>
               ) : <input type={fieldEditor.valueType === 'number' && !['BETWEEN', 'IN'].includes(fieldEditor.operator) ? 'number' : 'text'} value={Array.isArray(fieldEditor.value) ? fieldEditor.value.join(', ') : String(fieldEditor.value)} onChange={(event) => setFieldEditor({ ...fieldEditor, value: parseValue(event.target.value, fieldEditor.valueType, fieldEditor.operator) })} />}</label>
-              <div className={styles.editorActions}><button type="button" onClick={() => setFieldEditor(null)}>重新选择</button><button type="button" className={styles.primary} onClick={saveFieldRule}>确定</button></div>
+              <div className={styles.editorActions}>{draft.fieldRules.some((item) => item.key === fieldEditor.key) ? <button type="button" onClick={deleteFieldRule}>{t('screeners.wizard.delete')}</button> : null}<button type="button" onClick={() => setFieldEditor(null)}>{t('screeners.wizard.selectAgain')}</button><button type="button" className={styles.primary} onClick={saveFieldRule}>{t('screeners.wizard.confirm')}</button></div>
             </>
           )}
         </div>
       </Modal>
 
-      <Modal open={customEditorOpen} onClose={() => { setCustomEditorOpen(false); setCustomEditor(null); }} title="自定义字段和条件" size="md">
+      <Modal open={customEditorOpen} onClose={() => { setCustomEditorOpen(false); setCustomEditor(null); }} title={t('screeners.wizard.catalog.customTitle')} size="md">
         {customEditor ? <div className={styles.pickerBody}>
           <div className={styles.formGrid}>
-            <label className={styles.fieldLabel}><span>字段 Key</span><input value={customEditor.key} onChange={(event) => setCustomEditor({ ...customEditor, key: event.target.value.trim().replace(/\s+/g, '_') })} /></label>
-            <label className={styles.fieldLabel}><span>名称</span><input value={customEditor.name} onChange={(event) => setCustomEditor({ ...customEditor, name: event.target.value })} /></label>
+            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.fieldKey')}</span><input value={customEditor.key} onChange={(event) => setCustomEditor({ ...customEditor, key: event.target.value.trim().replace(/\s+/g, '_') })} /></label>
+            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.fieldName')}</span><input value={customEditor.name} onChange={(event) => setCustomEditor({ ...customEditor, name: event.target.value })} /></label>
           </div>
-          <label className={styles.fieldLabel}><span>计算公式</span><textarea rows={4} value={customEditor.expression} onChange={(event) => setCustomEditor({ ...customEditor, expression: event.target.value })} /><small>可使用系统字段、受支持函数、+ - * / 和括号；由共享 Feature Engine 校验。</small></label>
+          <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.formula')}</span><textarea rows={4} value={customEditor.expression} onChange={(event) => setCustomEditor({ ...customEditor, expression: event.target.value })} /><small>{t('screeners.wizard.catalog.formulaHint')}</small></label>
           <div className={styles.formGrid}>
-            <label className={styles.fieldLabel}><span>条件</span><select value={customEditor.operator} onChange={(event) => setCustomEditor({ ...customEditor, operator: asOperator(event.target.value) })}>{['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'].map((operator) => <option key={operator}>{operator}</option>)}</select></label>
-            <label className={styles.fieldLabel}><span>阈值</span><input value={Array.isArray(customEditor.value) ? customEditor.value.join(', ') : String(customEditor.value)} onChange={(event) => setCustomEditor({ ...customEditor, value: parseValue(event.target.value, 'number', customEditor.operator) })} /></label>
+            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.operator')}</span><select value={customEditor.operator} onChange={(event) => setCustomEditor({ ...customEditor, operator: asOperator(event.target.value) })}>{['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN'].map((operator) => <option key={operator}>{operator}</option>)}</select></label>
+            <label className={styles.fieldLabel}><span>{t('screeners.wizard.catalog.threshold')}</span><input value={Array.isArray(customEditor.value) ? customEditor.value.join(', ') : String(customEditor.value)} onChange={(event) => setCustomEditor({ ...customEditor, value: parseValue(event.target.value, 'number', customEditor.operator) })} /></label>
           </div>
-          <div className={styles.editorActions}><button type="button" className={styles.primary} onClick={saveCustomRule}>确定</button></div>
+          <div className={styles.editorActions}>{draft.customRules.some((item) => item.key === customEditor.key) ? <button type="button" onClick={deleteCustomRule}>{t('screeners.wizard.delete')}</button> : null}<button type="button" className={styles.primary} onClick={saveCustomRule}>{t('screeners.wizard.confirm')}</button></div>
         </div> : null}
       </Modal>
     </div>
