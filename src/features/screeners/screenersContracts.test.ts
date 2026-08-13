@@ -32,13 +32,15 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(api, /request\('\/screeners\/summary'/);
   });
 
-  it('contains no polling fallback or provider-specific component tree', () => {
+  it('uses realtime globally and only bounded polling to recover an accepted preview', () => {
     const combined = [
       ...files(featureRoot),
       'src/services/screenersApi.ts',
       'src/services/screenersRealtime.ts'
     ].filter((path) => /\.(ts|tsx)$/.test(path) && !path.endsWith('.test.ts') && !path.endsWith('.test.tsx')).map(source).join('\n');
-    assert.doesNotMatch(combined, /setInterval|setTimeout/);
+    assert.doesNotMatch(combined, /setInterval/);
+    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /fetchScreenerPreview/);
+    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /setTimeout/);
     assert.doesNotMatch(combined, /IBScreenerForm|AlpacaScreenerForm|reqScannerSubscription|watch_ohlcv/);
     assert.doesNotMatch(combined, /provider\s*===\s*['"](?:ib|alpaca)['"]/i);
   });
@@ -49,7 +51,7 @@ describe('Screeners frontend architecture contracts', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     assert.match(api, /request\('\/screeners\/summary'/);
     assert.match(panel, /lazy\(\(\) => import\('\.\/ScreenerDetailModal'\)\)/);
-    assert.match(detail, /tab !== 'results' && tab !== 'logs'/);
+    assert.match(detail, /tab !== 'overview' && tab !== 'results' && tab !== 'logs'/);
     assert.match(detail, /offset, 50/);
     assert.match(detail, /ScreenerResultsTable/);
   });
@@ -58,7 +60,8 @@ describe('Screeners frontend architecture contracts', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     assert.doesNotMatch(detail, /subtitle="统一 Logical Definition/);
-    assert.match(wizard, /STEP_KEYS = \['basics', 'customFields', 'detector', 'review'\]/);
+    assert.match(wizard, /STEP_KEYS = \['basics', 'customFields', 'detector'\]/);
+    assert.doesNotMatch(wizard, /stepKey === 'review'/);
     assert.doesNotMatch(wizard, /STEP_KEYS = \[[^\]]*'discovery'/);
     assert.doesNotMatch(wizard, /label: 'Screener Key'/);
     assert.match(wizard, /stepKey === 'basics'/);
@@ -89,6 +92,20 @@ describe('Screeners frontend architecture contracts', () => {
       assert.match(preview, new RegExp(field));
       assert.match(results, new RegExp(field));
     }
+  });
+
+  it('keeps candidate actions on candidate rows and state-aware runtime controls on overview', () => {
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
+    const api = source('src/services/specApi.ts');
+    assert.match(results, /onWatch/);
+    assert.match(results, /onTrade/);
+    assert.match(detail, /openCandidateAction\('watch'/);
+    assert.match(detail, /openCandidateAction\('trade'/);
+    assert.match(detail, /runtimeCommands\.map/);
+    assert.match(detail, /outsideSchedule/);
+    assert.match(detail, /deploymentType: 'SCREENER_ONE_SHOT'/);
+    assert.match(api, /SCREENER_ONE_SHOT/);
   });
 
   it('keeps adapter constraints without repeating the adapter banner in the wizard', () => {
