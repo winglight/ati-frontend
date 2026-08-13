@@ -4,7 +4,6 @@ import {
   createScreenerDefinition,
   createScreenerDraftPreview,
   fetchScreenerCatalogItems,
-  fetchScreenerPreview,
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { useAppSelector } from '@store/hooks';
@@ -277,7 +276,6 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const [error, setError] = useState<string | null>(null);
   const [previewAccepted, setPreviewAccepted] = useState(false);
   const [previewRunId, setPreviewRunId] = useState<string | null>(null);
-  const [previewSnapshot, setPreviewSnapshot] = useState<Record<string, unknown> | null>(null);
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState(definition ?? null);
   const [scannerPickerOpen, setScannerPickerOpen] = useState(false);
@@ -345,20 +343,13 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   };
   const previewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
   const previewEventType = String(previewEnvelope?.eventType ?? '');
-  const snapshotStatus = String(previewSnapshot?.status ?? '');
-  const snapshotStages = Array.isArray(previewSnapshot?.stages) ? previewSnapshot.stages as Array<Record<string, unknown>> : [];
-  const snapshotOutput = snapshotStages.length && typeof snapshotStages[snapshotStages.length - 1].output === 'object'
-    ? snapshotStages[snapshotStages.length - 1].output as Record<string, unknown>
-    : null;
-  const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType)
-    || ['COMPLETED', 'FAILED', 'CANCELLED'].includes(snapshotStatus);
-  const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled'
-    || ['FAILED', 'CANCELLED'].includes(snapshotStatus);
-  const previewPayload = snapshotOutput ?? (previewEnvelope?.lastStagePayload && typeof previewEnvelope.lastStagePayload === 'object'
+  const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType);
+  const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled';
+  const previewPayload = previewEnvelope?.lastStagePayload && typeof previewEnvelope.lastStagePayload === 'object'
     ? previewEnvelope.lastStagePayload as Record<string, unknown>
     : previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
       ? previewEnvelope.payload as Record<string, unknown>
-    : {});
+    : {};
   const previewTerminalPayload = previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
     ? previewEnvelope.payload as Record<string, unknown>
     : {};
@@ -366,19 +357,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     ? String((previewTerminalPayload.error as Record<string, unknown> | undefined)?.code ?? previewTerminalPayload.errorCode ?? 'screener_preview_failed')
     : null;
   const previewRunning = previewAccepted && !previewTerminal;
-  useEffect(() => {
-    if (!previewRunId || !previewTerminal) return;
-    const controller = new AbortController();
-    void fetchScreenerPreview(previewRunId, controller.signal)
-      .then(setPreviewSnapshot)
-      .catch((reason) => {
-        if (!controller.signal.aborted) {
-          setError(reason instanceof Error ? reason.message : 'screener_preview_failed');
-        }
-      });
-    return () => controller.abort();
-  }, [previewRunId, previewTerminal]);
-  const finalPreviewPayload = previewTerminal ? previewPayload : {};
+  const finalPreviewPayload = previewTerminal && !previewFailed ? previewPayload : {};
   const previewRows = Array.isArray(finalPreviewPayload.evaluated) ? finalPreviewPayload.evaluated : finalPreviewPayload.top10;
   const previewTop10 = Array.isArray(previewRows)
     ? previewRows.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
@@ -407,7 +386,6 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const markChanged = () => {
     setPreviewAccepted(false);
     setPreviewRunId(null);
-    setPreviewSnapshot(null);
     if (!dirty) {
       setDirty(true);
       onDirtyChange(true);

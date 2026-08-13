@@ -32,16 +32,17 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(api, /request\('\/screeners\/summary'/);
   });
 
-  it('uses realtime globally and fetches preview detail once after a pushed terminal event', () => {
+  it('uses realtime only for preview progress and final results', () => {
     const combined = [
       ...files(featureRoot),
       'src/services/screenersApi.ts',
       'src/services/screenersRealtime.ts'
     ].filter((path) => /\.(ts|tsx)$/.test(path) && !path.endsWith('.test.ts') && !path.endsWith('.test.tsx')).map(source).join('\n');
     assert.doesNotMatch(combined, /setInterval/);
-    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /fetchScreenerPreview/);
+    assert.doesNotMatch(source('src/features/screeners/components/ScreenerWizard.tsx'), /fetchScreenerPreview/);
+    assert.doesNotMatch(source('src/services/screenersApi.ts'), /fetchScreenerPreview/);
     assert.doesNotMatch(source('src/features/screeners/components/ScreenerWizard.tsx'), /setTimeout|setInterval/);
-    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /if \(!previewRunId \|\| !previewTerminal\) return/);
+    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /previewEnvelope\?\.lastStagePayload/);
     assert.doesNotMatch(combined, /IBScreenerForm|AlpacaScreenerForm|reqScannerSubscription|watch_ohlcv/);
     assert.doesNotMatch(combined, /provider\s*===\s*['"](?:ib|alpaca)['"]/i);
   });
@@ -162,7 +163,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /className=\{styles\.ruleDelete\}/);
     assert.match(wizard, /disabled=\{busy \|\| previewRunning/);
     assert.match(wizard, /stepKey === 'detector' && draft\.discoveryKeys\.length > 0/);
-    assert.match(wizard, /const finalPreviewPayload = previewTerminal \? previewPayload : \{\}/);
+    assert.match(wizard, /const finalPreviewPayload = previewTerminal && !previewFailed \? previewPayload : \{\}/);
     assert.match(wizard, /scannerEditor && selectScanner\(scannerEditor\)/);
     assert.match(wizard, /catalogGroups/);
     assert.match(slice, /lastStagePayload/);
