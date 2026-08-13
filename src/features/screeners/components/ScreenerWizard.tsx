@@ -3,7 +3,8 @@ import Modal from '@components/modals/Modal';
 import {
   createScreenerDefinition,
   createScreenerDraftPreview,
-  searchScreenerCatalog,
+  fetchScreenerCatalogItems,
+  fetchScreenerPreview,
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { useAppSelector } from '@store/hooks';
@@ -15,7 +16,7 @@ import SemanticNotice from './SemanticNotice';
 import StagePreview from './StagePreview';
 import styles from './screeners.module.css';
 
-const STEP_KEYS = ['basics', 'customFields', 'detector', 'review'] as const;
+const STEP_KEYS = ['basics', 'customFields', 'detector'] as const;
 
 type Operator = 'EQ' | 'NE' | 'GT' | 'GTE' | 'LT' | 'LTE' | 'BETWEEN' | 'IN';
 type RuleSource = 'NATIVE' | 'FIELD';
@@ -71,6 +72,19 @@ const RECOMMENDED_NATIVE_FIELDS: Array<{ key: string; group: CatalogGroup; defau
   { key: 'priceBelow', group: 'DESCRIPTIVE', defaultOperator: 'LTE', defaultValue: 20 },
   { key: 'floatSharesBelow', group: 'FUNDAMENTAL', defaultOperator: 'LTE', defaultValue: 20_000_000 }
 ];
+
+const catalogGroupFor = (item: CatalogItem, kind: 'scanner' | 'field'): CatalogGroup => {
+  const text = `${item.key ?? item.item_key ?? ''} ${item.name ?? ''} ${item.description ?? ''}`.toLowerCase();
+  if (kind === 'scanner') {
+    if (/volume|active|turnover|trade count/.test(text)) return 'VOLUME';
+    if (/gain|lose|loss|change|mover|high|low|advance|decline/.test(text)) return 'MOVERS';
+    return 'POPULAR';
+  }
+  if (/news|headline|article/.test(text)) return 'NEWS';
+  if (/volume|price|change|momentum|average|ratio|high|low|volatility|technical/.test(text)) return 'TECHNICAL';
+  if (/share|float|market cap|revenue|income|eps|dividend|fundamental|valuation/.test(text)) return 'FUNDAMENTAL';
+  return 'DESCRIPTIVE';
+};
 
 const RUNTIME_FIELDS: Array<CatalogItem & { group: CatalogGroup; source: RuleSource; defaultOperator: Operator; defaultValue: number | boolean }> = [
   { key: 'change_pct', name: 'Price change (%)', description: 'Percentage change from the previous regular-session close.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 10 },
@@ -173,8 +187,8 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
     }],
     minBreakPct: Number(definition?.detector.minBreakPct ?? 0),
     cooldownSeconds: Number(definition?.detector.cooldownSeconds ?? 60),
-    screenerStart: String(definition?.runtime.sessionStart ?? '04:00'),
-    screenerEnd: String(definition?.runtime.sessionEnd ?? '16:00'),
+    screenerStart: String(definition?.runtime.sessionStart ?? '07:30'),
+    screenerEnd: String(definition?.runtime.sessionEnd ?? '11:00'),
     timezone: String(definition?.runtime.timezone ?? 'America/New_York')
   };
 };
@@ -257,6 +271,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const [error, setError] = useState<string | null>(null);
   const [previewAccepted, setPreviewAccepted] = useState(false);
   const [previewRunId, setPreviewRunId] = useState<string | null>(null);
+  const [previewSnapshot, setPreviewSnapshot] = useState<Record<string, unknown> | null>(null);
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState(definition ?? null);
   const [scannerPickerOpen, setScannerPickerOpen] = useState(false);
@@ -275,6 +290,24 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   useEffect(() => () => controllerRef.current?.abort(), []);
   useEffect(() => () => catalogControllerRef.current?.abort(), []);
   useEffect(() => {
+    if (!previewRunId) return;
+    const controller = new AbortController();
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const snapshot = await fetchScreenerPreview(previewRunId, controller.signal);
+        setPreviewSnapshot(snapshot);
+        if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(String(snapshot.status ?? ''))) {
+          timer = window.setTimeout(() => void poll(), 750);
+        }
+      } catch {
+        if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(), 1000);
+      }
+    };
+    void poll();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [previewRunId]);
+  useEffect(() => {
     if (!scannerPickerOpen && !fieldPickerOpen) return;
     catalogControllerRef.current?.abort();
     const controller = new AbortController();
@@ -283,19 +316,24 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     const load = async () => {
       try {
         if (scannerPickerOpen) {
-          const results = await Promise.all(RECOMMENDED_SCANNERS.map(async (shortcut) => {
-            const page = await searchScreenerCatalog(shortcut.key, 'discovery_source', controller.signal);
-            const item = (page.items as CatalogItem[]).find((candidate) => (candidate.key ?? candidate.item_key) === shortcut.key);
-            return item ? { ...item, group: shortcut.group } : null;
+          const page = await fetchScreenerCatalogItems('discovery_source', controller.signal);
+          const items = (page.items as CatalogItem[]).map((item) => ({
+            ...item,
+            group: RECOMMENDED_SCANNERS.find((shortcut) => shortcut.key === (item.key ?? item.item_key))?.group ?? catalogGroupFor(item, 'scanner')
           }));
-          if (!controller.signal.aborted) setScannerShortcuts(results.filter((item) => item !== null) as ShortcutItem[]);
+          if (!controller.signal.aborted) setScannerShortcuts(items);
         } else {
-          const results = await Promise.all(RECOMMENDED_NATIVE_FIELDS.map(async (shortcut) => {
-            const page = await searchScreenerCatalog(shortcut.key, 'native_field', controller.signal);
-            const item = (page.items as CatalogItem[]).find((candidate) => (candidate.key ?? candidate.item_key) === shortcut.key);
-            return item ? { ...item, ...shortcut, source: 'NATIVE' as const } : null;
-          }));
-          if (!controller.signal.aborted) setNativeFieldShortcuts(results.filter((item) => item !== null) as ShortcutItem[]);
+          const page = await fetchScreenerCatalogItems('native_field', controller.signal);
+          const items = (page.items as CatalogItem[]).map((item) => {
+            const recommended = RECOMMENDED_NATIVE_FIELDS.find((shortcut) => shortcut.key === (item.key ?? item.item_key));
+            return {
+              ...item,
+              group: recommended?.group ?? catalogGroupFor(item, 'field'),
+              source: 'NATIVE' as const,
+              ...(recommended ? { defaultOperator: recommended.defaultOperator, defaultValue: recommended.defaultValue } : {})
+            };
+          });
+          if (!controller.signal.aborted) setNativeFieldShortcuts(items);
         }
       } catch (reason) {
         if (!controller.signal.aborted) {
@@ -319,13 +357,20 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   };
   const previewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
   const previewEventType = String(previewEnvelope?.eventType ?? '');
-  const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType);
-  const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled';
-  const previewPayload = previewEnvelope?.lastStagePayload && typeof previewEnvelope.lastStagePayload === 'object'
+  const snapshotStatus = String(previewSnapshot?.status ?? '');
+  const snapshotStages = Array.isArray(previewSnapshot?.stages) ? previewSnapshot.stages as Array<Record<string, unknown>> : [];
+  const snapshotOutput = snapshotStages.length && typeof snapshotStages[snapshotStages.length - 1].output === 'object'
+    ? snapshotStages[snapshotStages.length - 1].output as Record<string, unknown>
+    : null;
+  const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType)
+    || ['COMPLETED', 'FAILED', 'CANCELLED'].includes(snapshotStatus);
+  const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled'
+    || ['FAILED', 'CANCELLED'].includes(snapshotStatus);
+  const previewPayload = snapshotOutput ?? (previewEnvelope?.lastStagePayload && typeof previewEnvelope.lastStagePayload === 'object'
     ? previewEnvelope.lastStagePayload as Record<string, unknown>
     : previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
       ? previewEnvelope.payload as Record<string, unknown>
-    : {};
+    : {});
   const previewTerminalPayload = previewEnvelope?.payload && typeof previewEnvelope.payload === 'object'
     ? previewEnvelope.payload as Record<string, unknown>
     : {};
@@ -333,9 +378,21 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     ? String((previewTerminalPayload.error as Record<string, unknown> | undefined)?.code ?? previewTerminalPayload.errorCode ?? 'screener_preview_failed')
     : null;
   const previewRunning = previewAccepted && !previewTerminal;
-  const previewTop10 = Array.isArray(previewPayload.top10)
-    ? previewPayload.top10.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+  const previewRows = Array.isArray(previewPayload.evaluated) ? previewPayload.evaluated : previewPayload.top10;
+  const previewTop10 = Array.isArray(previewRows)
+    ? previewRows.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     : [];
+  const previewColumns = useMemo(() => {
+    const base = [
+      { key: 'price', label: t('screeners.preview.columns.price') },
+      { key: 'volume', label: t('screeners.preview.columns.volume') },
+      { key: 'change_pct', label: t('screeners.preview.columns.change') },
+      { key: 'sector', label: t('screeners.table.sector') },
+      { key: 'industry', label: t('screeners.table.industry') }
+    ];
+    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => ({ key: rule.key, label: rule.name }));
+    return [...base, ...configured.filter((column) => !base.some((item) => item.key === column.key))];
+  }, [draft.customRules, draft.fieldRules, t]);
   const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey) && notice.severity !== 'INFO');
   const catalogReady = Object.keys(capability.catalogVersions ?? {}).length > 0;
   const blocking = notices.some((notice) => notice.severity === 'BLOCKING') || capability.steps[stepKey]?.supported === false || !catalogReady;
@@ -348,6 +405,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   const markChanged = () => {
     setPreviewAccepted(false);
     setPreviewRunId(null);
+    setPreviewSnapshot(null);
     if (!dirty) {
       setDirty(true);
       onDirtyChange(true);
@@ -461,8 +519,6 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     }
   };
 
-  const review = useMemo(() => buildDefinition(draft, capability, lastSaved), [capability, draft, lastSaved]);
-
   return (
     <div className={styles.wizard}>
       <ol className={styles.stepper} aria-label={t('screeners.wizard.steps.basics')}>
@@ -520,10 +576,9 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
             <p>{t('screeners.wizard.hodDescription')}</p>
           </section>
         ) : null}
-        {stepKey === 'review' ? <pre className={styles.reviewJson}>{JSON.stringify(review, null, 2)}</pre> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
         {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
-        {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof previewPayload.count === 'number' ? previewPayload.count : null} items={previewTop10} /> : null}
+        {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof previewPayload.count === 'number' ? previewPayload.count : null} evaluatedCount={typeof previewPayload.evaluatedCount === 'number' ? previewPayload.evaluatedCount : null} items={previewTop10} columns={previewColumns} /> : null}
       </div>
       <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>{t('screeners.wizard.previous')}</button>
@@ -543,7 +598,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
             {(['POPULAR', 'MOVERS', 'VOLUME', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={scannerGroup === group} className={scannerGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setScannerGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
           </div>
           {catalogError ? <div className={styles.error} role="alert">{catalogError}</div> : null}
-          <div className={styles.commonOptions}>{scannerShortcuts.filter((item) => scannerGroup === 'ALL' || scannerGroup === 'POPULAR' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
+          <div className={styles.commonOptions}>{scannerShortcuts.filter((item) => scannerGroup === 'ALL' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
           <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
           {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
           <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.add')}</button></div>
