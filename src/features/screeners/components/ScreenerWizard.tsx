@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
   createScreenerDefinition,
@@ -246,11 +246,17 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
 interface Props {
   capability: ScreenerCapabilityProfile;
   definition?: ScreenerDefinition | null;
+  editing?: boolean;
   onSaved: (definition: ScreenerDefinition) => void;
   onDirtyChange: (dirty: boolean) => void;
+  onSaveStateChange?: (state: { canSave: boolean; busy: boolean }) => void;
 }
 
-export default function ScreenerWizard({ capability, definition, onSaved, onDirtyChange }: Props) {
+export interface ScreenerWizardHandle {
+  save: () => Promise<void>;
+}
+
+const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function ScreenerWizard({ capability, definition, editing = false, onSaved, onDirtyChange, onSaveStateChange }, ref) {
   const { t } = useTranslation();
   const steps = useMemo(() => STEP_KEYS.map((key) => [key, t(`screeners.wizard.steps.${key}`)] as const), [t]);
   const controlsByStep = useMemo<Record<string, ParameterControl[]>>(() => ({
@@ -499,6 +505,11 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     }
   };
 
+  useImperativeHandle(ref, () => ({ save }));
+  useEffect(() => {
+    onSaveStateChange?.({ canSave: dirty && !blocking && !invalid && !busy, busy });
+  }, [blocking, busy, dirty, invalid, onSaveStateChange]);
+
   const preview = async () => {
     if (!canPreview || blocking || invalid) return;
     setBusy(true);
@@ -529,7 +540,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
   };
 
   return (
-    <div className={styles.wizard}>
+    <div className={`${styles.wizard} ${editing ? styles.wizardEditing : ''}`}>
       <ol className={styles.stepper} aria-label={t('screeners.wizard.steps.basics')}>
         {steps.map((step, index) => (
           <li key={step[0]} className={index === stepIndex ? styles.stepActive : index < stepIndex ? styles.stepDone : undefined}>
@@ -589,7 +600,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
         {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof previewPayload.count === 'number' ? previewPayload.count : null} evaluatedCount={typeof previewPayload.evaluatedCount === 'number' ? previewPayload.evaluatedCount : null} items={previewTop10} columns={previewColumns} /> : null}
       </div>
-      <footer className={styles.wizardFooter}>
+      {!editing ? <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>{t('screeners.wizard.previous')}</button>
         <span>{dirty ? t('screeners.wizard.unsavedChanges') : lastSaved ? t('screeners.wizard.savedRevision', { revision: lastSaved.revision }) : t('screeners.wizard.notSaved')}</span>
         {stepIndex < steps.length - 1 ? (
@@ -597,7 +608,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         ) : (
           <button type="button" className={styles.primary} disabled={blocking || invalid || busy} onClick={() => void save()}>{busy ? t('screeners.wizard.saving') : t('screeners.wizard.save')}</button>
         )}
-      </footer>
+      </footer> : null}
 
       <Modal open={scannerPickerOpen} onClose={() => { setScannerPickerOpen(false); setScannerEditor(null); }} title={t('screeners.wizard.catalog.scannerTitle')} size="md">
         <div className={styles.pickerBody} onKeyDown={(event) => {
@@ -654,4 +665,6 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
       </Modal>
     </div>
   );
-}
+});
+
+export default ScreenerWizard;
