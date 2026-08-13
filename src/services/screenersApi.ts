@@ -76,6 +76,14 @@ export const searchScreenerCatalog = (
   { signal }
 );
 
+export const fetchScreenerCatalogItems = (
+  kind: string,
+  signal?: AbortSignal
+): Promise<ScreenerPage> => request(
+  `/screeners/catalog/items?kind=${encodeURIComponent(kind)}&limit=1000`,
+  { signal }
+);
+
 export const createSmallCapHodScreener = (
   payload: Record<string, unknown>,
   signal?: AbortSignal
@@ -134,3 +142,11 @@ export const createScreenerDraftPreview = (
   body: JSON.stringify({ definition, throughStage, maxSymbols: 10 }),
   signal
 });
+
+export const fetchScreenerPreview = (
+  runId: string,
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> => request(
+  `/screeners/previews/${encodeURIComponent(runId)}`,
+  { signal }
+);

@@ -159,6 +159,10 @@ export interface SpecDeploymentSummary {
   startedAt?: string | null;
   stoppedAt?: string | null;
   lastHeartbeatAt?: string | null;
+  deploymentType?: 'FIXED_SYMBOL' | 'SCREENER_ONE_SHOT';
+  oneShotState?: string | null;
+  screenerId?: string | null;
+  assignedSymbol?: string | null;
 }
 
 export interface SpecDeploymentDailyMetrics {
@@ -989,6 +993,13 @@ export const createSpecDeployment = async (
     runtimeProfileKey: string;
     symbolOverride?: string | null;
     runtimeOverride?: Record<string, unknown>;
+    deploymentType?: 'FIXED_SYMBOL' | 'SCREENER_ONE_SHOT';
+    screenerBinding?: {
+      screenerId: string;
+      screenerRevision: number;
+      selectionPolicy: 'FIRST_QUALIFIED' | 'BEST_RANKED';
+      deadlineAt?: string | null;
+    };
   }
 ): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>('/specs/deployments', token, {
