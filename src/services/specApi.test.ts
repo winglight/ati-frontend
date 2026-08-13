@@ -27,6 +27,13 @@ const mapped = mapSpecDeploymentSummary({
   subscriptionBindings: [{ topic: 'market.bar-MNQ-5m' }],
   compatibilitySnapshot: { compatible: true },
   deploymentValidation: { ok: true },
+  deploymentType: 'SCREENER_ONE_SHOT',
+  oneShotState: 'WAITING_FOR_ENTRY',
+  armedAt: '2026-05-29T11:59:00Z',
+  assignedSymbol: 'MNQ',
+  assignedSymbolKey: 'FUT:MNQ',
+  assignedContract: { symbol: 'MNQ' },
+  oneShotVersion: 2,
   updatedAt: '2026-05-29T12:00:00Z',
 });
 
@@ -35,6 +42,9 @@ assert(mapped?.deploymentId === 4, 'deployment id should be preserved');
 assert(mapped?.symbol === 'MNQ', 'deployment list symbol should be preserved');
 assert(mapped?.runtimeState.symbol === 'MNQ', 'runtime state payload should be preserved');
 assert(Array.isArray(mapped?.subscriptionBindings), 'subscription bindings should stay as arrays');
+assert(mapped?.deploymentType === 'SCREENER_ONE_SHOT', 'one-shot deployment type should be preserved');
+assert(mapped?.assignedSymbolKey === 'FUT:MNQ', 'assigned symbol key should be preserved');
+assert(mapped?.oneShotVersion === 2, 'one-shot version should be preserved');
 assert(mapSpecDeploymentSummary({ deploymentId: 'bad' }) === null, 'invalid payloads should be rejected');
 
 const compatibilityDetail = {

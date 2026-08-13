@@ -58,6 +58,41 @@ import i18n, { useTranslation } from '@i18n';
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
+const formatLocalSpecRequestError = (error: unknown, fallback: string): string => {
+  if (!(error instanceof SpecApiError)) {
+    return error instanceof Error && error.message.trim() ? error.message : fallback;
+  }
+  const detail = formatSpecApiErrorDetail(error.detail) || error.message;
+  if (detail === 'cloud_auth_required') {
+    return l(
+      'Your cloud session has expired or is unavailable. Sign in to the cloud platform, then retry the update check.',
+      '云平台登录态已失效或不可用。请先登录云平台，再重试检查更新。'
+    );
+  }
+  if (detail === 'cloud_auth_forbidden') {
+    return l(
+      'The current cloud account does not have permission to check this SPEC update.',
+      '当前云平台账号无权检查该 SPEC 的更新。'
+    );
+  }
+  if (detail === 'one_shot_waiting_for_symbol') {
+    return l(
+      'This one-shot deployment is waiting for the screener to assign a symbol and cannot be started manually yet.',
+      '该一次性 deployment 正在等待选股器分配标的，暂时不能手动启动。'
+    );
+  }
+  if (error.status >= 500) {
+    return l(
+      `The local trading service could not complete the request (${error.status}). Please retry; if it continues, check the service logs.`,
+      `本地交易服务未能完成请求（${error.status}）。请重试；如果问题持续，请查看服务日志。`
+    );
+  }
+  if (error.status === 400) {
+    return l(`The request is invalid: ${detail}`, `请求参数不正确：${detail}`);
+  }
+  return detail || fallback;
+};
+
 const DEFAULT_RUNTIME_PROFILE = 'strategy-spec-service-default';
 const DEFAULT_RUNTIME_FAMILY = 'strategy-spec-service';
 const LEGACY_RUNTIME_PROFILE = 'local-spec-runtime-0.1';
@@ -480,7 +515,8 @@ function SpecRuntimePage() {
     dispatch(addToast({
       message: updateFeedback,
       variant: updateFeedbackKind === 'error' ? 'error' : 'success',
-      duration: 3000
+      duration: updateFeedbackKind === 'error' ? 15000 : 3000,
+      preventDuplicates: true
     }));
   }, [dispatch, updateFeedback, updateFeedbackKind]);
 
@@ -720,9 +756,11 @@ function SpecRuntimePage() {
     try {
       const items = await checkSpecPackageUpdates(token, selectedPackageId, DEFAULT_UPDATE_CHANNEL);
       setUpdateItems(items);
-      if (items.some((item) => item.error)) {
+      const failedItem = items.find((item) => item.error);
+      if (failedItem) {
         setUpdateFeedbackKind('error');
-        setUpdateFeedback(l('Update check failed. See Update Diagnostics.', '检查更新失败，请查看 Update Diagnostics。'));
+        const diagnostics = formatUpdateDiagnostics(failedItem);
+        setUpdateFeedback(l(`Update check failed: ${diagnostics}`, `检查更新失败：${diagnostics}`));
       } else {
         setUpdateFeedbackKind('success');
         setUpdateFeedback(items.some((item) => item.hasUpdate) ? l('Updates are available.', '发现可更新版本。') : l('No updates available.', '当前没有可更新版本。'));
@@ -730,7 +768,8 @@ function SpecRuntimePage() {
     } catch (nextError) {
       setUpdateItems([]);
       setUpdateFeedbackKind('error');
-      setUpdateFeedback(nextError instanceof Error ? nextError.message : l('Update check failed', '检查更新失败'));
+      const message = formatLocalSpecRequestError(nextError, l('Update check failed', '检查更新失败'));
+      setUpdateFeedback(message);
     } finally {
       setBusyAction(null);
     }
@@ -1009,7 +1048,15 @@ function SpecRuntimePage() {
       setFeedback(action === 'start' ? l('Deployment started.', 'Deployment 已启动。') : l('Deployment stopped.', 'Deployment 已停止。'));
       await refreshOverview(token);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : l(`Failed to ${action}`, `执行 ${action} 失败`));
+      const message = formatLocalSpecRequestError(nextError, l(`Failed to ${action}`, `执行 ${action} 失败`));
+      dispatch(addToast({
+        title: action === 'start' ? l('Failed to start deployment', '启动 deployment 失败') : l('Failed to stop deployment', '停止 deployment 失败'),
+        message,
+        variant: 'error',
+        duration: 15000,
+        statusCode: nextError instanceof SpecApiError ? nextError.status : undefined,
+        preventDuplicates: true
+      }));
     } finally {
       setBusyAction(null);
     }
@@ -1102,7 +1149,15 @@ function SpecRuntimePage() {
         setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
       });
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : l('Failed to update deployment', '更新 deployment 失败'));
+      const message = formatLocalSpecRequestError(nextError, l('Failed to update deployment', '更新 deployment 失败'));
+      dispatch(addToast({
+        title: l('Failed to update deployment', '更新 deployment 失败'),
+        message,
+        variant: 'error',
+        duration: 15000,
+        statusCode: nextError instanceof SpecApiError ? nextError.status : undefined,
+        preventDuplicates: true
+      }));
     } finally {
       setBusyAction(null);
     }

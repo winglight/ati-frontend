@@ -72,13 +72,34 @@ const screenersSlice = createSlice({
         const runId = String(envelope.payload.runId ?? '').trim();
         if (runId) {
           const current = state.previewByRunId[runId] ?? {};
-          const eventType = String(envelope.payload.eventType ?? '');
-          const stagePayload = eventType === 'screener.preview.stage.completed'
+          const incomingEventType = String(envelope.payload.eventType ?? '');
+          const currentEventType = String(current.eventType ?? '');
+          const terminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(currentEventType);
+          const eventType = terminal && incomingEventType === 'screener.preview.enrichment.updated'
+            ? currentEventType
+            : incomingEventType;
+          let stagePayload = incomingEventType === 'screener.preview.stage.completed'
             ? envelope.payload.payload
             : current.lastStagePayload;
+          if (
+            incomingEventType === 'screener.preview.enrichment.updated'
+            && stagePayload && typeof stagePayload === 'object'
+            && envelope.payload.payload && typeof envelope.payload.payload === 'object'
+          ) {
+            const existing = stagePayload as Record<string, unknown>;
+            const update = envelope.payload.payload as Record<string, unknown>;
+            const rows = Array.isArray(existing.top10) ? [...existing.top10] : [];
+            const symbolKey = String(update.symbolKey ?? '');
+            const rowIndex = rows.findIndex((row) => row && typeof row === 'object' && String((row as Record<string, unknown>).symbolKey ?? '') === symbolKey);
+            if (rowIndex >= 0) {
+              rows[rowIndex] = { ...(rows[rowIndex] as Record<string, unknown>), ...((update.fields as Record<string, unknown> | undefined) ?? {}) };
+            }
+            stagePayload = { ...existing, top10: rows };
+          }
           state.previewByRunId[runId] = {
             ...current,
             ...envelope.payload,
+            eventType,
             ...(stagePayload && typeof stagePayload === 'object' ? { lastStagePayload: stagePayload } : {})
           };
         }

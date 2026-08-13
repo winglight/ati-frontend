@@ -91,6 +91,7 @@ export interface ScreenerPage<T = Record<string, unknown>> {
   limit?: number;
   total?: number;
   hasMore?: boolean;
+  displayEnrichmentQueued?: number;
 }
 
 export interface ScreenerRealtimeEnvelope {
