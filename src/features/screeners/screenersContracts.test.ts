@@ -67,7 +67,9 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /stepKey === 'basics'/);
     assert.match(wizard, /screeners\.wizard\.primaryScanCode/);
     assert.match(wizard, /screeners\.wizard\.setScanCode/);
-    assert.match(wizard, /disabled=\{draft\.discoveryKeys\.length > 0\}/);
+    assert.match(wizard, /onClick=\{openScannerPicker\}/);
+    assert.match(wizard, /if \(key\) update\('discoveryKeys', \[key\]\)/);
+    assert.doesNotMatch(wizard, /disabled=\{draft\.discoveryKeys\.length > 0\}/);
     assert.match(wizard, /screeners\.wizard\.catalog\.conditionTitle/);
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
@@ -148,6 +150,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /toLocaleString\('en-US'\)/);
     assert.match(wizard, /className=\{styles\.ruleDelete\}/);
     assert.match(wizard, /disabled=\{busy \|\| previewRunning/);
+    assert.match(wizard, /stepKey === 'detector' && draft\.discoveryKeys\.length > 0/);
     assert.match(wizard, /scannerEditor && selectScanner\(scannerEditor\)/);
     assert.match(wizard, /catalogGroups/);
     assert.match(slice, /lastStagePayload/);
