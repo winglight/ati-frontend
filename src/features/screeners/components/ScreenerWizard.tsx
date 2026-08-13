@@ -174,7 +174,7 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
   return {
     id: definition?.id ?? `small-cap-hod-${Date.now().toString(36)}`,
     name: definition?.name ?? 'Small Cap - High of Day Momentum',
-    discoveryKeys: definition?.discoverySources.map((item) => String(item.catalogKey)) ?? ['TOP_PERC_GAIN', 'HOT_BY_VOLUME'],
+    discoveryKeys: definition?.discoverySources.slice(0, 1).map((item) => String(item.catalogKey)) ?? ['TOP_PERC_GAIN'],
     fieldRules: nativeRules.length || fieldRules.length
       ? [...nativeRules, ...fieldRules.filter((item) => !nativeKeys.has(item.key))]
       : DEFAULT_FIELD_RULES.map((item) => ({ ...item })),
@@ -214,8 +214,8 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
     revision: current?.revision ?? 1,
     name: draft.name.trim(),
     adapterBinding: binding,
-    discoverySources: draft.discoveryKeys.map((catalogKey, index) => ({
-      id: `source-${index + 1}`,
+    discoverySources: draft.discoveryKeys.slice(0, 1).map((catalogKey) => ({
+      id: 'primary-scan-code',
       catalogKey,
       catalogVersion,
       instrument: 'STK',
@@ -419,7 +419,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
 
   const selectScanner = (item: CatalogItem) => {
     const key = String(item.key ?? item.item_key ?? '');
-    if (key && !draft.discoveryKeys.includes(key)) update('discoveryKeys', [...draft.discoveryKeys, key]);
+    if (key && draft.discoveryKeys.length === 0) update('discoveryKeys', [key]);
     setScannerEditor(null);
     setScannerPickerOpen(false);
   };
@@ -537,7 +537,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {stepKey === 'basics' ? (
           <div className={styles.stack}>
             <section className={styles.ruleSection}>
-              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.scannerCodes')}</strong><button type="button" onClick={() => setScannerPickerOpen(true)}>{t('screeners.wizard.addScannerCode')}</button></div>
+              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.primaryScanCode')}</strong><button type="button" disabled={draft.discoveryKeys.length > 0} onClick={() => setScannerPickerOpen(true)}>{t('screeners.wizard.setScanCode')}</button></div>
               <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`${t('screeners.wizard.delete')} ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
             </section>
             <section className={styles.ruleSection}>
@@ -601,7 +601,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
           <div className={styles.commonOptions}>{scannerShortcuts.filter((item) => scannerGroup === 'ALL' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
           <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
           {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
-          <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.add')}</button></div>
+          <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.set')}</button></div>
         </div>
       </Modal>
 

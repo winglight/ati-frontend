@@ -65,7 +65,9 @@ describe('Screeners frontend architecture contracts', () => {
     assert.doesNotMatch(wizard, /STEP_KEYS = \[[^\]]*'discovery'/);
     assert.doesNotMatch(wizard, /label: 'Screener Key'/);
     assert.match(wizard, /stepKey === 'basics'/);
-    assert.match(wizard, /screeners\.wizard\.addScannerCode/);
+    assert.match(wizard, /screeners\.wizard\.primaryScanCode/);
+    assert.match(wizard, /screeners\.wizard\.setScanCode/);
+    assert.match(wizard, /disabled=\{draft\.discoveryKeys\.length > 0\}/);
     assert.match(wizard, /screeners\.wizard\.catalog\.conditionTitle/);
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
