@@ -296,24 +296,6 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   useEffect(() => () => controllerRef.current?.abort(), []);
   useEffect(() => () => catalogControllerRef.current?.abort(), []);
   useEffect(() => {
-    if (!previewRunId) return;
-    const controller = new AbortController();
-    let timer = 0;
-    const poll = async () => {
-      try {
-        const snapshot = await fetchScreenerPreview(previewRunId, controller.signal);
-        setPreviewSnapshot(snapshot);
-        if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(String(snapshot.status ?? ''))) {
-          timer = window.setTimeout(() => void poll(), 750);
-        }
-      } catch {
-        if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(), 1000);
-      }
-    };
-    void poll();
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [previewRunId]);
-  useEffect(() => {
     if (!scannerPickerOpen && !fieldPickerOpen) return;
     catalogControllerRef.current?.abort();
     const controller = new AbortController();
@@ -384,7 +366,20 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     ? String((previewTerminalPayload.error as Record<string, unknown> | undefined)?.code ?? previewTerminalPayload.errorCode ?? 'screener_preview_failed')
     : null;
   const previewRunning = previewAccepted && !previewTerminal;
-  const previewRows = Array.isArray(previewPayload.evaluated) ? previewPayload.evaluated : previewPayload.top10;
+  useEffect(() => {
+    if (!previewRunId || !previewTerminal) return;
+    const controller = new AbortController();
+    void fetchScreenerPreview(previewRunId, controller.signal)
+      .then(setPreviewSnapshot)
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : 'screener_preview_failed');
+        }
+      });
+    return () => controller.abort();
+  }, [previewRunId, previewTerminal]);
+  const finalPreviewPayload = previewTerminal ? previewPayload : {};
+  const previewRows = Array.isArray(finalPreviewPayload.evaluated) ? finalPreviewPayload.evaluated : finalPreviewPayload.top10;
   const previewTop10 = Array.isArray(previewRows)
     ? previewRows.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     : [];
@@ -598,7 +593,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         ) : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
         {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
-        {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof previewPayload.count === 'number' ? previewPayload.count : null} evaluatedCount={typeof previewPayload.evaluatedCount === 'number' ? previewPayload.evaluatedCount : null} items={previewTop10} columns={previewColumns} /> : null}
+        {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof finalPreviewPayload.count === 'number' ? finalPreviewPayload.count : null} evaluatedCount={typeof finalPreviewPayload.evaluatedCount === 'number' ? finalPreviewPayload.evaluatedCount : null} items={previewTop10} columns={previewColumns} /> : null}
       </div>
       {!editing ? <footer className={styles.wizardFooter}>
         <button type="button" disabled={stepIndex === 0 || busy} onClick={() => setStepIndex((value) => value - 1)}>{t('screeners.wizard.previous')}</button>
