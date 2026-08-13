@@ -90,6 +90,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   useEffect(() => {
     if (!item || (tab !== 'overview' && tab !== 'results' && tab !== 'logs' && tab !== 'actions')) return;
     const controller = new AbortController();
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     setItems([]);
     setOffset(0);
@@ -99,10 +100,31 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
         setItems(page.items);
         setOffset(page.items.length);
         setHasMore(page.hasMore ?? (typeof page.total === 'number' && page.items.length < page.total));
+        if (tab === 'results' && (page.displayEnrichmentQueued ?? 0) > 0) {
+          let attempts = 0;
+          const refreshDisplayFields = () => {
+            refreshTimer = setTimeout(() => {
+              if (controller.signal.aborted) return;
+              void fetchScreenerCandidates(item.definition.id, 0, 50, controller.signal)
+                .then((refreshed) => {
+                  setItems(refreshed.items);
+                  attempts += 1;
+                  if ((refreshed.displayEnrichmentQueued ?? 0) > 0 && attempts < 3) {
+                    refreshDisplayFields();
+                  }
+                })
+                .catch(() => undefined);
+            }, 2000);
+          };
+          refreshDisplayFields();
+        }
       })
       .catch((reason) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (refreshTimer) clearTimeout(refreshTimer);
+    };
   }, [item, tab]);
 
   useEffect(() => {

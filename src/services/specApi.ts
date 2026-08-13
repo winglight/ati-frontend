@@ -162,7 +162,11 @@ export interface SpecDeploymentSummary {
   deploymentType?: 'FIXED_SYMBOL' | 'SCREENER_ONE_SHOT';
   oneShotState?: string | null;
   screenerId?: string | null;
+  armedAt?: string | null;
   assignedSymbol?: string | null;
+  assignedSymbolKey?: string | null;
+  assignedContract?: Record<string, unknown>;
+  oneShotVersion?: number;
 }
 
 export interface SpecDeploymentDailyMetrics {
@@ -221,6 +225,14 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     startedAt: typeof value.startedAt === 'string' ? value.startedAt : null,
     stoppedAt: typeof value.stoppedAt === 'string' ? value.stoppedAt : null,
     lastHeartbeatAt: typeof value.lastHeartbeatAt === 'string' ? value.lastHeartbeatAt : null,
+    deploymentType: value.deploymentType === 'SCREENER_ONE_SHOT' ? 'SCREENER_ONE_SHOT' : 'FIXED_SYMBOL',
+    oneShotState: typeof value.oneShotState === 'string' ? value.oneShotState : null,
+    screenerId: typeof value.screenerId === 'string' ? value.screenerId : null,
+    armedAt: typeof value.armedAt === 'string' ? value.armedAt : null,
+    assignedSymbol: typeof value.assignedSymbol === 'string' ? value.assignedSymbol : null,
+    assignedSymbolKey: typeof value.assignedSymbolKey === 'string' ? value.assignedSymbolKey : null,
+    assignedContract: isRecord(value.assignedContract) ? value.assignedContract : {},
+    oneShotVersion: asNumber(value.oneShotVersion),
   };
 };
 
