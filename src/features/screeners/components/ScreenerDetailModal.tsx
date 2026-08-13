@@ -290,7 +290,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
             {items.length ? <TraceTable items={items.slice(0, 10)} empty={t('screeners.detail.logsEmpty')} /> : definition ? (
               <dl className={styles.runPlan}>
                 <div><dt>{t('screeners.detail.schedule')}</dt><dd>{String(definition.runtime.sessionStart ?? '—')}–{String(definition.runtime.sessionEnd ?? '—')} · {String(definition.runtime.timezone ?? '—')}</dd></div>
-                <div><dt>{t('screeners.wizard.scannerCodes')}</dt><dd>{definition.discoverySources.map((source) => String(source.catalogKey ?? '')).join(', ') || '—'}</dd></div>
+                <div><dt>{t('screeners.wizard.primaryScanCode')}</dt><dd>{String(definition.discoverySources[0]?.catalogKey ?? '—')}</dd></div>
                 <div><dt>{t('screeners.wizard.filterConditions')}</dt><dd>{t('screeners.detail.conditionCount', { count: definition.filters.length })}</dd></div>
                 <div><dt>{t('screeners.wizard.steps.detector')}</dt><dd>{String(definition.detector.type ?? '—')}</dd></div>
               </dl>
