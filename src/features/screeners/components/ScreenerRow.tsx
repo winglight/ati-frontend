@@ -17,7 +17,8 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
   const qualifiedCount = summary.qualifiedCount ?? summary.qualified ?? 0;
   const watchingCount = summary.watchingCount ?? summary.watching ?? 0;
   const eventCount = summary.eventCount ?? summary.eventsToday ?? 0;
-  const running = ['RUNNING', 'PREPARING', 'DEGRADED'].includes(state);
+  const active = ['RUNNING', 'PREPARING', 'DEGRADED', 'RECOVERING', 'ADAPTER_UNAVAILABLE'].includes(state);
+  const pausable = ['RUNNING', 'DEGRADED', 'RECOVERING'].includes(state);
   const paused = state === 'PAUSED';
   const adapter = item.definition.adapterBinding;
   const adapterLabel = [adapter?.provider, adapter?.environment].filter(Boolean).join(' · ') || 'Adapter unavailable';
@@ -41,10 +42,10 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
         </span>
       </button>
       <div className={styles.rowActions}>
-        {!running && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>启动</button> : null}
-        {running ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>暂停</button> : null}
+        {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>启动</button> : null}
+        {pausable ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>暂停</button> : null}
         {paused ? <button type="button" disabled={busy} onClick={() => onControl('resume')}>继续</button> : null}
-        {running || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>停止</button> : null}
+        {active || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>停止</button> : null}
         <button type="button" onClick={onOpen}>详情</button>
       </div>
     </article>

@@ -5,7 +5,7 @@ import {
   fetchScreenerCandidates,
   fetchScreenerCapability,
   fetchScreenerDefinition,
-  fetchScreenerEvents,
+  fetchScreenerLogs,
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { addWatchlistItem, fetchWatchlist } from '@services/watchlistApi';
@@ -44,6 +44,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   const [items, setItems] = useState<Array<Record<string, unknown>>>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -88,24 +89,26 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   }, [capability, tab]);
 
   useEffect(() => {
-    if (!item || (tab !== 'overview' && tab !== 'results' && tab !== 'logs' && tab !== 'actions')) return;
+    if (!item || (tab !== 'overview' && tab !== 'results' && tab !== 'logs')) return;
     const controller = new AbortController();
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     setItems([]);
     setOffset(0);
-    const loader = tab === 'logs' || tab === 'overview' ? fetchScreenerEvents : fetchScreenerCandidates;
-    void loader(item.definition.id, 0, 50, controller.signal)
+    const loader = tab === 'logs' || tab === 'overview' ? fetchScreenerLogs : fetchScreenerCandidates;
+    const limit = tab === 'results' ? 10 : 50;
+    void loader(item.definition.id, 0, limit, controller.signal)
       .then((page) => {
         setItems(page.items);
         setOffset(page.items.length);
+        setTotal(page.total ?? page.items.length);
         setHasMore(page.hasMore ?? (typeof page.total === 'number' && page.items.length < page.total));
         if (tab === 'results' && (page.displayEnrichmentQueued ?? 0) > 0) {
           let attempts = 0;
           const refreshDisplayFields = () => {
             refreshTimer = setTimeout(() => {
               if (controller.signal.aborted) return;
-              void fetchScreenerCandidates(item.definition.id, 0, 50, controller.signal)
+              void fetchScreenerCandidates(item.definition.id, 0, 10, controller.signal)
                 .then((refreshed) => {
                   setItems(refreshed.items);
                   attempts += 1;
@@ -160,12 +163,31 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     const controller = new AbortController();
     requestControllers.current.add(controller);
     setLoading(true);
-    const loader = tab === 'logs' ? fetchScreenerEvents : fetchScreenerCandidates;
+    const loader = tab === 'logs' ? fetchScreenerLogs : fetchScreenerCandidates;
     try {
       const page = await loader(item.definition.id, offset, 50, controller.signal);
       setItems((current) => [...current, ...page.items]);
       setOffset((current) => current + page.items.length);
       setHasMore(page.hasMore ?? (typeof page.total === 'number' && offset + page.items.length < page.total));
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
+    } finally {
+      requestControllers.current.delete(controller);
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  };
+
+  const loadCandidatePage = async (nextOffset: number) => {
+    if (!item || loading || nextOffset < 0 || nextOffset >= Math.max(total, 1)) return;
+    const controller = new AbortController();
+    requestControllers.current.add(controller);
+    setLoading(true);
+    try {
+      const page = await fetchScreenerCandidates(item.definition.id, nextOffset, 10, controller.signal);
+      setItems(page.items);
+      setOffset(nextOffset + page.items.length);
+      setTotal(page.total ?? page.items.length);
+      setHasMore(nextOffset + page.items.length < (page.total ?? page.items.length));
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
     } finally {
@@ -267,7 +289,9 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     ? ['pause', 'stop']
     : runtimeState === 'PAUSED'
       ? ['resume', 'stop']
-      : runtimeState === 'PREPARING' || runtimeState === 'DEGRADED'
+      : ['PREPARING', 'DEGRADED', 'RECOVERING'].includes(runtimeState)
+        ? ['pause', 'stop']
+        : runtimeState === 'ADAPTER_UNAVAILABLE'
         ? ['stop']
         : ['start'];
   const scheduleWarning = (() => {
@@ -287,7 +311,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     setLoading(true);
     setError(null);
     try {
-      await controlScreenerRuntime(item.definition.id, command, controller.signal);
+      await controlScreenerRuntime(item.definition.id, command, token, controller.signal);
       onChanged();
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
@@ -341,7 +365,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           </div>
         </div>
       ) : null}
-      {tab === 'results' ? <><ScreenerResultsTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>{t('screeners.detail.loadMore')}</button> : null}</> : null}
+      {tab === 'results' ? <section className={styles.candidatesPanel}><div className={styles.candidatesSummary}>{t('screeners.detail.candidateTotal', { count: total })}</div><ScreenerResultsTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} /><div className={styles.pagination}><button type="button" className={styles.secondaryButton} disabled={loading || offset <= 10} onClick={() => void loadCandidatePage(Math.max(0, offset - items.length - 10))}>{t('screeners.detail.previousPage')}</button><span>{t('screeners.detail.pageOf', { page: total ? Math.floor((offset - items.length) / 10) + 1 : 0, pages: Math.ceil(total / 10) })}</span><button type="button" className={styles.secondaryButton} disabled={loading || !hasMore} onClick={() => void loadCandidatePage(offset)}>{t('screeners.detail.nextPage')}</button></div></section> : null}
       {tab === 'logs' ? <><TraceTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.logsEmpty')} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>{t('screeners.detail.loadMore')}</button> : null}</> : null}
       {tab === 'configuration' ? capability && (createMode || definition) ? (
         createMode && !capability.v1StartAllowed ? (
@@ -370,9 +394,11 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           <section className={styles.actionCard}>
             <strong>{t('screeners.detail.automation')}</strong>
             <p>{t('screeners.detail.automationHint')}</p>
-            <select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select>
-            <label className={styles.fieldLabel}><span>{t('screeners.detail.oneShotDeadline')}</span><input type="datetime-local" value={oneShotDeadline} onChange={(event) => setOneShotDeadline(event.target.value)} /></label>
-            <button type="button" disabled={loading || !specPackageId || !definition} onClick={() => void createOneShotDeployment()}>{t('screeners.detail.armOneShot')}</button>
+            <div className={styles.oneShotControls}>
+              <select aria-label={t('screeners.detail.selectStrategy')} value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select>
+              <input aria-label={t('screeners.detail.oneShotDeadline')} title={t('screeners.detail.oneShotDeadline')} type="datetime-local" value={oneShotDeadline} onChange={(event) => setOneShotDeadline(event.target.value)} />
+              <button type="button" className={styles.primaryButton} disabled={loading || !specPackageId || !definition} onClick={() => void createOneShotDeployment()}>{t('screeners.detail.armOneShot')}</button>
+            </div>
           </section>
           {actionMessage ? <div className={styles.success}>{actionMessage}</div> : null}
         </div>
@@ -385,7 +411,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
             ) : (
               <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
             )}
-            <div className={styles.modalActionRow}><button type="button" onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>
+            <div className={styles.modalActionRow}><button type="button" className={styles.secondaryButton} onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>
           </div>
         </Modal>
       ) : null}

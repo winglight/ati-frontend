@@ -17,11 +17,12 @@
 .stateRUNNING { color: #047857; background: #ecfdf5; }
 .statePREPARING { color: #1d4ed8; background: #eff6ff; }
 .statePAUSED { color: #a16207; background: #fefce8; }
-.stateDEGRADED, .stateERROR { color: #b91c1c; background: #fef2f2; }
+.stateDEGRADED, .stateERROR, .stateADAPTER_UNAVAILABLE { color: #b91c1c; background: #fef2f2; }
+.stateRECOVERING { color: #1d4ed8; background: #eff6ff; }
 .rowActions { display: flex; align-items: center; gap: .35rem; padding: .65rem; border-left: 1px solid var(--color-border-subtle); }
 .rowActions button, .actionPanel button, .loadMore, .previewBox button, .wizardFooter button { border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); padding: .4rem .65rem; cursor: pointer; }
 .rowActions button:disabled, .wizardFooter button:disabled, .previewBox button:disabled { opacity: .5; cursor: not-allowed; }
-.modalTabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--color-border-subtle); overflow-x: auto; }
+.modalTabs { display: flex; flex: 0 0 auto; max-width: 100%; gap: .25rem; border-bottom: 1px solid var(--color-border-subtle); overflow-x: auto; }
 .modalTabs button { padding: .55rem .8rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; white-space: nowrap; }
 .modalTabs .tabActive { border-bottom-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
 .overviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
@@ -34,7 +35,7 @@
 .runPlan dt { color: var(--color-text-secondary); font-size: .75rem; }
 .runPlan dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .tableWrap { max-width: 100%; overflow: auto; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
-.traceTable { width: 100%; border-collapse: collapse; font-size: .76rem; }
+.traceTable { width: max-content; min-width: 100%; border-collapse: collapse; font-size: .76rem; }
 .traceTable th, .traceTable td { padding: .55rem .65rem; border-bottom: 1px solid var(--color-border-subtle); text-align: left; vertical-align: top; }
 .traceTable th { position: sticky; top: 0; background: var(--color-surface-hover); }
 .traceTable pre { max-width: 480px; max-height: 140px; margin: 0; overflow: auto; white-space: pre-wrap; }
@@ -47,11 +48,24 @@
 .inlineAction select { min-width: 0; padding: .5rem .6rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); }
 .candidateActions { white-space: nowrap; }
 .candidateActions button + button, .runtimeControls button + button { margin-left: 8px; }
+.runtimeControls button { padding: .45rem .75rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; font: inherit; }
+.runtimeControls button:first-child { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 .candidateActionModal { display: grid; gap: 18px; min-width: min(420px, 80vw); }
 .modalActionRow { display: flex; justify-content: flex-end; gap: 10px; }
 .runtimeControls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
 .scheduleWarning { color: #9a6700; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: 10px 12px; }
 .selectedResultRow { background: var(--color-surface-hover); }
+.candidatesPanel { display: flex; min-width: 0; max-width: 100%; flex-direction: column; gap: .75rem; overflow: hidden; }
+.candidatesSummary { color: var(--color-text-secondary); font-size: .8rem; }
+.pagination { display: flex; align-items: center; justify-content: center; gap: .75rem; color: var(--color-text-secondary); font-size: .78rem; }
+.primaryButton, .secondaryButton { padding: .45rem .75rem; border-radius: 7px; cursor: pointer; font: inherit; }
+.primaryButton { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }
+.secondaryButton { border: 1px solid var(--color-border-subtle); background: var(--color-surface); color: var(--color-text-primary); }
+.primaryButton:disabled, .secondaryButton:disabled { opacity: .5; cursor: not-allowed; }
+.candidateError { min-width: 160px; max-width: 360px; color: #b91c1c; }
+.candidateError summary { cursor: pointer; overflow-wrap: anywhere; }
+.oneShotControls { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(230px, .6fr) auto; align-items: stretch; gap: .65rem; }
+.oneShotControls select, .oneShotControls input { min-width: 0; box-sizing: border-box; padding: .55rem .65rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); font: inherit; }
 .traceTable tbody tr { cursor: pointer; }
 .unsupportedAdapter { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; border: 1px solid #fca5a5; border-radius: 8px; background: #fff7ed; color: #7c2d12; }
 .unsupportedAdapter p { margin: 0; line-height: 1.55; }
@@ -151,6 +165,7 @@
   .formGrid { grid-template-columns: 1fr; }
   .commonOptions { grid-template-columns: 1fr; }
   .inlineAction { grid-template-columns: 1fr; }
+  .oneShotControls { grid-template-columns: 1fr; }
   .ruleEdit { grid-template-columns: minmax(0, 1fr) auto; }
   .ruleEdit > span:last-child { grid-column: 1 / -1; }
   .customRuleRow { grid-template-columns: minmax(0, 1fr) auto; }
