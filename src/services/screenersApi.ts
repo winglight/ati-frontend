@@ -142,11 +142,3 @@ export const createScreenerDraftPreview = (
   body: JSON.stringify({ definition, throughStage, maxSymbols: 10 }),
   signal
 });
-
-export const fetchScreenerPreview = (
-  runId: string,
-  signal?: AbortSignal
-): Promise<Record<string, unknown>> => request(
-  `/screeners/previews/${encodeURIComponent(runId)}`,
-  { signal }
-);
