@@ -19,7 +19,7 @@ import type {
   ScreenerDefinition,
   ScreenerSummaryItem
 } from '../types';
-import ScreenerWizard from './ScreenerWizard';
+import ScreenerWizard, { type ScreenerWizardHandle } from './ScreenerWizard';
 import ScreenerResultsTable from './ScreenerResultsTable';
 import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
@@ -57,6 +57,8 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
   const requestControllers = useRef(new Set<AbortController>());
+  const wizardRef = useRef<ScreenerWizardHandle | null>(null);
+  const [wizardSaveState, setWizardSaveState] = useState({ canSave: false, busy: false });
 
   useEffect(() => () => {
     requestControllers.current.forEach((controller) => controller.abort());
@@ -273,8 +275,22 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     }
   };
 
+  const saveConfiguration = async () => {
+    await wizardRef.current?.save();
+  };
+
   return (
-    <Modal open title={createMode ? t('screeners.detail.createTitle') : item?.definition.name ?? t('screeners.detail.title')} size="xl" onClose={requestClose}>
+    <Modal
+      open
+      title={createMode ? t('screeners.detail.createTitle') : item?.definition.name ?? t('screeners.detail.title')}
+      size="xl"
+      onClose={requestClose}
+      headerActions={!createMode && tab === 'configuration' ? (
+        <button type="button" className={styles.headerSaveButton} disabled={!wizardSaveState.canSave} onClick={() => void saveConfiguration()}>
+          {wizardSaveState.busy ? t('screeners.wizard.saving') : t('screeners.wizard.save')}
+        </button>
+      ) : null}
+    >
       <nav className={styles.modalTabs} aria-label={t('screeners.detail.title')}>
         {tabs.filter(([key]) => !createMode || key === 'configuration').map(([key, label]) => (
           <button type="button" key={key} className={tab === key ? styles.tabActive : undefined} onClick={() => setTab(key)}>{label}</button>
@@ -313,7 +329,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
             <button type="button" onClick={onClose}>{t('screeners.detail.unsupportedAction')}</button>
           </section>
         ) : (
-          <ScreenerWizard capability={capability} definition={definition} onDirtyChange={setDirty} onSaved={(saved) => {
+          <ScreenerWizard ref={wizardRef} editing={!createMode} capability={capability} definition={definition} onDirtyChange={setDirty} onSaveStateChange={setWizardSaveState} onSaved={(saved) => {
             setDefinition(saved);
             setDirty(false);
             dispatch(addToast({ message: t('screeners.wizard.saved', { revision: saved.revision }), variant: 'success' }));

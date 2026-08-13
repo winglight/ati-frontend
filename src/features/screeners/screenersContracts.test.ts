@@ -74,6 +74,16 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
 
+  it('saves edit configuration from the modal header without wizard next controls', () => {
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    assert.match(detail, /headerActions=\{!createMode && tab === 'configuration'/);
+    assert.match(detail, /wizardRef\.current\?\.save\(\)/);
+    assert.match(detail, /editing=\{!createMode\}/);
+    assert.match(wizard, /!editing \? <footer className=\{styles\.wizardFooter\}>/);
+    assert.match(wizard, /useImperativeHandle\(ref, \(\) => \(\{ save \}\)\)/);
+  });
+
   it('uses the shared dashboard panel header and translated empty state', () => {
     const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
     assert.match(panel, /title=\{t\('screeners_panel\.title'\)\}/);
