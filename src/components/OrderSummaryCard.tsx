@@ -33,6 +33,15 @@ const formatNumber = (value: number | null | undefined, fractionDigits = 2): str
   return value.toFixed(fractionDigits);
 };
 
+const formatCommission = (value: number | null | undefined): string => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  const magnitude = Math.abs(value);
+  const fractionDigits = magnitude > 0 && magnitude < 0.01 ? 8 : 4;
+  return value.toFixed(fractionDigits).replace(/\.?0+$/, '');
+};
+
 const formatSignedNumber = (value: number | null | undefined, fractionDigits = 2): string => {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
@@ -132,7 +141,7 @@ function OrderSummaryCard({
       ? styles.textNegative
       : styles.textMuted;
 
-  const commissionText = `${t('dashboard.orders.card.commission_prefix')}${formatNumber(order.commission, 2)}`;
+  const commissionText = `${t('dashboard.orders.card.commission_prefix')}${formatCommission(order.commission)}`;
 
   const lineStats = buildLineItems([
     { key: 'pnl', text: pnlText, className: pnlClassName },
