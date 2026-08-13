@@ -400,7 +400,8 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
     || !draft.discoveryKeys.length
     || draft.screenerStart >= draft.screenerEnd;
   const canPreview = (stepKey === 'basics' && draft.discoveryKeys.length > 0)
-    || (stepKey === 'customFields' && draft.discoveryKeys.length > 0 && draft.customRules.length > 0);
+    || (stepKey === 'customFields' && draft.discoveryKeys.length > 0 && draft.customRules.length > 0)
+    || (stepKey === 'detector' && draft.discoveryKeys.length > 0);
 
   const markChanged = () => {
     setPreviewAccepted(false);
@@ -419,9 +420,17 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
 
   const selectScanner = (item: CatalogItem) => {
     const key = String(item.key ?? item.item_key ?? '');
-    if (key && draft.discoveryKeys.length === 0) update('discoveryKeys', [key]);
+    if (key) update('discoveryKeys', [key]);
     setScannerEditor(null);
     setScannerPickerOpen(false);
+  };
+
+  const openScannerPicker = () => {
+    const currentKey = draft.discoveryKeys[0];
+    setScannerEditor(currentKey
+      ? scannerShortcuts.find((item) => String(item.key ?? item.item_key) === currentKey) ?? { key: currentKey, name: currentKey }
+      : null);
+    setScannerPickerOpen(true);
   };
 
   const editCatalogField = (item: CatalogItem & { source?: RuleSource; defaultOperator?: Operator; defaultValue?: number | boolean }) => {
@@ -537,7 +546,7 @@ export default function ScreenerWizard({ capability, definition, onSaved, onDirt
         {stepKey === 'basics' ? (
           <div className={styles.stack}>
             <section className={styles.ruleSection}>
-              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.primaryScanCode')}</strong><button type="button" disabled={draft.discoveryKeys.length > 0} onClick={() => setScannerPickerOpen(true)}>{t('screeners.wizard.setScanCode')}</button></div>
+              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.primaryScanCode')}</strong><button type="button" onClick={openScannerPicker}>{t('screeners.wizard.setScanCode')}</button></div>
               <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`${t('screeners.wizard.delete')} ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
             </section>
             <section className={styles.ruleSection}>
