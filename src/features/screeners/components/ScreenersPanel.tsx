@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import PanelCard from '@features/dashboard/components/PanelCard';
 import { useTranslation } from '@i18n';
-import { useAppDispatch } from '@store/hooks';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadScreenerSummaries } from '@store/thunks/screeners';
-import { controlScreenerRuntime, type ScreenerRuntimeCommand } from '@services/screenersApi';
+import { controlScreenerRuntime, ScreenersApiError, type ScreenerRuntimeCommand } from '@services/screenersApi';
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
 import ScreenerRow from './ScreenerRow';
 import styles from './screeners.module.css';
@@ -13,6 +13,7 @@ const ScreenerDetailModal = lazy(() => import('./ScreenerDetailModal'));
 export default function ScreenersPanel() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const token = useAppSelector((current) => current.auth.token);
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -30,9 +31,16 @@ export default function ScreenersPanel() {
     const controller = new AbortController();
     controlRef.current = controller;
     try {
-      await controlScreenerRuntime(id, command, controller.signal);
+      await controlScreenerRuntime(id, command, token, controller.signal);
+      await dispatch(loadScreenerSummaries()).unwrap();
     } catch (reason) {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
+      if (!controller.signal.aborted) {
+        if (reason instanceof ScreenersApiError && reason.code === 'screener_runtime_already_active') {
+          await dispatch(loadScreenerSummaries());
+        } else {
+          setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
+        }
+      }
     } finally {
       if (!controller.signal.aborted) setBusyId(null);
     }

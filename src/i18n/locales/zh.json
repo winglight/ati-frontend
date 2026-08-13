@@ -1178,7 +1178,7 @@
       }
     },
     "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "columns": { "price": "价格", "volume": "成交量", "change": "涨跌幅 %" } },
-    "table": { "updated": "更新时间", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "actions": "操作", "time": "时间", "stageSymbol": "阶段 / Symbol", "trace": "输入 / 输出 / 错误" },
+    "table": { "updated": "更新时间", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "error": "错误详情", "actions": "操作", "time": "时间", "stageSymbol": "阶段 / Symbol", "trace": "输入 / 输出 / 错误" },
     "detail": {
       "createTitle": "新建 Screener",
       "title": "Screener",
@@ -1187,6 +1187,10 @@
       "resultsEmpty": "暂无候选结果",
       "logsEmpty": "暂无运行日志",
       "loadMore": "加载更多",
+      "candidateTotal": "共 {{count}} 条候选记录",
+      "previousPage": "上一页",
+      "nextPage": "下一页",
+      "pageOf": "第 {{page}} / {{pages}} 页",
       "retention": "逐步输入、输出与错误保留 7 天。",
       "status": "状态",
       "adapterBinding": "Adapter Binding",

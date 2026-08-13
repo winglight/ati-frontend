@@ -19,9 +19,9 @@ export default function TraceTable({ items, empty }: Props) {
           {items.map((item, index) => (
             <tr key={String(item.id ?? item.event_id ?? index)}>
               <td>{String(item.occurred_at ?? item.updated_at ?? item.created_at ?? '—')}</td>
-              <td>{String(item.stage_key ?? item.symbol ?? item.event_type ?? '—')}</td>
+              <td>{[item.stage_key, item.symbol_key ?? item.symbol ?? item.event_type].filter(Boolean).map(String).join(' · ') || '—'}</td>
               <td>{String(item.status ?? item.lifecycle ?? item.state ?? '—')}</td>
-              <td><pre>{JSON.stringify(item.error ?? item.output ?? item.payload ?? item.fields ?? {}, null, 2)}</pre></td>
+              <td><pre>{JSON.stringify(item.error ?? { input: item.input ?? {}, output: item.output ?? item.payload ?? item.fields ?? {}, reasonCode: item.reason_code ?? null }, null, 2)}</pre></td>
             </tr>
           ))}
         </tbody>

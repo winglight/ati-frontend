@@ -113,6 +113,8 @@ const screenersSlice = createSlice({
         const runtime = (
           envelope.payload.runtime && typeof envelope.payload.runtime === 'object'
             ? envelope.payload.runtime
+            : envelope.payload.payload && typeof envelope.payload.payload === 'object'
+              ? envelope.payload.payload
             : envelope.payload
         ) as ScreenerRuntimeSummary;
         const current = state.itemsById[id];

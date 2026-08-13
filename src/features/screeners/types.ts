@@ -4,6 +4,8 @@ export type ScreenerRuntimeState =
   | 'RUNNING'
   | 'PAUSED'
   | 'DEGRADED'
+  | 'RECOVERING'
+  | 'ADAPTER_UNAVAILABLE'
   | 'ERROR';
 
 export interface ScreenerDefinitionSummary {

@@ -67,6 +67,16 @@ export const fetchScreenerEvents = (
   { signal }
 );
 
+export const fetchScreenerLogs = (
+  id: string,
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal
+): Promise<ScreenerPage> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/logs?offset=${offset}&limit=${limit}`,
+  { signal }
+);
+
 export const searchScreenerCatalog = (
   query: string,
   kind: string,
@@ -117,10 +127,15 @@ export type ScreenerRuntimeCommand = 'start' | 'pause' | 'resume' | 'stop';
 export const controlScreenerRuntime = (
   id: string,
   command: ScreenerRuntimeCommand,
+  token: string | null,
   signal?: AbortSignal
 ): Promise<Record<string, unknown>> => request(
   `/screeners/definitions/${encodeURIComponent(id)}/runtime/${command}`,
-  { method: 'POST', signal }
+  {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    signal
+  }
 );
 
 export const createScreenerPreview = (

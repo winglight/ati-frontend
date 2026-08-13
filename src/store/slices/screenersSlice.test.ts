@@ -60,6 +60,23 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'RUNNING');
   });
 
+  it('unwraps the gateway snapshot payload instead of replacing runtime with its envelope', () => {
+    const state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      payload: {
+        snapshot: true,
+        screenerId: 'small-cap-hod',
+        payload: {
+          state: 'ADAPTER_UNAVAILABLE',
+          enabled: true,
+          summary: { candidateCount: 2 }
+        }
+      }
+    }));
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'ADAPTER_UNAVAILABLE');
+    assert.equal(state.itemsById['small-cap-hod'].runtime?.enabled, true);
+  });
+
   it('stores preview stage output by run without mixing runtime state', () => {
     const state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
       event: 'screener.preview.event',

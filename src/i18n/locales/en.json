@@ -1179,7 +1179,7 @@
       }
     },
     "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols", "summary": "{{count}} matched · {{evaluated}} evaluated", "columns": { "price": "Price", "volume": "Volume", "change": "Change %" } },
-    "table": { "updated": "Updated", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "actions": "Actions", "time": "Time", "stageSymbol": "Stage / Symbol", "trace": "Input / Output / Error" },
+    "table": { "updated": "Updated", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "error": "Error details", "actions": "Actions", "time": "Time", "stageSymbol": "Stage / Symbol", "trace": "Input / Output / Error" },
     "detail": {
       "createTitle": "New Screener",
       "title": "Screener",
@@ -1188,6 +1188,10 @@
       "resultsEmpty": "No candidates yet",
       "logsEmpty": "No runtime logs yet",
       "loadMore": "Load more",
+      "candidateTotal": "{{count}} candidates",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "pageOf": "Page {{page}} of {{pages}}",
       "retention": "Detailed step inputs, outputs, and errors are retained for 7 days.",
       "status": "Status",
       "adapterBinding": "Adapter binding",
