@@ -45,6 +45,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(0);
+  const [candidateTotal, setCandidateTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -95,13 +96,14 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     setLoading(true);
     setItems([]);
     setOffset(0);
-    const loader = tab === 'logs' || tab === 'overview' ? fetchScreenerLogs : fetchScreenerCandidates;
-    const limit = tab === 'results' ? 10 : 50;
+    const loader = tab === 'logs' ? fetchScreenerLogs : fetchScreenerCandidates;
+    const limit = tab === 'overview' ? 1 : tab === 'results' ? 10 : 50;
     void loader(item.definition.id, 0, limit, controller.signal)
       .then((page) => {
         setItems(page.items);
-        setOffset(page.items.length);
+        setOffset(tab === 'logs' ? page.items.length : 0);
         setTotal(page.total ?? page.items.length);
+        setCandidateTotal(page.candidateCount ?? page.items.length);
         setHasMore(page.hasMore ?? (typeof page.total === 'number' && page.items.length < page.total));
         if (tab === 'results' && (page.displayEnrichmentQueued ?? 0) > 0) {
           let attempts = 0;
@@ -185,9 +187,10 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     try {
       const page = await fetchScreenerCandidates(item.definition.id, nextOffset, 10, controller.signal);
       setItems(page.items);
-      setOffset(nextOffset + page.items.length);
+      setOffset(nextOffset);
       setTotal(page.total ?? page.items.length);
-      setHasMore(nextOffset + page.items.length < (page.total ?? page.items.length));
+      setCandidateTotal(page.candidateCount ?? page.items.length);
+      setHasMore(page.hasMore ?? nextOffset + 10 < (page.total ?? 0));
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
     } finally {
@@ -348,8 +351,8 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           <section><small>{t('screeners.detail.status')}</small><strong>{item?.runtime?.state ?? 'STOPPED'}</strong></section>
           <section><small>{t('screeners.detail.revision')}</small><strong>{definition?.revision ?? item?.definition.revision ?? '—'}</strong></section>
           <div className={styles.overviewContent}>
-            <h3>{items.length ? t('screeners.detail.recentRuns') : t('screeners.detail.runPlan')}</h3>
-            {items.length ? <TraceTable items={items.slice(0, 10)} empty={t('screeners.detail.logsEmpty')} /> : definition ? (
+            <h3>{items.length ? t('screeners.detail.latestCycle') : t('screeners.detail.runPlan')}</h3>
+            {items.length ? <ScreenerResultsTable items={items} empty={t('screeners.detail.resultsEmpty')} /> : definition ? (
               <dl className={styles.runPlan}>
                 <div><dt>{t('screeners.detail.schedule')}</dt><dd>{String(definition.runtime.sessionStart ?? '—')}–{String(definition.runtime.sessionEnd ?? '—')} · {String(definition.runtime.timezone ?? '—')}</dd></div>
                 <div><dt>{t('screeners.wizard.primaryScanCode')}</dt><dd>{String(definition.discoverySources[0]?.catalogKey ?? '—')}</dd></div>
@@ -365,7 +368,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           </div>
         </div>
       ) : null}
-      {tab === 'results' ? <section className={styles.candidatesPanel}><div className={styles.candidatesSummary}>{t('screeners.detail.candidateTotal', { count: total })}</div><ScreenerResultsTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} /><div className={styles.pagination}><button type="button" className={styles.secondaryButton} disabled={loading || offset <= 10} onClick={() => void loadCandidatePage(Math.max(0, offset - items.length - 10))}>{t('screeners.detail.previousPage')}</button><span>{t('screeners.detail.pageOf', { page: total ? Math.floor((offset - items.length) / 10) + 1 : 0, pages: Math.ceil(total / 10) })}</span><button type="button" className={styles.secondaryButton} disabled={loading || !hasMore} onClick={() => void loadCandidatePage(offset)}>{t('screeners.detail.nextPage')}</button></div></section> : null}
+      {tab === 'results' ? <section className={styles.candidatesPanel}><div className={styles.candidatesSummary}>{t('screeners.detail.cycleAndCandidateTotal', { cycles: total, count: candidateTotal })}</div><ScreenerResultsTable expandable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} /><div className={styles.pagination}><button type="button" className={styles.secondaryButton} disabled={loading || offset <= 0} onClick={() => void loadCandidatePage(Math.max(0, offset - 10))}>{t('screeners.detail.previousPage')}</button><span>{t('screeners.detail.pageOf', { page: total ? Math.floor(offset / 10) + 1 : 0, pages: Math.ceil(total / 10) })}</span><button type="button" className={styles.secondaryButton} disabled={loading || !hasMore} onClick={() => void loadCandidatePage(offset + 10)}>{t('screeners.detail.nextPage')}</button></div></section> : null}
       {tab === 'logs' ? <><TraceTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.logsEmpty')} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>{t('screeners.detail.loadMore')}</button> : null}</> : null}
       {tab === 'configuration' ? capability && (createMode || definition) ? (
         createMode && !capability.v1StartAllowed ? (

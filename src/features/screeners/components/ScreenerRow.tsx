@@ -1,7 +1,30 @@
 import type { ScreenerSummaryItem } from '../types';
 import styles from './screeners.module.css';
+import { formatBrowserDateTime } from '../formatBrowserDateTime';
 
 const number = (value: unknown): string => typeof value === 'number' ? value.toLocaleString() : '0';
+const record = (value: unknown): Record<string, unknown> => (
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+);
+const text = (value: unknown): string => value == null || value === '' ? '—' : String(value);
+const fieldLabel = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+
+const errorParts = (value: unknown): { code: string; details: string } => {
+  const error = record(value);
+  const nested = record(error.details);
+  const code = text(error.code ?? error.reasonCode ?? nested.code ?? nested.type ?? 'Screening failed');
+  const details = [
+    error.type,
+    error.message,
+    error.resource,
+    error.path,
+    nested.type,
+    nested.message,
+    nested.resource,
+    nested.path
+  ].filter((part) => part != null && part !== '').map(String);
+  return { code, details: Array.from(new Set(details)).join(' · ') || '—' };
+};
 
 interface Props {
   item: ScreenerSummaryItem;
@@ -13,6 +36,18 @@ interface Props {
 export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
   const state = String(item.runtime?.state ?? 'STOPPED').toUpperCase();
   const summary = item.runtime?.summary ?? {};
+  const lastCycle = record(summary.lastCycleResult);
+  const cycleItems = Array.isArray(lastCycle.symbols)
+    ? lastCycle.symbols.map(record).filter((value) => text(value.symbol) !== '—')
+    : [];
+  const runtimeError = lastCycle.error ?? summary.lastError ?? summary.error;
+  const error = runtimeError == null ? null : errorParts(runtimeError);
+  const cycleAt = lastCycle.cycleAt
+    ?? summary.updatedAt
+    ?? item.runtime?.heartbeat_at
+    ?? item.runtime?.updated_at
+    ?? item.definition.updated_at;
+  const fieldKeys = Array.from(new Set(cycleItems.flatMap((value) => Object.keys(record(value.fields)))));
   const candidateCount = summary.candidateCount ?? summary.candidates ?? 0;
   const qualifiedCount = summary.qualifiedCount ?? summary.qualified ?? 0;
   const watchingCount = summary.watchingCount ?? summary.watching ?? 0;
@@ -22,6 +57,7 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
   const paused = state === 'PAUSED';
   const adapter = item.definition.adapterBinding;
   const adapterLabel = [adapter?.provider, adapter?.environment].filter(Boolean).join(' · ') || 'Adapter unavailable';
+
   return (
     <article className={styles.screenerRow}>
       <button type="button" className={styles.rowMain} onClick={onOpen}>
@@ -36,10 +72,6 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
           <span><b>{number(watchingCount)}</b><small>Watching</small></span>
           <span><b>{number(eventCount)}</b><small>Events</small></span>
         </span>
-        <span className={styles.lastEvent}>
-          <small>Last update</small>
-          <b>{item.runtime?.heartbeat_at ?? item.runtime?.updated_at ?? item.definition.updated_at ?? '—'}</b>
-        </span>
       </button>
       <div className={styles.rowActions}>
         {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>启动</button> : null}
@@ -48,6 +80,32 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
         {active || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>停止</button> : null}
         <button type="button" onClick={onOpen}>详情</button>
       </div>
+      <section className={styles.rowRecent} aria-label={cycleItems.length ? 'Recent screening results' : 'Recent error log'}>
+        <header>
+          <strong>{cycleItems.length ? 'Recent screening results' : error ? 'Recent error log' : 'Recent screening results'}</strong>
+          <small>{formatBrowserDateTime(cycleAt)}</small>
+        </header>
+        <div className={styles.rowRecentTableWrap}>
+          <table className={styles.rowRecentTable}>
+            {cycleItems.length ? (
+              <>
+                <thead><tr><th>Rank</th><th>Symbol</th><th>Status</th>{fieldKeys.map((key) => <th key={key}>{fieldLabel(key)}</th>)}</tr></thead>
+                <tbody>{cycleItems.map((value, index) => {
+                  const fields = record(value.fields);
+                  return <tr key={text(value.symbolKey ?? value.symbol ?? index)}><td>{text(value.rank ?? index + 1)}</td><td><code>{text(value.symbol)}</code></td><td>{text(value.status ?? (Object.keys(fields).length ? 'AVAILABLE' : 'PENDING_FIELDS'))}</td>{fieldKeys.map((key) => <td key={key}>{text(fields[key])}</td>)}</tr>;
+                })}</tbody>
+              </>
+            ) : error ? (
+              <>
+                <thead><tr><th>Time</th><th>Status</th><th>Error</th><th>Details</th></tr></thead>
+                <tbody><tr><td>{formatBrowserDateTime(cycleAt)}</td><td>ERROR</td><td><code>{error.code}</code></td><td>{error.details}</td></tr></tbody>
+              </>
+            ) : (
+              <tbody><tr><td className={styles.rowRecentEmpty}>No screening results or errors yet.</td></tr></tbody>
+            )}
+          </table>
+        </div>
+      </section>
     </article>
   );
 }

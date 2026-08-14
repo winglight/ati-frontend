@@ -88,13 +88,27 @@ const screenersSlice = createSlice({
           ) {
             const existing = stagePayload as Record<string, unknown>;
             const update = envelope.payload.payload as Record<string, unknown>;
-            const rows = Array.isArray(existing.top10) ? [...existing.top10] : [];
             const symbolKey = String(update.symbolKey ?? '');
-            const rowIndex = rows.findIndex((row) => row && typeof row === 'object' && String((row as Record<string, unknown>).symbolKey ?? '') === symbolKey);
-            if (rowIndex >= 0) {
-              rows[rowIndex] = { ...(rows[rowIndex] as Record<string, unknown>), ...((update.fields as Record<string, unknown> | undefined) ?? {}) };
-            }
-            stagePayload = { ...existing, top10: rows };
+            const mergeRows = (value: unknown) => {
+              const rows = Array.isArray(value) ? [...value] : [];
+              const rowIndex = rows.findIndex((row) => row && typeof row === 'object' && String((row as Record<string, unknown>).symbolKey ?? '') === symbolKey);
+              if (rowIndex >= 0) {
+                rows[rowIndex] = {
+                  ...(rows[rowIndex] as Record<string, unknown>),
+                  ...((update.fields as Record<string, unknown> | undefined) ?? {}),
+                  enrichmentStatus: update.status,
+                  enrichmentStage: update.enrichmentStage,
+                  enrichmentErrors: update.errors,
+                  enrichmentReasonCode: update.reasonCode
+                };
+              }
+              return rows;
+            };
+            stagePayload = {
+              ...existing,
+              top10: mergeRows(existing.top10),
+              evaluated: mergeRows(existing.evaluated)
+            };
           }
           state.previewByRunId[runId] = {
             ...current,

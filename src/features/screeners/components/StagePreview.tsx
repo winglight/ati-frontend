@@ -10,13 +10,27 @@ interface Props {
   evaluatedCount?: number | null;
 }
 
-const value = (item: Record<string, unknown>, key: string) => {
+const value = (item: Record<string, unknown>, key: string, matchedLabel?: (operator: string, threshold: unknown) => string) => {
   const field = item[key];
-  return field == null || field === '' ? '—' : String(field);
+  if (field != null && field !== '') return String(field);
+  const matches = item.nativeFilterMatches;
+  const match = matches && typeof matches === 'object'
+    ? (matches as Record<string, Record<string, unknown>>)[key]
+    : undefined;
+  if (match?.matched && matchedLabel) {
+    const operator = key.toLowerCase().includes('above') ? '≥' : key.toLowerCase().includes('below') ? '≤' : '';
+    return matchedLabel(operator, match.threshold);
+  }
+  return '—';
 };
 
 export default function StagePreview({ status = 'RUNNING', error, count, items = [], columns = [], evaluatedCount }: Props) {
   const { t } = useTranslation();
+  const displayValue = (item: Record<string, unknown>, key: string) => value(
+    item,
+    key,
+    (operator, threshold) => t('screeners.preview.nativePredicateMatched', { operator, threshold })
+  );
   const visibleColumns = columns.length ? columns : [
     { key: 'sector', label: t('screeners.table.sector') },
     { key: 'industry', label: t('screeners.table.industry') },
@@ -34,10 +48,10 @@ export default function StagePreview({ status = 'RUNNING', error, count, items =
           <table className={styles.previewTable}>
             <thead><tr><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
             <tbody>{items.slice(0, 10).map((item, index) => (
-              <tr key={`${value(item, 'symbolKey')}-${index}`}>
-                <td><code>{value(item, 'symbol')}</code></td>
-                <td>{value(item, 'status')}</td>
-                {visibleColumns.map((column) => <td key={column.key}>{value(item, column.key)}</td>)}
+              <tr key={`${displayValue(item, 'symbolKey')}-${index}`}>
+                <td><code>{displayValue(item, 'symbol')}</code></td>
+                <td>{displayValue(item, item.enrichmentStatus ? 'enrichmentStatus' : 'status')}</td>
+                {visibleColumns.map((column) => <td key={column.key}>{displayValue(item, column.key)}</td>)}
               </tr>
             ))}</tbody>
           </table>

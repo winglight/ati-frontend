@@ -147,11 +147,25 @@ describe('Screeners frontend architecture contracts', () => {
 
   it('requires three characters and exposes an accessible catalog combobox', () => {
     const combo = source('src/features/screeners/components/CatalogCombobox.tsx');
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    const scannerPicker = wizard.slice(
+      wizard.indexOf('open={scannerPickerOpen}'),
+      wizard.indexOf('open={fieldPickerOpen}')
+    );
+    const fieldPicker = wizard.slice(
+      wizard.indexOf('open={fieldPickerOpen}'),
+      wizard.indexOf('open={customEditorOpen}')
+    );
     assert.match(combo, /trim\(\)\.length < 3/);
     assert.match(combo, /role="combobox"/);
     assert.match(combo, /aria-activedescendant/);
     assert.match(combo, /event\.key === 'ArrowDown'/);
     assert.match(combo, /event\.key === 'Enter'/);
+    assert.ok(scannerPicker.indexOf('searchScanners') < scannerPicker.indexOf('catalogGroups'));
+    assert.ok(fieldPicker.indexOf('searchFields') < fieldPicker.indexOf('catalogGroups'));
+    assert.match(fieldPicker, /onChange=\{setFieldCandidate\}/);
+    assert.match(fieldPicker, /disabled=\{!fieldCandidate\}/);
+    assert.match(fieldPicker, /screeners\.wizard\.add/);
   });
 
   it('formats filter rules and keeps preview state driven by pushed terminal events', () => {
