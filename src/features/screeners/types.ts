@@ -54,7 +54,8 @@ export interface ScreenerDefinition extends Record<string, unknown> {
   fields: Array<Record<string, unknown>>;
   customFields: Array<Record<string, unknown>>;
   filters: Array<Record<string, unknown>>;
-  detector: Record<string, unknown>;
+  secondarySort?: { fieldKey: string; direction: 'ASC' | 'DESC' } | null;
+  detector: Record<string, unknown> | null;
   runtime: Record<string, unknown>;
   actions: Record<string, unknown>;
 }

@@ -151,10 +151,11 @@ export const createScreenerPreview = (
 export const createScreenerDraftPreview = (
   definition: ScreenerDefinition,
   throughStage: string,
+  maxSymbols = 10,
   signal?: AbortSignal
 ): Promise<Record<string, unknown>> => request('/screeners/previews', {
   method: 'POST',
-  body: JSON.stringify({ definition, throughStage, maxSymbols: 10 }),
+  body: JSON.stringify({ definition, throughStage, maxSymbols }),
   signal
 });
 

@@ -1109,7 +1109,7 @@
       }
     },
     "wizard": {
-      "steps": { "basics": "Basics", "customFields": "Custom fields", "detector": "Event detector" },
+      "steps": { "basics": "Basics", "customFields": "Custom fields", "optionalActions": "Optional actions" },
       "fields": {
         "name": "Name",
         "start": "Screener start time",
@@ -1123,7 +1123,19 @@
         "minBreak": "Minimum breakout (%)",
         "minBreakHint": "The new price must exceed the previous high of day by at least this percentage. Zero means any new high qualifies.",
         "cooldown": "Event cooldown (seconds)",
-        "cooldownHint": "After a symbol triggers, repeated notifications and actions are suppressed for this duration."
+        "cooldownHint": "After a symbol triggers, repeated notifications and actions are suppressed for this duration.",
+        "candidateLimit": "Candidates to re-rank",
+        "candidateLimitHint": "Takes the first N Primary Scan results, fetches the sort field, then ranks them locally. Default and maximum: 50.",
+        "secondarySortField": "Sort field",
+        "secondarySortFieldHint": "Only common fields that the system can reliably fetch or calculate are available.",
+        "secondarySortDirection": "Sort direction"
+      },
+      "secondarySort": {
+        "title": "Enable secondary sort",
+        "description": "After Primary Scan returns candidates, wait for the selected field and sort the candidates locally in ascending or descending order. Optional.",
+        "desc": "Descending (high to low)",
+        "asc": "Ascending (low to high)",
+        "fields": { "price": "Price", "change_pct": "Change (%)", "volume": "Volume", "relative_volume": "Relative volume", "high_of_day": "High of day" }
       },
       "primaryScanCode": "Primary Scan Code",
       "setScanCode": "Set",
@@ -1131,8 +1143,8 @@
       "addCondition": "Add condition",
       "customFields": "Custom fields and conditions",
       "addCustomField": "Add custom field",
-      "hodTitle": "HOD (High of Day)",
-      "hodDescription": "The system watches qualified stocks continuously. A new HOD event is emitted when the latest trade exceeds that stock's previous highest price for the current trading day.",
+      "hodTitle": "Enable HOD event notifications",
+      "hodDescription": "Optional. The system watches qualified stocks and emits an HOD event when the latest trade exceeds the previous high for the day. This does not change screening results or ranking.",
       "preview": "Preview",
       "previewStarting": "Starting preview…",
       "previous": "Previous",

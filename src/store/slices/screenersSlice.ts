@@ -75,7 +75,9 @@ const screenersSlice = createSlice({
           const incomingEventType = String(envelope.payload.eventType ?? '');
           const currentEventType = String(current.eventType ?? '');
           const terminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(currentEventType);
-          const eventType = terminal && incomingEventType === 'screener.preview.enrichment.updated'
+          const supplementalUpdate = incomingEventType === 'screener.preview.enrichment.updated'
+            || incomingEventType === 'screener.preview.secondary-sort.updated';
+          const eventType = terminal && supplementalUpdate
             ? currentEventType
             : incomingEventType;
           let stagePayload = incomingEventType === 'screener.preview.stage.completed'
@@ -108,6 +110,20 @@ const screenersSlice = createSlice({
               ...existing,
               top10: mergeRows(existing.top10),
               evaluated: mergeRows(existing.evaluated)
+            };
+          }
+          if (
+            incomingEventType === 'screener.preview.secondary-sort.updated'
+            && stagePayload && typeof stagePayload === 'object'
+            && envelope.payload.payload && typeof envelope.payload.payload === 'object'
+          ) {
+            const existing = stagePayload as Record<string, unknown>;
+            const update = envelope.payload.payload as Record<string, unknown>;
+            stagePayload = {
+              ...existing,
+              ...update,
+              top10: Array.isArray(update.top10) ? update.top10 : existing.top10,
+              evaluated: Array.isArray(update.evaluated) ? update.evaluated : existing.evaluated
             };
           }
           state.previewByRunId[runId] = {

@@ -20,29 +20,37 @@ interface Props {
   onChange: (value: CatalogItem) => void;
 }
 
+const SEARCH_DEBOUNCE_MS = 200;
+
 export default function CatalogCombobox({ kind, label, value, onChange }: Props) {
   const { t } = useTranslation();
   const listId = useId();
   const controllerRef = useRef<AbortController | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [query, setQuery] = useState(value?.name ?? value?.key ?? '');
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (debounceRef.current !== null) {
+        clearTimeout(debounceRef.current);
+      }
+      controllerRef.current?.abort();
+    },
+    []
+  );
   useEffect(() => {
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    controllerRef.current?.abort();
     setQuery(value?.name ?? value?.key ?? value?.item_key ?? '');
   }, [value]);
 
   const runSearch = async (next: string) => {
-    setQuery(next);
-    if (next.trim().length < 3) {
-      controllerRef.current?.abort();
-      setItems([]);
-      setOpen(false);
-      return;
-    }
-    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
@@ -57,7 +65,30 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
     }
   };
 
+  const scheduleSearch = (next: string) => {
+    setQuery(next);
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    controllerRef.current?.abort();
+    if (next.trim().length < 3) {
+      setItems([]);
+      setOpen(false);
+      return;
+    }
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      void runSearch(next);
+    }, SEARCH_DEBOUNCE_MS);
+  };
+
   const select = (item: CatalogItem) => {
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    controllerRef.current?.abort();
     onChange(item);
     setQuery(item.name ?? item.key ?? item.item_key ?? '');
     setOpen(false);
@@ -92,7 +123,7 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         value={query}
         placeholder={t('screeners.wizard.catalog.searchPlaceholder')}
-        onChange={(event) => void runSearch(event.target.value)}
+        onChange={(event) => scheduleSearch(event.target.value)}
         onKeyDown={onKeyDown}
       />
       {open ? (

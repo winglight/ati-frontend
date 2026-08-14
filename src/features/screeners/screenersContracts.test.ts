@@ -62,7 +62,7 @@ describe('Screeners frontend architecture contracts', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     assert.doesNotMatch(detail, /subtitle="统一 Logical Definition/);
-    assert.match(wizard, /STEP_KEYS = \['basics', 'customFields', 'detector'\]/);
+    assert.match(wizard, /STEP_KEYS = \['basics', 'customFields', 'optionalActions'\]/);
     assert.doesNotMatch(wizard, /stepKey === 'review'/);
     assert.doesNotMatch(wizard, /STEP_KEYS = \[[^\]]*'discovery'/);
     assert.doesNotMatch(wizard, /label: 'Screener Key'/);
@@ -73,6 +73,9 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /if \(key\) update\('discoveryKeys', \[key\]\)/);
     assert.doesNotMatch(wizard, /disabled=\{draft\.discoveryKeys\.length > 0\}/);
     assert.match(wizard, /screeners\.wizard\.catalog\.conditionTitle/);
+    assert.match(wizard, /secondarySort: draft\.secondarySortEnabled/);
+    assert.match(wizard, /detector: draft\.hodEnabled/);
+    assert.match(wizard, /maxRows: draft\.candidateLimit/);
     assert.match(wizard, /notice\.severity !== 'INFO'/);
   });
 
@@ -161,11 +164,19 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(combo, /aria-activedescendant/);
     assert.match(combo, /event\.key === 'ArrowDown'/);
     assert.match(combo, /event\.key === 'Enter'/);
+    assert.match(combo, /SEARCH_DEBOUNCE_MS = 200/);
+    assert.match(combo, /clearTimeout\(debounceRef\.current\)/);
+    assert.match(combo, /setTimeout\(\(\) => \{/);
+    assert.match(combo, /onChange=\{\(event\) => scheduleSearch\(event\.target\.value\)\}/);
     assert.ok(scannerPicker.indexOf('searchScanners') < scannerPicker.indexOf('catalogGroups'));
     assert.ok(fieldPicker.indexOf('searchFields') < fieldPicker.indexOf('catalogGroups'));
     assert.match(fieldPicker, /onChange=\{setFieldCandidate\}/);
     assert.match(fieldPicker, /disabled=\{!fieldCandidate\}/);
     assert.match(fieldPicker, /screeners\.wizard\.add/);
+    assert.match(scannerPicker, /pickerSearchRow/);
+    assert.match(fieldPicker, /pickerSearchRow/);
+    assert.doesNotMatch(scannerPicker, /screeners\.wizard\.cancel/);
+    assert.doesNotMatch(fieldPicker, /screeners\.wizard\.cancel/);
   });
 
   it('formats filter rules and keeps preview state driven by pushed terminal events', () => {
@@ -176,7 +187,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /toLocaleString\('en-US'\)/);
     assert.match(wizard, /className=\{styles\.ruleDelete\}/);
     assert.match(wizard, /disabled=\{busy \|\| previewRunning/);
-    assert.match(wizard, /stepKey === 'detector' && draft\.discoveryKeys\.length > 0/);
+    assert.match(wizard, /stepKey === 'optionalActions' && draft\.discoveryKeys\.length > 0/);
     assert.match(wizard, /const finalPreviewPayload = previewTerminal && !previewFailed \? previewPayload : \{\}/);
     assert.match(wizard, /scannerEditor && selectScanner\(scannerEditor\)/);
     assert.match(wizard, /catalogGroups/);
