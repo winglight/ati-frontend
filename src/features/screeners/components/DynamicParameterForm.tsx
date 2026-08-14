@@ -7,7 +7,7 @@ export interface ParameterControl {
   min?: number;
   max?: number;
   step?: number;
-  options?: string[];
+  options?: Array<string | { value: string; label: string }>;
   hint?: string;
 }
 
@@ -28,7 +28,11 @@ export default function DynamicParameterForm({ controls, values, onChange, class
             <input type="checkbox" checked={Boolean(values[control.key])} onChange={(event) => onChange(control.key, event.target.checked)} />
           ) : control.type === 'select' ? (
             <select value={String(values[control.key] ?? '')} onChange={(event) => onChange(control.key, event.target.value)}>
-              {control.options?.map((option) => <option key={option}>{option}</option>)}
+              {control.options?.map((option) => {
+                const value = typeof option === 'string' ? option : option.value;
+                const label = typeof option === 'string' ? option : option.label;
+                return <option key={value} value={value}>{label}</option>;
+              })}
             </select>
           ) : (
             <input

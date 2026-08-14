@@ -143,6 +143,13 @@
 .ruleRow code, .customRuleRow code, .selectedCatalog code, .commonOptions code { color: var(--color-text-secondary); font-size: .7rem; }
 .ruleRow small, .customRuleRow small { overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .pickerBody { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.toggleField { display: flex; align-items: flex-start; gap: .6rem; color: var(--color-text-primary); cursor: pointer; }
+.toggleField > input { margin-top: .2rem; }
+.toggleField > span { display: flex; flex-direction: column; gap: .2rem; }
+.toggleField small { color: var(--color-text-secondary); line-height: 1.45; }
+.pickerSearchRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; min-width: 0; }
+.pickerSearchAction { min-height: 34px; padding: .45rem .85rem; border: 1px solid var(--color-primary); border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.pickerSearchAction:disabled { opacity: .5; cursor: not-allowed; }
 .catalogGroups { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--color-border-subtle); }
 .catalogGroups button { padding: .45rem .65rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .catalogGroups .catalogGroupActive { border-bottom-color: var(--color-primary); color: var(--color-primary); font-weight: 700; }

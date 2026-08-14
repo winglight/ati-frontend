@@ -1108,7 +1108,7 @@
       }
     },
     "wizard": {
-      "steps": { "basics": "基础设置", "customFields": "自定义字段", "detector": "事件检测" },
+      "steps": { "basics": "基础设置", "customFields": "自定义字段", "optionalActions": "可选操作" },
       "fields": {
         "name": "名称",
         "start": "Screener 开始时间",
@@ -1122,7 +1122,19 @@
         "minBreak": "最小突破比例 (%)",
         "minBreakHint": "新价格必须比此前的当日最高价至少高出该比例。0 表示只要创出新高即可。",
         "cooldown": "事件冷却时间（秒）",
-        "cooldownHint": "同一股票触发一次后，在这段时间内不重复通知或执行动作。"
+        "cooldownHint": "同一股票触发一次后，在这段时间内不重复通知或执行动作。",
+        "candidateLimit": "参与二次排序的候选数量",
+        "candidateLimitHint": "先截取 Primary Scan 的前 N 个结果，再获取排序字段并进行本地排序。默认 50，最多 50。",
+        "secondarySortField": "排序字段",
+        "secondarySortFieldHint": "仅支持系统能够稳定获取或计算的常见字段。",
+        "secondarySortDirection": "排序方向"
+      },
+      "secondarySort": {
+        "title": "启用二次排序",
+        "description": "Primary Scan 返回候选资产后，等待所选字段就绪，再在本地进行正序/逆序排序。该功能可选。",
+        "desc": "逆序（从大到小）",
+        "asc": "正序（从小到大）",
+        "fields": { "price": "价格", "change_pct": "涨跌幅 (%)", "volume": "成交量", "relative_volume": "相对成交量", "high_of_day": "当日最高价" }
       },
       "primaryScanCode": "Primary Scan Code",
       "setScanCode": "设置",
@@ -1130,8 +1142,8 @@
       "addCondition": "添加条件",
       "customFields": "自定义字段和条件",
       "addCustomField": "添加自定义字段",
-      "hodTitle": "HOD（High of Day，当日最高价）",
-      "hodDescription": "系统持续观察已经通过筛选的股票；当最新成交价超过该股票此前的当日最高价时，产生一次新 HOD 事件。",
+      "hodTitle": "启用 HOD 事件通知",
+      "hodDescription": "可选。系统持续观察已经通过筛选的股票；当最新成交价超过该股票此前的当日最高价时，产生一次 HOD 事件。不会改变筛选结果或排序。",
       "preview": "预览",
       "previewStarting": "正在启动预览…",
       "previous": "上一步",

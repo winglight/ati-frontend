@@ -16,7 +16,7 @@ import SemanticNotice from './SemanticNotice';
 import StagePreview from './StagePreview';
 import styles from './screeners.module.css';
 
-const STEP_KEYS = ['basics', 'customFields', 'detector'] as const;
+const STEP_KEYS = ['basics', 'customFields', 'optionalActions'] as const;
 
 type Operator = 'EQ' | 'NE' | 'GT' | 'GTE' | 'LT' | 'LTE' | 'BETWEEN' | 'IN';
 type RuleSource = 'NATIVE' | 'FIELD';
@@ -49,6 +49,11 @@ interface Draft {
   discoveryKeys: string[];
   fieldRules: FieldRule[];
   customRules: CustomRule[];
+  candidateLimit: number;
+  secondarySortEnabled: boolean;
+  secondarySortField: 'price' | 'change_pct' | 'volume' | 'relative_volume' | 'high_of_day';
+  secondarySortDirection: 'ASC' | 'DESC';
+  hodEnabled: boolean;
   minBreakPct: number;
   cooldownSeconds: number;
   screenerStart: string;
@@ -94,6 +99,8 @@ const RUNTIME_FIELDS: Array<CatalogItem & { group: CatalogGroup; source: RuleSou
   { key: 'volume', name: 'Current volume', description: 'Current session trading volume.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 100_000 },
   { key: 'has_news', name: 'Has news', description: 'Require recent company news.', value_type: 'boolean', operators: ['EQ'], group: 'NEWS', source: 'FIELD', defaultOperator: 'EQ', defaultValue: true }
 ];
+
+const SECONDARY_SORT_FIELDS = ['price', 'change_pct', 'volume', 'relative_volume', 'high_of_day'] as const;
 
 type ShortcutItem = CatalogItem & {
   group: CatalogGroup;
@@ -141,6 +148,7 @@ const parseValue = (value: string, valueType: string, operator: Operator): Field
 
 const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
   const source = definition?.discoverySources[0] as Record<string, unknown> | undefined;
+  const secondarySort = definition?.secondarySort as Record<string, unknown> | null | undefined;
   const parameters = (source?.parameters ?? {}) as Record<string, string | number | boolean>;
   const parameterOperators = (source?.parameterOperators ?? {}) as Record<string, string>;
   const nativeRules = Object.entries(parameters).map(([key, value]): FieldRule => ({
@@ -188,8 +196,15 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
       operator: 'GTE',
       value: 5
     }],
-    minBreakPct: Number(definition?.detector.minBreakPct ?? 0),
-    cooldownSeconds: Number(definition?.detector.cooldownSeconds ?? 60),
+    candidateLimit: Math.min(50, Math.max(1, Number(source?.maxRows ?? 50))),
+    secondarySortEnabled: Boolean(secondarySort),
+    secondarySortField: SECONDARY_SORT_FIELDS.includes(String(secondarySort?.fieldKey ?? '') as typeof SECONDARY_SORT_FIELDS[number])
+      ? String(secondarySort?.fieldKey) as Draft['secondarySortField']
+      : 'volume',
+    secondarySortDirection: secondarySort?.direction === 'ASC' ? 'ASC' : 'DESC',
+    hodEnabled: Boolean(definition?.detector),
+    minBreakPct: Number(definition?.detector?.minBreakPct ?? 0),
+    cooldownSeconds: Number(definition?.detector?.cooldownSeconds ?? 60),
     screenerStart: String(definition?.runtime.sessionStart ?? '07:30'),
     screenerEnd: String(definition?.runtime.sessionEnd ?? '11:00'),
     scanIntervalMinutes: Number(definition?.runtime.scanIntervalSeconds ?? 300) / 60,
@@ -212,7 +227,13 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
   const logicalRules = draft.fieldRules.filter((item) => item.source === 'FIELD');
   const parameters = Object.fromEntries(nativeRules.map((item) => [item.key, item.value]));
   const parameterOperators = Object.fromEntries(nativeRules.map((item) => [item.key, item.operator]));
-  const selectedFields = new Set(['price', 'sessionCumVolume', 'high_of_day', ...logicalRules.map((item) => item.key)]);
+  const selectedFields = new Set([
+    'price',
+    'sessionCumVolume',
+    'high_of_day',
+    ...logicalRules.map((item) => item.key),
+    ...(draft.secondarySortEnabled ? [draft.secondarySortField] : [])
+  ]);
   return {
     schemaVersion: 'screener.definition.v1',
     id: current?.id ?? draft.id,
@@ -225,7 +246,7 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
       catalogVersion,
       instrument: 'STK',
       locationCode: 'STK.US.MAJOR',
-      maxRows: 50,
+      maxRows: draft.candidateLimit,
       parameters,
       parameterOperators
     })),
@@ -237,7 +258,12 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
       ...draft.customRules.map(({ key, operator, value }) => ({ fieldKey: key, operator, value }))
     ],
     filterCombination: 'ALL',
-    detector: { type: 'NEW_HIGH_OF_DAY', minBreakPct: draft.minBreakPct, cooldownSeconds: draft.cooldownSeconds },
+    secondarySort: draft.secondarySortEnabled
+      ? { fieldKey: draft.secondarySortField, direction: draft.secondarySortDirection }
+      : null,
+    detector: draft.hodEnabled
+      ? { type: 'NEW_HIGH_OF_DAY', minBreakPct: draft.minBreakPct, cooldownSeconds: draft.cooldownSeconds }
+      : null,
     runtime: { mode: 'SESSION', timezone: draft.timezone, sessionStart: draft.screenerStart, sessionEnd: draft.screenerEnd, scanIntervalSeconds: Math.round(draft.scanIntervalMinutes * 60), resultLimit: draft.resultLimit, candidateTtlSeconds: 60 },
     actions: {
       ...(current?.actions ?? {}),
@@ -273,9 +299,14 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       { key: 'resultLimit', label: t('screeners.wizard.fields.resultLimit'), type: 'number', min: 1, max: 20, step: 1, hint: t('screeners.wizard.fields.resultLimitHint') },
       { key: 'timezone', label: t('screeners.wizard.fields.timezone'), type: 'select', options: ['America/New_York', 'UTC', 'Asia/Shanghai'], hint: t('screeners.wizard.fields.timezoneHint') }
     ],
-    detector: [
+    optionalActions: [
       { key: 'minBreakPct', label: t('screeners.wizard.fields.minBreak'), type: 'number', min: 0, step: 0.01, hint: t('screeners.wizard.fields.minBreakHint') },
       { key: 'cooldownSeconds', label: t('screeners.wizard.fields.cooldown'), type: 'number', min: 0, max: 86400, hint: t('screeners.wizard.fields.cooldownHint') }
+    ],
+    secondarySort: [
+      { key: 'candidateLimit', label: t('screeners.wizard.fields.candidateLimit'), type: 'number', min: 1, max: 50, step: 1, hint: t('screeners.wizard.fields.candidateLimitHint') },
+      { key: 'secondarySortField', label: t('screeners.wizard.fields.secondarySortField'), type: 'select', options: SECONDARY_SORT_FIELDS.map((value) => ({ value, label: t(`screeners.wizard.secondarySort.fields.${value}`) })), hint: t('screeners.wizard.fields.secondarySortFieldHint') },
+      { key: 'secondarySortDirection', label: t('screeners.wizard.fields.secondarySortDirection'), type: 'select', options: [{ value: 'DESC', label: t('screeners.wizard.secondarySort.desc') }, { value: 'ASC', label: t('screeners.wizard.secondarySort.asc') }] }
     ]
   }), [t]);
   const [stepIndex, setStepIndex] = useState(0);
@@ -408,10 +439,12 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const blocking = notices.some((notice) => notice.severity === 'BLOCKING') || capability.steps[stepKey]?.supported === false || !catalogReady;
   const invalid = !draft.name.trim()
     || !draft.discoveryKeys.length
-    || draft.screenerStart >= draft.screenerEnd;
+    || draft.screenerStart >= draft.screenerEnd
+    || (draft.secondarySortEnabled && !SECONDARY_SORT_FIELDS.includes(draft.secondarySortField))
+    || (draft.secondarySortEnabled && draft.secondarySortField === 'relative_volume' && !draft.customRules.some((item) => item.key === 'relative_volume'));
   const canPreview = (stepKey === 'basics' && draft.discoveryKeys.length > 0)
     || (stepKey === 'customFields' && draft.discoveryKeys.length > 0 && draft.customRules.length > 0)
-    || (stepKey === 'detector' && draft.discoveryKeys.length > 0);
+    || (stepKey === 'optionalActions' && draft.discoveryKeys.length > 0);
 
   const markChanged = () => {
     setPreviewAccepted(false);
@@ -534,6 +567,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       const accepted = await createScreenerDraftPreview(
         previewDefinition,
         'FILTERS',
+        draft.candidateLimit,
         controller.signal
       );
       const runId = String(accepted.runId ?? '');
@@ -560,7 +594,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         {notices.map((notice) => <SemanticNotice key={notice.code} {...notice} />)}
         <header className={styles.stepHeader}><h3>{stepIndex + 1}. {stepLabel}</h3></header>
 
-        {controlsByStep[stepKey] ? <DynamicParameterForm className={stepKey === 'basics' ? styles.basicsForm : undefined} controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
+        {stepKey !== 'optionalActions' && controlsByStep[stepKey] ? <DynamicParameterForm className={stepKey === 'basics' ? styles.basicsForm : undefined} controls={controlsByStep[stepKey]} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
 
         {stepKey === 'basics' ? (
           <div className={styles.stack}>
@@ -598,11 +632,23 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
           </section>
         ) : null}
 
-        {stepKey === 'detector' ? (
-          <section className={styles.detectorIntro}>
-            <strong>{t('screeners.wizard.hodTitle')}</strong>
-            <p>{t('screeners.wizard.hodDescription')}</p>
-          </section>
+        {stepKey === 'optionalActions' ? (
+          <div className={styles.stack}>
+            <section className={styles.ruleSection}>
+              <label className={styles.toggleField}>
+                <input type="checkbox" checked={draft.secondarySortEnabled} onChange={(event) => update('secondarySortEnabled', event.target.checked)} />
+                <span><strong>{t('screeners.wizard.secondarySort.title')}</strong><small>{t('screeners.wizard.secondarySort.description')}</small></span>
+              </label>
+              {draft.secondarySortEnabled ? <DynamicParameterForm controls={controlsByStep.secondarySort} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
+            </section>
+            <section className={styles.ruleSection}>
+              <label className={styles.toggleField}>
+                <input type="checkbox" checked={draft.hodEnabled} onChange={(event) => update('hodEnabled', event.target.checked)} />
+                <span><strong>{t('screeners.wizard.hodTitle')}</strong><small>{t('screeners.wizard.hodDescription')}</small></span>
+              </label>
+              {draft.hodEnabled ? <DynamicParameterForm controls={controlsByStep.optionalActions} values={draft as unknown as Record<string, unknown>} onChange={update} /> : null}
+            </section>
+          </div>
         ) : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
         {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
@@ -622,14 +668,16 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         <div className={styles.pickerBody} onKeyDown={(event) => {
           if (event.key === 'Enter') event.preventDefault();
         }}>
-          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
+          <div className={styles.pickerSearchRow}>
+            <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
+            <button type="button" className={`${styles.pickerSearchAction} ${styles.primary}`} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.set')}</button>
+          </div>
           {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
           <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
             {(['POPULAR', 'MOVERS', 'VOLUME', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={scannerGroup === group} className={scannerGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setScannerGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
           </div>
           {catalogError ? <div className={styles.error} role="alert">{catalogError}</div> : null}
           <div className={styles.commonOptions}>{scannerShortcuts.filter((item) => scannerGroup === 'ALL' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
-          <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.set')}</button></div>
         </div>
       </Modal>
 
@@ -637,14 +685,16 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         <div className={styles.pickerBody}>
           {!fieldEditor ? (
             <>
-              <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} value={fieldCandidate} onChange={setFieldCandidate} />
+              <div className={styles.pickerSearchRow}>
+                <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} value={fieldCandidate} onChange={setFieldCandidate} />
+                <button type="button" className={`${styles.pickerSearchAction} ${styles.primary}`} disabled={!fieldCandidate} onClick={() => fieldCandidate && editCatalogField(fieldCandidate)}>{t('screeners.wizard.add')}</button>
+              </div>
               {fieldCandidate ? <div className={styles.selectedCatalog}><strong>{commonFieldName(String(fieldCandidate.key ?? fieldCandidate.item_key), String(fieldCandidate.name ?? fieldCandidate.key ?? fieldCandidate.item_key))}</strong><code>{fieldCandidate.key ?? fieldCandidate.item_key}</code>{fieldCandidate.description ? <p>{fieldCandidate.description}</p> : null}</div> : null}
               <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
                 {(['DESCRIPTIVE', 'FUNDAMENTAL', 'TECHNICAL', 'NEWS', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={fieldGroup === group} className={fieldGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setFieldGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
               </div>
               {catalogError ? <div className={styles.error} role="alert">{catalogError}</div> : null}
               <div className={styles.commonOptions}>{[...nativeFieldShortcuts, ...RUNTIME_FIELDS].filter((item) => fieldGroup === 'ALL' || item.group === fieldGroup).map((item) => <button className={String(fieldCandidate?.key ?? fieldCandidate?.item_key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setFieldCandidate(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
-              <div className={styles.editorActions}><button type="button" onClick={() => { setFieldPickerOpen(false); setFieldCandidate(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!fieldCandidate} onClick={() => fieldCandidate && editCatalogField(fieldCandidate)}>{t('screeners.wizard.add')}</button></div>
             </>
           ) : (
             <>
