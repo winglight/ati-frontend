@@ -157,3 +157,11 @@ export const createScreenerDraftPreview = (
   body: JSON.stringify({ definition, throughStage, maxSymbols: 10 }),
   signal
 });
+
+export const cancelScreenerPreview = (
+  runId: string,
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> => request(
+  `/screeners/previews/${encodeURIComponent(runId)}/cancel`,
+  { method: 'POST', signal, keepalive: true }
+);

@@ -92,6 +92,7 @@ export interface ScreenerPage<T = Record<string, unknown>> {
   offset?: number;
   limit?: number;
   total?: number;
+  candidateCount?: number;
   hasMore?: boolean;
   displayEnrichmentQueued?: number;
 }

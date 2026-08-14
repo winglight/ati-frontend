@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
+  cancelScreenerPreview,
   createScreenerDefinition,
   createScreenerDraftPreview,
   fetchScreenerCatalogItems,
@@ -40,6 +41,7 @@ interface CustomRule {
 }
 
 type CatalogGroup = 'POPULAR' | 'MOVERS' | 'VOLUME' | 'DESCRIPTIVE' | 'FUNDAMENTAL' | 'TECHNICAL' | 'NEWS' | 'ALL';
+type CatalogFieldItem = CatalogItem & { source?: RuleSource; defaultOperator?: Operator; defaultValue?: number | boolean };
 
 interface Draft {
   id: string;
@@ -51,6 +53,8 @@ interface Draft {
   cooldownSeconds: number;
   screenerStart: string;
   screenerEnd: string;
+  scanIntervalMinutes: number;
+  resultLimit: number;
   timezone: string;
 }
 
@@ -62,7 +66,7 @@ const DEFAULT_FIELD_RULES: FieldRule[] = [
 ];
 
 const RECOMMENDED_SCANNERS: Array<{ key: string; group: CatalogGroup }> = [
-  { key: 'TOP_PERC_GAIN', group: 'MOVERS' },
+  { key: 'TOP_AFTER_HOURS_PERC_GAIN', group: 'MOVERS' },
   { key: 'HOT_BY_VOLUME', group: 'VOLUME' }
 ];
 
@@ -86,7 +90,7 @@ const catalogGroupFor = (item: CatalogItem, kind: 'scanner' | 'field'): CatalogG
 };
 
 const RUNTIME_FIELDS: Array<CatalogItem & { group: CatalogGroup; source: RuleSource; defaultOperator: Operator; defaultValue: number | boolean }> = [
-  { key: 'change_pct', name: 'Price change (%)', description: 'Percentage change from the previous regular-session close.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 10 },
+  { key: 'change_pct', name: 'Price change (%)', description: 'Latest available price versus the previous trading-session close; extended-hours bars are included.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 10 },
   { key: 'volume', name: 'Current volume', description: 'Current session trading volume.', value_type: 'number', operators: ['GTE', 'LTE', 'BETWEEN'], group: 'TECHNICAL', source: 'FIELD', defaultOperator: 'GTE', defaultValue: 100_000 },
   { key: 'has_news', name: 'Has news', description: 'Require recent company news.', value_type: 'boolean', operators: ['EQ'], group: 'NEWS', source: 'FIELD', defaultOperator: 'EQ', defaultValue: true }
 ];
@@ -173,7 +177,7 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
   return {
     id: definition?.id ?? `small-cap-hod-${Date.now().toString(36)}`,
     name: definition?.name ?? 'Small Cap - High of Day Momentum',
-    discoveryKeys: definition?.discoverySources.slice(0, 1).map((item) => String(item.catalogKey)) ?? ['TOP_PERC_GAIN'],
+    discoveryKeys: definition?.discoverySources.slice(0, 1).map((item) => String(item.catalogKey)) ?? ['TOP_AFTER_HOURS_PERC_GAIN'],
     fieldRules: nativeRules.length || fieldRules.length
       ? [...nativeRules, ...fieldRules.filter((item) => !nativeKeys.has(item.key))]
       : DEFAULT_FIELD_RULES.map((item) => ({ ...item })),
@@ -188,6 +192,8 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
     cooldownSeconds: Number(definition?.detector.cooldownSeconds ?? 60),
     screenerStart: String(definition?.runtime.sessionStart ?? '07:30'),
     screenerEnd: String(definition?.runtime.sessionEnd ?? '11:00'),
+    scanIntervalMinutes: Number(definition?.runtime.scanIntervalSeconds ?? 300) / 60,
+    resultLimit: Number(definition?.runtime.resultLimit ?? 3),
     timezone: String(definition?.runtime.timezone ?? 'America/New_York')
   };
 };
@@ -232,7 +238,7 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
     ],
     filterCombination: 'ALL',
     detector: { type: 'NEW_HIGH_OF_DAY', minBreakPct: draft.minBreakPct, cooldownSeconds: draft.cooldownSeconds },
-    runtime: { mode: 'SESSION', timezone: draft.timezone, sessionStart: draft.screenerStart, sessionEnd: draft.screenerEnd, candidateTtlSeconds: 60 },
+    runtime: { mode: 'SESSION', timezone: draft.timezone, sessionStart: draft.screenerStart, sessionEnd: draft.screenerEnd, scanIntervalSeconds: Math.round(draft.scanIntervalMinutes * 60), resultLimit: draft.resultLimit, candidateTtlSeconds: 60 },
     actions: {
       ...(current?.actions ?? {}),
       mode: current?.actions.mode ?? 'MANUAL',
@@ -263,6 +269,8 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       { key: 'name', label: t('screeners.wizard.fields.name'), type: 'text' },
       { key: 'screenerStart', label: t('screeners.wizard.fields.start'), type: 'time' },
       { key: 'screenerEnd', label: t('screeners.wizard.fields.end'), type: 'time' },
+      { key: 'scanIntervalMinutes', label: t('screeners.wizard.fields.scanInterval'), type: 'number', min: 1, max: 60, step: 1, hint: t('screeners.wizard.fields.scanIntervalHint') },
+      { key: 'resultLimit', label: t('screeners.wizard.fields.resultLimit'), type: 'number', min: 1, max: 20, step: 1, hint: t('screeners.wizard.fields.resultLimitHint') },
       { key: 'timezone', label: t('screeners.wizard.fields.timezone'), type: 'select', options: ['America/New_York', 'UTC', 'Asia/Shanghai'], hint: t('screeners.wizard.fields.timezoneHint') }
     ],
     detector: [
@@ -283,6 +291,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const [scannerGroup, setScannerGroup] = useState<CatalogGroup>('POPULAR');
   const [scannerShortcuts, setScannerShortcuts] = useState<ShortcutItem[]>([]);
   const [fieldPickerOpen, setFieldPickerOpen] = useState(false);
+  const [fieldCandidate, setFieldCandidate] = useState<CatalogFieldItem | null>(null);
   const [fieldEditor, setFieldEditor] = useState<FieldRule | null>(null);
   const [fieldGroup, setFieldGroup] = useState<CatalogGroup>('DESCRIPTIVE');
   const [nativeFieldShortcuts, setNativeFieldShortcuts] = useState<ShortcutItem[]>([]);
@@ -291,8 +300,26 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const [customEditor, setCustomEditor] = useState<CustomRule | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const catalogControllerRef = useRef<AbortController | null>(null);
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  const previewRunIdRef = useRef<string | null>(null);
+  const cancelPreviewEnrichment = (runId: string | null) => {
+    if (!runId) return;
+    void cancelScreenerPreview(runId).catch(() => undefined);
+    if (previewRunIdRef.current === runId) previewRunIdRef.current = null;
+  };
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    cancelPreviewEnrichment(previewRunIdRef.current);
+  }, []);
   useEffect(() => () => catalogControllerRef.current?.abort(), []);
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        cancelPreviewEnrichment(previewRunIdRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
   useEffect(() => {
     if (!scannerPickerOpen && !fieldPickerOpen) return;
     catalogControllerRef.current?.abort();
@@ -370,7 +397,10 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       { key: 'sector', label: t('screeners.table.sector') },
       { key: 'industry', label: t('screeners.table.industry') }
     ];
-    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => ({ key: rule.key, label: rule.name }));
+    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => ({
+      key: rule.key === 'priceAbove' || rule.key === 'priceBelow' ? 'price' : rule.key,
+      label: rule.name
+    }));
     return [...base, ...configured.filter((column) => !base.some((item) => item.key === column.key))];
   }, [draft.customRules, draft.fieldRules, t]);
   const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey) && notice.severity !== 'INFO');
@@ -412,7 +442,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     setScannerPickerOpen(true);
   };
 
-  const editCatalogField = (item: CatalogItem & { source?: RuleSource; defaultOperator?: Operator; defaultValue?: number | boolean }) => {
+  const editCatalogField = (item: CatalogFieldItem) => {
     const key = String(item.key ?? item.item_key ?? '');
     const operators = defaultOperators(item);
     setFieldEditor({
@@ -431,6 +461,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     if (!fieldEditor?.key) return;
     update('fieldRules', [...draft.fieldRules.filter((item) => item.key !== fieldEditor.key), fieldEditor]);
     setFieldPickerOpen(false);
+    setFieldCandidate(null);
     setFieldEditor(null);
   };
 
@@ -438,6 +469,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     if (!fieldEditor) return;
     update('fieldRules', draft.fieldRules.filter((item) => item.key !== fieldEditor.key));
     setFieldPickerOpen(false);
+    setFieldCandidate(null);
     setFieldEditor(null);
   };
 
@@ -488,6 +520,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     setBusy(true);
     setError(null);
     setPreviewAccepted(false);
+    cancelPreviewEnrichment(previewRunIdRef.current);
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -503,7 +536,9 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         'FILTERS',
         controller.signal
       );
-      setPreviewRunId(String(accepted.runId ?? ''));
+      const runId = String(accepted.runId ?? '');
+      previewRunIdRef.current = runId;
+      setPreviewRunId(runId);
       setPreviewAccepted(true);
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screener_preview_failed');
@@ -534,10 +569,10 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
               <div className={styles.symbolChips}>{draft.discoveryKeys.map((key) => <span key={key}><code>{key}</code><button type="button" aria-label={`${t('screeners.wizard.delete')} ${key}`} onClick={() => update('discoveryKeys', draft.discoveryKeys.filter((item) => item !== key))}>×</button></span>)}</div>
             </section>
             <section className={styles.ruleSection}>
-              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.filterConditions')}</strong><button type="button" onClick={() => { setFieldEditor(null); setFieldPickerOpen(true); }}>{t('screeners.wizard.addCondition')}</button></div>
+              <div className={styles.sectionHeading}><strong>{t('screeners.wizard.filterConditions')}</strong><button type="button" onClick={() => { setFieldCandidate(null); setFieldEditor(null); setFieldPickerOpen(true); }}>{t('screeners.wizard.addCondition')}</button></div>
               <div className={styles.ruleList}>{draft.fieldRules.map((rule) => (
                 <div className={styles.ruleRow} key={rule.key}>
-                  <button className={styles.ruleEdit} type="button" onClick={() => { setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
+                  <button className={styles.ruleEdit} type="button" onClick={() => { setFieldCandidate(null); setFieldEditor({ ...rule }); setFieldPickerOpen(true); }}>
                   <span><strong>{commonFieldName(rule.key, rule.name)}</strong><code>{rule.key}</code></span>
                   <b>{OPERATOR_LABELS[rule.operator]}</b><span>{formatRuleValue(rule.value)}</span>
                   </button>
@@ -587,27 +622,29 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
         <div className={styles.pickerBody} onKeyDown={(event) => {
           if (event.key === 'Enter') event.preventDefault();
         }}>
+          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
+          {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
           <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
             {(['POPULAR', 'MOVERS', 'VOLUME', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={scannerGroup === group} className={scannerGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setScannerGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
           </div>
           {catalogError ? <div className={styles.error} role="alert">{catalogError}</div> : null}
           <div className={styles.commonOptions}>{scannerShortcuts.filter((item) => scannerGroup === 'ALL' || item.group === scannerGroup).map((item) => <button className={String(scannerEditor?.key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setScannerEditor(item)}><strong>{item.name}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
-          <CatalogCombobox kind="discovery_source" label={t('screeners.wizard.catalog.searchScanners')} value={scannerEditor} onChange={setScannerEditor} />
-          {scannerEditor ? <div className={styles.selectedCatalog}><strong>{scannerEditor.name ?? scannerEditor.key}</strong><code>{scannerEditor.key ?? scannerEditor.item_key}</code>{scannerEditor.description ? <p>{scannerEditor.description}</p> : null}</div> : null}
           <div className={styles.editorActions}><button type="button" onClick={() => { setScannerPickerOpen(false); setScannerEditor(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!scannerEditor} onClick={() => scannerEditor && selectScanner(scannerEditor)}>{t('screeners.wizard.set')}</button></div>
         </div>
       </Modal>
 
-      <Modal open={fieldPickerOpen} onClose={() => { setFieldPickerOpen(false); setFieldEditor(null); }} title={t('screeners.wizard.catalog.conditionTitle')} size="md">
+      <Modal open={fieldPickerOpen} onClose={() => { setFieldPickerOpen(false); setFieldCandidate(null); setFieldEditor(null); }} title={t('screeners.wizard.catalog.conditionTitle')} size="md">
         <div className={styles.pickerBody}>
           {!fieldEditor ? (
             <>
+              <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} value={fieldCandidate} onChange={setFieldCandidate} />
+              {fieldCandidate ? <div className={styles.selectedCatalog}><strong>{commonFieldName(String(fieldCandidate.key ?? fieldCandidate.item_key), String(fieldCandidate.name ?? fieldCandidate.key ?? fieldCandidate.item_key))}</strong><code>{fieldCandidate.key ?? fieldCandidate.item_key}</code>{fieldCandidate.description ? <p>{fieldCandidate.description}</p> : null}</div> : null}
               <div className={styles.catalogGroups} role="tablist" aria-label={t('screeners.wizard.catalog.groups')}>
                 {(['DESCRIPTIVE', 'FUNDAMENTAL', 'TECHNICAL', 'NEWS', 'ALL'] as CatalogGroup[]).map((group) => <button role="tab" aria-selected={fieldGroup === group} className={fieldGroup === group ? styles.catalogGroupActive : undefined} type="button" key={group} onClick={() => setFieldGroup(group)}>{t(`screeners.wizard.catalog.group.${group.toLowerCase()}`)}</button>)}
               </div>
               {catalogError ? <div className={styles.error} role="alert">{catalogError}</div> : null}
-              <div className={styles.commonOptions}>{[...nativeFieldShortcuts, ...RUNTIME_FIELDS].filter((item) => fieldGroup === 'ALL' || item.group === fieldGroup).map((item) => <button type="button" key={item.key} title={item.description} onClick={() => editCatalogField(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
-              <CatalogCombobox kind="native_field" label={t('screeners.wizard.catalog.searchFields')} onChange={editCatalogField} />
+              <div className={styles.commonOptions}>{[...nativeFieldShortcuts, ...RUNTIME_FIELDS].filter((item) => fieldGroup === 'ALL' || item.group === fieldGroup).map((item) => <button className={String(fieldCandidate?.key ?? fieldCandidate?.item_key) === item.key ? styles.catalogOptionSelected : undefined} type="button" key={item.key} title={item.description} onClick={() => setFieldCandidate(item)}><strong>{commonFieldName(String(item.key), String(item.name))}</strong><code>{item.key}</code><small>{item.description}</small></button>)}</div>
+              <div className={styles.editorActions}><button type="button" onClick={() => { setFieldPickerOpen(false); setFieldCandidate(null); }}>{t('screeners.wizard.cancel')}</button><button type="button" className={styles.primary} disabled={!fieldCandidate} onClick={() => fieldCandidate && editCatalogField(fieldCandidate)}>{t('screeners.wizard.add')}</button></div>
             </>
           ) : (
             <>

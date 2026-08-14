@@ -112,4 +112,47 @@ describe('screenersSlice realtime ordering', () => {
       stage: 'FILTERS', count: 2, top10: [{ symbol: 'ABCD' }]
     });
   });
+
+  it('merges supplemental fields and status into the evaluated rows shown by Preview', () => {
+    let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.stage.completed',
+        payload: {
+          stage: 'DISCOVERY',
+          top10: [{ symbolKey: 'conid:1', symbol: 'ABCD' }],
+          evaluated: [{ symbolKey: 'conid:1', symbol: 'ABCD', status: 'PASS' }]
+        }
+      }
+    }));
+    state = reducer(state, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.completed',
+        payload: { discovery: 1 }
+      }
+    }));
+    state = reducer(state, screenersRealtimeEnvelopeReceived({
+      event: 'screener.preview.event',
+      payload: {
+        runId: 'preview-1',
+        eventType: 'screener.preview.enrichment.updated',
+        payload: {
+          symbolKey: 'conid:1',
+          status: 'LOADING',
+          enrichmentStage: 'MARKET_SNAPSHOT',
+          fields: { price: 10.25 }
+        }
+      }
+    }));
+
+    const payload = state.previewByRunId['preview-1'].lastStagePayload as Record<string, unknown>;
+    const evaluated = payload.evaluated as Array<Record<string, unknown>>;
+    assert.equal(state.previewByRunId['preview-1'].eventType, 'screener.preview.completed');
+    assert.equal(evaluated[0].price, 10.25);
+    assert.equal(evaluated[0].enrichmentStatus, 'LOADING');
+    assert.equal(evaluated[0].enrichmentStage, 'MARKET_SNAPSHOT');
+  });
 });
