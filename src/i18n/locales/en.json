@@ -86,7 +86,8 @@
           "no_options": "No options",
           "no_fractional": "No fractional quantities",
           "no_replace": "No order replacement",
-          "no_scanner": "No market scanner"
+          "no_scanner": "No market scanner",
+          "perpetual_fixed_policy": "One-way/net positions, isolated margin, fixed 2x leverage; BTC and ETH USDT-linear perpetuals only"
         },
         "profile": {
           "default": {
@@ -105,8 +106,8 @@
             "limit": "Whole shares and configured iex/sip feed only; no futures, crypto, extended hours, or market depth."
           },
           "ccxt_crypto": {
-            "purpose": "Validate BTC/USDT and ETH/USDT Spot workflows against OKX Demo Trading through CCXT Pro.",
-            "limit": "Market and Limit GTC only. Every data and trading gate defaults off; credentials are never displayed or edited here."
+            "purpose": "Validate BTC and ETH Spot and USDT-linear perpetual workflows through one OKX Demo Trading adapter.",
+            "limit": "Paper only. Spot and perpetual targets are isolated; perpetual trading is fixed to one-way, isolated 2x and cannot be changed here."
           },
           "projectx_topstep": {
             "purpose": "Validate TopstepX / ProjectX futures workflows according to the system configuration.",
@@ -125,6 +126,7 @@
         "intervention": "Recovery required",
         "unknown": "Status unknown"
       },
+      "perpetual_policy": "ONE-WAY · ISOLATED · 2x",
       "confirm": {
         "title": "Switch broker adapter",
         "subtitle": "The backend will run all safety checks before changing the active adapter.",

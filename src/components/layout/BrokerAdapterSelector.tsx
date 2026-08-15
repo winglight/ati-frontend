@@ -282,6 +282,11 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
       >
         <span className={styles.label}>{label}</span>
         <span className={styles.environment}>{environment}</span>
+        {activeProfile?.profileId === 'ccxt_crypto' ? (
+          <span className={styles.policy}>
+            {t('topbar.broker_switch.perpetual_policy')}
+          </span>
+        ) : null}
         <span className={styles.status} aria-live="polite">{statusLabel}</span>
         <span aria-hidden="true" className={styles.chevron}>▾</span>
       </button>
@@ -330,6 +335,9 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
                   <span>
                     {profile.environment}
                     {profile.executionMode ? ` · ${profile.executionMode}` : ''}
+                    {profile.profileId === 'ccxt_crypto'
+                      ? ` · ${t('topbar.broker_switch.perpetual_policy')}`
+                      : ''}
                   </span>
                 </span>
                 <span className={styles.optionState}>
