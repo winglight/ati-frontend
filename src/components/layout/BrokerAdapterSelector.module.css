@@ -55,12 +55,17 @@
 }
 
 .environment,
+.policy,
 .status {
   padding: 0.12rem 0.3rem;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
   font-size: 0.64rem;
   font-weight: 600;
+}
+
+.policy {
+  color: #bfdbfe;
 }
 
 .status {

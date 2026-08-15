@@ -29,7 +29,9 @@ function formatUpdatedTime(value: string, locale: string) {
 export const accountValuationCurrencies = (
   activeAdapterId: string | null | undefined
 ): AccountValuationCurrency[] => (
-  activeAdapterId === 'ccxt_crypto' ? ['USD', 'USDT', 'USDC'] : ['USD']
+  activeAdapterId === 'ccxt_crypto'
+      ? ['USD', 'USDT', 'USDC']
+      : ['USD']
 );
 
 function AccountSummaryCard({

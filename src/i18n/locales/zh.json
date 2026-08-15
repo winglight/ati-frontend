@@ -86,7 +86,8 @@
           "no_options": "不支持期权",
           "no_fractional": "不支持碎股/小数数量",
           "no_replace": "不支持改单",
-          "no_scanner": "不支持市场扫描"
+          "no_scanner": "不支持市场扫描",
+          "perpetual_fixed_policy": "仅支持单向净持仓、逐仓、固定 2x，以及 BTC/ETH USDT 线性永续"
         },
         "profile": {
           "default": {
@@ -105,8 +106,8 @@
             "limit": "仅支持整股和 iex/sip 配置的数据源；不支持期货、数字资产、延长时段和市场深度。"
           },
           "ccxt_crypto": {
-            "purpose": "通过 CCXT Pro 连接 OKX Demo Trading，验证 BTC/USDT 与 ETH/USDT 现货流程。",
-            "limit": "仅支持 Market 与 Limit GTC；所有数据和交易门禁默认关闭，界面不显示或编辑凭据。"
+            "purpose": "通过同一个 OKX Demo Trading 适配器验证 BTC、ETH 现货与 USDT 线性永续流程。",
+            "limit": "仅限 Paper；现货与永续 target 严格隔离，永续固定单向、逐仓 2x，界面不能修改。"
           },
           "projectx_topstep": {
             "purpose": "按系统配置验证 TopstepX / ProjectX 期货流程。",
@@ -125,6 +126,7 @@
         "intervention": "需要管理员恢复",
         "unknown": "状态未知"
       },
+      "perpetual_policy": "单向 · 逐仓 · 2x",
       "confirm": {
         "title": "切换 Broker Adapter",
         "subtitle": "后端会在修改当前 Adapter 前执行全部安全检查。",
