@@ -127,6 +127,24 @@
         "unknown": "状态未知"
       },
       "perpetual_policy": "单向 · 逐仓 · 2x",
+      "safety": {
+        "title": "永续合约安全状态",
+        "environment": "环境",
+        "reconciliation": "对账状态",
+        "ready": "就绪",
+        "blocked": "已阻断",
+        "policy": "执行策略",
+        "freshness": "标记价 / 指数价 / 资金费率时效",
+        "liquidation": "最小强平距离",
+        "funding": "下一期资金费风险敞口",
+        "targets": "执行 / 行情目标",
+        "readiness": {
+          "trading_ready": "就绪",
+          "blocked": "已阻断",
+          "disconnected": "已断开",
+          "unavailable": "不可用"
+        }
+      },
       "confirm": {
         "title": "切换 Broker Adapter",
         "subtitle": "后端会在修改当前 Adapter 前执行全部安全检查。",

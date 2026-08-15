@@ -54,6 +54,31 @@ const snapshot = mapBrokerRuntimeSnapshot({
         native: { credential: 'must-be-ignored' }
       },
       diagnostic_codes: ['safe-code']
+    },
+    {
+      profile_id: 'ccxt_crypto',
+      display_name: 'OKX Demo Spot + Perpetual',
+      environment: 'PAPER',
+      enabled: true,
+      installed: true,
+      configured: true,
+      active: false,
+      perpetual_safety_summary: {
+        paperOnly: true,
+        executionTargetId: 'okx-perpetual-demo-paper-1',
+        marketDataTargetId: 'okx-perpetual-demo-market-1',
+        positionMode: 'ONE_WAY',
+        marginMode: 'ISOLATED',
+        leverageDecimal: '2',
+        readiness: 'trading_ready',
+        reconciliationReady: true,
+        markAgeSeconds: 1.2,
+        indexAgeSeconds: 1.5,
+        fundingAgeSeconds: 2,
+        minimumLiquidationDistanceDecimal: '0.5',
+        fundingExposureDecimal: '-0.06',
+        credential: 'must-be-ignored'
+      }
     }
   ],
   switch: null,
@@ -61,7 +86,7 @@ const snapshot = mapBrokerRuntimeSnapshot({
   credential: 'must-be-ignored'
 });
 
-assert(snapshot.profiles.length === 2, 'Profile mapper should preserve backend order');
+assert(snapshot.profiles.length === 3, 'Profile mapper should preserve backend order');
 assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
 assert(snapshot.profiles[1]?.executionMode === 'dry_run', 'Execution mode should be projected');
 assert(snapshot.profiles[1]?.dryRun === true, 'Dry-run switch state should be projected');
@@ -76,6 +101,14 @@ assert(
 assert(
   !('credential' in (snapshot as unknown as Record<string, unknown>)),
   'Runtime projection must ignore credentials'
+);
+assert(
+  snapshot.profiles[2]?.perpetualSafety?.fundingExposureDecimal === '-0.06',
+  'Safe perpetual funding exposure should be projected'
+);
+assert(
+  !('credential' in ((snapshot.profiles[2]?.perpetualSafety ?? {}) as unknown as Record<string, unknown>)),
+  'Perpetual safety projection must ignore unknown sensitive fields'
 );
 assert(mapBrokerRuntimeSnapshot({ profiles: [] }).profiles.length === 0, 'Empty profile list should remain empty');
 

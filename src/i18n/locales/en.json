@@ -127,6 +127,24 @@
         "unknown": "Status unknown"
       },
       "perpetual_policy": "ONE-WAY · ISOLATED · 2x",
+      "safety": {
+        "title": "Perpetual safety",
+        "environment": "Environment",
+        "reconciliation": "Reconciliation",
+        "ready": "Ready",
+        "blocked": "Blocked",
+        "policy": "Execution policy",
+        "freshness": "Mark / index / funding age",
+        "liquidation": "Minimum liquidation distance",
+        "funding": "Next funding exposure",
+        "targets": "Execution / market targets",
+        "readiness": {
+          "trading_ready": "Ready",
+          "blocked": "Blocked",
+          "disconnected": "Disconnected",
+          "unavailable": "Unavailable"
+        }
+      },
       "confirm": {
         "title": "Switch broker adapter",
         "subtitle": "The backend will run all safety checks before changing the active adapter.",
