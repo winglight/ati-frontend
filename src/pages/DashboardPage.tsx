@@ -41,7 +41,11 @@ import { markNotificationRead } from '@store/slices/notificationsSlice';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { refreshAccountSummary, refreshAccountPositions } from '@store/thunks/account';
 import { selectAccount } from '@store/slices/accountSlice';
-import { assetClassLabel, resolveAccountAssetClass } from '@utils/instruments';
+import {
+  assetClassLabel,
+  hasDistinctCryptoAccountTypes,
+  resolveAccountSummaryAssetClass
+} from '@utils/instruments';
 import {
   cancelOrderById,
   closePosition,
@@ -247,8 +251,8 @@ function DashboardPage() {
     () => Object.values(summariesByAccount)
       .filter((item) => item.accountId.trim())
       .sort((left, right) => {
-        const leftClass = resolveAccountAssetClass(left.accountId);
-        const rightClass = resolveAccountAssetClass(right.accountId);
+        const leftClass = resolveAccountSummaryAssetClass(left.accountId, left.assetClass);
+        const rightClass = resolveAccountSummaryAssetClass(right.accountId, right.assetClass);
         const rank = { CRYPTO_SPOT: 0, CRYPTO_PERPETUAL: 1 } as const;
         return rank[leftClass] - rank[rightClass] || left.accountId.localeCompare(right.accountId);
       }),
@@ -260,9 +264,10 @@ function DashboardPage() {
     return accountFeatures.includes('multi_account') &&
       assetClasses.includes('CRYPTO_SPOT') &&
       assetClasses.includes('CRYPTO_PERPETUAL') &&
-      accountOptions.length > 1;
+      accountOptions.length > 1 &&
+      hasDistinctCryptoAccountTypes(accountOptions);
   }, [
-    accountOptions.length,
+    accountOptions,
     activeBrokerProfile?.capabilities?.accountFeatures,
     activeBrokerProfile?.capabilities?.assetClasses
   ]);
@@ -270,7 +275,10 @@ function DashboardPage() {
     () => supportsMultiAccount
       ? accountOptions.map((item) => ({
           accountId: item.accountId,
-          label: assetClassLabel(resolveAccountAssetClass(item.accountId), i18n.language)
+          label: assetClassLabel(
+            resolveAccountSummaryAssetClass(item.accountId, item.assetClass),
+            i18n.language
+          )
         }))
       : [],
     [accountOptions, i18n.language, supportsMultiAccount]

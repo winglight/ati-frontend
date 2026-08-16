@@ -9,8 +9,12 @@ const assert = (condition: unknown, message: string): void => {
   if (!condition) throw new Error(message);
 };
 
-const account = (accountId: string): AccountSummary => ({
+const account = (
+  accountId: string,
+  assetClass: AccountSummary['assetClass']
+): AccountSummary => ({
   accountId,
+  assetClass,
   balance: 100,
   equity: 100,
   available: 100,
@@ -21,8 +25,8 @@ const account = (accountId: string): AccountSummary => ({
   updatedAt: '2026-08-16T13:00:00Z'
 });
 
-const spot = account('okx-demo');
-const perpetual = account('okx-demo-perpetual');
+const spot = account('opaque-account-1', 'CRYPTO_SPOT');
+const perpetual = account('opaque-account-2', 'CRYPTO_PERPETUAL');
 const accountHtml = renderToString(
   <AccountSummaryCard
     account={spot}
@@ -35,8 +39,10 @@ const accountHtml = renderToString(
 
 assert(
   accountHtml.includes('role="tablist"') &&
-    accountHtml.includes('title="okx-demo"') &&
-    accountHtml.includes('title="okx-demo-perpetual"'),
+    accountHtml.includes('title="opaque-account-1"') &&
+    accountHtml.includes('title="opaque-account-2"') &&
+    />\s*(Spot|现货)\s*<\/button>/.test(accountHtml) &&
+    />\s*(Perpetual|永续)\s*<\/button>/.test(accountHtml),
   'Multi-account summary should expose explicit Spot and Perpetual tabs'
 );
 

@@ -7,6 +7,27 @@ export const resolveAccountAssetClass = (accountId: string): CryptoAssetClass =>
     ? 'CRYPTO_PERPETUAL'
     : 'CRYPTO_SPOT';
 
+export const resolveAccountSummaryAssetClass = (
+  accountId: string,
+  assetClass?: string | null
+): CryptoAssetClass => {
+  const explicit = normalize(assetClass);
+  if (explicit === 'CRYPTO_PERPETUAL') return 'CRYPTO_PERPETUAL';
+  if (explicit === 'CRYPTO_SPOT') return 'CRYPTO_SPOT';
+  return resolveAccountAssetClass(accountId);
+};
+
+export const hasDistinctCryptoAccountTypes = (
+  accounts: Array<{ accountId: string; assetClass?: string | null }>
+): boolean => {
+  const assetClasses = new Set(
+    accounts.map((account) =>
+      resolveAccountSummaryAssetClass(account.accountId, account.assetClass)
+    )
+  );
+  return assetClasses.has('CRYPTO_SPOT') && assetClasses.has('CRYPTO_PERPETUAL');
+};
+
 export const assetClassLabel = (
   assetClass: CryptoAssetClass,
   language: string

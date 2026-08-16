@@ -2,6 +2,7 @@ import type { RiskRuleMetrics } from '@features/risk/types';
 
 export interface AccountSummary {
   accountId: string;
+  assetClass?: 'CRYPTO_SPOT' | 'CRYPTO_PERPETUAL' | null;
   currency?: string | null;
   balance: number;
   equity: number;
