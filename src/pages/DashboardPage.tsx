@@ -254,10 +254,16 @@ function DashboardPage() {
   );
   const supportsMultiAccount = useMemo(() => {
     const assetClasses = activeBrokerProfile?.capabilities?.assetClasses ?? [];
-    return assetClasses.includes('CRYPTO_SPOT') &&
+    const accountFeatures = activeBrokerProfile?.capabilities?.accountFeatures ?? [];
+    return accountFeatures.includes('multi_account') &&
+      assetClasses.includes('CRYPTO_SPOT') &&
       assetClasses.includes('CRYPTO_PERPETUAL') &&
       accountOptions.length > 1;
-  }, [accountOptions.length, activeBrokerProfile?.capabilities?.assetClasses]);
+  }, [
+    accountOptions.length,
+    activeBrokerProfile?.capabilities?.accountFeatures,
+    activeBrokerProfile?.capabilities?.assetClasses
+  ]);
   const positionAccountOptions = useMemo(
     () => supportsMultiAccount
       ? accountOptions.map((item) => ({

@@ -64,7 +64,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     orderTypes: ['MKT', 'LMT'],
     timeInForce: ['GTC', 'IOC'],
     marketDataStreams: ['historical_bars', 'realtime_price', 'tick_by_tick', 'mark', 'index', 'funding'],
-    accountFeatures: ['summary', 'positions', 'position_updates', 'reconciliation_v2', 'position_risk_v1', 'funding_ledger_v1'],
+    accountFeatures: ['summary', 'positions', 'position_updates', 'multi_account', 'reconciliation_v2', 'position_risk_v1', 'funding_ledger_v1'],
     supportsFractional: true,
     supportsShorting: true,
     supportsReplace: false,
