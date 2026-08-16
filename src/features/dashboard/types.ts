@@ -39,6 +39,7 @@ export type AccountAnalyticsSeriesMap = Partial<Record<AccountAnalyticsRange, Ac
 
 export interface PositionItem {
   id: string;
+  accountId?: string | null;
   contractId?: number | null;
   symbol: string;
   localSymbol?: string | null;

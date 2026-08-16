@@ -3,7 +3,7 @@ import { setConnectionStatus, setHeartbeat, setSubscriptions, setClientId } from
 import {
   setAccountServiceWarning,
   setAccountSummary,
-  setPositions,
+  setAccountPositions,
   updatePositionPricingBatch
 } from '@store/slices/accountSlice';
 import { recoverStoredSessionOrLogout } from '@store/authRecovery';
@@ -211,7 +211,10 @@ export class AccountRealtimeClient {
     }
     try {
       const positions = mapAccountPositions(data as AccountPositionsPayload);
-      this.dispatch(setPositions(positions));
+      this.dispatch(setAccountPositions({
+        accountId: (data as AccountPositionsPayload).account,
+        positions
+      }));
       this.dispatch(setAccountServiceWarning(null));
     } catch (error) {
       console.warn('处理持仓更新失败：', error);

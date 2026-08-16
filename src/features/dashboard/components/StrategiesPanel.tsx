@@ -27,6 +27,7 @@ import { loadStrategyRiskLogs, resyncStrategySubscription } from '@store/thunks/
 import { addToast } from '@store/slices/toastSlice';
  
 import type { RequestStatus } from '@store/slices/strategiesSlice';
+import { instrumentDisplayLabel } from '@utils/instruments';
 
 const StrategyPerformanceModal = lazy(() => import('@features/strategies/components/StrategyPerformanceModal'));
 
@@ -601,7 +602,7 @@ function StrategiesPanel({
   runtimeById,
   onSelectSymbol
 }: StrategiesPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [performanceOpen, setPerformanceOpen] = useState<boolean>(false);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
@@ -921,7 +922,7 @@ function StrategiesPanel({
                         className={`${styles.symbol} ${styles.symbolLink}`}
                         onClick={handleSymbolClick}
                       >
-                        {strategy.symbol ?? ''}
+                        {instrumentDisplayLabel(strategy.symbol ?? '', null, i18n.language)}
                       </button>
                       {(() => {
                             const runtimeSnapshot = runtime?.snapshot as Record<string, unknown> | null | undefined;
