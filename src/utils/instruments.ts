@@ -2,6 +2,20 @@ export type CryptoAssetClass = 'CRYPTO_SPOT' | 'CRYPTO_PERPETUAL';
 
 const normalize = (value?: string | null): string => value?.trim().toUpperCase() ?? '';
 
+export const resolveAccountAssetClass = (accountId: string): CryptoAssetClass =>
+  /PERPETUAL|\bPERP\b|SWAP/.test(normalize(accountId))
+    ? 'CRYPTO_PERPETUAL'
+    : 'CRYPTO_SPOT';
+
+export const assetClassLabel = (
+  assetClass: CryptoAssetClass,
+  language: string
+): string => {
+  const english = language.toLowerCase().startsWith('en');
+  if (assetClass === 'CRYPTO_PERPETUAL') return english ? 'Perpetual' : '永续';
+  return english ? 'Spot' : '现货';
+};
+
 export const resolveCryptoAssetClass = (
   symbol: string,
   secType?: string | null
@@ -22,9 +36,7 @@ export const cryptoProductLabel = (
 ): string | null => {
   const assetClass = resolveCryptoAssetClass(symbol, secType);
   if (!assetClass) return null;
-  const english = language.toLowerCase().startsWith('en');
-  if (assetClass === 'CRYPTO_PERPETUAL') return english ? 'Perpetual' : '永续';
-  return english ? 'Spot' : '现货';
+  return assetClassLabel(assetClass, language);
 };
 
 export const instrumentDisplayLabel = (

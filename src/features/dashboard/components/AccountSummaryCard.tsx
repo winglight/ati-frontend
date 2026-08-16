@@ -5,10 +5,14 @@ import PanelCard, { PanelAction } from './PanelCard';
 import styles from './AccountSummaryCard.module.css';
 import type { AccountSummary, AccountValuationCurrency } from '../types';
 import { formatDashboardCurrency, formatDashboardCurrencyTitle } from '../utils/currencyFormatting';
+import { assetClassLabel, resolveAccountAssetClass } from '@utils/instruments';
 
 interface AccountSummaryCardProps {
   account: AccountSummary;
   activeAdapterId?: string | null;
+  accounts?: AccountSummary[];
+  selectedAccountId?: string | null;
+  onSelectAccount?: (accountId: string) => void;
   onRefresh?: () => void;
   onViewDetails?: () => void;
 }
@@ -37,6 +41,9 @@ export const accountValuationCurrencies = (
 function AccountSummaryCard({
   account,
   activeAdapterId,
+  accounts = [],
+  selectedAccountId,
+  onSelectAccount,
   onRefresh,
   onViewDetails
 }: AccountSummaryCardProps) {
@@ -74,6 +81,27 @@ function AccountSummaryCard({
     onViewDetails ? { label: t('dashboard.account.actions.view_details'), onClick: onViewDetails } : null
   ].filter(Boolean) as PanelAction[];
   const updatedTime = formatUpdatedTime(account.updatedAt, i18n.language);
+  const showAccountTabs = accounts.length > 1 && Boolean(onSelectAccount);
+  const accountTabs = showAccountTabs ? (
+    <div className={styles.accountTabs} role="tablist" aria-label={t('dashboard.account.title')}>
+      {accounts.map((item) => {
+        const active = (selectedAccountId ?? account.accountId) === item.accountId;
+        return (
+          <button
+            key={item.accountId}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={clsx(styles.accountTab, active && styles.accountTabActive)}
+            onClick={() => onSelectAccount?.(item.accountId)}
+            title={item.accountId}
+          >
+            {assetClassLabel(resolveAccountAssetClass(item.accountId), i18n.language)}
+          </button>
+        );
+      })}
+    </div>
+  ) : undefined;
 
   const metricItems: Array<{
     key: string;
@@ -127,7 +155,13 @@ function AccountSummaryCard({
   ];
 
   return (
-    <PanelCard title={t('dashboard.account.title')} actions={actions} className={styles.card} dense>
+    <PanelCard
+      title={t('dashboard.account.title')}
+      actions={actions}
+      className={styles.card}
+      dense
+      headerMeta={accountTabs}
+    >
       <div className={styles.metaRow}>
         <div className={styles.accountGroup}>
           <div className={styles.accountId}>{t('dashboard.account.labels.account')}：{showAccountId ? account.accountId : maskedAccountId}</div>

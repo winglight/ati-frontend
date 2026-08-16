@@ -6,6 +6,7 @@ import { resolveOrderSourceLabel, resolveOrderStrategyLabel } from '../../utils/
 import { formatLocalDateTime } from '../../utils/dateTime';
 import { useTranslation } from '@i18n';
 import type { TFunction } from 'i18next';
+import { instrumentDisplayLabel } from '@utils/instruments';
 
 interface OrderDetailModalProps {
   open: boolean;
@@ -101,7 +102,7 @@ const formatExecutionKind = (value: OrderItem['executionKind'], t: TFunction): s
 };
 
 function OrderDetailModal({ open, order, loading = false, error = null, onClose }: OrderDetailModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const remaining =
     order && order.remaining !== undefined
       ? order.remaining
@@ -113,7 +114,10 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
 
   const summaryCards = order
     ? [
-        { label: t('modals.order_detail.summary.contract'), value: order.symbol ?? '—' },
+        {
+          label: t('modals.order_detail.summary.contract'),
+          value: instrumentDisplayLabel(order.symbol ?? '—', order.secType, i18n.language)
+        },
         {
           label: t('modals.order_detail.summary.side_type'),
           value: `${order.side === 'buy' ? t('modals.order_entry.side.buy') : t('modals.order_entry.side.sell')} · ${

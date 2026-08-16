@@ -21,6 +21,7 @@ interface PositionPricingUpdate {
 
 const positionsEqual = (left: PositionItem, right: PositionItem) =>
   left.id === right.id &&
+  (left.accountId ?? null) === (right.accountId ?? null) &&
   (left.contractId ?? null) === (right.contractId ?? null) &&
   left.symbol === right.symbol &&
   (left.localSymbol ?? null) === (right.localSymbol ?? null) &&
@@ -182,6 +183,9 @@ type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 interface AccountState {
   summary: AccountSummary | null;
   positions: PositionItem[];
+  summariesByAccount: Record<string, AccountSummary>;
+  positionsByAccount: Record<string, PositionItem[]>;
+  selectedAccountId: string | null;
   status: RequestStatus;
   error?: string;
   serviceWarning: string | null;
@@ -190,6 +194,9 @@ interface AccountState {
 const initialState: AccountState = {
   summary: null,
   positions: [],
+  summariesByAccount: {},
+  positionsByAccount: {},
+  selectedAccountId: null,
   status: 'idle',
   serviceWarning: null
 };
@@ -199,13 +206,41 @@ const accountSlice = createSlice({
   initialState,
   reducers: {
     setAccountSummary(state, action: PayloadAction<AccountSummary>) {
-      state.summary = action.payload;
+      const accountId = action.payload.accountId;
+      state.summariesByAccount[accountId] = action.payload;
+      if (!state.selectedAccountId || state.selectedAccountId === accountId) {
+        state.selectedAccountId = accountId;
+        state.summary = action.payload;
+        state.positions = state.positionsByAccount[accountId] ?? state.positions;
+      }
     },
     setPositions(state, action: PayloadAction<PositionItem[]>) {
       const next = reconcilePositions(state.positions, action.payload);
       if (next !== state.positions) {
         state.positions = next;
       }
+    },
+    setAccountPositions(
+      state,
+      action: PayloadAction<{ accountId: string; positions: PositionItem[] }>
+    ) {
+      const { accountId, positions } = action.payload;
+      const next = reconcilePositions(state.positionsByAccount[accountId] ?? [], positions);
+      state.positionsByAccount[accountId] = next;
+      state.selectedAccountId = state.selectedAccountId ?? accountId;
+      if (state.selectedAccountId === accountId) {
+        state.positions = next;
+      }
+    },
+    selectAccount(state, action: PayloadAction<string>) {
+      const accountId = action.payload;
+      const summary = state.summariesByAccount[accountId];
+      if (!summary) {
+        return;
+      }
+      state.selectedAccountId = accountId;
+      state.summary = summary;
+      state.positions = state.positionsByAccount[accountId] ?? [];
     },
     setAccountServiceWarning(state, action: PayloadAction<string | null | undefined>) {
       state.serviceWarning = action.payload ?? null;
@@ -215,6 +250,7 @@ const accountSlice = createSlice({
         return;
       }
       state.summary = { ...state.summary, ...action.payload };
+      state.summariesByAccount[state.summary.accountId] = state.summary;
     },
     upsertPosition(state, action: PayloadAction<PositionItem>) {
       const index = state.positions.findIndex((position) => position.id === action.payload.id);
@@ -277,6 +313,13 @@ const accountSlice = createSlice({
         state.status = 'succeeded';
         state.summary = action.payload.snapshot.account;
         state.positions = action.payload.snapshot.positions;
+        if (state.summary) {
+          state.summariesByAccount[state.summary.accountId] = state.summary;
+          state.selectedAccountId = state.selectedAccountId ?? state.summary.accountId;
+        }
+        if (state.selectedAccountId) {
+          state.positionsByAccount[state.selectedAccountId] = state.positions;
+        }
         state.serviceWarning = action.payload.snapshot.accountWarning ?? null;
       })
       .addCase(initializeDashboard.rejected, (state, action) => {
@@ -289,6 +332,8 @@ const accountSlice = createSlice({
 export const {
   setAccountSummary,
   setPositions,
+  setAccountPositions,
+  selectAccount,
   setAccountServiceWarning,
   updateAccountSummary,
   upsertPosition,

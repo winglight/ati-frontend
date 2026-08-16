@@ -483,6 +483,7 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
 
     deduplicated.push({
       id: identity.id,
+      accountId: position.account || payload.account,
       contractId: position.contract_id ?? null,
       symbol: normalizePositionSymbol(position.symbol),
       localSymbol: parseOptionalString(position.local_symbol ?? position.localSymbol),

@@ -19,6 +19,7 @@ import {
 import { subscribeWebSocket } from '@services/websocketHub';
 import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
+import { instrumentDisplayLabel } from '@utils/instruments';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
 const SpecPerformanceModal = lazy(() => import('./SpecPerformanceModal'));
@@ -404,7 +405,7 @@ const resolveSubscriptionStalenessText = (
 };
 
 function SpecStrategiesPanel() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const reportsLocked = Boolean(
@@ -831,7 +832,7 @@ function SpecStrategiesPanel() {
                     <div className={styles.titleGroup}>
                       <span className={styles.name}>{item.displayName}</span>
                       <div className={styles.meta}>
-                        <span className={styles.symbol}>{item.symbol}</span>
+                        <span className={styles.symbol}>{instrumentDisplayLabel(item.symbol, null, i18n.language)}</span>
                         <span className={styles.versionBadge}>{deployment.versionLabel}</span>
                       </div>
                     </div>
