@@ -69,7 +69,8 @@
           "ETF": "ETF",
           "FUT": "期货",
           "CRYPTO": "数字资产",
-          "CRYPTO_SPOT": "数字资产现货"
+          "CRYPTO_SPOT": "数字资产现货",
+          "CRYPTO_PERPETUAL": "数字资产永续"
         },
         "features": {
           "account": "账户、持仓与 PnL",

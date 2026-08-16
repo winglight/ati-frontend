@@ -1,0 +1,38 @@
+export type CryptoAssetClass = 'CRYPTO_SPOT' | 'CRYPTO_PERPETUAL';
+
+const normalize = (value?: string | null): string => value?.trim().toUpperCase() ?? '';
+
+export const resolveCryptoAssetClass = (
+  symbol: string,
+  secType?: string | null
+): CryptoAssetClass | null => {
+  const normalizedType = normalize(secType);
+  if (normalizedType === 'CRYPTO_PERPETUAL') return 'CRYPTO_PERPETUAL';
+  if (normalizedType === 'CRYPTO_SPOT') return 'CRYPTO_SPOT';
+
+  const normalizedSymbol = normalize(symbol);
+  if (!normalizedSymbol.includes('/')) return null;
+  return normalizedSymbol.includes(':') ? 'CRYPTO_PERPETUAL' : 'CRYPTO_SPOT';
+};
+
+export const cryptoProductLabel = (
+  symbol: string,
+  secType: string | null | undefined,
+  language: string
+): string | null => {
+  const assetClass = resolveCryptoAssetClass(symbol, secType);
+  if (!assetClass) return null;
+  const english = language.toLowerCase().startsWith('en');
+  if (assetClass === 'CRYPTO_PERPETUAL') return english ? 'Perpetual' : '永续';
+  return english ? 'Spot' : '现货';
+};
+
+export const instrumentDisplayLabel = (
+  symbol: string,
+  secType: string | null | undefined,
+  language: string
+): string => {
+  const normalizedSymbol = normalize(symbol);
+  const product = cryptoProductLabel(normalizedSymbol, secType, language);
+  return product ? `${normalizedSymbol} · ${product}` : normalizedSymbol;
+};
