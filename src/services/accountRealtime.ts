@@ -211,10 +211,25 @@ export class AccountRealtimeClient {
     }
     try {
       const positions = mapAccountPositions(data as AccountPositionsPayload);
-      this.dispatch(setAccountPositions({
-        accountId: (data as AccountPositionsPayload).account,
-        positions
-      }));
+      const positionsByAccount = new Map<string, typeof positions>();
+      for (const position of positions) {
+        const accountId = position.accountId?.trim();
+        if (!accountId) continue;
+        positionsByAccount.set(accountId, [
+          ...(positionsByAccount.get(accountId) ?? []),
+          position
+        ]);
+      }
+      if (positionsByAccount.size) {
+        for (const [accountId, accountPositions] of positionsByAccount) {
+          this.dispatch(setAccountPositions({ accountId, positions: accountPositions }));
+        }
+      } else {
+        this.dispatch(setAccountPositions({
+          accountId: (data as AccountPositionsPayload).account,
+          positions: []
+        }));
+      }
       this.dispatch(setAccountServiceWarning(null));
     } catch (error) {
       console.warn('处理持仓更新失败：', error);

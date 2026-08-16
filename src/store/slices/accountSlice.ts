@@ -231,7 +231,10 @@ const accountSlice = createSlice({
       if (!accountId) {
         return;
       }
-      const { positions } = action.payload;
+      const positions = action.payload.positions.filter((position) => {
+        const positionAccountId = position.accountId?.trim();
+        return !positionAccountId || positionAccountId === accountId;
+      });
       const next = reconcilePositions(state.positionsByAccount[accountId] ?? [], positions);
       state.positionsByAccount[accountId] = next;
       state.selectedAccountId = state.selectedAccountId ?? accountId;

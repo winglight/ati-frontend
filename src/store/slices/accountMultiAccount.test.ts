@@ -37,6 +37,25 @@ assert(
   'empty fallback position snapshots must not create a bogus account'
 );
 
+state = reducer(state, setAccountPositions({
+  accountId: perpetualAccountId,
+  positions: [{
+    id: 'spot-in-wrong-envelope',
+    accountId: spotAccountId,
+    symbol: 'BTC/USDT',
+    secType: 'CRYPTO_SPOT',
+    direction: 'long',
+    quantity: 1,
+    avgPrice: 0,
+    markPrice: null,
+    pnl: 0
+  }]
+}));
+assert(
+  state.positionsByAccount[perpetualAccountId]?.length === 0,
+  'positions must use their own account identity instead of a mismatched envelope account'
+);
+
 assert(
   state.summary?.accountId === spotAccountId,
   'Another account snapshot must not auto-switch the selected account'
