@@ -21,7 +21,7 @@ import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';
 import i18n, { useTranslation } from '@i18n';
-import { instrumentDisplayLabel } from '@utils/instruments';
+import { instrumentDisplayLabel, resolveInstrumentTypeHint } from '@utils/instruments';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -1626,10 +1626,10 @@ function SpecStrategyDetailModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={strategy ? `${strategy.displayName} - ${instrumentDisplayLabel(strategy.symbol, null, i18n.language)}` : l('SPEC Strategy Details', 'SPEC 策略详情')}
+      title={strategy ? `${strategy.displayName} - ${instrumentDisplayLabel(strategy.symbol, strategy.deployment.instrumentType, i18n.language)}` : l('SPEC Strategy Details', 'SPEC 策略详情')}
       subtitle={
         deployment
-          ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.packageName ?? strategy?.displayName ?? 'SPEC'} · ${instrumentDisplayLabel(deployment.symbolOverride || strategy?.symbol || '—', null, i18n.language)} · ${deployment.status || '—'}`
+          ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.packageName ?? strategy?.displayName ?? 'SPEC'} · ${instrumentDisplayLabel(deployment.symbolOverride || strategy?.symbol || '—', deployment.instrumentType, i18n.language)} · ${deployment.status || '—'}`
           : l('SPEC Strategy Details', 'SPEC 策略详情')
       }
       size="xl"
@@ -1978,7 +1978,13 @@ function SpecStrategyDetailModal({
                         return (
                           <tr key={order.orderId}>
                             <td>{order.orderId}</td>
-                            <td>{instrumentDisplayLabel(order.symbol, null, i18n.language)}</td>
+                            <td>
+                              {instrumentDisplayLabel(
+                                order.symbol,
+                                resolveInstrumentTypeHint(order, order.metadata, deployment),
+                                i18n.language
+                              )}
+                            </td>
                             <td>{order.side ?? '—'}</td>
                             <td>{order.status ?? '—'}</td>
                             <td>{formatInteger(order.filledQuantity ?? order.quantity ?? null)}</td>

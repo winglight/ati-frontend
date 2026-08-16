@@ -47,6 +47,27 @@ assert(mapped?.assignedSymbolKey === 'FUT:MNQ', 'assigned symbol key should be p
 assert(mapped?.oneShotVersion === 2, 'one-shot version should be preserved');
 assert(mapSpecDeploymentSummary({ deploymentId: 'bad' }) === null, 'invalid payloads should be rejected');
 
+const perpetualMapped = mapSpecDeploymentSummary({
+  deploymentId: 5,
+  packageId: 2,
+  versionId: 10,
+  packageKey: 'spec-perpetual',
+  packageName: 'Spec Perpetual',
+  deploymentVersion: 1,
+  versionNo: 1,
+  versionLabel: 'v1',
+  runtimeProfileKey: 'strategy-spec-service-default',
+  status: 'running',
+  symbol: 'BTC/USDT',
+  subscriptionBindings: [
+    { symbol: 'BTC/USDT', metadata: { assetClass: 'CRYPTO_PERPETUAL' } }
+  ]
+});
+assert(
+  perpetualMapped?.instrumentType === 'CRYPTO_PERPETUAL',
+  'SPEC deployment mapping must retain explicit perpetual binding metadata'
+);
+
 const compatibilityDetail = {
   code: 'broker_adapter_compatibility_acknowledgement_required',
   compatibility: {
