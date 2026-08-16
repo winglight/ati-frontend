@@ -217,7 +217,6 @@ export class MarketRealtimeClient {
     this.timeframeProvider = options.timeframeProvider;
     this.durationProvider = options.durationProvider;
     this.symbolMetadataProvider = options.symbolMetadataProvider;
-    this.lastSubscribedTopics = this.getDefaultTopics(this.symbolProvider());
   }
 
   async connect(options: { force?: boolean } = {}) {
@@ -262,7 +261,7 @@ export class MarketRealtimeClient {
     this.lastSubscribedTimeframe = null;
     this.lastRequestedSymbol = null;
     this.lastRequestedTimeframe = null;
-    this.lastSubscribedTopics = this.getDefaultTopics(this.symbolProvider());
+    this.lastSubscribedTopics = [];
     this.lastSubscriptionRequestedAt = null;
     this.lastConnectionOpenedAt = null;
     this.lastSubscriptionCapabilities = null;

@@ -27,7 +27,7 @@ const assertDeepEqual = (left: unknown, right: unknown, message: string): void =
   }
 };
 
-import monitorReducer from './monitorSlice';
+import monitorReducer, { setMonitorActive } from './monitorSlice';
 import { setMarketSubscriptionReady, updateDepthSnapshot } from './marketSlice';
 import type { DepthSnapshot } from '@features/dashboard/types';
 
@@ -39,6 +39,7 @@ const ackPayload = {
 };
 
 let state = monitorReducer(undefined, { type: 'monitor/init' });
+state = monitorReducer(state, setMonitorActive(true));
 state = monitorReducer(state, setMarketSubscriptionReady(ackPayload));
 
 const firstSnapshot: DepthSnapshot = {

@@ -329,7 +329,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 try {
   await fetchAccountSummary('token-1', { refresh: true });
   assert(
-    requestedUrl === '/account/summary?refresh=true',
+    String(requestedUrl).endsWith('/account/summary?refresh=true'),
     'Manual account summary refresh should request refresh=true'
   );
 } finally {

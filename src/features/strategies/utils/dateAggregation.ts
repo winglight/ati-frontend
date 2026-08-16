@@ -129,7 +129,9 @@ export const getMonthLayout = (
   const zone = resolveLocalTimezone(timezoneValue);
   const anchor = buildZonedDate({ year, month: monthIndex, date: 1 }, zone);
   const parts = getDateParts(anchor, zone);
-  const leadingWeekday = toMondayBasedWeekday(new Date(parts.year, parts.month - 1, parts.day).getDay());
+  // The calendar header is Sunday-first, so keep the native Sunday-based index.
+  // Date.UTC also makes the layout independent of the machine running the UI/tests.
+  const leadingWeekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
   const totalDays = new Date(parts.year, parts.month, 0).getDate();
   return { leadingWeekday, totalDays };
 };

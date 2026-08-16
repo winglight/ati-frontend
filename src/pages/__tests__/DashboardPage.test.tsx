@@ -12,7 +12,7 @@ import type {
   ManagedServiceStatusResult
 } from '../../services/systemApi';
 import toastReducer from '@store/slices/toastSlice';
-import authReducer from '@store/slices/authSlice';
+import authReducer, { setToken } from '@store/slices/authSlice';
 import { mergeExitOverlayItems } from '../dashboardExitTargets';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
@@ -247,7 +247,7 @@ const createStatusResult = (entryOverrides: Partial<ManagedServiceStatusEntry> =
   assertEqual(merged.targets.MES, undefined, 'missing symbols should be removed from overlays');
 }
 
-(async () => {
+await (async () => {
   const fetchResponses: ManagedServiceStatusResult[] = [
     createStatusResult(),
     createStatusResult({
@@ -313,6 +313,7 @@ const createStatusResult = (entryOverrides: Partial<ManagedServiceStatusEntry> =
   const container = window.document.createElement('div');
   window.document.body.appendChild(container);
   const store = createStore();
+  store.dispatch(setToken('dashboard-test-token'));
   const view = render(
     <Provider store={store}>
       <ServiceStatusPanel />

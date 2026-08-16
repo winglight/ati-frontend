@@ -16,21 +16,21 @@ const utcRange = buildPeriodRange('day', { timezone: 'UTC', now: '2024-05-01T12:
 assertEqual(formatDateKey(utcRange.startDate!, 'UTC'), '2024-05-01', 'UTC day range should stay on the same date');
 
 const negativeOffsetRange = buildPeriodRange('week', {
-  timezone: 'Etc/GMT-8',
+  timezone: 'Etc/GMT+8',
   now: '2024-05-05T12:00:00Z' // Sunday noon UTC
 });
 assertEqual(
-  formatDateKey(negativeOffsetRange.startDate!, 'Etc/GMT-8'),
+  formatDateKey(negativeOffsetRange.startDate!, 'Etc/GMT+8'),
   '2024-04-29',
   'Week range should start on Monday in UTC-8 environments'
 );
 
 const positiveOffsetRange = buildPeriodRange('day', {
-  timezone: 'Etc/GMT+12',
+  timezone: 'Asia/Shanghai',
   now: '2024-05-01T10:30:00Z'
 });
 assertEqual(
-  formatDateKey(positiveOffsetRange.startDate!, 'Etc/GMT+12'),
+  formatDateKey(positiveOffsetRange.startDate!, 'Asia/Shanghai'),
   '2024-05-01',
   'Day range should honor positive offsets without drifting to the previous month'
 );

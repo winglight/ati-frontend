@@ -297,7 +297,7 @@ const flushMicrotasks = async () => {
     );
 
     const summaryAction = actions.find((action) => action.type === 'account/setAccountSummary');
-    const positionsAction = actions.find((action) => action.type === 'account/setPositions');
+    const positionsAction = actions.find((action) => action.type === 'account/setAccountPositions');
     const pricingAction = actions.find(
       (action) => action.type === 'account/updatePositionPricingBatch'
     );
