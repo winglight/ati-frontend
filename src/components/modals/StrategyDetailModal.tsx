@@ -59,7 +59,11 @@ function StrategyDetailModal({
       return t('modals.strategy_detail.title');
     }
     const name = strategy.name ?? '—';
-    const primarySymbol = instrumentDisplayLabel(strategy.symbol ?? '—', null, i18n.language);
+    const primarySymbol = instrumentDisplayLabel(
+      strategy.symbol ?? '—',
+      strategy.instrumentType,
+      i18n.language
+    );
     const secondarySymbolRaw =
       detail?.secondarySymbol ?? (detail?.parameters?.symbol2 as string | number | null | undefined);
     const secondarySymbol =
@@ -69,7 +73,7 @@ function StrategyDetailModal({
           ? String(secondarySymbolRaw)
           : '';
     const symbolLabel = secondarySymbol
-      ? `${primarySymbol} / ${instrumentDisplayLabel(secondarySymbol, null, i18n.language)}`
+      ? `${primarySymbol} / ${instrumentDisplayLabel(secondarySymbol, strategy.instrumentType, i18n.language)}`
       : primarySymbol;
     return `${name} - ${symbolLabel}`;
   }, [detail?.parameters, detail?.secondarySymbol, i18n.language, strategy, t]);

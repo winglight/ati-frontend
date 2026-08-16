@@ -24,6 +24,7 @@ import type {
   StrategyPerformancePoint,
   StrategyDistributionPoint
 } from '@features/dashboard/types';
+import { resolveInstrumentTypeHint } from '@utils/instruments';
 import { resolveRequestUrl } from './config.js';
 import { normalizeTimestampToUtc } from '../utils/timezone.js';
 
@@ -93,7 +94,7 @@ export interface StrategyRecordPayload {
   windows?: Array<Record<string, unknown>> | null;
   timezone?: string | null;
   timezone_notice?: string | null;
-  parameters?: Array<Record<string, unknown>> | null;
+  parameters?: Array<Record<string, unknown>> | Record<string, unknown> | null;
   state?: string | null;
   mode?: string | null;
   strategy_id?: string | number | null;
@@ -102,6 +103,12 @@ export interface StrategyRecordPayload {
   last_signal?: string | null;
   symbol?: string | null;
   instrument?: string | null;
+  sec_type?: string | null;
+  secType?: string | null;
+  asset_class?: string | null;
+  assetClass?: string | null;
+  instrument_type?: string | null;
+  instrumentType?: string | null;
   tags?: string[] | null;
   updated_at?: string | null;
   metrics?: Record<string, unknown> | null;
@@ -2458,6 +2465,15 @@ export const mapStrategyRecord = (payload: StrategyRecordPayload): StrategyItem 
     id: identifier,
     name: title ?? normalizedName ?? identifier,
     symbol: extractSymbol(payload),
+    instrumentType: resolveInstrumentTypeHint(
+      payload.sec_type,
+      payload.secType,
+      payload.asset_class,
+      payload.assetClass,
+      payload.instrument_type,
+      payload.instrumentType,
+      payload.parameters
+    ),
     status: toStrategyStatus(payload),
     mode: toStrategyMode(payload),
     returnRate: toReturnRate(payload),

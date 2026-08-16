@@ -922,7 +922,7 @@ function StrategiesPanel({
                         className={`${styles.symbol} ${styles.symbolLink}`}
                         onClick={handleSymbolClick}
                       >
-                        {instrumentDisplayLabel(strategy.symbol ?? '', null, i18n.language)}
+                        {instrumentDisplayLabel(strategy.symbol ?? '', strategy.instrumentType, i18n.language)}
                       </button>
                       {(() => {
                             const runtimeSnapshot = runtime?.snapshot as Record<string, unknown> | null | undefined;

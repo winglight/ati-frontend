@@ -2,7 +2,8 @@ import {
   instrumentDisplayLabel,
   hasDistinctCryptoAccountTypes,
   resolveAccountSummaryAssetClass,
-  resolveCryptoAssetClass
+  resolveCryptoAssetClass,
+  resolveInstrumentTypeHint
 } from './instruments';
 
 const assert = (condition: unknown, message: string) => {
@@ -39,6 +40,21 @@ assert(
 assert(
   resolveCryptoAssetClass('BTC/USDT', 'CRYPTO_PERPETUAL') === 'CRYPTO_PERPETUAL',
   'Explicit instrument metadata must take precedence over symbol inference'
+);
+assert(
+  resolveCryptoAssetClass('BTC/USDT', 'SWAP') === 'CRYPTO_PERPETUAL',
+  'Broker swap metadata must resolve to perpetual'
+);
+assert(
+  resolveInstrumentTypeHint({ parameters: { sec_type: 'CRYPTO_PERPETUAL' } }) ===
+    'CRYPTO_PERPETUAL',
+  'Nested strategy parameter metadata must preserve the instrument type'
+);
+assert(
+  resolveInstrumentTypeHint({
+    subscriptionBindings: [{ metadata: { assetClass: 'CRYPTO_PERPETUAL' } }]
+  }) === 'CRYPTO_PERPETUAL',
+  'SPEC subscription binding metadata must preserve the instrument type'
 );
 assert(
   instrumentDisplayLabel('BTC/USDT', 'CRYPTO_SPOT', 'zh-CN') === 'BTC/USDT · 现货',

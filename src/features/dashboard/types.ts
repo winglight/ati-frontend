@@ -359,6 +359,7 @@ export interface StrategyItem {
   id: string;
   name: string;
   symbol: string;
+  instrumentType?: string | null;
   status: StrategyStatus;
   mode: 'live' | 'paper' | 'backtest';
   returnRate: number;
