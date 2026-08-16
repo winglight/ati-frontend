@@ -69,7 +69,8 @@
           "ETF": "ETFs",
           "FUT": "Futures",
           "CRYPTO": "Crypto",
-          "CRYPTO_SPOT": "Crypto Spot"
+          "CRYPTO_SPOT": "Crypto Spot",
+          "CRYPTO_PERPETUAL": "Crypto Perpetual"
         },
         "features": {
           "account": "Account, positions, and PnL",

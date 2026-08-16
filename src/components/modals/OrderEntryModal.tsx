@@ -1,6 +1,6 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useTranslation } from '@i18n';
+import i18n, { useTranslation } from '@i18n';
 import Modal from './Modal';
 import styles from './OrderEntryModal.module.css';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
@@ -9,6 +9,10 @@ import type { CreateOrderArgs } from '@store/thunks/orders';
 import type { SymbolInfo } from '@features/dashboard/types';
 import useOrderPreviewMarketData from './hooks/useOrderPreviewMarketData';
 import { normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
+import {
+  instrumentDisplayLabel,
+  resolveCryptoAssetClass
+} from '@utils/instruments';
 
 interface OrderEntryModalProps {
   open: boolean;
@@ -93,6 +97,11 @@ const inferSecurityType = (symbol: string, exchange?: string): string => {
   const normalized = symbol.trim().toUpperCase();
   const normalizedExchange = exchange?.trim().toUpperCase() ?? '';
 
+  const cryptoAssetClass = resolveCryptoAssetClass(normalized);
+  if (cryptoAssetClass) {
+    return cryptoAssetClass;
+  }
+
   if (normalizedExchange.includes('FUT') || normalizedExchange.includes('CME') || normalizedExchange.includes('GLOBEX')) {
     return 'FUT';
   }
@@ -100,7 +109,7 @@ const inferSecurityType = (symbol: string, exchange?: string): string => {
     return 'OPT';
   }
   if (normalizedExchange.includes('CRYPTO') || normalizedExchange.includes('DIGITAL') || normalizedExchange.includes('COIN')) {
-    return 'CRYPTO';
+    return 'CRYPTO_SPOT';
   }
   if (normalizedExchange.includes('CFD')) {
     return 'CFD';
@@ -120,7 +129,7 @@ const inferSecurityType = (symbol: string, exchange?: string): string => {
 
   if (normalized.includes('-') || normalized.includes('/')) {
     if (normalized.includes('USD') || normalized.includes('USDT')) {
-      return 'CRYPTO';
+      return resolveCryptoAssetClass(normalized) ?? 'CRYPTO_SPOT';
     }
     return 'CFD';
   }
@@ -155,7 +164,7 @@ const inferDestination = (secType: string, exchange?: string): string => {
     return 'GLOBEX';
   }
 
-  if (type === 'CRYPTO') {
+  if (type === 'CRYPTO' || type === 'CRYPTO_SPOT' || type === 'CRYPTO_PERPETUAL') {
     if (normalizedExchange) {
       return normalizedExchange;
     }
@@ -417,7 +426,11 @@ function OrderEntryModal({
     }
     return symbols.map((item) => ({
       value: item.symbol.trim().toUpperCase(),
-      label: `${item.symbol.trim().toUpperCase()}${item.description ? ` · ${item.description}` : ''}`
+      label: `${instrumentDisplayLabel(
+        item.symbol,
+        item.secType,
+        i18n.resolvedLanguage ?? i18n.language
+      )}${item.description ? ` · ${item.description}` : ''}`
     }));
   }, [symbols]);
 
