@@ -53,9 +53,39 @@ describe('Screeners frontend architecture contracts', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     assert.match(api, /request\('\/screeners\/summary'/);
     assert.match(panel, /lazy\(\(\) => import\('\.\/ScreenerDetailModal'\)\)/);
-    assert.match(detail, /tab !== 'overview' && tab !== 'results' && tab !== 'logs'/);
+    assert.match(detail, /tab !== 'results' && tab !== 'logs'/);
+    assert.doesNotMatch(detail, /tab !== 'overview' && tab !== 'results'/);
+    assert.match(detail, /tab !== 'actions' && candidateAction === null/);
     assert.match(detail, /offset, 50/);
     assert.match(detail, /ScreenerResultsTable/);
+  });
+
+  it('navigates candidate history by Screener trading date', () => {
+    const api = source('src/services/screenersApi.ts');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const calendar = source('src/features/screeners/components/CandidateDateNavigator.tsx');
+    assert.match(api, /params\.set\('session_date'/);
+    assert.match(api, /params\.set\('cycle_id'/);
+    assert.match(api, /runtime\/candidate-calendar/);
+    assert.match(detail, /page\.sessionDate/);
+    assert.match(detail, /CandidateDateNavigator/);
+    assert.match(calendar, /datesWithCandidates/);
+    assert.match(calendar, /tradingDates/);
+    assert.match(calendar, /previousTradingDate/);
+    assert.match(calendar, /nextTradingDate/);
+  });
+
+  it('keeps candidate navigation right aligned and renders the calendar outside modal clipping', () => {
+    const calendar = source('src/features/screeners/components/CandidateDateNavigator.tsx');
+    const css = source('src/features/screeners/components/screeners.module.css');
+    assert.match(calendar, /createPortal\(/);
+    assert.match(calendar, /document\.body/);
+    assert.match(calendar, /window\.innerWidth/);
+    assert.match(calendar, /window\.innerHeight/);
+    assert.match(css, /\.candidateDateNavigator[^}]*justify-content:\s*flex-end/);
+    assert.match(css, /\.cycleNavigator[^}]*justify-content:\s*flex-end/);
+    assert.match(css, /\.pagination[^}]*justify-content:\s*flex-end/);
+    assert.match(css, /\.candidateCalendar[^}]*position:\s*fixed/);
   });
 
   it('keeps the create header compact and merges name with discovery', () => {

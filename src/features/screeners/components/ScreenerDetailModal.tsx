@@ -20,12 +20,28 @@ import type {
   ScreenerSummaryItem
 } from '../types';
 import ScreenerWizard, { type ScreenerWizardHandle } from './ScreenerWizard';
+import CandidateDateNavigator from './CandidateDateNavigator';
 import ScreenerResultsTable from './ScreenerResultsTable';
 import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
+import { zonedLocalDateTimeToUtc } from '../formatBrowserDateTime';
 
 type Tab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions';
 const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions'];
+const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+const formatCycleTime = (value: unknown, timezone: string): string => {
+  if (!value) return '—';
+  const raw = String(value);
+  const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw}Z`);
+  if (Number.isNaN(date.getTime())) return raw;
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: timezone
+  }).format(date);
+};
 
 interface Props {
   item: ScreenerSummaryItem | null;
@@ -46,6 +62,15 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(0);
   const [candidateTotal, setCandidateTotal] = useState(0);
+  const [cycleCount, setCycleCount] = useState(0);
+  const [candidateCycleId, setCandidateCycleId] = useState<string | null>(null);
+  const [candidateCycleAt, setCandidateCycleAt] = useState<string | null>(null);
+  const [previousCycleId, setPreviousCycleId] = useState<string | null>(null);
+  const [nextCycleId, setNextCycleId] = useState<string | null>(null);
+  const [candidateDate, setCandidateDate] = useState<string | null>(null);
+  const [previousTradingDate, setPreviousTradingDate] = useState<string | null>(null);
+  const [nextTradingDate, setNextTradingDate] = useState<string | null>(null);
+  const [candidateTimezone, setCandidateTimezone] = useState('America/New_York');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -90,27 +115,45 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   }, [capability, tab]);
 
   useEffect(() => {
-    if (!item || (tab !== 'overview' && tab !== 'results' && tab !== 'logs')) return;
+    if (!item || (tab !== 'results' && tab !== 'logs')) return;
     const controller = new AbortController();
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     setItems([]);
     setOffset(0);
-    const loader = tab === 'logs' ? fetchScreenerLogs : fetchScreenerCandidates;
-    const limit = tab === 'overview' ? 1 : tab === 'results' ? 10 : 50;
-    void loader(item.definition.id, 0, limit, controller.signal)
+    const request = tab === 'logs'
+      ? fetchScreenerLogs(item.definition.id, 0, 50, controller.signal)
+      : fetchScreenerCandidates(item.definition.id, { offset: 0, limit: 10, signal: controller.signal });
+    void request
       .then((page) => {
         setItems(page.items);
         setOffset(tab === 'logs' ? page.items.length : 0);
         setTotal(page.total ?? page.items.length);
         setCandidateTotal(page.candidateCount ?? page.items.length);
         setHasMore(page.hasMore ?? (typeof page.total === 'number' && page.items.length < page.total));
+        if (tab === 'results') {
+          setCandidateDate(page.sessionDate ?? null);
+          setPreviousTradingDate(page.previousTradingDate ?? null);
+          setNextTradingDate(page.nextTradingDate ?? null);
+          setCandidateTimezone(page.timezone ?? item.definition.timezone ?? 'America/New_York');
+          setCycleCount(page.cycleCount ?? 0);
+          setCandidateCycleId(page.cycleId ?? null);
+          setCandidateCycleAt(page.cycleAt ?? null);
+          setPreviousCycleId(page.previousCycleId ?? null);
+          setNextCycleId(page.nextCycleId ?? null);
+        }
         if (tab === 'results' && (page.displayEnrichmentQueued ?? 0) > 0) {
           let attempts = 0;
           const refreshDisplayFields = () => {
             refreshTimer = setTimeout(() => {
               if (controller.signal.aborted) return;
-              void fetchScreenerCandidates(item.definition.id, 0, 10, controller.signal)
+              void fetchScreenerCandidates(item.definition.id, {
+                offset: 0,
+                limit: 10,
+                signal: controller.signal,
+                sessionDate: page.sessionDate,
+                cycleId: page.cycleId
+              })
                 .then((refreshed) => {
                   setItems(refreshed.items);
                   attempts += 1;
@@ -133,21 +176,30 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   }, [item, tab]);
 
   useEffect(() => {
-    if ((tab !== 'actions' && tab !== 'results') || !token) return;
+    if ((tab !== 'actions' && candidateAction === null) || !token) return;
     const controller = new AbortController();
     setLoading(true);
-    void Promise.all([fetchWatchlist(token), fetchSpecPackages(token)])
+    const needsWatchlist = tab === 'actions' || candidateAction === 'watch';
+    const needsPackages = tab === 'actions' || candidateAction === 'trade';
+    void Promise.all([
+      needsWatchlist ? fetchWatchlist(token) : Promise.resolve(null),
+      needsPackages ? fetchSpecPackages(token) : Promise.resolve(null)
+    ])
       .then(([groups, packages]) => {
-        setWatchlistGroups(groups);
-        setWatchlistGroupId((current) => current || groups[0]?.id || '');
-        const published = packages.filter((pkg) => pkg.lifecycleStatus === 'published' && pkg.latestVersionId);
-        setSpecPackages(published);
-        setSpecPackageId((current) => current || published[0]?.id || 0);
+        if (groups) {
+          setWatchlistGroups(groups);
+          setWatchlistGroupId((current) => current || groups[0]?.id || '');
+        }
+        if (packages) {
+          const published = packages.filter((pkg) => pkg.lifecycleStatus === 'published' && pkg.latestVersionId);
+          setSpecPackages(published);
+          setSpecPackageId((current) => current || published[0]?.id || 0);
+        }
       })
       .catch((reason) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_action_options_failed'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [tab, token]);
+  }, [candidateAction, tab, token]);
 
   const openCandidateAction = (kind: 'watch' | 'trade', symbol: string) => {
     setSelectedSymbol(symbol);
@@ -161,13 +213,12 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
   };
 
   const loadMore = async () => {
-    if (!item || loading) return;
+    if (!item || loading || tab !== 'logs') return;
     const controller = new AbortController();
     requestControllers.current.add(controller);
     setLoading(true);
-    const loader = tab === 'logs' ? fetchScreenerLogs : fetchScreenerCandidates;
     try {
-      const page = await loader(item.definition.id, offset, 50, controller.signal);
+      const page = await fetchScreenerLogs(item.definition.id, offset, 50, controller.signal);
       setItems((current) => [...current, ...page.items]);
       setOffset((current) => current + page.items.length);
       setHasMore(page.hasMore ?? (typeof page.total === 'number' && offset + page.items.length < page.total));
@@ -179,24 +230,54 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     }
   };
 
-  const loadCandidatePage = async (nextOffset: number) => {
-    if (!item || loading || nextOffset < 0 || nextOffset >= Math.max(total, 1)) return;
+  const loadCandidatePage = async (
+    nextOffset: number,
+    targetDate: string | null = candidateDate,
+    targetCycleId: string | null = candidateCycleId
+  ) => {
+    if (!item || loading || nextOffset < 0 || (nextOffset > 0 && nextOffset >= total)) return;
     const controller = new AbortController();
     requestControllers.current.add(controller);
     setLoading(true);
     try {
-      const page = await fetchScreenerCandidates(item.definition.id, nextOffset, 10, controller.signal);
+      const page = await fetchScreenerCandidates(item.definition.id, {
+        offset: nextOffset,
+        limit: 10,
+        signal: controller.signal,
+        sessionDate: targetDate,
+        cycleId: targetCycleId
+      });
       setItems(page.items);
       setOffset(nextOffset);
       setTotal(page.total ?? page.items.length);
       setCandidateTotal(page.candidateCount ?? page.items.length);
       setHasMore(page.hasMore ?? nextOffset + 10 < (page.total ?? 0));
+      setCandidateDate(page.sessionDate ?? targetDate);
+      setPreviousTradingDate(page.previousTradingDate ?? null);
+      setNextTradingDate(page.nextTradingDate ?? null);
+      setCandidateTimezone(page.timezone ?? item.definition.timezone ?? 'America/New_York');
+      setCycleCount(page.cycleCount ?? 0);
+      setCandidateCycleId(page.cycleId ?? null);
+      setCandidateCycleAt(page.cycleAt ?? null);
+      setPreviousCycleId(page.previousCycleId ?? null);
+      setNextCycleId(page.nextCycleId ?? null);
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_request_failed');
     } finally {
       requestControllers.current.delete(controller);
       if (!controller.signal.aborted) setLoading(false);
     }
+  };
+
+  const selectCandidateDate = (date: string) => {
+    setOffset(0);
+    setCandidateDate(date);
+    void loadCandidatePage(0, date, null);
+  };
+
+  const selectCandidateCycle = (cycleId: string) => {
+    setOffset(0);
+    void loadCandidatePage(0, candidateDate, cycleId);
   };
 
   const setTelegramNotification = async (enabled: boolean) => {
@@ -275,7 +356,9 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           screenerId: definition.id,
           screenerRevision: definition.revision,
           selectionPolicy: 'FIRST_QUALIFIED',
-          deadlineAt: oneShotDeadline ? new Date(oneShotDeadline).toISOString() : null
+          deadlineAt: oneShotDeadline
+            ? zonedLocalDateTimeToUtc(oneShotDeadline, displayTimezone)
+            : null
         }
       });
       dispatch(addToast({ message: t('screeners.detail.oneShotCreated', { deployment: deployment.deploymentId }), variant: 'success' }));
@@ -328,6 +411,21 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
     await wizardRef.current?.save();
   };
 
+  const configuredTimezone = definition?.runtime.timezone;
+  const displayTimezone = typeof configuredTimezone === 'string'
+    ? configuredTimezone
+    : item?.definition.timezone ?? candidateTimezone;
+  const latestCycle = record(item?.runtime?.summary?.lastCycleResult);
+  const overviewItems = Array.isArray(latestCycle.symbols)
+    ? latestCycle.symbols.map((value, index) => ({
+        ...record(value),
+        cycle_id: latestCycle.cycleId ?? 'latest',
+        cycle_at: latestCycle.cycleAt,
+        rank: record(value).rank ?? index + 1
+      }))
+    : [];
+  const overviewError = latestCycle.error ?? item?.runtime?.summary?.lastError;
+
   return (
     <Modal
       open
@@ -351,8 +449,10 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           <section><small>{t('screeners.detail.status')}</small><strong>{item?.runtime?.state ?? 'STOPPED'}</strong></section>
           <section><small>{t('screeners.detail.revision')}</small><strong>{definition?.revision ?? item?.definition.revision ?? '—'}</strong></section>
           <div className={styles.overviewContent}>
-            <h3>{items.length ? t('screeners.detail.latestCycle') : t('screeners.detail.runPlan')}</h3>
-            {items.length ? <ScreenerResultsTable items={items} empty={t('screeners.detail.resultsEmpty')} /> : definition ? (
+            <h3>{overviewItems.length || overviewError ? t('screeners.detail.latestCycle') : t('screeners.detail.runPlan')}</h3>
+            {overviewItems.length ? <ScreenerResultsTable items={overviewItems} empty={t('screeners.detail.resultsEmpty')} timezone={displayTimezone} /> : overviewError ? (
+              <TraceTable items={[{ occurred_at: latestCycle.cycleAt, stage_key: 'RESULTS', error: overviewError }]} empty={t('screeners.detail.logsEmpty')} timezone={displayTimezone} />
+            ) : definition ? (
               <dl className={styles.runPlan}>
                 <div><dt>{t('screeners.detail.schedule')}</dt><dd>{String(definition.runtime.sessionStart ?? '—')}–{String(definition.runtime.sessionEnd ?? '—')} · {String(definition.runtime.timezone ?? '—')}</dd></div>
                 <div><dt>{t('screeners.wizard.primaryScanCode')}</dt><dd>{String(definition.discoverySources[0]?.catalogKey ?? '—')}</dd></div>
@@ -368,8 +468,25 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           </div>
         </div>
       ) : null}
-      {tab === 'results' ? <section className={styles.candidatesPanel}><div className={styles.candidatesSummary}>{t('screeners.detail.cycleAndCandidateTotal', { cycles: total, count: candidateTotal })}</div><ScreenerResultsTable expandable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} /><div className={styles.pagination}><button type="button" className={styles.secondaryButton} disabled={loading || offset <= 0} onClick={() => void loadCandidatePage(Math.max(0, offset - 10))}>{t('screeners.detail.previousPage')}</button><span>{t('screeners.detail.pageOf', { page: total ? Math.floor(offset / 10) + 1 : 0, pages: Math.ceil(total / 10) })}</span><button type="button" className={styles.secondaryButton} disabled={loading || !hasMore} onClick={() => void loadCandidatePage(offset + 10)}>{t('screeners.detail.nextPage')}</button></div></section> : null}
-      {tab === 'logs' ? <><TraceTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.logsEmpty')} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>{t('screeners.detail.loadMore')}</button> : null}</> : null}
+      {tab === 'results' ? <section className={styles.candidatesPanel}>
+        <CandidateDateNavigator
+          screenerId={item?.definition.id ?? ''}
+          selectedDate={candidateDate}
+          previousTradingDate={previousTradingDate}
+          nextTradingDate={nextTradingDate}
+          disabled={loading || !item}
+          onSelect={selectCandidateDate}
+        />
+        <div className={styles.candidatesSummary}>{t('screeners.detail.cycleAndCandidateTotal', { cycles: cycleCount, count: candidateTotal })}</div>
+        <div className={styles.cycleNavigator}>
+          <button type="button" className={styles.dateArrow} aria-label={t('screeners.detail.previousCycle')} disabled={loading || !previousCycleId} onClick={() => previousCycleId && selectCandidateCycle(previousCycleId)}>‹</button>
+          <strong>{formatCycleTime(candidateCycleAt, displayTimezone)}</strong>
+          <button type="button" className={styles.dateArrow} aria-label={t('screeners.detail.nextCycle')} disabled={loading || !nextCycleId} onClick={() => nextCycleId && selectCandidateCycle(nextCycleId)}>›</button>
+        </div>
+        <ScreenerResultsTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.resultsEmpty')} selectedSymbol={selectedSymbol} onSelect={setSelectedSymbol} onWatch={(symbol) => openCandidateAction('watch', symbol)} onTrade={(symbol) => openCandidateAction('trade', symbol)} timezone={displayTimezone} showCycleHeader={false} />
+        <div className={styles.pagination}><button type="button" className={styles.secondaryButton} disabled={loading || offset <= 0} onClick={() => void loadCandidatePage(Math.max(0, offset - 10))}>{t('screeners.detail.previousPage')}</button><span>{t('screeners.detail.pageOf', { page: total ? Math.floor(offset / 10) + 1 : 0, pages: Math.ceil(total / 10) })}</span><button type="button" className={styles.secondaryButton} disabled={loading || !hasMore} onClick={() => void loadCandidatePage(offset + 10)}>{t('screeners.detail.nextPage')}</button></div>
+      </section> : null}
+      {tab === 'logs' ? <><TraceTable items={items} empty={loading ? t('screeners.detail.loading') : t('screeners.detail.logsEmpty')} timezone={displayTimezone} />{hasMore ? <button type="button" className={styles.loadMore} disabled={loading} onClick={() => void loadMore()}>{t('screeners.detail.loadMore')}</button> : null}</> : null}
       {tab === 'configuration' ? capability && (createMode || definition) ? (
         createMode && !capability.v1StartAllowed ? (
           <section className={styles.unsupportedAdapter} role="alert">
@@ -399,7 +516,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
             <p>{t('screeners.detail.automationHint')}</p>
             <div className={styles.oneShotControls}>
               <select aria-label={t('screeners.detail.selectStrategy')} value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select>
-              <input aria-label={t('screeners.detail.oneShotDeadline')} title={t('screeners.detail.oneShotDeadline')} type="datetime-local" value={oneShotDeadline} onChange={(event) => setOneShotDeadline(event.target.value)} />
+              <input aria-label={t('screeners.detail.oneShotDeadlineTimezone', { timezone: displayTimezone })} title={t('screeners.detail.oneShotDeadlineTimezone', { timezone: displayTimezone })} type="datetime-local" value={oneShotDeadline} onChange={(event) => setOneShotDeadline(event.target.value)} />
               <button type="button" className={styles.primaryButton} disabled={loading || !specPackageId || !definition} onClick={() => void createOneShotDeployment()}>{t('screeners.detail.armOneShot')}</button>
             </div>
           </section>
