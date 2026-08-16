@@ -53,7 +53,7 @@ const aggregationOptions = [
   { label: 'EMA', value: 'EMA' }
 ];
 
-(async () => {
+await (async () => {
   const user = userEvent.setup({ document: window.document });
   const startEditCalls: number[] = [];
 
@@ -122,9 +122,9 @@ const aggregationOptions = [
 
   try {
     assert(screen.getByText('K 线策略概览'), 'should render card header');
-    assert(screen.getByText('Primary Symbol'), 'should render symbol label');
+    assert(screen.getByText('主符号'), 'should render symbol label');
     assert(screen.getByText('ESM4'), 'should render resolved symbol');
-    assert(screen.getByRole('button', { name: '编辑' }), 'should render edit button');
+    assert(screen.getByRole('button', { name: '编辑主符号' }), 'should render edit button');
     assert(screen.getByText('Historical Feed'), 'should render data source');
     assert(screen.getByText('1 Minute'), 'should render interval');
     assert(screen.getByText('30 Days'), 'should render lookback label');
@@ -134,7 +134,7 @@ const aggregationOptions = [
     assert(screen.getByText('测试策略描述'), 'should render description');
     assert(screen.getByText('19:00 → 20:00'), 'should render secondary schedule badge');
     assert(screen.getByText('保存成功'), 'should render summary status message');
-    const editButton = screen.getByRole('button', { name: '编辑' });
+    const editButton = screen.getByRole('button', { name: '编辑主符号' });
     await user.click(editButton);
     assert(startEditCalls.length === 1, 'clicking edit should invoke handler');
   } finally {
@@ -143,7 +143,7 @@ const aggregationOptions = [
   }
 })();
 
-(async () => {
+await (async () => {
   const user = userEvent.setup({ document: window.document });
   const changeValues: string[] = [];
   let blurCount = 0;
@@ -226,16 +226,16 @@ const aggregationOptions = [
     await user.keyboard('{Enter}');
     await user.tab();
 
-    assert(changeValues.some((value) => value.includes('mnq')), 'should capture symbol change values');
+    assert(changeValues.join('').includes('mnq'), 'should capture symbol change values');
     assert(keyDownCount >= 1, 'should track keydown events when typing');
     assert(blurCount >= 1, 'should call blur handler when focus leaves input');
 
-    assert(screen.getByText('Data Feed'), 'should render data feed label');
+    assert(screen.getByText('数据源'), 'should render data feed label');
     assert(screen.getByText('Market Data Feed'), 'should use fallback data source label');
-    assert(screen.getByText('未配置'), 'should render fallback interval label');
+    assert(screen.getAllByText('未配置').length >= 3, 'should render fallback parameter labels');
     assert(screen.getByText('默认全天'), 'should render default schedule hint');
     assert(screen.getByText('暂无描述'), 'should render description fallback');
-    const editButton = screen.getByRole('button', { name: '编辑' });
+    const editButton = screen.getByRole('button', { name: '编辑主符号' });
     assert(editButton.hasAttribute('disabled'), 'edit button should be disabled while editing');
   } finally {
     cleanup();
@@ -243,7 +243,7 @@ const aggregationOptions = [
   }
 })();
 
-(async () => {
+await (async () => {
   const user = userEvent.setup({ document: window.document });
   const intervalSaves: string[] = [];
   const lookbackSaves: string[] = [];

@@ -200,12 +200,7 @@ export const loadStrategyPerformanceOrders = createAsyncThunk<
     marketTimezone
   };
 }, {
-  condition: (params, { getState }) => {
-    const state = getState();
-    const id = normalizeStrategyId(params.strategyId);
-    
-    return true;
-  }
+  condition: () => true
 });
 
 export const loadStrategyPerformanceCharts = createAsyncThunk<
@@ -236,11 +231,7 @@ export const loadStrategyPerformanceCharts = createAsyncThunk<
   const charts = response.charts as StrategyPerformanceSnapshot['charts'];
   return { id, period, charts };
 }, {
-  condition: (params, { getState }) => {
-    const state = getState();
-    const id = normalizeStrategyId(params.strategyId);
-    return true;
-  }
+  condition: () => true
 });
 
 export const loadStrategyPerformanceCalendar = createAsyncThunk<
@@ -271,11 +262,7 @@ export const loadStrategyPerformanceCalendar = createAsyncThunk<
   const calendar = response.calendar as StrategyPerformanceSnapshot['calendar'];
   return { id, period, calendar };
 }, {
-  condition: (params, { getState }) => {
-    const state = getState();
-    const id = normalizeStrategyId(params.strategyId);
-    return true;
-  }
+  condition: () => true
 });
 
 export const loadStrategyDetail = createAsyncThunk<

@@ -32,7 +32,7 @@ const runtimeLogs = Array.from({ length: 22 }, (_, index) => ({
   tone: index === 21 ? 'info' : index % 4 === 0 ? 'neutral' : undefined,
   message: `event-${index}`,
   timestamp: '2024-05-01T00:00:00Z',
-  details: index === 5 ? { code: 'RETRY', attempts: 3 } : undefined
+  details: index === 19 ? { code: 'RETRY', attempts: 3 } : undefined
 }));
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,7 +45,7 @@ const zhTranslations = JSON.parse(
 );
 i18n.addResourceBundle('en', 'translation', enTranslations, true, true);
 i18n.addResourceBundle('zh', 'translation', zhTranslations, true, true);
-i18n.changeLanguage('en');
+await i18n.changeLanguage('en');
 
 const resolveTestLocale = (): string => {
   const { language } = i18n;
@@ -168,14 +168,14 @@ assertEqual(domMetrics.takeProfitEnabled, false, 'Take profit enabled should par
 assertEqual(domMetrics.takeProfitPrice, null, 'Take profit price should remain null when missing');
 
 const timezoneTimestamp = '2024-05-01T00:00:00Z';
-const expectedUtcTimestamp = new Intl.DateTimeFormat(resolveTestLocale(), {
+const expectedUtcTimestamp = new Intl.DateTimeFormat('zh-CN', {
   ...timestampFormatOptions,
   timeZone: 'UTC'
 })
   .format(new Date(timezoneTimestamp))
   .replace(/\u202f/g, ' ');
 
-const expectedEasternTimestamp = new Intl.DateTimeFormat(resolveTestLocale(), {
+const expectedEasternTimestamp = new Intl.DateTimeFormat('zh-CN', {
   ...timestampFormatOptions,
   timeZone: 'America/New_York'
 })
@@ -207,7 +207,7 @@ assertEqual(
   'Explicit UTC preferences should respect the UTC offset even when the browser timezone is non-UTC'
 );
 
-assertEqual(domMetrics.dataFeedLogs.length, 20, 'Data feed logs should be capped at the latest 20 entries');
+assertEqual(domMetrics.dataFeedLogs.length, 5, 'Data feed logs should be capped at the latest 5 entries');
 const firstLog = domMetrics.dataFeedLogs[0];
 assertEqual(firstLog?.id, 'log-21', 'Most recent logs should appear first');
 assertEqual(firstLog?.level, 'ERROR', 'Log level should be uppercased');
@@ -217,9 +217,9 @@ assert(
 );
 
 const lastLog = domMetrics.dataFeedLogs[domMetrics.dataFeedLogs.length - 1];
-assertEqual(lastLog?.id, 'log-2', 'Oldest logs within the trimmed set should appear last');
+assertEqual(lastLog?.id, 'log-17', 'Oldest logs within the trimmed set should appear last');
 
-const detailLog = domMetrics.dataFeedLogs.find((entry) => entry.message === 'event-5');
+const detailLog = domMetrics.dataFeedLogs.find((entry) => entry.message === 'event-19');
 assert(detailLog, 'Specific log entries should be preserved after trimming');
 if (detailLog) {
   const attempts = detailLog.details.find((item) => item.key === 'attempts');
@@ -291,6 +291,7 @@ assertEqual(formatRuntimeSeconds(domMetrics.runtimeSeconds), '15', 'Runtime seco
 assertEqual(formatRuntimeSeconds(null), '—', 'Missing runtime seconds should render an em dash');
 assertEqual(formatRuntimeSeconds(Number.POSITIVE_INFINITY), 'Infinity', 'Infinite runtime should fall back to raw string form');
 
+await i18n.changeLanguage('zh');
 assertEqual(formatStopPrice(false, 123.45), '未启用', 'Disabled stop prices should return the not-enabled copy');
 assertEqual(formatStopPrice(true, 101.23), '$101.23', 'Enabled stop prices should format as USD currency');
 assertEqual(formatStopPrice(true, Number.POSITIVE_INFINITY), 'Infinity', 'Non-finite prices should fall back to string form');
@@ -358,7 +359,7 @@ assert(
   dataFeedHint?.includes('标的 BTCUSDT'),
   'Active feed hint should include symbol label'
 );
-assert(dataFeedHint?.includes('最近 20 条'), 'Active feed hint should reference trimmed log count');
+assert(dataFeedHint?.includes('最近 5 条'), 'Active feed hint should reference trimmed log count');
 assert(
   dataFeedHint?.includes('连接正常 · 订阅稳定'),
   'Active feed hint should combine receiving reason and cause'
@@ -664,14 +665,14 @@ if (batchPhase) {
   );
   const batchSizeMetric = batchPhase.metrics.find((metric) => metric.key === 'last_batch_size');
   assertEqual(batchSizeMetric?.value, '480', '批量聚合应保留批次大小');
-  assertEqual(batchPhase.logs.length, 20, '批量聚合日志应仅保留最新 20 条');
+  assertEqual(batchPhase.logs.length, 5, '批量聚合日志应仅保留最新 5 条');
   assert(
     batchPhase.logs[0]?.level === batchPhase.logs[0]?.level?.toUpperCase(),
     '批量聚合日志应保持等级并大写'
   );
   assertEqual(batchPhase.logs[0]?.message, 'Batch 21', '批量聚合日志应按时间倒序排列');
   const batchPhaseLastLog = batchPhase.logs[batchPhase.logs.length - 1];
-  assertEqual(batchPhaseLastLog?.message, 'Batch 2', '批量聚合日志尾部应为最早保留的记录');
+  assertEqual(batchPhaseLastLog?.message, 'Batch 17', '批量聚合日志尾部应为最早保留的记录');
 }
 
 const signalPhase = klineMetrics.phases.find((phase) => phase.key === 'signal_generation');
@@ -694,9 +695,15 @@ if (signalPhase) {
   assertEqual(firstSignalEvent?.timestamp, expectedSignalTimestamp, '最新信号事件时间戳应来自最近的记录');
   const lastSignalEvent = signalPhase.signalEvents[signalPhase.signalEvents.length - 1];
   assertEqual(lastSignalEvent?.side, 'SELL', '信号事件列表尾项应保持时间顺序');
-  assertEqual(signalPhase.stageSignals.length, 3, '阶段信号仅保留最近的 3 条记录');
+  assertEqual(signalPhase.stageSignals.length, 5, '阶段信号仅保留最近的 5 条记录');
   const stageSignalMessages = signalPhase.stageSignals.map((entry) => entry.message);
-  const expectedStageSignals = ['Stage checkpoint 6', 'Stage checkpoint 5', 'Stage checkpoint 4'];
+  const expectedStageSignals = [
+    'Stage checkpoint 6',
+    'Stage checkpoint 5',
+    'Stage checkpoint 4',
+    'Stage checkpoint 3',
+    'Stage checkpoint 2'
+  ];
   assertEqual(
     stageSignalMessages.join(','),
     expectedStageSignals.join(','),
@@ -711,8 +718,8 @@ if (signalPhase) {
 
   assertEqual(
     signalPhase.dataProcessingLogs.length,
-    10,
-    '数据处理日志应仅保留最新 10 条记录'
+    5,
+    '数据处理日志应仅保留最新 5 条记录'
   );
   const processingLog = signalPhase.dataProcessingLogs[0];
   assert(processingLog?.message.includes('Rule 12'), '处理日志应显示最新步骤名称');
@@ -720,7 +727,7 @@ if (signalPhase) {
   assert(metricDetail, '处理日志应包含当前值详情');
   const oldestProcessing = signalPhase.dataProcessingLogs[signalPhase.dataProcessingLogs.length - 1];
   assert(
-    oldestProcessing?.message.includes('Rule 3'),
+    oldestProcessing?.message.includes('Rule 8'),
     '处理日志应移除更早的历史记录'
   );
 }

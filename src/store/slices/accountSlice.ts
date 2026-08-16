@@ -162,12 +162,23 @@ const resolvePricingTargets = (
 
   const normalized = normalizeSymbol(update.symbol);
   const normalizedRoot = extractRootSymbol(normalized);
-  const matches = positions.filter((position) => {
+  const exactMatches = positions.filter((position) => {
     const positionSymbol = normalizeSymbol(position.symbol);
     const positionLocalSymbol = normalizeOptionalSymbol(position.localSymbol);
-    if (positionSymbol === normalized || positionLocalSymbol === normalized) {
-      return true;
-    }
+    return positionSymbol === normalized || positionLocalSymbol === normalized;
+  });
+  if (exactMatches.length === 1) {
+    return exactMatches;
+  }
+  if (exactMatches.length > 1) {
+    const contractSpecificMatches = exactMatches.filter(
+      (position) => position.contractId != null || Boolean(normalizeOptionalSymbol(position.localSymbol))
+    );
+    return contractSpecificMatches.length > 1 ? [] : exactMatches;
+  }
+
+  const rootMatches = positions.filter((position) => {
+    const positionSymbol = normalizeSymbol(position.symbol);
     if (!normalizedRoot) {
       return false;
     }
@@ -175,7 +186,10 @@ const resolvePricingTargets = (
     return Boolean(positionRoot && positionRoot === normalizedRoot);
   });
 
-  return matches;
+  const contractSpecificMatches = rootMatches.filter(
+    (position) => position.contractId != null || Boolean(normalizeOptionalSymbol(position.localSymbol))
+  );
+  return contractSpecificMatches.length > 1 ? [] : rootMatches;
 };
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';

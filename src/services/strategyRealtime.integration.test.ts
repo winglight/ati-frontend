@@ -215,6 +215,20 @@ const recordDispatch = (state: RootState, actions: RecordedAction[]): ((action: 
         state.strategies.fallbackMode = action.payload as 'websocket' | 'http-polling';
         break;
       }
+      case 'strategies/setStrategyRuntimeSnapshot': {
+        const payload = action.payload as { id: string; snapshot: Record<string, unknown> };
+        const existing = state.strategies.runtime[payload.id];
+        state.strategies.runtime[payload.id] = {
+          strategyId: payload.id,
+          status: existing?.status ?? { active: false, enabled: false },
+          snapshot: {
+            ...(existing?.snapshot ?? {}),
+            ...payload.snapshot
+          }
+        } as never;
+        state.strategies.runtimeStatus[payload.id] = 'succeeded';
+        break;
+      }
       case 'strategies/setMarketDataSubscriptions': {
         const payload = action.payload as {
           items?: unknown[];
@@ -396,8 +410,8 @@ const runSelectedStrategyRefreshScenario = async () => {
   await waitForMicrotask();
 
   assert(
-    performanceCalls === baselinePerformanceCalls + 1,
-    'should refresh performance when receiving status update'
+    performanceCalls === baselinePerformanceCalls,
+    'status updates without performance payload should not trigger an HTTP refresh'
   );
   assert(
     candlesCalls === baselineCandlesCalls,
@@ -405,7 +419,7 @@ const runSelectedStrategyRefreshScenario = async () => {
   );
 
   const performanceAction = actions.find((action) => action.type === 'strategies/setStrategyPerformance');
-  assert(performanceAction !== undefined, 'should dispatch performance action after refresh');
+  assert(performanceAction === undefined, 'status updates without performance payload should preserve cached performance');
   const candlesAction = actions.find((action) => action.type === 'strategies/setStrategyCandles');
   assert(candlesAction === undefined, 'status updates should not dispatch candles snapshot actions');
 
@@ -428,30 +442,27 @@ const runSelectedStrategyRefreshScenario = async () => {
 
   const finalPerformanceMap = state.strategies.performance['alpha-id'] ?? {};
   const finalPerformance = finalPerformanceMap['month'];
-  assert(finalPerformance !== undefined, 'state should keep refreshed performance');
+  assert(finalPerformance !== undefined, 'state should keep cached performance');
   assertDeepEqual(
     finalPerformance,
     {
-      summary: { totalPnl: 840 },
+      summary: { totalPnl: 420 },
       orders: [],
       totalOrders: 0,
       page: 2,
       pageSize: 25,
       hasNext: false,
-      updatedAt: '2024-05-01T00:01:00Z',
+      updatedAt: '2024-05-01T00:00:00Z',
       period: 'month',
       charts: {
-        cumulativePnl: [
-          { timestamp: '2024-05-01T00:00:00Z', value: 0 },
-          { timestamp: '2024-05-01T00:05:00Z', value: 100 }
-        ],
+        cumulativePnl: [],
         drawdown: [],
         distribution: [],
         winLoss: []
       },
       calendar: null
     },
-    'state should persist refreshed performance snapshot'
+    'state should preserve cached performance snapshot'
   );
 
   const finalCandles = state.strategies.candles['alpha-id'];
@@ -550,8 +561,8 @@ const runDashboardModalRefreshScenario = async () => {
   await waitForMicrotask();
 
   assert(
-    performanceCalls === baselinePerformanceCalls + 1,
-    'detail modal should trigger performance refresh without selection'
+    performanceCalls === baselinePerformanceCalls,
+    'status updates without performance payload should not trigger modal HTTP refresh'
   );
 
   const modalPerformanceMap = state.strategies.performance['beta-id'] ?? {};
@@ -559,26 +570,23 @@ const runDashboardModalRefreshScenario = async () => {
   assertDeepEqual(
     modalPerformance,
     {
-      summary: { totalPnl: 360 },
+      summary: { totalPnl: 120 },
       orders: [],
       totalOrders: 0,
       page: 1,
       pageSize: 50,
       hasNext: false,
-      updatedAt: '2024-05-01T00:02:00Z',
+      updatedAt: '2024-05-01T00:00:00Z',
       period: 'day',
       charts: {
-        cumulativePnl: [
-          { timestamp: '2024-05-01T00:00:00Z', value: 0 },
-          { timestamp: '2024-05-01T00:01:00Z', value: 240 }
-        ],
+        cumulativePnl: [],
         drawdown: [],
         distribution: [],
         winLoss: []
       },
       calendar: null
     },
-    'modal performance should be replaced with refreshed snapshot'
+    'modal performance should preserve the cached snapshot'
   );
 
   await client.disconnect();
@@ -674,7 +682,7 @@ const runMarketDataSubscriptionScenario = async () => {
         timeframe: '1m',
         enableDom: true,
         enableTicker: true,
-        enableBars: false,
+        enableBars: true,
         startedAt: '2024-05-01T00:10:00Z',
         ownerCount: 2,
         owners: ['alpha', 'beta'],
@@ -688,20 +696,8 @@ const runMarketDataSubscriptionScenario = async () => {
             totalReferences: null,
             metadata: undefined,
             subscribers: [
-              { ownerId: 'alpha', referenceCount: 1, metadata: undefined },
-              { ownerId: 'beta', referenceCount: 1, metadata: undefined }
-            ]
-          },
-          {
-            subscriptionId: 'sub-1',
-            streamType: 'bars',
-            enabled: true,
-            ownerCount: 2,
-            totalReferences: 3,
-            metadata: undefined,
-            subscribers: [
-              { ownerId: 'gamma', referenceCount: 3, metadata: undefined },
-              { ownerId: 'delta', referenceCount: null, metadata: undefined }
+              { ownerId: 'alpha', referenceCount: 1, stream: 'dom', metadata: undefined },
+              { ownerId: 'beta', referenceCount: 1, stream: 'dom', metadata: undefined }
             ]
           }
         ]

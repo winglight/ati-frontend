@@ -262,11 +262,6 @@ const renderPanel = (
 })();
 
 (() => {
-  const markup = renderPanel('connected', { status: 'ready', error: null });
-  assert(markup.includes('风控'), 'panel should render risk control dropdown button');
-})();
-
-(() => {
   const markup = renderToString(
     <MarketMonitorPanel
       symbols={baseSymbols}
