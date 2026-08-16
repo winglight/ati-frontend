@@ -206,7 +206,10 @@ const accountSlice = createSlice({
   initialState,
   reducers: {
     setAccountSummary(state, action: PayloadAction<AccountSummary>) {
-      const accountId = action.payload.accountId;
+      const accountId = action.payload.accountId.trim();
+      if (!accountId) {
+        return;
+      }
       state.summariesByAccount[accountId] = action.payload;
       if (!state.selectedAccountId || state.selectedAccountId === accountId) {
         state.selectedAccountId = accountId;
@@ -224,7 +227,11 @@ const accountSlice = createSlice({
       state,
       action: PayloadAction<{ accountId: string; positions: PositionItem[] }>
     ) {
-      const { accountId, positions } = action.payload;
+      const accountId = action.payload.accountId.trim();
+      if (!accountId) {
+        return;
+      }
+      const { positions } = action.payload;
       const next = reconcilePositions(state.positionsByAccount[accountId] ?? [], positions);
       state.positionsByAccount[accountId] = next;
       state.selectedAccountId = state.selectedAccountId ?? accountId;

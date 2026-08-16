@@ -25,6 +25,18 @@ const perpetualAccountId = 'okx-demo-perpetual';
 let state = reducer(undefined, setAccountSummary(summary(spotAccountId, 10)));
 state = reducer(state, setAccountSummary(summary(perpetualAccountId, 20)));
 
+const stateBeforeEmptyFallback = state;
+state = reducer(state, setAccountSummary(summary('', 0)));
+assert(
+  state === stateBeforeEmptyFallback,
+  'empty fallback summaries must not create a bogus Spot account tab'
+);
+state = reducer(state, setAccountPositions({ accountId: '  ', positions: [] }));
+assert(
+  state === stateBeforeEmptyFallback,
+  'empty fallback position snapshots must not create a bogus account'
+);
+
 assert(
   state.summary?.accountId === spotAccountId,
   'Another account snapshot must not auto-switch the selected account'

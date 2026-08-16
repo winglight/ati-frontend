@@ -244,12 +244,14 @@ function DashboardPage() {
   const [exitAtrValues, setExitAtrValues] = useState<Record<string, number | null>>({});
 
   const accountOptions = useMemo(
-    () => Object.values(summariesByAccount).sort((left, right) => {
-      const leftClass = resolveAccountAssetClass(left.accountId);
-      const rightClass = resolveAccountAssetClass(right.accountId);
-      const rank = { CRYPTO_SPOT: 0, CRYPTO_PERPETUAL: 1 } as const;
-      return rank[leftClass] - rank[rightClass] || left.accountId.localeCompare(right.accountId);
-    }),
+    () => Object.values(summariesByAccount)
+      .filter((item) => item.accountId.trim())
+      .sort((left, right) => {
+        const leftClass = resolveAccountAssetClass(left.accountId);
+        const rightClass = resolveAccountAssetClass(right.accountId);
+        const rank = { CRYPTO_SPOT: 0, CRYPTO_PERPETUAL: 1 } as const;
+        return rank[leftClass] - rank[rightClass] || left.accountId.localeCompare(right.accountId);
+      }),
     [summariesByAccount]
   );
   const supportsMultiAccount = useMemo(() => {
