@@ -221,6 +221,21 @@ const accountSlice = createSlice({
   reducers: {
     setAccountSummary(state, action: PayloadAction<AccountSummary>) {
       const accountId = action.payload.accountId.trim();
+      // Older degraded responses used DEMO as if it were a broker account.
+      // Remove that synthetic identity as soon as the corrected empty fallback
+      // or any real account snapshot arrives, including during Vite HMR sessions.
+      if (accountId !== 'DEMO') {
+        delete state.summariesByAccount.DEMO;
+        delete state.positionsByAccount.DEMO;
+        if (state.selectedAccountId === 'DEMO') {
+          const replacement = Object.values(state.summariesByAccount)[0] ?? null;
+          state.selectedAccountId = replacement?.accountId ?? null;
+          state.summary = replacement;
+          state.positions = replacement
+            ? state.positionsByAccount[replacement.accountId] ?? []
+            : [];
+        }
+      }
       if (!accountId) {
         return;
       }

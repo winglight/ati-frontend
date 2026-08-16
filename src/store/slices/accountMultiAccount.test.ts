@@ -22,7 +22,12 @@ const summary = (accountId: string, equity: number) => ({
 
 const spotAccountId = 'okx-demo';
 const perpetualAccountId = 'okx-demo-perpetual';
-let state = reducer(undefined, setAccountSummary(summary(spotAccountId, 10)));
+let state = reducer(undefined, setAccountSummary(summary('DEMO', 0)));
+state = reducer(state, setAccountSummary(summary(spotAccountId, 10)));
+assert(
+  !state.summariesByAccount.DEMO,
+  'the old synthetic DEMO account must be removed when a real account arrives'
+);
 state = reducer(state, setAccountSummary(summary(perpetualAccountId, 20)));
 
 const stateBeforeEmptyFallback = state;
