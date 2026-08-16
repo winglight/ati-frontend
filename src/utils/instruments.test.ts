@@ -1,5 +1,7 @@
 import {
   instrumentDisplayLabel,
+  hasDistinctCryptoAccountTypes,
+  resolveAccountSummaryAssetClass,
   resolveCryptoAssetClass
 } from './instruments';
 
@@ -7,6 +9,25 @@ const assert = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message);
 };
 
+assert(
+  resolveAccountSummaryAssetClass('opaque-account-2', 'CRYPTO_PERPETUAL') ===
+    'CRYPTO_PERPETUAL',
+  'Explicit account metadata must take precedence over account-id inference'
+);
+assert(
+  !hasDistinctCryptoAccountTypes([
+    { accountId: 'spot-primary', assetClass: 'CRYPTO_SPOT' },
+    { accountId: 'degraded-fallback', assetClass: 'CRYPTO_SPOT' }
+  ]),
+  'Two Spot summaries must never enable Spot/Perpetual account tabs'
+);
+assert(
+  hasDistinctCryptoAccountTypes([
+    { accountId: 'opaque-account-1', assetClass: 'CRYPTO_SPOT' },
+    { accountId: 'opaque-account-2', assetClass: 'CRYPTO_PERPETUAL' }
+  ]),
+  'One explicit Spot and one explicit Perpetual summary should enable account tabs'
+);
 assert(
   resolveCryptoAssetClass('BTC/USDT', null) === 'CRYPTO_SPOT',
   'A slash-delimited crypto pair must resolve to spot'

@@ -5,7 +5,7 @@ import PanelCard, { PanelAction } from './PanelCard';
 import styles from './AccountSummaryCard.module.css';
 import type { AccountSummary, AccountValuationCurrency } from '../types';
 import { formatDashboardCurrency, formatDashboardCurrencyTitle } from '../utils/currencyFormatting';
-import { assetClassLabel, resolveAccountAssetClass } from '@utils/instruments';
+import { assetClassLabel, resolveAccountSummaryAssetClass } from '@utils/instruments';
 
 interface AccountSummaryCardProps {
   account: AccountSummary;
@@ -96,7 +96,10 @@ function AccountSummaryCard({
             onClick={() => onSelectAccount?.(item.accountId)}
             title={item.accountId}
           >
-            {assetClassLabel(resolveAccountAssetClass(item.accountId), i18n.language)}
+            {assetClassLabel(
+              resolveAccountSummaryAssetClass(item.accountId, item.assetClass),
+              i18n.language
+            )}
           </button>
         );
       })}

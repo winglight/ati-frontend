@@ -261,6 +261,11 @@ const optionalMetric = (
 export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummary => {
   const metrics = payload.metrics ?? {};
   const fields = payload.fields ?? {};
+  const assetClassKey = findMetricKey(fields, 'AssetClass');
+  const rawAssetClass = assetClassKey === undefined ? null : fields[assetClassKey]?.value;
+  const assetClass = rawAssetClass === 'CRYPTO_SPOT' || rawAssetClass === 'CRYPTO_PERPETUAL'
+    ? rawAssetClass
+    : null;
   const valuation = (
     currency: AccountValuationCurrency,
     suffix = ''
@@ -340,6 +345,7 @@ export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummar
 
   return {
     accountId: payload.account,
+    assetClass,
     currency: base.currency,
     balance: base.balance,
     equity: base.equity,
