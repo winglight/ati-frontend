@@ -46,6 +46,7 @@ const createStrategyItem = (overrides: Partial<StrategyItem> & { id: string }): 
   id: overrides.id,
   name: overrides.name ?? overrides.id,
   symbol: overrides.symbol ?? '--',
+  instrumentType: overrides.instrumentType ?? null,
   status: overrides.status ?? 'stopped',
   mode: overrides.mode ?? 'paper',
   returnRate: overrides.returnRate ?? 0,
@@ -94,6 +95,7 @@ const createBaseRootState = (): RootState => {
           name: 'Alpha',
           status: 'running',
           mode: 'live',
+          instrumentType: 'CRYPTO_PERPETUAL',
           triggerCount: 4,
           lastTriggeredAt: '2024-05-01T00:00:00Z',
           performanceSnapshot: basePerformanceSnapshot
@@ -404,6 +406,10 @@ const runSelectedStrategyRefreshScenario = async () => {
     strategyAfterStatus?.performanceSnapshot?.summary,
     { totalPnl: 420 },
     'status updates without performance data should preserve existing summary'
+  );
+  assert(
+    strategyAfterStatus?.instrumentType === 'CRYPTO_PERPETUAL',
+    'status updates without instrument metadata should preserve explicit product identity'
   );
 
   await waitForMicrotask();
