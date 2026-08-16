@@ -71,9 +71,30 @@
 .runtimeControls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
 .scheduleWarning { color: #9a6700; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: 10px 12px; }
 .selectedResultRow { background: var(--color-surface-hover); }
-.candidatesPanel { display: flex; min-width: 0; max-width: 100%; flex-direction: column; gap: .75rem; overflow: hidden; }
+.candidatesPanel { display: flex; min-width: 0; max-width: 100%; flex-direction: column; gap: .75rem; overflow: visible; }
 .candidatesSummary { color: var(--color-text-secondary); font-size: .8rem; }
-.pagination { display: flex; align-items: center; justify-content: center; gap: .75rem; color: var(--color-text-secondary); font-size: .78rem; }
+.candidateDateNavigator { position: relative; display: flex; width: 100%; min-width: 0; align-items: center; justify-content: flex-end; gap: .55rem; padding: .15rem 0 .35rem; overflow: visible; }
+.candidateDateLabel { display: flex; min-width: 150px; flex-direction: column; align-items: center; gap: .12rem; }
+.candidateDateLabel strong { font-size: .95rem; }
+.candidateDateLabel small { color: var(--color-text-secondary); font-size: .7rem; }
+.dateArrow, .calendarButton, .candidateCalendar button { border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; font: inherit; }
+.dateArrow { width: 34px; height: 34px; font-size: 1.3rem; line-height: 1; }
+.dateArrow:disabled, .calendarButton:disabled, .candidateCalendar button:disabled { cursor: not-allowed; opacity: .38; }
+.calendarAnchor { position: static; }
+.calendarButton { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; }
+.candidateCalendar { position: fixed; z-index: 1100; box-sizing: border-box; max-width: calc(100vw - 32px); padding: .8rem; overflow: visible; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-surface); box-shadow: 0 14px 35px rgb(15 23 42 / 18%); }
+.candidateCalendar header { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: .45rem; margin-bottom: .65rem; text-align: center; }
+.candidateCalendar header button { width: 32px; height: 30px; }
+.calendarWeekdays, .calendarDays { display: grid; grid-template-columns: repeat(7, 1fr); gap: .28rem; }
+.calendarWeekdays { margin-bottom: .3rem; color: var(--color-text-secondary); text-align: center; font-size: .68rem; }
+.calendarDays > button, .calendarDays > span { display: grid; min-width: 0; height: 34px; place-items: center; }
+.calendarDays > button { border-color: transparent; }
+.calendarDays > button:hover:not(:disabled) { border-color: var(--color-primary); }
+.calendarDays > .calendarHasCandidates { background: #dcfce7; color: #166534; }
+.calendarDays > .calendarSelected { border-color: var(--color-primary); background: var(--color-primary); color: #fff; font-weight: 700; }
+.cycleNavigator { display: flex; width: 100%; align-items: center; justify-content: flex-end; gap: .65rem; }
+.cycleNavigator strong { min-width: 92px; text-align: center; font-size: .9rem; }
+.pagination { display: flex; width: 100%; align-items: center; justify-content: flex-end; gap: .75rem; color: var(--color-text-secondary); font-size: .78rem; }
 .primaryButton, .secondaryButton { padding: .45rem .75rem; border-radius: 7px; cursor: pointer; font: inherit; }
 .primaryButton { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }
 .secondaryButton { border: 1px solid var(--color-border-subtle); background: var(--color-surface); color: var(--color-text-primary); }

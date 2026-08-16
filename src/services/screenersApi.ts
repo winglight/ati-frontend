@@ -1,6 +1,7 @@
 import { resolveRequestUrl } from './config.js';
 import type {
   ScreenerCapabilityProfile,
+  ScreenerCandidateCalendar,
   ScreenerDefinition,
   ScreenerPage,
   ScreenerSummaryItem
@@ -47,13 +48,36 @@ export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal):
 export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerCapabilityProfile> =>
   request('/screeners/adapters/current/capability', { signal });
 
+interface ScreenerCandidateQuery {
+  offset?: number;
+  limit?: number;
+  signal?: AbortSignal;
+  sessionDate?: string | null;
+  cycleId?: string | null;
+}
+
 export const fetchScreenerCandidates = (
   id: string,
-  offset = 0,
-  limit = 50,
+  query: ScreenerCandidateQuery = {}
+): Promise<ScreenerPage> => {
+  const params = new URLSearchParams({
+    offset: String(query.offset ?? 0),
+    limit: String(query.limit ?? 50)
+  });
+  if (query.sessionDate) params.set('session_date', query.sessionDate);
+  if (query.cycleId) params.set('cycle_id', query.cycleId);
+  return request(
+    `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidates?${params.toString()}`,
+    { signal: query.signal }
+  );
+};
+
+export const fetchScreenerCandidateCalendar = (
+  id: string,
+  month: string,
   signal?: AbortSignal
-): Promise<ScreenerPage> => request(
-  `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidates?offset=${offset}&limit=${limit}`,
+): Promise<ScreenerCandidateCalendar> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidate-calendar?month=${encodeURIComponent(`${month}-01`)}`,
   { signal }
 );
 

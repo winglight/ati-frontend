@@ -11,6 +11,8 @@ interface Props {
   onWatch?: (symbol: string) => void;
   onTrade?: (symbol: string) => void;
   expandable?: boolean;
+  timezone?: string;
+  showCycleHeader?: boolean;
 }
 
 const text = (value: unknown) => value == null || value === '' ? '—' : String(value);
@@ -25,7 +27,7 @@ const errorText = (value: unknown): string => {
   return text(error.reasonCode ?? details.message ?? details.code ?? details.type ?? error.stage);
 };
 
-export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false }: Props) {
+export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true }: Props) {
   const { t } = useTranslation();
   const [expandedCycles, setExpandedCycles] = useState<Set<string>>(() => new Set());
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
@@ -51,7 +53,7 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
       const expanded = expandedCycles.has(cycleId);
       const visibleItems = expandable && !expanded ? summaryItems : cycleItems;
       return <section className={styles.resultCycle} key={cycleId}>
-        <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header>
+        {showCycleHeader ? <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at, timezone)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header> : null}
         <div className={styles.tableWrap}><table className={styles.traceTable}>
         <thead>
           <tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{fieldLabel(key)}</th>)}<th>{t('screeners.table.supplemental')}</th>{onWatch || onTrade ? <th>{t('screeners.table.actions')}</th> : null}</tr>

@@ -5,9 +5,10 @@ import { formatBrowserDateTime } from '../formatBrowserDateTime';
 interface Props {
   items: Array<Record<string, unknown>>;
   empty: string;
+  timezone?: string;
 }
 
-export default function TraceTable({ items, empty }: Props) {
+export default function TraceTable({ items, empty, timezone }: Props) {
   const { t } = useTranslation();
   if (!items.length) {
     return <div className={styles.empty}>{empty}</div>;
@@ -26,7 +27,7 @@ export default function TraceTable({ items, empty }: Props) {
             const message = cause.message ?? error.message ?? details.causeType ?? details.type ?? error.code ?? item.reason_code ?? '—';
             return (
               <tr key={String(item.id ?? item.event_id ?? index)}>
-                <td>{formatBrowserDateTime(item.occurred_at ?? item.updated_at ?? item.created_at)}</td>
+                <td>{formatBrowserDateTime(item.occurred_at ?? item.updated_at ?? item.created_at, timezone)}</td>
                 <td>{String(item.stage_key ?? item.event_type ?? '—')}</td>
                 <td>{String(item.symbol_key ?? item.symbol ?? '—')}</td>
                 <td>{String(item.reason_code ?? error.reasonCode ?? error.code ?? '—')}</td>

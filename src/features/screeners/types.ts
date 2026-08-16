@@ -15,6 +15,7 @@ export interface ScreenerDefinitionSummary {
   enabled?: boolean;
   revision?: number;
   updated_at?: string;
+  timezone?: string;
   adapterBinding?: {
     adapterId?: string;
     provider?: string;
@@ -94,8 +95,28 @@ export interface ScreenerPage<T = Record<string, unknown>> {
   limit?: number;
   total?: number;
   candidateCount?: number;
+  cycleCount?: number;
+  cycleId?: string | null;
+  cycleAt?: string | null;
+  previousCycleId?: string | null;
+  previousCycleAt?: string | null;
+  nextCycleId?: string | null;
+  nextCycleAt?: string | null;
   hasMore?: boolean;
   displayEnrichmentQueued?: number;
+  sessionDate?: string | null;
+  previousTradingDate?: string | null;
+  nextTradingDate?: string | null;
+  timezone?: string;
+}
+
+export interface ScreenerCandidateCalendar {
+  month: string;
+  timezone: string;
+  currentDate: string;
+  latestCandidateDate: string | null;
+  datesWithCandidates: string[];
+  tradingDates: string[];
 }
 
 export interface ScreenerRealtimeEnvelope {

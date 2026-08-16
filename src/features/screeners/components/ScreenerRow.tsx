@@ -56,6 +56,7 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
   const pausable = ['RUNNING', 'DEGRADED', 'RECOVERING'].includes(state);
   const paused = state === 'PAUSED';
   const adapter = item.definition.adapterBinding;
+  const timezone = item.definition.timezone ?? 'America/New_York';
   const adapterLabel = [adapter?.provider, adapter?.environment].filter(Boolean).join(' · ') || 'Adapter unavailable';
 
   return (
@@ -83,7 +84,7 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
       <section className={styles.rowRecent} aria-label={cycleItems.length ? 'Recent screening results' : 'Recent error log'}>
         <header>
           <strong>{cycleItems.length ? 'Recent screening results' : error ? 'Recent error log' : 'Recent screening results'}</strong>
-          <small>{formatBrowserDateTime(cycleAt)}</small>
+          <small>{formatBrowserDateTime(cycleAt, timezone)} · {timezone}</small>
         </header>
         <div className={styles.rowRecentTableWrap}>
           <table className={styles.rowRecentTable}>
@@ -98,7 +99,7 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
             ) : error ? (
               <>
                 <thead><tr><th>Time</th><th>Status</th><th>Error</th><th>Details</th></tr></thead>
-                <tbody><tr><td>{formatBrowserDateTime(cycleAt)}</td><td>ERROR</td><td><code>{error.code}</code></td><td>{error.details}</td></tr></tbody>
+                <tbody><tr><td>{formatBrowserDateTime(cycleAt, timezone)}</td><td>ERROR</td><td><code>{error.code}</code></td><td>{error.details}</td></tr></tbody>
               </>
             ) : (
               <tbody><tr><td className={styles.rowRecentEmpty}>No screening results or errors yet.</td></tr></tbody>
