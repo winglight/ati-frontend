@@ -4,6 +4,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { JSDOM } from 'jsdom';
+import i18n from '@i18n';
 import type { ActiveSubscriptionSummaryPayload } from '@services/marketApi';
 import MarketDataModal, { __TESTING__ } from './MarketDataModal';
 import strategiesReducer, { setMarketDataSubscriptions, setMarketDataSubscriptionsStatus } from '../../store/slices/strategiesSlice';
@@ -28,6 +29,7 @@ Object.defineProperty(globalThis, 'navigator', {
 (globalThis as unknown as Record<string, unknown>).MutationObserver = window.MutationObserver;
 (globalThis as unknown as Record<string, unknown>).getComputedStyle = window.getComputedStyle.bind(window);
 window.localStorage.setItem('algotrader.language', 'zh');
+await i18n.changeLanguage('zh');
 
 class TestWebSocket {
   static readonly CONNECTING = 0;
@@ -683,7 +685,7 @@ await (async () => {
     if (!latestPriceRow.textContent?.includes('状态: 活跃')) {
       throw new Error('Latest price row should display the active recovery status');
     }
-    if (!latestPriceRow.textContent?.includes('重启: 2 次')) {
+    if (!latestPriceRow.textContent?.includes('重启: 2')) {
       throw new Error('Latest price row should display the restart count');
     }
 

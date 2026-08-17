@@ -181,6 +181,9 @@ const watchlistQuoteChanged = (
 
 interface PositionsPanelProps {
   positions: PositionItem[];
+  positionAccounts?: Array<{ accountId: string; label: string }>;
+  selectedPositionAccountId?: string | null;
+  onSelectPositionAccount?: (accountId: string) => void;
   symbols?: SymbolInfo[];
   exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
   exitAtrValues?: Record<string, number | null>;
@@ -485,6 +488,9 @@ const PositionCard = memo(function PositionCard({
 
 function PositionsPanel({
   positions,
+  positionAccounts = [],
+  selectedPositionAccountId,
+  onSelectPositionAccount,
   symbols,
   exitTargets = {},
   exitAtrValues = {},
@@ -551,7 +557,8 @@ function PositionsPanel({
   const watchlistBusy = watchlistStatus === 'loading' || watchlistSaving;
 
   const headerMeta = (
-    <div className={styles.tabBar}>
+    <div className={styles.headerTabs}>
+      <div className={styles.tabBar}>
       <button
         type="button"
         className={`${styles.tabButton} ${activeTab === 'positions' ? styles.tabActive : ''}`.trim()}
@@ -569,6 +576,27 @@ function PositionsPanel({
       >
         {t('dashboard.positions.tabs.watchlist', '自选股')}
       </button>
+      </div>
+      {activeTab === 'positions' && positionAccounts.length > 1 ? (
+        <div className={styles.productTabs} role="tablist" aria-label={t('dashboard.positions.tabs.positions', '持仓')}>
+          {positionAccounts.map((item) => {
+            const active = item.accountId === selectedPositionAccountId;
+            return (
+              <button
+                key={item.accountId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={item.accountId}
+                className={`${styles.productTab} ${active ? styles.productTabActive : ''}`.trim()}
+                onClick={() => onSelectPositionAccount?.(item.accountId)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -1465,7 +1493,6 @@ function PositionsPanel({
 
   return (
     <PanelCard
-      title={t('dashboard.positions.title')}
       actions={actions}
       className={styles.card}
       headerMeta={headerMeta}

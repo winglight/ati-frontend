@@ -60,19 +60,22 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     symbolExamples: { STK: ['AAPL', 'TSLA', 'NVDA'], ETF: ['SPY', 'QQQ'] }
   },
   ccxt_crypto: {
-    assetClasses: ['CRYPTO_SPOT'],
+    assetClasses: ['CRYPTO_SPOT', 'CRYPTO_PERPETUAL'],
     orderTypes: ['MKT', 'LMT'],
-    timeInForce: ['GTC'],
-    marketDataStreams: ['historical_bars', 'realtime_price', 'tick_by_tick'],
-    accountFeatures: ['summary', 'positions', 'position_updates', 'reconciliation_v2'],
+    timeInForce: ['GTC', 'IOC'],
+    marketDataStreams: ['historical_bars', 'realtime_price', 'tick_by_tick', 'mark', 'index', 'funding'],
+    accountFeatures: ['summary', 'positions', 'position_updates', 'multi_account', 'reconciliation_v2', 'position_risk_v1', 'funding_ledger_v1'],
     supportsFractional: true,
-    supportsShorting: false,
+    supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: true,
     supportsScanner: false,
     supportsOptions: false,
-    supportsFutures: false,
-    symbolExamples: { CRYPTO_SPOT: ['BTC/USDT', 'ETH/USDT'] }
+    supportsFutures: true,
+    symbolExamples: {
+      CRYPTO_SPOT: ['BTC/USDT', 'ETH/USDT'],
+      CRYPTO_PERPETUAL: ['BTC/USDT:USDT', 'ETH/USDT:USDT']
+    }
   },
   projectx_topstep: {
     assetClasses: ['FUT'],
@@ -146,6 +149,7 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
     if (profile.profileId === 'ccxt_crypto') {
       values.push(t('topbar.broker_switch.help.limits.demo_only'));
       values.push(t('topbar.broker_switch.help.limits.no_margin_or_borrow'));
+      values.push(t('topbar.broker_switch.help.limits.perpetual_fixed_policy'));
     }
     if (profile.environment === 'SIMULATED') values.push(t('topbar.broker_switch.help.limits.simulated_only'));
     if (capabilities && !capabilities.supportsOptions) values.push(t('topbar.broker_switch.help.limits.no_options'));

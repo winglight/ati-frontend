@@ -130,7 +130,7 @@ await (async () => {
   assert(selectSpy.calls.length === 1, '点击任务应触发选择回调');
   assert(selectSpy.calls[0][0] === 'job-2', '回调应携带被选中的任务 ID');
 
-  const activateButtons = view.getAllByRole('button', { name: '激活' });
+  const activateButtons = view.getAllByRole('button', { name: '上线' });
   assert(activateButtons.length >= 1, '应渲染激活按钮');
   const activateButton = activateButtons[0];
   fireEvent.click(activateButton);

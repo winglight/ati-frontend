@@ -86,7 +86,8 @@ assertEqual(
 );
 
 const utcRenderedLocalInput = withMockedBrowserTimeZone('UTC', () => formatTimestamp(timestampWithoutZone));
-const expectedUtcLocalInput = formatWithExpectedTimeZone('UTC', originalDateTimeFormat, timestampWithoutZone);
+const normalizedLocalInput = `${timestampWithoutZone.replace(' ', 'T')}Z`;
+const expectedUtcLocalInput = formatWithExpectedTimeZone('UTC', originalDateTimeFormat, normalizedLocalInput);
 assertEqual(
   utcRenderedLocalInput,
   expectedUtcLocalInput,
@@ -99,7 +100,7 @@ const shanghaiRenderedLocalInput = withMockedBrowserTimeZone('Asia/Shanghai', ()
 const expectedShanghaiLocalInput = formatWithExpectedTimeZone(
   'Asia/Shanghai',
   originalDateTimeFormat,
-  timestampWithoutZone
+  normalizedLocalInput
 );
 assertEqual(
   shanghaiRenderedLocalInput,

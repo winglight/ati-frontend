@@ -21,6 +21,7 @@ interface PositionPricingUpdate {
 
 const positionsEqual = (left: PositionItem, right: PositionItem) =>
   left.id === right.id &&
+  (left.accountId ?? null) === (right.accountId ?? null) &&
   (left.contractId ?? null) === (right.contractId ?? null) &&
   left.symbol === right.symbol &&
   (left.localSymbol ?? null) === (right.localSymbol ?? null) &&
@@ -161,12 +162,23 @@ const resolvePricingTargets = (
 
   const normalized = normalizeSymbol(update.symbol);
   const normalizedRoot = extractRootSymbol(normalized);
-  const matches = positions.filter((position) => {
+  const exactMatches = positions.filter((position) => {
     const positionSymbol = normalizeSymbol(position.symbol);
     const positionLocalSymbol = normalizeOptionalSymbol(position.localSymbol);
-    if (positionSymbol === normalized || positionLocalSymbol === normalized) {
-      return true;
-    }
+    return positionSymbol === normalized || positionLocalSymbol === normalized;
+  });
+  if (exactMatches.length === 1) {
+    return exactMatches;
+  }
+  if (exactMatches.length > 1) {
+    const contractSpecificMatches = exactMatches.filter(
+      (position) => position.contractId != null || Boolean(normalizeOptionalSymbol(position.localSymbol))
+    );
+    return contractSpecificMatches.length > 1 ? [] : exactMatches;
+  }
+
+  const rootMatches = positions.filter((position) => {
+    const positionSymbol = normalizeSymbol(position.symbol);
     if (!normalizedRoot) {
       return false;
     }
@@ -174,7 +186,10 @@ const resolvePricingTargets = (
     return Boolean(positionRoot && positionRoot === normalizedRoot);
   });
 
-  return matches;
+  const contractSpecificMatches = rootMatches.filter(
+    (position) => position.contractId != null || Boolean(normalizeOptionalSymbol(position.localSymbol))
+  );
+  return contractSpecificMatches.length > 1 ? [] : rootMatches;
 };
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -182,6 +197,9 @@ type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 interface AccountState {
   summary: AccountSummary | null;
   positions: PositionItem[];
+  summariesByAccount: Record<string, AccountSummary>;
+  positionsByAccount: Record<string, PositionItem[]>;
+  selectedAccountId: string | null;
   status: RequestStatus;
   error?: string;
   serviceWarning: string | null;
@@ -190,6 +208,9 @@ interface AccountState {
 const initialState: AccountState = {
   summary: null,
   positions: [],
+  summariesByAccount: {},
+  positionsByAccount: {},
+  selectedAccountId: null,
   status: 'idle',
   serviceWarning: null
 };
@@ -199,13 +220,66 @@ const accountSlice = createSlice({
   initialState,
   reducers: {
     setAccountSummary(state, action: PayloadAction<AccountSummary>) {
-      state.summary = action.payload;
+      const accountId = action.payload.accountId.trim();
+      // Older degraded responses used DEMO as if it were a broker account.
+      // Remove that synthetic identity as soon as the corrected empty fallback
+      // or any real account snapshot arrives, including during Vite HMR sessions.
+      if (accountId !== 'DEMO') {
+        delete state.summariesByAccount.DEMO;
+        delete state.positionsByAccount.DEMO;
+        if (state.selectedAccountId === 'DEMO') {
+          const replacement = Object.values(state.summariesByAccount)[0] ?? null;
+          state.selectedAccountId = replacement?.accountId ?? null;
+          state.summary = replacement;
+          state.positions = replacement
+            ? state.positionsByAccount[replacement.accountId] ?? []
+            : [];
+        }
+      }
+      if (!accountId) {
+        return;
+      }
+      state.summariesByAccount[accountId] = action.payload;
+      if (!state.selectedAccountId || state.selectedAccountId === accountId) {
+        state.selectedAccountId = accountId;
+        state.summary = action.payload;
+        state.positions = state.positionsByAccount[accountId] ?? state.positions;
+      }
     },
     setPositions(state, action: PayloadAction<PositionItem[]>) {
       const next = reconcilePositions(state.positions, action.payload);
       if (next !== state.positions) {
         state.positions = next;
       }
+    },
+    setAccountPositions(
+      state,
+      action: PayloadAction<{ accountId: string; positions: PositionItem[] }>
+    ) {
+      const accountId = action.payload.accountId.trim();
+      if (!accountId) {
+        return;
+      }
+      const positions = action.payload.positions.filter((position) => {
+        const positionAccountId = position.accountId?.trim();
+        return !positionAccountId || positionAccountId === accountId;
+      });
+      const next = reconcilePositions(state.positionsByAccount[accountId] ?? [], positions);
+      state.positionsByAccount[accountId] = next;
+      state.selectedAccountId = state.selectedAccountId ?? accountId;
+      if (state.selectedAccountId === accountId) {
+        state.positions = next;
+      }
+    },
+    selectAccount(state, action: PayloadAction<string>) {
+      const accountId = action.payload;
+      const summary = state.summariesByAccount[accountId];
+      if (!summary) {
+        return;
+      }
+      state.selectedAccountId = accountId;
+      state.summary = summary;
+      state.positions = state.positionsByAccount[accountId] ?? [];
     },
     setAccountServiceWarning(state, action: PayloadAction<string | null | undefined>) {
       state.serviceWarning = action.payload ?? null;
@@ -215,6 +289,7 @@ const accountSlice = createSlice({
         return;
       }
       state.summary = { ...state.summary, ...action.payload };
+      state.summariesByAccount[state.summary.accountId] = state.summary;
     },
     upsertPosition(state, action: PayloadAction<PositionItem>) {
       const index = state.positions.findIndex((position) => position.id === action.payload.id);
@@ -277,6 +352,13 @@ const accountSlice = createSlice({
         state.status = 'succeeded';
         state.summary = action.payload.snapshot.account;
         state.positions = action.payload.snapshot.positions;
+        if (state.summary) {
+          state.summariesByAccount[state.summary.accountId] = state.summary;
+          state.selectedAccountId = state.selectedAccountId ?? state.summary.accountId;
+        }
+        if (state.selectedAccountId) {
+          state.positionsByAccount[state.selectedAccountId] = state.positions;
+        }
         state.serviceWarning = action.payload.snapshot.accountWarning ?? null;
       })
       .addCase(initializeDashboard.rejected, (state, action) => {
@@ -289,6 +371,8 @@ const accountSlice = createSlice({
 export const {
   setAccountSummary,
   setPositions,
+  setAccountPositions,
+  selectAccount,
   setAccountServiceWarning,
   updateAccountSummary,
   upsertPosition,

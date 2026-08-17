@@ -4,6 +4,7 @@ import {
   isCoalescableGetRequest,
   resolveRequestUrl
 } from './config';
+import { resolveInstrumentTypeHint } from '@utils/instruments';
 
 export interface SpecPackageSummary {
   id: number;
@@ -148,6 +149,7 @@ export interface SpecDeploymentSummary {
   runId?: string | null;
   symbolOverride?: string | null;
   symbol?: string | null;
+  instrumentType?: string | null;
   runtimeOverride?: Record<string, unknown>;
   runtimeState: Record<string, unknown>;
   subscriptionBindings: Array<Record<string, unknown>>;
@@ -210,6 +212,13 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     runId: typeof value.runId === 'string' ? value.runId : null,
     symbolOverride: typeof value.symbolOverride === 'string' ? value.symbolOverride : null,
     symbol: typeof value.symbol === 'string' ? value.symbol : null,
+    instrumentType: resolveInstrumentTypeHint(
+      value,
+      value.subscriptionBindings,
+      value.deploymentValidation,
+      value.runtimeOverride,
+      value.runtimeState
+    ),
     runtimeOverride: isRecord(value.runtimeOverride) ? value.runtimeOverride : {},
     runtimeState: isRecord(value.runtimeState) ? value.runtimeState : {},
     subscriptionBindings: Array.isArray(value.subscriptionBindings)

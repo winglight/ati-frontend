@@ -129,9 +129,9 @@ state = marketReducer(
 );
 
 const partialFiveMinuteBar = state.kline?.bars[0];
-assert(state.kline?.bars.length === 1, 'ticker updates inside an open 5m bucket should update the current bar');
-assert(partialFiveMinuteBar?.timestamp === '2026-03-09T14:25:00.000Z', 'partial 5m bar should remain anchored to the active bucket');
-assert(partialFiveMinuteBar?.close === 24308.75, 'ticker updates should move the current 5m close before the bucket closes');
+assert(state.kline?.bars.length === 1, 'ticker snapshots should not synthesize Kline bars');
+assert(partialFiveMinuteBar?.timestamp === '2026-03-09T14:25:00.000Z', 'ticker snapshots should preserve the Kline bucket');
+assert(partialFiveMinuteBar?.close === 24305, 'ticker snapshots should not overwrite bar-stream close prices');
 
 state = marketReducer(
   state,
@@ -165,9 +165,9 @@ state = marketReducer(
 );
 
 const livePartialBar = state.kline?.bars[state.kline.bars.length - 1];
-assert(state.kline?.bars.length === 2, 'ticker updates should create the next partial 5m bucket before close');
-assert(livePartialBar?.timestamp === '2026-03-09T14:30:00.000Z', 'new partial 5m bucket should start at the floored current interval');
-assert(livePartialBar?.open === 24305, 'new partial 5m bucket should open from the previous close');
-assert(livePartialBar?.close === 24312.25, 'new partial 5m bucket should track live ticker price immediately');
+assert(state.kline?.bars.length === 1, 'ticker snapshots should not create a new Kline bucket');
+assert(livePartialBar?.timestamp === '2026-03-09T14:25:00.000Z', 'bar-stream bucket should remain authoritative');
+assert(livePartialBar?.open === 24300, 'ticker snapshots should preserve the bar-stream open');
+assert(livePartialBar?.close === 24305, 'ticker snapshots should preserve the bar-stream close');
 
 console.log('marketSlice realtime aggregation tests passed');

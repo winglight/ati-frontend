@@ -9,7 +9,11 @@ import {
   ACCOUNT_SERVICE_OFFLINE_MESSAGE
 } from '@services/accountApi';
 import type { RootState } from '@store/index';
-import { setAccountServiceWarning, setAccountSummary, setPositions } from '@store/slices/accountSlice';
+import {
+  setAccountPositions,
+  setAccountServiceWarning,
+  setAccountSummary
+} from '@store/slices/accountSlice';
 
 const requireToken = (state: RootState): string => {
   const token = state.auth.token;
@@ -46,7 +50,10 @@ export const refreshAccountPositions = createAsyncThunk<void, void, { state: Roo
       );
       return;
     }
-    thunkAPI.dispatch(setPositions(mapAccountPositions(result.data)));
+    thunkAPI.dispatch(setAccountPositions({
+      accountId: result.data.account,
+      positions: mapAccountPositions(result.data)
+    }));
     thunkAPI.dispatch(setAccountServiceWarning(mergeServiceWarnings(result.serviceStatus)));
   }
 );

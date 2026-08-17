@@ -257,6 +257,7 @@ await (async () => {
         metrics={null}
         performance={null}
         fallbackMode={store.getState().strategies.fallbackMode}
+        active={false}
       />
     </Provider>
   );

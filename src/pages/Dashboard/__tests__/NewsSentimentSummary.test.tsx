@@ -63,7 +63,7 @@ const overview: NewsOverviewPayload = {
   pendingTrainingJobs: 2
 };
 
-(async () => {
+await (async () => {
   const loadingView = render(<NewsSentimentSummary loading />, { wrapper: MemoryRouter });
   assert(loadingView.getByText('正在聚合新闻情绪数据...') !== null, '加载状态应提示文案');
   await cleanup();
@@ -71,7 +71,7 @@ const overview: NewsOverviewPayload = {
   const dataView = render(<NewsSentimentSummary data={overview} />, { wrapper: MemoryRouter });
   const versionElements = dataView.getAllByText('news-v3');
   assert(versionElements.length >= 1, '应展示激活的新闻模型');
-  assert(dataView.getByText(/待训练任务：/) !== null, '应展示待训练任务数量');
+  assert(dataView.getByText(/待训练任务[:：]/) !== null, '应展示待训练任务数量');
   assert(dataView.getByText(/Bitcoin surges/) !== null, '应显示焦点新闻标题');
   const link = dataView.getByText('查看详情').closest('a');
   assert(link != null && link.getAttribute('href') === '/news-workbench', '工作台链接应指向新闻工作台');

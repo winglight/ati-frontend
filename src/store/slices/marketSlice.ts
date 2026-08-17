@@ -250,10 +250,11 @@ const marketSlice = createSlice({
       if (symbol && symbol !== snapshot.symbol) {
         snapshot.symbol = symbol;
       }
-      if (timeframe && timeframe !== snapshot.timeframe) {
+      const timeframeChanged = Boolean(timeframe && timeframe !== snapshot.timeframe);
+      if (timeframeChanged && timeframe) {
         snapshot.timeframe = timeframe;
       }
-      if (intervalSeconds !== undefined) {
+      if (intervalSeconds !== undefined && (timeframeChanged || snapshot.intervalSeconds <= 0)) {
         snapshot.intervalSeconds = intervalSeconds;
       }
       if (durationSeconds !== undefined) {
