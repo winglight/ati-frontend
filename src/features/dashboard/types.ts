@@ -2,6 +2,7 @@ import type { RiskRuleMetrics } from '@features/risk/types';
 
 export interface AccountSummary {
   accountId: string;
+  assetClass?: 'CRYPTO_SPOT' | 'CRYPTO_PERPETUAL' | null;
   currency?: string | null;
   balance: number;
   equity: number;
@@ -39,6 +40,7 @@ export type AccountAnalyticsSeriesMap = Partial<Record<AccountAnalyticsRange, Ac
 
 export interface PositionItem {
   id: string;
+  accountId?: string | null;
   contractId?: number | null;
   symbol: string;
   localSymbol?: string | null;
@@ -357,6 +359,7 @@ export interface StrategyItem {
   id: string;
   name: string;
   symbol: string;
+  instrumentType?: string | null;
   status: StrategyStatus;
   mode: 'live' | 'paper' | 'backtest';
   returnRate: number;

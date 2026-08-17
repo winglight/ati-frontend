@@ -32,6 +32,22 @@ export interface BrokerCapabilities {
   symbolExamples: Record<string, string[]>;
 }
 
+export interface PerpetualSafetySummary {
+  paperOnly: boolean;
+  executionTargetId: string;
+  marketDataTargetId: string;
+  positionMode: string;
+  marginMode: string;
+  leverageDecimal: string;
+  readiness: string;
+  reconciliationReady: boolean;
+  markAgeSeconds: number | null;
+  indexAgeSeconds: number | null;
+  fundingAgeSeconds: number | null;
+  minimumLiquidationDistanceDecimal: string | null;
+  fundingExposureDecimal: string;
+}
+
 export interface BrokerProfile {
   profileId: string;
   displayName: string;
@@ -47,6 +63,7 @@ export interface BrokerProfile {
   dryRun: boolean | null;
   diagnosticCodes: string[];
   capabilities: BrokerCapabilities | null;
+  perpetualSafety?: PerpetualSafetySummary | null;
 }
 
 export interface BrokerSwitchBlocker {
@@ -134,6 +151,11 @@ const asNullableString = (value: unknown): string | null => {
 
 const asBoolean = (value: unknown): boolean => value === true;
 
+const asNullableNumber = (value: unknown): number | null => {
+  const normalized = Number(value);
+  return value !== null && value !== '' && Number.isFinite(normalized) ? normalized : null;
+};
+
 const asStringArray = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((item) => asString(item)).filter(Boolean) : [];
 
@@ -164,6 +186,30 @@ const mapBrokerCapabilities = (value: unknown): BrokerCapabilities | null => {
   };
 };
 
+export const mapPerpetualSafetySummary = (
+  value: unknown
+): PerpetualSafetySummary | null => {
+  const payload = asObject(value);
+  if (!Object.keys(payload).length) return null;
+  return {
+    paperOnly: asBoolean(payload.paperOnly),
+    executionTargetId: asString(payload.executionTargetId),
+    marketDataTargetId: asString(payload.marketDataTargetId),
+    positionMode: asString(payload.positionMode, 'UNKNOWN'),
+    marginMode: asString(payload.marginMode, 'UNKNOWN'),
+    leverageDecimal: asString(payload.leverageDecimal),
+    readiness: asString(payload.readiness, 'unavailable'),
+    reconciliationReady: asBoolean(payload.reconciliationReady),
+    markAgeSeconds: asNullableNumber(payload.markAgeSeconds),
+    indexAgeSeconds: asNullableNumber(payload.indexAgeSeconds),
+    fundingAgeSeconds: asNullableNumber(payload.fundingAgeSeconds),
+    minimumLiquidationDistanceDecimal: asNullableString(
+      payload.minimumLiquidationDistanceDecimal
+    ),
+    fundingExposureDecimal: asString(payload.fundingExposureDecimal, '0')
+  };
+};
+
 const isBrokerSwitchStatus = (value: string): value is BrokerSwitchStatus =>
   (BROKER_SWITCH_STATUSES as readonly string[]).includes(value);
 
@@ -183,7 +229,8 @@ export const mapBrokerProfile = (value: unknown): BrokerProfile => {
     executionMode: asNullableString(payload.execution_mode),
     dryRun: typeof payload.dry_run === 'boolean' ? payload.dry_run : null,
     diagnosticCodes: asStringArray(payload.diagnostic_codes),
-    capabilities: mapBrokerCapabilities(payload.capabilities)
+    capabilities: mapBrokerCapabilities(payload.capabilities),
+    perpetualSafety: mapPerpetualSafetySummary(payload.perpetual_safety_summary)
   };
 };
 

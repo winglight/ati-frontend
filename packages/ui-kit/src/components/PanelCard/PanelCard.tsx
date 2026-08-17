@@ -10,7 +10,7 @@ export interface PanelAction {
 }
 
 export interface PanelCardProps {
-  title: string;
+  title?: ReactNode;
   children: ReactNode;
   actions?: PanelAction[];
   footer?: ReactNode;
@@ -24,10 +24,10 @@ export function PanelCard({ title, children, actions, footer, dense = false, cla
   return (
     <section className={clsx(styles.card, dense && styles.dense, className)}>
       <header className={styles.header}>
-        <div className={styles.titleBlock}>
-          <h3 className={styles.title}>{title}</h3>
+        {title || subtitle ? <div className={styles.titleBlock}>
+          {title ? <h3 className={styles.title}>{title}</h3> : null}
           {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
-        </div>
+        </div> : null}
         {headerMeta ? <div className={styles.headerMeta}>{headerMeta}</div> : null}
         {actions?.length ? (
           <div className={styles.actions}>

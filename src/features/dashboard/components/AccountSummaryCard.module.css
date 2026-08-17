@@ -3,6 +3,31 @@
   flex-direction: column;
 }
 
+.accountTabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.18rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  background: var(--color-bg-weak);
+}
+
+.accountTab {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.24rem 0.68rem;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.accountTabActive {
+  background: var(--color-primary);
+  color: #fff;
+}
+
 .metaRow {
   display: flex;
   align-items: center;

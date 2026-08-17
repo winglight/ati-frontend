@@ -40,6 +40,12 @@ import { acknowledgeNotificationById } from '@store/thunks/notifications';
 import { markNotificationRead } from '@store/slices/notificationsSlice';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { refreshAccountSummary, refreshAccountPositions } from '@store/thunks/account';
+import { selectAccount } from '@store/slices/accountSlice';
+import {
+  assetClassLabel,
+  hasDistinctCryptoAccountTypes,
+  resolveAccountSummaryAssetClass
+} from '@utils/instruments';
 import {
   cancelOrderById,
   closePosition,
@@ -154,16 +160,24 @@ function LazyOnVisible({
 }
 
 function DashboardPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const store = useStore<RootState>();
 
   const accountSummary = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
+  const summariesByAccount = useAppSelector((state) => state.account.summariesByAccount);
+  const positionsByAccount = useAppSelector((state) => state.account.positionsByAccount);
+  const selectedAccountId = useAppSelector((state) => state.account.selectedAccountId);
   const accountStatus = useAppSelector((state) => state.account.status);
   const accountWarning = useAppSelector((state) => state.account.serviceWarning);
   const activeBrokerAdapterId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
+  const activeBrokerProfile = useAppSelector((state) =>
+    state.brokerRuntime.profiles.find(
+      (profile) => profile.profileId === state.brokerRuntime.activeProfileId
+    ) ?? null
+  );
   const ordersState = useAppSelector((state) => state.orders);
   const orders = useMemo(() => ordersState.items, [ordersState.items]);
   const riskState = useAppSelector((state) => state.risk);
@@ -222,6 +236,7 @@ function DashboardPage() {
   );
   const [chartTimeframe, setChartTimeframe] = useState<string>(fallbackTimeframe);
   const [chartDuration, setChartDuration] = useState<string>(fallbackDuration);
+  const [selectedPositionAccountId, setSelectedPositionAccountId] = useState<string | null>(null);
   const [watchlistGroups, setWatchlistGroups] = useState<WatchlistGroup[]>([]);
   const [watchlistStatus, setWatchlistStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
@@ -231,6 +246,61 @@ function DashboardPage() {
     Record<string, { sl: number | null; tp: number | null }>
   >({});
   const [exitAtrValues, setExitAtrValues] = useState<Record<string, number | null>>({});
+
+  const accountOptions = useMemo(
+    () => Object.values(summariesByAccount)
+      .filter((item) => item.accountId.trim())
+      .sort((left, right) => {
+        const leftClass = resolveAccountSummaryAssetClass(left.accountId, left.assetClass);
+        const rightClass = resolveAccountSummaryAssetClass(right.accountId, right.assetClass);
+        const rank = { CRYPTO_SPOT: 0, CRYPTO_PERPETUAL: 1 } as const;
+        return rank[leftClass] - rank[rightClass] || left.accountId.localeCompare(right.accountId);
+      }),
+    [summariesByAccount]
+  );
+  const supportsMultiAccount = useMemo(() => {
+    const assetClasses = activeBrokerProfile?.capabilities?.assetClasses ?? [];
+    const accountFeatures = activeBrokerProfile?.capabilities?.accountFeatures ?? [];
+    return accountFeatures.includes('multi_account') &&
+      assetClasses.includes('CRYPTO_SPOT') &&
+      assetClasses.includes('CRYPTO_PERPETUAL') &&
+      accountOptions.length > 1 &&
+      hasDistinctCryptoAccountTypes(accountOptions);
+  }, [
+    accountOptions,
+    activeBrokerProfile?.capabilities?.accountFeatures,
+    activeBrokerProfile?.capabilities?.assetClasses
+  ]);
+  const positionAccountOptions = useMemo(
+    () => supportsMultiAccount
+      ? accountOptions.map((item) => ({
+          accountId: item.accountId,
+          label: assetClassLabel(
+            resolveAccountSummaryAssetClass(item.accountId, item.assetClass),
+            i18n.language
+          )
+        }))
+      : [],
+    [accountOptions, i18n.language, supportsMultiAccount]
+  );
+  const displayedPositions = supportsMultiAccount && selectedPositionAccountId
+    ? positionsByAccount[selectedPositionAccountId] ?? []
+    : positions;
+
+  useEffect(() => {
+    if (!supportsMultiAccount) {
+      setSelectedPositionAccountId(null);
+      return;
+    }
+    setSelectedPositionAccountId((current) =>
+      current && positionsByAccount[current] ? current : selectedAccountId ?? accountOptions[0]?.accountId ?? null
+    );
+  }, [accountOptions, positionsByAccount, selectedAccountId, supportsMultiAccount]);
+
+  const handleSelectAccount = useCallback((accountId: string) => {
+    dispatch(selectAccount(accountId));
+    setSelectedPositionAccountId(accountId);
+  }, [dispatch]);
 
   useEffect(() => {
     const available = new Set(timeframes.map((item) => item.value));
@@ -1329,12 +1399,18 @@ function DashboardPage() {
             <AccountSummaryCard
               account={accountSummary!}
               activeAdapterId={activeBrokerAdapterId}
+              accounts={supportsMultiAccount ? accountOptions : undefined}
+              selectedAccountId={selectedAccountId}
+              onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
               onRefresh={handleRefreshAccount}
             />
           </div>
           <div className={styles.panelSlot}>
             <PositionsPanel
-              positions={positions}
+              positions={displayedPositions}
+              positionAccounts={positionAccountOptions}
+              selectedPositionAccountId={selectedPositionAccountId}
+              onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
               symbols={symbols}
               exitTargets={exitOverlayTargets}
               exitAtrValues={exitAtrValues}

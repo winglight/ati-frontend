@@ -13,6 +13,7 @@ import styles from './StrategyDetailModal.module.css';
 import panelStyles from '@features/strategies/components/StrategyDetailPanel.module.css';
 import { PERIOD_OPTIONS } from '@features/strategies/components/StrategyDetailPanel';
 import StrategyPerformanceModal from '@features/strategies/components/StrategyPerformanceModal';
+import { instrumentDisplayLabel } from '@utils/instruments';
 
 interface StrategyDetailModalProps {
   open: boolean;
@@ -33,7 +34,7 @@ function StrategyDetailModal({
   onClose,
   onDelete
 }: StrategyDetailModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedPeriod, setSelectedPeriod] = useState<string>('day');
   const [headerExpanded, setHeaderExpanded] = useState<boolean>(false);
   const [performanceModalOpen, setPerformanceModalOpen] = useState<boolean>(false);
@@ -58,7 +59,11 @@ function StrategyDetailModal({
       return t('modals.strategy_detail.title');
     }
     const name = strategy.name ?? '—';
-    const primarySymbol = strategy.symbol ?? '—';
+    const primarySymbol = instrumentDisplayLabel(
+      strategy.symbol ?? '—',
+      strategy.instrumentType,
+      i18n.language
+    );
     const secondarySymbolRaw =
       detail?.secondarySymbol ?? (detail?.parameters?.symbol2 as string | number | null | undefined);
     const secondarySymbol =
@@ -67,9 +72,11 @@ function StrategyDetailModal({
         : secondarySymbolRaw !== null && secondarySymbolRaw !== undefined
           ? String(secondarySymbolRaw)
           : '';
-    const symbolLabel = secondarySymbol ? `${primarySymbol} / ${secondarySymbol}` : primarySymbol;
+    const symbolLabel = secondarySymbol
+      ? `${primarySymbol} / ${instrumentDisplayLabel(secondarySymbol, strategy.instrumentType, i18n.language)}`
+      : primarySymbol;
     return `${name} - ${symbolLabel}`;
-  }, [detail?.parameters, detail?.secondarySymbol, strategy, t]);
+  }, [detail?.parameters, detail?.secondarySymbol, i18n.language, strategy, t]);
 
   const headerActions = (
     <div className={styles.headerControls}>

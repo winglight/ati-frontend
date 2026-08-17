@@ -5,6 +5,7 @@ import { normalizeTimestampToUtc } from '../utils/timezone';
 import { useTranslation } from '@i18n';
 import { resolveOrderOriginLabel, resolveOrderActionStatus } from '../utils/orderLabels';
 import styles from './OrderSummaryCard.module.css';
+import { instrumentDisplayLabel } from '@utils/instruments';
 
 interface OrderSummaryCardProps {
   order: OrderItem;
@@ -111,6 +112,7 @@ function OrderSummaryCard({
     ? order.remaining
     : Math.max(quantityValue - (order.filled ?? 0), 0);
   const symbolLabel = order.symbol || '—';
+  const symbolDisplayLabel = instrumentDisplayLabel(symbolLabel, order.secType, i18n.language);
   const sideText = order.side === 'buy' ? t('dashboard.orders.card.side.buy') : t('dashboard.orders.card.side.sell');
   const entryPrice =
     order.type === 'market'
@@ -239,7 +241,7 @@ function OrderSummaryCard({
               onSelectSymbol?.(symbolLabel);
             }}
           >
-            {symbolLabel}
+            {symbolDisplayLabel}
           </button>
           <span className={clsx(styles.statusChip, styles[statusClass])}>{statusLabel}</span>
         </div>

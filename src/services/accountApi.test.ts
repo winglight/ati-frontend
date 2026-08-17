@@ -19,6 +19,7 @@ const payload: SummaryPayload = {
     InitialMarginRequirement: 37_500
   },
   fields: {
+    AssetClass: { value: 'CRYPTO_SPOT', currency: null },
     RealizedPnL: { value: '12,345.67', currency: 'USD' },
     UnrealizedPnL: { value: '(1,234.56)', currency: 'USD' },
     DailyPnL: { value: '845.12', currency: 'USD' }
@@ -30,6 +31,7 @@ const summary = mapAccountSummary(payload);
 assert(summary.pnlRealized === 12345.67, 'Realized PnL should parse numeric strings from fields');
 assert(summary.pnlUnrealized === -1234.56, 'Unrealized PnL should parse negative values wrapped in parentheses');
 assert(summary.pnlRealizedToday === 845.12, 'Realized today should parse optional field values when metrics are absent');
+assert(summary.assetClass === 'CRYPTO_SPOT', 'Explicit account asset class should be mapped');
 
 const ccxtSummary = mapAccountSummary({
   account: 'okx-demo',
@@ -329,7 +331,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 try {
   await fetchAccountSummary('token-1', { refresh: true });
   assert(
-    requestedUrl === '/account/summary?refresh=true',
+    String(requestedUrl).endsWith('/account/summary?refresh=true'),
     'Manual account summary refresh should request refresh=true'
   );
 } finally {

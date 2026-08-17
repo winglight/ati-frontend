@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import i18n, { useTranslation } from '@i18n';
 import type { SymbolInfo } from '../types';
+import { instrumentDisplayLabel } from '@utils/instruments';
 import styles from './SymbolCombobox.module.css';
 
 const l = (english: string, chinese: string) =>
@@ -28,7 +29,11 @@ const normalize = (input: string): string => input.trim().toUpperCase();
 
 const toOption = (symbol: SymbolInfo): ComboboxOption => ({
   value: normalize(symbol.symbol),
-  label: normalize(symbol.symbol),
+  label: instrumentDisplayLabel(
+    symbol.symbol,
+    symbol.secType,
+    i18n.resolvedLanguage ?? i18n.language
+  ),
   description: symbol.description,
   source: 'popular'
 });
@@ -49,7 +54,11 @@ const loadHistory = (): ComboboxOption[] => {
     return payload
       .map((item) => ({
         value: normalize(item.value),
-        label: normalize(item.value),
+        label: instrumentDisplayLabel(
+          item.value,
+          null,
+          i18n.resolvedLanguage ?? i18n.language
+        ),
         description: item.description,
         source: 'history' as const
       }))
@@ -169,7 +178,16 @@ function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolCombobo
 
     setHistory((previous) => {
       const next = [
-        { ...option, value: normalizedValue, label: normalizedValue, source: 'history' as const },
+        {
+          ...option,
+          value: normalizedValue,
+          label: instrumentDisplayLabel(
+            normalizedValue,
+            null,
+            i18n.resolvedLanguage ?? i18n.language
+          ),
+          source: 'history' as const
+        },
         ...previous.filter((item) => item.value !== normalizedValue)
       ].slice(0, MAX_HISTORY);
       persistHistory(next);

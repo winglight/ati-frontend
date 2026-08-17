@@ -69,7 +69,8 @@
           "ETF": "ETFs",
           "FUT": "Futures",
           "CRYPTO": "Crypto",
-          "CRYPTO_SPOT": "Crypto Spot"
+          "CRYPTO_SPOT": "Crypto Spot",
+          "CRYPTO_PERPETUAL": "Crypto Perpetual"
         },
         "features": {
           "account": "Account, positions, and PnL",
@@ -86,7 +87,8 @@
           "no_options": "No options",
           "no_fractional": "No fractional quantities",
           "no_replace": "No order replacement",
-          "no_scanner": "No market scanner"
+          "no_scanner": "No market scanner",
+          "perpetual_fixed_policy": "One-way/net positions, isolated margin, fixed 2x leverage; BTC and ETH USDT-linear perpetuals only"
         },
         "profile": {
           "default": {
@@ -105,8 +107,8 @@
             "limit": "Whole shares and configured iex/sip feed only; no futures, crypto, extended hours, or market depth."
           },
           "ccxt_crypto": {
-            "purpose": "Validate BTC/USDT and ETH/USDT Spot workflows against OKX Demo Trading through CCXT Pro.",
-            "limit": "Market and Limit GTC only. Every data and trading gate defaults off; credentials are never displayed or edited here."
+            "purpose": "Validate BTC and ETH Spot and USDT-linear perpetual workflows through one OKX Demo Trading adapter.",
+            "limit": "Paper only. Spot and perpetual targets are isolated; perpetual trading is fixed to one-way, isolated 2x and cannot be changed here."
           },
           "projectx_topstep": {
             "purpose": "Validate TopstepX / ProjectX futures workflows according to the system configuration.",
@@ -124,6 +126,25 @@
         "rolling_back": "Rolling back",
         "intervention": "Recovery required",
         "unknown": "Status unknown"
+      },
+      "perpetual_policy": "ONE-WAY · ISOLATED · 2x",
+      "safety": {
+        "title": "Perpetual safety",
+        "environment": "Environment",
+        "reconciliation": "Reconciliation",
+        "ready": "Ready",
+        "blocked": "Blocked",
+        "policy": "Execution policy",
+        "freshness": "Mark / index / funding age",
+        "liquidation": "Minimum liquidation distance",
+        "funding": "Next funding exposure",
+        "targets": "Execution / market targets",
+        "readiness": {
+          "trading_ready": "Ready",
+          "blocked": "Blocked",
+          "disconnected": "Disconnected",
+          "unavailable": "Unavailable"
+        }
       },
       "confirm": {
         "title": "Switch broker adapter",
@@ -1350,12 +1371,20 @@
     "order_detail": {
       "title": "Order Detail",
       "title_with_id": "Order Detail · {{id}}",
-      "subtitle": "View full parameters, fills and origin",
+      "subtitle": "Key execution details, origin and audit fields",
+      "overview_title": "Order overview",
+      "important_title": "Important order context",
+      "details_title": "Order and execution details",
       "summary": {
         "contract": "Contract",
         "side_type": "Side / Type",
         "quantity_filled_remaining": "Qty / Filled / Remaining",
+        "quantity": "Quantity",
+        "filled": "Filled",
+        "remaining": "Remaining",
+        "order_price": "Order Price",
         "limit_price": "Limit Price",
+        "stop_price": "Stop Price",
         "fill_price": "Fill Price",
         "status": "Status",
         "pnl": "PnL",
@@ -1365,6 +1394,12 @@
         "notes": "Notes",
         "origin": "Origin",
         "strategy_rule": "Strategy / Rule",
+        "execution_kind": "Execution Kind",
+        "intent_id": "Intent ID",
+        "exit_id": "Exit ID",
+        "decision_trace": "Decision Trace",
+        "sim_run": "Sim Run",
+        "exec_plan": "Exec Plan",
         "exchange_security_type": "Exchange / Sec Type",
         "account": "Account",
         "adapter_id": "Broker Adapter",

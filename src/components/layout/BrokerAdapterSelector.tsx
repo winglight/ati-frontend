@@ -98,6 +98,9 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
     [runtime.pendingTargetId, runtime.profiles]
   );
   const operationStatus = runtime.operation?.status ?? null;
+  const perpetualSafety = activeProfile?.profileId === 'ccxt_crypto'
+    ? activeProfile.perpetualSafety ?? null
+    : null;
   const manualIntervention = operationStatus === 'failed_manual_intervention';
   const switching =
     runtime.activateStatus === 'loading' ||
@@ -282,6 +285,11 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
       >
         <span className={styles.label}>{label}</span>
         <span className={styles.environment}>{environment}</span>
+        {activeProfile?.profileId === 'ccxt_crypto' ? (
+          <span className={styles.policy}>
+            {t('topbar.broker_switch.perpetual_policy')}
+          </span>
+        ) : null}
         <span className={styles.status} aria-live="polite">{statusLabel}</span>
         <span aria-hidden="true" className={styles.chevron}>▾</span>
       </button>
@@ -330,6 +338,9 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
                   <span>
                     {profile.environment}
                     {profile.executionMode ? ` · ${profile.executionMode}` : ''}
+                    {profile.profileId === 'ccxt_crypto'
+                      ? ` · ${t('topbar.broker_switch.perpetual_policy')}`
+                      : ''}
                   </span>
                 </span>
                 <span className={styles.optionState}>
@@ -342,6 +353,56 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
               </button>
             );
           })}
+          {perpetualSafety ? (
+            <div className={styles.safetySummary} aria-label={t('topbar.broker_switch.safety.title')}>
+              <div className={styles.safetyHeader}>
+                <strong>{t('topbar.broker_switch.safety.title')}</strong>
+                <span data-ready={perpetualSafety.readiness === 'trading_ready'}>
+                  {t(`topbar.broker_switch.safety.readiness.${perpetualSafety.readiness}`, {
+                    defaultValue: perpetualSafety.readiness
+                  })}
+                </span>
+              </div>
+              <dl>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.environment')}</dt>
+                  <dd>{perpetualSafety.paperOnly ? 'PAPER' : t('topbar.broker_switch.safety.blocked')}</dd>
+                </div>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.reconciliation')}</dt>
+                  <dd>
+                    {perpetualSafety.reconciliationReady
+                      ? t('topbar.broker_switch.safety.ready')
+                      : t('topbar.broker_switch.safety.blocked')}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.policy')}</dt>
+                  <dd>{perpetualSafety.positionMode} · {perpetualSafety.marginMode} · {perpetualSafety.leverageDecimal}x</dd>
+                </div>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.freshness')}</dt>
+                  <dd>
+                    M {perpetualSafety.markAgeSeconds?.toFixed(1) ?? '—'}s · I {perpetualSafety.indexAgeSeconds?.toFixed(1) ?? '—'}s · F {perpetualSafety.fundingAgeSeconds?.toFixed(1) ?? '—'}s
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.liquidation')}</dt>
+                  <dd>{perpetualSafety.minimumLiquidationDistanceDecimal ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>{t('topbar.broker_switch.safety.funding')}</dt>
+                  <dd>{perpetualSafety.fundingExposureDecimal} USDT</dd>
+                </div>
+                <div className={styles.safetyTargets}>
+                  <dt>{t('topbar.broker_switch.safety.targets')}</dt>
+                  <dd title={`${perpetualSafety.executionTargetId} · ${perpetualSafety.marketDataTargetId}`}>
+                    {perpetualSafety.executionTargetId} · {perpetualSafety.marketDataTargetId}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
           {activeProfile?.profileId === 'projectx_topstep' &&
           ['dry_run', 'read_only'].includes(activeProfile.executionMode ?? '') ? (
             <div className={styles.modeSetting}>

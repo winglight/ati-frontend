@@ -69,7 +69,8 @@
           "ETF": "ETF",
           "FUT": "期货",
           "CRYPTO": "数字资产",
-          "CRYPTO_SPOT": "数字资产现货"
+          "CRYPTO_SPOT": "数字资产现货",
+          "CRYPTO_PERPETUAL": "数字资产永续"
         },
         "features": {
           "account": "账户、持仓与 PnL",
@@ -86,7 +87,8 @@
           "no_options": "不支持期权",
           "no_fractional": "不支持碎股/小数数量",
           "no_replace": "不支持改单",
-          "no_scanner": "不支持市场扫描"
+          "no_scanner": "不支持市场扫描",
+          "perpetual_fixed_policy": "仅支持单向净持仓、逐仓、固定 2x，以及 BTC/ETH USDT 线性永续"
         },
         "profile": {
           "default": {
@@ -105,8 +107,8 @@
             "limit": "仅支持整股和 iex/sip 配置的数据源；不支持期货、数字资产、延长时段和市场深度。"
           },
           "ccxt_crypto": {
-            "purpose": "通过 CCXT Pro 连接 OKX Demo Trading，验证 BTC/USDT 与 ETH/USDT 现货流程。",
-            "limit": "仅支持 Market 与 Limit GTC；所有数据和交易门禁默认关闭，界面不显示或编辑凭据。"
+            "purpose": "通过同一个 OKX Demo Trading 适配器验证 BTC、ETH 现货与 USDT 线性永续流程。",
+            "limit": "仅限 Paper；现货与永续 target 严格隔离，永续固定单向、逐仓 2x，界面不能修改。"
           },
           "projectx_topstep": {
             "purpose": "按系统配置验证 TopstepX / ProjectX 期货流程。",
@@ -124,6 +126,25 @@
         "rolling_back": "正在回滚",
         "intervention": "需要管理员恢复",
         "unknown": "状态未知"
+      },
+      "perpetual_policy": "单向 · 逐仓 · 2x",
+      "safety": {
+        "title": "永续合约安全状态",
+        "environment": "环境",
+        "reconciliation": "对账状态",
+        "ready": "就绪",
+        "blocked": "已阻断",
+        "policy": "执行策略",
+        "freshness": "标记价 / 指数价 / 资金费率时效",
+        "liquidation": "最小强平距离",
+        "funding": "下一期资金费风险敞口",
+        "targets": "执行 / 行情目标",
+        "readiness": {
+          "trading_ready": "就绪",
+          "blocked": "已阻断",
+          "disconnected": "已断开",
+          "unavailable": "不可用"
+        }
       },
       "confirm": {
         "title": "切换 Broker Adapter",
@@ -1349,12 +1370,20 @@
     "order_detail": {
       "title": "订单详情",
       "title_with_id": "订单详情 · {{id}}",
-      "subtitle": "查看委托的完整参数、成交进度与来源",
+      "subtitle": "核心成交信息、来源与审计字段",
+      "overview_title": "订单概览",
+      "important_title": "重要订单上下文",
+      "details_title": "订单与执行信息",
       "summary": {
         "contract": "合约",
         "side_type": "方向 / 类型",
         "quantity_filled_remaining": "数量 / 成交 / 剩余",
+        "quantity": "数量",
+        "filled": "已成交",
+        "remaining": "剩余",
+        "order_price": "委托价",
         "limit_price": "委托价",
+        "stop_price": "触发价",
         "fill_price": "成交价",
         "status": "状态",
         "pnl": "PnL",
@@ -1364,6 +1393,12 @@
         "notes": "备注",
         "origin": "来源",
         "strategy_rule": "策略 / 规则",
+        "execution_kind": "执行类型",
+        "intent_id": "意图 ID",
+        "exit_id": "退出 ID",
+        "decision_trace": "决策追踪",
+        "sim_run": "仿真运行",
+        "exec_plan": "执行计划",
         "exchange_security_type": "交易所 / 品种",
         "account": "账户",
         "adapter_id": "Broker Adapter",

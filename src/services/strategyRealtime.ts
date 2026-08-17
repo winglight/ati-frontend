@@ -26,6 +26,7 @@ import {
   type StrategyRecordPayload,
   type StrategyMetricsResponse
 } from './strategyApi';
+import { resolveInstrumentTypeHint } from '@utils/instruments';
 import type {
   ActiveSubscriptionSummaryPayload,
   MarketSubscriptionStreamPayload,
@@ -366,6 +367,7 @@ export class StrategyRealtimeClient {
           ? payload.symbol
           : existing?.symbol ?? null,
       instrument: typeof payload.instrument === 'string' ? payload.instrument : null,
+      sec_type: resolveInstrumentTypeHint(payload, existing?.instrumentType),
       updated_at:
         typeof payload.updated_at === 'string'
           ? payload.updated_at

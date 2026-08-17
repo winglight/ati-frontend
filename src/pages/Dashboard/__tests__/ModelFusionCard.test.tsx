@@ -72,13 +72,13 @@ const overview: ModelOpsOverviewPayload = {
   ]
 };
 
-(async () => {
+await (async () => {
   const loadingView = render(<ModelFusionCard loading />);
   assert(loadingView.getByText('正在加载模型融合概览...') !== null, '加载状态应提示文案');
   await cleanup();
 
   const dataView = render(<ModelFusionCard data={overview} />);
-  assert(dataView.getByText(/激活版本：v3/) !== null, '应展示激活的模型版本');
+  assert(dataView.getByText(/激活版本[:：] v3/) !== null, '应展示激活的模型版本');
   assert(dataView.getByText('news-v2') !== null, '应显示关联的新闻模型版本');
   assert(dataView.getByText('0.914') !== null, '应渲染主要指标数值');
   await cleanup();

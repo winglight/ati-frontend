@@ -8,10 +8,10 @@ const originalDateTimeFormat = Intl.DateTimeFormat;
 const callOptions: Array<Intl.DateTimeFormatOptions | undefined> = [];
 
 try {
-  const mockedDateTimeFormat = ((
+  const mockedDateTimeFormat = (function (
     _locale?: string | string[],
     options?: Intl.DateTimeFormatOptions
-  ) => {
+  ) {
     callOptions.push(options);
     return {
       format: () => (options?.timeZone ? `tz:${options.timeZone}` : 'tz:default'),
