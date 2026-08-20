@@ -115,6 +115,8 @@ export interface LicenseSnapshot {
   } | null;
   runtime_recovery?: {
     service?: string;
+    operation_id?: string;
+    status?: 'scheduled' | 'ready' | 'failed' | string;
     attempted?: boolean;
     succeeded?: boolean;
     reason?: string;
@@ -236,6 +238,7 @@ export const syncCloudLicense = async (
     cloud_session_token: string;
     cloud_runtime_token?: string | null;
     cloud_runtime_token_expires_at?: string | null;
+    recovery_operation_id?: string | null;
   }
 ): Promise<LicenseSnapshot> =>
   requestJson<LicenseSnapshot>('/api/license/cloud/sync', {
@@ -247,6 +250,7 @@ export const syncCloudLicense = async (
 export interface LicenseRecoveryProgress {
   type: 'progress' | 'complete' | 'error';
   phase: 'binding' | 'license_ready' | 'restarting' | 'ready' | 'complete' | 'failed';
+  operation_id: string;
   progress: number;
   service?: string;
   completed?: number;
@@ -254,68 +258,6 @@ export interface LicenseRecoveryProgress {
   detail?: string;
   snapshot?: LicenseSnapshot;
 }
-
-export const syncCloudLicenseWithProgress = async (
-  token: string,
-  payload: {
-    cloud_session_token: string;
-    cloud_runtime_token?: string | null;
-    cloud_runtime_token_expires_at?: string | null;
-  },
-  onProgress: (progress: LicenseRecoveryProgress) => void
-): Promise<LicenseSnapshot> => {
-  const response = await fetch(resolveRequestUrl('/api/license/cloud/sync-stream'), {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/x-ndjson',
-      'Content-Type': 'application/json',
-      ...authHeaders(token)
-    },
-    body: JSON.stringify(payload)
-  });
-  if (!response.ok) {
-    let detail = 'Cloud license recovery failed';
-    try {
-      const errorPayload = await response.json() as { detail?: string };
-      detail = errorPayload.detail || detail;
-    } catch {
-      // Keep the stable error when the response is not JSON.
-    }
-    throw new LicenseApiError(detail, response.status);
-  }
-  if (!response.body) {
-    throw new LicenseApiError('Cloud license recovery stream is unavailable', response.status);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let snapshot: LicenseSnapshot | null = null;
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() ?? '';
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const event = JSON.parse(trimmed) as LicenseRecoveryProgress;
-      onProgress(event);
-      if (event.type === 'error') {
-        throw new LicenseApiError(event.detail || 'Local services failed to recover');
-      }
-      if (event.type === 'complete' && event.snapshot) {
-        snapshot = event.snapshot;
-      }
-    }
-    if (done) break;
-  }
-  if (!snapshot) {
-    throw new LicenseApiError('Cloud license recovery completed without a license snapshot');
-  }
-  return snapshot;
-};
 
 export const fetchCloudAccountSummary = async (token: string): Promise<CloudAccountSummary> =>
   requestJson<CloudAccountSummary>('/api/license/cloud/account-summary', {

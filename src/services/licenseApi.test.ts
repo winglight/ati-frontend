@@ -1,6 +1,7 @@
 import {
   hasCloudEnvironmentBinding,
   resolveLicenseStartupAction,
+  syncCloudLicense,
   type LicenseSnapshot
 } from './licenseApi';
 
@@ -58,3 +59,46 @@ assertEqual(
   null,
   'An active bound environment needs no startup action'
 );
+
+const originalFetch = globalThis.fetch;
+const capturedRequests: Array<{ url: string; init?: RequestInit }> = [];
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  capturedRequests.push({ url: String(input), init });
+  return new Response(JSON.stringify(snapshot({
+    license_state: 'active',
+    activation_required: false,
+    environment_id: 'env_bound',
+    runtime_recovery: {
+      operation_id: 'recovery_frontend_test',
+      status: 'scheduled'
+    }
+  })), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}) as typeof fetch;
+
+const accepted = await syncCloudLicense('local-token', {
+  cloud_session_token: 'cloud-session',
+  recovery_operation_id: 'recovery_frontend_test'
+});
+const capturedRequest = capturedRequests[0];
+if (!capturedRequest) {
+  throw new Error('Cloud binding request was not sent');
+}
+assertEqual(
+  accepted.runtime_recovery?.status,
+  'scheduled',
+  'Cloud binding should return after backend recovery is scheduled'
+);
+assertEqual(
+  capturedRequest.url.endsWith('/api/license/cloud/sync'),
+  true,
+  'Cloud binding should use the short JSON endpoint instead of a long recovery stream'
+);
+assertEqual(
+  JSON.parse(String(capturedRequest.init?.body)).recovery_operation_id,
+  'recovery_frontend_test',
+  'Cloud binding should correlate subsequent WebSocket recovery events'
+);
+globalThis.fetch = originalFetch;
