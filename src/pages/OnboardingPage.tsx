@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   resolveLicenseStartupAction,
-  syncCloudLicenseWithProgress,
+  syncCloudLicense,
   type LicenseRecoveryProgress
 } from '@services/licenseApi';
+import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
   loadLicenseSnapshot,
@@ -19,6 +20,14 @@ const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 type RecoveryPhase = 'idle' | 'running' | 'complete' | 'failed';
+const RECOVERY_OPERATION_STORAGE_KEY = 'ati.licenseRecoveryOperationId';
+
+const newRecoveryOperationId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `recovery_${crypto.randomUUID()}`;
+  }
+  return `recovery_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+};
 
 const recoveryMessage = (progress: LicenseRecoveryProgress | null): string => {
   if (!progress) return '';
@@ -115,10 +124,16 @@ function OnboardingPage() {
   }, [onboardingReason, startupAction]);
 
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
-  const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>('idle');
+  const persistedRecoveryOperationId = typeof window !== 'undefined'
+    ? window.sessionStorage.getItem(RECOVERY_OPERATION_STORAGE_KEY)
+    : null;
+  const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>(
+    persistedRecoveryOperationId ? 'running' : 'idle'
+  );
   const [recoveryProgress, setRecoveryProgress] = useState<LicenseRecoveryProgress | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const bindingWindowRef = useRef<Window | null>(null);
+  const recoveryOperationIdRef = useRef<string | null>(persistedRecoveryOperationId);
 
   useEffect(() => {
     if (licenseStatus === 'idle') {
@@ -142,46 +157,90 @@ function OnboardingPage() {
     return () => window.clearTimeout(timer);
   }, [navigate, recoveryPhase]);
 
+  useEffect(() => {
+    if (!authToken) return;
+    let subscription: WebSocketSubscription | null = null;
+    subscription = subscribeWebSocket({
+      name: 'license-recovery',
+      path: '/ws/events',
+      tokenProvider: () => authToken,
+      onOpen: () => {
+        subscription?.send({ action: 'subscribe', topics: ['license.recovery'] });
+      },
+      onMessage: (raw) => {
+        let envelope: { type?: string; event?: string; payload?: unknown };
+        try {
+          envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
+        } catch {
+          return;
+        }
+        if (envelope.type !== 'event' || envelope.event !== 'license.recovery') return;
+        const progress = envelope.payload as LicenseRecoveryProgress;
+        if (!progress || progress.operation_id !== recoveryOperationIdRef.current) return;
+        setRecoveryProgress(progress);
+        if (progress.snapshot) {
+          dispatch(hydrateLicenseSnapshot(progress.snapshot));
+        }
+        if (progress.type === 'complete' && progress.phase === 'complete') {
+          window.sessionStorage.removeItem(RECOVERY_OPERATION_STORAGE_KEY);
+          recoveryOperationIdRef.current = null;
+          setRecoveryPhase('complete');
+          return;
+        }
+        if (progress.type === 'error' || progress.phase === 'failed') {
+          window.sessionStorage.removeItem(RECOVERY_OPERATION_STORAGE_KEY);
+          recoveryOperationIdRef.current = null;
+          setRecoveryError(
+            progress.detail || l('Local service recovery failed.', '本地服务恢复失败。')
+          );
+          setRecoveryPhase('failed');
+        }
+      }
+    });
+    return () => subscription?.dispose();
+  }, [authToken, dispatch]);
+
   const recoverCloudLicense = useCallback((credentials: {
     cloudSessionToken: string;
     cloudRuntimeToken?: string | null;
     cloudRuntimeTokenExpiresAt?: string | null;
   }) => {
     if (handledCloudCallback || !authToken || !credentials.cloudSessionToken.trim()) return;
+    const operationId = newRecoveryOperationId();
+    recoveryOperationIdRef.current = operationId;
+    window.sessionStorage.setItem(RECOVERY_OPERATION_STORAGE_KEY, operationId);
     setHandledCloudCallback(true);
     setRecoveryPhase('running');
     setRecoveryError(null);
     setRecoveryProgress({
       type: 'progress',
       phase: 'binding',
+      operation_id: operationId,
       progress: 1
     });
-    void syncCloudLicenseWithProgress(
+    void syncCloudLicense(
       authToken,
       {
         cloud_session_token: credentials.cloudSessionToken.trim(),
         cloud_runtime_token: credentials.cloudRuntimeToken?.trim() || null,
-        cloud_runtime_token_expires_at: credentials.cloudRuntimeTokenExpiresAt ?? null
-      },
-      (progress) => {
-        setRecoveryProgress(progress);
-        if (progress.snapshot) {
-          dispatch(hydrateLicenseSnapshot(progress.snapshot));
-        }
+        cloud_runtime_token_expires_at: credentials.cloudRuntimeTokenExpiresAt ?? null,
+        recovery_operation_id: operationId
       }
     )
       .then((snapshot) => {
         dispatch(hydrateLicenseSnapshot(snapshot));
         window.history.replaceState(null, '', `${location.pathname}${location.hash ?? ''}`);
         setRecoveryProgress({
-          type: 'complete',
-          phase: 'complete',
-          progress: 100,
+          type: 'progress',
+          phase: 'license_ready',
+          operation_id: operationId,
+          progress: 10,
           snapshot
         });
-        setRecoveryPhase('complete');
       })
       .catch((syncError: unknown) => {
+        window.sessionStorage.removeItem(RECOVERY_OPERATION_STORAGE_KEY);
+        recoveryOperationIdRef.current = null;
         const detail = syncError instanceof Error
           ? syncError.message
           : l('Local service recovery failed.', '本地服务恢复失败。');
