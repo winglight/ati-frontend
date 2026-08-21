@@ -12,6 +12,7 @@ import { extractRootSymbol, normalizePriceByTick } from '@features/dashboard/uti
 
 import {
   resetMarketSubscription,
+  applyMarketPriceToKline,
   setMarketConnectionStatus,
   setMarketAvailability,
   setMarketKlineSnapshot,
@@ -162,6 +163,7 @@ const TICKER_DISPATCH_INTERVAL_MS = 500;
 const BAR_DISPATCH_INTERVAL_MS = 500;
 const LOG_PREFIX = '[MarketRealtime]';
 const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_MARKET_REALTIME === 'true';
+const TICKER_BAR_ROLLOVER_ENABLED = import.meta.env?.VITE_KLINE_TICKER_BAR_ROLLOVER_ENABLED !== 'false';
 
 type TimerHost = Pick<
   typeof globalThis,
@@ -1882,6 +1884,17 @@ export class MarketRealtimeClient {
     this.log('dispatching ticker snapshot', snapshot);
     this.dispatch(setTickerSnapshot(snapshot));
     const price = this.derivePriceFromTicker(snapshot);
+    const timeframe = this.timeframeProvider();
+    if (TICKER_BAR_ROLLOVER_ENABLED && price !== null && snapshot.symbol && snapshot.updatedAt && timeframe) {
+      const window = resolveAggregationWindow(timeframe);
+      this.dispatch(applyMarketPriceToKline({
+        symbol: snapshot.symbol,
+        timeframe,
+        price,
+        updatedAt: snapshot.updatedAt,
+        intervalSeconds: window.intervalSeconds
+      }));
+    }
     if (price !== null && snapshot.symbol) {
       this.dispatch(
         updatePositionPricingBatch([

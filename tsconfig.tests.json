@@ -28,6 +28,7 @@
   "include": [
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
+    "src/types/**/*.d.ts",
     "packages/ui-kit/src/**/*.ts",
     "packages/ui-kit/src/**/*.tsx",
     "types/**/*.d.ts"

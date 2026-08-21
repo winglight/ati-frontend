@@ -13,11 +13,27 @@ import type {
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { dedupeMarketBars } from '@services/marketApi';
+import { applyMarketPriceToBars } from '@features/market/bars/barLifecycle';
+import { MAX_CACHED_KLINE_BARS } from '@features/market/history/initialBarLoadPolicy';
+import { fetchEarlierMarketBars } from '@store/thunks/fetchEarlierMarketBars';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
-const MAX_KLINE_POINTS = 5_000;
-const MIN_KLINE_POINTS = 300;
+export { MAX_CACHED_KLINE_BARS };
+
+export interface KlineHistoryPagingState {
+  requestKey: string;
+  initialStatus: 'idle' | 'measuring' | 'loading' | 'ready' | 'failed';
+  earlierStatus: 'idle' | 'loading' | 'failed' | 'exhausted';
+  initialTargetBars: number;
+  oldestTimestamp: string | null;
+  nextBefore: string | null;
+  availabilityStart: string | null;
+  hasEarlier: boolean;
+  error: string | null;
+  consecutiveEmptyWindows: number;
+  boundaryReason: 'beginning' | 'max_cached' | null;
+}
 
 interface MarketState {
   depth: DepthSnapshot | null;
@@ -33,6 +49,8 @@ interface MarketState {
   lastSnapshotKey: string | null;
   lastSnapshotAt: number | null;
   lastSnapshotEmpty: boolean;
+  provisionalBarTimestamps: Record<string, true>;
+  history: KlineHistoryPagingState;
   subscription: MarketSubscriptionState;
 }
 
@@ -49,6 +67,20 @@ const initialState: MarketState = {
   lastSnapshotKey: null,
   lastSnapshotAt: null,
   lastSnapshotEmpty: false,
+  provisionalBarTimestamps: {},
+  history: {
+    requestKey: '',
+    initialStatus: 'idle',
+    earlierStatus: 'idle',
+    initialTargetBars: 0,
+    oldestTimestamp: null,
+    nextBefore: null,
+    availabilityStart: null,
+    hasEarlier: false,
+    error: null,
+    consecutiveEmptyWindows: 0,
+    boundaryReason: null
+  },
   subscription: {
     status: 'idle',
     metadata: null,
@@ -65,19 +97,13 @@ interface UpsertMarketBarPayload {
   durationSeconds?: number;
 }
 
-const resolveKlineLimit = (intervalSeconds?: number, durationSeconds?: number): number => {
-  if (
-    typeof intervalSeconds === 'number' &&
-    intervalSeconds > 0 &&
-    typeof durationSeconds === 'number' &&
-    durationSeconds > 0
-  ) {
-    const windowBars = Math.ceil(durationSeconds / intervalSeconds);
-    // Keep a little headroom for in-flight updates and out-of-order bars.
-    return Math.max(MIN_KLINE_POINTS, Math.min(MAX_KLINE_POINTS, windowBars * 2));
-  }
-  return MAX_KLINE_POINTS;
-};
+interface ApplyMarketPriceToKlinePayload {
+  symbol: string;
+  timeframe: string;
+  price: number;
+  updatedAt: string;
+  intervalSeconds: number;
+}
 
 const trimBars = (bars: MarketBar[], limit: number): MarketBar[] => {
   if (!Number.isFinite(limit) || bars.length <= limit) {
@@ -166,9 +192,8 @@ const tickerSnapshotsEqual = (
 };
 
 const normalizeKlineSnapshot = (snapshot: MarketKlineSnapshot): MarketKlineSnapshot => {
-  const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
   const deduped = dedupeMarketBars(snapshot.bars ?? []);
-  const bars = trimBars(deduped, limit);
+  const bars = trimBars(deduped, MAX_CACHED_KLINE_BARS);
   return {
     ...snapshot,
     bars,
@@ -181,10 +206,44 @@ const marketSlice = createSlice({
   initialState,
   reducers: {
     setSelectedSymbol(state, action: PayloadAction<string>) {
+      if (state.selectedSymbol !== action.payload) {
+        state.provisionalBarTimestamps = {};
+        state.kline = null;
+        state.availability = null;
+        state.ticker = null;
+      }
       state.selectedSymbol = action.payload;
     },
     setSelectedTimeframe(state, action: PayloadAction<string>) {
+      if (state.selectedTimeframe !== action.payload) {
+        state.provisionalBarTimestamps = {};
+        state.kline = null;
+        state.availability = null;
+        state.ticker = null;
+      }
       state.selectedTimeframe = action.payload;
+    },
+    resetMarketHistory(
+      state,
+      action: PayloadAction<{
+        requestKey: string;
+        initialTargetBars: number;
+        initialStatus?: KlineHistoryPagingState['initialStatus'];
+      }>
+    ) {
+      state.history = {
+        requestKey: action.payload.requestKey,
+        initialStatus: action.payload.initialStatus ?? 'idle',
+        earlierStatus: 'idle',
+        initialTargetBars: action.payload.initialTargetBars,
+        oldestTimestamp: null,
+        nextBefore: null,
+        availabilityStart: null,
+        hasEarlier: false,
+        error: null,
+        consecutiveEmptyWindows: 0,
+        boundaryReason: null
+      };
     },
     updateDepthSnapshot(state, action: PayloadAction<DepthSnapshot>) {
       state.depth = action.payload;
@@ -193,13 +252,10 @@ const marketSlice = createSlice({
       const snapshot = action.payload;
       if (!snapshot) {
         state.kline = null;
+        state.provisionalBarTimestamps = {};
         return;
       }
       const normalizedSnapshot = normalizeKlineSnapshot(snapshot);
-      const limit = resolveKlineLimit(
-        normalizedSnapshot.intervalSeconds,
-        normalizedSnapshot.durationSeconds
-      );
       if (
         state.kline &&
         state.kline.symbol === normalizedSnapshot.symbol &&
@@ -210,8 +266,15 @@ const marketSlice = createSlice({
           ...state.kline.bars,
           ...normalizedSnapshot.bars
           ]),
-          limit
+          MAX_CACHED_KLINE_BARS
         );
+        for (const bar of normalizedSnapshot.bars) {
+          delete state.provisionalBarTimestamps[bar.timestamp];
+        }
+        const retained = new Set(mergedBars.map((bar) => bar.timestamp));
+        for (const timestamp of Object.keys(state.provisionalBarTimestamps)) {
+          if (!retained.has(timestamp)) delete state.provisionalBarTimestamps[timestamp];
+        }
         state.kline = {
           ...state.kline,
           ...normalizedSnapshot,
@@ -220,6 +283,7 @@ const marketSlice = createSlice({
         };
       } else {
         state.kline = normalizedSnapshot;
+        state.provisionalBarTimestamps = {};
       }
     },
     setMarketAvailability(state, action: PayloadAction<MarketAvailability | null>) {
@@ -231,8 +295,51 @@ const marketSlice = createSlice({
       }
       state.ticker = action.payload;
     },
+    applyMarketPriceToKline(state, action: PayloadAction<ApplyMarketPriceToKlinePayload>) {
+      const { symbol, timeframe, price, updatedAt, intervalSeconds } = action.payload;
+      if (!symbol || !timeframe || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) return;
+      if (!state.kline) {
+        state.kline = {
+          symbol,
+          timeframe,
+          intervalSeconds,
+          durationSeconds: 0,
+          bars: [],
+          end: null
+        };
+      }
+      const snapshot = state.kline;
+      if (
+        snapshot.symbol.trim().toUpperCase() !== symbol.trim().toUpperCase() ||
+        snapshot.timeframe !== timeframe
+      ) {
+        return;
+      }
+      const bucketTimestamp = floorTimestampToInterval(updatedAt, intervalSeconds);
+      const result = applyMarketPriceToBars(snapshot.bars, {
+        price,
+        updatedAt,
+        intervalSeconds,
+        existingBarIsProvisional: Boolean(bucketTimestamp && state.provisionalBarTimestamps[bucketTimestamp])
+      });
+      if (!result.changed) return;
+      snapshot.bars = trimBars(result.bars, MAX_CACHED_KLINE_BARS);
+      snapshot.end = snapshot.bars[snapshot.bars.length - 1]?.timestamp ?? null;
+      if (result.provisionalTimestamp) {
+        state.provisionalBarTimestamps[result.provisionalTimestamp] = true;
+      }
+      const retained = new Set(snapshot.bars.map((bar) => bar.timestamp));
+      for (const timestamp of Object.keys(state.provisionalBarTimestamps)) {
+        if (!retained.has(timestamp)) delete state.provisionalBarTimestamps[timestamp];
+      }
+    },
     upsertMarketBar(state, action: PayloadAction<UpsertMarketBarPayload>) {
       const { bar, symbol, timeframe, intervalSeconds, durationSeconds } = action.payload;
+      if (
+        symbol && state.selectedSymbol &&
+        symbol.trim().toUpperCase() !== state.selectedSymbol.trim().toUpperCase()
+      ) return;
+      if (timeframe && state.selectedTimeframe && timeframe !== state.selectedTimeframe) return;
       if (!state.kline) {
         state.kline = {
           symbol: symbol ?? state.selectedSymbol ?? '',
@@ -247,20 +354,15 @@ const marketSlice = createSlice({
       if (!snapshot) {
         return;
       }
-      if (symbol && symbol !== snapshot.symbol) {
-        snapshot.symbol = symbol;
-      }
+      if (symbol && snapshot.symbol && symbol.trim().toUpperCase() !== snapshot.symbol.trim().toUpperCase()) return;
+      if (timeframe && snapshot.timeframe && timeframe !== snapshot.timeframe) return;
       const timeframeChanged = Boolean(timeframe && timeframe !== snapshot.timeframe);
-      if (timeframeChanged && timeframe) {
-        snapshot.timeframe = timeframe;
-      }
       if (intervalSeconds !== undefined && (timeframeChanged || snapshot.intervalSeconds <= 0)) {
         snapshot.intervalSeconds = intervalSeconds;
       }
       if (durationSeconds !== undefined) {
         snapshot.durationSeconds = durationSeconds;
       }
-      const limit = resolveKlineLimit(snapshot.intervalSeconds, snapshot.durationSeconds);
       const { bar: normalizedBar, aggregated } = normalizeBarForTargetInterval(
         bar,
         snapshot.intervalSeconds,
@@ -280,9 +382,10 @@ const marketSlice = createSlice({
         nextBars = [...snapshot.bars, normalizedBar];
       }
       nextBars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
-      nextBars = trimBars(nextBars, limit);
+      nextBars = trimBars(nextBars, MAX_CACHED_KLINE_BARS);
       snapshot.bars = nextBars;
       snapshot.end = nextBars.length ? nextBars[nextBars.length - 1].timestamp : null;
+      delete state.provisionalBarTimestamps[normalizedBar.timestamp];
     },
     setMarketSubscriptionPending(
       state,
@@ -380,6 +483,7 @@ const marketSlice = createSlice({
         state.kline = action.payload.snapshot.marketKline
           ? normalizeKlineSnapshot(action.payload.snapshot.marketKline)
           : state.kline;
+        if (action.payload.snapshot.marketKline) state.provisionalBarTimestamps = {};
         state.availability = action.payload.snapshot.marketAvailability ?? state.availability;
         state.ticker = action.payload.snapshot.marketTicker ?? state.ticker;
       })
@@ -390,24 +494,91 @@ const marketSlice = createSlice({
       .addCase(fetchMarketSnapshot.pending, (state, action) => {
         state.status = 'loading';
         state.error = undefined;
-        const { symbol, timeframe, durationSeconds, requireRealtime } = action.meta.arg;
-        state.lastSnapshotKey = `${symbol}__${timeframe}__${durationSeconds ?? ''}__${requireRealtime ? 'realtime' : 'historical'}`;
+        const { symbol, timeframe, durationSeconds, targetBars, minimumBars, requireRealtime } = action.meta.arg;
+        state.lastSnapshotKey = `${symbol}__${timeframe}__${durationSeconds ?? ''}${targetBars === undefined ? '' : `__${targetBars}`}${minimumBars === undefined ? '' : `__min-${minimumBars}`}__${requireRealtime ? 'realtime' : 'historical'}`;
         state.lastSnapshotAt = Date.now();
         state.lastSnapshotEmpty = false;
+        if (state.history.requestKey.startsWith(`${symbol}|${timeframe}|`)) {
+          state.history.initialStatus = 'loading';
+          state.history.error = null;
+        }
       })
       .addCase(fetchMarketSnapshot.fulfilled, (state, action) => {
+        if (action.payload.requestKey && state.history.requestKey !== action.payload.requestKey) return;
         state.status = 'succeeded';
         if (action.payload.kline) {
-          state.kline = normalizeKlineSnapshot(action.payload.kline);
+          const authoritative = normalizeKlineSnapshot(action.payload.kline);
+          const sameStream = state.kline &&
+            state.kline.symbol.trim().toUpperCase() === authoritative.symbol.trim().toUpperCase() &&
+            state.kline.timeframe === authoritative.timeframe;
+          const authoritativeLastMs = Date.parse(authoritative.bars[authoritative.bars.length - 1]?.timestamp ?? '');
+          const newerProvisional = sameStream && Number.isFinite(authoritativeLastMs)
+            ? state.kline!.bars.filter((bar) =>
+                Date.parse(bar.timestamp) > authoritativeLastMs && Boolean(state.provisionalBarTimestamps[bar.timestamp])
+              )
+            : [];
+          const mergedBars = trimBars(dedupeMarketBars([...authoritative.bars, ...newerProvisional]), MAX_CACHED_KLINE_BARS);
+          state.kline = { ...authoritative, bars: mergedBars, end: mergedBars[mergedBars.length - 1]?.timestamp ?? null };
+          state.provisionalBarTimestamps = Object.fromEntries(
+            newerProvisional.map((bar) => [bar.timestamp, true as const])
+          );
         }
         state.availability = action.payload.availability ?? null;
         state.ticker = action.payload.ticker ?? null;
         state.lastSnapshotEmpty = !action.payload.kline;
+        if (
+          state.history.requestKey.startsWith(`${action.payload.symbol}|${action.payload.timeframe}|`) ||
+          state.history.requestKey === action.payload.requestKey
+        ) {
+          const bars = action.payload.kline?.bars ?? [];
+          const oldestTimestamp = bars[0]?.timestamp ?? null;
+          const availabilityStart = action.payload.availability?.start;
+          state.history.initialStatus = 'ready';
+          state.history.oldestTimestamp = oldestTimestamp;
+          state.history.nextBefore = oldestTimestamp;
+          state.history.availabilityStart = availabilityStart ?? null;
+          state.history.consecutiveEmptyWindows = 0;
+          state.history.boundaryReason = null;
+          state.history.hasEarlier = Boolean(
+            oldestTimestamp &&
+            (!availabilityStart || Date.parse(oldestTimestamp) > Date.parse(availabilityStart)) &&
+            bars.length < MAX_CACHED_KLINE_BARS
+          );
+        }
       })
       .addCase(fetchMarketSnapshot.rejected, (state, action) => {
         state.status = 'failed';
         state.error = action.error.message;
         state.lastSnapshotEmpty = false;
+        if (state.history.requestKey.startsWith(`${action.meta.arg.symbol}|${action.meta.arg.timeframe}|`)) {
+          state.history.initialStatus = 'failed';
+          state.history.error = action.error.message ?? '首次行情加载失败';
+        }
+      })
+      .addCase(fetchEarlierMarketBars.pending, (state, action) => {
+        if (state.history.requestKey !== action.meta.arg.requestKey) return;
+        state.history.earlierStatus = 'loading';
+        state.history.error = null;
+      })
+      .addCase(fetchEarlierMarketBars.fulfilled, (state, action) => {
+        if (state.history.requestKey !== action.payload.requestKey || !state.kline) return;
+        const merged = dedupeMarketBars([...action.payload.bars, ...state.kline.bars]);
+        state.kline.bars = merged.slice(-MAX_CACHED_KLINE_BARS);
+        state.kline.end = state.kline.bars[state.kline.bars.length - 1]?.timestamp ?? null;
+        state.history.oldestTimestamp = state.kline.bars[0]?.timestamp ?? null;
+        state.history.nextBefore = action.payload.nextBefore;
+        state.history.consecutiveEmptyWindows = action.payload.bars.length
+          ? 0
+          : state.history.consecutiveEmptyWindows + action.payload.emptyWindows;
+        const maxCached = state.kline.bars.length >= MAX_CACHED_KLINE_BARS;
+        state.history.hasEarlier = action.payload.hasEarlier && !maxCached;
+        state.history.boundaryReason = maxCached ? 'max_cached' : action.payload.exhaustedReason;
+        state.history.earlierStatus = state.history.hasEarlier ? 'idle' : 'exhausted';
+      })
+      .addCase(fetchEarlierMarketBars.rejected, (state, action) => {
+        if (state.history.requestKey !== action.meta.arg.requestKey) return;
+        state.history.earlierStatus = 'failed';
+        state.history.error = action.error.message ?? '加载更早行情失败';
       });
   }
 });
@@ -415,10 +586,12 @@ const marketSlice = createSlice({
 export const {
   setSelectedSymbol,
   setSelectedTimeframe,
+  resetMarketHistory,
   updateDepthSnapshot,
   setMarketKlineSnapshot,
   setMarketAvailability,
   setTickerSnapshot,
+  applyMarketPriceToKline,
   upsertMarketBar,
   setMarketSubscriptionPending,
   setMarketSubscriptionReady,

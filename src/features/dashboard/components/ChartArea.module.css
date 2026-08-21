@@ -106,6 +106,20 @@
   user-select: none;
 }
 
+.historyLoading {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  left: 92px;
+  padding: 5px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #475569;
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .chartAxis {
   display: block;
   width: 80px;

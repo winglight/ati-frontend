@@ -41,6 +41,18 @@ if (enableTestRoutes) {
     element: <StrategyDetailE2EPage />,
     errorElement: <RouteError />
   });
+  const IndicatorChartE2EPage = lazy(() => import('@pages/__tests__/IndicatorChartE2EPage'));
+  testRoutes.push({
+    path: '/__test__/indicator-chart',
+    element: <IndicatorChartE2EPage />,
+    errorElement: <RouteError />
+  });
+  const MarketMonitorLayoutE2EPage = lazy(() => import('@pages/__tests__/MarketMonitorLayoutE2EPage'));
+  testRoutes.push({
+    path: '/__test__/market-monitor-layout',
+    element: <MarketMonitorLayoutE2EPage />,
+    errorElement: <RouteError />
+  });
 }
 
 function RequireAuthLayout() {
@@ -284,9 +296,10 @@ const routes: RouteObject[] = [
     element: <RequireOnboardingAuth />,
     errorElement: <RouteError />
   },
+  ...testRoutes,
   {
     element: <RequireAuthLayout />,
-    children: [...baseRoutes, ...testRoutes]
+    children: baseRoutes
   },
   {
     path: '*',

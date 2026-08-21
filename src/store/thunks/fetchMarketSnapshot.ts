@@ -7,21 +7,25 @@ export interface FetchMarketSnapshotArgs {
   symbol: string;
   timeframe: string;
   durationSeconds?: number;
+  targetBars?: number;
+  minimumBars?: number;
   refreshAvailability?: boolean;
   requireRealtime?: boolean;
   force?: boolean;
+  requestKey?: string;
 }
 
 export type FetchMarketSnapshotPayload = MarketSnapshotResult & {
   symbol: string;
   timeframe: string;
+  requestKey?: string;
 };
 
 const SNAPSHOT_REQUEST_COOLDOWN_MS = 5000;
 const EMPTY_SNAPSHOT_COOLDOWN_MS = 60000;
 
 const buildSnapshotKey = (args: FetchMarketSnapshotArgs): string =>
-  `${args.symbol}__${args.timeframe}__${args.durationSeconds ?? ''}__${args.requireRealtime ? 'realtime' : 'historical'}`;
+  `${args.symbol}__${args.timeframe}__${args.durationSeconds ?? ''}${args.targetBars === undefined ? '' : `__${args.targetBars}`}${args.minimumBars === undefined ? '' : `__min-${args.minimumBars}`}__${args.requireRealtime ? 'realtime' : 'historical'}`;
 
 export const fetchMarketSnapshot = createAsyncThunk<
   FetchMarketSnapshotPayload,
@@ -29,7 +33,7 @@ export const fetchMarketSnapshot = createAsyncThunk<
   { state: RootState }
 >(
   'market/fetchSnapshot',
-  async ({ symbol, timeframe, durationSeconds, refreshAvailability, requireRealtime }, thunkAPI) => {
+  async ({ symbol, timeframe, durationSeconds, targetBars, minimumBars, refreshAvailability, requireRealtime, requestKey }, thunkAPI) => {
     const state = thunkAPI.getState();
     const token = state.auth.token;
     if (!token) {
@@ -40,6 +44,8 @@ export const fetchMarketSnapshot = createAsyncThunk<
       symbol,
       timeframe,
       durationSeconds,
+      targetBars,
+      minimumBars,
       refreshAvailability,
       requireRealtime
     });
@@ -47,7 +53,8 @@ export const fetchMarketSnapshot = createAsyncThunk<
     return {
       ...snapshot,
       symbol,
-      timeframe
+      timeframe,
+      requestKey
     };
   },
   {

@@ -513,6 +513,8 @@ const buildSnapshotKey = (params: {
   symbol: string;
   timeframe?: string | null;
   durationSeconds?: number;
+  targetBars?: number;
+  minimumBars?: number;
   refreshAvailability?: boolean;
   requireRealtime?: boolean;
 }): string =>
@@ -520,6 +522,8 @@ const buildSnapshotKey = (params: {
     params.symbol,
     params.timeframe ?? '',
     params.durationSeconds ?? '',
+    params.targetBars ?? '',
+    params.minimumBars ?? '',
     params.refreshAvailability ? 'refresh' : 'default',
     params.requireRealtime ? 'realtime' : 'historical'
   ].join('__');
@@ -599,6 +603,8 @@ export const loadMarketSnapshot = async (
     timeframe?: string | null;
     intervalSeconds?: number;
     durationSeconds?: number;
+    targetBars?: number;
+    minimumBars?: number;
     refreshAvailability?: boolean;
     requireRealtime?: boolean;
   }
@@ -676,7 +682,7 @@ export const loadMarketSnapshot = async (
       } catch (error) {
         if (error instanceof MarketApiError) {
           if (error.status === 404) {
-            datasetMissing = true;
+            datasetMissing = !availability || availability.fileCount <= 0;
           } else if (error.status === 503) {
             // service unavailable, fall through with empty snapshot
           } else {
@@ -685,6 +691,45 @@ export const loadMarketSnapshot = async (
         } else {
           throw error;
         }
+      }
+    }
+
+    const minimumBars = Math.max(0, Math.floor(params.minimumBars ?? 0));
+    if (!datasetMissing && minimumBars > 0 && (kline?.bars.length ?? 0) < minimumBars) {
+      let expandedBars = kline?.bars ?? [];
+      let windowEndMs = startAt.getTime() - 1;
+      const availabilityStartMs = availability?.start ? Date.parse(availability.start) : Number.NaN;
+      for (let expansion = 0; expansion < 3 && expandedBars.length < minimumBars; expansion += 1) {
+        const windowStartMs = windowEndMs - durationSeconds * 1000;
+        try {
+          const payload = await fetchMarketHistorical(token, {
+            symbol: params.symbol,
+            timeframe: sourceTimeframe,
+            start: new Date(windowStartMs).toISOString(),
+            end: new Date(windowEndMs).toISOString()
+          });
+          const olderBars = (payload.items ?? [])
+            .map(mapMarketBar)
+            .filter((bar): bar is MarketBar => Boolean(bar));
+          expandedBars = dedupeMarketBars([...olderBars, ...expandedBars]);
+        } catch (error) {
+          if (!(error instanceof MarketApiError) || error.status !== 404) throw error;
+        }
+        if (Number.isFinite(availabilityStartMs) && windowStartMs <= availabilityStartMs) break;
+        windowEndMs = windowStartMs - 1;
+      }
+      if (expandedBars.length) {
+        const bars = params.targetBars && params.targetBars > 0
+          ? expandedBars.slice(-Math.floor(params.targetBars))
+          : expandedBars;
+        kline = {
+          symbol: params.symbol,
+          timeframe: timeframe ?? '',
+          intervalSeconds,
+          durationSeconds,
+          bars,
+          end: bars[bars.length - 1]?.timestamp ?? null
+        };
       }
     }
 
@@ -767,6 +812,14 @@ export const loadMarketSnapshot = async (
         suggestedEnd: null,
         pendingBackfill: false,
         backfillJobId: null
+      };
+    }
+    if (kline && params.targetBars && params.targetBars > 0 && kline.bars.length > params.targetBars) {
+      const bars = kline.bars.slice(-Math.floor(params.targetBars));
+      kline = {
+        ...kline,
+        bars,
+        end: bars[bars.length - 1]?.timestamp ?? kline.end
       };
     }
     const ticker = realtimeTicker ?? (kline ? deriveTickerFromKline(kline) : null);

@@ -1,0 +1,429 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  CandlestickSeries,
+  ColorType,
+  createChart,
+  createSeriesMarkers,
+  HistogramSeries,
+  LineStyle,
+  type CandlestickData,
+  type HistogramData,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type LogicalRange,
+  type SeriesMarker,
+  type SeriesType,
+  type Time,
+  type UTCTimestamp
+} from 'lightweight-charts';
+import { useTranslation } from '@i18n';
+import type { MarketBar, TradeMarker } from '../types';
+import type { PriceOverlay } from './CandlestickChart';
+import { formatWithTimezone } from '../../../utils/timezone.js';
+import styles from './PineEnabledMarketChart.module.css';
+import { type ResinBars, type ResinViz } from '@nullarch/resin-lightweight-charts';
+import { resinToIndicatorRenderSpec } from '@features/indicators/adapters/resin/resinToIndicatorRenderSpec';
+import { LightweightChartsIndicatorRenderer } from '@features/indicators/renderers/lightweight/LightweightChartsIndicatorRenderer';
+import type { IndicatorRenderSpec } from '@features/indicators/render-spec/types';
+
+export interface ResinIndicatorLayer {
+  id: string;
+  visible: boolean;
+  viz?: ResinViz;
+  data?: ResinBars;
+  renderSpec?: IndicatorRenderSpec;
+  title?: string;
+  runtimeVersion?: string;
+  dataRevision?: string;
+}
+
+interface PineEnabledMarketChartProps {
+  bars: MarketBar[];
+  height?: number;
+  overlays?: PriceOverlay[];
+  tradeMarkers?: TradeMarker[];
+  intervalSeconds?: number | null;
+  loadingMore?: boolean;
+  initialLoading?: boolean;
+  onLoadEarlier?: () => void;
+  onLoadLater?: () => void;
+  onViewportWidthChange?: (width: number) => void;
+  indicatorLayers?: ResinIndicatorLayer[];
+}
+
+interface NormalizedBar {
+  source: MarketBar;
+  time: UTCTimestamp;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
+  const byTimestamp = new Map<number, NormalizedBar>();
+  for (const bar of bars) {
+    const timestampMs = Date.parse(bar.timestamp);
+    const open = bar.open ?? bar.close;
+    const close = bar.close ?? bar.open;
+    const high = bar.high ?? (open != null && close != null ? Math.max(open, close) : null);
+    const low = bar.low ?? (open != null && close != null ? Math.min(open, close) : null);
+    if (
+      !Number.isFinite(timestampMs) ||
+      open == null || close == null || high == null || low == null ||
+      ![open, close, high, low].every(Number.isFinite) ||
+      high < Math.max(open, close) ||
+      low > Math.min(open, close)
+    ) continue;
+    byTimestamp.set(timestampMs, {
+      source: bar,
+      time: Math.floor(timestampMs / 1000) as UTCTimestamp,
+      open,
+      high,
+      low,
+      close,
+      volume: Number.isFinite(bar.volume) ? bar.volume ?? 0 : 0
+    });
+  }
+  return [...byTimestamp.values()].sort((left, right) => left.time - right.time);
+};
+
+const toLocale = (language: string): string =>
+  language.toLowerCase().startsWith('zh') ? 'zh-CN' : language.toLowerCase().startsWith('en') ? 'en-US' : language;
+
+const markerLabel = (marker: TradeMarker): string => {
+  if (marker.warning === 'execution_outside_bar_range') return '?';
+  if (marker.label) return marker.label;
+  return marker.positionEffect === 'open' ? 'O' : marker.positionEffect === 'close' ? 'C' : '?';
+};
+
+const findMarkerTime = (
+  marker: TradeMarker,
+  bars: NormalizedBar[],
+  intervalSeconds: number | null | undefined
+): UTCTimestamp | null => {
+  const markerMs = typeof marker.timestamp === 'number'
+    ? marker.timestamp
+    : Date.parse(marker.timestamp);
+  if (!Number.isFinite(markerMs)) return null;
+  const markerSeconds = markerMs / 1000;
+  for (let index = bars.length - 1; index >= 0; index -= 1) {
+    const current = bars[index]!;
+    const next = bars[index + 1];
+    const end = next?.time ?? current.time + Math.max(1, intervalSeconds ?? 1);
+    if (markerSeconds >= current.time && markerSeconds < end) return current.time;
+  }
+  return null;
+};
+
+export default function PineEnabledMarketChart({
+  bars,
+  height = 400,
+  overlays = [],
+  tradeMarkers = [],
+  intervalSeconds = null,
+  loadingMore = false,
+  initialLoading = false,
+  onLoadEarlier,
+  onLoadLater,
+  onViewportWidthChange,
+  indicatorLayers = []
+}: PineEnabledMarketChartProps) {
+  const { t, i18n } = useTranslation();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const markerPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const indicatorHandlesRef = useRef<Array<{ remove: () => void }>>([]);
+  const callbacksRef = useRef({ onLoadEarlier, onLoadLater, loadingMore });
+  const dataIdentityRef = useRef<{ first: number | null; last: number | null; length: number } | null>(null);
+  const latestRangeRef = useRef<LogicalRange | null>(null);
+  const edgeRequestAtRef = useRef(0);
+  const locale = toLocale(i18n.language || 'en-US');
+  const normalizedBars = useMemo(() => normalizeBars(bars), [bars]);
+  const indicatorBarColors = useMemo(() => {
+    const colors = new Map<number, string>();
+    for (const layer of indicatorLayers) {
+      if (!layer.visible) continue;
+      if (layer.renderSpec) {
+        const times = layer.data?.time
+          ? Array.from(layer.data.time, (time) => Math.floor(Number(time) / 1000))
+          : layer.renderSpec.plots[0]?.points.map((point) => point.time) ??
+            layer.renderSpec.candles[0]?.points.map((point) => point.time) ?? [];
+        layer.renderSpec.barColors.forEach((color, index) => {
+          const time = times[index];
+          if (color && time !== undefined) colors.set(time, color);
+        });
+      } else if (layer.viz && layer.data?.time) {
+        for (const entry of layer.viz.barcolors) {
+          for (let sourceIndex = 0; sourceIndex < layer.data.close.length; sourceIndex += 1) {
+            const targetIndex = sourceIndex + entry.offset;
+            const timeMs = Number(layer.data.time[targetIndex]);
+            const color = entry.colors?.[sourceIndex] ?? entry.color;
+            if (color && Number.isFinite(timeMs)) colors.set(Math.floor(timeMs / 1000), color);
+          }
+        }
+      }
+    }
+    return colors;
+  }, [indicatorLayers]);
+  const indicatorTables = useMemo(() => indicatorLayers.flatMap((layer) =>
+    layer.visible ? (layer.renderSpec?.tables ?? []) : []
+  ), [indicatorLayers]);
+
+  callbacksRef.current = { onLoadEarlier, onLoadLater, loadingMore };
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const chart = createChart(container, {
+      width: Math.max(1, container.clientWidth),
+      height,
+      layout: {
+        background: { type: ColorType.Solid, color: '#ffffff' },
+        textColor: '#475569',
+        panes: { separatorColor: '#e2e8f0', separatorHoverColor: '#94a3b8', enableResize: true },
+        attributionLogo: true
+      },
+      grid: {
+        vertLines: { color: 'rgba(148, 163, 184, 0.10)' },
+        horzLines: { color: 'rgba(148, 163, 184, 0.14)' }
+      },
+      crosshair: { vertLine: { labelBackgroundColor: '#334155' }, horzLine: { labelBackgroundColor: '#334155' } },
+      localization: {
+        locale,
+        timeFormatter: (time: Time) => {
+          if (typeof time !== 'number') return String(time);
+          return formatWithTimezone(new Date(time * 1000), {
+            month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+          }, locale, null) ?? '';
+        }
+      },
+      timeScale: { rightOffset: 8, barSpacing: 8, minBarSpacing: 2, timeVisible: true, secondsVisible: false }
+    });
+    const candleSeries = chart.addSeries(CandlestickSeries, {
+      upColor: '#4ade80', downColor: '#f87171', borderUpColor: '#16a34a', borderDownColor: '#dc2626',
+      wickUpColor: '#16a34a', wickDownColor: '#dc2626'
+    });
+    const volumeSeries = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: 'volume' },
+      priceScaleId: ''
+    });
+    volumeSeries.moveToPane(1);
+    chart.panes()[1]?.setHeight(Math.max(72, Math.round(height * 0.24)));
+    const markerPlugin = createSeriesMarkers(candleSeries, []);
+
+    chartRef.current = chart;
+    candleSeriesRef.current = candleSeries;
+    volumeSeriesRef.current = volumeSeries;
+    markerPluginRef.current = markerPlugin;
+
+    const handleRangeChange = (range: LogicalRange | null) => {
+      latestRangeRef.current = range;
+      if (!range) return;
+      const info = candleSeries.barsInLogicalRange(range);
+      if (!info) return;
+      const now = Date.now();
+      if (info.barsBefore < 30 && !callbacksRef.current.loadingMore && now - edgeRequestAtRef.current > 800) {
+        edgeRequestAtRef.current = now;
+        callbacksRef.current.onLoadEarlier?.();
+      }
+      if (info.barsAfter < 10) callbacksRef.current.onLoadLater?.();
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeChange);
+
+    const resize = () => {
+      const width = Math.max(1, Math.round(container.getBoundingClientRect().width || container.clientWidth));
+      chart.applyOptions({ width, height });
+      onViewportWidthChange?.(width);
+    };
+    resize();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
+    observer?.observe(container);
+    window.addEventListener('resize', resize);
+
+    return () => {
+      window.removeEventListener('resize', resize);
+      observer?.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeChange);
+      markerPlugin.detach();
+      chart.remove();
+      chartRef.current = null;
+      candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+      markerPluginRef.current = null;
+      priceLinesRef.current = [];
+      indicatorHandlesRef.current = [];
+      dataIdentityRef.current = null;
+    };
+  }, [height, locale, onViewportWidthChange]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    const volumeSeries = volumeSeriesRef.current;
+    if (!chart || !candleSeries || !volumeSeries) return;
+    if (!normalizedBars.length) {
+      candleSeries.setData([]);
+      volumeSeries.setData([]);
+      dataIdentityRef.current = null;
+      return;
+    }
+    const previous = dataIdentityRef.current;
+    const visibleRange = chart.timeScale().getVisibleLogicalRange();
+    const first = normalizedBars[0]!.time;
+    const last = normalizedBars[normalizedBars.length - 1]!.time;
+    const prependedCount = previous && previous.last === last && first < (previous.first ?? first)
+      ? normalizedBars.length - previous.length
+      : 0;
+    const replacedDataset = Boolean(previous && (normalizedBars.length < previous.length || (previous.first !== first && previous.last !== last)));
+
+    candleSeries.setData(normalizedBars.map(({ time, open, high, low, close }) => {
+      const color = indicatorBarColors.get(time);
+      return {
+        time, open, high, low, close,
+        ...(color ? { color, wickColor: color, borderColor: color } : {})
+      } satisfies CandlestickData;
+    }));
+    volumeSeries.setData(normalizedBars.map(({ time, volume, close, open }) => ({
+      time,
+      value: volume,
+      color: close >= open ? 'rgba(22, 163, 74, 0.45)' : 'rgba(220, 38, 38, 0.45)'
+    } satisfies HistogramData)));
+
+    if (!previous || replacedDataset) chart.timeScale().scrollToRealTime();
+    else if (prependedCount > 0 && visibleRange) {
+      chart.timeScale().setVisibleLogicalRange({ from: visibleRange.from + prependedCount, to: visibleRange.to + prependedCount });
+    } else if (latestRangeRef.current && previous.last !== last && latestRangeRef.current.to >= previous.length - 3) {
+      chart.timeScale().scrollToRealTime();
+    }
+    dataIdentityRef.current = { first, last, length: normalizedBars.length };
+  }, [indicatorBarColors, normalizedBars]);
+
+  useEffect(() => {
+    const series = candleSeriesRef.current;
+    if (!series) return;
+    for (const line of priceLinesRef.current) series.removePriceLine(line);
+    priceLinesRef.current = overlays.filter((overlay) => Number.isFinite(overlay.price)).map((overlay) =>
+      series.createPriceLine({
+        price: overlay.price,
+        color: overlay.color,
+        lineWidth: 1,
+        lineStyle: overlay.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        axisLabelVisible: true,
+        title: overlay.label
+      })
+    );
+  }, [overlays]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const volumeSeries = volumeSeriesRef.current;
+    for (const handle of indicatorHandlesRef.current) handle.remove();
+    indicatorHandlesRef.current = [];
+    if (!chart) return;
+    const visibleLayers = indicatorLayers.filter((layer) => layer.visible);
+    // Both Resin V1 and the IR contract use pane 1 for a non-overlay indicator.
+    const renderer = new LightweightChartsIndicatorRenderer(
+      0,
+      candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
+    );
+    indicatorHandlesRef.current = visibleLayers.flatMap((layer) => {
+      const spec = layer.renderSpec ?? (layer.viz && layer.data ? resinToIndicatorRenderSpec({
+        indicatorId: layer.id,
+        title: layer.title ?? layer.id,
+        runtimeVersion: layer.runtimeVersion ?? '0.2.2',
+        dataRevision: layer.dataRevision ?? '',
+        viz: layer.viz,
+        bars: layer.data
+      }) : null);
+      return spec ? [renderer.apply(chart, spec)] : [];
+    });
+    // Create the indicator pane first so Lightweight Charts does not collapse an
+    // otherwise-empty pane index while moving volume out of the way.
+    volumeSeries?.moveToPane(visibleLayers.some((layer) => !(layer.renderSpec?.overlay ?? layer.viz?.overlay ?? true)) ? 2 : 1);
+    return () => {
+      for (const handle of indicatorHandlesRef.current) handle.remove();
+      indicatorHandlesRef.current = [];
+    };
+  }, [indicatorLayers]);
+
+  useEffect(() => {
+    const plugin = markerPluginRef.current;
+    if (!plugin) return;
+    const markers = tradeMarkers.map((marker): SeriesMarker<Time> | null => {
+      const time = findMarkerTime(marker, normalizedBars, intervalSeconds);
+      const side = marker.side?.toLowerCase();
+      if (time == null || (side !== 'buy' && side !== 'sell')) return null;
+      return {
+        time,
+        position: side === 'buy' ? 'belowBar' : 'aboveBar',
+        shape: side === 'buy' ? 'arrowUp' : 'arrowDown',
+        color: marker.warning ? '#f59e0b' : side === 'buy' ? '#16a34a' : '#dc2626',
+        text: markerLabel(marker)
+      };
+    }).filter((marker): marker is SeriesMarker<Time> => marker !== null).sort((left, right) => Number(left.time) - Number(right.time));
+    plugin.setMarkers(markers);
+  }, [intervalSeconds, normalizedBars, tradeMarkers]);
+
+  return (
+    <div className={styles.shell} style={{ height }}>
+      {loadingMore ? (
+        <div className={styles.historyLoading} role="status" aria-live="polite">
+          {t('dashboard.kline.chart.loading_history', 'Loading earlier bars…')}
+        </div>
+      ) : null}
+      <div ref={containerRef} className={styles.chart} aria-label={t('dashboard.kline.chart.aria_label')} />
+      {indicatorTables.length ? <div className={styles.indicatorTableLayer} aria-label="Pine indicator tables">
+        {indicatorTables.map((table) => <div key={table.id} className={styles.indicatorTableAnchor} data-position={table.position}>
+          <table
+            className={styles.indicatorTable}
+            style={{
+              backgroundColor: table.backgroundColor,
+              borderColor: table.frameColor,
+              borderWidth: table.frameWidth
+            }}
+          >
+            <tbody>{table.cells.map((row, rowIndex) => <tr key={`${table.id}:row:${rowIndex}`}>
+              {row.map((cell, columnIndex) => cell.hidden ? null : <td
+                key={`${table.id}:cell:${rowIndex}:${columnIndex}`}
+                colSpan={cell.colSpan}
+                rowSpan={cell.rowSpan}
+                title={cell.tooltip || undefined}
+                style={{
+                  color: cell.textColor,
+                  backgroundColor: cell.backgroundColor,
+                  borderColor: table.borderColor,
+                  borderWidth: table.borderWidth,
+                  textAlign: cell.horizontalAlign,
+                  verticalAlign: cell.verticalAlign,
+                  fontFamily: cell.fontFamily === 'monospace' ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : 'inherit',
+                  fontSize: typeof cell.textSize === 'number'
+                    ? `${cell.textSize}px`
+                    : ({ tiny: '10px', small: '12px', normal: '14px', large: '18px', huge: '24px' }[cell.textSize] ?? '14px'),
+                  ...(cell.width > 0 ? { minWidth: `${cell.width}px` } : {}),
+                  ...(cell.height > 0 ? { height: `${cell.height}px` } : {})
+                }}
+              >{cell.text}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>)}
+      </div> : null}
+      {normalizedBars.length < 2 ? (
+        <div className={styles.emptyState} role="status" aria-live="polite" aria-busy={initialLoading}>
+          {initialLoading
+            ? t('dashboard.kline.chart.loading_initial', 'Loading chart…')
+            : normalizedBars.length
+              ? t('dashboard.kline.chart.wait_first_tick')
+              : t('dashboard.kline.chart.no_data')}
+        </div>
+      ) : null}
+    </div>
+  );
+}

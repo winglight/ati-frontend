@@ -4,7 +4,15 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-import marketReducer, { setMarketKlineSnapshot, setTickerSnapshot, upsertMarketBar } from './marketSlice';
+import marketReducer, {
+  applyMarketPriceToKline,
+  setSelectedSymbol,
+  setSelectedTimeframe,
+  setMarketKlineSnapshot,
+  setTickerSnapshot,
+  upsertMarketBar
+} from './marketSlice';
+import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 
 let state = marketReducer(undefined, { type: 'market/init' });
 
@@ -169,5 +177,113 @@ assert(state.kline?.bars.length === 1, 'ticker snapshots should not create a new
 assert(livePartialBar?.timestamp === '2026-03-09T14:25:00.000Z', 'bar-stream bucket should remain authoritative');
 assert(livePartialBar?.open === 24300, 'ticker snapshots should preserve the bar-stream open');
 assert(livePartialBar?.close === 24305, 'ticker snapshots should preserve the bar-stream close');
+
+state = marketReducer(
+  state,
+  applyMarketPriceToKline({
+    symbol: 'MNQ',
+    timeframe: '5m',
+    intervalSeconds: 300,
+    price: 24308.75,
+    updatedAt: '2026-03-09T14:29:59.000Z'
+  })
+);
+assert(state.kline?.bars.length === 1, 'same-bucket price event should update without appending');
+assert(state.kline?.bars[0]?.close === 24305, 'same-bucket ticker should not overwrite an authoritative bar');
+
+state = marketReducer(
+  state,
+  applyMarketPriceToKline({
+    symbol: 'MNQ',
+    timeframe: '5m',
+    intervalSeconds: 300,
+    price: 24312.25,
+    updatedAt: '2026-03-09T14:30:00.000Z'
+  })
+);
+state = marketReducer(
+  state,
+  applyMarketPriceToKline({
+    symbol: 'MNQ',
+    timeframe: '5m',
+    intervalSeconds: 300,
+    price: 24315,
+    updatedAt: '2026-03-09T14:35:00.000Z'
+  })
+);
+assert(state.kline?.bars.length === 3, 'successive price boundaries should persist both provisional bars');
+assert(state.kline?.bars[1]?.timestamp === '2026-03-09T14:30:00.000Z', '14:30 provisional should remain');
+assert(state.kline?.bars[2]?.timestamp === '2026-03-09T14:35:00.000Z', '14:35 provisional should append');
+assert(Boolean(state.provisionalBarTimestamps['2026-03-09T14:30:00.000Z']), 'provisional metadata should be tracked');
+
+state = marketReducer(
+  state,
+  upsertMarketBar({
+    symbol: 'MNQ',
+    timeframe: '5m',
+    intervalSeconds: 300,
+    bar: {
+      timestamp: '2026-03-09T14:30:00.000Z',
+      open: 24309,
+      high: 24320,
+      low: 24307,
+      close: 24318,
+      volume: 99
+    }
+  })
+);
+assert(state.kline?.bars[1]?.close === 24318, 'authoritative bar should replace provisional OHLC');
+assert(!state.provisionalBarTimestamps['2026-03-09T14:30:00.000Z'], 'authoritative bar should clear provisional metadata');
+assert(state.kline?.bars[2]?.timestamp === '2026-03-09T14:35:00.000Z', 'newer provisional should survive reconciliation');
+
+state = marketReducer(
+  state,
+  fetchMarketSnapshot.fulfilled(
+    {
+      symbol: 'MNQ',
+      timeframe: '5m',
+      kline: {
+        symbol: 'MNQ',
+        timeframe: '5m',
+        intervalSeconds: 300,
+        durationSeconds: 86400,
+        bars: [
+          {
+            timestamp: '2026-03-09T14:30:00.000Z',
+            open: 24309,
+            high: 24320,
+            low: 24307,
+            close: 24318,
+            volume: 99
+          }
+        ],
+        end: '2026-03-09T14:30:00.000Z'
+      },
+      availability: null,
+      ticker: null
+    },
+    'snapshot-request',
+    {
+      symbol: 'MNQ',
+      timeframe: '5m',
+      durationSeconds: 86400,
+      requireRealtime: true
+    }
+  )
+);
+assert(state.kline?.bars.length === 2, 'snapshot refresh should retain a newer provisional bucket');
+assert(state.kline?.bars[0]?.timestamp === '2026-03-09T14:30:00.000Z', 'snapshot should remain authoritative through its latest bucket');
+assert(state.kline?.bars[1]?.timestamp === '2026-03-09T14:35:00.000Z', 'snapshot refresh should not erase the newer provisional bucket');
+assert(Boolean(state.provisionalBarTimestamps['2026-03-09T14:35:00.000Z']), 'retained provisional metadata should survive snapshot refresh');
+
+state = marketReducer(state, setSelectedSymbol('ES'));
+state = marketReducer(state, setSelectedTimeframe('1m'));
+state = marketReducer(state, upsertMarketBar({
+  symbol: 'NQ',
+  timeframe: '1m',
+  intervalSeconds: 60,
+  bar: { timestamp: '2026-03-09T14:40:00.000Z', open: 1, high: 1, low: 1, close: 1, volume: 1 }
+}));
+assert(state.kline === null, 'a late bar for another symbol must not initialize the selected stream');
 
 console.log('marketSlice realtime aggregation tests passed');

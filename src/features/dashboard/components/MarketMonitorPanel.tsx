@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import type {
@@ -15,7 +15,10 @@ import type {
   TimeframeOption
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
-import CandlestickChart, { PriceOverlay } from './CandlestickChart';
+import type { PriceOverlay } from './CandlestickChart';
+import PineEnabledMarketChart from './PineEnabledMarketChart';
+import type { ResinIndicatorLayer } from './PineEnabledMarketChart';
+import IndicatorControls from '@features/indicators/components/IndicatorControls';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
@@ -39,7 +42,7 @@ interface MarketMonitorPanelProps {
   connectionStatus: MarketConnectionStatus;
   subscriptionNotice?: string | null;
   monitorActive: boolean;
-  selectedDuration: string;
+  authToken?: string | null;
   position: PositionItem | null;
   riskRule: RiskRuleItem | null;
   riskRuleSaving: boolean;
@@ -48,21 +51,18 @@ interface MarketMonitorPanelProps {
   onTimeframeChange: (timeframe: string) => void;
   onToggleMonitor: () => void;
   onRefresh: () => void;
-  onDurationChange: (duration: string) => void;
+  onLoadEarlier?: () => void;
+  loadingEarlier?: boolean;
+  initialHistoryLoading?: boolean;
+  historyEarlierStatus?: 'idle' | 'loading' | 'failed' | 'exhausted';
+  historyBoundaryReason?: 'beginning' | 'max_cached' | null;
+  historyError?: string | null;
+  onChartViewportWidthChange?: (width: number) => void;
   onSaveRiskRule: (input: SaveRiskRuleArgs) => void;
   onToggleRiskRule: (rule: RiskRuleItem, enabled: boolean) => void;
   onRetryConnection: () => void;
   exitTarget?: { sl: number | null; tp: number | null } | null;
 }
-
-type DurationKey = '1d' | '1w' | '1M' | '1y';
-
-const DURATION_OPTIONS: Array<{ value: DurationKey; label: string }> = [
-  { value: '1d', label: '1d' },
-  { value: '1w', label: '1w' },
-  { value: '1M', label: '1M' },
-  { value: '1y', label: '1y' }
-];
 
 const DEBUG_MARKET_MONITOR = import.meta.env?.VITE_DEBUG_MARKET_MONITOR === 'true';
 const TIMESTAMP_TIMEZONE_SUFFIX = /(Z|z|[+-]\d{2}:?\d{2})$/;
@@ -134,108 +134,7 @@ export const selectBestTickerPrice = (
   return null;
 };
 
-const formatVolume = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(2)}M`;
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(2)}K`;
-  }
-  return value.toLocaleString();
-};
-
-const formatTimeRange = (value: MarketAvailability | null): string => {
-  if (!value) {
-    return '—';
-  }
-  if (value.status === 'missing') {
-    if (value.pendingBackfill) {
-      const jobHint = value.backfillJobId
-        ? l(` (job ${value.backfillJobId.slice(0, 8)})`, `（任务 ${value.backfillJobId.slice(0, 8)}）`)
-        : '';
-      return l(`No local ${value.symbol} ${value.timeframe} data. A backfill was submitted automatically${jobHint}`, `本地暂无 ${value.symbol} ${value.timeframe} 数据，已自动提交回补${jobHint}`);
-    }
-    const start = value.suggestedStart ? new Date(value.suggestedStart).toLocaleString() : '—';
-    const end = value.suggestedEnd ? new Date(value.suggestedEnd).toLocaleString() : '—';
-    return l(`No local ${value.symbol} ${value.timeframe} data. Recommended backfill: ${start} ~ ${end}`, `本地暂无 ${value.symbol} ${value.timeframe} 数据，建议回补 ${start} ~ ${end}`);
-  }
-  const start = value.start ? new Date(value.start).toLocaleString() : '—';
-  const end = value.end ? new Date(value.end).toLocaleString() : '—';
-  return l(`Coverage: ${start} ~ ${end} · ${value.fileCount ?? 0} files`, `覆盖区间：${start} ~ ${end} · 文件 ${value.fileCount ?? 0} 个`);
-};
-
 // 已移除 DOM 信号时间格式化，避免保留无用函数
-
-const floorTimestampToInterval = (timestamp: string, intervalSeconds: number): string | null => {
-  if (!timestamp || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) {
-    return null;
-  }
-  const timestampMs = Date.parse(timestamp);
-  if (!Number.isFinite(timestampMs)) {
-    return null;
-  }
-  const bucketMs = Math.floor(timestampMs / (intervalSeconds * 1000)) * intervalSeconds * 1000;
-  return new Date(bucketMs).toISOString();
-};
-
-export const buildRenderableBars = (
-  bars: MarketBar[],
-  latestPrice: number | null,
-  updatedAt: string | null | undefined,
-  intervalSeconds: number | null | undefined
-): MarketBar[] => {
-  if (!bars.length || latestPrice == null || !Number.isFinite(latestPrice) || !updatedAt) {
-    return bars;
-  }
-  if (!Number.isFinite(intervalSeconds) || intervalSeconds == null || intervalSeconds <= 0) {
-    return bars;
-  }
-
-  const lastBar = bars[bars.length - 1];
-  if (!lastBar) {
-    return bars;
-  }
-
-  const lastBucket = floorTimestampToInterval(lastBar.timestamp, intervalSeconds);
-  const liveBucket = floorTimestampToInterval(updatedAt, intervalSeconds);
-  if (!lastBucket || !liveBucket) {
-    return bars;
-  }
-
-  const lastBucketMs = Date.parse(lastBucket);
-  const liveBucketMs = Date.parse(liveBucket);
-  if (!Number.isFinite(lastBucketMs) || !Number.isFinite(liveBucketMs)) {
-    return bars;
-  }
-
-  if (liveBucketMs < lastBucketMs) {
-    return bars;
-  }
-
-  if (liveBucketMs === lastBucketMs) {
-    const nextLastBar: MarketBar = {
-      ...lastBar,
-      high: Math.max(lastBar.high, lastBar.open, latestPrice),
-      low: Math.min(lastBar.low, lastBar.open, latestPrice),
-      close: latestPrice
-    };
-    return [...bars.slice(0, -1), nextLastBar];
-  }
-
-  const open = Number.isFinite(lastBar.close) ? lastBar.close : lastBar.open;
-  const provisionalBar: MarketBar = {
-    timestamp: liveBucket,
-    open,
-    high: Math.max(open, latestPrice),
-    low: Math.min(open, latestPrice),
-    close: latestPrice,
-    volume: 0
-  };
-  return [...bars, provisionalBar];
-};
 
 const pickMetricValue = (rule: RiskRuleItem | null, keys: string[]): number | null => {
   if (!rule?.metrics?.metrics) {
@@ -529,31 +428,30 @@ const computeDistribution = (
   orders = [],
   intervalSeconds = null,
   ticker,
-  availability,
   subscription,
   connectionStatus: realtimeConnectionStatus,
-  subscriptionNotice = null,
   monitorActive,
-  selectedDuration,
+  authToken = null,
   position,
   onSymbolChange,
   onTimeframeChange,
     onToggleMonitor,
-    onDurationChange,
+    onLoadEarlier,
+    loadingEarlier = false,
+    initialHistoryLoading = false,
+    historyEarlierStatus = 'idle',
+    historyBoundaryReason = null,
+    historyError = null,
+    onChartViewportWidthChange,
     onRetryConnection,
   exitTarget = null
-  }: MarketMonitorPanelProps) {
+}: MarketMonitorPanelProps) {
+  const [indicatorLayers, setIndicatorLayers] = useState<ResinIndicatorLayer[]>([]);
+  const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
+    setIndicatorLayers(layers);
+  }, []);
   const { t } = useTranslation();
 
-  const durationLabelMap: Record<DurationKey, string> = useMemo(
-    () => ({
-      '1d': t('dashboard.kline.duration.1d'),
-      '1w': t('dashboard.kline.duration.1w'),
-      '1M': t('dashboard.kline.duration.1M'),
-      '1y': t('dashboard.kline.duration.1y')
-    }),
-    [t]
-  );
   const timeframeLabelMap: Record<string, string> = useMemo(
     () => ({
       '1m': t('dashboard.kline.timeframe.1m'),
@@ -565,10 +463,7 @@ const computeDistribution = (
     [t]
   );
   const tickerBestPrice = selectBestTickerPrice(ticker);
-  const renderableBars = useMemo(
-    () => buildRenderableBars(bars, tickerBestPrice, ticker?.updatedAt, intervalSeconds),
-    [bars, intervalSeconds, ticker?.updatedAt, tickerBestPrice]
-  );
+  const renderableBars = bars;
   const orderTradeMarkers = useMemo<TradeMarker[]>(() => {
     if (!orders.length || !renderableBars.length) {
       return [];
@@ -656,7 +551,6 @@ const computeDistribution = (
   const referencePrice = ticker?.close ?? previousBar?.close ?? latestBar?.open ?? null;
   const fallbackPrice = position?.markPrice ?? null;
   const effectiveLastPrice = tickerBestPrice ?? fallbackPrice ?? latestBar?.close ?? null;
-  const subscriptionMeta = subscription.metadata;
   const subscriptionStatus = subscription.status;
   const subscriptionError = subscription.error;
   const changeValue =
@@ -901,110 +795,96 @@ const computeDistribution = (
     ]
   );
 
-  const distributionOpenMarker = distribution.markers.find((marker) => marker.key === 'open') ?? null;
-  const distributionCloseMarker = distribution.markers.find((marker) => marker.key === 'close') ?? null;
-
-  const rangeRailStyle = useMemo<CSSProperties>(() => {
-    const baseColor = '#0f172a';
-    const openValue = distributionOpenMarker?.value ?? null;
-    const closeValue = distributionCloseMarker?.value ?? null;
-    if (!isFiniteNumber(openValue) || !isFiniteNumber(closeValue)) {
-      return { background: baseColor };
-    }
-    const openDisplayPercent = distributionMarkers.find((marker) => marker.key === 'open')?.displayPercent ?? 0;
-    const closeDisplayPercent = distributionMarkers.find((marker) => marker.key === 'close')?.displayPercent ?? 100;
-    const rawStart = Math.min(
-      clampPercent(openDisplayPercent, 0),
-      clampPercent(closeDisplayPercent, 0)
-    );
-    const rawEnd = Math.max(
-      clampPercent(openDisplayPercent, 100),
-      clampPercent(closeDisplayPercent, 100)
-    );
-    const highlightColor = closeValue >= openValue ? '#16a34a' : '#dc2626';
-    const span = Math.abs(rawEnd - rawStart);
-    const midPoint = (rawEnd + rawStart) / 2;
-    const effectiveStart = span < 2 ? Math.max(0, midPoint - 1) : rawStart;
-    const effectiveEnd = span < 2 ? Math.min(100, midPoint + 1) : rawEnd;
-    const gradient = `linear-gradient(90deg, ${baseColor} 0%, ${baseColor} ${effectiveStart}%, ${highlightColor} ${effectiveStart}%, ${highlightColor} ${effectiveEnd}%, ${baseColor} ${effectiveEnd}%, ${baseColor} 100%)`;
-    return { background: gradient };
-  }, [distributionCloseMarker?.value, distributionMarkers, distributionOpenMarker?.value]);
-
+  const connectionVisualStatus =
+    realtimeConnectionStatus === 'failed' || subscriptionStatus === 'failed'
+      ? 'disconnected'
+      : realtimeConnectionStatus === 'connected' && subscriptionStatus === 'ready'
+        ? 'connected'
+        : 'connecting';
+  const connectionStatusLabel = connectionVisualStatus === 'connected'
+    ? l('Realtime connected', '实时连接正常')
+    : connectionVisualStatus === 'connecting'
+      ? l('Realtime connecting', '实时连接中')
+      : l(
+          `Realtime disconnected${subscriptionError ? `: ${subscriptionError}` : ''}`,
+          `实时连接已断开${subscriptionError ? `：${subscriptionError}` : ''}`
+        );
   // 删除 DOM 与信号摘要逻辑
 
   return (
     <section className={styles.panel}>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarLeft}>
-          <div className={styles.symbolCluster}>
-            <SymbolCombobox value={selectedSymbol} symbols={symbols} onChange={onSymbolChange} />
-            <div className={styles.toolbarMetrics}>
-              <div className={styles.toolbarChangeValues}>
-                <span className={`${styles.summaryValuePrimary} ${changeValueClass}`.trim()}>
-                  {formatCurrency(changeValue)}
-                </span>
-                <span
-                  className={`${styles.summaryValueSecondary} ${styles.summaryInlinePercent} ${changePercentClass}`.trim()}
-                >
-                  {changePercentInline}
-                </span>
-              </div>
-              {distributionMarkers.length ? (
-                <div className={styles.toolbarDistribution}>
-                  <div className={styles.rangeTrack}>
-                    <div className={styles.rangeRail} style={rangeRailStyle} />
-                    {distributionMarkers.map((marker) => {
-                      const markerPercent = clampPercentWithPadding(marker.displayPercent, 6);
-                      const variantKey = `rangeMarker${
-                        marker.key.charAt(0).toUpperCase() + marker.key.slice(1)
-                      }` as keyof typeof styles;
-                      const variantClass = styles[variantKey] ?? '';
-                      const alignmentKey = `rangeMarkerAlign${
-                        marker.alignment.charAt(0).toUpperCase() + marker.alignment.slice(1)
-                      }` as keyof typeof styles;
-                      const alignmentClass = styles[alignmentKey] ?? '';
-                      return (
-                        <div
-                          key={marker.key}
-                          className={`${styles.rangeMarker} ${styles.toolbarRangeMarker} ${variantClass} ${alignmentClass}`.trim()}
-                          style={{ left: `${markerPercent}%` }}
-                          aria-label={marker.accessibleLabel}
-                          title={marker.tooltip}
-                        >
-                          <span className={`${styles.rangeMarkerDot} ${styles.toolbarRangeMarkerDot}`.trim()} aria-hidden="true" />
-                          <span className={`${styles.rangeMarkerLabel} ${styles.toolbarRangeMarkerLabel}`.trim()} aria-hidden="true">
-                            {marker.label}
-                          </span>
-                          <span className={`${styles.rangeMarkerValue} ${styles.toolbarRangeMarkerValue}`.trim()} aria-hidden="true">
-                            {marker.displayValue}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
-        <div className={styles.toolbarActions}>
-          <button
-            type="button"
-            className={styles.actionButton}
-            onClick={() => onToggleMonitor()}
-            aria-label={t('dashboard.kline.controls.hide_aria')}
-            title={t('dashboard.kline.controls.hide')}
-          >
-            x
-          </button>
-        </div>
-      </div>
       <div className={styles.body}>
-        {/* DOM 趋势、信号与内联风控面板已移除。 */}
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
-              <span>{t('dashboard.kline.title')}</span>
+              <div className={styles.marketSummary}>
+                <div className={styles.symbolControl}>
+                  <SymbolCombobox value={selectedSymbol} symbols={symbols} onChange={onSymbolChange} />
+                </div>
+                <div className={styles.toolbarChangeValues}>
+                  <span className={`${styles.summaryValuePrimary} ${changeValueClass}`.trim()}>
+                    {formatCurrency(changeValue)}
+                  </span>
+                  <span
+                    className={`${styles.summaryValueSecondary} ${styles.summaryInlinePercent} ${changePercentClass}`.trim()}
+                  >
+                    {changePercentInline}
+                  </span>
+                </div>
+                {distributionMarkers.length ? (
+                  <div className={styles.toolbarDistribution}>
+                    <div className={styles.rangeTrack}>
+                      <div className={styles.rangeRail} />
+                      {distributionMarkers.map((marker) => {
+                        const variantKey = `rangeMarker${
+                          marker.key.charAt(0).toUpperCase() + marker.key.slice(1)
+                        }` as keyof typeof styles;
+                        const variantClass = styles[variantKey] ?? '';
+                        const alignmentKey = `rangeMarkerAlign${
+                          marker.alignment.charAt(0).toUpperCase() + marker.alignment.slice(1)
+                        }` as keyof typeof styles;
+                        const alignmentClass = styles[alignmentKey] ?? '';
+                        return (
+                          <div
+                            key={marker.key}
+                            className={`${styles.rangeMarker} ${styles.toolbarRangeMarker} ${variantClass} ${alignmentClass}`.trim()}
+                            aria-label={marker.accessibleLabel}
+                            title={marker.tooltip}
+                          >
+                            <span className={`${styles.rangeMarkerDot} ${styles.toolbarRangeMarkerDot}`.trim()} aria-hidden="true" />
+                            <span className={`${styles.rangeMarkerLabel} ${styles.toolbarRangeMarkerLabel}`.trim()} aria-hidden="true">
+                              {marker.label}
+                            </span>
+                            <span className={`${styles.rangeMarkerValue} ${styles.toolbarRangeMarkerValue}`.trim()} aria-hidden="true">
+                              {marker.displayValue}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+                {connectionVisualStatus === 'disconnected' ? (
+                  <button
+                    type="button"
+                    className={`${styles.connectionStatusIcon} ${styles.connectionDisconnected}`.trim()}
+                    data-connection-status={connectionVisualStatus}
+                    aria-label={`${connectionStatusLabel}. ${l('Retry connection', '点击重试连接')}`}
+                    title={`${connectionStatusLabel}. ${l('Click to retry', '点击重试')}`}
+                    onClick={onRetryConnection}
+                  />
+                ) : (
+                  <span
+                    className={`${styles.connectionStatusIcon} ${
+                      connectionVisualStatus === 'connected' ? styles.connectionConnected : styles.connectionConnecting
+                    }`.trim()}
+                    data-connection-status={connectionVisualStatus}
+                    role="status"
+                    aria-label={connectionStatusLabel}
+                    title={connectionStatusLabel}
+                  />
+                )}
+              </div>
               <div className={styles.chartControls}>
                 <div className={styles.chartControlGroup}>
                   {timeframes.map((timeframe) => (
@@ -1020,150 +900,49 @@ const computeDistribution = (
                     </button>
                   ))}
                 </div>
-                <div className={styles.chartControlGroup}>
-                  {DURATION_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`${styles.compactButton} ${
-                        option.value === selectedDuration ? styles.compactButtonActive : ''
-                      }`.trim()}
-                      onClick={() => onDurationChange(option.value)}
-                    >
-                      {durationLabelMap[option.value] ?? option.label}
-                    </button>
-                  ))}
-                </div>
+                <IndicatorControls
+                  token={authToken}
+                  bars={renderableBars}
+                  symbol={selectedSymbol}
+                  timeframe={selectedTimeframe}
+                  onLayersChange={handleIndicatorLayersChange}
+                />
+                <button
+                  type="button"
+                  className={styles.actionButton}
+                  onClick={() => onToggleMonitor()}
+                  aria-label={t('dashboard.kline.controls.hide_aria')}
+                  title={t('dashboard.kline.controls.hide')}
+                >
+                  ×
+                </button>
               </div>
-            </div>
-            <div className={styles.subscriptionStatusBlock}>
-              <div className={styles.subscriptionStatusLine}>
-                {(() => {
-                  const segments: Array<{ key: string; node: ReactNode }> = [
-                    {
-                      key: 'mode',
-                      node: <span className={styles.subscriptionMode}>{t('dashboard.kline.subscription.mode_ws')}</span>
-                    }
-                  ];
-
-                  if (subscriptionNotice) {
-                    segments.push({
-                      key: 'notice',
-                      node: <span className={styles.subscriptionHint}>{subscriptionNotice}</span>
-                    });
-                  }
-
-                  if (realtimeConnectionStatus === 'connecting') {
-                    segments.push({
-                      key: 'connecting',
-                      node: <span className={styles.subscriptionPending}>{t('dashboard.kline.subscription.connecting')}</span>
-                    });
-                  }
-
-                  if (realtimeConnectionStatus === 'reconnecting') {
-                    segments.push({
-                      key: 'reconnecting',
-                      node: <span className={styles.subscriptionPending}>{t('dashboard.kline.subscription.reconnecting')}</span>
-                    });
-                  }
-
-                  if (subscriptionStatus === 'pending') {
-                    const pendingSymbol = subscriptionMeta?.symbol ?? selectedSymbol;
-                    const pendingTimeframe = subscriptionMeta?.timeframe ?? selectedTimeframe ?? '';
-                    segments.push({
-                      key: 'pending-info',
-                      node: (
-                        <span className={styles.subscriptionPending}>
-                          {t('dashboard.kline.subscription.pending_info', { symbol: pendingSymbol })}
-                          {pendingTimeframe ? ` · ${pendingTimeframe}` : ''}
-                        </span>
-                      )
-                    });
-                    segments.push({
-                      key: 'pending-action',
-                      node: (
-                        <span className={styles.subscriptionPending}>
-                          {t('dashboard.kline.subscription.pending_action', { symbol: pendingSymbol })}
-                        </span>
-                      )
-                    });
-                  }
-
-                  if (subscriptionStatus === 'ready') {
-                    segments.push({
-                      key: 'ready',
-                      node: (
-                        <span className={styles.subscriptionMeta}>
-                          {t('dashboard.kline.subscription.ready_lead')}
-                          {subscriptionMeta?.symbol ? ` · ${subscriptionMeta.symbol}` : ''}
-                          {subscriptionMeta?.timeframe ? ` · ${subscriptionMeta.timeframe}` : ''}
-                          {subscriptionMeta?.id ? ` · ID ${subscriptionMeta.id}` : ''}
-                        </span>
-                      )
-                    });
-                  }
-
-                  if (subscriptionStatus === 'failed' && realtimeConnectionStatus !== 'failed') {
-                    segments.push({
-                      key: 'subscription-failed',
-                      node: (
-                        <span className={styles.subscriptionError}>
-                          {t('dashboard.kline.subscription.failed_prefix')}
-                          {subscriptionError ?? t('dashboard.kline.subscription.failed_hint_default')}
-                        </span>
-                      )
-                    });
-                  }
-
-                  return segments.map((segment, index) => (
-                    <span key={segment.key} className={styles.subscriptionStatusItem}>
-                      {index > 0 ? <span className={styles.subscriptionSeparator}>·</span> : null}
-                      {segment.node}
-                    </span>
-                  ));
-                })()}
-              </div>
-
-              {realtimeConnectionStatus === 'failed' ? (
-                <div className={styles.connectionFailedRow}>
-                  <span className={styles.subscriptionError}>
-                    {t('dashboard.kline.subscription.ws_failed_prefix')}
-                    {subscriptionError ? `：${subscriptionError}` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.connectionRetryButton}
-                    onClick={onRetryConnection}
-                  >
-                    {t('dashboard.kline.subscription.retry_connect')}
-                  </button>
-                </div>
-              ) : null}
             </div>
           </div>
-          <CandlestickChart
+          <PineEnabledMarketChart
             bars={renderableBars}
             overlays={overlays}
             tradeMarkers={orderTradeMarkers}
-            intervalSeconds={intervalSeconds ?? null}
+            intervalSeconds={intervalSeconds}
+            loadingMore={loadingEarlier}
+            initialLoading={initialHistoryLoading}
+            onLoadEarlier={onLoadEarlier}
+            onViewportWidthChange={onChartViewportWidthChange}
+            indicatorLayers={indicatorLayers}
           />
-          <div className={styles.availability}>{formatTimeRange(availability)}</div>
-          <div className={styles.chartFooter}>
-            <div className={styles.footerCard}>
-              <span className={styles.footerLabel}>{t('dashboard.kline.footer.reference')}</span>
-              <span className={styles.footerValue}>{formatNumber(referencePrice)}</span>
+          {historyEarlierStatus === 'failed' ? (
+            <div className={styles.historyFeedback} role="status" aria-live="polite">
+              <span>{t('dashboard.kline.chart.history_failed', 'Failed to load earlier bars')}</span>
+              {historyError ? <span title={historyError}> · {historyError}</span> : null}
+              <button type="button" onClick={onLoadEarlier}>{t('common.retry', 'Retry')}</button>
             </div>
-            <div className={styles.footerCard}>
-              <span className={styles.footerLabel}>{t('dashboard.kline.footer.high_low')}</span>
-              <span className={styles.footerValue}>
-                {formatNumber(latestBar?.high)} / {formatNumber(latestBar?.low)}
-              </span>
+          ) : historyEarlierStatus === 'exhausted' ? (
+            <div className={styles.historyFeedback} role="status" aria-live="polite">
+              {historyBoundaryReason === 'max_cached'
+                ? t('dashboard.kline.chart.history_maximum', 'Maximum cached history reached')
+                : t('dashboard.kline.chart.history_beginning', 'Beginning of available history')}
             </div>
-            <div className={styles.footerCard}>
-              <span className={styles.footerLabel}>{t('dashboard.kline.footer.volume')}</span>
-              <span className={styles.footerValue}>{formatVolume(latestBar?.volume ?? ticker?.lastSize ?? null)}</span>
-            </div>
-          </div>
+          ) : null}
         </div>
       </div>
     </section>

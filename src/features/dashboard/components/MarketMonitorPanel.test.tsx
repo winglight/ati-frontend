@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import MarketMonitorPanel, {
   advanceTrailingSnapshot,
-  buildRenderableBars,
   resolveRiskPrice,
   selectBestTickerPrice,
   type TrailingSnapshot
@@ -173,7 +172,6 @@ const renderPanel = (
       connectionStatus={connectionStatus}
       subscriptionNotice={subscriptionNotice ?? null}
       monitorActive
-      selectedDuration="6H"
       position={basePosition}
       riskRule={baseRiskRule}
       riskRuleSaving={false}
@@ -181,7 +179,6 @@ const renderPanel = (
       onTimeframeChange={noop}
       onToggleMonitor={noop}
       onRefresh={noop}
-      onDurationChange={noop}
       onSaveRiskRule={noop}
       onToggleRiskRule={noop}
       onRetryConnection={noop}
@@ -195,51 +192,12 @@ const renderPanel = (
     !markup.includes('>Risk<') && !markup.includes('>风控<'),
     'K-line toolbar should not render the obsolete risk button'
   );
+  assert(markup.includes('aria-label="指标"'), 'indicator icon button should always be available');
+  assert(!markup.includes('Price Candlestick Chart'), 'obsolete chart title should not render');
+  assert(!markup.includes('Coverage:') && !markup.includes('覆盖区间'), 'coverage footer should not render');
+  assert(!markup.includes('>Reference<') && !markup.includes('>High / Low<'), 'obsolete chart metric cards should not render');
 })();
 
-(() => {
-  const next = buildRenderableBars(
-    baseBars,
-    4213,
-    '2024-05-01T00:02:35Z',
-    60
-  );
-  assert(next.length === baseBars.length, 'same interval live update should not append a new bar');
-  assert(next[next.length - 1]?.close === 4213, 'same interval live update should refresh latest close');
-  assert(next[next.length - 1]?.high === 4213, 'same interval live update should expand latest high');
-})();
-
-(() => {
-  const next = buildRenderableBars(
-    baseBars,
-    4214,
-    '2024-05-01T00:03:10Z',
-    60
-  );
-  assert(next.length === baseBars.length + 1, 'next interval live update should append a provisional bar');
-  assert(next[next.length - 1]?.timestamp === '2024-05-01T00:03:00.000Z', 'provisional bar should align to timeframe bucket');
-  assert(next[next.length - 1]?.open === 4210, 'provisional bar should open from the previous close');
-  assert(next[next.length - 1]?.close === 4214, 'provisional bar should use latest price as close');
-})();
-
-(() => {
-  const next = buildRenderableBars(
-    baseBars,
-    4218,
-    '2024-05-01T00:08:10Z',
-    60
-  );
-  assert(
-    next.length === baseBars.length + 1,
-    'live update should append the current provisional bar even when historical bars lag multiple intervals'
-  );
-  assert(
-    next[next.length - 1]?.timestamp === '2024-05-01T00:08:00.000Z',
-    'lagging historical data should append the live bucket, not wait for every missing interval'
-  );
-  assert(next[next.length - 1]?.open === 4210, 'lagging provisional bar should open from the previous close');
-  assert(next[next.length - 1]?.close === 4218, 'lagging provisional bar should use latest price as close');
-})();
 
 (() => {
   const price = selectBestTickerPrice({
@@ -256,9 +214,10 @@ const renderPanel = (
 (() => {
   const markup = renderPanel('connecting', { status: 'pending', error: null });
   assert(
-    markup.includes('正在连接行情 WebSocket…'),
-    'connecting status should render connecting message'
+    markup.includes('data-connection-status="connecting"'),
+    'connecting status should render a yellow status icon'
   );
+  assert(!markup.includes('正在连接行情 WebSocket…'), 'connecting details should not render as visible text');
 })();
 
 (() => {
@@ -277,7 +236,6 @@ const renderPanel = (
       connectionStatus="connected"
       subscriptionNotice={null}
       monitorActive
-      selectedDuration="6H"
       position={basePosition}
       riskRule={baseRiskRule}
       riskRuleSaving={false}
@@ -285,14 +243,15 @@ const renderPanel = (
       onTimeframeChange={noop}
       onToggleMonitor={noop}
       onRefresh={noop}
-      onDurationChange={noop}
       onSaveRiskRule={noop}
       onToggleRiskRule={noop}
       onRetryConnection={noop}
     />
   );
-  assert(markup.includes('>O</text>'), 'dashboard kline chart should render filled order marker labels');
-  assert(!markup.includes('@4,206.25'), 'dashboard kline chart should not render quantity@price marker text');
+  assert(
+    markup.includes('aria-label="Candlestick Chart"') || markup.includes('aria-label="K线图"'),
+    'dashboard should render the standard Lightweight Charts container'
+  );
 })();
 
 (() => {
@@ -322,9 +281,10 @@ const renderPanel = (
 (() => {
   const markup = renderPanel('reconnecting', { status: 'pending', error: null });
   assert(
-    markup.includes('连接中断，正在尝试重新连接…'),
-    'reconnecting status should render reconnecting message'
+    markup.includes('data-connection-status="connecting"'),
+    'reconnecting status should render the connecting status icon'
   );
+  assert(!markup.includes('连接中断，正在尝试重新连接…'), 'reconnecting details should not render as visible text');
 })();
 
 (() => {
@@ -334,14 +294,14 @@ const renderPanel = (
     metadata: { id: null, symbol: 'ES', timeframe: '1m', topics: ['market.ticker-ES'] }
   });
   assert(
-    markup.includes('行情 WebSocket 连接失败'),
-    'failed status should render connection failure banner'
+    markup.includes('data-connection-status="disconnected"'),
+    'failed status should render a red disconnected icon'
   );
   assert(
     markup.includes('网络错误'),
     'failed status should include error reason text'
   );
-  assert(markup.includes('重试连接'), 'failed status should render retry button');
+  assert(markup.includes('点击重试连接'), 'failed status icon should expose the retry action');
 })();
 
 (() => {
@@ -350,8 +310,9 @@ const renderPanel = (
     error: null,
     metadata: { id: 'sub-123', symbol: 'ES', timeframe: '1m', topics: ['market.ticker-ES'] }
   });
-  assert(markup.includes('实时订阅已激活'), 'ready status should indicate active subscription');
-  assert(markup.includes('sub-123'), 'ready status should include subscription identifier');
+  assert(markup.includes('data-connection-status="connected"'), 'ready status should render a green status icon');
+  assert(!markup.includes('实时订阅已激活'), 'ready subscription details should not render as visible text');
+  assert(!markup.includes('sub-123'), 'subscription identifier should not render in the chart header');
 })();
 
 (() => {
@@ -381,8 +342,8 @@ const renderPanel = (
     metadata: { id: null, symbol: 'ES', timeframe: '1m', topics: [] }
   });
   assert(
-    markup.includes('订阅失败'),
-    'failed subscription with connected socket should show subscription failure message'
+    markup.includes('data-connection-status="disconnected"'),
+    'failed subscription with connected socket should render a disconnected icon'
   );
   assert(
     markup.includes('权限不足'),

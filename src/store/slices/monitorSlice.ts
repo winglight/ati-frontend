@@ -14,7 +14,6 @@ const DOM_SIGNAL_LIMIT = 20;
 
 interface MonitorState {
   active: boolean;
-  duration: string;
   domSeries: DomTrendPoint[];
   signals: DomSignal[];
   symbolRoot: string | null;
@@ -23,7 +22,6 @@ interface MonitorState {
 
 const initialState: MonitorState = {
   active: false,
-  duration: '1d',
   domSeries: [],
   signals: [],
   symbolRoot: null,
@@ -131,9 +129,6 @@ const monitorSlice = createSlice({
       state.hasInitialSnapshot = false;
       state.symbolRoot = null;
     },
-    setMonitorDuration(state, action: PayloadAction<string>) {
-      state.duration = action.payload;
-    },
     resetMonitorState(state) {
       state.domSeries = [];
       state.signals = [];
@@ -195,6 +190,6 @@ const monitorSlice = createSlice({
   }
 });
 
-export const { setMonitorActive, setMonitorDuration, resetMonitorState } = monitorSlice.actions;
+export const { setMonitorActive, resetMonitorState } = monitorSlice.actions;
 
 export default monitorSlice.reducer;

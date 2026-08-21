@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trader.local/schemas/indicator-render-spec-v1.json",
+  "title": "IndicatorRenderSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "indicatorId", "title", "runtime", "overlay", "panes", "plots", "candles", "horizontalLines", "markers", "tables", "barColors", "diagnostics", "dataRevision"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "indicatorId": { "type": "string" },
+    "title": { "type": "string" },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": { "id": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "overlay": { "type": "boolean" },
+    "panes": { "type": "array", "items": { "$ref": "#/$defs/pane" } },
+    "plots": { "type": "array", "items": { "$ref": "#/$defs/plot" } },
+    "candles": { "type": "array", "items": { "$ref": "#/$defs/candleSeries" } },
+    "horizontalLines": { "type": "array", "items": { "$ref": "#/$defs/hline" } },
+    "markers": { "type": "array", "items": { "$ref": "#/$defs/marker" } },
+    "tables": { "type": "array" },
+    "barColors": { "type": "array", "items": { "type": ["string", "null"] } },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["warnings", "unsupported"],
+      "properties": {
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "unsupported": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "dataRevision": { "type": "string" }
+  },
+  "$defs": {
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["time", "value"],
+      "properties": { "time": { "type": "integer" }, "value": { "type": ["number", "null"] }, "color": { "type": ["string", "null"] } }
+    },
+    "pane": {
+      "type": "object", "additionalProperties": false, "required": ["id", "index", "title"],
+      "properties": { "id": { "type": "string" }, "index": { "type": "integer", "minimum": 0 }, "title": { "type": "string" } }
+    },
+    "plot": {
+      "type": "object", "additionalProperties": false, "required": ["id", "title", "pane", "style", "color", "lineWidth", "points"],
+      "properties": {
+        "id": { "type": "string" }, "title": { "type": "string" }, "pane": { "type": "integer", "minimum": 0 },
+        "style": { "enum": ["line", "histogram", "area"] },
+        "lineWidth": { "type": "number" }, "color": { "type": "string" }, "points": { "type": "array", "items": { "$ref": "#/$defs/point" } }
+      }
+    },
+    "candle": {
+      "type": "object", "additionalProperties": false, "required": ["time", "open", "high", "low", "close"],
+      "properties": {
+        "time": { "type": "integer" }, "open": { "type": ["number", "null"] }, "high": { "type": ["number", "null"] }, "low": { "type": ["number", "null"] }, "close": { "type": ["number", "null"] },
+        "color": { "type": "string" }, "wickColor": { "type": "string" }, "borderColor": { "type": "string" }
+      }
+    },
+    "candleSeries": {
+      "type": "object", "additionalProperties": false, "required": ["id", "pane", "points"],
+      "properties": { "id": { "type": "string" }, "pane": { "type": "integer", "minimum": 0 }, "points": { "type": "array", "items": { "$ref": "#/$defs/candle" } } }
+    },
+    "hline": {
+      "type": "object", "additionalProperties": false, "required": ["id", "pane", "price", "color", "title", "lineWidth"],
+      "properties": { "id": { "type": "string" }, "pane": { "type": "integer", "minimum": 0 }, "price": { "type": "number" }, "color": { "type": "string" }, "title": { "type": "string" }, "lineWidth": { "type": "number" } }
+    },
+    "marker": {
+      "type": "object", "additionalProperties": false, "required": ["id", "time", "pane", "position", "shape", "color"],
+      "properties": {
+        "id": { "type": "string" }, "time": { "type": "integer" }, "pane": { "type": "integer", "minimum": 0 }, "position": { "enum": ["aboveBar", "belowBar", "inBar"] },
+        "shape": { "enum": ["circle", "square", "arrowUp", "arrowDown"] }, "text": { "type": "string" }, "color": { "type": "string" }, "size": { "type": "number" }
+      }
+    }
+  }
+}

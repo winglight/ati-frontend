@@ -22,8 +22,10 @@ interface CandlestickChartProps {
   tradeMarkers?: TradeMarker[];
   intervalSeconds?: number | null;
   loadingMore?: boolean;
+  initialLoading?: boolean;
   onLoadEarlier?: () => void;
   onLoadLater?: () => void;
+  onViewportWidthChange?: (width: number) => void;
 }
 
 const mapRange = (value: number, minValue: number, maxValue: number, size: number): number => {
@@ -304,13 +306,23 @@ function CandlestickChart({
   tradeMarkers = [],
   intervalSeconds = null,
   loadingMore = false,
+  initialLoading = false,
   onLoadEarlier,
-  onLoadLater
+  onLoadLater,
+  onViewportWidthChange
 }: CandlestickChartProps) { // 恢复合理的默认高度
   const svgRef = useRef<SVGSVGElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const autoFollowReadyRef = useRef(false);
+  const viewportAnchorRef = useRef<{
+    earliestTimestamp: string | null;
+    latestTimestamp: string | null;
+    dataLength: number;
+    intervalSeconds: number | null;
+    scrollLeft: number;
+    scrollWidth: number;
+  } | null>(null);
   const edgeLoadRef = useRef<{ left: number; right: number }>({ left: 0, right: 0 });
   const chartInstanceId = useId().replace(/:/g, '');
   const priceClipId = `candlestick-price-clip-${chartInstanceId}`;
@@ -498,8 +510,11 @@ function CandlestickChart({
     const rectWidth = container.getBoundingClientRect().width;
     const measuredWidth = Math.round(Math.max(container.clientWidth, container.offsetWidth, rectWidth));
     setViewportWidth((currentWidth) => (currentWidth === measuredWidth ? currentWidth : measuredWidth));
+    if (measuredWidth > 0) {
+      onViewportWidthChange?.(measuredWidth);
+    }
     return measuredWidth;
-  }, []);
+  }, [onViewportWidthChange]);
 
   // 首次打开/切换数据时，容器布局可能要到下一帧才稳定；连续测几帧避免按 0px 视口裁剪 K 线。
   useLayoutEffect(() => {
@@ -551,11 +566,8 @@ function CandlestickChart({
     return () => window.removeEventListener('resize', updateViewportWidth);
   }, [updateViewportWidth]);
 
-  // Auto-follow the latest candles whenever the input series changes.
   useEffect(() => {
     setHoverState(null);
-    setAutoFollowLatest(true);
-    autoFollowReadyRef.current = false;
   }, [earliestTimestamp, latestTimestamp, intervalSeconds, data.length]);
 
   const volumeHeight = clamp(height * 0.24, 48, 110);
@@ -599,14 +611,61 @@ function CandlestickChart({
   const centerXForBar = (index: number) => xForBar(index) + candleWidth / 2;
 
   useLayoutEffect(() => {
-    if (!autoFollowLatest || !containerRef.current) {
-      return;
-    }
     const container = containerRef.current;
-    container.scrollLeft = latestScrollLeft;
-    setViewportScrollLeft(latestScrollLeft);
-    autoFollowReadyRef.current = true;
-  }, [autoFollowLatest, candleWidth, earliestTimestamp, latestScrollLeft, latestTimestamp, data.length, rawChartWidth, rightScrollPadding, viewportWidth]);
+    if (!container) return;
+
+    const previous = viewportAnchorRef.current;
+    const prependedHistory = Boolean(
+      previous &&
+      previous.latestTimestamp === latestTimestamp &&
+      previous.earliestTimestamp !== earliestTimestamp &&
+      data.length > previous.dataLength
+    );
+    const changedDataset = Boolean(
+      previous &&
+      (previous.intervalSeconds !== intervalSeconds ||
+        data.length < previous.dataLength ||
+        (previous.earliestTimestamp !== earliestTimestamp && previous.latestTimestamp !== latestTimestamp))
+    );
+
+    if (prependedHistory && previous) {
+      const anchoredScrollLeft = clamp(
+        previous.scrollLeft + Math.max(0, container.scrollWidth - previous.scrollWidth),
+        0,
+        maxScrollLeft
+      );
+      container.scrollLeft = anchoredScrollLeft;
+      setViewportScrollLeft(anchoredScrollLeft);
+      setAutoFollowLatest(false);
+      autoFollowReadyRef.current = true;
+    } else if (!previous || changedDataset || autoFollowLatest) {
+      container.scrollLeft = latestScrollLeft;
+      setViewportScrollLeft(latestScrollLeft);
+      if (changedDataset) setAutoFollowLatest(true);
+      autoFollowReadyRef.current = true;
+    }
+
+    viewportAnchorRef.current = {
+      earliestTimestamp,
+      latestTimestamp,
+      dataLength: data.length,
+      intervalSeconds,
+      scrollLeft: container.scrollLeft,
+      scrollWidth: container.scrollWidth
+    };
+  }, [
+    autoFollowLatest,
+    candleWidth,
+    data.length,
+    earliestTimestamp,
+    intervalSeconds,
+    latestScrollLeft,
+    latestTimestamp,
+    maxScrollLeft,
+    rawChartWidth,
+    rightScrollPadding,
+    viewportWidth
+  ]);
 
   // 滚轮缩放和滚动处理
   const handleWheel = useCallback((event: WheelEvent) => {
@@ -716,8 +775,13 @@ function CandlestickChart({
 
   if (data.length === 0) {
     return (
-      <div className={styles.loadingState} role="status" aria-live="polite" aria-busy="false">
-        <p>{t('dashboard.kline.chart.no_data')}</p>
+      <div ref={shellRef} className={styles.chartShell} style={{ height: `${height}px` }}>
+      <div ref={containerRef} className={styles.loadingState} role="status" aria-live="polite" aria-busy={initialLoading}>
+        <p>{initialLoading ? t('dashboard.kline.chart.loading_initial', 'Loading chart…') : t('dashboard.kline.chart.no_data')}</p>
+        {initialLoading ? <div className={styles.loadingSkeleton} aria-hidden="true">
+          {Array.from({ length: SKELETON_COLUMN_COUNT }).map((_, index) => <span key={index} />)}
+        </div> : null}
+      </div>
       </div>
     );
   }
@@ -725,13 +789,15 @@ function CandlestickChart({
   if (data.length < 2) {
     const placeholderCount = Math.max(4, Math.min(SKELETON_COLUMN_COUNT, data.length + 3));
     return (
-      <div className={styles.loadingState} role="status" aria-live="polite" aria-busy="true">
+      <div ref={shellRef} className={styles.chartShell} style={{ height: `${height}px` }}>
+      <div ref={containerRef} className={styles.loadingState} role="status" aria-live="polite" aria-busy="true">
         <p>{t('dashboard.kline.chart.wait_first_tick')}</p>
         <div className={styles.loadingSkeleton} aria-hidden="true">
           {Array.from({ length: placeholderCount }).map((_, index) => (
             <span key={index} />
           ))}
         </div>
+      </div>
       </div>
     );
   }
@@ -982,6 +1048,11 @@ function CandlestickChart({
       className={styles.chartShell}
       style={{ height: `${height}px` }}
     >
+      {loadingMore ? (
+        <div className={styles.historyLoading} role="status" aria-live="polite">
+          {t('dashboard.kline.chart.loading_history', 'Loading earlier bars…')}
+        </div>
+      ) : null}
       <svg
         width={Y_AXIS_WIDTH}
         height="100%"
