@@ -15,7 +15,6 @@
       "@utils/*": ["utils/*"],
       "@ui-kit": ["../packages/ui-kit/src/index.ts"],
       "@ui-kit/*": ["../packages/ui-kit/src/*"],
-      "lightweight-charts": ["stubs/lightweight-charts.ts"],
       "clsx": ["../node_modules/clsx"],
       "react": ["../node_modules/@types/react/index.d.ts"],
       "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime.d.ts"],

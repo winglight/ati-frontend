@@ -1,0 +1,78 @@
+.controls { position: relative; }
+.indicatorsButton, .picker button, .libraryDialog button, .editorDialog button, .settingsDialog button { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; padding: 5px 9px; cursor: pointer; }
+.indicatorsButton { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 999px; }
+.indicatorsButton svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.indicatorsButton:hover { border-color: #93c5fd; background: #eff6ff; color: #2563eb; }
+.badge { position: absolute; top: -5px; right: -5px; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 3px; border: 2px solid #fff; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; }
+.picker { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: min(520px, calc(100vw - 24px)); padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; box-shadow: 0 14px 32px rgba(15,23,42,.16); }
+.picker input, .libraryTools input, .editorDialog input, .editorDialog textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 8px; }
+.pickerList { max-height: 260px; overflow: auto; margin: 8px 0; }
+.activeSection { margin: 10px 0 6px; padding: 8px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+.activeSection h3, .settingsFields h3 { margin: 0 0 7px; color: #334155; font-size: 12px; font-weight: 600; }
+.activeRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 7px; padding: 7px 0; border-top: 1px solid #e2e8f0; }
+.activeRow:first-of-type { border-top: 0; }
+.activeSummary { display: grid; min-width: 0; gap: 2px; }
+.activeSummary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.activeSummary small { color: #64748b; font-size: 11px; overflow-wrap: anywhere; }
+.activeActions { display: flex; align-items: center; gap: 3px; }
+.activeActions button { min-width: 26px; padding: 3px 5px; font-size: 11px; }
+.activeActions .addedIconButton, .addIconButton { display: inline-grid; place-items: center; width: 28px; min-width: 28px; height: 28px; padding: 0; font-size: 16px; font-weight: 700; }
+.addIconButton { color: #94a3b8 !important; }
+.addIconButton:hover:not(:disabled) { border-color: #64748b; color: #475569 !important; }
+.activeActions .addedIconButton { border-color: #475569; background: #475569; color: #fff; opacity: 1; }
+.pickerRow, .libraryRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid #e2e8f0; }
+.pickerRowActive { background: #eff6ff; }
+.pickerRow span, .libraryRow span { display: grid; min-width: 0; }
+.pickerRow strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickerRow small, .libraryRow small { color: #64748b; }
+.pickerFooter, .libraryTools, .editorDialog footer, .uploadRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hint { color: #64748b; font-size: 12px; }
+.error { color: #b91c1c; white-space: pre-wrap; }
+.valid { color: #15803d; }
+.warning { color: #a16207; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #2563eb; }
+.dotRunning { background: #f59e0b; }
+.dotFailed { background: #dc2626; }
+.backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(15,23,42,.46); }
+.libraryDialog, .editorDialog, .settingsDialog { width: min(920px, 96vw); max-height: 90vh; overflow: auto; border-radius: 10px; background: #fff; padding: 16px; box-shadow: 0 24px 60px rgba(15,23,42,.25); }
+.libraryDialog header, .editorDialog header, .settingsDialog header { display: flex; align-items: center; justify-content: space-between; }
+.libraryDialog h2, .editorDialog h2, .settingsDialog h2 { margin: 0 0 12px; }
+.libraryBody { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(300px, .9fr); gap: 14px; margin-top: 10px; }
+.libraryList { min-height: 260px; max-height: 58vh; overflow: auto; }
+.libraryRow > div { display: flex; gap: 6px; }
+.libraryRowSelected { background: #eff6ff; }
+.libraryRowSummary { display: grid; min-width: 0; flex: 1; border: 0 !important; background: transparent !important; text-align: left; }
+.libraryRowSummary small { color: #64748b; }
+.detailPanel { min-height: 300px; max-height: 58vh; overflow: auto; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.detailPanel h3 { margin: 0 0 10px; }
+.detailPanel dl { margin: 0; }
+.detailPanel dl > div { display: grid; grid-template-columns: 105px 1fr; gap: 8px; padding: 4px 0; }
+.detailPanel dt { color: #64748b; }
+.detailPanel dd { margin: 0; overflow-wrap: anywhere; }
+.detailPanel label { display: grid; gap: 5px; color: #475569; font-size: 13px; }
+.sourcePreview { min-height: 220px; width: 100%; box-sizing: border-box; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.detailActions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.editorDialog { width: min(780px, 96vw); }
+.settingsDialog { width: min(620px, 96vw); }
+.runtimeChooser { margin: 10px 0 4px; padding: 8px 0 0; border: 0; border-top: 1px solid #e2e8f0; }
+.runtimeChooser legend { margin-bottom: 6px; color: #475569; font-size: 13px; }
+.runtimeChooser > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.runtimeChooser button { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 9px 12px; color: #64748b; }
+.runtimeChooser button small { color: inherit; font-size: 11px; }
+.runtimeChooser .runtimeActive { border-color: #334155; background: #334155; color: #fff; }
+.runtimeChooser .hint { margin: 6px 0 0; }
+.editorDialog label, .settingsDialog label { display: grid; gap: 5px; margin-bottom: 10px; color: #475569; font-size: 13px; }
+.settingsDialog select, .settingsDialog textarea, .settingsDialog input[type="text"], .settingsDialog input[type="number"] { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 8px; }
+.editorDialog .code { min-height: 300px; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.editorDialog footer, .settingsDialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.settingsFields { margin-top: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.settingCheckbox { display: flex !important; align-items: center; gap: 8px; }
+.settingCheckbox input { width: auto; }
+.checkboxLabel { display: flex !important; grid-template-columns: auto 1fr; align-items: center; justify-content: flex-start; }
+.checkboxLabel input { width: auto; }
+.diagnostics { overflow: auto; padding: 8px; border-radius: 6px; background: #fff7ed; color: #9a3412; white-space: pre-wrap; }
+.fileButton input { display: none; }
+.toast { position: fixed; z-index: 1200; right: 20px; bottom: 20px; padding: 10px 14px; border-radius: 8px; background: #0f172a; color: #fff; box-shadow: 0 10px 28px rgba(15,23,42,.24); }
+button:disabled { opacity: .48; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 720px) { .picker { position: fixed; inset: auto 12px 12px; width: auto; } .backdrop { padding: 0; } .libraryDialog, .editorDialog, .settingsDialog { width: 100vw; height: 100vh; max-height: none; border-radius: 0; } .libraryBody { grid-template-columns: 1fr; } .detailPanel { max-height: none; } }
