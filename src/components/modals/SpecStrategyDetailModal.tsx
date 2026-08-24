@@ -865,7 +865,7 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
   return candidates.length ? candidates.join(' · ') : null;
 };
 
-const buildEventBadge = (
+export const buildEventBadge = (
   event: SpecRuntimeEventSummary
 ): { label: string; className: string } => {
   const payload = isRecord(event.payload) ? event.payload : {};
@@ -889,7 +889,7 @@ const buildEventBadge = (
       return { label: 'Degraded', className: styles.logBadgeNeutral };
     }
     if (decision === 'hold') {
-      return { label: 'HOLD', className: styles.logBadgeDanger };
+      return { label: 'HOLD', className: styles.logBadgeWarning };
     }
   }
   if (event.eventType === 'order') {
@@ -904,7 +904,12 @@ const buildEventBadge = (
     if (action) {
       return {
         label: action,
-        className: action === 'SELL' ? styles.logBadgeDanger : styles.logBadgeSuccess
+        className:
+          action === 'SELL'
+            ? styles.logBadgeDanger
+            : action === 'HOLD'
+              ? styles.logBadgeWarning
+              : styles.logBadgeSuccess
       };
     }
   }

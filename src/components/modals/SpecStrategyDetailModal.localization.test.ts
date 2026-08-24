@@ -1,5 +1,6 @@
 import i18n from '../../i18n/index.js';
-import { localizeSubscriptionReason } from './SpecStrategyDetailModal.js';
+import type { SpecRuntimeEventSummary } from '../../services/specApi.js';
+import { buildEventBadge, localizeSubscriptionReason } from './SpecStrategyDetailModal.js';
 
 const assert = (condition: unknown, message: string): void => {
   if (!condition) {
@@ -29,4 +30,26 @@ const unknownLocalized = localizeSubscriptionReason({
 assert(
   unknownLocalized === 'The subscription requires attention. Refresh the runtime status for current recovery details.',
   'Unknown Chinese backend reasons must use the English fallback in English mode'
+);
+
+const signalEvent = (action: string): SpecRuntimeEventSummary => ({
+  id: 1,
+  eventScope: 'deployment',
+  eventType: 'signal',
+  eventName: 'strategy.signal',
+  severity: 'info',
+  payload: { action }
+});
+
+assert(
+  buildEventBadge(signalEvent('BUY')).className === 'logBadgeSuccess',
+  'BUY signal badges must use the green success style'
+);
+assert(
+  buildEventBadge(signalEvent('SELL')).className === 'logBadgeDanger',
+  'SELL signal badges must use the red danger style'
+);
+assert(
+  buildEventBadge(signalEvent('HOLD')).className === 'logBadgeWarning',
+  'HOLD signal badges must use the yellow warning style'
 );
