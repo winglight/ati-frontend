@@ -336,6 +336,18 @@
   flex-wrap: wrap;
 }
 
+.userMenuReleaseVersion {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.userMenuReleaseVersion strong {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
 .userMenuTitle {
   font-size: 0.88rem;
   font-weight: 600;

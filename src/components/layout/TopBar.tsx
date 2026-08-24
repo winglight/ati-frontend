@@ -145,6 +145,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 
   const roleLabel = user?.roles?.length ? user.roles.join(', ') : '';
   const versionLabel = systemInfo?.displayVersion || (systemInfo?.version ? `v${systemInfo.version}` : '');
+  const versionNumber = versionLabel.replace(/^v/i, '');
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
   const subscription = licenseSnapshot?.subscription;
@@ -768,6 +769,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               <div className={clsx(styles.userMenuItem, styles.userMenuIdentityRow)}>
                 <span className={styles.userMenuTitle}>{user?.username ?? t('topbar.user.guest')}</span>
                 <span className={styles.userMenuSubtitle}>{roleLabel || t('topbar.user.role_guest')}</span>
+                {versionNumber ? (
+                  <span className={styles.userMenuReleaseVersion}>
+                    V<strong>{versionNumber}</strong>
+                  </span>
+                ) : null}
               </div>
               <div className={styles.userMenuLanguageRow}>
                 <span className={styles.userMenuLanguageLabel}>{t('topbar.lang.label')}</span>
@@ -885,12 +891,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 ) : null}
                 {licenseError ? <div className={styles.bindError}>{licenseError}</div> : null}
               </div>
-              {versionLabel ? (
-                <div className={styles.userMenuItem}>
-                  <span className={styles.userMenuTitle}>{versionLabel}</span>
-                  <span className={styles.userMenuSubtitle}>{t('topbar.user.version')}</span>
-                </div>
-              ) : null}
               <div className={styles.userMenuDivider} />
               <div className={styles.userMenuActionRow}>
                 <button
