@@ -89,6 +89,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const token = useAppSelector((state) => state.auth.token);
+  const activeAdapterId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
   const notificationsState = useAppSelector((state) => state.notifications);
   const {
     items,
@@ -193,7 +194,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const handleOpenHaltDiagnostics = useCallback(
     async (title: string) => {
       setHaltDiagnosticsTitle(title);
-      if (!token) {
+      if (!token || !activeAdapterId) {
         setHaltDiagnosticsError(l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息'));
         setHaltDiagnostics(null);
         setHaltDiagnosticsOpen(true);
@@ -203,7 +204,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       setHaltDiagnosticsError(null);
       setHaltDiagnosticsOpen(true);
       try {
-        const payload = await fetchGlobalHaltDiagnostics(token);
+        const payload = await fetchGlobalHaltDiagnostics(token, activeAdapterId);
         setHaltDiagnostics(payload);
       } catch (error) {
         if (error instanceof RiskApiError) {
@@ -215,7 +216,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         setHaltDiagnosticsLoading(false);
       }
     },
-    [token]
+    [activeAdapterId, token]
   );
 
   const snapshotThresholds = haltDiagnostics?.trigger_snapshot?.thresholds ?? null;

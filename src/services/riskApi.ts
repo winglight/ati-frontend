@@ -367,9 +367,13 @@ export const mapRiskRule = (
 };
 
 export const fetchGlobalHaltDiagnostics = async (
-  token: string
+  token: string,
+  adapterId: string
 ): Promise<GlobalHaltDiagnosticsResponse> => {
-  return fetchJson<GlobalHaltDiagnosticsResponse>('/risk/global-halt/diagnostics', token);
+  return fetchJson<GlobalHaltDiagnosticsResponse>(
+    `/risk/global-halt/diagnostics?adapter_id=${encodeURIComponent(adapterId)}`,
+    token
+  );
 };
 
 export const mapRiskRules = (
@@ -727,12 +731,14 @@ export interface RiskSimSettingsPayload {
 }
 
 export interface GlobalRiskStatusResponse {
+  adapter_id?: string | null;
   daily_halt: boolean;
   halt_until: string | null;
   loss_streak_trades: number;
   loss_streak_days: number;
   today_drawdown_ratio: number;
   day_date: string | null;
+  daily_equity?: Record<string, unknown> | null;
   timestamp: string;
 }
 
@@ -772,25 +778,34 @@ export interface RiskSpecCounts {
 }
 
 export const fetchGlobalRiskSettings = async (
-  token: string
+  token: string,
+  adapterId: string
 ): Promise<GlobalRiskSettingsPayload> => {
-  const result = await fetchJson<GlobalRiskSettingsResponse>('/risk/global-settings', token, { method: 'GET' });
+  const endpoint = `/risk/global-settings?adapter_id=${encodeURIComponent(adapterId)}`;
+  const result = await fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'GET' });
   return result.settings;
 };
 
 export const saveGlobalRiskSettings = async (
   token: string,
+  adapterId: string,
   input: GlobalRiskSettingsPayload
 ): Promise<GlobalRiskSettingsPayload> => {
   const body = JSON.stringify(input);
-  const result = await fetchJson<GlobalRiskSettingsResponse>('/risk/global-settings', token, { method: 'POST', body });
+  const endpoint = `/risk/global-settings?adapter_id=${encodeURIComponent(adapterId)}`;
+  const result = await fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'POST', body });
   return result.settings;
 };
 
 export const fetchGlobalRiskStatus = async (
-  token: string
+  token: string,
+  adapterId: string
 ): Promise<GlobalRiskStatusResponse> => {
-  return fetchJson<GlobalRiskStatusResponse>('/risk/global-status', token, { method: 'GET' });
+  return fetchJson<GlobalRiskStatusResponse>(
+    `/risk/global-status?adapter_id=${encodeURIComponent(adapterId)}`,
+    token,
+    { method: 'GET' }
+  );
 };
 
 export const fetchRiskSpecSummary = async (
