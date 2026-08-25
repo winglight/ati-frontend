@@ -811,9 +811,18 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
         return;
       }
       const name = describePayloadValue(item.ruleName ?? item.name ?? item.type);
-      const status = describePayloadValue(item.status ?? item.result);
+      const status = describeRiskCheckStatus(item);
       const reason = describePayloadValue(item.reason ?? item.message);
-      candidates.push([name || 'check', status || 'Passed', reason].filter(Boolean).join(': '));
+      candidates.push([name || 'check', status, reason].filter(Boolean).join(': '));
+      const metrics = isRecord(item.metrics) ? item.metrics : null;
+      if (metrics) {
+        const inputMetrics = ['equity', 'riskDistance', 'pointValue', 'riskPct', 'riskBudget']
+          .filter((key) => key in metrics)
+          .map((key) => `${key}=${metrics[key] == null ? 'missing' : String(metrics[key])}`);
+        if (inputMetrics.length) {
+          candidates.push(`inputs ${inputMetrics.join(' / ')}`);
+        }
+      }
     });
     const matchedRules = Array.isArray(payload.matchedRules) ? payload.matchedRules : [];
     if (matchedRules.length) {
@@ -863,6 +872,29 @@ const buildEventExtra = (event: SpecRuntimeEventSummary): string | null => {
     candidates.push(reason);
   }
   return candidates.length ? candidates.join(' · ') : null;
+};
+
+export const describeRiskCheckStatus = (item: Record<string, unknown>): string => {
+  const explicit = describePayloadValue(item.status ?? item.result);
+  if (explicit) {
+    return explicit;
+  }
+  const actions = Array.isArray(item.actions) ? item.actions : [];
+  const hasBlockingAction = actions.some((action) => {
+    if (!isRecord(action)) {
+      return false;
+    }
+    const token = String(action.action ?? action.type ?? '').trim().toLowerCase();
+    return token === 'block_order' || token === 'block';
+  });
+  const level = String(item.level ?? item.severity ?? '').trim().toLowerCase();
+  if (hasBlockingAction || level === 'critical' || level === 'error') {
+    return 'Blocked';
+  }
+  if (level === 'warning' || level === 'warn') {
+    return 'Degraded';
+  }
+  return 'Unknown';
 };
 
 export const buildEventBadge = (
