@@ -55,6 +55,7 @@ interface TickerEventPayload {
   trade_price?: NullableNumber;
   price?: NullableNumber;
   last_size?: NullableNumber;
+  volume?: NullableNumber;
   close?: NullableNumber;
   close_price?: NullableNumber;
   closePrice?: NullableNumber;
@@ -339,6 +340,7 @@ export const normalizeTickerPayload = (
     ask,
     last,
     lastSize: toNumber(payload.last_size),
+    volume: toNumber(payload.volume),
     close,
     midPrice,
     spread,

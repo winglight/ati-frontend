@@ -7,12 +7,21 @@ const assert = (condition: unknown, message: string): void => {
 import {
   fetchLatestBar,
   fetchLatestPrice,
+  dedupeMarketBars,
   listActiveSubscriptions,
   loadMarketSnapshot,
   resolveKlineSourceTimeframe,
   startMarketSubscription,
   stopMarketSubscription
 } from './marketApi.js';
+
+const duplicateBars = dedupeMarketBars([
+  { timestamp: '2026-08-25T14:20:00.000Z', open: 1, high: 2, low: 1, close: 2, volume: 37 },
+  { timestamp: '2026-08-25T14:20:00.000Z', open: 2, high: 3, low: 2, close: 3, volume: null }
+]);
+assert(duplicateBars.length === 1, 'duplicate bars should collapse to one timestamp');
+assert(duplicateBars[0]?.close === 3, 'the latest duplicate should remain authoritative for OHLC');
+assert(duplicateBars[0]?.volume === 37, 'a partial duplicate must not erase the known volume');
 
 const globalContext = globalThis as typeof globalThis & {
   fetch?: typeof fetch;
