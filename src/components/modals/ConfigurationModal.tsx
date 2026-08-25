@@ -4,6 +4,7 @@ import styles from './ConfigurationModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
+import { loadBrokerRuntime } from '@store/thunks/brokerRuntime';
 import { useTranslation } from '@i18n';
 import type { GlobalRiskSettingsPayload } from '@services/riskApi';
 import { fetchGlobalRiskSettings, saveGlobalRiskSettings } from '@services/riskApi';
@@ -61,12 +62,14 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   const systemState = useAppSelector((state) => state.system);
   const { info, infoStatus, servicesStatus, infoUpdatedAt, servicesUpdatedAt } = systemState;
   const token = useAppSelector((s) => s.auth.token);
+  const brokerRuntime = useAppSelector((s) => s.brokerRuntime);
   const { t, i18n } = useTranslation();
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (english: string, chinese: string) => isEnglish ? english : chinese;
 
   const [globalRiskLoading, setGlobalRiskLoading] = useState(false);
   const [globalRiskSaving, setGlobalRiskSaving] = useState(false);
+  const [riskAdapterId, setRiskAdapterId] = useState('');
   const [globalRiskForm, setGlobalRiskForm] = useState<GlobalRiskSettingsPayload>({
     max_drawdown_ratio: 0.05,
     max_loss_streak_trades: 3,
@@ -108,13 +111,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (servicesStatus === 'idle') {
       void dispatch(loadServiceStatuses());
     }
+    if (brokerRuntime.loadStatus === 'idle') {
+      void dispatch(loadBrokerRuntime());
+    }
     if (token) {
-      setGlobalRiskLoading(true);
-      fetchGlobalRiskSettings(token)
-        .then((settings) => setGlobalRiskForm(settings))
-        .catch(() => {})
-        .finally(() => setGlobalRiskLoading(false));
-
       setGuardrailsLoading(true);
       fetchDomGuardrailsConfig(token)
         .then((response) => {
@@ -127,7 +127,29 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         })
         .finally(() => setGuardrailsLoading(false));
     }
-  }, [dispatch, infoStatus, servicesStatus, open, token]);
+  }, [brokerRuntime.loadStatus, dispatch, infoStatus, servicesStatus, open, token]);
+
+  useEffect(() => {
+    if (!open || !brokerRuntime.profiles.length) return;
+    setRiskAdapterId((current) => current || brokerRuntime.activeProfileId || brokerRuntime.profiles[0].profileId);
+  }, [brokerRuntime.activeProfileId, brokerRuntime.profiles, open]);
+
+  useEffect(() => {
+    if (!open || !token || !riskAdapterId) return;
+    let current = true;
+    setGlobalRiskLoading(true);
+    fetchGlobalRiskSettings(token, riskAdapterId)
+      .then((settings) => {
+        if (current) setGlobalRiskForm(settings);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (current) setGlobalRiskLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, riskAdapterId, token]);
 
   // 左侧操作与服务状态面板已移除，此处无需刷新按钮状态
 
@@ -153,7 +175,8 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (!token) return;
     setGlobalRiskSaving(true);
     try {
-      const saved = await saveGlobalRiskSettings(token, globalRiskForm);
+      if (!riskAdapterId) return;
+      const saved = await saveGlobalRiskSettings(token, riskAdapterId, globalRiskForm);
       setGlobalRiskForm(saved);
     } finally {
       setGlobalRiskSaving(false);
@@ -414,11 +437,25 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           ) : null}
         </div>
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>{l('Global Risk Settings', '全局风控设置')}</div>
-          <div className={styles.sectionSubtitle}>{l('Account-level trading circuit breakers for daily and global halts.', '账户级交易熔断配置（当日停止与全局暂停）')}</div>
+          <div className={styles.sectionTitle}>{l('Account Risk Settings', '账户风控设置')}</div>
+          <div className={styles.sectionSubtitle}>{l('Account risk is stored and enforced independently for each broker adapter.', '账户风控按 Broker Adapter 独立保存和执行。')}</div>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Maximum Account Drawdown (%)', '账户最大回撤比例 (%)')}</span>
+              <span className={styles.infoLabel}>{l('Broker Adapter / Account', 'Broker Adapter / 交易账户')}</span>
+              <select
+                disabled={globalRiskLoading || globalRiskSaving || !brokerRuntime.profiles.length}
+                value={riskAdapterId}
+                onChange={(event) => setRiskAdapterId(event.target.value)}
+              >
+                {brokerRuntime.profiles.map((profile) => (
+                  <option key={profile.profileId} value={profile.profileId}>
+                    {profile.displayName}{profile.active ? l(' (Active)', '（当前）') : ''} · {profile.environment}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.infoCard}>
+              <span className={styles.infoLabel}>{l('Maximum Intraday Equity Drawdown (%)', '日内账户净值最大回撤比例 (%)')}</span>
               <input
                 type="number"
                 min={0}
@@ -502,7 +539,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
             </div>
           </div>
           <div className={styles.actions}>
-            <button className={styles.actionButton} disabled={globalRiskSaving} onClick={saveGlobalRisk}>{l('Save', '保存')}</button>
+            <button className={styles.actionButton} disabled={globalRiskSaving || globalRiskLoading || !riskAdapterId} onClick={saveGlobalRisk}>{l('Save for this adapter', '保存到该 Adapter')}</button>
           </div>
         </div>
 
