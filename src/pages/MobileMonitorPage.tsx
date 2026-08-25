@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from 'react';
 import clsx from 'clsx';
 import { useStore } from 'react-redux';
@@ -36,6 +36,12 @@ import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
+import type { PriceOverlay } from '@features/dashboard/components/CandlestickChart';
+import {
+  mergeExitOverlayItems,
+  sameExitOverlayTargets,
+  type ExitOverlayTarget
+} from './dashboardExitTargets';
 import {
   getPnLCalendarOverview,
   type PnLCalendarDayAggregate,
@@ -61,6 +67,7 @@ import styles from './MobileMonitorPage.module.css';
 import i18n, { useTranslation } from '@i18n';
 
 const MobileScreenersSection = lazy(() => import('@features/screeners/components/MobileScreenersSection'));
+const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -214,6 +221,30 @@ const resolvePositionPnlPct = (position: PositionItem): number => {
     return 0;
   }
   return (position.pnl / basis) * 100;
+};
+
+const resolvePositionExitTarget = (
+  position: PositionItem,
+  targets: Record<string, ExitOverlayTarget>
+): ExitOverlayTarget | null => {
+  const contractKey = position.contractId != null ? `CONTRACT:${position.contractId}` : '';
+  const localKey = position.localSymbol?.trim().toUpperCase() ?? '';
+  const symbolKey = position.symbol.trim().toUpperCase();
+  return (
+    (contractKey ? targets[contractKey] : null) ??
+    (localKey ? targets[localKey] : null) ??
+    (symbolKey ? targets[symbolKey] : null) ??
+    null
+  );
+};
+
+const matchesPositionSymbol = (position: PositionItem, symbol: string): boolean => {
+  const target = symbol.trim().toUpperCase();
+  return Boolean(
+    target &&
+    (position.symbol.trim().toUpperCase() === target ||
+      position.localSymbol?.trim().toUpperCase() === target)
+  );
 };
 
 const resolveStrategyPerformance = (
@@ -531,6 +562,7 @@ function MobileMonitorPage() {
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [klineOrdersBySymbol, setKlineOrdersBySymbol] = useState<Record<string, OrderItem[]>>({});
+  const [exitOverlayTargets, setExitOverlayTargets] = useState<Record<string, ExitOverlayTarget>>({});
   const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [aiResult, setAiResult] = useState<string>('');
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -546,6 +578,16 @@ function MobileMonitorPage() {
   const chartsLoaded = loadedModules.has('charts');
   const moreLoaded = loadedModules.has('more');
   const legacyStrategiesNeeded = strategiesLoaded && (strategyGroup === 'legacy' || sheet?.type === 'strategyPerformance');
+
+  const handleExitItemsChange = useCallback(
+    (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
+      setExitOverlayTargets((current) => {
+        const next = mergeExitOverlayItems(current, {}, items).targets;
+        return sameExitOverlayTargets(current, next) ? current : next;
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     setLoadedModules((previous) => {
@@ -1113,8 +1155,10 @@ function MobileMonitorPage() {
               <button type="button" className={styles.linkButton} onClick={handleRefreshAccount}>{l('View All', '查看全部')} ›</button>
             </div>
             <div className={styles.positionList}>
-              {positions.length ? positions.map((position) => (
-                <article key={position.id} className={styles.positionRow}>
+              {positions.length ? positions.map((position) => {
+                const exitTarget = resolvePositionExitTarget(position, exitOverlayTargets);
+                return (
+                  <article key={position.id} className={styles.positionRow}>
                   <div className={styles.positionMain}>
                     <div className={styles.positionSymbolLine}>
                       <button type="button" className={styles.symbolButton} onClick={() => setSheet({ type: 'kline', symbol: position.symbol })}>{position.symbol}</button>
@@ -1126,6 +1170,8 @@ function MobileMonitorPage() {
                     <div className={styles.positionPrices}>
                       <span>{l('Avg Price', '均价')}</span><strong>{formatNumber(position.avgPrice)}</strong>
                       <span>{l('Market Price', '市价')}</span><strong>{position.markPrice == null ? '--' : formatNumber(position.markPrice)}</strong>
+                      <span>SL</span><strong className={styles.slPrice}>{exitTarget?.sl == null ? '--' : formatNumber(exitTarget.sl)}</strong>
+                      <span>TP</span><strong className={styles.tpPrice}>{exitTarget?.tp == null ? '--' : formatNumber(exitTarget.tp)}</strong>
                     </div>
                     <div className={styles.quickActions}>
                       <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close', '平仓')}</button>
@@ -1138,8 +1184,9 @@ function MobileMonitorPage() {
                     <strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong>
                     <div className={styles.smallText}>{formatPct(resolvePositionPnlPct(position))}</div>
                   </div>
-                </article>
-              )) : <div className={styles.emptyState}>{l('No positions.', '暂无持仓。')}</div>}
+                  </article>
+                );
+              }) : <div className={styles.emptyState}>{l('No positions.', '暂无持仓。')}</div>}
             </div>
           </section>
 
@@ -1420,6 +1467,8 @@ function MobileMonitorPage() {
             rootState={store.getState()}
             klineBars={sheet.type === 'kline' ? (kline?.bars ?? []) : []}
             klineStatus={marketStatus}
+            positions={positions}
+            exitTargets={exitOverlayTargets}
             strategyRows={strategyRowsAll}
             orderFilterDraft={orderFilterDraft}
             setOrderFilterDraft={setOrderFilterDraft}
@@ -1427,6 +1476,16 @@ function MobileMonitorPage() {
             clearOrderFilters={clearOrderFilters}
             onCancelOrder={handleCancelOrder}
           />
+        ) : null}
+        {token ? (
+          <Suspense fallback={null}>
+            <ExitEngineCompactPanel
+              hidden
+              token={token}
+              onOpenDetails={() => window.location.assign('/exit-engine')}
+              onItemsChange={handleExitItemsChange}
+            />
+          </Suspense>
         ) : null}
       </div>
     </div>
@@ -1441,6 +1500,8 @@ function SheetView({
   rootState,
   klineBars,
   klineStatus,
+  positions,
+  exitTargets,
   strategyRows,
   orderFilterDraft,
   setOrderFilterDraft,
@@ -1455,6 +1516,8 @@ function SheetView({
   rootState: RootState;
   klineBars: MarketBar[];
   klineStatus: RootState['market']['status'];
+  positions: PositionItem[];
+  exitTargets: Record<string, ExitOverlayTarget>;
   strategyRows: Array<{
     strategy: StrategyItem;
     group: StrategyGroup;
@@ -1615,6 +1678,28 @@ function SheetView({
   }
 
   const markers = buildOrderTradeMarkers(orders, formatMarketDate(new Date()), klineBars);
+  const position = positions.find((item) => matchesPositionSymbol(item, sheet.symbol)) ?? null;
+  const exitTarget = position ? resolvePositionExitTarget(position, exitTargets) : null;
+  const latestBar = klineBars[klineBars.length - 1];
+  const latestPrice = position
+    ? (position.markPrice ?? latestBar?.close ?? null)
+    : null;
+  const overlays: PriceOverlay[] = position
+    ? [
+        latestPrice != null && Number.isFinite(latestPrice)
+          ? { id: 'last-price', price: latestPrice, label: `${l('Latest', '最新价')} ${formatNumber(latestPrice)}`, color: '#f59e0b' }
+          : null,
+        Number.isFinite(position.avgPrice)
+          ? { id: 'avg-price', price: position.avgPrice, label: `${l('Cost', '成本价')} ${formatNumber(position.avgPrice)}`, color: '#c084fc' }
+          : null,
+        exitTarget?.sl != null && Number.isFinite(exitTarget.sl)
+          ? { id: 'stop-loss', price: exitTarget.sl, label: `SL ${formatNumber(exitTarget.sl)}`, color: '#f87171', dashed: true }
+          : null,
+        exitTarget?.tp != null && Number.isFinite(exitTarget.tp)
+          ? { id: 'take-profit', price: exitTarget.tp, label: `TP ${formatNumber(exitTarget.tp)}`, color: '#22c55e', dashed: true }
+          : null
+      ].filter((item): item is PriceOverlay => item !== null)
+    : [];
   return (
     <>
       <button type="button" className={styles.sheetBackdrop} aria-label={l('Close candles', '关闭 K 线')} onClick={onClose} />
@@ -1626,7 +1711,7 @@ function SheetView({
         </div>
         <div className={styles.klineShell}>
           {klineBars.length ? (
-            <CandlestickChart bars={klineBars} height={360} tradeMarkers={markers} intervalSeconds={300} />
+            <CandlestickChart bars={klineBars} height={360} tradeMarkers={markers} overlays={overlays} intervalSeconds={300} />
           ) : (
             <div className={styles.emptyState}>{klineStatus === 'loading' ? l('Loading candles.', 'K 线加载中。') : l('No candle data.', '暂无 K 线数据。')}</div>
           )}

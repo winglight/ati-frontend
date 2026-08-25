@@ -411,6 +411,14 @@
   font-size: 13px;
 }
 
+.positionPrices .slPrice {
+  color: #dc2626;
+}
+
+.positionPrices .tpPrice {
+  color: #16a34a;
+}
+
 .positionPnl {
   min-width: 92px;
   text-align: right;
@@ -818,9 +826,10 @@
 }
 
 .bottomNav {
-  position: absolute;
-  left: 0;
-  right: 0;
+  position: fixed;
+  left: 50%;
+  width: min(100vw, 480px);
+  transform: translateX(-50%);
   bottom: 0;
   z-index: 24;
   display: grid;
