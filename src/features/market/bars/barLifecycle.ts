@@ -5,6 +5,7 @@ export interface MarketPriceEvent {
   updatedAt: string;
   intervalSeconds: number;
   existingBarIsProvisional?: boolean;
+  volumeDelta?: number | null;
 }
 
 export interface ApplyMarketPriceResult {
@@ -46,6 +47,9 @@ export const applyMarketPriceToBars = (
   if (!bucketTimestamp) {
     return { bars, provisionalTimestamp: null, changed: false, reason: 'invalid' };
   }
+  const volumeDelta = Number.isFinite(event.volumeDelta) && (event.volumeDelta ?? 0) > 0
+    ? event.volumeDelta ?? 0
+    : 0;
 
   if (!bars.length) {
     const created: MarketBar = {
@@ -54,7 +58,7 @@ export const applyMarketPriceToBars = (
       high: event.price,
       low: event.price,
       close: event.price,
-      volume: 0
+      volume: volumeDelta
     };
     return { bars: [created], provisionalTimestamp: bucketTimestamp, changed: true, reason: 'empty' };
   }
@@ -80,7 +84,8 @@ export const applyMarketPriceToBars = (
       ...lastBar,
       high: Math.max(lastBar.high, lastBar.open, event.price),
       low: Math.min(lastBar.low, lastBar.open, event.price),
-      close: event.price
+      close: event.price,
+      volume: (lastBar.volume ?? 0) + volumeDelta
     };
     return {
       bars: [...bars.slice(0, -1), updated],
@@ -96,7 +101,7 @@ export const applyMarketPriceToBars = (
     high: event.price,
     low: event.price,
     close: event.price,
-    volume: 0
+    volume: volumeDelta
   };
   return {
     bars: [...bars, created],

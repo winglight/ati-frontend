@@ -6,6 +6,7 @@ import {
   createSeriesMarkers,
   HistogramSeries,
   LineStyle,
+  TickMarkType,
   type CandlestickData,
   type HistogramData,
   type IChartApi,
@@ -78,6 +79,7 @@ const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
       high < Math.max(open, close) ||
       low > Math.min(open, close)
     ) continue;
+    const existing = byTimestamp.get(timestampMs);
     byTimestamp.set(timestampMs, {
       source: bar,
       time: Math.floor(timestampMs / 1000) as UTCTimestamp,
@@ -85,7 +87,7 @@ const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
       high,
       low,
       close,
-      volume: Number.isFinite(bar.volume) ? bar.volume ?? 0 : 0
+      volume: Number.isFinite(bar.volume) ? bar.volume ?? 0 : existing?.volume ?? 0
     });
   }
   return [...byTimestamp.values()].sort((left, right) => left.time - right.time);
@@ -93,6 +95,32 @@ const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
 
 const toLocale = (language: string): string =>
   language.toLowerCase().startsWith('zh') ? 'zh-CN' : language.toLowerCase().startsWith('en') ? 'en-US' : language;
+
+export const formatChartTickMark = (
+  time: Time,
+  tickMarkType: TickMarkType,
+  locale: string
+): string | null => {
+  if (typeof time !== 'number') return null;
+  const value = new Date(time * 1000);
+  switch (tickMarkType) {
+    case TickMarkType.Year:
+      return formatWithTimezone(value, { year: 'numeric' }, locale, null);
+    case TickMarkType.Month:
+      return formatWithTimezone(value, { month: 'short' }, locale, null);
+    case TickMarkType.DayOfMonth:
+      return formatWithTimezone(value, { month: '2-digit', day: '2-digit' }, locale, null);
+    case TickMarkType.TimeWithSeconds:
+      return formatWithTimezone(value, {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+      }, locale, null);
+    case TickMarkType.Time:
+    default:
+      return formatWithTimezone(value, {
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }, locale, null);
+  }
+};
 
 const markerLabel = (marker: TradeMarker): string => {
   if (marker.warning === 'execution_outside_bar_range') return '?';
@@ -205,7 +233,14 @@ export default function PineEnabledMarketChart({
           }, locale, null) ?? '';
         }
       },
-      timeScale: { rightOffset: 8, barSpacing: 8, minBarSpacing: 2, timeVisible: true, secondsVisible: false }
+      timeScale: {
+        rightOffset: 8,
+        barSpacing: 8,
+        minBarSpacing: 2,
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: formatChartTickMark
+      }
     });
     const candleSeries = chart.addSeries(CandlestickSeries, {
       upColor: '#4ade80', downColor: '#f87171', borderUpColor: '#16a34a', borderDownColor: '#dc2626',
