@@ -407,6 +407,7 @@ function DashboardPage() {
 
   const chartTimeframeRef = useRef<string | null>(chartTimeframe || null);
   const chartDurationSecondsRef = useRef<number | null>(chartDurationSeconds);
+  const latestBarsRefreshAtRef = useRef(0);
   const marketRealtimeRef = useRef<MarketRealtimeClient | null>(null);
   const riskRealtimeRef = useRef<RiskRealtimeClient | null>(null);
   const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
@@ -1025,6 +1026,37 @@ function DashboardPage() {
     effectiveSymbol
   ]);
 
+  const handleLoadLater = useCallback(() => {
+    const now = Date.now();
+    if (
+      !effectiveSymbol ||
+      !chartTimeframe ||
+      marketStatus === 'loading' ||
+      now - latestBarsRefreshAtRef.current < 5000
+    ) return;
+    latestBarsRefreshAtRef.current = now;
+    void dispatch(fetchMarketSnapshot({
+      symbol: effectiveSymbol,
+      timeframe: chartTimeframe,
+      durationSeconds: chartDurationSeconds,
+      targetBars: initialBarLoadPlan.targetBars,
+      minimumBars: minimumInitialBars,
+      refreshAvailability: false,
+      requireRealtime: true,
+      requestKey: historyRequestKey,
+      force: true
+    }));
+  }, [
+    chartDurationSeconds,
+    chartTimeframe,
+    dispatch,
+    effectiveSymbol,
+    historyRequestKey,
+    initialBarLoadPlan.targetBars,
+    marketStatus,
+    minimumInitialBars
+  ]);
+
   const handleChartViewportWidthChange = useCallback((width: number) => {
     if (!Number.isFinite(width) || width <= 0) return;
     latestChartViewportWidthRef.current = width;
@@ -1540,6 +1572,7 @@ function DashboardPage() {
                     onToggleMonitor={handleToggleMonitor}
                     onRefresh={handleRefreshMonitor}
                     onLoadEarlier={handleLoadEarlier}
+                    onLoadLater={handleLoadLater}
                     loadingEarlier={marketHistory.earlierStatus === 'loading'}
                     initialHistoryLoading={!chartViewportMeasured || marketHistory.initialStatus === 'loading' || marketHistory.initialStatus === 'measuring'}
                     historyEarlierStatus={marketHistory.earlierStatus}

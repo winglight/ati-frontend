@@ -1,6 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import MarketMonitorPanel, {
   advanceTrailingSnapshot,
+  hasFilledOrderAfterBarRange,
   resolveRiskPrice,
   selectBestTickerPrice,
   type TrailingSnapshot
@@ -123,6 +124,25 @@ const baseFilledOrder: OrderItem = {
   executedAt: '2024-05-01T00:01:20Z',
   positionEffect: 'OPEN'
 };
+
+(() => {
+  assert(
+    !hasFilledOrderAfterBarRange([baseFilledOrder], baseBars, 'ES', 60),
+    'an execution inside the final candle must not request newer bars'
+  );
+  assert(
+    hasFilledOrderAfterBarRange([
+      { ...baseFilledOrder, id: 'newer-order', executedAt: '2024-05-01T00:03:01Z' }
+    ], baseBars, 'ES', 60),
+    'a filled execution after the final candle must request newer bars'
+  );
+  assert(
+    !hasFilledOrderAfterBarRange([
+      { ...baseFilledOrder, id: 'other-symbol', symbol: 'NQ', executedAt: '2024-05-01T00:03:01Z' }
+    ], baseBars, 'ES', 60),
+    'an execution for another symbol must not refresh the selected chart'
+  );
+})();
 
 const renderPanel = (
   connectionStatus: MarketConnectionStatus,

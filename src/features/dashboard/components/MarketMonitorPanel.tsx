@@ -52,6 +52,7 @@ interface MarketMonitorPanelProps {
   onToggleMonitor: () => void;
   onRefresh: () => void;
   onLoadEarlier?: () => void;
+  onLoadLater?: () => void;
   loadingEarlier?: boolean;
   initialHistoryLoading?: boolean;
   historyEarlierStatus?: 'idle' | 'loading' | 'failed' | 'exhausted';
@@ -80,6 +81,32 @@ const parseUtcStoredTimestampMs = (value: string | null | undefined): number | n
     : `${trimmed.replace(' ', 'T')}Z`;
   const parsed = new Date(normalized).getTime();
   return Number.isFinite(parsed) ? parsed : null;
+};
+
+export const hasFilledOrderAfterBarRange = (
+  orders: OrderItem[],
+  bars: MarketBar[],
+  selectedSymbol: string,
+  intervalSeconds: number | null | undefined
+): boolean => {
+  if (!orders.length || !bars.length) return false;
+  const latestBarMs = Math.max(
+    ...bars
+      .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
+      .filter((value): value is number => value !== null)
+  );
+  if (!Number.isFinite(latestBarMs)) return false;
+  const barEndMs = latestBarMs + Math.max(1, intervalSeconds ?? 1) * 1000;
+  const targetSymbol = selectedSymbol.trim().toUpperCase();
+  return orders.some((order) => {
+    if (order.status !== 'filled') return false;
+    const orderSymbol = order.symbol?.trim().toUpperCase() ?? '';
+    if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) return false;
+    const timestampMs = parseUtcStoredTimestampMs(
+      order.executedAt ?? order.updatedAt ?? order.createdAt ?? null
+    );
+    return timestampMs !== null && timestampMs >= barEndMs;
+  });
 };
 
 const numberFormatter = new Intl.NumberFormat('en-US', {
@@ -437,6 +464,7 @@ const computeDistribution = (
   onTimeframeChange,
     onToggleMonitor,
     onLoadEarlier,
+    onLoadLater,
     loadingEarlier = false,
     initialHistoryLoading = false,
     historyEarlierStatus = 'idle',
@@ -546,6 +574,13 @@ const computeDistribution = (
       })
       .filter((marker): marker is TradeMarker => Boolean(marker));
   }, [intervalSeconds, orders, renderableBars, selectedSymbol]);
+  const needsLatestBars = useMemo(
+    () => hasFilledOrderAfterBarRange(orders, renderableBars, selectedSymbol, intervalSeconds),
+    [intervalSeconds, orders, renderableBars, selectedSymbol]
+  );
+  useEffect(() => {
+    if (needsLatestBars) onLoadLater?.();
+  }, [needsLatestBars, onLoadLater]);
   const latestBar = renderableBars.length > 0 ? renderableBars[renderableBars.length - 1] : undefined;
   const previousBar = renderableBars.length > 1 ? renderableBars[renderableBars.length - 2] : undefined;
   const referencePrice = ticker?.close ?? previousBar?.close ?? latestBar?.open ?? null;
@@ -927,6 +962,7 @@ const computeDistribution = (
             loadingMore={loadingEarlier}
             initialLoading={initialHistoryLoading}
             onLoadEarlier={onLoadEarlier}
+            onLoadLater={onLoadLater}
             onViewportWidthChange={onChartViewportWidthChange}
             indicatorLayers={indicatorLayers}
           />
