@@ -11,6 +11,7 @@ import {
 } from '@store/thunks/notifications';
 import {
   markNotificationRead,
+  setNotificationSeverity,
   setNotificationUnreadOnly
 } from '@store/slices/notificationsSlice';
 import { addToast } from '@store/slices/toastSlice';
@@ -37,6 +38,8 @@ const formatTime = (timestamp: string | null | undefined): string => {
   }
   return `${parsed.toLocaleDateString()} ${parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 };
+
+const severityKeys = ['all', 'info', 'warning', 'error'] as const;
 
 const formatNumber = (value: number | null | undefined, digits = 2): string => {
   if (typeof value !== 'number' || Number.isNaN(value)) {
@@ -114,9 +117,24 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     void dispatch(fetchNotifications({ limit: 15, unreadOnly: filters.unreadOnly || undefined }));
   }, [dispatch, filters.unreadOnly, open]);
 
-  const filteredItems = useMemo(
+  const unreadFilteredItems = useMemo(
     () => (filters.unreadOnly ? items.filter((item) => !item.read) : items),
     [filters.unreadOnly, items]
+  );
+
+  const severityBreakdown = useMemo(
+    () => unreadFilteredItems.reduce(
+      (counts, item) => ({ ...counts, [item.severity]: counts[item.severity] + 1 }),
+      { info: 0, warning: 0, error: 0 }
+    ),
+    [unreadFilteredItems]
+  );
+
+  const filteredItems = useMemo(
+    () => filters.severity === 'all'
+      ? unreadFilteredItems
+      : unreadFilteredItems.filter((item) => item.severity === filters.severity),
+    [filters.severity, unreadFilteredItems]
   );
 
   const filteredUnreadCount = useMemo(
@@ -156,6 +174,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const handleUnreadOnlyChange = (event: ChangeEvent<HTMLInputElement>) => {
     const unreadOnly = event.target.checked;
     dispatch(setNotificationUnreadOnly(unreadOnly));
+  };
+
+  const handleSeveritySelect = (severity: typeof severityKeys[number]) => {
+    dispatch(setNotificationSeverity(severity));
   };
 
   const isGlobalHaltItem = useCallback((message: string | null | undefined, event: string | null | undefined) => {
@@ -259,6 +281,34 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             </div>
           </div>
           <div className={styles.filterBar}>
+            <div className={styles.filterGroup}>
+              <span className={styles.filterLabel}>{l('Severity', '级别')}</span>
+              <div className={styles.severityTabs}>
+                {severityKeys.map((severity) => {
+                  const active = filters.severity === severity;
+                  const count = severity === 'all' ? unreadFilteredItems.length : severityBreakdown[severity];
+                  const label = severity === 'all'
+                    ? l('All', '全部')
+                    : severity === 'info'
+                      ? l('Info', '信息')
+                      : severity === 'warning'
+                        ? l('Warning', '警告')
+                        : l('Error', '错误');
+                  return (
+                    <button
+                      type="button"
+                      key={severity}
+                      className={`${styles.severityTab} ${active ? styles.severityTabActive : ''}`.trim()}
+                      aria-pressed={active}
+                      onClick={() => handleSeveritySelect(severity)}
+                    >
+                      <span>{label}</span>
+                      <span className={styles.severityCount}>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className={styles.filterToggle}>
               <label htmlFor="notificationUnreadOnly">{l('Unread Only', '仅未读')}</label>
               <label className={styles.switch}>
