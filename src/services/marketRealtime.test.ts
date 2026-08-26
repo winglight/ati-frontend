@@ -101,6 +101,7 @@ const tickerSnapshot = normalizeTickerPayload(
     last: 17500.5,
     close: 17480.5,
     last_size: 2,
+    volume: 4321,
     timestamp: '2024-05-01T12:01:00Z'
   },
   'NQ'
@@ -114,6 +115,7 @@ assertDeepEqual(
     ask: 17500.75,
     last: 17500.5,
     lastSize: 2,
+    volume: 4321,
     close: 17480.5,
     midPrice: 17500.5,
     spread: 0.5,

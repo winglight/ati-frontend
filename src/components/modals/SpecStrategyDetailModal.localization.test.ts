@@ -1,6 +1,10 @@
 import i18n from '../../i18n/index.js';
 import type { SpecRuntimeEventSummary } from '../../services/specApi.js';
-import { buildEventBadge, localizeSubscriptionReason } from './SpecStrategyDetailModal.js';
+import {
+  buildEventBadge,
+  describeRiskCheckStatus,
+  localizeSubscriptionReason
+} from './SpecStrategyDetailModal.js';
 
 const assert = (condition: unknown, message: string): void => {
   if (!condition) {
@@ -52,4 +56,18 @@ assert(
 assert(
   buildEventBadge(signalEvent('HOLD')).className === 'logBadgeWarning',
   'HOLD signal badges must use the yellow warning style'
+);
+
+assert(
+  describeRiskCheckStatus({
+    level: 'critical',
+    message: 'risk-budget sizing inputs are incomplete',
+    actions: [{ action: 'block_order' }]
+  }) === 'Blocked',
+  'Critical risk events without status/result must be rendered as Blocked'
+);
+
+assert(
+  describeRiskCheckStatus({ message: 'diagnostic only' }) === 'Unknown',
+  'Risk events without an explicit or inferable result must not default to Passed'
 );
