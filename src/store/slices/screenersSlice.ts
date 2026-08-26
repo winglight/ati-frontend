@@ -171,6 +171,11 @@ const screenersSlice = createSlice({
         state.error = null;
       })
       .addCase(loadScreenerSummaries.fulfilled, (state, action) => {
+        if (!action.payload || !Array.isArray(action.payload.items)) {
+          state.status = 'failed';
+          state.error = 'screeners_invalid_response';
+          return;
+        }
         state.status = 'succeeded';
         state.itemsById = Object.fromEntries(
           action.payload.items.map((item) => [item.definition.id, item])

@@ -31,6 +31,9 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const code = String(record?.code ?? payload?.code ?? 'screeners_request_failed');
     throw new ScreenersApiError(code, response.status, code);
   }
+  if (!payload || typeof payload !== 'object') {
+    throw new ScreenersApiError('screeners_invalid_response', response.status, 'screeners_invalid_response');
+  }
   return payload as T;
 };
 

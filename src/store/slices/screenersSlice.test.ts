@@ -18,6 +18,15 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(state.itemsById['small-cap-hod'].runtime?.state, 'RUNNING');
   });
 
+  it('fails safely when the summary endpoint returns an invalid payload', () => {
+    const state = reducer(
+      initialScreenersState,
+      loadScreenerSummaries.fulfilled(null as never, 'request-invalid')
+    );
+    assert.equal(state.status, 'failed');
+    assert.equal(state.error, 'screeners_invalid_response');
+  });
+
   it('ignores out-of-order deltas and detects a sequence gap', () => {
     let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
       event: 'screener.runtime.summary',
