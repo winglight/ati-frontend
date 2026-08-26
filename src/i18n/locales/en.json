@@ -1215,7 +1215,7 @@
         "hasNews": "Has news"
       }
     },
-    "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols", "summary": "{{count}} matched · {{evaluated}} evaluated", "nativePredicateMatched": "Matched ({{operator}} {{threshold}}; IB does not return the exact value)", "columns": { "price": "Price", "volume": "Volume", "change": "Change %" } },
+    "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols", "summary": "{{count}} matched · {{evaluated}} evaluated", "nativePredicateMatched": "Matched ({{operator}} {{threshold}})", "columns": { "price": "Price", "volume": "Volume", "change": "Change %" } },
     "table": { "updated": "Updated", "rank": "Rank", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "error": "Error details", "supplemental": "Supplemental fields", "actions": "Actions", "time": "Time", "stage": "Stage", "stageSymbol": "Stage / Symbol", "reason": "Reason", "resource": "Resource", "request": "Request", "message": "Message", "trace": "Input / Output / Error" },
     "detail": {
       "createTitle": "New Screener",

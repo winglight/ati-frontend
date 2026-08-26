@@ -143,6 +143,15 @@ describe('Screeners frontend architecture contracts', () => {
     }
   });
 
+  it('formats Preview decimals to two places and keeps native-match text concise', () => {
+    const preview = source('src/features/screeners/components/StagePreview.tsx');
+    const english = source('src/i18n/locales/en.json');
+    const chinese = source('src/i18n/locales/zh.json');
+    assert.match(preview, /field\.toFixed\(2\)/);
+    assert.doesNotMatch(english, /IB does not return the exact value/);
+    assert.doesNotMatch(chinese, /IB 不返回精确值/);
+  });
+
   it('keeps candidate actions on candidate rows and state-aware runtime controls on overview', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');

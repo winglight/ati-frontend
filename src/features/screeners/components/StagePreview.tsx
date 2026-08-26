@@ -10,9 +10,18 @@ interface Props {
   evaluatedCount?: number | null;
 }
 
+const INTEGER_FIELDS = new Set(['volume', 'float_shares', 'floatShares']);
+
+const formatFieldValue = (field: unknown, key: string) => {
+  if (typeof field === 'number' && Number.isFinite(field)) {
+    return INTEGER_FIELDS.has(key) ? String(Math.round(field)) : field.toFixed(2);
+  }
+  return String(field);
+};
+
 const value = (item: Record<string, unknown>, key: string, matchedLabel?: (operator: string, threshold: unknown) => string) => {
   const field = item[key];
-  if (field != null && field !== '') return String(field);
+  if (field != null && field !== '') return formatFieldValue(field, key);
   const matches = item.nativeFilterMatches;
   const match = matches && typeof matches === 'object'
     ? (matches as Record<string, Record<string, unknown>>)[key]
