@@ -66,7 +66,6 @@ interface Draft {
 const DEFAULT_FIELD_RULES: FieldRule[] = [
   { key: 'priceAbove', name: 'Minimum price', valueType: 'number', operators: ['GTE'], operator: 'GTE', value: 2, source: 'NATIVE' },
   { key: 'priceBelow', name: 'Maximum price', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20, source: 'NATIVE' },
-  { key: 'floatSharesBelow', name: 'Maximum float shares', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20_000_000, source: 'NATIVE' },
   { key: 'has_news', name: 'Has news', valueType: 'boolean', operators: ['EQ'], operator: 'EQ', value: true, source: 'FIELD' }
 ];
 
