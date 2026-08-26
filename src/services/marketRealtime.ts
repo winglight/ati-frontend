@@ -198,6 +198,7 @@ export class MarketRealtimeClient {
   private pendingTickerSnapshot: MarketTickerSnapshot | null = null;
   private tickerDispatchTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTickerDispatchedAt = 0;
+  private lastTickerVolumeBySymbol = new Map<string, number>();
   private pendingKlineSnapshot: MarketKlineSnapshot | null = null;
   private pendingBarUpdates = new Map<
     string,
@@ -231,6 +232,7 @@ export class MarketRealtimeClient {
       this.stopHeartbeat();
       this.clearTickerDispatchTimer();
       this.pendingTickerSnapshot = null;
+      this.lastTickerVolumeBySymbol.clear();
       this.clearBarDispatchTimer();
       this.pendingKlineSnapshot = null;
       this.pendingBarUpdates.clear();
@@ -250,6 +252,7 @@ export class MarketRealtimeClient {
     this.clearReconnectTimer();
     this.clearTickerDispatchTimer();
     this.pendingTickerSnapshot = null;
+    this.lastTickerVolumeBySymbol.clear();
     this.clearBarDispatchTimer();
     this.pendingKlineSnapshot = null;
     this.pendingBarUpdates.clear();
@@ -1887,12 +1890,14 @@ export class MarketRealtimeClient {
     const timeframe = this.timeframeProvider();
     if (TICKER_BAR_ROLLOVER_ENABLED && price !== null && snapshot.symbol && snapshot.updatedAt && timeframe) {
       const window = resolveAggregationWindow(timeframe);
+      const volumeDelta = this.resolveTickerVolumeDelta(snapshot);
       this.dispatch(applyMarketPriceToKline({
         symbol: snapshot.symbol,
         timeframe,
         price,
         updatedAt: snapshot.updatedAt,
-        intervalSeconds: window.intervalSeconds
+        intervalSeconds: window.intervalSeconds,
+        volumeDelta
       }));
     }
     if (price !== null && snapshot.symbol) {
@@ -1906,6 +1911,18 @@ export class MarketRealtimeClient {
         ])
       );
     }
+  }
+
+  private resolveTickerVolumeDelta(snapshot: MarketTickerSnapshot): number {
+    const symbol = snapshot.symbol.trim().toUpperCase();
+    const cumulativeVolume = snapshot.volume;
+    if (!symbol || !Number.isFinite(cumulativeVolume) || (cumulativeVolume ?? 0) < 0) return 0;
+    const current = cumulativeVolume ?? 0;
+    const previous = this.lastTickerVolumeBySymbol.get(symbol);
+    this.lastTickerVolumeBySymbol.set(symbol, current);
+    if (previous === undefined) return 0;
+    if (current >= previous) return current - previous;
+    return Number.isFinite(snapshot.lastSize) && (snapshot.lastSize ?? 0) > 0 ? snapshot.lastSize ?? 0 : 0;
   }
 
   private derivePriceFromDepth(snapshot: DepthSnapshot): number | null {

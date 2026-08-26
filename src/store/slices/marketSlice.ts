@@ -103,6 +103,7 @@ interface ApplyMarketPriceToKlinePayload {
   price: number;
   updatedAt: string;
   intervalSeconds: number;
+  volumeDelta?: number | null;
 }
 
 const trimBars = (bars: MarketBar[], limit: number): MarketBar[] => {
@@ -181,6 +182,8 @@ const tickerSnapshotsEqual = (
     left.symbol === right.symbol &&
     left.updatedAt === right.updatedAt &&
     left.last === right.last &&
+    left.lastSize === right.lastSize &&
+    left.volume === right.volume &&
     left.close === right.close &&
     left.bid === right.bid &&
     left.ask === right.ask &&
@@ -296,7 +299,7 @@ const marketSlice = createSlice({
       state.ticker = action.payload;
     },
     applyMarketPriceToKline(state, action: PayloadAction<ApplyMarketPriceToKlinePayload>) {
-      const { symbol, timeframe, price, updatedAt, intervalSeconds } = action.payload;
+      const { symbol, timeframe, price, updatedAt, intervalSeconds, volumeDelta } = action.payload;
       if (!symbol || !timeframe || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) return;
       if (!state.kline) {
         state.kline = {
@@ -320,6 +323,7 @@ const marketSlice = createSlice({
         price,
         updatedAt,
         intervalSeconds,
+        volumeDelta,
         existingBarIsProvisional: Boolean(bucketTimestamp && state.provisionalBarTimestamps[bucketTimestamp])
       });
       if (!result.changed) return;
@@ -375,7 +379,9 @@ const marketSlice = createSlice({
           index === existingIndex
             ? aggregated
               ? mergeBars(item, normalizedBar)
-              : normalizedBar
+              : normalizedBar.volume == null && item.volume != null
+                ? { ...normalizedBar, volume: item.volume }
+                : normalizedBar
             : item
         );
       } else {

@@ -18,6 +18,7 @@ interface Props {
 export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
   useTranslation();
   const token = useAppSelector((s) => s.auth.token);
+  const activeAdapterId = useAppSelector((s) => s.brokerRuntime.activeProfileId);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<GlobalRiskSettingsPayload>({
@@ -28,23 +29,23 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
   });
 
   useEffect(() => {
-    if (!open || !token) return;
+    if (!open || !token || !activeAdapterId) return;
     setLoading(true);
-    fetchGlobalRiskSettings(token)
+    fetchGlobalRiskSettings(token, activeAdapterId)
       .then((settings) => setForm(settings))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [open, token]);
+  }, [activeAdapterId, open, token]);
 
   const update = (patch: Partial<GlobalRiskSettingsPayload>) => {
     setForm((prev) => ({ ...prev, ...patch }));
   };
 
   const submit = async () => {
-    if (!token) return;
+    if (!token || !activeAdapterId) return;
     setSaving(true);
     try {
-      const saved = await saveGlobalRiskSettings(token, form);
+      const saved = await saveGlobalRiskSettings(token, activeAdapterId, form);
       onSaved?.(saved);
       onClose();
     } finally {
@@ -53,10 +54,10 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={l('Global Risk Settings', '全局风控设置')}>
+    <Modal open={open} onClose={onClose} title={l('Active Adapter Account Risk', '当前 Adapter 账户风控')}>
       <div className={styles.container}>
         <div>
-          <label>{l('Maximum Account Drawdown (%)', '账户最大回撤比例 (%)')}</label>
+          <label>{l('Maximum Intraday Equity Drawdown (%)', '日内账户净值最大回撤比例 (%)')}</label>
           <input
             type="number"
             min={0}
@@ -140,7 +141,7 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           <label htmlFor="weekend_close" style={{ marginBottom: 0 }}>{l('Force Close Before Weekend / Scheduled Halt', '周末/例行停盘前强制平仓')}</label>
         </div>
         <div className={styles.actions}>
-          <button className={styles.actionButton} disabled={saving} onClick={submit}>{l('Save', '保存')}</button>
+          <button className={styles.actionButton} disabled={saving || !activeAdapterId} onClick={submit}>{l('Save', '保存')}</button>
           <button className={styles.actionButton} disabled={saving} onClick={onClose}>{l('Cancel', '取消')}</button>
         </div>
       </div>

@@ -218,6 +218,19 @@ assert(Boolean(state.provisionalBarTimestamps['2026-03-09T14:30:00.000Z']), 'pro
 
 state = marketReducer(
   state,
+  applyMarketPriceToKline({
+    symbol: 'MNQ',
+    timeframe: '5m',
+    intervalSeconds: 300,
+    price: 24316,
+    updatedAt: '2026-03-09T14:35:30.000Z',
+    volumeDelta: 7
+  })
+);
+assert(state.kline?.bars[2]?.volume === 7, 'ticker volume deltas should populate the latest provisional bar');
+
+state = marketReducer(
+  state,
   upsertMarketBar({
     symbol: 'MNQ',
     timeframe: '5m',

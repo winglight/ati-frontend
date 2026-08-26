@@ -385,7 +385,10 @@ export const dedupeMarketBars = (bars: MarketBar[]): MarketBar[] => {
     if (!bar || typeof bar.timestamp !== 'string') {
       continue;
     }
-    merged.set(bar.timestamp, bar);
+    const existing = merged.get(bar.timestamp);
+    merged.set(bar.timestamp, existing && bar.volume == null && existing.volume != null
+      ? { ...bar, volume: existing.volume }
+      : bar);
   }
 
   return Array.from(merged.values()).sort(
