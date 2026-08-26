@@ -9,10 +9,42 @@
   height: 100%;
 }
 
+.ohlcvLegend {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 8px;
+  border: 1px solid rgba(226, 232, 240, 0.88);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.25;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.ohlcvLegend strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ohlcvUp strong {
+  color: #16a34a;
+}
+
+.ohlcvDown strong {
+  color: #dc2626;
+}
+
 .indicatorTableLayer {
   position: absolute;
   z-index: 4;
-  inset: 10px 72px 34px 10px;
+  inset: 44px 72px 34px 10px;
   pointer-events: none;
 }
 
@@ -51,7 +83,7 @@
 .historyLoading {
   position: absolute;
   z-index: 5;
-  top: 10px;
+  top: 44px;
   left: 12px;
   padding: 5px 9px;
   border: 1px solid rgba(148, 163, 184, 0.32);

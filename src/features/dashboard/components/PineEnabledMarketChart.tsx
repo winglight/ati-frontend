@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CandlestickSeries,
   ColorType,
@@ -14,6 +14,7 @@ import {
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type LogicalRange,
+  type MouseEventParams,
   type SeriesMarker,
   type SeriesType,
   type Time,
@@ -172,8 +173,27 @@ export default function PineEnabledMarketChart({
   const dataIdentityRef = useRef<{ first: number | null; last: number | null; length: number } | null>(null);
   const latestRangeRef = useRef<LogicalRange | null>(null);
   const edgeRequestAtRef = useRef(0);
+  const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const locale = toLocale(i18n.language || 'en-US');
   const normalizedBars = useMemo(() => normalizeBars(bars), [bars]);
+  const normalizedBarsByTime = useMemo(
+    () => new Map(normalizedBars.map((bar) => [bar.time, bar])),
+    [normalizedBars]
+  );
+  const displayedBar = useMemo(() => {
+    if (hoveredTime !== null) {
+      const hovered = normalizedBarsByTime.get(hoveredTime as UTCTimestamp);
+      if (hovered) return hovered;
+    }
+    return normalizedBars[normalizedBars.length - 1] ?? null;
+  }, [hoveredTime, normalizedBars, normalizedBarsByTime]);
+  const numberFormatter = useMemo(() => new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6
+  }), [locale]);
+  const volumeFormatter = useMemo(() => new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 2
+  }), [locale]);
   const indicatorBarColors = useMemo(() => {
     const colors = new Map<number, string>();
     for (const layer of indicatorLayers) {
@@ -272,6 +292,10 @@ export default function PineEnabledMarketChart({
       if (info.barsAfter < 10) callbacksRef.current.onLoadLater?.();
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeChange);
+    const handleCrosshairMove = (param: MouseEventParams<Time>) => {
+      setHoveredTime(typeof param.time === 'number' ? param.time : null);
+    };
+    chart.subscribeCrosshairMove(handleCrosshairMove);
 
     const resize = () => {
       const width = Math.max(1, Math.round(container.getBoundingClientRect().width || container.clientWidth));
@@ -287,6 +311,7 @@ export default function PineEnabledMarketChart({
       window.removeEventListener('resize', resize);
       observer?.disconnect();
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeChange);
+      chart.unsubscribeCrosshairMove(handleCrosshairMove);
       markerPlugin.detach();
       chart.remove();
       chartRef.current = null;
@@ -415,6 +440,20 @@ export default function PineEnabledMarketChart({
         </div>
       ) : null}
       <div ref={containerRef} className={styles.chart} aria-label={t('dashboard.kline.chart.aria_label')} />
+      {displayedBar ? (
+        <div
+          className={`${styles.ohlcvLegend} ${displayedBar.close >= displayedBar.open ? styles.ohlcvUp : styles.ohlcvDown}`}
+          data-testid="ohlcv-legend"
+          data-direction={displayedBar.close >= displayedBar.open ? 'up' : 'down'}
+          aria-label="OHLCV"
+        >
+          <span>O <strong data-field="open" data-value={displayedBar.open}>{numberFormatter.format(displayedBar.open)}</strong></span>
+          <span>H <strong data-field="high" data-value={displayedBar.high}>{numberFormatter.format(displayedBar.high)}</strong></span>
+          <span>L <strong data-field="low" data-value={displayedBar.low}>{numberFormatter.format(displayedBar.low)}</strong></span>
+          <span>C <strong data-field="close" data-value={displayedBar.close}>{numberFormatter.format(displayedBar.close)}</strong></span>
+          <span>V <strong data-field="volume" data-value={displayedBar.volume}>{volumeFormatter.format(displayedBar.volume)}</strong></span>
+        </div>
+      ) : null}
       {indicatorTables.length ? <div className={styles.indicatorTableLayer} aria-label="Pine indicator tables">
         {indicatorTables.map((table) => <div key={table.id} className={styles.indicatorTableAnchor} data-position={table.position}>
           <table

@@ -216,6 +216,10 @@ const renderPanel = (
   assert(!markup.includes('Price Candlestick Chart'), 'obsolete chart title should not render');
   assert(!markup.includes('Coverage:') && !markup.includes('覆盖区间'), 'coverage footer should not render');
   assert(!markup.includes('>Reference<') && !markup.includes('>High / Low<'), 'obsolete chart metric cards should not render');
+  assert(markup.includes('data-testid="ohlcv-legend"'), 'chart should render the OHLCV legend');
+  assert(markup.includes('data-direction="up"'), 'OHLCV legend color should follow the latest bar direction');
+  assert(markup.includes('data-field="close" data-value="4210"'), 'OHLCV legend should default to the latest bar');
+  assert(markup.includes('data-field="volume" data-value="1500"'), 'OHLCV legend should include latest-bar volume');
 })();
 
 
