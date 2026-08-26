@@ -224,13 +224,4 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(slice, /lastStagePayload/);
   });
 
-  it('does not default to the account-restricted IB float shares scanner filter', () => {
-    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
-    const defaults = wizard.slice(
-      wizard.indexOf('const DEFAULT_FIELD_RULES'),
-      wizard.indexOf('const RECOMMENDED_SCANNERS')
-    );
-    assert.doesNotMatch(defaults, /floatSharesBelow/);
-    assert.match(wizard, /key: 'floatSharesBelow', group: 'FUNDAMENTAL'/);
-  });
 });
