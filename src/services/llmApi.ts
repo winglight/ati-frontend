@@ -106,7 +106,7 @@ export interface TradeLogAiCreditEstimateItem {
 }
 
 export interface TradeLogAiCreditEstimateResponse {
-  estimate: TradeLogAiCreditEstimateItem;
+  estimate: TradeLogAiCreditEstimateItem | null;
 }
 
 export interface TradeLogAiProcessingEvent {

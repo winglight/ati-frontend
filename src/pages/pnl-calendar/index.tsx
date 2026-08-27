@@ -414,7 +414,7 @@ function PnLCalendarPage() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !logModalOpen || logModalMode === 'view') {
       setLogAiCreditEstimate(null);
       return;
     }
@@ -434,7 +434,7 @@ function PnLCalendarPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [logModalMode, logModalOpen, token]);
 
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
 

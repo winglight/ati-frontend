@@ -177,6 +177,13 @@ export interface CloudAccountSummary {
     purchased: number;
     spent: number;
   };
+  credit_estimates?: {
+    pnl_review?: {
+      credits?: number;
+      minCredits?: number;
+      maxCredits?: number;
+    } | null;
+  };
 }
 
 export const isCloudAdminRuntimeLease = (lease: LicenseSnapshot['runtime_lease']): boolean =>
