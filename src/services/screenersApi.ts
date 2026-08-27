@@ -42,8 +42,74 @@ const unwrapDefinition = (value: unknown): ScreenerDefinition => {
   return (record.definition ?? record) as ScreenerDefinition;
 };
 
-export const fetchScreenerSummaries = (signal?: AbortSignal): Promise<{ items: ScreenerSummaryItem[] }> =>
-  request('/screeners/summary', { signal });
+const normalizeScreenerSummaries = (payload: unknown): { items: ScreenerSummaryItem[] } | null => {
+  const record = payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload as Record<string, unknown>
+    : null;
+  const candidates = Array.isArray(payload)
+    ? payload
+    : Array.isArray(record?.items)
+      ? record.items
+      : Array.isArray(record?.definitions)
+        ? record.definitions
+        : null;
+  if (!candidates) {
+    return null;
+  }
+
+  const items = candidates.flatMap((candidate): ScreenerSummaryItem[] => {
+    if (!candidate || typeof candidate !== 'object') {
+      return [];
+    }
+    const candidateRecord = candidate as Record<string, unknown>;
+    const definitionValue = candidateRecord.definition ?? candidateRecord;
+    if (!definitionValue || typeof definitionValue !== 'object' || Array.isArray(definitionValue)) {
+      return [];
+    }
+    const definition = definitionValue as ScreenerDefinition;
+    const id = String(
+      definition.id ?? definition.screener_id ?? candidateRecord.screener_id ?? ''
+    ).trim();
+    if (!id) {
+      return [];
+    }
+    const runtime = candidateRecord.definition
+      ? candidateRecord.runtime as ScreenerSummaryItem['runtime']
+      : null;
+    return [{
+      definition: { ...definition, id },
+      runtime: runtime && typeof runtime === 'object' ? runtime : null
+    }];
+  });
+  return { items };
+};
+
+export const fetchScreenerSummaries = async (
+  signal?: AbortSignal
+): Promise<{ items: ScreenerSummaryItem[] }> => {
+  try {
+    const summary = normalizeScreenerSummaries(await request('/screeners/summary', { signal }));
+    if (summary) {
+      return summary;
+    }
+  } catch (error) {
+    const recoverable = error instanceof ScreenersApiError && (
+      error.code === 'screeners_invalid_response'
+      || [404, 405].includes(error.status ?? 0)
+    );
+    if (!recoverable) {
+      throw error;
+    }
+  }
+
+  const definitions = normalizeScreenerSummaries(
+    await request('/screeners/definitions', { signal })
+  );
+  if (!definitions) {
+    throw new ScreenersApiError('screeners_invalid_response', 200, 'screeners_invalid_response');
+  }
+  return definitions;
+};
 
 export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal): Promise<ScreenerDefinition> =>
   unwrapDefinition(await request(`/screeners/definitions/${encodeURIComponent(id)}`, { signal }));

@@ -22,7 +22,7 @@ import IndicatorControls from '@features/indicators/components/IndicatorControls
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
-import { formatPriceWithTick } from '../utils/priceFormatting';
+import { extractRootSymbol, formatPriceWithTick } from '../utils/priceFormatting';
 
 const l = (english: string, chinese: string) =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -97,15 +97,70 @@ export const hasFilledOrderAfterBarRange = (
   );
   if (!Number.isFinite(latestBarMs)) return false;
   const barEndMs = latestBarMs + Math.max(1, intervalSeconds ?? 1) * 1000;
-  const targetSymbol = selectedSymbol.trim().toUpperCase();
+  const targetSymbol = extractRootSymbol(selectedSymbol);
   return orders.some((order) => {
     if (order.status !== 'filled') return false;
-    const orderSymbol = order.symbol?.trim().toUpperCase() ?? '';
+    const orderSymbol = extractRootSymbol(order.symbol);
     if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) return false;
     const timestampMs = parseUtcStoredTimestampMs(
       order.executedAt ?? order.updatedAt ?? order.createdAt ?? null
     );
     return timestampMs !== null && timestampMs >= barEndMs;
+  });
+};
+
+const resolveOrderPositionEffect = (order: OrderItem): 'open' | 'close' | null => {
+  const raw = order.raw ?? {};
+  const candidates = [order.positionEffect, raw.position_effect, raw.positionEffect];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const normalized = candidate.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    if (normalized === 'open' || normalized === 'entry' || normalized === 'o') return 'open';
+    if (
+      normalized === 'close' || normalized === 'closed' || normalized === 'exit' ||
+      normalized === 'reduce' || normalized === 'reverse' || normalized === 'c'
+    ) return 'close';
+  }
+  return null;
+};
+
+export const buildOrderTradeMarkers = (
+  orders: OrderItem[],
+  bars: MarketBar[],
+  selectedSymbol: string,
+  intervalSeconds: number | null | undefined
+): TradeMarker[] => {
+  if (!orders.length || !bars.length) return [];
+  const timestamps = bars
+    .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
+    .filter((value): value is number => value !== null);
+  if (!timestamps.length) return [];
+
+  const start = Math.min(...timestamps);
+  const end = Math.max(...timestamps) + Math.max(1, intervalSeconds ?? 1) * 1000;
+  const targetSymbol = extractRootSymbol(selectedSymbol);
+
+  return orders.flatMap((order): TradeMarker[] => {
+    const orderSymbol = extractRootSymbol(order.symbol);
+    if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) return [];
+    if (order.status !== 'filled' || (order.side !== 'buy' && order.side !== 'sell')) return [];
+    const timestampMs = parseUtcStoredTimestampMs(
+      order.executedAt ?? order.updatedAt ?? order.createdAt ?? null
+    );
+    if (timestampMs === null || timestampMs < start || timestampMs > end) return [];
+    const price = order.fillPrice ?? order.price ?? null;
+    if (typeof price !== 'number' || !Number.isFinite(price)) return [];
+    const quantity = Number.isFinite(order.filled) && order.filled > 0 ? order.filled : order.quantity;
+    return [{
+      id: order.id,
+      // Use the already-normalized instant. Passing a timezone-less string to
+      // Lightweight Charts would make the browser parse it as local time again.
+      timestamp: timestampMs,
+      side: order.side,
+      price,
+      quantity,
+      positionEffect: resolveOrderPositionEffect(order)
+    }];
   });
 };
 
@@ -492,88 +547,10 @@ const computeDistribution = (
   );
   const tickerBestPrice = selectBestTickerPrice(ticker);
   const renderableBars = bars;
-  const orderTradeMarkers = useMemo<TradeMarker[]>(() => {
-    if (!orders.length || !renderableBars.length) {
-      return [];
-    }
-
-    const timestamps = renderableBars
-      .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
-      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-    if (!timestamps.length) {
-      return [];
-    }
-
-    const start = Math.min(...timestamps);
-    const end = Math.max(...timestamps) + (intervalSeconds && Number.isFinite(intervalSeconds) ? intervalSeconds * 1000 : 0);
-    const targetSymbol = selectedSymbol.trim().toUpperCase();
-
-    const resolvePositionEffect = (order: OrderItem): 'open' | 'close' | null => {
-      const raw = order.raw ?? {};
-      const candidates = [
-        order.positionEffect,
-        raw.position_effect,
-        raw.positionEffect
-      ];
-      for (const candidate of candidates) {
-        if (typeof candidate !== 'string') {
-          continue;
-        }
-        const normalized = candidate.trim().toLowerCase().replace(/[\s_]+/g, '-');
-        if (normalized === 'open' || normalized === 'entry' || normalized === 'o') {
-          return 'open';
-        }
-        if (
-          normalized === 'close' ||
-          normalized === 'closed' ||
-          normalized === 'exit' ||
-          normalized === 'reduce' ||
-          normalized === 'reverse' ||
-          normalized === 'c'
-        ) {
-          return 'close';
-        }
-      }
-      return null;
-    };
-
-    return orders
-      .map((order) => {
-        const orderSymbol = order.symbol?.trim().toUpperCase() ?? '';
-        if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) {
-          return null;
-        }
-        if (order.status !== 'filled') {
-          return null;
-        }
-        const side = order.side?.toLowerCase();
-        if (side !== 'buy' && side !== 'sell') {
-          return null;
-        }
-        const rawTimestamp = order.executedAt ?? order.updatedAt ?? order.createdAt ?? null;
-        const timestampMs = parseUtcStoredTimestampMs(rawTimestamp);
-        if (timestampMs === null || timestampMs < start || timestampMs > end) {
-          return null;
-        }
-        const price = order.fillPrice ?? order.price ?? null;
-        if (typeof price !== 'number' || !Number.isFinite(price)) {
-          return null;
-        }
-        const quantity =
-          typeof order.filled === 'number' && Number.isFinite(order.filled) && order.filled > 0
-            ? order.filled
-            : order.quantity;
-        return {
-          id: order.id,
-          timestamp: rawTimestamp,
-          side,
-          price,
-          quantity,
-          positionEffect: resolvePositionEffect(order)
-        } as TradeMarker;
-      })
-      .filter((marker): marker is TradeMarker => Boolean(marker));
-  }, [intervalSeconds, orders, renderableBars, selectedSymbol]);
+  const orderTradeMarkers = useMemo(
+    () => buildOrderTradeMarkers(orders, renderableBars, selectedSymbol, intervalSeconds),
+    [intervalSeconds, orders, renderableBars, selectedSymbol]
+  );
   const needsLatestBars = useMemo(
     () => hasFilledOrderAfterBarRange(orders, renderableBars, selectedSymbol, intervalSeconds),
     [intervalSeconds, orders, renderableBars, selectedSymbol]

@@ -194,6 +194,15 @@ export default function PineEnabledMarketChart({
   const volumeFormatter = useMemo(() => new Intl.NumberFormat(locale, {
     maximumFractionDigits: 2
   }), [locale]);
+  const percentFormatter = useMemo(() => new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }), [locale]);
+  const displayedChange = displayedBar ? displayedBar.close - displayedBar.open : null;
+  const displayedChangePercent = displayedBar && displayedBar.open !== 0
+    ? ((displayedBar.close - displayedBar.open) / displayedBar.open) * 100
+    : null;
+  const formatSigned = (value: number): string => `${value > 0 ? '+' : ''}${numberFormatter.format(value)}`;
   const indicatorBarColors = useMemo(() => {
     const colors = new Map<number, string>();
     for (const layer of indicatorLayers) {
@@ -452,6 +461,14 @@ export default function PineEnabledMarketChart({
           <span>L <strong data-field="low" data-value={displayedBar.low}>{numberFormatter.format(displayedBar.low)}</strong></span>
           <span>C <strong data-field="close" data-value={displayedBar.close}>{numberFormatter.format(displayedBar.close)}</strong></span>
           <span>V <strong data-field="volume" data-value={displayedBar.volume}>{volumeFormatter.format(displayedBar.volume)}</strong></span>
+          {displayedChange !== null ? (
+            <span>Δ <strong data-field="change" data-value={displayedChange}>{formatSigned(displayedChange)}</strong></span>
+          ) : null}
+          {displayedChangePercent !== null ? (
+            <span>Δ% <strong data-field="change-percent" data-value={displayedChangePercent}>
+              {displayedChangePercent > 0 ? '+' : ''}{percentFormatter.format(displayedChangePercent)}%
+            </strong></span>
+          ) : null}
         </div>
       ) : null}
       {indicatorTables.length ? <div className={styles.indicatorTableLayer} aria-label="Pine indicator tables">
