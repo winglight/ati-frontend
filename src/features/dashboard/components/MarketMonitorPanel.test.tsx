@@ -1,6 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import MarketMonitorPanel, {
   advanceTrailingSnapshot,
+  buildOrderTradeMarkers,
   hasFilledOrderAfterBarRange,
   resolveRiskPrice,
   selectBestTickerPrice,
@@ -126,6 +127,24 @@ const baseFilledOrder: OrderItem = {
 };
 
 (() => {
+  const markers = buildOrderTradeMarkers(
+    [{
+      ...baseFilledOrder,
+      symbol: 'ESU6',
+      executedAt: '2024-05-01 00:01:20'
+    }],
+    baseBars,
+    'ES',
+    60
+  );
+  assert(markers.length === 1, 'chart should include filled orders for the selected futures root');
+  assert(
+    markers[0]?.timestamp === Date.parse('2024-05-01T00:01:20Z'),
+    'chart markers should normalize timezone-less stored timestamps exactly once'
+  );
+})();
+
+(() => {
   assert(
     !hasFilledOrderAfterBarRange([baseFilledOrder], baseBars, 'ES', 60),
     'an execution inside the final candle must not request newer bars'
@@ -220,6 +239,8 @@ const renderPanel = (
   assert(markup.includes('data-direction="up"'), 'OHLCV legend color should follow the latest bar direction');
   assert(markup.includes('data-field="close" data-value="4210"'), 'OHLCV legend should default to the latest bar');
   assert(markup.includes('data-field="volume" data-value="1500"'), 'OHLCV legend should include latest-bar volume');
+  assert(markup.includes('data-field="change" data-value="4"'), 'OHLCV legend should include close minus open');
+  assert(markup.includes('data-field="change-percent"'), 'OHLCV legend should include percent change from open');
 })();
 
 
