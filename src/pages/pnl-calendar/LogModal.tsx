@@ -193,7 +193,7 @@ function LogModal({
 }: LogModalProps) {
   const { t } = useTranslation();
   const aiCostTitle = aiCreditEstimate === null
-    ? t('pnl_calendar.log_modal.ai.credit_unknown', 'AI generation consumes credits. The estimate is currently unavailable; actual usage is billed by the cloud platform based on model token usage.')
+    ? undefined
     : t('pnl_calendar.log_modal.ai.credit_estimate', { defaultValue: 'Estimated AI generation cost: about {{credits}} credit. Actual usage is billed by the cloud platform based on model token usage.', credits: aiCreditEstimate });
   const formRef = useRef<HTMLFormElement | null>(null);
   const [form, setForm] = useState<LogFormState>(() =>
@@ -664,9 +664,11 @@ function LogModal({
                 title={aiCostTitle}
               >
                 {aiGenerating ? t('pnl_calendar.log_modal.ai.generating', 'Generating with AI…') : t('pnl_calendar.log_modal.ai.generate', 'Generate with AI')}
-                <span className={styles.llmCostMark} aria-label={aiCostTitle}>
-                  $
-                </span>
+                {aiCostTitle ? (
+                  <span className={styles.llmCostMark} aria-label={aiCostTitle}>
+                    $
+                  </span>
+                ) : null}
               </button>
               <button
                 type="button"
