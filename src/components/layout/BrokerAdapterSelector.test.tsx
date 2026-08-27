@@ -51,7 +51,7 @@ const activeIbkr = profile({
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: true,
-    supportsScanner: true,
+    supportsScreener: true,
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: {}

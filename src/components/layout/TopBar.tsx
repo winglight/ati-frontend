@@ -33,7 +33,6 @@ interface TopBarProps {
 
 const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
 const CLOUD_STUDIO_ORIGIN = new URL(CLOUD_STUDIO_URL).origin;
-const FRONTEND_IMAGE_VERSION = String(import.meta.env.VITE_APP_VERSION ?? '').trim();
 const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'system_error' },
   { value: 'usage_problem' },
@@ -145,9 +144,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   );
 
   const roleLabel = user?.roles?.length ? user.roles.join(', ') : '';
-  const versionLabel = FRONTEND_IMAGE_VERSION
-    ? `v${FRONTEND_IMAGE_VERSION.replace(/^v/i, '')}`
-    : systemInfo?.displayVersion || (systemInfo?.version ? `v${systemInfo.version}` : '');
+  const versionLabel = systemInfo?.displayVersion || (systemInfo?.version ? `v${systemInfo.version}` : '');
   const versionNumber = versionLabel.replace(/^v/i, '');
   const cloudAuthorization = licenseSnapshot?.cloud_authorization;
   const runtimeLease = licenseSnapshot?.runtime_lease;
