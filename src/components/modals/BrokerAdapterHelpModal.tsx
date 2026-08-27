@@ -21,7 +21,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: false,
-    supportsScanner: false,
+    supportsScreener: false,
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: {
@@ -39,7 +39,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: true,
-    supportsScanner: true,
+    supportsScreener: true,
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: {}
@@ -54,7 +54,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: true,
-    supportsScanner: false,
+    supportsScreener: false,
     supportsOptions: false,
     supportsFutures: false,
     symbolExamples: { STK: ['AAPL', 'TSLA', 'NVDA'], ETF: ['SPY', 'QQQ'] }
@@ -69,7 +69,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: true,
-    supportsScanner: false,
+    supportsScreener: false,
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: {
@@ -87,7 +87,7 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsShorting: true,
     supportsReplace: false,
     supportsPartialFills: false,
-    supportsScanner: false,
+    supportsScreener: false,
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: { FUT: ['MNQ'] }
@@ -137,7 +137,7 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
       capabilities.marketDataStreams.length
         ? t('topbar.broker_switch.help.features.market_data')
         : null,
-      capabilities.supportsScanner ? t('topbar.broker_switch.help.features.scanner') : null,
+      capabilities.supportsScreener ? t('topbar.broker_switch.help.features.scanner') : null,
       capabilities.supportsShorting ? t('topbar.broker_switch.help.features.shorting') : null
     ];
     return values.filter((value): value is string => Boolean(value));
@@ -155,7 +155,7 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
     if (capabilities && !capabilities.supportsOptions) values.push(t('topbar.broker_switch.help.limits.no_options'));
     if (capabilities && !capabilities.supportsFractional) values.push(t('topbar.broker_switch.help.limits.no_fractional'));
     if (capabilities && !capabilities.supportsReplace) values.push(t('topbar.broker_switch.help.limits.no_replace'));
-    if (capabilities && !capabilities.supportsScanner) values.push(t('topbar.broker_switch.help.limits.no_scanner'));
+    if (capabilities && !capabilities.supportsScreener) values.push(t('topbar.broker_switch.help.limits.no_scanner'));
     const profileLimit = t(`topbar.broker_switch.help.profile.${profile.profileId}.limit`, {
       defaultValue: ''
     });

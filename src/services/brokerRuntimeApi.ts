@@ -26,7 +26,7 @@ export interface BrokerCapabilities {
   supportsShorting: boolean;
   supportsReplace: boolean;
   supportsPartialFills: boolean;
-  supportsScanner: boolean;
+  supportsScreener: boolean;
   supportsOptions: boolean;
   supportsFutures: boolean;
   symbolExamples: Record<string, string[]>;
@@ -179,7 +179,7 @@ const mapBrokerCapabilities = (value: unknown): BrokerCapabilities | null => {
     supportsShorting: asBoolean(payload.supports_shorting),
     supportsReplace: asBoolean(payload.supports_replace),
     supportsPartialFills: asBoolean(payload.supports_partial_fills),
-    supportsScanner: asBoolean(payload.supports_scanner),
+    supportsScreener: asBoolean(payload.supports_screener),
     supportsOptions: asBoolean(payload.supports_options),
     supportsFutures: asBoolean(payload.supports_futures),
     symbolExamples: asStringArrayRecord(payload.symbol_examples)

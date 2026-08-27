@@ -47,7 +47,7 @@ const snapshot = mapBrokerRuntimeSnapshot({
         supports_shorting: true,
         supports_replace: false,
         supports_partial_fills: true,
-        supports_scanner: true,
+        supports_screener: true,
         supports_options: false,
         supports_futures: true,
         symbol_examples: { STK: ['AAPL'] },
