@@ -17,6 +17,7 @@ import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
 import LogModal from './LogModal';
 import PnlShareModal from './PnlShareModal';
+import { fetchBrokerAccountEquity } from '@services/pnlShareApi';
 import {
   buildZonedDate,
   formatDateKey,
@@ -378,8 +379,15 @@ function PnLCalendarPage() {
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const authUser = useAppSelector((state) => state.auth.user);
   const accountSummary = useAppSelector((state) => state.account.summary);
+  const brokerProfiles = useAppSelector((state) => state.brokerRuntime.profiles);
+  const activeBrokerProfileId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
   const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<PnLCalendarOverview>(EMPTY_OVERVIEW);
+  const [selectedBrokerAccountId, setSelectedBrokerAccountId] = useState('');
+  const [equityCharts, setEquityCharts] = useState({
+    equity: { labels: [] as string[], data: [] as number[] },
+    drawdown: { labels: [] as string[], data: [] as number[] }
+  });
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [symbolFilter, setSymbolFilter] = useState('');
   const [strategyFilter, setStrategyFilter] = useState('all');
@@ -439,6 +447,38 @@ function PnLCalendarPage() {
   }, [logModalMode, logModalOpen, token]);
 
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
+
+  useEffect(() => {
+    const active = brokerProfiles.find((profile) => profile.profileId === activeBrokerProfileId);
+    if (active?.brokerAccountId) {
+      setSelectedBrokerAccountId((current) => current || active.brokerAccountId || '');
+    }
+  }, [activeBrokerProfileId, brokerProfiles]);
+
+  useEffect(() => {
+    if (!token || !selectedBrokerAccountId) {
+      setEquityCharts({ equity: { labels: [], data: [] }, drawdown: { labels: [], data: [] } });
+      return;
+    }
+    let cancelled = false;
+    fetchBrokerAccountEquity(token, selectedBrokerAccountId, {
+      start: dateRange.start || undefined,
+      end: dateRange.end || undefined
+    }).then((payload) => {
+      if (cancelled) return;
+      const labels = payload.items.map((item) => item.trading_date_ny);
+      const values = payload.items.map((item) => Number(item.latest_equity));
+      let peak = Number.NEGATIVE_INFINITY;
+      const drawdown = values.map((value) => {
+        peak = Math.max(peak, value);
+        return value - peak;
+      });
+      setEquityCharts({ equity: { labels, data: values }, drawdown: { labels, data: drawdown } });
+    }).catch(() => {
+      if (!cancelled) setEquityCharts({ equity: { labels: [], data: [] }, drawdown: { labels: [], data: [] } });
+    });
+    return () => { cancelled = true; };
+  }, [dateRange.end, dateRange.start, selectedBrokerAccountId, token]);
 
   const formatPnlValue = (value: number): string => {
     const formatter = new Intl.NumberFormat(locale, {
@@ -1296,6 +1336,20 @@ function PnLCalendarPage() {
             </div>
             <div className={styles.filterField}>
               <select
+                id="pnl-broker-account-filter"
+                className={styles.filterSelect}
+                value={selectedBrokerAccountId}
+                onChange={(event) => setSelectedBrokerAccountId(event.target.value)}
+              >
+                {brokerProfiles.filter((profile) => profile.brokerAccountId).map((profile) => (
+                  <option key={profile.brokerAccountId ?? profile.profileId} value={profile.brokerAccountId ?? ''}>
+                    {profile.maskedAccount ?? profile.displayName} · {profile.environment}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.filterField}>
+              <select
                 id="pnl-strategy-filter"
                 className={styles.filterSelect}
                 value={strategyFilter}
@@ -1548,8 +1602,8 @@ function PnLCalendarPage() {
       />
       <ChartsSection
         dailyNet={chartsData.dailyNet}
-        dailyCumulative={chartsData.dailyCumulative}
-        drawdown={chartsData.drawdown}
+        dailyCumulative={equityCharts.equity}
+        drawdown={equityCharts.drawdown}
         durationPerformance={chartsData.durationPerformance}
         timePerformance={chartsData.timePerformance}
         symbolPerformance={chartsData.symbolPerformance}
@@ -1560,6 +1614,7 @@ function PnLCalendarPage() {
       <PnlShareModal
         open={shareModalOpen}
         token={token ?? ''}
+        brokerAccountId={selectedBrokerAccountId || null}
         english={(i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en')}
         onClose={() => setShareModalOpen(false)}
       />

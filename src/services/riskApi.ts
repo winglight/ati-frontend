@@ -368,10 +368,10 @@ export const mapRiskRule = (
 
 export const fetchGlobalHaltDiagnostics = async (
   token: string,
-  adapterId: string
+  brokerAccountId: string
 ): Promise<GlobalHaltDiagnosticsResponse> => {
   return fetchJson<GlobalHaltDiagnosticsResponse>(
-    `/risk/global-halt/diagnostics?adapter_id=${encodeURIComponent(adapterId)}`,
+    `/risk/global-halt/diagnostics?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
     token
   );
 };
@@ -779,30 +779,30 @@ export interface RiskSpecCounts {
 
 export const fetchGlobalRiskSettings = async (
   token: string,
-  adapterId: string
+  brokerAccountId: string
 ): Promise<GlobalRiskSettingsPayload> => {
-  const endpoint = `/risk/global-settings?adapter_id=${encodeURIComponent(adapterId)}`;
+  const endpoint = `/risk/global-settings?broker_account_id=${encodeURIComponent(brokerAccountId)}`;
   const result = await fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'GET' });
   return result.settings;
 };
 
 export const saveGlobalRiskSettings = async (
   token: string,
-  adapterId: string,
+  brokerAccountId: string,
   input: GlobalRiskSettingsPayload
 ): Promise<GlobalRiskSettingsPayload> => {
   const body = JSON.stringify(input);
-  const endpoint = `/risk/global-settings?adapter_id=${encodeURIComponent(adapterId)}`;
+  const endpoint = `/risk/global-settings?broker_account_id=${encodeURIComponent(brokerAccountId)}`;
   const result = await fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'POST', body });
   return result.settings;
 };
 
 export const fetchGlobalRiskStatus = async (
   token: string,
-  adapterId: string
+  brokerAccountId: string
 ): Promise<GlobalRiskStatusResponse> => {
   return fetchJson<GlobalRiskStatusResponse>(
-    `/risk/global-status?adapter_id=${encodeURIComponent(adapterId)}`,
+    `/risk/global-status?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
     token,
     { method: 'GET' }
   );
