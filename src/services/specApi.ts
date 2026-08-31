@@ -104,6 +104,31 @@ export interface SpecUpdateCheckItem {
   downloadUrl?: string | null;
   releaseNotes?: string | null;
   error?: string | null;
+  upgradeGuidance?: SpecUpgradeGuidance | null;
+}
+
+export interface SpecUpgradeStep {
+  stepId: string;
+  title: string;
+  titleZh: string;
+  description: string;
+  descriptionZh: string;
+}
+
+export interface SpecUpgradeGuidance {
+  schemaVersion: 'spec-upgrade-guidance.v1';
+  code: 'spec_upgrade_required';
+  message: string;
+  messageZh: string;
+  retryable: boolean;
+  workflowId?: string | null;
+  workflowVersion?: number | null;
+  packageId?: number | null;
+  deploymentId?: number | null;
+  currentContract?: string | null;
+  requiredContract?: string | null;
+  technicalReason?: string | null;
+  steps: SpecUpgradeStep[];
 }
 
 export interface SpecBrokerCompatibility {
@@ -719,6 +744,35 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null;
+
+export const parseSpecUpgradeGuidance = (detail: unknown): SpecUpgradeGuidance | null => {
+  const record = asRecord(detail);
+  if (
+    record?.schemaVersion !== 'spec-upgrade-guidance.v1'
+    || record.code !== 'spec_upgrade_required'
+    || typeof record.message !== 'string'
+    || typeof record.messageZh !== 'string'
+    || !Array.isArray(record.steps)
+  ) {
+    return null;
+  }
+  const steps = record.steps.flatMap((value): SpecUpgradeStep[] => {
+    const step = asRecord(value);
+    if (
+      !step
+      || typeof step.stepId !== 'string'
+      || typeof step.title !== 'string'
+      || typeof step.titleZh !== 'string'
+      || typeof step.description !== 'string'
+      || typeof step.descriptionZh !== 'string'
+    ) {
+      return [];
+    }
+    return [step as unknown as SpecUpgradeStep];
+  });
+  if (!steps.length) return null;
+  return { ...(record as unknown as SpecUpgradeGuidance), steps };
+};
 
 export const formatSpecApiErrorDetail = (detail: unknown): string => {
   if (typeof detail === 'string') return detail;
