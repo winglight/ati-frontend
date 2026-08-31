@@ -22,6 +22,7 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';
 import i18n, { useTranslation } from '@i18n';
 import { instrumentDisplayLabel, resolveInstrumentTypeHint } from '@utils/instruments';
+import { resolveSpecRuntimeBlockingError } from '@utils/specRuntimeError';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -1451,6 +1452,10 @@ function SpecStrategyDetailModal({
         : [],
     [amountDraft, deployment, strategy?.symbol]
   );
+  const runtimeBlockingError = useMemo(
+    () => resolveSpecRuntimeBlockingError(deployment?.runtimeState),
+    [deployment?.runtimeState]
+  );
 
   const performanceStats = useMemo(
     () => [
@@ -1705,6 +1710,20 @@ function SpecStrategyDetailModal({
               <h3>{l('Runtime Overview', '运行概览')}</h3>
               <span>{l('A compact table aligned with standard strategy details shows runtime status and performance statistics.', '对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。')}</span>
             </div>
+            {runtimeBlockingError ? (
+              <div className={styles.runtimeBlockingError} role="alert">
+                <strong>{l('Deployment runtime blocked', 'Deployment 运行已阻塞')}</strong>
+                <span>{l(runtimeBlockingError.message, runtimeBlockingError.messageZh || runtimeBlockingError.message)}</span>
+                {runtimeBlockingError.detail ? <span>{runtimeBlockingError.detail}</span> : null}
+                <span>
+                  {l(runtimeBlockingError.guidance, runtimeBlockingError.guidanceZh || runtimeBlockingError.guidance)}
+                </span>
+                <small>
+                  {runtimeBlockingError.code}
+                  {runtimeBlockingError.occurredAt ? ` · ${formatTimestamp(runtimeBlockingError.occurredAt)}` : ''}
+                </small>
+              </div>
+            ) : null}
             <div className={styles.infoGrid}>
               <div className={styles.infoBlock}>
                 <div className={styles.blockTitle}>{l('Basic Information', '基础信息')}</div>

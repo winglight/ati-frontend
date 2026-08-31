@@ -53,6 +53,7 @@ import {
 } from '@services/specApi';
 import { resolveDeploymentDefaults } from '@utils/specRuntimeDefaults';
 import { buildDemoModeToast } from '@utils/demoMode';
+import { resolveSpecRuntimeBlockingError } from '@utils/specRuntimeError';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -360,6 +361,10 @@ function SpecRuntimePage() {
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
+  const runtimeBlockingError = useMemo(
+    () => resolveSpecRuntimeBlockingError(deploymentDetail?.runtimeState),
+    [deploymentDetail?.runtimeState]
+  );
   const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
   const [riskEEValidation, setRiskEEValidation] = useState<SpecRiskEEValidationResponse | null>(null);
   const [riskEEEditorKind, setRiskEEEditorKind] = useState<RiskEEEditorKind>('risk');
@@ -1559,6 +1564,20 @@ function SpecRuntimePage() {
                   </div>
                   {deploymentDetail ? (
                     <div className={styles.stack}>
+                      {runtimeBlockingError ? (
+                        <div className={styles.runtimeBlockingError} role="alert">
+                          <strong>{l('Deployment runtime blocked', 'Deployment 运行已阻塞')}</strong>
+                          <span>{l(runtimeBlockingError.message, runtimeBlockingError.messageZh || runtimeBlockingError.message)}</span>
+                          {runtimeBlockingError.detail ? <span>{runtimeBlockingError.detail}</span> : null}
+                          <span>
+                            {l(runtimeBlockingError.guidance, runtimeBlockingError.guidanceZh || runtimeBlockingError.guidance)}
+                          </span>
+                          <small>
+                            {runtimeBlockingError.code}
+                            {runtimeBlockingError.occurredAt ? ` · ${formatDateTime(runtimeBlockingError.occurredAt)}` : ''}
+                          </small>
+                        </div>
+                      ) : null}
                       <section className={styles.runtimeRulesGrid} id="risk-ee">
                         <article className={styles.runtimeRuleCard}>
                           <div className={styles.runtimeRuleHeader}>

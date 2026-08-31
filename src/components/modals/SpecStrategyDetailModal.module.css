@@ -51,6 +51,30 @@
   color: #b91c1c;
 }
 
+.runtimeBlockingError {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(220, 38, 38, 0.38);
+  border-radius: 10px;
+  background: rgba(254, 226, 226, 0.72);
+  color: #b91c1c;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.runtimeBlockingError strong {
+  color: #991b1b;
+  font-size: 0.94rem;
+}
+
+.runtimeBlockingError small {
+  color: #b91c1c;
+  opacity: 0.82;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(340px, 0.95fr);
