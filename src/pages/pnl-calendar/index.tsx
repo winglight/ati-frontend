@@ -16,6 +16,7 @@ import ChartsSection from './ChartsSection';
 import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
 import LogModal from './LogModal';
+import PnlShareModal from './PnlShareModal';
 import {
   buildZonedDate,
   formatDateKey,
@@ -398,6 +399,7 @@ function PnLCalendarPage() {
   const [activeLog, setActiveLog] = useState<TradeLogRecord | null>(null);
   const [logDate, setLogDate] = useState<string | null>(null);
   const [showLogSidebar, setShowLogSidebar] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logAiGenerating, setLogAiGenerating] = useState(false);
   const [logAiMessage, setLogAiMessage] = useState<string | null>(null);
@@ -1199,6 +1201,20 @@ function PnLCalendarPage() {
           <div className={styles.filterHeaderActions}>
             <button
               type="button"
+              className={styles.iconToolbarButton}
+              aria-label={l('Share PnL calendar', '分享 PnL 日历')}
+              title={l('Share PnL calendar', '分享 PnL 日历')}
+              onClick={() => setShareModalOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
               className={clsx(styles.iconToolbarButton, {
                 [styles.toolbarButtonActive]: showLogSidebar
               })}
@@ -1540,6 +1556,12 @@ function PnLCalendarPage() {
         topProfitableSymbols={chartsData.topProfitableSymbols}
         mostLossSymbols={chartsData.mostLossSymbols}
         weeklyStats={chartsData.weeklyStats}
+      />
+      <PnlShareModal
+        open={shareModalOpen}
+        token={token ?? ''}
+        english={(i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en')}
+        onClose={() => setShareModalOpen(false)}
       />
       <Modal
         open={Boolean(selectedDate)}
