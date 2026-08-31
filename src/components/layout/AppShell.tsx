@@ -15,6 +15,7 @@ import { useLocation } from 'react-router-dom';
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
 const MarketDataModal = lazy(() => import('../modals/MarketDataModal'));
+const BrokerAccountsModal = lazy(() => import('../brokerAccounts/BrokerAccountsModal'));
 
 interface AppShellProps {
   children: ReactNode;
@@ -30,6 +31,7 @@ function AppShell({ children }: AppShellProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
+  const [brokerAccountsOpen, setBrokerAccountsOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
@@ -43,6 +45,7 @@ function AppShell({ children }: AppShellProps) {
     setNotificationsOpen(false);
     setLogsOpen(false);
     setConfigurationOpen(false);
+    setBrokerAccountsOpen(false);
     setDataOpen(false);
   }, [activationRequired, isAuthenticated]);
 
@@ -78,6 +81,7 @@ function AppShell({ children }: AppShellProps) {
     setNotificationsOpen(false);
     setLogsOpen(false);
     setConfigurationOpen(false);
+    setBrokerAccountsOpen(false);
     setDataOpen(false);
   };
 
@@ -98,13 +102,18 @@ function AppShell({ children }: AppShellProps) {
         onOpenData={() => setDataOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenLogs={() => setLogsOpen(true)}
-        onOpenConfiguration={() => setConfigurationOpen(true)}
+        onOpenConfiguration={() => {
+          if (!brokerAccountsOpen) setConfigurationOpen(true);
+        }}
+        onOpenBrokerAccounts={() => {
+          if (!configurationOpen) setBrokerAccountsOpen(true);
+        }}
       />
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>
-        <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, dataOpen]}>
+        <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
           <Suspense fallback={null}>
             {notificationsOpen ? (
               <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
@@ -112,6 +121,9 @@ function AppShell({ children }: AppShellProps) {
             {logsOpen ? <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} /> : null}
             {configurationOpen ? (
               <ConfigurationModal open={configurationOpen} onClose={() => setConfigurationOpen(false)} />
+            ) : null}
+            {brokerAccountsOpen ? (
+              <BrokerAccountsModal open={brokerAccountsOpen} onClose={() => setBrokerAccountsOpen(false)} />
             ) : null}
             {dataOpen ? <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
           </Suspense>

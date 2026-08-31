@@ -14,6 +14,7 @@ import type { BrokerProfile } from '../../services/brokerRuntimeApi.js';
 
 const profile = (overrides: Partial<BrokerProfile>): BrokerProfile => ({
   profileId: 'alpaca_paper',
+  adapterType: 'alpaca_paper',
   displayName: 'Alpaca Paper',
   environment: 'PAPER',
   enabled: true,

@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Modal from '@components/modals/Modal';
+import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { loadBrokerRuntime } from '@store/thunks/brokerRuntime';
+import {
+  activateBrokerAccount,
+  createBrokerAccount,
+  deleteBrokerAccount,
+  fetchBrokerAccounts,
+  fetchBrokerAccountEquity,
+  fetchBrokerAdapterTypes,
+  updateBrokerAccount,
+  validateBrokerAccount,
+  type BrokerAccountProfile,
+  type BrokerAdapterType,
+  type BrokerEquityPoint
+} from '@services/brokerProfilesApi';
+import { subscribeWebSocket } from '@services/websocketHub';
+import styles from './BrokerAccountsModal.module.css';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+}
+
+const secretFields = (adapter: BrokerAdapterType | null): string[] => {
+  const schema = adapter?.config_schema_json;
+  const explicit = schema?.secret_fields ?? schema?.['x-secret-fields'] ?? [];
+  const writeOnly = Object.entries(schema?.properties ?? {})
+    .filter(([, value]) => value.writeOnly)
+    .map(([key]) => key);
+  return [...new Set([...explicit, ...writeOnly])];
+};
+
+function BrokerAccountsModal({ open, onClose }: Props) {
+  const dispatch = useAppDispatch();
+  const token = useAppSelector((state) => state.auth.token) ?? 'anonymous';
+  const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
+  const [types, setTypes] = useState<BrokerAdapterType[]>([]);
+  const [profiles, setProfiles] = useState<BrokerAccountProfile[]>([]);
+  const [equity, setEquity] = useState<BrokerEquityPoint[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const [adapterTypes, snapshot] = await Promise.all([
+        fetchBrokerAdapterTypes(token),
+        fetchBrokerAccounts(token)
+      ]);
+      setTypes(adapterTypes);
+      setProfiles(snapshot.profiles);
+      setSelectedId((current) => current ?? snapshot.profiles[0]?.profile_id ?? null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to load broker accounts');
+    } finally {
+      setBusy(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (open) void load();
+  }, [load, open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const subscription = subscribeWebSocket({
+      name: 'ws',
+      tokenProvider: () => token,
+      onOpen: () => {
+        subscription.send({ action: 'subscribe', topics: ['broker.profile.operation'] });
+      },
+      onMessage: (raw) => {
+        try {
+          const message = JSON.parse(raw) as { type?: string; event?: string };
+          if (message.type === 'event' && message.event === 'broker.profile.operation') {
+            void load();
+            void dispatch(loadBrokerRuntime());
+          }
+        } catch {
+          // The shared socket also carries non-JSON control frames in tests/proxies.
+        }
+      }
+    });
+    return () => {
+      subscription.send({ action: 'unsubscribe', topics: ['broker.profile.operation'] });
+      subscription.dispose();
+    };
+  }, [dispatch, load, open, token]);
+
+  useEffect(() => {
+    let current = true;
+    if (!open || !selectedId) {
+      setEquity([]);
+      return () => { current = false; };
+    }
+    void fetchBrokerAccountEquity(token, selectedId)
+      .then((result) => { if (current) setEquity(result.items.slice(-24)); })
+      .catch(() => { if (current) setEquity([]); });
+    return () => { current = false; };
+  }, [open, selectedId, token]);
+
+  const selected = profiles.find((profile) => profile.profile_id === selectedId) ?? null;
+  const createTypes = types.filter(
+    (item) => item.available && item.management_mode === 'api_multi_account'
+  );
+  const selectedType = useMemo(
+    () => types.find((item) => item.adapter_type === form.adapter_type) ?? createTypes[0] ?? null,
+    [createTypes, form.adapter_type, types]
+  );
+  const configFields = Object.entries(selectedType?.config_schema_json?.properties ?? {})
+    .filter(([key, value]) => !value.writeOnly && !secretFields(selectedType).includes(key));
+
+  const requestClose = () => {
+    if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+    setCreating(false);
+    setEditingId(null);
+    setForm({});
+    setDirty(false);
+    onClose();
+  };
+
+  const submit = async () => {
+    if (!selectedType) return;
+    setBusy(true);
+    setError(null);
+    const secrets = Object.fromEntries(secretFields(selectedType).map((key) => [key, form[key] ?? '']));
+    const config = Object.fromEntries(
+      configFields
+        .map(([key]) => [key, form[key] ?? ''] as const)
+        .filter(([, value]) => value !== '')
+    );
+    try {
+      if (editingId) {
+        const editing = profiles.find((profile) => profile.profile_id === editingId);
+        if (!editing) throw new Error('Broker account changed while editing');
+        const replaceSecrets = Object.values(secrets).some((value) => value !== '');
+        await updateBrokerAccount(token, editingId, editing.revision, {
+          display_name: form.display_name || editing.display_name,
+          config,
+          secret_action: replaceSecrets ? 'replace' : 'keep',
+          ...(replaceSecrets ? { secrets } : {})
+        });
+        await validateBrokerAccount(token, editingId);
+      } else {
+        await createBrokerAccount(token, {
+          profile_id: form.profile_id,
+          adapter_type: selectedType.adapter_type,
+          display_name: form.display_name || form.profile_id,
+          config,
+          secrets
+        });
+      }
+      setCreating(false);
+      setEditingId(null);
+      setForm({});
+      setDirty(false);
+      await load();
+      await dispatch(loadBrokerRuntime());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to create broker account');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      await load();
+      await dispatch(loadBrokerRuntime());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Broker account operation failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={requestClose}
+      title="Broker Accounts"
+      subtitle="Manage configured accounts for installed adapters. Adapter software is installed from the host updater."
+      size="xl"
+    >
+      <div className={styles.layout}>
+        <aside className={styles.sidebar}>
+          <div className={styles.sidebarHeader}>
+            <strong>Accounts</strong>
+            {isAdmin ? <button type="button" disabled={busy || createTypes.length === 0} onClick={() => {
+              setCreating(true);
+              setEditingId(null);
+              setSelectedId(null);
+              setForm({ adapter_type: createTypes[0]?.adapter_type ?? '' });
+            }}>Add account</button> : <small>Read only</small>}
+          </div>
+          {profiles.map((profile) => (
+            <button
+              type="button"
+              key={profile.profile_id}
+              className={profile.profile_id === selectedId ? styles.selected : styles.profile}
+              onClick={() => { setCreating(false); setEditingId(null); setSelectedId(profile.profile_id); }}
+            >
+              <span>{profile.display_name}</span>
+              <small>{profile.adapter_type} · {profile.broker_account?.masked ?? 'unverified'}</small>
+              <small>{profile.active ? 'Active' : profile.lifecycle_status}</small>
+            </button>
+          ))}
+          {!busy && profiles.length === 0 ? <p className={styles.empty}>No broker accounts configured.</p> : null}
+        </aside>
+        <section className={styles.details}>
+          {error ? <div role="alert" className={styles.error}>{error}</div> : null}
+          {busy ? <p>Loading…</p> : null}
+          {creating ? (
+            <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className={styles.form}>
+              <h3>{editingId ? 'Edit Broker account' : 'Add an account from an installed adapter'}</h3>
+              <label>Adapter type<select disabled={Boolean(editingId)} value={selectedType?.adapter_type ?? ''} onChange={(event) => {
+                setForm({ adapter_type: event.target.value }); setDirty(true);
+              }}>{createTypes.map((item) => <option key={item.adapter_type} value={item.adapter_type}>{item.display_name}</option>)}</select></label>
+              <label>Profile ID<input disabled={Boolean(editingId)} required pattern="[a-z][a-z0-9_]{1,63}" value={form.profile_id ?? ''} onChange={(event) => { setForm({ ...form, profile_id: event.target.value }); setDirty(true); }} /></label>
+              <label>Display name<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
+              {configFields.map(([key, definition]) => <label key={key}>{definition.title ?? key}<input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
+              {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? 'Leave blank to keep current credential' : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
+              <div className={styles.actions}><button type="button" onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" disabled={busy}>{editingId ? 'Save and validate' : 'Validate broker account'}</button></div>
+            </form>
+          ) : selected ? (
+            <div className={styles.accountDetails}>
+              <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? 'Active' : selected.lifecycle_status}</span></div>
+              <dl>
+                <div><dt>Adapter</dt><dd>{selected.adapter_type}</dd></div>
+                <div><dt>Account</dt><dd>{selected.broker_account?.masked ?? 'Unverified'}</dd></div>
+                <div><dt>Management</dt><dd>{selected.management_mode === 'deployment_singleton' ? 'Deployment-managed' : 'API-managed'}</dd></div>
+                <div><dt>Equity</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
+                <div><dt>Buying power</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
+                <div><dt>Freshness</dt><dd>{selected.fund_state?.quality ?? 'unknown'} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
+              </dl>
+              <div className={styles.equityPreview}>
+                <strong>Recent Broker equity</strong>
+                {equity.length ? (
+                  <ol>
+                    {equity.slice(-6).map((point) => (
+                      <li key={`${point.broker_observed_at}-${point.equity}`}>
+                        <time dateTime={point.broker_observed_at}>{new Date(point.broker_observed_at).toLocaleString()}</time>
+                        <span>{point.equity} {point.currency}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <small>No equity samples yet.</small>}
+              </div>
+              {selected.management_mode === 'deployment_singleton' ? (
+                <div className={styles.deploymentNotice}><strong>Multiple accounts: Not supported</strong><p>To replace the IB account, run the documented maintenance script on the host.</p></div>
+              ) : isAdmin ? (
+                <div className={styles.actions}>
+                  <button type="button" disabled={busy || selected.active} onClick={() => {
+                    const configValues = Object.fromEntries(
+                      Object.entries(selected.config ?? {}).map(([key, value]) => [key, String(value ?? '')])
+                    );
+                    setEditingId(selected.profile_id);
+                    setCreating(true);
+                    setForm({
+                      adapter_type: selected.adapter_type,
+                      profile_id: selected.profile_id,
+                      display_name: selected.display_name,
+                      ...configValues
+                    });
+                    setDirty(false);
+                  }}>Edit</button>
+                  <button type="button" disabled={busy} onClick={() => void run(() => validateBrokerAccount(token, selected.profile_id))}>Validate</button>
+                  <button type="button" disabled={busy || selected.active || selected.lifecycle_status !== 'ready'} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
+                  <button type="button" disabled={busy || selected.active} onClick={() => {
+                    if (globalThis.confirm(`Delete ${selected.display_name}?`)) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));
+                  }}>Delete</button>
+                </div>
+              ) : <p className={styles.empty}>You have read-only access to Broker Accounts.</p>}
+            </div>
+          ) : !busy ? <p className={styles.empty}>Select an account or add a new one.</p> : null}
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
+export default BrokerAccountsModal;

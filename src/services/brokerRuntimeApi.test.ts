@@ -11,13 +11,15 @@ import {
   mapBrokerRuntimeSnapshot,
   validateBrokerAdapter
 } from './brokerRuntimeApi.js';
+import { fetchBrokerAccountEquity } from './brokerProfilesApi.js';
 
 const snapshot = mapBrokerRuntimeSnapshot({
   registry_mode: true,
   active_profile_id: 'ibkr_paper',
   profiles: [
     {
-      profile_id: 'sim',
+      profile_id: 'sim_primary',
+      adapter_type: 'sim',
       display_name: 'Sim Adapter',
       environment: 'SIMULATED',
       enabled: true,
@@ -87,6 +89,7 @@ const snapshot = mapBrokerRuntimeSnapshot({
 });
 
 assert(snapshot.profiles.length === 3, 'Profile mapper should preserve backend order');
+assert(snapshot.profiles[0]?.adapterType === 'sim', 'Profile mapper should retain Adapter Type identity');
 assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
 assert(snapshot.profiles[1]?.executionMode === 'dry_run', 'Execution mode should be projected');
 assert(snapshot.profiles[1]?.dryRun === true, 'Dry-run switch state should be projected');
@@ -273,6 +276,20 @@ try {
   assert(error instanceof BrokerRuntimeApiError, 'Network error should map to BrokerRuntimeApiError');
   assert((error as BrokerRuntimeApiError).system === true, 'Network error should be a system failure');
 }
+
+globalThis.fetch = (async (input: string | URL | Request) => {
+  capturedRequests.push({ url: String(input) });
+  return new Response(
+    JSON.stringify({ profile_id: 'alpaca/main', items: [] }),
+    { status: 200, headers: { 'content-type': 'application/json' } }
+  );
+}) as typeof fetch;
+const equity = await fetchBrokerAccountEquity('token', 'alpaca/main');
+assert(equity.items.length === 0, 'Empty Broker equity history should be retained');
+assert(
+  capturedRequests[capturedRequests.length - 1]?.url.endsWith('/runtime/broker-accounts/alpaca%2Fmain/equity'),
+  'Broker equity request must encode the Profile ID'
+);
 
 globalThis.fetch = originalFetch;
 console.log('brokerRuntimeApi tests passed');

@@ -29,6 +29,7 @@ interface TopBarProps {
   onOpenNotifications: () => void;
   onOpenLogs: () => void;
   onOpenConfiguration: () => void;
+  onOpenBrokerAccounts: () => void;
 }
 
 const CLOUD_PLATFORM_ORIGIN = new URL(CLOUD_PLATFORM_URL).origin;
@@ -91,7 +92,7 @@ const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery
   return detail.trim();
 };
 
-function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration }: TopBarProps) {
+function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration, onOpenBrokerAccounts }: TopBarProps) {
   const dispatch = useAppDispatch();
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
@@ -627,7 +628,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </div>
       <div className={styles.rightGroup}>
-        {!bindingOnlyMode ? <BrokerAdapterSelector fallback={brokerAdapter} /> : null}
+        {!bindingOnlyMode ? <BrokerAdapterSelector fallback={brokerAdapter} onManageAccounts={onOpenBrokerAccounts} /> : null}
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
