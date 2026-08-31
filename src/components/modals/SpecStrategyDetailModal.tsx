@@ -7,6 +7,7 @@ import {
   fetchSpecRuntimeLogGroups,
   fetchSpecRiskEESummary,
   mapSpecDeploymentSummary,
+  mapSpecRuntimeLogGroups,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -1146,7 +1147,9 @@ function SpecStrategyDetailModal({
       return;
     }
     let active = true;
-    const topic = 'strategy_spec.runtime';
+    const runtimeTopic = 'strategy_spec.runtime';
+    const subscriptionStatusTopic = 'strategy_spec.subscription_status';
+    const topics = [runtimeTopic, subscriptionStatusTopic];
     let subscribed = false;
     const subscription = subscribeWebSocket({
       name: `spec-runtime-${deploymentId}`,
@@ -1154,7 +1157,7 @@ function SpecStrategyDetailModal({
       tokenProvider: () => token,
       onOpen: () => {
         subscribed = false;
-        if (subscription.send({ action: 'subscribe', topics: [topic] })) {
+        if (subscription.send({ action: 'subscribe', topics })) {
           subscribed = true;
         }
       },
@@ -1169,43 +1172,56 @@ function SpecStrategyDetailModal({
           return;
         }
         const envelope = parsed as Record<string, unknown>;
-        if (envelope.type !== 'event' || envelope.event !== topic) {
+        if (
+          envelope.type !== 'event' ||
+          (envelope.event !== runtimeTopic && envelope.event !== subscriptionStatusTopic)
+        ) {
           return;
         }
         const payload =
           envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
             ? (envelope.payload as Record<string, unknown>)
             : null;
-        const updatedDeployment = mapSpecDeploymentSummary(payload?.deployment);
-        if (!updatedDeployment || updatedDeployment.deploymentId !== deploymentId) {
+        const payloadDeploymentId = Number(
+          payload?.deploymentId ?? payload?.deployment_id ??
+            (payload?.deployment as Record<string, unknown> | undefined)?.deploymentId
+        );
+        if (!Number.isFinite(payloadDeploymentId) || payloadDeploymentId !== deploymentId) {
           return;
         }
         if (!active) {
           return;
         }
-        setDeploymentDetail((current) => {
-          if (!current || current.deploymentId !== updatedDeployment.deploymentId) {
-            return updatedDeployment;
-          }
-          const reportedBindingCount = updatedDeployment.runtimeState.subscriptionBindingCount;
-          const hasExplicitlyEmptyBindings =
-            typeof reportedBindingCount === 'number' && reportedBindingCount === 0;
-          return {
-            ...current,
-            ...updatedDeployment,
-            subscriptionBindings:
-              updatedDeployment.subscriptionBindings.length > 0 || hasExplicitlyEmptyBindings
-                ? updatedDeployment.subscriptionBindings
-                : current.subscriptionBindings
-          };
-        });
+        const updatedDeployment = mapSpecDeploymentSummary(payload?.deployment);
+        if (updatedDeployment) {
+          setDeploymentDetail((current) => {
+            if (!current || current.deploymentId !== updatedDeployment.deploymentId) {
+              return updatedDeployment;
+            }
+            const reportedBindingCount = updatedDeployment.runtimeState.subscriptionBindingCount;
+            const hasExplicitlyEmptyBindings =
+              typeof reportedBindingCount === 'number' && reportedBindingCount === 0;
+            return {
+              ...current,
+              ...updatedDeployment,
+              subscriptionBindings:
+                updatedDeployment.subscriptionBindings.length > 0 || hasExplicitlyEmptyBindings
+                  ? updatedDeployment.subscriptionBindings
+                  : current.subscriptionBindings
+            };
+          });
+        }
+        const updatedRuntimeLogGroups = mapSpecRuntimeLogGroups(payload?.runtimeLogGroups);
+        if (updatedRuntimeLogGroups) {
+          setRuntimeLogGroups(updatedRuntimeLogGroups);
+        }
         setError(null);
       }
     });
     return () => {
       active = false;
       if (subscribed) {
-        subscription.send({ action: 'unsubscribe', topics: [topic] });
+        subscription.send({ action: 'unsubscribe', topics });
       }
       subscription.dispose();
     };

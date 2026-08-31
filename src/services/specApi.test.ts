@@ -1,6 +1,7 @@
 import {
   formatSpecApiErrorDetail,
   mapSpecDeploymentSummary,
+  mapSpecRuntimeLogGroups,
   SpecApiError
 } from './specApi.js';
 
@@ -46,6 +47,18 @@ assert(mapped?.deploymentType === 'SCREENER_ONE_SHOT', 'one-shot deployment type
 assert(mapped?.assignedSymbolKey === 'FUT:MNQ', 'assigned symbol key should be preserved');
 assert(mapped?.oneShotVersion === 2, 'one-shot version should be preserved');
 assert(mapSpecDeploymentSummary({ deploymentId: 'bad' }) === null, 'invalid payloads should be rejected');
+
+const runtimeLogGroups = mapSpecRuntimeLogGroups({
+  subscription: [{ id: 1, payload: { reasonCode: 'live_push_unprocessed' } }],
+  processing: [{ id: 2 }],
+  signal: 'invalid',
+  risk: [],
+  order: []
+});
+assert(runtimeLogGroups?.subscription.length === 1, 'subscription diagnostics should be mapped');
+assert(runtimeLogGroups?.processing.length === 1, 'processing diagnostics should be mapped');
+assert(runtimeLogGroups?.signal.length === 0, 'invalid diagnostic groups should become empty arrays');
+assert(mapSpecRuntimeLogGroups(null) === null, 'missing runtime log groups should be rejected');
 
 const perpetualMapped = mapSpecDeploymentSummary({
   deploymentId: 5,

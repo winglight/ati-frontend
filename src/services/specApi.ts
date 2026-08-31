@@ -213,6 +213,23 @@ const asNumber = (value: unknown, fallback = 0): number => {
 const asString = (value: unknown, fallback = ''): string =>
   typeof value === 'string' ? value : fallback;
 
+export const mapSpecRuntimeLogGroups = (value: unknown): SpecRuntimeLogGroupsResponse | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const mapGroup = (group: unknown): SpecRuntimeEventSummary[] =>
+    Array.isArray(group)
+      ? group.filter(isRecord).map((item) => item as unknown as SpecRuntimeEventSummary)
+      : [];
+  return {
+    subscription: mapGroup(value.subscription),
+    processing: mapGroup(value.processing),
+    signal: mapGroup(value.signal),
+    risk: mapGroup(value.risk),
+    order: mapGroup(value.order)
+  };
+};
+
 export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary | null => {
   if (!isRecord(value)) {
     return null;
@@ -249,9 +266,7 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     subscriptionBindings: Array.isArray(value.subscriptionBindings)
       ? value.subscriptionBindings.filter(isRecord)
       : [],
-    runtimeLogGroups: isRecord(value.runtimeLogGroups)
-      ? (value.runtimeLogGroups as unknown as SpecRuntimeLogGroupsResponse)
-      : null,
+    runtimeLogGroups: mapSpecRuntimeLogGroups(value.runtimeLogGroups),
     compatibilitySnapshot: isRecord(value.compatibilitySnapshot) ? value.compatibilitySnapshot : {},
     deploymentValidation: isRecord(value.deploymentValidation) ? value.deploymentValidation : {},
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : null,
