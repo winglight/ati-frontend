@@ -50,6 +50,8 @@ export interface PerpetualSafetySummary {
 
 export interface BrokerProfile {
   profileId: string;
+  brokerAccountId?: string | null;
+  maskedAccount?: string | null;
   adapterType?: string;
   displayName: string;
   environment: string;
@@ -218,6 +220,8 @@ export const mapBrokerProfile = (value: unknown): BrokerProfile => {
   const payload = asObject(value);
   return {
     profileId: asString(payload.profile_id),
+    brokerAccountId: asNullableString(payload.current_broker_account_id),
+    maskedAccount: asNullableString(asObject(payload.broker_account).broker_account_masked),
     adapterType: asString(payload.adapter_type, asString(payload.profile_id)),
     displayName: asString(payload.display_name, asString(payload.profile_id, 'Broker Adapter')),
     environment: asString(payload.environment, 'UNKNOWN').toUpperCase(),

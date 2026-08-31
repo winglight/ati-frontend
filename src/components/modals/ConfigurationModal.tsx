@@ -131,7 +131,10 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
 
   useEffect(() => {
     if (!open || !brokerRuntime.profiles.length) return;
-    setRiskAdapterId((current) => current || brokerRuntime.activeProfileId || brokerRuntime.profiles[0].profileId);
+    const active = brokerRuntime.profiles.find(
+      (profile) => profile.profileId === brokerRuntime.activeProfileId
+    );
+    setRiskAdapterId(active?.brokerAccountId ?? '');
   }, [brokerRuntime.activeProfileId, brokerRuntime.profiles, open]);
 
   useEffect(() => {
@@ -438,21 +441,11 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
         </div>
         <div className={styles.section}>
           <div className={styles.sectionTitle}>{l('Account Risk Settings', '账户风控设置')}</div>
-          <div className={styles.sectionSubtitle}>{l('Account risk is stored and enforced independently for each broker adapter.', '账户风控按 Broker Adapter 独立保存和执行。')}</div>
+          <div className={styles.sectionSubtitle}>{l('Risk is stored and enforced only for the current broker account.', '风控按当前交易账户独立保存和执行。')}</div>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Broker Adapter / Account', 'Broker Adapter / 交易账户')}</span>
-              <select
-                disabled={globalRiskLoading || globalRiskSaving || !brokerRuntime.profiles.length}
-                value={riskAdapterId}
-                onChange={(event) => setRiskAdapterId(event.target.value)}
-              >
-                {brokerRuntime.profiles.map((profile) => (
-                  <option key={profile.profileId} value={profile.profileId}>
-                    {profile.displayName}{profile.active ? l(' (Active)', '（当前）') : ''} · {profile.environment}
-                  </option>
-                ))}
-              </select>
+              <span className={styles.infoLabel}>{l('Current Broker Account', '当前交易账户')}</span>
+              <strong>{brokerRuntime.profiles.find((profile) => profile.active)?.maskedAccount ?? l('Unavailable', '不可用')}</strong>
             </div>
             <div className={styles.infoCard}>
               <span className={styles.infoLabel}>{l('Maximum Intraday Equity Drawdown (%)', '日内账户净值最大回撤比例 (%)')}</span>
@@ -539,7 +532,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
             </div>
           </div>
           <div className={styles.actions}>
-            <button className={styles.actionButton} disabled={globalRiskSaving || globalRiskLoading || !riskAdapterId} onClick={saveGlobalRisk}>{l('Save for this adapter', '保存到该 Adapter')}</button>
+            <button className={styles.actionButton} disabled={globalRiskSaving || globalRiskLoading || !riskAdapterId} onClick={saveGlobalRisk}>{l('Save for current account', '保存到当前账户')}</button>
           </div>
         </div>
 

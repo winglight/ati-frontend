@@ -113,6 +113,7 @@ const ChartsSection = ({
 }: ChartsSectionProps) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en-US' : 'zh-CN';
+  const english = i18n.language === 'en';
 
   const formatPnlValue = (value: number): string => {
     const formatter = new Intl.NumberFormat(locale, {
@@ -247,8 +248,8 @@ const ChartsSection = ({
           <article className={styles.chartCard}>
             <header className={styles.chartHeader}>
               <div>
-                <h3 className={styles.chartTitle}>{t('pnl_calendar.charts.cumulative.title')}</h3>
-                <p className={styles.chartSubtitle}>{t('pnl_calendar.charts.cumulative.subtitle')}</p>
+                <h3 className={styles.chartTitle}>{english ? 'Broker Account Equity Curve' : '交易账户净值曲线'}</h3>
+                <p className={styles.chartSubtitle}>{english ? 'Daily broker equity; never reconstructed from orders.' : 'Broker 每日账户净值，不使用订单盈亏回退推算。'}</p>
               </div>
             </header>
             <div className={styles.chartBody}>
@@ -258,7 +259,7 @@ const ChartsSection = ({
                   labels: dailyCumulative.labels,
                   datasets: [
                     {
-                      label: t('pnl_calendar.charts.labels.cumulative_pnl'),
+                      label: english ? 'Account equity' : '账户净值',
                       data: dailyCumulative.data,
                       borderColor: '#2563eb',
                       backgroundColor: 'rgba(37, 99, 235, 0.2)',
