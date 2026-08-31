@@ -21,6 +21,7 @@ import styles from './BrokerAdapterSelector.module.css';
 
 interface BrokerAdapterSelectorProps {
   fallback: BrokerAdapterInfo | null;
+  onManageAccounts?: () => void;
 }
 
 export const BROKER_ADAPTER_SWITCH_UI_ENABLED = (() => {
@@ -74,7 +75,7 @@ const environmentClass = (environment: string): string => {
   return styles.environmentUnknown;
 };
 
-function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
+function BrokerAdapterSelector({ fallback, onManageAccounts }: BrokerAdapterSelectorProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const runtime = useAppSelector((state) => state.brokerRuntime);
@@ -85,6 +86,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const manageRef = useRef<HTMLButtonElement | null>(null);
 
   const activeProfile = useMemo(
     () =>
@@ -98,8 +100,8 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
     [runtime.pendingTargetId, runtime.profiles]
   );
   const operationStatus = runtime.operation?.status ?? null;
-  const perpetualSafety = activeProfile?.profileId === 'ccxt_crypto'
-    ? activeProfile.perpetualSafety ?? null
+  const perpetualSafety = (activeProfile?.adapterType ?? activeProfile?.profileId) === 'ccxt_crypto'
+    ? activeProfile?.perpetualSafety ?? null
     : null;
   const manualIntervention = operationStatus === 'failed_manual_intervention';
   const switching =
@@ -108,8 +110,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
     Boolean(operationStatus && !isTerminalStatus(operationStatus));
   const interactive =
     BROKER_ADAPTER_SWITCH_UI_ENABLED &&
-    runtime.availability === 'available' &&
-    runtime.profiles.length > 0;
+    runtime.availability === 'available';
 
   useEffect(() => {
     if (!open) return;
@@ -141,7 +142,8 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
     setOpen(true);
     globalThis.setTimeout(() => {
       const activeIndex = runtime.profiles.findIndex((profile) => profile.active);
-      optionRefs.current[Math.max(activeIndex, 0)]?.focus();
+      const target = optionRefs.current[Math.max(activeIndex, 0)];
+      (target ?? manageRef.current)?.focus();
     }, 0);
   };
 
@@ -169,6 +171,11 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
       event.preventDefault();
       setOpen(false);
       triggerRef.current?.focus();
+      return;
+    }
+    if (enabledIndexes.length === 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      manageRef.current?.focus();
       return;
     }
     if (nextIndex !== null && nextIndex !== undefined) {
@@ -285,7 +292,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
       >
         <span className={styles.label}>{label}</span>
         <span className={styles.environment}>{environment}</span>
-        {activeProfile?.profileId === 'ccxt_crypto' ? (
+        {(activeProfile?.adapterType ?? activeProfile?.profileId) === 'ccxt_crypto' ? (
           <span className={styles.policy}>
             {t('topbar.broker_switch.perpetual_policy')}
           </span>
@@ -338,7 +345,7 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
                   <span>
                     {profile.environment}
                     {profile.executionMode ? ` · ${profile.executionMode}` : ''}
-                    {profile.profileId === 'ccxt_crypto'
+                    {(profile.adapterType ?? profile.profileId) === 'ccxt_crypto'
                       ? ` · ${t('topbar.broker_switch.perpetual_policy')}`
                       : ''}
                   </span>
@@ -353,6 +360,20 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
               </button>
             );
           })}
+          <div className={styles.manageDivider} role="separator" />
+          <button
+            ref={manageRef}
+            type="button"
+            className={styles.manageAccounts}
+            aria-label="Manage broker accounts"
+            onClick={() => {
+              setOpen(false);
+              onManageAccounts?.();
+            }}
+          >
+            <span aria-hidden="true">⚙</span>
+            <span>Manage broker accounts…</span>
+          </button>
           {perpetualSafety ? (
             <div className={styles.safetySummary} aria-label={t('topbar.broker_switch.safety.title')}>
               <div className={styles.safetyHeader}>
@@ -403,7 +424,8 @@ function BrokerAdapterSelector({ fallback }: BrokerAdapterSelectorProps) {
               </dl>
             </div>
           ) : null}
-          {activeProfile?.profileId === 'projectx_topstep' &&
+          {activeProfile &&
+          (activeProfile.adapterType ?? activeProfile.profileId) === 'projectx_topstep' &&
           ['dry_run', 'read_only'].includes(activeProfile.executionMode ?? '') ? (
             <div className={styles.modeSetting}>
               <span>

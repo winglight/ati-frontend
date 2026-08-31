@@ -146,7 +146,7 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
   const formatLimits = (profile: BrokerProfile, capabilities: BrokerCapabilities | null): string[] => {
     const values: string[] = [];
     if (profile.environment === 'PAPER') values.push(t('topbar.broker_switch.help.limits.paper_only'));
-    if (profile.profileId === 'ccxt_crypto') {
+    if ((profile.adapterType ?? profile.profileId) === 'ccxt_crypto') {
       values.push(t('topbar.broker_switch.help.limits.demo_only'));
       values.push(t('topbar.broker_switch.help.limits.no_margin_or_borrow'));
       values.push(t('topbar.broker_switch.help.limits.perpetual_fixed_policy'));

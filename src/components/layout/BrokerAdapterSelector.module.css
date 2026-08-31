@@ -245,6 +245,31 @@
   color: var(--color-text-primary);
 }
 
+.manageDivider {
+  height: 1px;
+  margin: 0.35rem 0;
+  background: var(--color-border-subtle);
+}
+
+.manageAccounts {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.65rem 0.55rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.manageAccounts:hover,
+.manageAccounts:focus-visible {
+  background: var(--color-surface-muted, rgba(148, 163, 184, 0.12));
+}
+
 .modeSetting > span {
   display: grid;
   gap: 0.2rem;

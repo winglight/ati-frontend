@@ -1,0 +1,26 @@
+.layout { display: grid; grid-template-columns: minmax(220px, 30%) 1fr; min-height: 520px; gap: 1rem; }
+.sidebar { border-right: 1px solid var(--border-color, #334155); padding-right: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.sidebarHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.profile, .selected { display: flex; flex-direction: column; gap: .2rem; text-align: left; padding: .75rem; border: 1px solid transparent; border-radius: .5rem; background: transparent; color: inherit; }
+.selected { border-color: #38bdf8; background: color-mix(in srgb, #38bdf8 12%, transparent); }
+.profile:hover { background: rgba(148, 163, 184, .1); }
+.profile small, .selected small { opacity: .72; }
+.details { padding: .25rem .5rem; }
+.form { display: grid; gap: .8rem; max-width: 620px; }
+.form label { display: grid; gap: .3rem; }
+.form input, .form select { padding: .55rem .65rem; border-radius: .4rem; border: 1px solid #475569; background: rgba(15, 23, 42, .65); color: inherit; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+.actions button, .sidebarHeader button { padding: .45rem .75rem; border-radius: .4rem; }
+.accountDetails > div:first-child { display: flex; align-items: center; gap: .75rem; }
+.accountDetails dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.accountDetails dl div { padding: .75rem; border: 1px solid rgba(148, 163, 184, .25); border-radius: .5rem; }
+.accountDetails dt { opacity: .7; font-size: .8rem; }
+.accountDetails dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.badge { padding: .2rem .5rem; border-radius: 999px; background: rgba(56, 189, 248, .15); }
+.deploymentNotice { padding: 1rem; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, .08); }
+.equityPreview { display: grid; gap: .5rem; padding: .75rem; border: 1px solid rgba(148, 163, 184, .25); border-radius: .5rem; }
+.equityPreview ol { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.equityPreview li { display: flex; justify-content: space-between; gap: .75rem; font-size: .75rem; }
+.error { padding: .75rem; margin-bottom: .8rem; border-radius: .4rem; background: rgba(239, 68, 68, .14); color: #fecaca; }
+.empty { opacity: .7; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .sidebar { border-right: 0; border-bottom: 1px solid #334155; padding: 0 0 1rem; max-height: 220px; overflow: auto; } .accountDetails dl { grid-template-columns: 1fr; } }
