@@ -33,6 +33,7 @@ import {
   saveSpecRuntimeBaseline,
   SpecApiError,
   formatSpecApiErrorDetail,
+  parseSpecUpgradeGuidance,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -64,6 +65,14 @@ const formatLocalSpecRequestError = (error: unknown, fallback: string): string =
     return error instanceof Error && error.message.trim() ? error.message : fallback;
   }
   const detail = formatSpecApiErrorDetail(error.detail) || error.message;
+  const upgradeGuidance = parseSpecUpgradeGuidance(error.detail);
+  if (upgradeGuidance) {
+    const message = l(upgradeGuidance.message, upgradeGuidance.messageZh);
+    const steps = upgradeGuidance.steps
+      .map((step, index) => `${index + 1}. ${l(step.title, step.titleZh)}：${l(step.description, step.descriptionZh)}`)
+      .join('\n');
+    return `${message}\n${steps}`;
+  }
   if (detail === 'cloud_auth_required') {
     return l(
       'Your cloud session has expired or is unavailable. Sign in to the cloud platform, then retry the update check.',
@@ -275,6 +284,9 @@ const formatUpdateVersionLabel = (item: SpecUpdateCheckItem): string => {
 };
 
 const formatUpdateDiagnostics = (item: SpecUpdateCheckItem): string => {
+  if (item.upgradeGuidance) {
+    return l(item.upgradeGuidance.message, item.upgradeGuidance.messageZh);
+  }
   if (item.error) {
     return item.error;
   }
@@ -655,7 +667,7 @@ function SpecRuntimePage() {
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : l('Failed to load deployment details', '加载 deployment 详情失败'));
+        setError(formatLocalSpecRequestError(nextError, l('Failed to load deployment details', '加载 deployment 详情失败')));
       });
     return () => {
       active = false;
@@ -761,7 +773,7 @@ function SpecRuntimePage() {
     try {
       const items = await checkSpecPackageUpdates(token, selectedPackageId, DEFAULT_UPDATE_CHANNEL);
       setUpdateItems(items);
-      const failedItem = items.find((item) => item.error);
+      const failedItem = items.find((item) => item.error || item.upgradeGuidance);
       if (failedItem) {
         setUpdateFeedbackKind('error');
         const diagnostics = formatUpdateDiagnostics(failedItem);
@@ -1483,9 +1495,20 @@ function SpecRuntimePage() {
                             <span className={styles.metaKey}>
                               {formatUpdateVersionLabel(item)}
                             </span>
-                            <span className={item.error ? styles.updateDiagnosticError : undefined}>
-                              {item.error ? `Error: ${formatUpdateDiagnostics(item)}` : formatUpdateDiagnostics(item)}
-                            </span>
+                            <div className={item.error || item.upgradeGuidance ? styles.updateDiagnosticError : undefined}>
+                              {formatUpdateDiagnostics(item)}
+                              {item.upgradeGuidance ? (
+                                <ol>
+                                  {item.upgradeGuidance.steps.map((step) => (
+                                    <li key={step.stepId}>
+                                      <strong>{l(step.title, step.titleZh)}</strong>
+                                      {' — '}
+                                      {l(step.description, step.descriptionZh)}
+                                    </li>
+                                  ))}
+                                </ol>
+                              ) : null}
+                            </div>
                           </div>
                         ))}
                       </div>
