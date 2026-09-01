@@ -47,13 +47,13 @@ export default function PnlShareModal({ open, token, brokerAccountId, onClose, e
 
   const copy = async () => { if (share?.publicUrl) await navigator.clipboard.writeText(share.publicUrl); };
 
-  return <Modal open={open} onClose={onClose} size="xl" title={text(english, 'Share Equity Calendar', '分享净值日历')} subtitle={text(english, 'Preview the frozen equity images. Only the masked current account is shown.', '发布前预览冻结的净值图片；仅显示当前账户的脱敏标识。')}>
+  return <Modal open={open} onClose={onClose} size="xl" title={text(english, 'Share PnL Calendar', '分享 PnL 日历')} subtitle={text(english, 'Preview the three-month performance overview and monthly calendars before publishing.', '发布前预览最近三个月的绩效概览和月度日历。')}>
     <div className={styles.body}>
       {status === 'loading' ? <div className={styles.state}>{text(english, 'Checking your Cloud account and generating previews…', '正在检查云平台账户并生成预览…')}</div> : null}
-      {error ? <div className={styles.error}>{error === 'pnl_share_has_no_equity_data' ? text(english, 'There is no equity data for this account in the latest three months.', '当前账户最近三个月没有净值数据。') : error}</div> : null}
+      {error ? <div className={styles.error}>{error === 'pnl_share_has_no_pnl_data' ? text(english, 'There is no PnL Calendar data for this account in the latest three months.', '当前账户最近三个月没有 PnL Calendar 数据。') : error}</div> : null}
       {images.length ? <>
         <div className={styles.summary}>{text(english, `${source?.accountScope.maskedAccount ?? 'Account'} · ${images.length} images · ${source?.months.map((item) => item.month).join(', ')}`, `${source?.accountScope.maskedAccount ?? '账户'} · 共 ${images.length} 张图片 · ${source?.months.map((item) => item.month).join('、')}`)}</div>
-        <div className={styles.grid}>{images.map((image) => <figure className={styles.preview} key={image.role}><img src={image.previewUrl} alt={image.month ?? text(english, 'PnL trend and calendars', 'PnL 变化与日历')} /><figcaption>{image.month ?? text(english, 'PnL Trend + Calendar', 'PnL 变化 + 日历')}</figcaption></figure>)}</div>
+        <div className={styles.grid}>{images.map((image) => <figure className={`${styles.preview} ${image.role === 'trend-calendar' ? styles.previewWide : ''}`} key={image.role}><img src={image.previewUrl} alt={image.month ?? text(english, 'Three-month performance overview and equity curve', '三个月绩效概览与净值曲线')} /><figcaption>{image.month ?? text(english, '3-Month Performance + Equity Curve', '三个月绩效 + 净值曲线')}</figcaption></figure>)}</div>
       </> : null}
       {share?.status === 'published' && share.publicUrl ? <div className={styles.linkRow}><a href={share.publicUrl} target="_blank" rel="noreferrer">{share.publicUrl}</a><button type="button" onClick={copy}>{text(english, 'Copy', '复制')}</button></div> : null}
       <div className={styles.actions}>

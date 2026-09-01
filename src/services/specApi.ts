@@ -183,6 +183,7 @@ export interface SpecDeploymentSummary {
   runtimeLogGroups?: SpecRuntimeLogGroupsResponse | null;
   compatibilitySnapshot: Record<string, unknown>;
   deploymentValidation: Record<string, unknown>;
+  requiresDeploymentUpdate: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   startedAt?: string | null;
@@ -271,6 +272,7 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     runtimeLogGroups: mapSpecRuntimeLogGroups(value.runtimeLogGroups),
     compatibilitySnapshot: isRecord(value.compatibilitySnapshot) ? value.compatibilitySnapshot : {},
     deploymentValidation: isRecord(value.deploymentValidation) ? value.deploymentValidation : {},
+    requiresDeploymentUpdate: value.requiresDeploymentUpdate === true,
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : null,
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null,
     startedAt: typeof value.startedAt === 'string' ? value.startedAt : null,

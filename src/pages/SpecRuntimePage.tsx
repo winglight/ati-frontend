@@ -712,8 +712,13 @@ function SpecRuntimePage() {
   const latestPackageVersionId = packageDetail?.package.latestVersionId ?? selectedPackage?.latestVersionId ?? null;
   const deploymentNeedsUpdate = Boolean(
     deploymentDetail
-    && latestPackageVersionId
-    && deploymentDetail.versionId !== latestPackageVersionId
+    && (
+      deploymentDetail.requiresDeploymentUpdate
+      || (
+        latestPackageVersionId
+        && deploymentDetail.versionId !== latestPackageVersionId
+      )
+    )
   );
   const pendingUpdateItem = useMemo(
     () => updateItems.find((item) => item.hasUpdate) ?? null,
@@ -822,6 +827,13 @@ function SpecRuntimePage() {
       setUpdateFeedback(l(`Update complete. Imported ${response.version.versionLabel}.`, `更新成功，已导入 ${response.version.versionLabel}。`));
       setImportResult(response.importResult);
       await refreshOverview(token, { includePerformance: false });
+      if (selectedDeploymentId != null) {
+        const refreshedDeployment = await fetchSpecDeployment(token, selectedDeploymentId);
+        setDeploymentDetail(refreshedDeployment);
+        setDeployments((current) => current.map((item) => (
+          item.deploymentId === refreshedDeployment.deploymentId ? refreshedDeployment : item
+        )));
+      }
       void refreshPerformanceSummary(token).catch((nextError) => {
         setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
       });
