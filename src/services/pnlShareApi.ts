@@ -17,6 +17,8 @@ export interface PnlShareSource {
   accountScope: { brokerAccountId: string; maskedAccount?: string | null; currency?: string | null; profileId?: string | null };
   dataCutoff: string;
   equity: BrokerAccountEquity;
+  periodOverview: ShareOverview;
+  period: { start: string; end: string };
 }
 
 export interface BrokerAccountEquityRow {
