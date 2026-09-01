@@ -98,7 +98,9 @@ export interface SpecUpdateCheckItem {
   currentWorkflowVersion?: number | null;
   remoteVersionLabel?: string | null;
   remoteWorkflowVersion?: number | null;
+  localSpecHash?: string | null;
   remoteSpecHash?: string | null;
+  updateReason?: 'remote_version_newer' | 'spec_content_changed' | null;
   remotePublishedAt?: string | null;
   hasUpdate: boolean;
   downloadUrl?: string | null;

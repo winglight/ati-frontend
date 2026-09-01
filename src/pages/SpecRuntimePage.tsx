@@ -280,6 +280,9 @@ const formatDeploymentLabel = (deployment?: Pick<SpecDeploymentSummary, 'package
 const formatUpdateVersionLabel = (item: SpecUpdateCheckItem): string => {
   const current = item.currentVersionLabel ?? item.localVersionLabel ?? 'local unknown';
   const remote = item.remoteVersionLabel ?? 'no remote version';
+  if (item.updateReason === 'spec_content_changed') {
+    return l(`${remote} · content refresh`, `${remote} · 内容修复`);
+  }
   return item.hasUpdate ? `${current} -> ${remote}` : current;
 };
 
@@ -293,6 +296,12 @@ const formatUpdateDiagnostics = (item: SpecUpdateCheckItem): string => {
   const current = item.currentVersionLabel ?? item.localVersionLabel ?? 'local unknown';
   if (!item.hasUpdate) {
     return l(`Version ${current} is up to date.`, `当前版本 ${current} 已最新。`);
+  }
+  if (item.updateReason === 'spec_content_changed') {
+    return l(
+      `Studio corrected the generated SPEC for ${item.remoteVersionLabel ?? current}. The local and remote content hashes differ; install this content refresh to restore runtime parity.`,
+      `Studio 已修正 ${item.remoteVersionLabel ?? current} 生成的 SPEC。本地与云端内容哈希不同；请安装此次内容修复以恢复运行时一致性。`
+    );
   }
   return l(`Update available: ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? 'publication time unavailable'} · ${item.releaseNotes ?? 'no release notes'}`, `可更新到 ${item.remoteVersionLabel ?? 'unknown'} · ${item.remotePublishedAt ?? '未提供发布时间'} · ${item.releaseNotes ?? '无 release notes'}`);
 };
