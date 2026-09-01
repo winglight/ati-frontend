@@ -1,8 +1,10 @@
 import {
+  installGlobalFetchGuard,
   isCloudBindingRequiredFailure,
   shouldIgnoreRequestFailure,
   shouldRecoverSessionFromUnauthorized
 } from './fetchGuard';
+import { store } from '@store/index';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -90,3 +92,76 @@ assertEqual(
   false,
   'An expired bound membership must still open membership purchase'
 );
+
+const waitFor = async (predicate: () => boolean, message: string): Promise<void> => {
+  const deadline = Date.now() + 1_000;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error(message);
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+  }
+};
+
+window.localStorage.setItem('algoTrader.autoLogin', 'true');
+window.localStorage.setItem(
+  'algoTrader.credentials',
+  JSON.stringify({ username: 'saved-user', password: 'saved-password' })
+);
+window.localStorage.removeItem('algoTrader.accessToken');
+
+const recoveredToken = 'eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.';
+const requestedUrls: string[] = [];
+const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
+  const url = typeof input === 'string'
+    ? input
+    : input instanceof URL
+      ? input.toString()
+      : input.url;
+  requestedUrls.push(url);
+  if (url.includes('/api/login')) {
+    return new Response(JSON.stringify({ access_token: recoveredToken, expires_in: 3600 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+  if (url.includes('/api/auth/me')) {
+    return new Response(JSON.stringify({
+      username: 'saved-user',
+      roles: ['user'],
+      expires_at: '2100-01-01T00:00:00Z'
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+  return new Response(JSON.stringify({ detail: 'Unauthorized' }), {
+    status: 401,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Auth-Token-Verified': 'false'
+    }
+  });
+};
+window.fetch = mockedFetch as typeof window.fetch;
+
+installGlobalFetchGuard(store);
+globalThis.fetch = window.fetch as typeof globalThis.fetch;
+const unauthorizedResponse = await window.fetch('/api/orders');
+assertEqual(unauthorizedResponse.status, 401, 'The original request should retain its response');
+await waitFor(
+  () => store.getState().auth.status === 'authenticated',
+  'Stored credentials should recover the expired session'
+);
+assertEqual(
+  requestedUrls.some((url) => url.includes('/api/login')),
+  true,
+  'A recoverable 401 should trigger automatic login'
+);
+assertEqual(
+  store.getState().toast.items.length,
+  0,
+  'Silent automatic login must not show either the 401 or 200 toast'
+);
+
+window.localStorage.clear();

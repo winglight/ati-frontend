@@ -357,16 +357,6 @@ const handleUnauthorized = (
         .then(() => {
           sessionRecoveryInFlight = false;
           clearUnauthorizedFailures();
-          dispatchRequestToast(store, {
-            statusCode: 200,
-            method,
-            url,
-            requestBody,
-            responseText,
-            message: '登录状态已恢复，页面将使用新会话重新请求数据',
-            expected: '恢复会话且不刷新整页',
-            result: '自动登录成功，已更新当前会话'
-          });
         })
         .catch(() => {
           sessionRecoveryInFlight = false;
@@ -377,16 +367,6 @@ const handleUnauthorized = (
           }
         });
     }
-    dispatchRequestToast(store, {
-      statusCode: 401,
-      method,
-      url,
-      requestBody,
-      responseText,
-      message: '登录状态失效，正在使用自动登录恢复会话',
-      expected: '接口返回 200 且会话有效',
-      result: '接口返回 401，已触发自动登录恢复'
-    });
     return;
   }
 
