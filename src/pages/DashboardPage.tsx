@@ -153,6 +153,11 @@ function DashboardPage() {
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const store = useStore<RootState>();
+  const requestedChartSymbol = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('symbol')?.trim().toUpperCase() ?? '';
+  }, []);
+  const openedRequestedSymbolRef = useRef(false);
 
   const accountSummary = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
@@ -945,6 +950,15 @@ function DashboardPage() {
     ]
   );
 
+  useEffect(() => {
+    if (marketStatus !== 'succeeded' || !requestedChartSymbol || openedRequestedSymbolRef.current) return;
+    openedRequestedSymbolRef.current = true;
+    handleSelectSymbol(requestedChartSymbol);
+    window.requestAnimationFrame(() => {
+      document.getElementById('market-monitor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [handleSelectSymbol, marketStatus, requestedChartSymbol]);
+
   const handleTimeframeChange = useCallback(
     (timeframe: string) => {
       setChartViewportWidth(latestChartViewportWidthRef.current);
@@ -1545,7 +1559,7 @@ function DashboardPage() {
         </section>
         <section className={clsx(styles.panelSlide, styles.rightColumn)}>
           {monitorActive ? (
-            <div className={styles.panelSlot}>
+            <div id="market-monitor" className={styles.panelSlot}>
               <LazyOnVisible minHeight={360}>
                 <Suspense fallback={null}>
                   <MarketMonitorPanel

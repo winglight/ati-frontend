@@ -1109,6 +1109,25 @@
   },
 
   "screeners": {
+    "errors": {
+      "screener_catalog_item_stale": "该 Screener 使用的筛选目录版本已过期。请打开“详情 → 配置”，检查所选扫描条件并保存配置，然后重新启动。",
+      "screener_catalog_stale": "本地筛选目录已过期，请先刷新目录再启动该 Screener。",
+      "screener_catalog_unavailable": "筛选目录尚不可用，请等待目录同步完成后重试。",
+      "screener_catalog_item_unavailable": "该 Screener 使用的扫描条件已不可用，请检查并保存配置后重新启动。",
+      "screener_catalog_override_unverified": "该 Screener 使用了尚未经过 Broker 验证的自定义目录项，请先预览并验证配置。",
+      "screener_capability_not_verified": "当前 Broker 连接尚未通过 Screener 运行验证，请检查 Broker Adapter 状态后重试。",
+      "screener_native_filter_operator_not_supported": "某个筛选条件使用了已不受支持的运算符，请检查配置并选择可用的运算符。",
+      "screener_runtime_active_limit_exceeded": "已达到可同时运行的 Screener 数量上限，请先停止其他 Screener。",
+      "screener_runtime_state_conflict": "处理请求时 Screener 状态发生了变化，请刷新页面后重试。",
+      "screeners_broker_runner_unavailable": "Broker Adapter 暂时不可用，请检查连接状态后重试。",
+      "screeners_database_unavailable": "Screener 数据暂时不可用，请稍后重试。",
+      "screener_preview_failed": "Screener 预览失败，请检查配置后重试。",
+      "screener_preview_stage_timeout": "等待 Broker Adapter 返回数据时超时，请检查 Broker 连接后重新预览。",
+      "screener_preview_status_unavailable": "无法获取预览结果，请检查连接后重新运行预览。",
+      "screeners_invalid_response": "Screener 服务返回了异常数据，请刷新页面后重试。",
+      "screeners_request_failed": "Screener 操作失败，请重试。",
+      "default": "无法完成 Screener 操作，请刷新页面后重试；如果问题持续，请在“详情”中检查配置。"
+    },
     "notices": {
       "default": {
         "infoTitle": "Adapter 提示",
@@ -1215,7 +1234,7 @@
       }
     },
     "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）", "columns": { "price": "价格", "volume": "成交量", "change": "涨跌幅 %" } },
-    "table": { "updated": "更新时间", "rank": "排名", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
+    "table": { "updated": "更新时间", "rank": "排名", "symbol": "Symbol", "floatShares": "流通股数", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
     "detail": {
       "createTitle": "新建 Screener",
       "title": "Screener",
@@ -1575,6 +1594,16 @@
     "apply": "应用设置",
     "calculating": "计算中…",
     "compatibility_warnings": "兼容性警告：{{count}}"
+  },
+  "watchlistAction": {
+    "watch": "Watch",
+    "adding": "正在添加…",
+    "add": "加入 Watch List",
+    "added": "{{symbol}} 已加入 Watch List。",
+    "failed": "加入 Watch List 失败。",
+    "noGroups": "请先创建一个 Watch List 分组。",
+    "title": "Watch {{symbol}}",
+    "selectGroup": "Watch List 分组"
   },
   "risk_rules": {
     "loading": "正在加载风控规则与指标...",

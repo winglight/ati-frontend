@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadScreenerSummaries } from '@store/thunks/screeners';
 import { controlScreenerRuntime, ScreenersApiError, type ScreenerRuntimeCommand } from '@services/screenersApi';
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
+import { formatScreenerError } from '../errors';
 import ScreenerRow from './ScreenerRow';
 import styles from './screeners.module.css';
 
@@ -21,6 +22,7 @@ export default function ScreenersPanel() {
   const [error, setError] = useState<string | null>(null);
   const controlRef = useRef<AbortController | null>(null);
   const selected = selectedId ? state.itemsById[selectedId] ?? null : null;
+  const visibleError = error ?? state.error;
 
   useEffect(() => () => controlRef.current?.abort(), []);
 
@@ -53,7 +55,7 @@ export default function ScreenersPanel() {
       title={t('screeners_panel.title')}
       actions={[{ label: t('screeners_panel.actions.add'), onClick: () => setCreateOpen(true) }]}
     >
-      {error || state.error ? <div className={styles.error}>{error ?? state.error}</div> : null}
+      {visibleError ? <div className={styles.error} role="alert">{formatScreenerError(visibleError, t)}</div> : null}
       {state.status === 'loading' && !state.order.length ? <div className={styles.empty}>{t('screeners_panel.loading')}</div> : null}
       {state.status !== 'loading' && !state.order.length ? <div className={styles.empty}>{t('screeners_panel.empty')}</div> : null}
       <div className={styles.rows}>

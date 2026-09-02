@@ -19,6 +19,7 @@ import type { PriceOverlay } from './CandlestickChart';
 import PineEnabledMarketChart from './PineEnabledMarketChart';
 import type { ResinIndicatorLayer } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
+import AddToWatchlistButton from '@components/AddToWatchlistButton';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
@@ -919,6 +920,7 @@ const computeDistribution = (
                   timeframe={selectedTimeframe}
                   onLayersChange={handleIndicatorLayersChange}
                 />
+                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} />
                 <button
                   type="button"
                   className={styles.actionButton}

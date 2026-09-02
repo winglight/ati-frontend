@@ -2,6 +2,7 @@ import styles from './screeners.module.css';
 import { useTranslation } from '@i18n';
 import { formatBrowserDateTime } from '../formatBrowserDateTime';
 import { useState } from 'react';
+import AddToWatchlistButton from '@components/AddToWatchlistButton';
 
 interface Props {
   items: Array<Record<string, unknown>>;
@@ -17,6 +18,14 @@ interface Props {
 
 const text = (value: unknown) => value == null || value === '' ? '—' : String(value);
 const fieldLabel = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+const chartHref = (symbol: string) => `/?symbol=${encodeURIComponent(symbol)}#market-monitor`;
+const fieldValue = (value: unknown, key: string) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return text(value);
+  if (['volume', 'sessionCumVolume', 'float_shares', 'floatShares'].includes(key)) {
+    return Math.round(value).toLocaleString();
+  }
+  return value.toFixed(2);
+};
 
 const errorText = (value: unknown): string => {
   if (!value || typeof value !== 'object') return '—';
@@ -56,7 +65,7 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
         {showCycleHeader ? <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at, timezone)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header> : null}
         <div className={styles.tableWrap}><table className={styles.traceTable}>
         <thead>
-          <tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{fieldLabel(key)}</th>)}<th>{t('screeners.table.supplemental')}</th>{onWatch || onTrade ? <th>{t('screeners.table.actions')}</th> : null}</tr>
+          <tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{key === 'float_shares' || key === 'floatShares' ? t('screeners.table.floatShares') : fieldLabel(key)}</th>)}<th>{t('screeners.table.supplemental')}</th><th>{t('screeners.table.actions')}</th></tr>
         </thead>
         <tbody>{visibleItems.map((item, index) => {
           const fields = item.fields && typeof item.fields === 'object'
@@ -69,14 +78,14 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
               onClick={() => onSelect?.(String(item.symbol ?? ''))}
             >
               <td>{text(item.rank ?? index + 1)}</td>
-              <td><code>{text(item.symbol)}</code></td>
+              <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}</code></a></td>
               <td>{text(item.lifecycle ?? fields.classificationStatus)}</td>
-              {fieldKeys.map((key) => <td key={key}>{text(fields[key])}</td>)}
+              {fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key], key)}</td>)}
               <td>{item.error ? <details className={styles.candidateWarning}><summary>{errorText(item.error)}</summary><pre>{JSON.stringify(item.error, null, 2)}</pre></details> : text(item.supplemental_fields_ready === false ? t('screeners.detail.fieldsPending') : t('screeners.detail.fieldsReady'))}</td>
-              {onWatch || onTrade ? <td className={styles.candidateActions} onClick={(event) => event.stopPropagation()}>
-                <button type="button" className={styles.secondaryButton} onClick={() => onWatch?.(String(item.symbol ?? ''))}>{t('screeners.detail.watch')}</button>
-                <button type="button" className={styles.primaryButton} onClick={() => onTrade?.(String(item.symbol ?? ''))}>{t('screeners.detail.trade')}</button>
-              </td> : null}
+              <td className={styles.candidateActions} onClick={(event) => event.stopPropagation()}>
+                {onWatch ? <button type="button" className={styles.secondaryButton} onClick={() => onWatch(String(item.symbol ?? ''))}>{t('screeners.detail.watch')}</button> : <AddToWatchlistButton symbol={String(item.symbol ?? '')} className={styles.secondaryButton} />}
+                {onTrade ? <button type="button" className={styles.primaryButton} onClick={() => onTrade(String(item.symbol ?? ''))}>{t('screeners.detail.trade')}</button> : null}
+              </td>
             </tr>
           );
         })}</tbody>

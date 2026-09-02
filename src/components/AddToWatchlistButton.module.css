@@ -1,0 +1,8 @@
+.content { display: grid; gap: .85rem; }
+.content label { display: grid; gap: .4rem; }
+.content select { min-height: 40px; border: 1px solid var(--border-color, #d5deea); border-radius: 8px; padding: 0 .65rem; background: var(--surface-color, #fff); color: inherit; }
+.error { color: #b91c1c; margin: 0; }
+.actions { display: flex; justify-content: flex-end; gap: .6rem; }
+.actions button { min-height: 38px; border-radius: 8px; padding: 0 .85rem; border: 1px solid var(--border-color, #d5deea); background: var(--surface-color, #fff); color: inherit; cursor: pointer; }
+.actions button:last-child { border-color: #059669; background: #059669; color: #fff; }
+.actions button:disabled { opacity: .55; cursor: default; }
