@@ -13,6 +13,10 @@ import {
   syncOrdersWithBroker
 } from '@store/thunks/orders';
 import { loadStrategies } from '@store/thunks/strategies';
+import {
+  loadStrategyPerformanceCalendar,
+  loadStrategyPerformanceSummary
+} from '@store/thunks/strategies';
 import { fetchNotifications } from '@store/thunks/notifications';
 import {
   resetFilters,
@@ -25,8 +29,12 @@ import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { addToast } from '@store/slices/toastSlice';
 import { listOrders } from '@services/ordersApi';
 import {
+  fetchSpecDeploymentPerformance,
+  fetchSpecDeploymentPerformanceList,
   fetchSpecDeployments,
   mapSpecDeploymentSummary,
+  type SpecDeploymentPerformanceSummary,
+  type SpecPerformanceDetailResponse,
   type SpecDeploymentSummary
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
@@ -49,6 +57,8 @@ import {
 } from '@services/pnlCalendarApi';
 import { listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
 import { generateTradeLogByAi } from '@services/llmApi';
+import { resolveOrderActionStatus, resolveOrderOriginLabel } from '@utils/orderLabels';
+import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
 import type {
   MarketBar,
   OrderItem,
@@ -76,6 +86,8 @@ type ModuleKey = 'account' | 'orders' | 'strategies' | 'charts' | 'more';
 type StrategyScope = 'running' | 'all' | 'stopped';
 type StrategyGroup = 'spec' | 'legacy';
 type OrderScope = 'active' | 'pnl' | 'all';
+type EquityRange = 'week' | 'month' | 'year' | 'ytd';
+type StrategyPerformanceRange = 'day' | 'week' | 'month';
 type StrategyRow = {
   strategy: StrategyItem;
   group: StrategyGroup;
@@ -92,14 +104,15 @@ type Sheet =
   | { type: 'strategy'; strategy: StrategyItem; index: number; total: number }
   | { type: 'kline'; symbol: string }
   | { type: 'orderFilters' }
+  | { type: 'equityCurve' }
   | { type: 'strategyPerformance' };
 
-const MODULES: Array<{ key: ModuleKey; label: string; icon: string }> = [
-  { key: 'account', label: l('Account', '账户'), icon: '◔' },
-  { key: 'orders', label: l('Orders', '订单'), icon: '▤' },
-  { key: 'strategies', label: l('Strategies', '策略'), icon: '▦' },
-  { key: 'charts', label: l('Charts', '图表'), icon: '⌁' },
-  { key: 'more', label: l('More', '更多'), icon: '···' }
+const MODULES: Array<{ key: ModuleKey; label: string }> = [
+  { key: 'account', label: l('Account', '账户') },
+  { key: 'orders', label: l('Orders', '订单') },
+  { key: 'strategies', label: l('Strategies', '策略') },
+  { key: 'charts', label: l('Charts', '图表') },
+  { key: 'more', label: l('More', '更多') }
 ];
 
 const currency = new Intl.NumberFormat('en-US', {
@@ -119,7 +132,7 @@ const compactNumber = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1
 });
 
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
+const browserDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: 'numeric',
   day: 'numeric',
   hour: '2-digit',
@@ -149,8 +162,133 @@ const formatTime = (value?: string | null): string => {
     return '--';
   }
   const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? value : dateFormatter.format(parsed);
+  return Number.isNaN(parsed.valueOf()) ? value : browserDateFormatter.format(parsed);
 };
+
+const shiftDateKey = (dateKey: string, offsetDays: number): string => {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + offsetDays));
+  return shifted.toISOString().slice(0, 10);
+};
+
+const resolveRangeDates = (
+  range: EquityRange,
+  end = formatMarketDate(new Date())
+): { start: string; end: string } => {
+  if (range === 'ytd') {
+    return { start: `${end.slice(0, 4)}-01-01`, end };
+  }
+  const days = range === 'week' ? 7 : range === 'month' ? 30 : 365;
+  return { start: shiftDateKey(end, -(days - 1)), end };
+};
+
+const resolveMonthRange = (anchor: string): { start: string; end: string } => {
+  const [year, month] = anchor.split('-').map(Number);
+  const start = `${year}-${String(month).padStart(2, '0')}-01`;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { start, end: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` };
+};
+
+const resolveStrategyRangeDates = (range: StrategyPerformanceRange): { start: string; end: string } => {
+  const end = formatMarketDate(new Date());
+  if (range === 'day') {
+    return { start: end, end };
+  }
+  if (range === 'week') {
+    return { start: shiftDateKey(end, -6), end };
+  }
+  return { start: `${end.slice(0, 7)}-01`, end };
+};
+
+const shiftMonthAnchor = (anchor: string, offset: number): string => {
+  const [year, month] = anchor.split('-').map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1 + offset, 1));
+  return shifted.toISOString().slice(0, 7);
+};
+
+const buildEquityPoints = (
+  overview: PnLCalendarOverview,
+  currentEquity: number
+): Array<{ label: string; value: number }> => {
+  const labels = overview.charts.dailyCumulative.labels;
+  const cumulative = overview.charts.dailyCumulative.data;
+  if (!labels.length || labels.length !== cumulative.length) {
+    return [
+      { label: '', value: currentEquity },
+      { label: '', value: currentEquity }
+    ];
+  }
+  const endingCumulative = cumulative[cumulative.length - 1] ?? 0;
+  const openingEquity = currentEquity - endingCumulative;
+  return labels.map((label, index) => ({ label, value: openingEquity + (cumulative[index] ?? 0) }));
+};
+
+function LineChart({
+  points,
+  compact = false
+}: {
+  points: Array<{ label: string; value: number }>;
+  compact?: boolean;
+}) {
+  const width = 320;
+  const height = compact ? 72 : 190;
+  const pad = compact ? 5 : 18;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(max - min, 1);
+  const coordinates = points.map((point, index) => {
+    const x = pad + (index / Math.max(points.length - 1, 1)) * (width - pad * 2);
+    const y = pad + ((max - point.value) / span) * (height - pad * 2);
+    return { ...point, x, y };
+  });
+  const path = coordinates.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ');
+  const area = `${path} L ${coordinates[coordinates.length - 1]?.x ?? width - pad} ${height - pad} L ${coordinates[0]?.x ?? pad} ${height - pad} Z`;
+  return (
+    <svg className={compact ? styles.equitySparkline : styles.equityChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={l('Equity curve', '权益曲线')}>
+      <defs>
+        <linearGradient id={compact ? 'equity-fill-compact' : 'equity-fill'} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.32" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {!compact ? [0.25, 0.5, 0.75].map((ratio) => <line key={ratio} x1={pad} x2={width - pad} y1={height * ratio} y2={height * ratio} className={styles.chartGridLine} />) : null}
+      {!compact ? <path d={area} fill="url(#equity-fill)" /> : null}
+      <path d={path} className={styles.equityLine} />
+      {!compact && coordinates.length ? <circle cx={coordinates[coordinates.length - 1].x} cy={coordinates[coordinates.length - 1].y} r="4" className={styles.equityEndDot} /> : null}
+    </svg>
+  );
+}
+
+function ModuleIcon({ module }: { module: ModuleKey }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" {...common}>
+      {module === 'account' ? <><path d="M4 10.5 12 4l8 6.5" /><path d="M6.5 9.5v9h11v-9M9.5 18.5v-5h5v5" /></> : null}
+      {module === 'orders' ? <><path d="M7 4.5h10M7 9h10M7 13.5h7M7 18h5" /><path d="M4 4.5h.01M4 9h.01M4 13.5h.01M4 18h.01" /></> : null}
+      {module === 'strategies' ? <><circle cx="6" cy="17" r="2" /><circle cx="12" cy="7" r="2" /><circle cx="18" cy="14" r="2" /><path d="m7.1 15.3 3.8-6.6M13.8 8.1l2.5 4.4" /></> : null}
+      {module === 'charts' ? <><path d="M4 19V8M10 19V4M16 19v-7M22 19H2" /><path d="m4 11 6-4 6 7 5-6" /></> : null}
+      {module === 'more' ? <><circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" /></> : null}
+    </svg>
+  );
+}
+
+function DailyPnlBars({ days }: { days: Array<{ date: string; pnl: number }> }) {
+  const max = Math.max(...days.map((day) => Math.abs(day.pnl)), 1);
+  return (
+    <div className={styles.dailyBars} role="img" aria-label={l('Daily PnL for the last week', '最近一周每日盈亏')}>
+      {days.map((day) => (
+        <div key={day.date} className={styles.dailyBarColumn} title={`${day.date} ${formatSignedMoney(day.pnl)}`}>
+          <strong className={day.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(day.pnl)}</strong>
+          <div className={styles.dailyBarTrack}>
+            <span className={day.pnl >= 0 ? styles.dailyBarPositive : styles.dailyBarNegative} style={{ height: `${Math.max(8, Math.abs(day.pnl) / max * 100)}%` }} />
+          </div>
+          <small>{day.date.slice(5)}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const formatMarketDate = (date: Date): string => marketDateFormatter.format(date);
 
@@ -158,14 +296,6 @@ const resolveCurrentMonthAnchorKey = (): string => {
   const nowParts = getZonedDateParts(new Date(), PNL_TIMEZONE);
   return formatDateKey(
     buildZonedDate({ year: nowParts.year, month: nowParts.month - 1, date: 1 }, PNL_TIMEZONE),
-    PNL_TIMEZONE
-  );
-};
-
-const resolveCurrentMonthEndKey = (): string => {
-  const nowParts = getZonedDateParts(new Date(), PNL_TIMEZONE);
-  return formatDateKey(
-    buildZonedDate({ year: nowParts.year, month: nowParts.month, date: 0 }, PNL_TIMEZONE),
     PNL_TIMEZONE
   );
 };
@@ -559,6 +689,9 @@ function MobileMonitorPage() {
   const [overview, setOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
+  const [equityOverview, setEquityOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
+  const [equityStatus, setEquityStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [klineOrdersBySymbol, setKlineOrdersBySymbol] = useState<Record<string, OrderItem[]>>({});
@@ -566,6 +699,7 @@ function MobileMonitorPage() {
   const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [aiResult, setAiResult] = useState<string>('');
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const calendarTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const accountRealtimeRef = useRef<AccountRealtimeClient | null>(null);
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
   const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
@@ -773,15 +907,40 @@ function MobileMonitorPage() {
   }, [dispatch, legacyStrategiesNeeded, store, strategiesState.status, token]);
 
   useEffect(() => {
-    if (!token || !chartsLoaded || overviewStatus !== 'idle') {
+    if (!token || !accountLoaded || equityStatus !== 'idle') {
+      return;
+    }
+    let cancelled = false;
+    const range = resolveRangeDates('week');
+    setEquityStatus('loading');
+    void getPnLCalendarOverview(token, range)
+      .then((nextOverview) => {
+        if (!cancelled) {
+          setEquityOverview(nextOverview);
+          setEquityStatus('succeeded');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEquityStatus('failed');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountLoaded, equityStatus, token]);
+
+  useEffect(() => {
+    if (!token || !chartsLoaded) {
       return;
     }
     let cancelled = false;
     const load = async () => {
       setOverviewStatus('loading');
       setTradeLogsStatus('loading');
-      const monthAnchor = resolveCurrentMonthAnchorKey();
-      const monthEnd = resolveCurrentMonthEndKey();
+      setOverview(createEmptyOverview());
+      setTradeLogs([]);
+      const { start: monthAnchor, end: monthEnd } = resolveMonthRange(calendarAnchor);
       try {
         const calendar = await getPnLCalendarOverview(token, {
           start: monthAnchor,
@@ -819,14 +978,18 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [chartsLoaded, dispatch, overviewStatus, token]);
+  }, [calendarAnchor, chartsLoaded, dispatch, token]);
 
   const currentModuleIndex = MODULES.findIndex((module) => module.key === activeModule);
   const todayKey = formatMarketDate(new Date());
-  const activeDay = overview.days.find((day) => day.date === todayKey) ?? overview.days[overview.days.length - 1] ?? null;
+  const activeDay = overview.days.find((day) => day.date === todayKey) ?? null;
   const activeDayTrades = activeDay?.trades ?? [];
-  const monthAnchor = overview.monthAnchor ?? todayKey.slice(0, 7);
+  const monthAnchor = calendarAnchor;
   const monthCells = useMemo(() => buildMonthCells(overview.days, monthAnchor), [monthAnchor, overview.days]);
+  const equityPoints = useMemo(
+    () => buildEquityPoints(equityOverview, account?.equity ?? 0),
+    [account?.equity, equityOverview]
+  );
   const unreadNotifications = notificationsState.items.filter((item) => !item.read);
   const severeNotifications = notificationsState.items.filter((item) => item.severity === 'error');
   const activeOrders = orders.filter((order) => order.status === 'working' || order.status === 'pending');
@@ -981,6 +1144,28 @@ function MobileMonitorPage() {
     }
     const nextIndex = Math.max(0, Math.min(MODULES.length - 1, currentModuleIndex + (dx < 0 ? 1 : -1)));
     setActiveModule(MODULES[nextIndex].key);
+  };
+
+  const handleCalendarTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const touch = event.touches[0];
+    calendarTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleCalendarTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const start = calendarTouchStartRef.current;
+    calendarTouchStartRef.current = null;
+    if (!start) {
+      return;
+    }
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.1) {
+      return;
+    }
+    setCalendarAnchor((current) => shiftMonthAnchor(current, dx < 0 ? 1 : -1));
   };
 
   const handleSyncOrders = () => {
@@ -1139,10 +1324,10 @@ function MobileMonitorPage() {
                     {formatSignedMoney(account?.pnlRealizedToday ?? ((account?.pnlRealized ?? 0) + (account?.pnlUnrealized ?? 0)))}
                   </div>
                 </div>
-                <button type="button" className={styles.heroAction} onClick={handleRefreshAccount}>{l('Today', '今日')} ›</button>
-              </div>
-              <div className={styles.heroSpark} aria-hidden="true">
-                <span />
+                <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('Open equity curve', '打开权益曲线')}>
+                  <span>{l('Equity curve · 1W', '权益曲线 · 一周')}</span>
+                  <LineChart points={equityPoints} compact />
+                </button>
               </div>
               <div className={styles.heroMetrics}>
                 <div><span>{l('Available Funds', '可用资金')}</span><strong>{formatMoney(account?.available)}</strong></div>
@@ -1170,8 +1355,10 @@ function MobileMonitorPage() {
                     <div className={styles.positionPrices}>
                       <span>{l('Avg Price', '均价')}</span><strong>{formatNumber(position.avgPrice)}</strong>
                       <span>{l('Market Price', '市价')}</span><strong>{position.markPrice == null ? '--' : formatNumber(position.markPrice)}</strong>
-                      <span>SL</span><strong className={styles.slPrice}>{exitTarget?.sl == null ? '--' : formatNumber(exitTarget.sl)}</strong>
-                      <span>TP</span><strong className={styles.tpPrice}>{exitTarget?.tp == null ? '--' : formatNumber(exitTarget.tp)}</strong>
+                    </div>
+                    <div className={styles.exitPrices}>
+                      <span><small>SL</small><strong className={styles.slPrice}>{exitTarget?.sl == null ? '--' : formatNumber(exitTarget.sl)}</strong></span>
+                      <span><small>TP</small><strong className={styles.tpPrice}>{exitTarget?.tp == null ? '--' : formatNumber(exitTarget.tp)}</strong></span>
                     </div>
                     <div className={styles.quickActions}>
                       <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close', '平仓')}</button>
@@ -1218,26 +1405,29 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.listStack}>
               {displayedOrders.length ? displayedOrders.map((order) => (
-                <article key={order.id} className={styles.listCard}>
-                  <div>
+                <article key={order.id} className={styles.orderCard} role="button" tabIndex={0} onClick={() => openOrderSheet(order)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') openOrderSheet(order); }}>
+                  <div className={styles.orderCardTop}>
                     <div className={styles.listTitle}>
-                      <button type="button" className={styles.symbolButton} onClick={() => setSheet({ type: 'kline', symbol: order.symbol })}>{order.symbol}</button>
+                      <button type="button" className={styles.symbolButton} onClick={(event) => { event.stopPropagation(); setSheet({ type: 'kline', symbol: order.symbol }); }}>{order.symbol}</button>
                       <span className={order.side === 'sell' ? styles.sidePillSell : styles.sidePill}>{order.side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入')}</span>
                       <span>{order.filled} / {order.quantity}</span>
                     </div>
-                    <div className={styles.listSub}>@{resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} · {formatTime(resolveOrderTime(order))}</div>
-                    <div className={styles.inlineActions}>
-                      <button type="button" className={styles.textAction} onClick={() => openOrderSheet(order)}>{l('Details', '详情')}</button>
-                      {(order.status === 'working' || order.status === 'pending') ? (
-                        <button type="button" className={styles.textActionDanger} onClick={() => handleCancelOrder(order)}>{l('Cancel', '撤单')}</button>
-                      ) : null}
-                    </div>
+                    <span className={styles.orderId}>#{order.adapterOrderId ?? order.id}</span>
                   </div>
-                  <div>
+                  <div className={styles.orderCardMiddle}>
+                    <div className={styles.listSub}>@{resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} · {formatTime(resolveOrderTime(order))}</div>
                     <div className={clsx(styles.metricValue, (resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative)}>
                       {resolveOrderPnl(order) == null ? '--' : formatSignedMoney(resolveOrderPnl(order))}
                     </div>
-                    <div className={styles.smallText}>{normalizeStatusLabel(order.status)}</div>
+                  </div>
+                  <div className={styles.orderCardFooter}>
+                    <span>{resolveOrderOriginLabel(order) ?? '--'}</span>
+                    <div className={styles.orderFooterRight}>
+                      {(order.status === 'working' || order.status === 'pending') ? (
+                        <button type="button" className={styles.textActionDanger} onClick={(event) => { event.stopPropagation(); handleCancelOrder(order); }}>{l('Cancel', '撤单')}</button>
+                      ) : null}
+                      <strong>{resolveOrderActionStatus(order)}</strong>
+                    </div>
                   </div>
                 </article>
               )) : <div className={styles.emptyState}>{l('No order records.', '暂无订单记录。')}</div>}
@@ -1338,10 +1528,15 @@ function MobileMonitorPage() {
               </div>
             </div>
             <div className={styles.sectionHeader}>
+              <button type="button" className={styles.monthNavButton} onClick={() => setCalendarAnchor((current) => shiftMonthAnchor(current, -1))} aria-label={l('Previous month', '上个月')}>‹</button>
               <h3>{monthAnchor}</h3>
-              <span className={styles.smallText}>{l('Tap a symbol to open candles', '点击 symbol 打开 K 线')}</span>
+              <button type="button" className={styles.monthNavButton} onClick={() => setCalendarAnchor((current) => shiftMonthAnchor(current, 1))} aria-label={l('Next month', '下个月')}>›</button>
             </div>
-            <div className={styles.calendarGrid}>
+            <div className={styles.calendarSwipeArea} onTouchStart={handleCalendarTouchStart} onTouchEnd={handleCalendarTouchEnd}>
+              <div className={styles.calendarWeekdays} aria-hidden="true">
+                {l('Mon Tue Wed Thu Fri Sat Sun', '一 二 三 四 五 六 日').split(' ').map((day) => <span key={day}>{day}</span>)}
+              </div>
+              <div className={styles.calendarGrid}>
               {monthCells.map((cell, index) => (
                 <div
                   key={`${cell.date || 'empty'}-${index}`}
@@ -1355,6 +1550,8 @@ function MobileMonitorPage() {
               {cell.aggregate ? <span className={styles.dayPnl}>{cell.aggregate.netPnl >= 0 ? '+' : ''}{compactNumber.format(cell.aggregate.netPnl)}</span> : null}
                 </div>
               ))}
+              </div>
+              <div className={styles.swipeHint}>{l('Swipe to change month', '左右滑动切换月份')}</div>
             </div>
             {overviewStatus === 'failed' ? <div className={styles.emptyState}>{overviewError ?? l('Failed to load PnL Calendar.', 'PnL Calendar 加载失败。')}</div> : null}
             <div className={styles.sectionHeader}>
@@ -1452,7 +1649,7 @@ function MobileMonitorPage() {
               className={clsx(styles.navButton, { [styles.navButtonActive]: activeModule === module.key })}
               onClick={() => setActiveModule(module.key)}
             >
-              <span className={styles.navIcon}>{module.icon}</span>
+              <span className={styles.navIcon}><ModuleIcon module={module.key} /></span>
               <span>{module.label}</span>
             </button>
           ))}
@@ -1462,7 +1659,6 @@ function MobileMonitorPage() {
           <SheetView
             sheet={sheet}
             onClose={() => setSheet(null)}
-            strategiesState={strategiesState}
             orders={symbolOrders}
             rootState={store.getState()}
             klineBars={sheet.type === 'kline' ? (kline?.bars ?? []) : []}
@@ -1495,7 +1691,6 @@ function MobileMonitorPage() {
 function SheetView({
   sheet,
   onClose,
-  strategiesState,
   orders,
   rootState,
   klineBars,
@@ -1511,7 +1706,6 @@ function SheetView({
 }: {
   sheet: Sheet;
   onClose: () => void;
-  strategiesState: RootState['strategies'];
   orders: OrderItem[];
   rootState: RootState;
   klineBars: MarketBar[];
@@ -1542,6 +1736,10 @@ function SheetView({
   clearOrderFilters: () => void;
   onCancelOrder: (order: OrderItem) => void;
 }) {
+  if (sheet.type === 'equityCurve') {
+    return <EquityCurveSheet onClose={onClose} />;
+  }
+
   if (sheet.type === 'order') {
     const order = sheet.order;
     const executionBarAudit = findExecutionBarAudit(order, klineBars);
@@ -1613,68 +1811,11 @@ function SheetView({
   }
 
   if (sheet.type === 'strategy') {
-    const strategy = sheet.strategy;
-    const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
-    return (
-      <>
-        <button type="button" className={styles.sheetBackdrop} aria-label={l('Close details', '关闭详情')} onClick={onClose} />
-        <aside className={styles.bottomSheet}>
-          <div className={styles.sheetGrabber} />
-          <div className={styles.sheetHeader}>
-            <h2 className={styles.sheetTitle}>{strategy.name}</h2>
-            <span className={strategy.status === 'error' ? styles.dangerPill : styles.riskPill}>{strategy.status === 'running' ? l('Running', '运行中') : strategy.status}</span>
-          </div>
-          <div className={styles.sheetGrid}>
-            <Field label={l('Symbol', '合约')} value={strategy.symbol} />
-            <Field label="今日 PnL" value={formatSignedMoney(resolveStrategyPnl(strategy, performance))} tone={resolveStrategyPnl(strategy, performance) >= 0 ? 'positive' : 'negative'} />
-            <Field label={l('Win Rate', '胜率')} value={formatPct(resolveStrategyWinRate(strategy, performance))} />
-            <Field label={l('Drawdown', '回撤')} value={formatPct(resolveStrategyDrawdown(strategy, performance))} tone="negative" />
-            <Field label={l('Positions / Triggers', '持仓/触发')} value={String(strategy.triggerCount ?? '--')} />
-            <Field label={l('Trades', '成交')} value={String(resolveStrategyTrades(strategy, performance))} />
-          </div>
-          <div className={styles.notesBox}>
-            <div className={styles.metricLabel}>{l('Subscription Status', '订阅状态')}</div>
-            <strong>market.bar-{strategy.symbol}-5m · staleness {resolveStaleness(rootState, strategy)}</strong>
-            <div className={styles.metricLabel} style={{ marginTop: 10 }}>{l('Processing Logs', '处理日志')}</div>
-            <div>{resolveRuntimeLog(rootState, strategy)}</div>
-          </div>
-        </aside>
-      </>
-    );
+    return <StrategyDetailSheet strategy={sheet.strategy} rootState={rootState} onClose={onClose} />;
   }
 
   if (sheet.type === 'strategyPerformance') {
-    return (
-      <>
-        <button type="button" className={styles.sheetBackdrop} aria-label={l('Close strategy performance', '关闭策略绩效')} onClick={onClose} />
-        <aside className={styles.bottomSheet}>
-          <div className={styles.sheetGrabber} />
-          <div className={styles.sheetHeader}>
-            <h2 className={styles.sheetTitle}>{l('All Strategy Performance', '所有策略绩效')}</h2>
-            <span className={styles.smallText}>{strategyRows.length} {l('strategies', '个策略')}</span>
-          </div>
-          <div className={styles.performanceList}>
-            {strategyRows.map((row) => (
-              <div key={row.strategy.id} className={styles.performanceRow}>
-                <span>
-                  <strong>{row.strategy.name}</strong>
-                  <small>{row.group === 'spec' ? 'Spec' : 'Legacy'} · {row.strategy.symbol}</small>
-                </span>
-                <span className={row.pnl >= 0 ? styles.positive : styles.negative}>
-                  <strong>{formatSignedMoney(row.pnl)}</strong>
-                  <small>DD {formatPct(row.drawdown)}</small>
-                </span>
-                <span>
-                  <strong>{formatPct(row.winRate)}</strong>
-                  <small>{row.trades} {l('trades', '笔')}</small>
-                </span>
-              </div>
-            ))}
-            {!strategyRows.length ? <div className={styles.emptyState}>{l('No strategy performance data.', '暂无策略绩效。')}</div> : null}
-          </div>
-        </aside>
-      </>
-    );
+    return <StrategyPerformanceSheet rows={strategyRows} onClose={onClose} />;
   }
 
   const markers = buildOrderTradeMarkers(orders, formatMarketDate(new Date()), klineBars);
@@ -1718,6 +1859,260 @@ function SheetView({
         </div>
         <div className={styles.smallText} style={{ marginTop: 10 }}>
           {l('Triangle direction and color indicate trade side, vertical position indicates fill price, O means entry, C means close, and a yellow ? means the fill price is outside the corresponding candle high/low.', '三角形方向和颜色表示交易方向，垂直高度对应成交价格，O 表示开仓，C 表示平仓，黄色 ? 表示成交价超出对应 K 线 high/low。')}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function EquityCurveSheet({ onClose }: { onClose: () => void }) {
+  const token = useAppSelector((state) => state.auth.token);
+  const equity = useAppSelector((state) => state.account.summary?.equity ?? 0);
+  const [range, setRange] = useState<EquityRange>('week');
+  const [data, setData] = useState<PnLCalendarOverview>(() => createEmptyOverview());
+  const [status, setStatus] = useState<'loading' | 'succeeded' | 'failed'>('loading');
+
+  useEffect(() => {
+    if (!token) {
+      setStatus('failed');
+      return;
+    }
+    let active = true;
+    setStatus('loading');
+    void getPnLCalendarOverview(token, resolveRangeDates(range))
+      .then((overview) => {
+        if (active) {
+          setData(overview);
+          setStatus('succeeded');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setStatus('failed');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [range, token]);
+
+  const points = useMemo(() => buildEquityPoints(data, equity), [data, equity]);
+  const change = points[points.length - 1].value - points[0].value;
+  return (
+    <>
+      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close equity curve', '关闭权益曲线')} onClick={onClose} />
+      <aside className={styles.bottomSheet}>
+        <div className={styles.sheetGrabber} />
+        <div className={styles.sheetHeader}>
+          <div>
+            <h2 className={styles.sheetTitle}>{l('Equity curve', '权益曲线')}</h2>
+            <div className={styles.equitySheetValue}>{formatMoney(equity)}</div>
+          </div>
+          <strong className={change >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(change)}</strong>
+        </div>
+        <div className={styles.rangeSwitch}>
+          {([
+            ['week', l('1W', '一周')],
+            ['month', l('1M', '一月')],
+            ['year', l('1Y', '一年')],
+            ['ytd', l('YTD', '今年')]
+          ] as Array<[EquityRange, string]>).map(([key, label]) => (
+            <button key={key} type="button" className={clsx(range === key && styles.rangeSwitchActive)} onClick={() => setRange(key)}>{label}</button>
+          ))}
+        </div>
+        <div className={styles.equityChartShell}>
+          {status === 'failed' ? <div className={styles.emptyState}>{l('Equity curve is unavailable.', '权益曲线暂不可用。')}</div> : <LineChart points={points} />}
+          {status === 'loading' ? <span className={styles.chartLoading}>{l('Loading', '加载中')}…</span> : null}
+        </div>
+        <div className={styles.chartAxisLabels}>
+          <span>{points[0]?.label || resolveRangeDates(range).start}</span>
+          <span>{points[points.length - 1]?.label || resolveRangeDates(range).end}</span>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function StrategyDetailSheet({
+  strategy,
+  rootState,
+  onClose
+}: {
+  strategy: StrategyItem;
+  rootState: RootState;
+  onClose: () => void;
+}) {
+  const dispatch = useAppDispatch();
+  const token = useAppSelector((state) => state.auth.token);
+  const strategiesState = useAppSelector((state) => state.strategies);
+  const isLegacy = !strategy.id.startsWith('spec-');
+  const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
+  const weeklyPerformance = strategiesState.performance[strategy.id]?.week ?? null;
+  const [specPerformance, setSpecPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
+
+  useEffect(() => {
+    if (isLegacy && !weeklyPerformance?.calendar) {
+      void dispatch(loadStrategyPerformanceCalendar({ strategyId: strategy.id, period: 'week' }));
+    }
+  }, [dispatch, isLegacy, strategy.id, weeklyPerformance?.calendar]);
+
+  useEffect(() => {
+    if (isLegacy || !token || strategy.specDeploymentId == null) {
+      return;
+    }
+    let active = true;
+    const range = resolveRangeDates('week');
+    const specRange = buildSpecPerformanceRange(range.start, range.end, PNL_TIMEZONE);
+    void fetchSpecDeploymentPerformance(token, strategy.specDeploymentId, {
+      ...specRange,
+      ordersPageSize: 1
+    }).then((result) => {
+      if (active) {
+        setSpecPerformance(result);
+      }
+    }).catch(() => {
+      if (active) {
+        setSpecPerformance(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLegacy, strategy.specDeploymentId, token]);
+
+  const dayValues = useMemo(() => {
+    const pnlByDate = new Map<string, number>();
+    (weeklyPerformance?.calendar?.months ?? []).flatMap((month) => month.days).forEach((day) => pnlByDate.set(day.date, day.pnl));
+    (specPerformance?.byDay ?? []).forEach((day) => pnlByDate.set(day.date, day.netPnl));
+    const today = formatMarketDate(new Date());
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = shiftDateKey(today, index - 6);
+      return { date, pnl: pnlByDate.get(date) ?? 0 };
+    });
+  }, [specPerformance?.byDay, weeklyPerformance?.calendar]);
+
+  const todayPnl = specPerformance?.byDay.find((day) => day.date === formatMarketDate(new Date()))?.netPnl;
+  const detailPnl = todayPnl ?? resolveStrategyPnl(strategy, performance);
+  const detailWinRate = specPerformance?.winRate ?? resolveStrategyWinRate(strategy, performance);
+  const detailDrawdown = specPerformance?.maxDrawdown ?? resolveStrategyDrawdown(strategy, performance);
+  const detailTrades = specPerformance?.tradeCount ?? resolveStrategyTrades(strategy, performance);
+
+  return (
+    <>
+      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close details', '关闭详情')} onClick={onClose} />
+      <aside className={styles.bottomSheet}>
+        <div className={styles.sheetGrabber} />
+        <div className={styles.sheetHeader}>
+          <h2 className={styles.sheetTitle}>{strategy.name}</h2>
+          <span className={strategy.status === 'error' ? styles.dangerPill : styles.riskPill}>{strategy.status === 'running' ? l('Running', '运行中') : strategy.status}</span>
+        </div>
+        <div className={styles.sheetGrid}>
+          <Field label={l('Symbol', '合约')} value={strategy.symbol} />
+          <Field label={l('Today PnL', '今日 PnL')} value={formatSignedMoney(detailPnl)} tone={detailPnl >= 0 ? 'positive' : 'negative'} />
+          <Field label={l('Win Rate', '胜率')} value={formatPct(detailWinRate)} />
+          <Field label={l('Drawdown', '回撤')} value={formatPct(detailDrawdown)} tone="negative" />
+          <Field label={l('Positions / Triggers', '持仓/触发')} value={String(strategy.triggerCount ?? '--')} />
+          <Field label={l('Trades', '成交')} value={String(detailTrades)} />
+        </div>
+        <div className={styles.chartSectionHeader}>
+          <strong>{l('Daily PnL', '每日 PnL')}</strong>
+          <span>{l('Last 7 days', '最近 7 天')}</span>
+        </div>
+        <DailyPnlBars days={dayValues} />
+        <div className={styles.notesBox}>
+          <div className={styles.metricLabel}>{l('Subscription Status', '订阅状态')}</div>
+          <strong>market.bar-{strategy.symbol}-5m · staleness {resolveStaleness(rootState, strategy)}</strong>
+          <div className={styles.metricLabel} style={{ marginTop: 10 }}>{l('Processing Logs', '处理日志')}</div>
+          <div>{resolveRuntimeLog(rootState, strategy)}</div>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function StrategyPerformanceSheet({
+  rows,
+  onClose
+}: {
+  rows: Array<Pick<StrategyRow, 'strategy' | 'group' | 'pnl' | 'winRate' | 'drawdown' | 'trades'>>;
+  onClose: () => void;
+}) {
+  const dispatch = useAppDispatch();
+  const token = useAppSelector((state) => state.auth.token);
+  const performanceMap = useAppSelector((state) => state.strategies.performance);
+  const [range, setRange] = useState<StrategyPerformanceRange>('day');
+  const [specPerformanceMap, setSpecPerformanceMap] = useState<Record<number, SpecDeploymentPerformanceSummary>>({});
+  const legacyIds = useMemo(
+    () => rows.filter((row) => row.group === 'legacy').map((row) => row.strategy.id).join(','),
+    [rows]
+  );
+  const specIds = useMemo(
+    () => rows.filter((row) => row.group === 'spec').map((row) => row.strategy.specDeploymentId).filter((id): id is number => id != null).join(','),
+    [rows]
+  );
+
+  useEffect(() => {
+    legacyIds.split(',').filter(Boolean).forEach((strategyId) => {
+      void dispatch(loadStrategyPerformanceSummary({ strategyId, period: range }));
+    });
+  }, [dispatch, legacyIds, range]);
+
+  useEffect(() => {
+    if (!token || !specIds) {
+      return;
+    }
+    let active = true;
+    const dates = resolveStrategyRangeDates(range);
+    const specRange = buildSpecPerformanceRange(dates.start, dates.end, PNL_TIMEZONE);
+    void fetchSpecDeploymentPerformanceList(token, specRange).then((result) => {
+      if (active) {
+        setSpecPerformanceMap(Object.fromEntries(result.items.map((item) => [item.deploymentId, item])));
+      }
+    }).catch(() => {
+      if (active) {
+        setSpecPerformanceMap({});
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [range, specIds, token]);
+
+  return (
+    <>
+      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close strategy performance', '关闭策略绩效')} onClick={onClose} />
+      <aside className={styles.bottomSheet}>
+        <div className={styles.sheetGrabber} />
+        <div className={styles.sheetHeader}>
+          <h2 className={styles.sheetTitle}>Performance</h2>
+          <span className={styles.smallText}>{rows.length} {l('strategies', '个策略')}</span>
+        </div>
+        <div className={styles.rangeSwitch}>
+          {([
+            ['day', l('Today', '今天')],
+            ['week', l('This week', '本周')],
+            ['month', l('This month', '本月')]
+          ] as Array<[StrategyPerformanceRange, string]>).map(([key, label]) => (
+            <button key={key} type="button" className={clsx(range === key && styles.rangeSwitchActive)} onClick={() => setRange(key)}>{label}</button>
+          ))}
+        </div>
+        <div className={styles.performanceList}>
+          {rows.map((row) => {
+            const snapshot = performanceMap[row.strategy.id]?.[range] ?? null;
+            const specSnapshot = row.strategy.specDeploymentId == null ? null : specPerformanceMap[row.strategy.specDeploymentId] ?? null;
+            const pnl = specSnapshot?.netPnl ?? (snapshot ? resolveStrategyPnl(row.strategy, snapshot) : row.pnl);
+            const drawdown = specSnapshot?.maxDrawdown ?? (snapshot ? resolveStrategyDrawdown(row.strategy, snapshot) : row.drawdown);
+            const winRate = specSnapshot?.winRate ?? (snapshot ? resolveStrategyWinRate(row.strategy, snapshot) : row.winRate);
+            const trades = specSnapshot?.tradeCount ?? (snapshot ? resolveStrategyTrades(row.strategy, snapshot) : row.trades);
+            return (
+              <div key={row.strategy.id} className={styles.performanceRow}>
+                <span><strong>{row.strategy.name}</strong><small>{row.group === 'spec' ? 'Spec' : 'Legacy'} · {row.strategy.symbol}</small></span>
+                <span className={pnl >= 0 ? styles.positive : styles.negative}><strong>{formatSignedMoney(pnl)}</strong><small>DD {formatPct(drawdown)}</small></span>
+                <span><strong>{formatPct(winRate)}</strong><small>{trades} {l('trades', '笔')}</small></span>
+              </div>
+            );
+          })}
+          {!rows.length ? <div className={styles.emptyState}>{l('No strategy performance data.', '暂无策略绩效。')}</div> : null}
         </div>
       </aside>
     </>
