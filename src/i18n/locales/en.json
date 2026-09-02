@@ -1110,6 +1110,25 @@
   },
 
   "screeners": {
+    "errors": {
+      "screener_catalog_item_stale": "This Screener uses an outdated catalog selection. Open Details → Configuration, review the selected scan code and conditions, save the configuration, and then try starting it again.",
+      "screener_catalog_stale": "The local screening catalog is out of date. Refresh the catalog before starting this Screener.",
+      "screener_catalog_unavailable": "The screening catalog is not available yet. Wait for catalog synchronization to finish and try again.",
+      "screener_catalog_item_unavailable": "A scan code or condition used by this Screener is no longer available. Review and save its configuration before starting it again.",
+      "screener_catalog_override_unverified": "A custom catalog item used by this Screener has not been verified by the broker. Preview and verify the configuration before starting it.",
+      "screener_capability_not_verified": "The current broker connection has not been verified for Screener runtime. Check the Broker Adapter status and try again.",
+      "screener_native_filter_operator_not_supported": "One of the selected conditions uses an operator that is no longer supported. Review the Screener configuration and choose a supported operator.",
+      "screener_runtime_active_limit_exceeded": "The maximum number of active Screeners has been reached. Stop another Screener before starting this one.",
+      "screener_runtime_state_conflict": "The Screener state changed while the request was being processed. Refresh the page and try again.",
+      "screeners_broker_runner_unavailable": "The Broker Adapter is temporarily unavailable. Check its connection status and try again.",
+      "screeners_database_unavailable": "Screener data is temporarily unavailable. Please try again shortly.",
+      "screener_preview_failed": "The Screener preview could not be completed. Review the configuration and try again.",
+      "screener_preview_stage_timeout": "The Screener preview timed out while waiting for the Broker Adapter. Check the broker connection and try again.",
+      "screener_preview_status_unavailable": "The preview result could not be retrieved. Check the connection and run the preview again.",
+      "screeners_invalid_response": "The Screener service returned an invalid response. Refresh the page and try again.",
+      "screeners_request_failed": "The Screener operation failed. Please try again.",
+      "default": "The Screener operation could not be completed. Refresh the page and try again; if the problem continues, review the configuration in Details."
+    },
     "notices": {
       "default": {
         "infoTitle": "Adapter information",
@@ -1216,7 +1235,7 @@
       }
     },
     "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols", "summary": "{{count}} matched · {{evaluated}} evaluated", "nativePredicateMatched": "Matched ({{operator}} {{threshold}})", "columns": { "price": "Price", "volume": "Volume", "change": "Change %" } },
-    "table": { "updated": "Updated", "rank": "Rank", "symbol": "Symbol", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "error": "Error details", "supplemental": "Supplemental fields", "actions": "Actions", "time": "Time", "stage": "Stage", "stageSymbol": "Stage / Symbol", "reason": "Reason", "resource": "Resource", "request": "Request", "message": "Message", "trace": "Input / Output / Error" },
+    "table": { "updated": "Updated", "rank": "Rank", "symbol": "Symbol", "floatShares": "Float shares", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "error": "Error details", "supplemental": "Supplemental fields", "actions": "Actions", "time": "Time", "stage": "Stage", "stageSymbol": "Stage / Symbol", "reason": "Reason", "resource": "Resource", "request": "Request", "message": "Message", "trace": "Input / Output / Error" },
     "detail": {
       "createTitle": "New Screener",
       "title": "Screener",
@@ -1576,6 +1595,16 @@
     "apply": "Apply settings",
     "calculating": "calculating…",
     "compatibility_warnings": "Compatibility warnings: {{count}}"
+  },
+  "watchlistAction": {
+    "watch": "Watch",
+    "adding": "Adding…",
+    "add": "Add to Watch List",
+    "added": "{{symbol}} was added to the Watch List.",
+    "failed": "Failed to add the symbol to the Watch List.",
+    "noGroups": "Create a Watch List group before adding symbols.",
+    "title": "Watch {{symbol}}",
+    "selectGroup": "Watch List group"
   },
   "risk_rules": {
     "loading": "Loading risk rules and metrics...",

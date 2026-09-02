@@ -187,6 +187,15 @@ export const createScreenerDraftPreview = (
   signal
 });
 
+export const fetchScreenerPreview = (
+  runId: string,
+  signal?: AbortSignal,
+  waitSeconds = 0
+): Promise<Record<string, unknown>> => request(
+  `/screeners/previews/${encodeURIComponent(runId)}?wait_seconds=${encodeURIComponent(String(waitSeconds))}`,
+  { signal }
+);
+
 export const cancelScreenerPreview = (
   runId: string,
   signal?: AbortSignal

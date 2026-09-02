@@ -19,6 +19,7 @@ import type {
   ScreenerDefinition,
   ScreenerSummaryItem
 } from '../types';
+import { formatScreenerError } from '../errors';
 import ScreenerWizard, { type ScreenerWizardHandle } from './ScreenerWizard';
 import CandidateDateNavigator from './CandidateDateNavigator';
 import ScreenerResultsTable from './ScreenerResultsTable';
@@ -443,7 +444,7 @@ export default function ScreenerDetailModal({ item, createMode, onClose, onChang
           <button type="button" key={key} className={tab === key ? styles.tabActive : undefined} onClick={() => setTab(key)}>{label}</button>
         ))}
       </nav>
-      {error ? <div className={styles.error} role="alert">{error}</div> : null}
+      {error ? <div className={styles.error} role="alert">{formatScreenerError(error, t)}</div> : null}
       {tab === 'overview' ? (
         <div className={styles.overviewGrid}>
           <section><small>{t('screeners.detail.status')}</small><strong>{item?.runtime?.state ?? 'STOPPED'}</strong></section>

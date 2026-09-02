@@ -229,3 +229,5 @@
 @media (prefers-reduced-motion: reduce) {
   .screenerRow *, .wizard * { scroll-behavior: auto !important; transition: none !important; }
 }
+.symbolLink { color: #047857; text-decoration: underline; text-underline-offset: 2px; }
+.symbolLink:hover { color: #065f46; }

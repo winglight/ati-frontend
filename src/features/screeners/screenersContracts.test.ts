@@ -32,15 +32,15 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(api, /request\('\/screeners\/summary'/);
   });
 
-  it('uses realtime only for preview progress and final results', () => {
+  it('uses realtime for preview progress with bounded status recovery for missed terminal events', () => {
     const combined = [
       ...files(featureRoot),
       'src/services/screenersApi.ts',
       'src/services/screenersRealtime.ts'
     ].filter((path) => /\.(ts|tsx)$/.test(path) && !path.endsWith('.test.ts') && !path.endsWith('.test.tsx')).map(source).join('\n');
     assert.doesNotMatch(combined, /setInterval/);
-    assert.doesNotMatch(source('src/features/screeners/components/ScreenerWizard.tsx'), /fetchScreenerPreview/);
-    assert.doesNotMatch(source('src/services/screenersApi.ts'), /fetchScreenerPreview/);
+    assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /fetchScreenerPreview/);
+    assert.match(source('src/services/screenersApi.ts'), /wait_seconds/);
     assert.doesNotMatch(source('src/features/screeners/components/ScreenerWizard.tsx'), /setTimeout|setInterval/);
     assert.match(source('src/features/screeners/components/ScreenerWizard.tsx'), /previewEnvelope\?\.lastStagePayload/);
     assert.doesNotMatch(combined, /IBScreenerForm|AlpacaScreenerForm|reqScannerSubscription|watch_ohlcv/);
@@ -143,11 +143,20 @@ describe('Screeners frontend architecture contracts', () => {
     }
   });
 
-  it('formats Preview decimals to two places and keeps native-match text concise', () => {
+  it('shows actual asset values for native thresholds and exposes chart/watch actions', () => {
     const preview = source('src/features/screeners/components/StagePreview.tsx');
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
     const english = source('src/i18n/locales/en.json');
     const chinese = source('src/i18n/locales/zh.json');
     assert.match(preview, /field\.toFixed\(2\)/);
+    assert.doesNotMatch(preview, /nativeFilterMatches/);
+    assert.match(wizard, /floatSharesBelow: 'float_shares'/);
+    assert.match(wizard, /nativeResultFields/);
+    assert.match(preview, /AddToWatchlistButton/);
+    assert.match(results, /AddToWatchlistButton/);
+    assert.match(preview, /#market-monitor/);
+    assert.match(results, /#market-monitor/);
     assert.doesNotMatch(english, /IB does not return the exact value/);
     assert.doesNotMatch(chinese, /IB 不返回精确值/);
   });
@@ -218,7 +227,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.doesNotMatch(fieldPicker, /screeners\.wizard\.cancel/);
   });
 
-  it('formats filter rules and keeps preview state driven by pushed terminal events', () => {
+  it('formats filter rules and recovers preview state when a pushed terminal event is missed', () => {
     const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     const slice = source('src/store/slices/screenersSlice.ts');
     assert.match(wizard, /GTE: '>='/);
@@ -231,6 +240,8 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(wizard, /scannerEditor && selectScanner\(scannerEditor\)/);
     assert.match(wizard, /catalogGroups/);
     assert.match(slice, /lastStagePayload/);
+    assert.match(wizard, /fetchScreenerPreview/);
+    assert.match(wizard, /previewRecoveryEnvelope/);
   });
 
 });

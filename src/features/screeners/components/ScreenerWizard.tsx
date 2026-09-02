@@ -5,11 +5,14 @@ import {
   createScreenerDefinition,
   createScreenerDraftPreview,
   fetchScreenerCatalogItems,
+  fetchScreenerPreview,
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { useAppSelector } from '@store/hooks';
 import { useTranslation } from '@i18n';
 import type { ScreenerCapabilityProfile, ScreenerDefinition } from '../types';
+import { formatScreenerError } from '../errors';
+import { previewRecoveryEnvelope, type PreviewRecoveryEnvelope } from '../previewRecovery';
 import CatalogCombobox, { type CatalogItem } from './CatalogCombobox';
 import DynamicParameterForm, { type ParameterControl } from './DynamicParameterForm';
 import SemanticNotice from './SemanticNotice';
@@ -227,10 +230,17 @@ const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, cu
   const logicalRules = draft.fieldRules.filter((item) => item.source === 'FIELD');
   const parameters = Object.fromEntries(nativeRules.map((item) => [item.key, item.value]));
   const parameterOperators = Object.fromEntries(nativeRules.map((item) => [item.key, item.operator]));
+  const nativeResultFields = nativeRules.flatMap((item) => {
+    const baseKey = item.key.replace(/(Above|Below)$/, '');
+    if (baseKey === 'floatShares') return ['float_shares'];
+    if (['price', 'volume'].includes(baseKey)) return [baseKey];
+    return [];
+  });
   const selectedFields = new Set([
     'price',
     'sessionCumVolume',
     'high_of_day',
+    ...nativeResultFields,
     ...logicalRules.map((item) => item.key),
     ...(draft.secondarySortEnabled ? [draft.secondarySortField] : [])
   ]);
@@ -315,6 +325,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const [error, setError] = useState<string | null>(null);
   const [previewAccepted, setPreviewAccepted] = useState(false);
   const [previewRunId, setPreviewRunId] = useState<string | null>(null);
+  const [previewRecovery, setPreviewRecovery] = useState<PreviewRecoveryEnvelope | null>(null);
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState(definition ?? null);
   const [scannerPickerOpen, setScannerPickerOpen] = useState(false);
@@ -399,7 +410,14 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     };
     return translationKeys[key] ? t(`screeners.wizard.common.${translationKeys[key]}`) : fallback;
   };
-  const previewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
+  const pushedPreviewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
+  const pushedPreviewEventType = String(pushedPreviewEnvelope?.eventType ?? '');
+  const pushedPreviewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(pushedPreviewEventType);
+  const previewEnvelope = pushedPreviewTerminal ? {
+    ...previewRecovery,
+    ...pushedPreviewEnvelope,
+    lastStagePayload: pushedPreviewEnvelope?.lastStagePayload ?? previewRecovery?.lastStagePayload
+  } : previewRecovery ?? pushedPreviewEnvelope;
   const previewEventType = String(previewEnvelope?.eventType ?? '');
   const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType);
   const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled';
@@ -428,10 +446,20 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       { key: 'sector', label: t('screeners.table.sector') },
       { key: 'industry', label: t('screeners.table.industry') }
     ];
-    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => ({
-      key: rule.key === 'priceAbove' || rule.key === 'priceBelow' ? 'price' : rule.key,
-      label: rule.name
-    }));
+    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => {
+      const resultFieldKeys: Record<string, string> = {
+        priceAbove: 'price',
+        priceBelow: 'price',
+        volumeAbove: 'volume',
+        volumeBelow: 'volume',
+        floatSharesAbove: 'float_shares',
+        floatSharesBelow: 'float_shares'
+      };
+      return {
+        key: resultFieldKeys[rule.key] ?? rule.key,
+        label: rule.key.startsWith('floatShares') ? t('screeners.table.floatShares') : rule.name
+      };
+    });
     return [...base, ...configured.filter((column) => !base.some((item) => item.key === column.key))];
   }, [draft.customRules, draft.fieldRules, t]);
   const notices = capability.semanticNotices.filter((notice) => notice.steps.includes(stepKey) && notice.severity !== 'INFO');
@@ -553,6 +581,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     setBusy(true);
     setError(null);
     setPreviewAccepted(false);
+    setPreviewRecovery(null);
     cancelPreviewEnrichment(previewRunIdRef.current);
     controllerRef.current?.abort();
     const controller = new AbortController();
@@ -574,6 +603,27 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       previewRunIdRef.current = runId;
       setPreviewRunId(runId);
       setPreviewAccepted(true);
+      void (async () => {
+        for (let attempt = 0; attempt < 3 && !controller.signal.aborted; attempt += 1) {
+          const record = await fetchScreenerPreview(runId, controller.signal, 35);
+          const recovered = previewRecoveryEnvelope(record);
+          if (recovered) {
+            if (!controller.signal.aborted && previewRunIdRef.current === runId) {
+              setPreviewRecovery(recovered);
+            }
+            return;
+          }
+        }
+        if (!controller.signal.aborted && previewRunIdRef.current === runId) {
+          setPreviewAccepted(false);
+          setError('screener_preview_status_unavailable');
+        }
+      })().catch((reason) => {
+        if (!controller.signal.aborted && previewRunIdRef.current === runId) {
+          setPreviewAccepted(false);
+          setError(reason instanceof Error ? reason.message : 'screener_preview_status_unavailable');
+        }
+      });
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screener_preview_failed');
     } finally {
@@ -650,7 +700,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
             </section>
           </div>
         ) : null}
-        {error ? <div className={styles.error} role="alert">{error}</div> : null}
+        {error ? <div className={styles.error} role="alert">{formatScreenerError(error, t)}</div> : null}
         {canPreview ? <button type="button" className={styles.previewButton} disabled={busy || previewRunning || blocking || invalid} onClick={() => void preview()}>{busy ? t('screeners.wizard.previewStarting') : previewRunning ? t('screeners.preview.running') : t('screeners.wizard.preview')}</button> : null}
         {previewAccepted ? <StagePreview status={previewTerminal ? (previewFailed ? 'FAILED' : 'COMPLETED') : 'RUNNING'} error={previewError} count={typeof finalPreviewPayload.count === 'number' ? finalPreviewPayload.count : null} evaluatedCount={typeof finalPreviewPayload.evaluatedCount === 'number' ? finalPreviewPayload.evaluatedCount : null} items={previewTop10} columns={previewColumns} /> : null}
       </div>
