@@ -46,6 +46,26 @@ const ProLockIcon = () => (
   </svg>
 );
 
+const ConfigIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.95 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.58 15 1.7 1.7 0 0 0 3 14H3v-4h.08A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06a1.7 1.7 0 0 0 1.88.34H9A1.7 1.7 0 0 0 10 3.08V3h4v.08a1.7 1.7 0 0 0 1.03 1.5 1.7 1.7 0 0 0 1.88-.34l.06-.06L19.8 7l-.06.06a1.7 1.7 0 0 0-.34 1.88V9A1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z" />
+  </svg>
+);
+
+const NotificationsIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+  </svg>
+);
+
+const LogsIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m7 9 2.5 2L7 13m5 0h5" />
+  </svg>
+);
+
 const formatCloudUserLabel = (
   summary: CloudAccountSummary | null,
   fallback: string
@@ -647,20 +667,34 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               <button type="button" className={clsx(styles.iconButton, auditLocked && styles.lockedFeature)} onClick={() => navigate('/audit')} title={auditLocked ? 'Audit requires Pro. Click to upgrade.' : undefined}>
                 Audit {auditLocked ? <ProLockIcon /> : null}
               </button>
-              <button type="button" className={styles.iconButton} onClick={handleOpenConfiguration}>
-                {t('topbar.buttons.config')}
+              <button
+                type="button"
+                className={clsx(styles.iconButton, styles.iconOnlyButton)}
+                onClick={handleOpenConfiguration}
+                aria-label={t('topbar.buttons.config')}
+                title={t('topbar.buttons.config')}
+              >
+                <ConfigIcon />
               </button>
-              <button type="button" className={styles.iconButton} onClick={onOpenNotifications}>
-                {t('topbar.buttons.notifications')}
+              <button
+                type="button"
+                className={clsx(styles.iconButton, styles.iconOnlyButton)}
+                onClick={onOpenNotifications}
+                aria-label={t('topbar.buttons.notifications')}
+                title={t('topbar.buttons.notifications')}
+              >
+                <NotificationsIcon />
                 {unreadCount > 0 ? <span className={styles.badge}>{unreadCount}</span> : null}
               </button>
               <button
                 type="button"
-                className={clsx(styles.iconButton, logsLocked && styles.lockedFeature)}
+                className={clsx(styles.iconButton, styles.iconOnlyButton, logsLocked && styles.lockedFeature)}
                 onClick={() => logsLocked ? navigate('/logs') : onOpenLogs()}
-                title={logsLocked ? 'Logs require an eligible membership. Click to upgrade.' : undefined}
+                aria-label={t('topbar.buttons.logs')}
+                title={logsLocked ? 'Logs require an eligible membership. Click to upgrade.' : t('topbar.buttons.logs')}
               >
-                {t('topbar.buttons.logs')} {logsLocked ? <ProLockIcon /> : null}
+                <LogsIcon />
+                {logsLocked ? <ProLockIcon /> : null}
               </button>
             </>
           ) : null}
