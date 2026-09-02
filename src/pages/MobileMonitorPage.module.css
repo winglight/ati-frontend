@@ -302,36 +302,31 @@
   font-weight: 780;
 }
 
-.heroAction {
-  align-self: flex-start;
-  min-height: 31px;
-  padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 820;
+.equityPreview {
+  width: 136px;
+  min-width: 136px;
+  padding: 8px 9px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ecfdf5;
+  text-align: left;
+  cursor: pointer;
 }
 
-.heroSpark {
-  position: absolute;
-  right: 20px;
-  top: 67px;
-  width: 118px;
-  height: 52px;
-  opacity: 0.55;
+.equityPreview > span {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  opacity: 0.86;
 }
 
-.heroSpark span {
+.equitySparkline {
   display: block;
   width: 100%;
-  height: 100%;
-  background:
-    linear-gradient(135deg, transparent 5%, rgba(255, 255, 255, 0.92) 6%, transparent 8%),
-    linear-gradient(155deg, transparent 26%, rgba(255, 255, 255, 0.88) 27%, transparent 29%),
-    linear-gradient(20deg, transparent 46%, rgba(255, 255, 255, 0.9) 47%, transparent 49%);
-  clip-path: polygon(0 78%, 12% 52%, 20% 68%, 30% 32%, 42% 48%, 54% 22%, 66% 42%, 78% 30%, 100% 8%, 100% 100%, 0 100%);
+  height: 46px;
+  margin-top: 2px;
+  color: #a7f3d0;
 }
 
 .heroMetrics {
@@ -340,7 +335,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 28px;
+  margin-top: 20px;
 }
 
 .heroMetrics span {
@@ -419,6 +414,41 @@
   color: #16a34a;
 }
 
+.exitPrices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.exitPrices > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.exitPrices small {
+  font-size: 11px;
+  font-weight: 760;
+}
+
+.exitPrices strong {
+  font-size: 12px;
+}
+
+.slPrice {
+  color: #dc2626;
+}
+
+.tpPrice {
+  color: #16a34a;
+}
+
 .positionPnl {
   min-width: 92px;
   text-align: right;
@@ -458,6 +488,55 @@
   align-items: center;
   gap: 10px;
   padding: 12px;
+}
+
+.orderCard {
+  padding: 12px;
+  border: 1px solid #d9e3f0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.orderCardTop,
+.orderCardMiddle,
+.orderCardFooter,
+.orderFooterRight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.orderCardMiddle {
+  margin-top: 5px;
+}
+
+.orderCardMiddle .metricValue {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.orderId {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 760;
+  white-space: nowrap;
+}
+
+.orderCardFooter {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #edf2f7;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 730;
+}
+
+.orderCardFooter strong {
+  color: #334155;
+  font-size: 12px;
 }
 
 .listTitle {
@@ -739,6 +818,47 @@
   gap: 6px;
 }
 
+.calendarSwipeArea {
+  padding: 8px;
+  border: 1px solid #d9e3f0;
+  border-radius: 8px;
+  background: #ffffff;
+  touch-action: pan-y;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+}
+
+.calendarWeekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.monthNavButton {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #d8e2ef;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2563eb;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.swipeHint {
+  margin-top: 7px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 680;
+  text-align: center;
+}
+
 .calendarDay {
   min-height: 42px;
   border: 1px solid #e2e8f0;
@@ -861,6 +981,11 @@
   height: 24px;
   border-radius: 7px;
   color: inherit;
+}
+
+.navIcon svg {
+  width: 22px;
+  height: 22px;
 }
 
 .navButtonActive {
@@ -1022,6 +1147,165 @@
   overflow: hidden;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
+}
+
+.rangeSwitch {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.rangeSwitch button {
+  min-height: 32px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.rangeSwitch .rangeSwitchActive {
+  background: #ffffff;
+  color: #2563eb;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.09);
+}
+
+.equitySheetValue {
+  margin-top: 6px;
+  color: #0f172a;
+  font-size: 25px;
+  line-height: 1;
+  font-weight: 880;
+}
+
+.equityChartShell {
+  position: relative;
+  min-height: 190px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #eff6ff, #ffffff);
+  color: #2563eb;
+}
+
+.equityChart {
+  display: block;
+  width: 100%;
+  height: 190px;
+  color: #2563eb;
+}
+
+.equityLine {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.equityEndDot {
+  fill: #ffffff;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+.chartGridLine {
+  stroke: #cbd5e1;
+  stroke-width: 0.7;
+  stroke-dasharray: 3 4;
+}
+
+.chartLoading {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.chartAxisLabels,
+.chartSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 7px 2px 12px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chartSectionHeader {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.chartSectionHeader strong {
+  color: #334155;
+  font-size: 14px;
+}
+
+.dailyBars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 5px;
+  min-height: 150px;
+  margin-bottom: 12px;
+  padding: 9px 7px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.dailyBarColumn {
+  display: grid;
+  grid-template-rows: 22px 90px auto;
+  align-items: end;
+  min-width: 0;
+  text-align: center;
+}
+
+.dailyBarColumn > strong {
+  overflow: hidden;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dailyBarColumn small {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.dailyBarTrack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 90px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.dailyBarTrack > span {
+  width: min(22px, 72%);
+  min-height: 3px;
+  border-radius: 4px 4px 1px 1px;
+}
+
+.dailyBarPositive {
+  background: linear-gradient(180deg, #34d399, #059669);
+}
+
+.dailyBarNegative {
+  background: linear-gradient(180deg, #f87171, #dc2626);
 }
 
 .performanceRow {
