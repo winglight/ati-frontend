@@ -1366,8 +1366,27 @@ function PnLCalendarPage() {
           </div>
         </div>
       </section>
-      <section className={clsx(styles.calendarLayout, styles.calendarLayoutExpanded)}>
-        <div className={styles.calendarCard}>
+      <div className={styles.performanceCalendarLayout}>
+        <StatsCards
+          netPnl={stats.netPnl}
+          totalTrades={stats.totalTrades}
+          winRate={stats.winRate}
+          winCount={stats.winCount}
+          lossCount={stats.lossCount}
+          flatCount={stats.flatCount}
+          avgTradePnl={stats.avgTradePnl}
+          profitFactor={stats.profitFactor}
+          avgWinLossRatio={stats.avgWinLossRatio}
+          maxDrawdown={stats.maxDrawdown}
+          avgDurationMinutes={stats.avgDurationMinutes}
+          avgDailyPnl={stats.avgDailyPnl}
+          profitDayRate={stats.profitDayRate}
+          dayWinCount={stats.dayWinCount}
+          dayLossCount={stats.dayLossCount}
+          dayFlatCount={stats.dayFlatCount}
+        />
+        <section className={clsx(styles.calendarLayout, styles.calendarLayoutExpanded)}>
+          <div className={styles.calendarCard}>
           <div className={styles.calendarHeader}>
         <h2 className={styles.calendarTitle}>{t('pnl_calendar.calendar.title')}</h2>
         <div className={styles.monthSummaryRow}>
@@ -1556,23 +1575,24 @@ function PnLCalendarPage() {
           );
         })}
           </div>
-        </div>
-        <div
-          className={clsx(styles.logSidebarWrapper, {
-            [styles.logSidebarHidden]: !showLogSidebar
-          })}
-          aria-hidden={!showLogSidebar}
-        >
-          <LogSidebar
-            logs={tradeLogs}
-            loading={logsLoading}
-            activeLogId={activeLog?.id ?? null}
-            onOpen={handleOpenLog}
-            onEdit={handleEditLog}
-            onDelete={handleDeleteLog}
-          />
-        </div>
-      </section>
+          </div>
+          <div
+            className={clsx(styles.logSidebarWrapper, {
+              [styles.logSidebarHidden]: !showLogSidebar
+            })}
+            aria-hidden={!showLogSidebar}
+          >
+            <LogSidebar
+              logs={tradeLogs}
+              loading={logsLoading}
+              activeLogId={activeLog?.id ?? null}
+              onOpen={handleOpenLog}
+              onEdit={handleEditLog}
+              onDelete={handleDeleteLog}
+            />
+          </div>
+        </section>
+      </div>
       {showLogSidebar ? (
         <button
           type="button"
@@ -1582,24 +1602,6 @@ function PnLCalendarPage() {
         />
       ) : null}
 
-      <StatsCards
-        netPnl={stats.netPnl}
-        totalTrades={stats.totalTrades}
-        winRate={stats.winRate}
-        winCount={stats.winCount}
-        lossCount={stats.lossCount}
-        flatCount={stats.flatCount}
-        avgTradePnl={stats.avgTradePnl}
-        profitFactor={stats.profitFactor}
-        avgWinLossRatio={stats.avgWinLossRatio}
-        maxDrawdown={stats.maxDrawdown}
-        avgDurationMinutes={stats.avgDurationMinutes}
-        avgDailyPnl={stats.avgDailyPnl}
-        profitDayRate={stats.profitDayRate}
-        dayWinCount={stats.dayWinCount}
-        dayLossCount={stats.dayLossCount}
-        dayFlatCount={stats.dayFlatCount}
-      />
       <ChartsSection
         dailyNet={chartsData.dailyNet}
         dailyCumulative={equityCharts.equity}
