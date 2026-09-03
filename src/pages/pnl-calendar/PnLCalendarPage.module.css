@@ -74,6 +74,27 @@
   color: var(--text-muted);
 }
 
+.performanceCalendarLayout {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.performanceCalendarLayout .statsSection {
+  padding: 18px;
+}
+
+.performanceCalendarLayout .statsGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.performanceCalendarLayout .statsCard {
+  min-width: 0;
+  padding: 12px;
+}
+
 .chartsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1368,6 +1389,20 @@
   }
 }
 
+@media (max-width: 1200px) {
+  .performanceCalendarLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .performanceCalendarLayout .calendarLayout {
+    margin-top: 0;
+  }
+
+  .performanceCalendarLayout .statsGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 640px) {
   .weekdayHeader,
   .calendarGrid {
@@ -1381,6 +1416,10 @@
   .statsGrid {
     --stats-card-height: 90px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .performanceCalendarLayout .statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .toolbarActions {
