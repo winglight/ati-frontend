@@ -22,6 +22,7 @@ import styles from './SpecStrategiesPanel.module.css';
 import { instrumentDisplayLabel } from '@utils/instruments';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
+const MlSpecStrategyDetailModal = lazy(() => import('@components/modals/MlSpecStrategyDetailModal'));
 const SpecPerformanceModal = lazy(() => import('./SpecPerformanceModal'));
 
 type SpecStrategyCardView = {
@@ -912,17 +913,25 @@ function SpecStrategiesPanel() {
       <Suspense fallback={null}>
         {modalOpen ? (
           <AppErrorBoundary compact onDismiss={() => setModalOpen(false)} resetKeys={[selectedStrategy?.deployment.deploymentId]}>
-            <SpecStrategyDetailModal
-              open={modalOpen}
-              strategy={selectedStrategy}
-              onClose={() => setModalOpen(false)}
-              onRefresh={refresh}
-              onDeploymentUpdated={(updated) => {
-                setDeployments((current) =>
-                  current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
-                );
-              }}
-            />
+            {selectedStrategy?.deployment.packageType === 'ML_STRATEGY_PACKAGE' ? (
+              <MlSpecStrategyDetailModal
+                open={modalOpen}
+                strategy={selectedStrategy}
+                onClose={() => setModalOpen(false)}
+              />
+            ) : (
+              <SpecStrategyDetailModal
+                open={modalOpen}
+                strategy={selectedStrategy}
+                onClose={() => setModalOpen(false)}
+                onRefresh={refresh}
+                onDeploymentUpdated={(updated) => {
+                  setDeployments((current) =>
+                    current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
+                  );
+                }}
+              />
+            )}
           </AppErrorBoundary>
         ) : null}
         {performanceOpen ? <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} /> : null}
