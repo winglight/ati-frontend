@@ -1176,7 +1176,9 @@ function SpecRuntimePage() {
         versionId: latestPackageVersionId,
         runtimeProfileKey: deploymentDetail.runtimeProfileKey,
         symbolOverride: deploymentDetail.symbolOverride ?? null,
-        runtimeOverride: deploymentDetail.runtimeOverride ?? {}
+        ...(deploymentDetail.packageType === 'ML_STRATEGY_PACKAGE'
+          ? { expectedDeploymentVersion: deploymentDetail.deploymentVersion }
+          : { runtimeOverride: deploymentDetail.runtimeOverride ?? {} })
       });
       setDeploymentDetail(updated);
       setSelectedDeploymentId(updated.deploymentId);
@@ -1341,7 +1343,10 @@ function SpecRuntimePage() {
                       >
                         <span className={styles.listTitle}>{item.name}</span>
                         <span className={styles.listDescription}>{item.description || l('No description provided', '未提供描述')}</span>
-                        <span className={styles.listMeta}>{l('Version', '版本')} {formatObjectVersion(item.latestVersionNo)}</span>
+                        <span className={styles.listMeta}>
+                          {item.packageType === 'ML_STRATEGY_PACKAGE' ? 'ML Strategy · ' : ''}
+                          {l('Version', '版本')} {formatObjectVersion(item.latestVersionNo)}
+                        </span>
                       </button>
                     ))}
                     {packages.length === 0 ? (
@@ -1488,6 +1493,9 @@ function SpecRuntimePage() {
                       <p className={styles.detailDescription}>{selectedPackage.description || l('No SPEC description provided.', '未提供 SPEC 描述。')}</p>
                     </div>
                     <div className={styles.heroMeta}>
+                      {selectedPackage.packageType === 'ML_STRATEGY_PACKAGE' ? (
+                        <span className={styles.statusPill}>ML Strategy</span>
+                      ) : null}
                       <span className={styles.statusPill}>{selectedPackage.lifecycleStatus}</span>
                       <span className={styles.inlineMeta}>{l('Current version', '当前版本')} {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
                     </div>

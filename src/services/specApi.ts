@@ -721,8 +721,18 @@ export interface MlStrategyDeploymentOverview {
   researchRunId: string;
   decisionContract: 'CANDIDATE_FILTER' | 'SIGNAL_SCORE' | 'TARGET_POSITION';
   researchTrack: 'SUPERVISED_TABULAR' | 'SUPERVISED_SEQUENCE' | 'OFFLINE_RL';
+  packageStage: 'SHADOW_CANDIDATE' | 'RELEASED';
   executionMode: 'SHADOW';
   packageHash: string;
+  quarantineStatus: 'VERIFIED' | 'BLOCKED';
+  activation: {
+    activeVersionId?: number | null;
+    activePackageHash?: string | null;
+    rollbackVersionId?: number | null;
+    rollbackPackageHash?: string | null;
+    switchedAt?: string | null;
+  };
+  observationThresholds: MlObservationGateThresholds;
   runtime: {
     runtimeId: string;
     contractVersion: string;
@@ -732,10 +742,43 @@ export interface MlStrategyDeploymentOverview {
     isolation: 'container';
     networkExposure: 'internal-only';
     health: string;
+    attestation?: Record<string, unknown> | null;
   };
   upstreamStrategy?: Record<string, unknown> | null;
   artifacts: MlStrategyArtifactSummary[];
   authorityBoundaries: string[];
+}
+
+export interface MlObservationGateThresholds {
+  minimumSessions: number;
+  minimumDecisions: number;
+  maximumMissingRate: number;
+  maximumErrorRate: number;
+  maximumP95LatencyMs: number;
+  requireZeroOrders?: true;
+}
+
+export interface MlObservationReportEnvelope {
+  report: {
+    schemaVersion: 'ml-observation-report.v1';
+    reportId: string;
+    modelStrategyId: string;
+    researchRunId: string;
+    deploymentId: number;
+    packageHash: string;
+    protocolHash: string;
+    evidenceHash: string;
+    gatePassed: boolean;
+    sealedAt: string;
+    metrics: Record<string, unknown>;
+    thresholds: MlObservationGateThresholds;
+    [key: string]: unknown;
+  };
+  signature: {
+    algorithm: 'HMAC-SHA256';
+    keyId: string;
+    value: string;
+  };
 }
 
 interface SpecDeploymentPerformanceListResponse {
@@ -1068,6 +1111,22 @@ export const fetchMlSpecDeploymentOverview = async (
     { method: 'GET' }
   );
 
+export const sealMlSpecObservationReport = async (
+  token: string,
+  deploymentId: number,
+  researchRunId: string
+): Promise<MlObservationReportEnvelope> => {
+  const payload = await requestJson<{ envelope: MlObservationReportEnvelope }>(
+    `/specs/deployments/${deploymentId}/ml/observation-report:seal`,
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({ researchRunId })
+    }
+  );
+  return payload.envelope;
+};
+
 export const fetchSpecDeploymentDetail = async (
   token: string,
   deploymentId: number,
@@ -1114,11 +1173,22 @@ export const updateSpecDeployment = async (
     runtimeProfileKey?: string | null;
     symbolOverride?: string | null;
     runtimeOverride?: Record<string, unknown> | null;
+    expectedDeploymentVersion?: number | null;
   }
 ): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, {
     method: 'PUT',
     body: JSON.stringify(request)
+  });
+
+export const rollbackMlSpecDeployment = async (
+  token: string,
+  deploymentId: number,
+  expectedDeploymentVersion: number
+): Promise<SpecDeploymentSummary> =>
+  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/ml/rollback`, token, {
+    method: 'POST',
+    body: JSON.stringify({ expectedDeploymentVersion })
   });
 
 export const createSpecDeployment = async (
