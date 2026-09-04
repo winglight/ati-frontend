@@ -168,6 +168,7 @@ export interface SpecDeploymentSummary {
   versionId: number;
   packageKey: string;
   packageName: string;
+  packageType: 'STRATEGY_DEFINITION_PACKAGE' | 'ML_STRATEGY_PACKAGE' | string;
   deploymentVersion: number;
   versionNo: number;
   versionLabel: string;
@@ -249,6 +250,7 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     versionId,
     packageKey: asString(value.packageKey),
     packageName: asString(value.packageName),
+    packageType: asString(value.packageType, 'STRATEGY_DEFINITION_PACKAGE'),
     deploymentVersion: asNumber(value.deploymentVersion),
     versionNo: asNumber(value.versionNo),
     versionLabel: asString(value.versionLabel),
@@ -706,6 +708,36 @@ export interface SpecDeploymentDetailResponse {
   bundle: SpecBundle;
 }
 
+export interface MlStrategyArtifactSummary {
+  role: string;
+  artifactType: string;
+  schemaVersion: string;
+  contentHash: string;
+}
+
+export interface MlStrategyDeploymentOverview {
+  deployment: SpecDeploymentSummary;
+  modelStrategyId: string;
+  researchRunId: string;
+  decisionContract: 'CANDIDATE_FILTER' | 'SIGNAL_SCORE' | 'TARGET_POSITION';
+  researchTrack: 'SUPERVISED_TABULAR' | 'SUPERVISED_SEQUENCE' | 'OFFLINE_RL';
+  executionMode: 'SHADOW';
+  packageHash: string;
+  runtime: {
+    runtimeId: string;
+    contractVersion: string;
+    imageDigest: string;
+    sourceRevision: string;
+    supportedContracts: string[];
+    isolation: 'container';
+    networkExposure: 'internal-only';
+    health: string;
+  };
+  upstreamStrategy?: Record<string, unknown> | null;
+  artifacts: MlStrategyArtifactSummary[];
+  authorityBoundaries: string[];
+}
+
 interface SpecDeploymentPerformanceListResponse {
   items: SpecDeploymentPerformanceSummary[];
   summary: SpecDeploymentPerformanceRangeSummary;
@@ -1025,6 +1057,16 @@ export const fetchSpecDeploymentDailyMetrics = async (
 
 export const fetchSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, { method: 'GET' });
+
+export const fetchMlSpecDeploymentOverview = async (
+  token: string,
+  deploymentId: number
+): Promise<MlStrategyDeploymentOverview> =>
+  requestJson<MlStrategyDeploymentOverview>(
+    `/specs/deployments/${deploymentId}/ml/overview`,
+    token,
+    { method: 'GET' }
+  );
 
 export const fetchSpecDeploymentDetail = async (
   token: string,

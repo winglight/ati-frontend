@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
+import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -91,6 +92,12 @@ const formatLocalSpecRequestError = (error: unknown, fallback: string): string =
       '该一次性 deployment 正在等待选股器分配标的，暂时不能手动启动。'
     );
   }
+  if (detail === 'ml_inference_runtime_unavailable') {
+    return l(
+      'The isolated ML inference container is unavailable or does not match this signed package. The deployment was not started.',
+      '隔离的 ML 推理容器不可用，或与签名策略包不匹配；本次 deployment 未启动。'
+    );
+  }
   if (error.status >= 500) {
     return l(
       `The local trading service could not complete the request (${error.status}). Please retry; if it continues, check the service logs.`,
@@ -118,6 +125,7 @@ type ActiveModal =
   | 'risk-ee'
   | 'delete-spec'
   | 'delete-deployment'
+  | 'ml-detail'
   | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
@@ -911,7 +919,9 @@ function SpecRuntimePage() {
     setFeedback(null);
     setError(null);
     try {
-      const runtimeOverride = JSON.parse(deploymentForm.runtimeOverride || '{}') as Record<string, unknown>;
+      const runtimeOverride = selectedPackage?.packageType === 'ML_STRATEGY_PACKAGE'
+        ? {}
+        : JSON.parse(deploymentForm.runtimeOverride || '{}') as Record<string, unknown>;
       const created = await createSpecDeployment(token, {
         packageId: selectedPackageId,
         versionId: deploymentForm.versionId,
@@ -1548,6 +1558,15 @@ function SpecRuntimePage() {
                   <p className={styles.sectionHint}>{l('Only deployments for the current SPEC are shown. Switch tabs to inspect different instances.', '只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。')}</p>
                 </div>
                 <div className={styles.toolbar}>
+                  {deploymentDetail?.packageType === 'ML_STRATEGY_PACKAGE' ? (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => setActiveModal('ml-detail')}
+                    >
+                      {l('Open ML details', '打开 ML 详情')}
+                    </button>
+                  ) : null}
                   {deploymentNeedsUpdate ? (
                     <button
                       type="button"
@@ -1929,12 +1948,21 @@ function SpecRuntimePage() {
           {deploymentForm.symbolOverride.trim() ? (
             <div className={styles.fieldHint}>{l('A symbol override changes subscription and execution targets. After creating the deployment, review Risk / EE parameters in Runtime Rules for keep, scale, or manual edits.', 'Symbol override 会改变订阅与执行目标；创建 deployment 后请在 Runtime Rules 检查 Risk / EE 参数是否需要 keep / scale / manual edit。')}</div>
           ) : null}
-          <textarea
-            className={styles.textarea}
-            value={deploymentForm.runtimeOverride}
-            onChange={(event) => setDeploymentForm((current) => ({ ...current, runtimeOverride: event.target.value }))}
-            placeholder="runtime override JSON"
-          />
+          {selectedPackage?.packageType === 'ML_STRATEGY_PACKAGE' ? (
+            <div className={styles.fieldHint}>
+              {l(
+                'ML deployments are created in SHADOW mode. Runtime identity, artifact hashes, and the container image digest come from the signed package and cannot be overridden here.',
+                'ML deployment 固定以 SHADOW 模式创建；运行时标识、制品哈希和容器镜像摘要均来自签名策略包，不能在这里覆盖。'
+              )}
+            </div>
+          ) : (
+            <textarea
+              className={styles.textarea}
+              value={deploymentForm.runtimeOverride}
+              onChange={(event) => setDeploymentForm((current) => ({ ...current, runtimeOverride: event.target.value }))}
+              placeholder="runtime override JSON"
+            />
+          )}
           <div className={styles.buttonRow}>
             <button type="button" className={styles.primaryButton} onClick={() => void handleCreateDeployment()} disabled={busyAction === 'create-deployment'}>
               Create Deployment
@@ -1942,6 +1970,20 @@ function SpecRuntimePage() {
           </div>
         </div>
       </Modal>
+
+      <MlSpecStrategyDetailModal
+        open={activeModal === 'ml-detail'}
+        onClose={closeModal}
+        strategy={
+          deploymentDetail?.packageType === 'ML_STRATEGY_PACKAGE'
+            ? {
+                deployment: deploymentDetail,
+                displayName: deploymentDetail.packageName,
+                symbol: deploymentDetail.symbolOverride || deploymentDetail.symbol || '—'
+              }
+            : null
+        }
+      />
 
       <Modal
         open={activeModal === 'risk-ee'}
