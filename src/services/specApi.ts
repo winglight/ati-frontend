@@ -721,8 +721,8 @@ export interface MlStrategyDeploymentOverview {
   researchRunId: string;
   decisionContract: 'CANDIDATE_FILTER' | 'SIGNAL_SCORE' | 'TARGET_POSITION';
   researchTrack: 'SUPERVISED_TABULAR' | 'SUPERVISED_SEQUENCE' | 'OFFLINE_RL';
-  packageStage: 'SHADOW_CANDIDATE' | 'RELEASED';
-  executionMode: 'SHADOW';
+  packageStage: 'SHADOW_CANDIDATE' | 'PAPER_CANDIDATE' | 'RELEASED';
+  executionMode: 'SHADOW' | 'PAPER';
   packageHash: string;
   quarantineStatus: 'VERIFIED' | 'BLOCKED';
   activation: {
@@ -733,6 +733,14 @@ export interface MlStrategyDeploymentOverview {
     switchedAt?: string | null;
   };
   observationThresholds: MlObservationGateThresholds;
+  paperThresholds?: {
+    minimumSessions: number;
+    minimumDecisions: number;
+    minimumOrdersSubmitted: number;
+    maximumAbsPosition: number;
+    maximumOrderRejectRate: number;
+    maximumRuntimeErrors: number;
+  } | null;
   runtime: {
     runtimeId: string;
     contractVersion: string;
@@ -779,6 +787,25 @@ export interface MlObservationReportEnvelope {
     keyId: string;
     value: string;
   };
+}
+
+export interface MlPaperReportEnvelope {
+  report: {
+    schemaVersion: 'ml-offline-rl-paper-report.v1';
+    reportId: string;
+    modelStrategyId: string;
+    researchRunId: string;
+    deploymentId: number;
+    candidatePackageHash: string;
+    shadowReportHash: string;
+    protocolHash: string;
+    evidenceHash: string;
+    gatePassed: boolean;
+    sealedAt: string;
+    metrics: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  signature: { algorithm: 'HMAC-SHA256'; keyId: string; value: string };
 }
 
 interface SpecDeploymentPerformanceListResponse {
@@ -1123,6 +1150,19 @@ export const sealMlSpecObservationReport = async (
       method: 'POST',
       body: JSON.stringify({ researchRunId })
     }
+  );
+  return payload.envelope;
+};
+
+export const sealMlSpecPaperReport = async (
+  token: string,
+  deploymentId: number,
+  researchRunId: string
+): Promise<MlPaperReportEnvelope> => {
+  const payload = await requestJson<{ envelope: MlPaperReportEnvelope }>(
+    `/specs/deployments/${deploymentId}/ml/paper-report:seal`,
+    token,
+    { method: 'POST', body: JSON.stringify({ researchRunId }) }
   );
   return payload.envelope;
 };

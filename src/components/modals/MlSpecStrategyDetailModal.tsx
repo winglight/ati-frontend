@@ -7,6 +7,7 @@ import {
   fetchSpecRuntimeLogGroups,
   rollbackMlSpecDeployment,
   sealMlSpecObservationReport,
+  sealMlSpecPaperReport,
   type MlStrategyDeploymentOverview,
   type SpecDeploymentSummary,
   type SpecPerformanceDetailResponse,
@@ -162,9 +163,14 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
   ];
   const canSealObservation = Boolean(
     overview
-    && overview.decisionContract === 'CANDIDATE_FILTER'
     && deployment?.status.toLowerCase() === 'stopped'
     && overview.packageStage === 'SHADOW_CANDIDATE'
+  );
+  const canSealPaper = Boolean(
+    overview
+    && deployment?.status.toLowerCase() === 'stopped'
+    && overview.packageStage === 'PAPER_CANDIDATE'
+    && overview.executionMode === 'PAPER'
   );
   const canRollback = Boolean(
     overview?.activation.rollbackVersionId
@@ -211,6 +217,26 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
       setSealing(false);
     }
   };
+  const sealPaper = async () => {
+    if (!token || deploymentId == null || !overview || !canSealPaper) return;
+    setSealing(true);
+    setError(null);
+    try {
+      const envelope = await sealMlSpecPaperReport(token, deploymentId, overview.researchRunId);
+      const body = JSON.stringify(envelope, null, 2);
+      const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${envelope.report.reportId}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setSealedReportId(envelope.report.reportId);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : l('Failed to seal the Paper report.', '封存 Paper 报告失败。'));
+    } finally {
+      setSealing(false);
+    }
+  };
 
   return (
     <Modal
@@ -222,7 +248,7 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
       headerActions={
         <div className={styles.headerMeta}>
           <span className={styles.mlBadge}>ML</span>
-          <span className={styles.shadowBadge}>{l('SHADOW only', '仅 SHADOW')}</span>
+          <span className={styles.shadowBadge}>{overview?.executionMode ?? 'ML'}</span>
         </div>
       }
     >
@@ -261,7 +287,7 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
           <section className={styles.card}>
             <div className={styles.eyebrow}>{l('SAFE DEPLOYMENT', '安全部署')}</div>
             <h3>{l('Container-isolated inference', '容器隔离推理')}</h3>
-            <p>{l('The package is imported and deployed only through Spec Runtime. The initial mode is fixed to SHADOW.', '策略包只通过 Spec Runtime 导入和部署，初始模式固定为 SHADOW。')}</p>
+            <p>{overview.executionMode === 'PAPER' ? l('This signed Paper candidate can run only through Spec Runtime against a PAPER broker; every target change still crosses Risk, Exit Engine and Order.', '此签名 Paper 候选包只能通过 Spec Runtime 在 PAPER Broker 中运行；每次目标仓位变化仍须经过 Risk、Exit Engine 与 Order。') : l('This package is imported and deployed through Spec Runtime in observation-only SHADOW mode.', '此策略包通过 Spec Runtime 导入，并以仅观测的 SHADOW 模式部署。')}</p>
             <div className={styles.statusLine}><span>{l('Runtime health', '运行时健康')}</span><strong>{overview.runtime.health}</strong></div>
           </section>
           <section className={`${styles.card} ${styles.fullWidth}`}>
@@ -302,7 +328,7 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
           {performance ? (
             <>
             <div className={styles.notice}>
-              {l('SHADOW does not trade. Decision statistics are evidence; realized trading performance remains unavailable until a separately approved PAPER phase exists.', 'SHADOW 不交易。以下决策统计属于观测证据；只有未来单独审批的 PAPER 阶段才会产生真实交易绩效。')}
+              {overview?.executionMode === 'PAPER' ? l('Paper decisions can place simulated broker orders only after Risk, Exit Engine and Order checks.', 'Paper 决策只有通过 Risk、Exit Engine 与 Order 检查后，才能向模拟 Broker 提交订单。') : l('SHADOW does not trade. Decision statistics are observation evidence.', 'SHADOW 不交易，以下决策统计属于观测证据。')}
             </div>
             <div className={styles.metrics}>
               <div><span>{l('Recent decisions', '最近决策数')}</span><strong>{formatNumber(shadowMetrics.total, 0)}</strong></div>
@@ -331,19 +357,26 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
           ) : <div className={styles.empty}>{loading ? l('Loading performance…', '正在加载绩效…') : l('No performance data.', '暂无绩效数据。')}</div>}
           {overview ? (
             <section className={styles.card}>
-              <div className={styles.eyebrow}>{l('M14 OBSERVATION EVIDENCE', 'M14 观测证据')}</div>
+              <div className={styles.eyebrow}>{overview.executionMode === 'PAPER' ? l('RL13 PAPER EVIDENCE', 'RL13 PAPER 证据') : l('SHADOW OBSERVATION EVIDENCE', 'SHADOW 观测证据')}</div>
               <h3>{l('Seal a signed Local Runtime report', '封存本地运行时签名报告')}</h3>
-              <p>{l('M14 thresholds come from the signed candidate package. Metrics, artifact hashes and runtime identity are derived by Spec Runtime; none can be edited here.', 'M14 门槛来自已签名的候选包。指标、制品哈希和运行时身份均由 Spec Runtime 自动生成，不能在这里编辑。')}</p>
-              <div className={styles.thresholdGrid}>
+              <p>{l('Thresholds and lineage come from the signed candidate package. Spec Runtime derives the metrics and hashes; they cannot be edited here.', '门槛和血缘来自已签名的候选包。指标与哈希由 Spec Runtime 生成，不能在此编辑。')}</p>
+              {overview.executionMode === 'PAPER' && overview.paperThresholds ? <div className={styles.thresholdGrid}>
+                <div><span>{l('Minimum sessions', '最少会话数')}</span><strong>{overview.paperThresholds.minimumSessions}</strong></div>
+                <div><span>{l('Minimum decisions', '最少决策数')}</span><strong>{overview.paperThresholds.minimumDecisions}</strong></div>
+                <div><span>{l('Minimum submitted orders', '最少已提交订单')}</span><strong>{overview.paperThresholds.minimumOrdersSubmitted}</strong></div>
+                <div><span>{l('Maximum position', '最大仓位')}</span><strong>{overview.paperThresholds.maximumAbsPosition}</strong></div>
+                <div><span>{l('Maximum reject rate', '最大拒单率')}</span><strong>{formatNumber(overview.paperThresholds.maximumOrderRejectRate * 100, 2)}%</strong></div>
+                <div><span>{l('Maximum runtime errors', '最大运行错误数')}</span><strong>{overview.paperThresholds.maximumRuntimeErrors}</strong></div>
+              </div> : <div className={styles.thresholdGrid}>
                 <div><span>{l('Minimum sessions', '最少会话数')}</span><strong>{overview.observationThresholds.minimumSessions}</strong></div>
                 <div><span>{l('Minimum decisions', '最少决策数')}</span><strong>{overview.observationThresholds.minimumDecisions}</strong></div>
                 <div><span>{l('Maximum missing rate', '最大缺失率')}</span><strong>{formatNumber(overview.observationThresholds.maximumMissingRate * 100, 2)}%</strong></div>
                 <div><span>{l('Maximum error rate', '最大错误率')}</span><strong>{formatNumber(overview.observationThresholds.maximumErrorRate * 100, 2)}%</strong></div>
                 <div><span>{l('Maximum P95 latency', '最大 P95 延迟')}</span><strong>{formatNumber(overview.observationThresholds.maximumP95LatencyMs, 2)} ms</strong></div>
-              </div>
+              </div>}
               <div className={styles.actionRow}>
-                <span>{canSealObservation ? l('Deployment is stopped and the evidence window is immutable.', 'Deployment 已停止，证据窗口已固定。') : l('Only a stopped Candidate Filter SHADOW_CANDIDATE deployment can be sealed with the current observation contract.', '当前观测契约只允许封存已停止的 Candidate Filter SHADOW_CANDIDATE Deployment。')}</span>
-                <button type="button" disabled={!canSealObservation || sealing} onClick={() => void sealObservation()}>{sealing ? l('Sealing…', '正在封存…') : l('Seal & download report', '封存并下载报告')}</button>
+                <span>{canSealObservation || canSealPaper ? l('Deployment is stopped and the evidence window is immutable.', 'Deployment 已停止，证据窗口已固定。') : l('Stop the candidate deployment before sealing its signed evidence.', '停止候选 Deployment 后才能封存签名证据。')}</span>
+                <button type="button" disabled={!(canSealObservation || canSealPaper) || sealing} onClick={() => void (canSealPaper ? sealPaper() : sealObservation())}>{sealing ? l('Sealing…', '正在封存…') : l('Seal & download report', '封存并下载报告')}</button>
               </div>
               {sealedReportId ? <div className={styles.success}>{l('Downloaded', '已下载')} · {sealedReportId}</div> : null}
             </section>
@@ -362,7 +395,7 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
                 <div><span>{l('Latency', '延迟')}</span><strong>{typeof event.payload.latencyMs === 'number' ? `${formatNumber(event.payload.latencyMs, 3)} ms` : '—'}</strong></div>
                 <div><span>{l('Authority', '权限')}</span><strong>{String(event.payload.authority ?? 'OBSERVE_ONLY')}</strong></div>
                 <div><span>{l('Symbol', '标的')}</span><strong>{String(event.payload.symbol ?? strategy?.symbol ?? '—')}</strong></div>
-                <div><span>{l('Order submitted', '是否提交订单')}</span><strong>{event.payload.orderSubmitted === true ? l('Yes', '是') : l('No', '否')}</strong></div>
+                <div><span>{overview?.executionMode === 'PAPER' ? l('Order requested', '是否请求订单') : l('Order submitted', '是否提交订单')}</span><strong>{(overview?.executionMode === 'PAPER' ? event.payload.orderRequested : event.payload.orderSubmitted) === true ? l('Yes', '是') : l('No', '否')}</strong></div>
               </div>
               <details>
                 <summary>{l('Raw decision receipt', '原始决策回执')}</summary>
