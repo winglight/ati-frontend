@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
   fetchMlSpecDeploymentOverview,
@@ -15,6 +15,7 @@ import {
   type SpecRuntimeLogGroupsResponse
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { subscribeWebSocket } from '@services/websocketHub';
 import i18n from '@i18n';
 import styles from './MlSpecStrategyDetailModal.module.css';
 
@@ -71,6 +72,11 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
   const [rollingBack, setRollingBack] = useState(false);
   const [sealedReportId, setSealedReportId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const activeTabRef = useRef<MlDetailTab>(tab);
+
+  useEffect(() => {
+    activeTabRef.current = tab;
+  }, [tab]);
 
   useEffect(() => {
     setTab('overview');
@@ -119,6 +125,73 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
     return () => { active = false; };
   }, [deploymentId, logs, open, overview, performance, decisions, tab, token]);
 
+  useEffect(() => {
+    if (!open || !token || deploymentId == null) return;
+    let active = true;
+    let subscribed = false;
+    let overviewRefreshInFlight = false;
+    const runtimeTopic = `strategy_spec.runtime.deployment.${deploymentId}`;
+    const subscription = subscribeWebSocket({
+      name: `ml-spec-runtime-${deploymentId}`,
+      path: '/ws/events',
+      tokenProvider: () => token,
+      onOpen: () => {
+        subscribed = subscription.send({ action: 'subscribe', topics: [runtimeTopic] });
+      },
+      onMessage: (raw) => {
+        let envelope: Record<string, unknown>;
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+          envelope = parsed as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (envelope.type !== 'event' || envelope.event !== runtimeTopic) return;
+        const payload = envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
+          ? envelope.payload as Record<string, unknown>
+          : null;
+        const eventDeploymentId = Number(
+          payload?.deploymentId ?? payload?.deployment_id ??
+          (payload?.deployment as Record<string, unknown> | undefined)?.deploymentId
+        );
+        if (!active || eventDeploymentId !== deploymentId) return;
+
+        const runtimeLogGroups = payload?.runtimeLogGroups;
+        if (runtimeLogGroups && typeof runtimeLogGroups === 'object' && !Array.isArray(runtimeLogGroups)) {
+          setLogs(runtimeLogGroups as unknown as SpecRuntimeLogGroupsResponse);
+        }
+        if (payload?.reason === 'subscription_snapshot') return;
+
+        // Domain events invalidate only the visible operational view. This is
+        // event-driven refresh, not a timer or REST polling loop.
+        const visibleTab = activeTabRef.current;
+        if (visibleTab === 'performance') {
+          setPerformance(null);
+          setDecisions(null);
+        } else if (visibleTab === 'decisions') {
+          setDecisions(null);
+        } else if (visibleTab === 'logs' && !runtimeLogGroups) {
+          setLogs(null);
+        }
+        if (!overviewRefreshInFlight) {
+          overviewRefreshInFlight = true;
+          void fetchMlSpecDeploymentOverview(token, deploymentId)
+            .then((value) => { if (active) setOverview(value); })
+            .catch((nextError) => {
+              if (active) setError(nextError instanceof Error ? nextError.message : l('Failed to refresh ML runtime status.', '刷新 ML 运行状态失败。'));
+            })
+            .finally(() => { overviewRefreshInFlight = false; });
+        }
+      }
+    });
+    return () => {
+      active = false;
+      if (subscribed) subscription.send({ action: 'unsubscribe', topics: [runtimeTopic] });
+      subscription.dispose();
+    };
+  }, [deploymentId, open, token]);
+
   const allLogs = useMemo(
     () => logs
       ? (Object.entries(logs) as Array<[string, SpecRuntimeEventSummary[]]>)
@@ -149,6 +222,8 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
       buys: decisionValues.filter((value) => value === 'BUY').length,
       sells: decisionValues.filter((value) => value === 'SELL').length,
       noScores: decisionValues.filter((value) => value === 'NO_SCORE').length,
+      ordersRequested: rows.filter((event) => event.payload.orderRequested === true).length,
+      ordersSubmitted: rows.filter((event) => event.payload.orderSubmitted === true).length,
       averageScore: scores.length
         ? scores.reduce((sum, value) => sum + value, 0) / scores.length
         : null,
@@ -346,10 +421,11 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
               )}
               <div><span>{l('Average score', '平均分数')}</span><strong>{formatNumber(shadowMetrics.averageScore, 4)}</strong></div>
               <div><span>{l('Inference p95', '推理 P95')}</span><strong>{shadowMetrics.p95Latency == null ? '—' : `${formatNumber(shadowMetrics.p95Latency, 3)} ms`}</strong></div>
-              <div><span>{l('Orders submitted', '提交订单')}</span><strong>0</strong></div>
+              <div><span>{overview?.executionMode === 'PAPER' ? l('Orders requested', '请求订单') : l('Orders submitted', '提交订单')}</span><strong>{formatNumber(overview?.executionMode === 'PAPER' ? Math.max(performance.ordersTotal, shadowMetrics.ordersRequested) : shadowMetrics.ordersSubmitted, 0)}</strong></div>
             </div>
             <div className={styles.metrics}>
-              <div><span>{l('Realized P&L', '已实现盈亏')}</span><strong>—</strong></div>
+              <div><span>{l('Realized P&L', '已实现盈亏')}</span><strong>{overview?.executionMode === 'PAPER' ? formatNumber(performance.realizedPnl) : '—'}</strong></div>
+              <div><span>{l('Net P&L', '净盈亏')}</span><strong>{overview?.executionMode === 'PAPER' ? formatNumber(performance.netPnl) : '—'}</strong></div>
               <div><span>{l('Trades', '交易数')}</span><strong>{formatNumber(performance.tradeCount, 0)}</strong></div>
               <div><span>{l('Win rate', '胜率')}</span><strong>{performance.winRate == null ? '—' : `${formatNumber(performance.winRate * 100, 1)}%`}</strong></div>
             </div>
@@ -435,7 +511,11 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
           </section>
           <section className={styles.card}>
             <div className={styles.eyebrow}>{l('UPSTREAM STRATEGY', '上游策略')}</div>
-            <pre>{overview.upstreamStrategy ? JSON.stringify(overview.upstreamStrategy, null, 2) : l('Direct model strategy; no upstream rule strategy.', '直接模型策略；没有上游规则策略。')}</pre>
+            {overview.upstreamStrategy ? <div className={styles.stack}>
+              <div><span>{l('Strategy ID', '策略 ID')}</span><strong>{String(overview.upstreamStrategy.strategyId ?? '—')}</strong></div>
+              <div><span>{l('Version', '版本')}</span><strong>{String(overview.upstreamStrategy.version ?? '—')}</strong></div>
+              <div><span>{l('SPEC hash', 'SPEC 哈希')}</span><code title={String(overview.upstreamStrategy.specHash ?? '')}>{shortHash(typeof overview.upstreamStrategy.specHash === 'string' ? overview.upstreamStrategy.specHash : null)}</code></div>
+            </div> : <p>{l('Direct model strategy; no upstream rule strategy.', '直接模型策略；没有上游规则策略。')}</p>}
           </section>
           <section className={`${styles.card} ${styles.fullWidth}`}>
             <div className={styles.eyebrow}>{l('VERIFIED ARTIFACTS', '已验证制品')}</div>
