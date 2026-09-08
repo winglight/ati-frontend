@@ -24,6 +24,7 @@ import { instrumentDisplayLabel } from '@utils/instruments';
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
 const MlSpecStrategyDetailModal = lazy(() => import('@components/modals/MlSpecStrategyDetailModal'));
 const SpecPerformanceModal = lazy(() => import('./SpecPerformanceModal'));
+const LocalLlmProviderModal = lazy(() => import('@components/modals/LocalLlmProviderModal'));
 
 type SpecStrategyCardView = {
   deployment: SpecDeploymentSummary;
@@ -415,6 +416,7 @@ function SpecStrategiesPanel() {
     && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.reports.enabled'] !== true
   );
   const token = useAppSelector((state) => state.auth.token);
+  const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const orders = useAppSelector((state) => state.orders.items);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
@@ -423,6 +425,7 @@ function SpecStrategiesPanel() {
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
+  const [providerOpen, setProviderOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
   const [dailyMetricsByDeploymentId, setDailyMetricsByDeploymentId] = useState<
     Record<number, SpecDailyMetrics>
@@ -712,6 +715,15 @@ function SpecStrategiesPanel() {
               </div>
             </div>
             <div className={styles.actionGroup}>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  className={styles.actionButton}
+                  onClick={() => setProviderOpen(true)}
+                >
+                  {t('spec_panel.actions.ai_provider')}
+                </button>
+              ) : null}
               <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
                 Specs
               </button>
@@ -935,6 +947,7 @@ function SpecStrategiesPanel() {
           </AppErrorBoundary>
         ) : null}
         {performanceOpen ? <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} /> : null}
+        {providerOpen ? <LocalLlmProviderModal open={providerOpen} onClose={() => setProviderOpen(false)} /> : null}
       </Suspense>
     </>
   );

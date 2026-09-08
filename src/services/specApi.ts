@@ -86,8 +86,40 @@ export interface SpecBundle {
   compatibilityReports: Array<Record<string, unknown>>;
 }
 
+export type LocalLlmProviderType = 'web_ai' | 'openai' | 'openai_compatible';
+
+export interface LocalLlmProviderStatus {
+  providerType: LocalLlmProviderType;
+  name: string;
+  baseUrl: string;
+  model: string;
+  enabled: boolean;
+  timeoutSeconds: number;
+  apiKeyConfigured: boolean;
+  configured: boolean;
+}
+
+export interface LocalLlmProviderWrite {
+  providerType: LocalLlmProviderType;
+  name: string;
+  baseUrl: string;
+  model: string;
+  enabled: boolean;
+  timeoutSeconds: number;
+  apiKey?: string;
+}
+
+export interface LocalLlmProviderTestResult {
+  ok: boolean;
+  model: string;
+  durationMs: number;
+  error?: string | null;
+}
+
 export interface SpecPackageDetailResponse {
   package: SpecPackageSummary;
+  agentStrategy: boolean;
+  agentProviderRequired: boolean;
 }
 
 export interface SpecUpdateCheckItem {
@@ -1611,3 +1643,27 @@ export const previewSpecRuntimePeriodReport = async (
     method: 'GET'
   });
 };
+
+export const fetchLocalLlmProvider = async (token: string): Promise<LocalLlmProviderStatus> =>
+  requestJson<LocalLlmProviderStatus>('/spec/llm/provider', token, { method: 'GET' });
+
+export const saveLocalLlmProvider = async (
+  token: string,
+  payload: LocalLlmProviderWrite
+): Promise<LocalLlmProviderStatus> =>
+  requestJson<LocalLlmProviderStatus>('/spec/llm/provider', token, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+
+export const testLocalLlmProvider = async (
+  token: string,
+  payload: LocalLlmProviderWrite
+): Promise<LocalLlmProviderTestResult> =>
+  requestJson<LocalLlmProviderTestResult>('/spec/llm/provider/test', token, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+export const clearLocalLlmProvider = async (token: string): Promise<void> =>
+  requestJson<void>('/spec/llm/provider', token, { method: 'DELETE' });
