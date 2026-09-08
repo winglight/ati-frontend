@@ -60,6 +60,21 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /ScreenerResultsTable/);
   });
 
+  it('opens runtime errors directly in the log dialog and renders successful traces', () => {
+    const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
+    const row = source('src/features/screeners/components/ScreenerRow.tsx');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const trace = source('src/features/screeners/components/TraceTable.tsx');
+    assert.match(row, /onOpenLogs/);
+    assert.match(row, /aria-haspopup="dialog"/);
+    assert.match(panel, /setSelectedTab\('logs'\)/);
+    assert.match(panel, /initialTab=\{selectedTab\}/);
+    assert.match(detail, /initialTab \?\? 'overview'/);
+    assert.match(trace, /screeners\.table\.status/);
+    assert.match(trace, /input: item\.input/);
+    assert.match(trace, /output: item\.output/);
+  });
+
   it('navigates candidate history by Screener trading date', () => {
     const api = source('src/services/screenersApi.ts');
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');

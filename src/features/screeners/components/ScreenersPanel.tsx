@@ -7,6 +7,7 @@ import { controlScreenerRuntime, ScreenersApiError, type ScreenerRuntimeCommand 
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
 import { formatScreenerError } from '../errors';
 import ScreenerRow from './ScreenerRow';
+import type { ScreenerDetailTab } from './ScreenerDetailModal';
 import styles from './screeners.module.css';
 
 const ScreenerDetailModal = lazy(() => import('./ScreenerDetailModal'));
@@ -17,6 +18,7 @@ export default function ScreenersPanel() {
   const token = useAppSelector((current) => current.auth.token);
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTab, setSelectedTab] = useState<ScreenerDetailTab>('overview');
   const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,14 @@ export default function ScreenersPanel() {
       {state.status !== 'loading' && !state.order.length ? <div className={styles.empty}>{t('screeners_panel.empty')}</div> : null}
       <div className={styles.rows}>
         {state.order.map((id) => (
-          <ScreenerRow key={id} item={state.itemsById[id]} busy={busyId === id} onOpen={() => setSelectedId(id)} onControl={(command) => void control(id, command)} />
+          <ScreenerRow
+            key={id}
+            item={state.itemsById[id]}
+            busy={busyId === id}
+            onOpen={() => { setSelectedTab('overview'); setSelectedId(id); }}
+            onOpenLogs={() => { setSelectedTab('logs'); setSelectedId(id); }}
+            onControl={(command) => void control(id, command)}
+          />
         ))}
       </div>
       {selected || createOpen ? (
@@ -68,7 +77,8 @@ export default function ScreenersPanel() {
           <ScreenerDetailModal
             item={selected}
             createMode={createOpen}
-            onClose={() => { setSelectedId(null); setCreateOpen(false); }}
+            initialTab={selectedTab}
+            onClose={() => { setSelectedId(null); setSelectedTab('overview'); setCreateOpen(false); }}
             onChanged={refreshOnce}
           />
         </Suspense>
