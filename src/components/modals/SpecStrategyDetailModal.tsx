@@ -4,6 +4,7 @@ import Modal from './Modal';
 import {
   fetchSpecDeploymentDetail,
   fetchSpecDeploymentPerformance,
+  fetchLocalLlmProvider,
   fetchSpecRuntimeLogGroups,
   fetchSpecRiskEESummary,
   mapSpecDeploymentSummary,
@@ -12,6 +13,7 @@ import {
   stopSpecDeployment,
   updateSpecDeployment,
   type SpecDeploymentSummary,
+  type LocalLlmProviderStatus,
   type SpecPerformanceDetailResponse,
   type SpecRiskEESummaryResponse,
   type SpecRuntimeEventSummary
@@ -976,10 +978,12 @@ function SpecStrategyDetailModal({
 }: SpecStrategyDetailModalProps) {
   useTranslation();
   const token = useAppSelector((state) => state.auth.token);
+  const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
   const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
+  const [localLlmProvider, setLocalLlmProvider] = useState<LocalLlmProviderStatus | null>(null);
   const [byDayPerformance, setByDayPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [symbolDraft, setSymbolDraft] = useState('');
@@ -1030,6 +1034,7 @@ function SpecStrategyDetailModal({
     setRiskEESummary(null);
     setPerformance(null);
     setByDayPerformance(null);
+    setLocalLlmProvider(null);
     setError(null);
     setSpecConfigsExpanded(false);
     loadedDetailKeyRef.current = null;
@@ -1066,6 +1071,15 @@ function SpecStrategyDetailModal({
         setRiskEESummary(detailResponse.riskEESummary);
         setPerformance(detailResponse.performance);
         setByDayPerformance(detailResponse.byDayPerformance);
+        if (detail.deploymentValidation?.agentStrategy === true && isAdmin) {
+          void fetchLocalLlmProvider(token)
+            .then((provider) => {
+              if (active) setLocalLlmProvider(provider);
+            })
+            .catch(() => {
+              if (active) setLocalLlmProvider(null);
+            });
+        }
         setSymbolDraft(detail.symbolOverride ?? '');
         setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
@@ -1100,7 +1114,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
+  }, [isAdmin, open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null || !activeDeploymentDetail) {
@@ -1446,6 +1460,38 @@ function SpecStrategyDetailModal({
         typeof runtimeState.riskRuleCount === 'number' ? runtimeState.riskRuleCount : null
     };
   }, [deployment]);
+
+  const isAgentStrategy = deployment?.deploymentValidation?.agentStrategy === true;
+  const agentRuntimeMetrics = useMemo(() => {
+    if (!isAgentStrategy) return null;
+    const decisions = runtimeLogGroups.signal;
+    const allowed = new Set(['OPEN_LONG', 'OPEN_SHORT', 'CLOSE', 'HOLD', 'BUY', 'SELL']);
+    const readAction = (event: SpecRuntimeEventSummary): string => {
+      const payload = isRecord(event.payload) ? event.payload : {};
+      const decision = isRecord(payload.decision) ? payload.decision : {};
+      const data = isRecord(payload.data) ? payload.data : {};
+      return String(payload.action ?? payload.signalAction ?? decision.action ?? data.action ?? '').trim().toUpperCase();
+    };
+    const durations = decisions.flatMap((event) => {
+      const payload = isRecord(event.payload) ? event.payload : {};
+      const raw = payload.durationMs ?? payload.duration_ms ?? payload.latencyMs ?? payload.latency_ms;
+      const value = Number(raw);
+      return Number.isFinite(value) && value >= 0 ? [value] : [];
+    });
+    const valid = decisions.filter((event) => allowed.has(readAction(event))).length;
+    const latest = decisions[0] ?? null;
+    return {
+      calls: decisions.length,
+      valid,
+      invalid: Math.max(0, decisions.length - valid),
+      averageLatency:
+        durations.length > 0
+          ? `${Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length)} ms`
+          : '—',
+      latestAction: latest ? readAction(latest) || 'NO_SIGNAL' : '—',
+      latestAt: latest?.occurredAt ? formatTimestamp(latest.occurredAt) : '—'
+    };
+  }, [isAgentStrategy, runtimeLogGroups.signal]);
 
   const overviewRows = useMemo<OverviewRow[]>(
     () =>
@@ -1802,6 +1848,28 @@ function SpecStrategyDetailModal({
                 </div>
               </div>
             </div>
+
+            {isAgentStrategy && agentRuntimeMetrics ? (
+              <section className={styles.agentPanel}>
+                <div className={styles.agentPanelHeader}>
+                  <div>
+                    <strong>{l('Agent Decision Health', 'Agent 决策健康')}</strong>
+                    <span>{l('Typed LLM decisions only; Risk, Exit Engine, and Order remain deterministic.', '这里只展示结构化 LLM 决策；Risk、Exit Engine 和 Order 仍由确定性运行时处理。')}</span>
+                  </div>
+                  <span className={`${styles.agentStatusTag} ${localLlmProvider?.configured ? styles.agentStatusReady : styles.agentStatusMissing}`}>
+                    {localLlmProvider?.configured ? l('PROVIDER READY', 'PROVIDER 可用') : l('PROVIDER CHECK', '检查 PROVIDER')}
+                  </span>
+                </div>
+                <div className={styles.agentMetricGrid}>
+                  <div><span>{l('Provider / model', 'Provider / 模型')}</span><strong>{localLlmProvider?.configured ? `${localLlmProvider.name} / ${localLlmProvider.model}` : isAdmin ? '—' : l('Admin only', '仅管理员可见')}</strong></div>
+                  <div><span>{l('Decision calls', '决策调用')}</span><strong>{agentRuntimeMetrics.calls}</strong></div>
+                  <div><span>{l('Valid responses', '合法响应')}</span><strong>{agentRuntimeMetrics.valid}</strong></div>
+                  <div><span>NO_SIGNAL</span><strong>{agentRuntimeMetrics.invalid}</strong></div>
+                  <div><span>{l('Average latency', '平均延迟')}</span><strong>{agentRuntimeMetrics.averageLatency}</strong></div>
+                  <div><span>{l('Latest decision', '最近决策')}</span><strong>{agentRuntimeMetrics.latestAction} · {agentRuntimeMetrics.latestAt}</strong></div>
+                </div>
+              </section>
+            ) : null}
 
             <div className={styles.metaStrip}>
               <span>{l('Subscription Bindings:', '订阅绑定：')}{runtimeMeta.subscriptionBindingCount}</span>

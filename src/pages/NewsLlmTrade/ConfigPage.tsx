@@ -11,12 +11,9 @@ import {
   type NewsLlmPromptTemplate
 } from '@services/newsLlmTrade';
 import {
-  fetchLlmConfig,
   fetchLlmTemplates,
-  saveLlmConfig,
   saveLlmTemplates,
-  type LlmPromptTemplate,
-  type LlmProviderConfig
+  type LlmPromptTemplate
 } from '@services/llmApi';
 import { useAppSelector } from '@store/hooks';
 import { formatNewsTimestamp } from '@utils/newsTime';
@@ -99,19 +96,11 @@ function NewsLlmTradeConfigPage() {
     setLoading(true);
     setError(null);
     try {
-      const [configResponse, llmConfigResponse, llmTemplatesResponse] = await Promise.all([
+      const [configResponse, llmTemplatesResponse] = await Promise.all([
         fetchNewsLlmConfig(token),
-        fetchLlmConfig(token),
         fetchLlmTemplates(token)
       ]);
       const baseConfig = configResponse.config ?? EMPTY_CONFIG;
-      const llmConfig = llmConfigResponse.config ?? {
-        url: '',
-        token: '',
-        model: '',
-        timeout_seconds: 30,
-        is_new_session: true
-      };
       const templates = (llmTemplatesResponse.templates ?? [])
         .filter((template) => template.module === NEWS_LLM_MODULE)
         .map<NewsLlmPromptTemplate>((template) => ({
@@ -126,12 +115,7 @@ function NewsLlmTradeConfigPage() {
           : templates[0]?.id ?? null;
       setConfig({
         ...baseConfig,
-        llm: {
-          url: llmConfig.url,
-          token: llmConfig.token,
-          model: llmConfig.model,
-          timeoutSeconds: llmConfig.timeout_seconds
-        },
+        llm: EMPTY_CONFIG.llm,
         prompts: templates,
         activePromptId
       });
@@ -207,13 +191,6 @@ function NewsLlmTradeConfigPage() {
     try {
       const marketData = parseJsonInput(marketDataInput, l('Market Data', '市场数据'));
       const positionData = parseJsonInput(positionDataInput, l('Position Data', '持仓数据'));
-      const llmConfig: LlmProviderConfig = {
-        url: config.llm.url,
-        token: config.llm.token,
-        model: config.llm.model,
-        timeout_seconds: config.llm.timeoutSeconds,
-        is_new_session: true
-      };
       const templates = config.prompts.map<LlmPromptTemplate>((prompt) => ({
         id: prompt.id,
         module: NEWS_LLM_MODULE,
@@ -229,8 +206,7 @@ function NewsLlmTradeConfigPage() {
         (template) => template.module !== NEWS_LLM_MODULE
       );
       const mergedTemplates = [...preserved, ...templates];
-      const [configResponse, templateResponse] = await Promise.all([
-        saveLlmConfig(token, llmConfig),
+      const [templateResponse] = await Promise.all([
         saveLlmTemplates(token, mergedTemplates)
       ]);
       await saveNewsLlmConfig(token, {
@@ -255,12 +231,6 @@ function NewsLlmTradeConfigPage() {
         }));
       setConfig((prev) => ({
         ...prev,
-        llm: {
-          url: configResponse.config.url,
-          token: configResponse.config.token,
-          model: configResponse.config.model,
-          timeoutSeconds: configResponse.config.timeout_seconds
-        },
         prompts: updatedTemplates
       }));
       setSuccess(l('Configuration saved through the main API and synchronized to the news service.', '配置已通过主程序接口保存并同步到新闻服务。'));
@@ -360,58 +330,6 @@ function NewsLlmTradeConfigPage() {
               ))}
             </div>
           )}
-        </section>
-
-        <section className={styles.panel}>
-          <div className={styles.sectionHeader}>
-            <div>
-              <h2 className={styles.sectionTitle}>{l('LLM Service Configuration', 'LLM 服务配置')}</h2>
-              <div className={styles.sectionHint}>{l('Configure endpoint, token, and model parameters.', '配置调用地址、Token 与模型参数。')}</div>
-            </div>
-          </div>
-          <div className={styles.formGrid}>
-            <div className={styles.field}>
-              <label className={styles.label}>LLM URL</label>
-              <input
-                className={styles.input}
-                value={config.llm.url}
-                onChange={(event) => setConfig((prev) => ({ ...prev, llm: { ...prev.llm, url: event.target.value } }))}
-                placeholder="https://api.openai.com/v1/chat/completions"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>{l('Access Token', '访问 Token')}</label>
-              <input
-                className={styles.input}
-                value={config.llm.token}
-                onChange={(event) => setConfig((prev) => ({ ...prev, llm: { ...prev.llm, token: event.target.value } }))}
-                placeholder="sk-..."
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>{l('Model Name', '模型名称')}</label>
-              <input
-                className={styles.input}
-                value={config.llm.model}
-                onChange={(event) => setConfig((prev) => ({ ...prev, llm: { ...prev.llm, model: event.target.value } }))}
-                placeholder="gpt-4o-mini"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>{l('Timeout (seconds)', '超时（秒）')}</label>
-              <input
-                type="number"
-                className={styles.input}
-                value={config.llm.timeoutSeconds}
-                onChange={(event) =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    llm: { ...prev.llm, timeoutSeconds: Number(event.target.value) }
-                  }))
-                }
-              />
-            </div>
-          </div>
         </section>
 
         <section className={styles.panel}>

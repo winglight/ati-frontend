@@ -230,6 +230,71 @@
   word-break: break-word;
 }
 
+.agentPanel {
+  margin-top: 0.95rem;
+  padding: 0.9rem;
+  border: 1px solid #a7f3d0;
+  border-radius: 14px;
+  background: #f0fdf9;
+}
+
+.agentPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-bottom: 0.8rem;
+}
+
+.agentPanelHeader > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.agentPanelHeader strong { color: #0f172a; }
+.agentPanelHeader span { color: #64748b; font-size: 0.76rem; line-height: 1.4; }
+
+.agentStatusTag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.68rem !important;
+  font-weight: 700;
+  line-height: 1.1 !important;
+  white-space: nowrap;
+}
+
+.agentStatusReady { color: #047857 !important; background: #dcfce7; border: 1px solid #86efac; }
+.agentStatusMissing { color: #92400e !important; background: #fef3c7; border: 1px solid #fcd34d; }
+
+.agentMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.agentMetricGrid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #d1fae5;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.agentMetricGrid span { color: #64748b; font-size: 0.74rem; }
+.agentMetricGrid strong { color: #0f172a; font-size: 0.84rem; word-break: break-word; }
+
+@media (max-width: 720px) {
+  .agentMetricGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1100px) {
   .metricStrip {
     grid-template-columns: repeat(4, minmax(120px, 1fr));

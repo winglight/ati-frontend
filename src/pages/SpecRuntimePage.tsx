@@ -23,6 +23,7 @@ import {
   fetchSpecPackageDetail,
   fetchSpecPackages,
   fetchSpecPerformanceSummary,
+  fetchLocalLlmProvider,
   fetchSpecRuntimeBaseline,
   fetchSpecRuntimeSummary,
   fetchSpecRiskEESummary,
@@ -45,6 +46,7 @@ import {
   type SpecPackageSummary,
   type SpecPerformanceSummaryResponse,
   type SpecImportResponse,
+  type LocalLlmProviderStatus,
   type SpecRuntimeBaseline,
   type SpecRiskEEEditablePayload,
   type SpecRiskEESummaryResponse,
@@ -374,6 +376,7 @@ function SpecRuntimePage() {
   useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -389,6 +392,7 @@ function SpecRuntimePage() {
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [packageDetail, setPackageDetail] = useState<SpecPackageDetailResponse | null>(null);
+  const [localLlmProvider, setLocalLlmProvider] = useState<LocalLlmProviderStatus | null>(null);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
   const runtimeBlockingError = useMemo(
     () => resolveSpecRuntimeBlockingError(deploymentDetail?.runtimeState),
@@ -598,6 +602,7 @@ function SpecRuntimePage() {
   useEffect(() => {
     if (!token || selectedPackageId == null) {
       setPackageDetail(null);
+      setLocalLlmProvider(null);
       setUpdateItems([]);
       return;
     }
@@ -608,6 +613,18 @@ function SpecRuntimePage() {
           return;
         }
         setPackageDetail(detail);
+        setLocalLlmProvider(null);
+        if (detail.agentStrategy && isAdmin) {
+          void fetchLocalLlmProvider(token)
+            .then((provider) => {
+              if (active) setLocalLlmProvider(provider);
+            })
+            .catch((nextError) => {
+              if (active) {
+                setError(nextError instanceof Error ? nextError.message : l('Failed to check AI Provider', '检查 AI Provider 失败'));
+              }
+            });
+        }
         const latestVersionId = detail.package.latestVersionId ?? null;
         setSelectedVersionId(latestVersionId);
         setDeploymentForm((current) => ({
@@ -624,7 +641,7 @@ function SpecRuntimePage() {
     return () => {
       active = false;
     };
-  }, [selectedPackageId, token]);
+  }, [isAdmin, selectedPackageId, token]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -773,6 +790,10 @@ function SpecRuntimePage() {
       blockDemoOperation();
       return;
     }
+    if (modal === 'deployment' && packageDetail?.agentStrategy && !isAdmin) {
+      setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
+      return;
+    }
     setActiveModal(modal);
   };
 
@@ -892,6 +913,10 @@ function SpecRuntimePage() {
     if (!token || selectedDeploymentId == null || !deploymentDetail) {
       return;
     }
+    if (deploymentDetail.deploymentValidation?.agentStrategy === true && !isAdmin) {
+      setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
+      return;
+    }
     setBusyAction('delete-deployment');
     setError(null);
     setFeedback(null);
@@ -913,6 +938,19 @@ function SpecRuntimePage() {
       return;
     }
     if (!token || selectedPackageId == null || deploymentForm.versionId <= 0) {
+      return;
+    }
+    if (packageDetail?.agentStrategy && !isAdmin) {
+      setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
+      return;
+    }
+    if (packageDetail?.agentProviderRequired && localLlmProvider?.configured !== true) {
+      setError(
+        l(
+          'Configure AI Provider from Dashboard → SPEC Strategies before creating this Agent Strategy deployment.',
+          '请先从 Dashboard → SPEC 策略列表右上角配置 AI Provider，再创建该 Agent Strategy deployment。'
+        )
+      );
       return;
     }
     setBusyAction('create-deployment');
@@ -1085,6 +1123,10 @@ function SpecRuntimePage() {
     if (!token || selectedDeploymentId == null) {
       return;
     }
+    if (deploymentDetail?.deploymentValidation?.agentStrategy === true && !isAdmin) {
+      setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
+      return;
+    }
     setBusyAction(action);
     setFeedback(null);
     try {
@@ -1163,6 +1205,10 @@ function SpecRuntimePage() {
       return;
     }
     if (!token || !deploymentDetail || selectedPackageId == null) {
+      return;
+    }
+    if (deploymentDetail.deploymentValidation?.agentStrategy === true && !isAdmin) {
+      setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
       return;
     }
     if (latestPackageVersionId == null) {
@@ -1493,6 +1539,9 @@ function SpecRuntimePage() {
                       <p className={styles.detailDescription}>{selectedPackage.description || l('No SPEC description provided.', '未提供 SPEC 描述。')}</p>
                     </div>
                     <div className={styles.heroMeta}>
+                      {packageDetail.agentStrategy ? (
+                        <span className={styles.statusPill}>Agent Strategy</span>
+                      ) : null}
                       {selectedPackage.packageType === 'ML_STRATEGY_PACKAGE' ? (
                         <span className={styles.statusPill}>ML Strategy</span>
                       ) : null}
@@ -1500,6 +1549,22 @@ function SpecRuntimePage() {
                       <span className={styles.inlineMeta}>{l('Current version', '当前版本')} {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
                     </div>
                   </div>
+
+                  {packageDetail.agentStrategy ? (
+                    <div className={localLlmProvider?.configured ? styles.feedbackSuccess : styles.feedbackError}>
+                      {localLlmProvider?.configured
+                        ? l(
+                            `AI Provider ready: ${localLlmProvider.name} / ${localLlmProvider.model}`,
+                            `AI Provider 已就绪：${localLlmProvider.name} / ${localLlmProvider.model}`
+                          )
+                        : isAdmin
+                          ? l(
+                              'AI Provider is not ready. Configure it from Dashboard → SPEC Strategies → AI Provider; credentials are not stored in this deployment.',
+                              'AI Provider 尚未就绪。请前往 Dashboard → SPEC 策略列表 → AI Provider 配置；凭证不会保存在 deployment 中。'
+                            )
+                          : l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。')}
+                    </div>
+                  ) : null}
 
                   <div className={styles.metaList}>
                     <div className={styles.metaRow}><span className={styles.metaKey}>Updated</span><span>{formatDateTime(selectedPackage.updatedAt)}</span></div>
@@ -1879,6 +1944,19 @@ function SpecRuntimePage() {
             <input className={styles.input} value={createForm.packageKey} onChange={(event) => setCreateForm((current) => ({ ...current, packageKey: event.target.value }))} placeholder="package key" />
             <input className={styles.input} value={createForm.versionLabel} onChange={(event) => setCreateForm((current) => ({ ...current, versionLabel: event.target.value }))} placeholder="version label" />
           </div>
+          {packageDetail?.agentStrategy ? (
+            <div className={localLlmProvider?.configured ? styles.feedbackSuccess : styles.feedbackError}>
+              {localLlmProvider?.configured
+                ? l(
+                    `Provider preflight passed: ${localLlmProvider.name} / ${localLlmProvider.model}`,
+                    `Provider 预检通过：${localLlmProvider.name} / ${localLlmProvider.model}`
+                  )
+                : l(
+                    'Provider preflight failed. Close this dialog and configure AI Provider from Dashboard → SPEC Strategies.',
+                    'Provider 预检失败。请关闭弹窗并从 Dashboard → SPEC 策略列表配置 AI Provider。'
+                  )}
+            </div>
+          ) : null}
           <div className={styles.fieldRow}>
             <input className={styles.input} value={createForm.name} onChange={(event) => setCreateForm((current) => ({ ...current, name: event.target.value }))} placeholder="name" />
             <input className={styles.input} value={createForm.tagsText} onChange={(event) => setCreateForm((current) => ({ ...current, tagsText: event.target.value }))} placeholder="tags" />
@@ -1972,7 +2050,15 @@ function SpecRuntimePage() {
             />
           )}
           <div className={styles.buttonRow}>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleCreateDeployment()} disabled={busyAction === 'create-deployment'}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => void handleCreateDeployment()}
+              disabled={
+                busyAction === 'create-deployment'
+                || (packageDetail?.agentStrategy === true && (!isAdmin || localLlmProvider?.configured !== true))
+              }
+            >
               Create Deployment
             </button>
           </div>
