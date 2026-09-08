@@ -27,7 +27,8 @@ import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
 import { zonedLocalDateTimeToUtc } from '../formatBrowserDateTime';
 
-type Tab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions';
+export type ScreenerDetailTab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions';
+type Tab = ScreenerDetailTab;
 const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions'];
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
@@ -47,15 +48,16 @@ const formatCycleTime = (value: unknown, timezone: string): string => {
 interface Props {
   item: ScreenerSummaryItem | null;
   createMode?: boolean;
+  initialTab?: ScreenerDetailTab;
   onClose: () => void;
   onChanged: () => void;
 }
 
-export default function ScreenerDetailModal({ item, createMode, onClose, onChanged }: Props) {
+export default function ScreenerDetailModal({ item, createMode, initialTab, onClose, onChanged }: Props) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, t(`screeners.detail.tabs.${key}`)]);
-  const [tab, setTab] = useState<Tab>(createMode ? 'configuration' : 'overview');
+  const [tab, setTab] = useState<Tab>(createMode ? 'configuration' : initialTab ?? 'overview');
   const [definition, setDefinition] = useState<ScreenerDefinition | null>(null);
   const [capability, setCapability] = useState<ScreenerCapabilityProfile | null>(null);
   const [items, setItems] = useState<Array<Record<string, unknown>>>([]);

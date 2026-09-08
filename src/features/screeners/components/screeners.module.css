@@ -5,6 +5,7 @@
 .screenerRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-surface); overflow: hidden; }
 .rowMain { display: grid; grid-template-columns: minmax(190px, 1.2fr) auto minmax(280px, 1fr); align-items: center; gap: 1rem; min-width: 0; padding: .85rem 1rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .rowMain:hover { background: var(--color-surface-hover); }
+.rowMain:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .rowIdentity { display: flex; min-width: 0; flex-direction: column; gap: .2rem; }
 .rowIdentity strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowIdentity small, .rowMetrics small { color: var(--color-text-secondary); font-size: .72rem; }
@@ -12,6 +13,8 @@
 .rowMetrics > span { display: flex; flex-direction: column; text-align: center; }
 .rowMetrics b { font-size: 1rem; }
 .statePill { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .55rem; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .68rem; font-weight: 700; }
+.statePillButton { border: 0; font: inherit; cursor: pointer; }
+.statePillButton:hover { filter: brightness(.96); text-decoration: underline; }
 .statePill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .stateRUNNING { color: #047857; background: #ecfdf5; }
 .statePREPARING { color: #1d4ed8; background: #eff6ff; }

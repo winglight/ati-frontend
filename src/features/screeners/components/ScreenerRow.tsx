@@ -29,18 +29,19 @@ const errorParts = (value: unknown): { code: string; details: string } => {
 interface Props {
   item: ScreenerSummaryItem;
   onOpen: () => void;
+  onOpenLogs: () => void;
   onControl: (command: 'start' | 'pause' | 'resume' | 'stop') => void;
   busy?: boolean;
 }
 
-export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
+export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy }: Props) {
   const state = String(item.runtime?.state ?? 'STOPPED').toUpperCase();
   const summary = item.runtime?.summary ?? {};
   const lastCycle = record(summary.lastCycleResult);
   const cycleItems = Array.isArray(lastCycle.symbols)
     ? lastCycle.symbols.map(record).filter((value) => text(value.symbol) !== '—')
     : [];
-  const runtimeError = lastCycle.error ?? summary.lastError ?? summary.error;
+  const runtimeError = summary.error ?? summary.lastError ?? lastCycle.error;
   const error = runtimeError == null ? null : errorParts(runtimeError);
   const cycleAt = lastCycle.cycleAt
     ?? summary.updatedAt
@@ -58,22 +59,45 @@ export default function ScreenerRow({ item, onOpen, onControl, busy }: Props) {
   const adapter = item.definition.adapterBinding;
   const timezone = item.definition.timezone ?? 'America/New_York';
   const adapterLabel = [adapter?.provider, adapter?.environment].filter(Boolean).join(' · ') || 'Adapter unavailable';
+  const errorState = Boolean(error) || ['ERROR', 'DEGRADED', 'ADAPTER_UNAVAILABLE'].includes(state);
 
   return (
     <article className={styles.screenerRow}>
-      <button type="button" className={styles.rowMain} onClick={onOpen}>
+      <div
+        className={styles.rowMain}
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpen();
+          }
+        }}
+      >
         <span className={styles.rowIdentity}>
           <strong>{item.definition.name}</strong>
           <small>{adapterLabel} · US Stocks</small>
         </span>
-        <span className={`${styles.statePill} ${styles[`state${state}`] ?? ''}`}><i />{state}</span>
+        {errorState ? (
+          <button
+            type="button"
+            className={`${styles.statePill} ${styles.statePillButton} ${styles[`state${state}`] ?? ''}`}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenLogs();
+            }}
+          ><i />{state}</button>
+        ) : <span className={`${styles.statePill} ${styles[`state${state}`] ?? ''}`}><i />{state}</span>}
         <span className={styles.rowMetrics}>
           <span><b>{number(candidateCount)}</b><small>Candidates</small></span>
           <span><b>{number(qualifiedCount)}</b><small>Qualified</small></span>
           <span><b>{number(watchingCount)}</b><small>Watching</small></span>
           <span><b>{number(eventCount)}</b><small>Events</small></span>
         </span>
-      </button>
+      </div>
       <div className={styles.rowActions}>
         {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>启动</button> : null}
         {pausable ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>暂停</button> : null}
