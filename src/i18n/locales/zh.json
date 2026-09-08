@@ -1233,7 +1233,7 @@
         "hasNews": "必须有新闻"
       }
     },
-    "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）", "columns": { "price": "价格", "volume": "成交量", "change": "涨跌幅 %" } },
+    "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）", "columns": { "price": "价格", "bid": "买价", "ask": "卖价", "volume": "成交量", "change": "涨跌幅 %", "highOfDay": "当日最高价" } },
     "table": { "updated": "更新时间", "rank": "排名", "symbol": "Symbol", "floatShares": "流通股数", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
     "detail": {
       "createTitle": "新建 Screener",

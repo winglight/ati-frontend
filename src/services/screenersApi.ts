@@ -55,6 +55,7 @@ export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerC
 interface ScreenerCandidateQuery {
   offset?: number;
   limit?: number;
+  lifecycle?: string;
   signal?: AbortSignal;
   sessionDate?: string | null;
   cycleId?: string | null;
@@ -70,6 +71,7 @@ export const fetchScreenerCandidates = (
   });
   if (query.sessionDate) params.set('session_date', query.sessionDate);
   if (query.cycleId) params.set('cycle_id', query.cycleId);
+  if (query.lifecycle) params.set('lifecycle', query.lifecycle);
   return request(
     `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidates?${params.toString()}`,
     { signal: query.signal }

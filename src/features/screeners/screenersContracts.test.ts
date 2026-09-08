@@ -58,6 +58,8 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /tab !== 'actions' && candidateAction === null/);
     assert.match(detail, /offset, 50/);
     assert.match(detail, /ScreenerResultsTable/);
+    assert.match(detail, /lifecycle: 'WATCHING'/);
+    assert.doesNotMatch(detail, /setTimeout|setInterval/);
   });
 
   it('opens runtime errors directly in the log dialog and renders successful traces', () => {
@@ -90,14 +92,15 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(calendar, /nextTradingDate/);
   });
 
-  it('keeps candidate navigation right aligned and renders the calendar outside modal clipping', () => {
+  it('keeps the compact candidate toolbar on one row and renders the calendar outside modal clipping', () => {
     const calendar = source('src/features/screeners/components/CandidateDateNavigator.tsx');
     const css = source('src/features/screeners/components/screeners.module.css');
     assert.match(calendar, /createPortal\(/);
     assert.match(calendar, /document\.body/);
     assert.match(calendar, /window\.innerWidth/);
     assert.match(calendar, /window\.innerHeight/);
-    assert.match(css, /\.candidateDateNavigator[^}]*justify-content:\s*flex-end/);
+    assert.match(css, /\.candidatesToolbar[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/);
+    assert.match(css, /\.candidateDateNavigator[^}]*justify-content:\s*flex-start/);
     assert.match(css, /\.cycleNavigator[^}]*justify-content:\s*flex-end/);
     assert.match(css, /\.pagination[^}]*justify-content:\s*flex-end/);
     assert.match(css, /\.candidateCalendar[^}]*position:\s*fixed/);
@@ -156,6 +159,18 @@ describe('Screeners frontend architecture contracts', () => {
       assert.match(preview, new RegExp(field));
       assert.match(results, new RegExp(field));
     }
+  });
+
+  it('keeps Preview and Candidates on the same explicit market-data columns', () => {
+    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
+    for (const field of ['price', 'bid', 'ask', 'volume', 'change_pct', 'high_of_day', 'sector', 'industry']) {
+      assert.match(wizard, new RegExp(`key: '${field}'`));
+      assert.match(detail, new RegExp(`key: '${field}'`));
+    }
+    assert.match(detail, /matchPreviewColumns/);
+    assert.match(results, /columns\?\.map/);
   });
 
   it('shows actual asset values for native thresholds and exposes chart/watch actions', () => {

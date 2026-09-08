@@ -36,7 +36,7 @@ const formatDate = (value: string | null): string => {
   if (!value) return '—';
   return new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
-    month: 'long',
+    month: '2-digit',
     day: '2-digit',
     timeZone: 'UTC'
   }).format(new Date(`${value}T12:00:00Z`));

@@ -14,6 +14,8 @@ interface Props {
   expandable?: boolean;
   timezone?: string;
   showCycleHeader?: boolean;
+  columns?: Array<{ key: string; label: string }>;
+  matchPreviewColumns?: boolean;
 }
 
 const text = (value: unknown) => value == null || value === '' ? '—' : String(value);
@@ -36,11 +38,11 @@ const errorText = (value: unknown): string => {
   return text(error.reasonCode ?? details.message ?? details.code ?? details.type ?? error.stage);
 };
 
-export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true }: Props) {
+export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true, columns, matchPreviewColumns = false }: Props) {
   const { t } = useTranslation();
   const [expandedCycles, setExpandedCycles] = useState<Set<string>>(() => new Set());
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
-  const fieldKeys = Array.from(new Set([
+  const fieldKeys = columns?.map((column) => column.key) ?? Array.from(new Set([
     'sector',
     'industry',
     'subIndustry',
@@ -65,7 +67,7 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
         {showCycleHeader ? <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at, timezone)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header> : null}
         <div className={styles.tableWrap}><table className={styles.traceTable}>
         <thead>
-          <tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{key === 'float_shares' || key === 'floatShares' ? t('screeners.table.floatShares') : fieldLabel(key)}</th>)}<th>{t('screeners.table.supplemental')}</th><th>{t('screeners.table.actions')}</th></tr>
+          <tr>{matchPreviewColumns ? null : <th>{t('screeners.table.rank')}</th>}<th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{columns?.find((column) => column.key === key)?.label ?? (key === 'float_shares' || key === 'floatShares' ? t('screeners.table.floatShares') : fieldLabel(key))}</th>)}{matchPreviewColumns ? null : <th>{t('screeners.table.supplemental')}</th>}<th>{t('screeners.table.actions')}</th></tr>
         </thead>
         <tbody>{visibleItems.map((item, index) => {
           const fields = item.fields && typeof item.fields === 'object'
@@ -77,11 +79,11 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
               className={selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : undefined}
               onClick={() => onSelect?.(String(item.symbol ?? ''))}
             >
-              <td>{text(item.rank ?? index + 1)}</td>
+              {matchPreviewColumns ? null : <td>{text(item.rank ?? index + 1)}</td>}
               <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}</code></a></td>
               <td>{text(item.lifecycle ?? fields.classificationStatus)}</td>
-              {fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key], key)}</td>)}
-              <td>{item.error ? <details className={styles.candidateWarning}><summary>{errorText(item.error)}</summary><pre>{JSON.stringify(item.error, null, 2)}</pre></details> : text(item.supplemental_fields_ready === false ? t('screeners.detail.fieldsPending') : t('screeners.detail.fieldsReady'))}</td>
+              {fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key] ?? item[key], key)}</td>)}
+              {matchPreviewColumns ? null : <td>{item.error ? <details className={styles.candidateWarning}><summary>{errorText(item.error)}</summary><pre>{JSON.stringify(item.error, null, 2)}</pre></details> : text(item.supplemental_fields_ready === false ? t('screeners.detail.fieldsPending') : t('screeners.detail.fieldsReady'))}</td>}
               <td className={styles.candidateActions} onClick={(event) => event.stopPropagation()}>
                 {onWatch ? <button type="button" className={styles.secondaryButton} onClick={() => onWatch(String(item.symbol ?? ''))}>{t('screeners.detail.watch')}</button> : <AddToWatchlistButton symbol={String(item.symbol ?? '')} className={styles.secondaryButton} />}
                 {onTrade ? <button type="button" className={styles.primaryButton} onClick={() => onTrade(String(item.symbol ?? ''))}>{t('screeners.detail.trade')}</button> : null}

@@ -441,8 +441,11 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const previewColumns = useMemo(() => {
     const base = [
       { key: 'price', label: t('screeners.preview.columns.price') },
+      { key: 'bid', label: t('screeners.preview.columns.bid') },
+      { key: 'ask', label: t('screeners.preview.columns.ask') },
       { key: 'volume', label: t('screeners.preview.columns.volume') },
       { key: 'change_pct', label: t('screeners.preview.columns.change') },
+      { key: 'high_of_day', label: t('screeners.preview.columns.highOfDay') },
       { key: 'sector', label: t('screeners.table.sector') },
       { key: 'industry', label: t('screeners.table.industry') }
     ];
