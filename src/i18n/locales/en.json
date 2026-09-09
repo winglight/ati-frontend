@@ -1245,7 +1245,7 @@
       "logsEmpty": "No runtime logs yet",
       "loadMore": "Load more",
       "candidateTotal": "{{count}} candidates",
-      "cycleAndCandidateTotal": "{{cycles}} screening cycles · {{count}} candidate records on the selected trading day",
+      "cycleAndCandidateTotal": "{{cycles}} screening cycles · {{count}} candidates on the selected trading day",
       "calendar": "Calendar",
       "candidateCalendar": "Candidate date calendar",
       "openCandidateCalendar": "Open candidate date calendar",

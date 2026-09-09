@@ -14,6 +14,7 @@ interface Props {
   expandable?: boolean;
   timezone?: string;
   showCycleHeader?: boolean;
+  showCycleColumn?: boolean;
   columns?: Array<{ key: string; label: string }>;
   matchPreviewColumns?: boolean;
 }
@@ -38,7 +39,7 @@ const errorText = (value: unknown): string => {
   return text(error.reasonCode ?? details.message ?? details.code ?? details.type ?? error.stage);
 };
 
-export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true, columns, matchPreviewColumns = false }: Props) {
+export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true, showCycleColumn = false, columns, matchPreviewColumns = false }: Props) {
   const { t } = useTranslation();
   const [expandedCycles, setExpandedCycles] = useState<Set<string>>(() => new Set());
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
@@ -50,13 +51,16 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
       item.fields && typeof item.fields === 'object' ? Object.keys(item.fields) : []
     ))
   ])).sort((left, right) => left.localeCompare(right));
-  const cycles = Array.from(items.reduce((groups, item) => {
+  const groupedCycles = Array.from(items.reduce((groups, item) => {
     const cycleId = String(item.cycle_id ?? item.updated_at ?? 'latest');
     const group = groups.get(cycleId) ?? [];
     group.push(item);
     groups.set(cycleId, group);
     return groups;
   }, new Map<string, Array<Record<string, unknown>>>()));
+  const cycles: Array<[string, Array<Record<string, unknown>>]> = showCycleColumn
+    ? [['all', items]]
+    : groupedCycles;
 
   return (
     <div className={styles.resultCycles}>{cycles.map(([cycleId, cycleItems]) => {
@@ -67,7 +71,7 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
         {showCycleHeader ? <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at, timezone)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header> : null}
         <div className={styles.tableWrap}><table className={styles.traceTable}>
         <thead>
-          <tr>{matchPreviewColumns ? null : <th>{t('screeners.table.rank')}</th>}<th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{columns?.find((column) => column.key === key)?.label ?? (key === 'float_shares' || key === 'floatShares' ? t('screeners.table.floatShares') : fieldLabel(key))}</th>)}{matchPreviewColumns ? null : <th>{t('screeners.table.supplemental')}</th>}<th>{t('screeners.table.actions')}</th></tr>
+          <tr>{showCycleColumn ? <th>{t('screeners.table.time')}</th> : null}{matchPreviewColumns ? null : <th>{t('screeners.table.rank')}</th>}<th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{columns?.find((column) => column.key === key)?.label ?? (key === 'float_shares' || key === 'floatShares' ? t('screeners.table.floatShares') : fieldLabel(key))}</th>)}{matchPreviewColumns ? null : <th>{t('screeners.table.supplemental')}</th>}<th>{t('screeners.table.actions')}</th></tr>
         </thead>
         <tbody>{visibleItems.map((item, index) => {
           const fields = item.fields && typeof item.fields === 'object'
@@ -75,10 +79,11 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
             : {};
           return (
             <tr
-              key={`${cycleId}:${String(item.symbol_key ?? item.symbol ?? index)}`}
+              key={`${String(item.cycle_id ?? cycleId)}:${String(item.symbol_key ?? item.symbol ?? index)}`}
               className={selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : undefined}
               onClick={() => onSelect?.(String(item.symbol ?? ''))}
             >
+              {showCycleColumn ? <td>{formatBrowserDateTime(item.cycle_at ?? item.updated_at, timezone)}</td> : null}
               {matchPreviewColumns ? null : <td>{text(item.rank ?? index + 1)}</td>}
               <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}</code></a></td>
               <td>{text(item.lifecycle ?? fields.classificationStatus)}</td>

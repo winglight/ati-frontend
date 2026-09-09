@@ -58,7 +58,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /tab !== 'actions' && candidateAction === null/);
     assert.match(detail, /offset, 50/);
     assert.match(detail, /ScreenerResultsTable/);
-    assert.match(detail, /lifecycle: 'WATCHING'/);
+    assert.match(detail, /lifecycle: 'CANDIDATE'/);
     assert.doesNotMatch(detail, /setTimeout|setInterval/);
   });
 
@@ -99,9 +99,8 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(calendar, /document\.body/);
     assert.match(calendar, /window\.innerWidth/);
     assert.match(calendar, /window\.innerHeight/);
-    assert.match(css, /\.candidatesToolbar[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/);
+    assert.match(css, /\.candidatesToolbar[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
     assert.match(css, /\.candidateDateNavigator[^}]*justify-content:\s*flex-start/);
-    assert.match(css, /\.cycleNavigator[^}]*justify-content:\s*flex-end/);
     assert.match(css, /\.pagination[^}]*justify-content:\s*flex-end/);
     assert.match(css, /\.candidateCalendar[^}]*position:\s*fixed/);
   });
@@ -171,6 +170,17 @@ describe('Screeners frontend architecture contracts', () => {
     }
     assert.match(detail, /matchPreviewColumns/);
     assert.match(results, /columns\?\.map/);
+  });
+
+  it('renders all daily candidates as one reverse-chronological paged table', () => {
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
+    assert.match(detail, /limit: 15/);
+    assert.match(detail, /offset \+ 15/);
+    assert.match(detail, /showCycleColumn/);
+    assert.doesNotMatch(detail, /selectCandidateCycle|candidateCycles/);
+    assert.match(results, /showCycleColumn \? <th>\{t\('screeners\.table\.time'\)\}/);
+    assert.match(results, /\? \[\['all', items\]\]/);
   });
 
   it('shows actual asset values for native thresholds and exposes chart/watch actions', () => {
