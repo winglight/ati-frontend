@@ -75,7 +75,7 @@
 .scheduleWarning { color: #9a6700; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: 10px 12px; }
 .selectedResultRow { background: var(--color-surface-hover); }
 .candidatesPanel { display: flex; min-width: 0; max-width: 100%; flex-direction: column; gap: .45rem; overflow: visible; }
-.candidatesToolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; min-width: 0; padding: .1rem 0; }
+.candidatesToolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; min-width: 0; padding: .1rem 0; }
 .candidatesSummary { overflow: hidden; color: var(--color-text-secondary); font-size: .72rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .candidateDateNavigator { position: relative; display: flex; min-width: 0; align-items: center; justify-content: flex-start; gap: .3rem; overflow: visible; }
 .candidateDateLabel { display: flex; min-width: 86px; flex-direction: column; align-items: center; gap: .08rem; }
@@ -96,8 +96,6 @@
 .calendarDays > button:hover:not(:disabled) { border-color: var(--color-primary); }
 .calendarDays > .calendarHasCandidates { background: #dcfce7; color: #166534; }
 .calendarDays > .calendarSelected { border-color: var(--color-primary); background: var(--color-primary); color: #fff; font-weight: 700; }
-.cycleNavigator { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: .3rem; }
-.cycleNavigator strong { min-width: 66px; text-align: center; font-size: .78rem; white-space: nowrap; }
 .pagination { display: flex; width: 100%; align-items: center; justify-content: flex-end; gap: .75rem; color: var(--color-text-secondary); font-size: .78rem; }
 .primaryButton, .secondaryButton { padding: .45rem .75rem; border-radius: 7px; cursor: pointer; font: inherit; }
 .primaryButton { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }

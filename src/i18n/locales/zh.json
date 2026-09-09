@@ -1244,7 +1244,7 @@
       "logsEmpty": "暂无运行日志",
       "loadMore": "加载更多",
       "candidateTotal": "共 {{count}} 条候选记录",
-      "cycleAndCandidateTotal": "所选交易日 {{cycles}} 个筛选周期 · 共 {{count}} 条候选记录",
+      "cycleAndCandidateTotal": "所选交易日 {{cycles}} 个筛选周期 · 共 {{count}} 个候选",
       "calendar": "日历",
       "candidateCalendar": "候选日期日历",
       "openCandidateCalendar": "打开候选日期日历",
