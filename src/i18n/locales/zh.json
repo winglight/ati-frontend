@@ -1260,6 +1260,7 @@
       "details": "详情",
       "hideDetails": "仅显示前列结果",
       "fieldsPending": "正在异步补充",
+      "log": "日志",
       "fieldsReady": "已就绪",
       "previousPage": "上一页",
       "nextPage": "下一页",

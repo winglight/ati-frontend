@@ -198,7 +198,8 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
         symbol: output.symbol ?? symbolKey,
         lifecycle,
         fields: record(output.fields),
-        supplemental_fields_ready: output.supplementalFieldsReady !== false
+        supplemental_fields_ready: output.supplementalFieldsReady !== false,
+        error: payload.error ? record(payload.error) : null
       };
       const merged = existingIndex < 0
         ? [...current, next]
