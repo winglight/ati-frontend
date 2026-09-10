@@ -1,6 +1,6 @@
 import styles from './screeners.module.css';
 import { useTranslation } from '@i18n';
-import { formatBrowserDateTime } from '../formatBrowserDateTime';
+import { formatBrowserDateTime, formatBrowserTime } from '../formatBrowserDateTime';
 import { useState } from 'react';
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
 
@@ -42,6 +42,7 @@ const errorText = (value: unknown): string => {
 export default function ScreenerResultsTable({ items, empty, selectedSymbol, onSelect, onWatch, onTrade, expandable = false, timezone, showCycleHeader = true, showCycleColumn = false, columns, matchPreviewColumns = false }: Props) {
   const { t } = useTranslation();
   const [expandedCycles, setExpandedCycles] = useState<Set<string>>(() => new Set());
+  const [expandedLogs, setExpandedLogs] = useState<Set<string>>(() => new Set());
   if (!items.length) return <div className={styles.empty}>{empty}</div>;
   const fieldKeys = columns?.map((column) => column.key) ?? Array.from(new Set([
     'sector',
@@ -83,7 +84,7 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
               className={selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : undefined}
               onClick={() => onSelect?.(String(item.symbol ?? ''))}
             >
-              {showCycleColumn ? <td>{formatBrowserDateTime(item.cycle_at ?? item.updated_at, timezone)}</td> : null}
+              {showCycleColumn ? <td>{formatBrowserTime(item.cycle_at ?? item.updated_at, timezone)}</td> : null}
               {matchPreviewColumns ? null : <td>{text(item.rank ?? index + 1)}</td>}
               <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}</code></a></td>
               <td>{text(item.lifecycle ?? fields.classificationStatus)}</td>
@@ -92,6 +93,18 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
               <td className={styles.candidateActions} onClick={(event) => event.stopPropagation()}>
                 {onWatch ? <button type="button" className={styles.secondaryButton} onClick={() => onWatch(String(item.symbol ?? ''))}>{t('screeners.detail.watch')}</button> : <AddToWatchlistButton symbol={String(item.symbol ?? '')} className={styles.secondaryButton} />}
                 {onTrade ? <button type="button" className={styles.primaryButton} onClick={() => onTrade(String(item.symbol ?? ''))}>{t('screeners.detail.trade')}</button> : null}
+                {item.error ? (() => {
+                  const logKey = `${String(item.cycle_id ?? cycleId)}:${String(item.symbol_key ?? item.symbol ?? index)}`;
+                  const expandedLog = expandedLogs.has(logKey);
+                  return <>
+                    <button type="button" className={styles.secondaryButton} onClick={() => setExpandedLogs((current) => {
+                      const next = new Set(current);
+                      if (expandedLog) next.delete(logKey); else next.add(logKey);
+                      return next;
+                    })}>{t('screeners.detail.log')}</button>
+                    {expandedLog ? <pre className={styles.candidateWarning}>{JSON.stringify(item.error, null, 2)}</pre> : null}
+                  </>;
+                })() : null}
               </td>
             </tr>
           );

@@ -21,6 +21,21 @@ export const formatBrowserDateTime = (value: unknown, timeZone?: string): string
   }
 };
 
+export const formatBrowserTime = (value: unknown, timeZone?: string): string => {
+  if (value == null || value === '') return '—';
+  const raw = String(value);
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return raw;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone
+    }).format(date);
+  } catch {
+    return raw;
+  }
+};
+
 export const zonedLocalDateTimeToUtc = (value: string, timeZone: string): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) throw new Error('screener_datetime_invalid');
