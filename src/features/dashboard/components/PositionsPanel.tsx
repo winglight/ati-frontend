@@ -22,8 +22,6 @@ import { formatPriceWithTick } from '../utils/priceFormatting';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
-type PositionsTab = 'positions' | 'watchlist';
-
 type WatchlistQuoteSnapshot = MarketTickerSnapshot;
 
 type WatchlistColumnKey =
@@ -209,7 +207,6 @@ interface PositionsPanelProps {
   onUpdateWatchlistItem?: (itemId: string, symbol: string) => void;
   onDeleteWatchlistItem?: (itemId: string) => void;
   onMoveWatchlistItem?: (itemId: string, targetGroupId: string, targetIndex: number) => void;
-  onWatchlistOpen?: () => void;
   watchlistTokenProvider?: () => string | null;
 }
 
@@ -516,11 +513,9 @@ function PositionsPanel({
   onUpdateWatchlistItem,
   onDeleteWatchlistItem,
   onMoveWatchlistItem,
-  onWatchlistOpen,
   watchlistTokenProvider
 }: PositionsPanelProps) {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<PositionsTab>('positions');
   const [watchlistColumns, setWatchlistColumns] = useState<WatchlistColumnKey[]>(
     loadInitialWatchlistColumns
   );
@@ -558,26 +553,7 @@ function PositionsPanel({
 
   const headerMeta = (
     <div className={styles.headerTabs}>
-      <div className={styles.tabBar}>
-      <button
-        type="button"
-        className={`${styles.tabButton} ${activeTab === 'positions' ? styles.tabActive : ''}`.trim()}
-        onClick={() => setActiveTab('positions')}
-      >
-        {t('dashboard.positions.tabs.positions', '持仓')}
-      </button>
-      <button
-        type="button"
-        className={`${styles.tabButton} ${activeTab === 'watchlist' ? styles.tabActive : ''}`.trim()}
-        onClick={() => {
-          setActiveTab('watchlist');
-          onWatchlistOpen?.();
-        }}
-      >
-        {t('dashboard.positions.tabs.watchlist', '自选股')}
-      </button>
-      </div>
-      {activeTab === 'positions' && positionAccounts.length > 1 ? (
+      {positionAccounts.length > 1 ? (
         <div className={styles.productTabs} role="tablist" aria-label={t('dashboard.positions.tabs.positions', '持仓')}>
           {positionAccounts.map((item) => {
             const active = item.accountId === selectedPositionAccountId;
@@ -767,7 +743,6 @@ function PositionsPanel({
   useEffect(() => {
     watchlistDesiredSymbolsRef.current = watchlistSymbols;
     const shouldStream =
-      activeTab === 'watchlist' &&
       watchlistSymbols.length > 0 &&
       typeof watchlistTokenProvider === 'function' &&
       Boolean(watchlistTokenProvider());
@@ -817,13 +792,8 @@ function PositionsPanel({
     }
 
     syncWatchlistSubscriptions(watchlistSymbols);
-    return () => {
-      if (activeTab !== 'watchlist') {
-        teardownWatchlistSocket();
-      }
-    };
+    return () => teardownWatchlistSocket();
   }, [
-    activeTab,
     queueWatchlistQuote,
     syncWatchlistSubscriptions,
     teardownWatchlistSocket,
@@ -1061,8 +1031,8 @@ function PositionsPanel({
     );
   };
 
-  const renderWatchlistTab = () => {
-    const quotePending = activeTab === 'watchlist' && Boolean(watchlistTokenProvider) && watchlistSymbols.length > 0 && Object.keys(watchlistQuotes).length === 0;
+  const renderWatchlistSection = () => {
+    const quotePending = Boolean(watchlistTokenProvider) && watchlistSymbols.length > 0 && Object.keys(watchlistQuotes).length === 0;
 
     return (
       <div className={styles.watchlistSection}>
@@ -1497,7 +1467,9 @@ function PositionsPanel({
       className={styles.card}
       headerMeta={headerMeta}
     >
-      {activeTab === 'positions' ? renderPositionsTab() : renderWatchlistTab()}
+      {renderPositionsTab()}
+      <div className={styles.watchlistDivider} />
+      {renderWatchlistSection()}
     </PanelCard>
   );
 }

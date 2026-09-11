@@ -57,15 +57,19 @@ import {
 } from '@services/pnlCalendarApi';
 import { listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
 import { generateTradeLogByAi } from '@services/llmApi';
+import { fetchWatchlist } from '@services/watchlistApi';
+import { fetchBrokerAccountEquity, type BrokerAccountEquityRow } from '@services/pnlShareApi';
 import { resolveOrderActionStatus, resolveOrderOriginLabel } from '@utils/orderLabels';
 import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
+import { formatWithTimezone, normalizeTimestampToUtc } from '@utils/timezone';
 import type {
   MarketBar,
   OrderItem,
   PositionItem,
   StrategyItem,
   StrategyPerformanceSnapshot,
-  TradeMarker
+  TradeMarker,
+  WatchlistGroup
 } from '@features/dashboard/types';
 import {
   buildZonedDate,
@@ -132,13 +136,6 @@ const compactNumber = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1
 });
 
-const browserDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: 'numeric',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit'
-});
-
 const marketDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York',
   year: 'numeric',
@@ -161,8 +158,16 @@ const formatTime = (value?: string | null): string => {
   if (!value) {
     return '--';
   }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? value : browserDateFormatter.format(parsed);
+  const normalized = normalizeTimestampToUtc(value);
+  if (!normalized) {
+    return value;
+  }
+  const formatted = formatWithTimezone(
+    normalized,
+    { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' },
+    typeof navigator === 'undefined' ? undefined : navigator.language
+  );
+  return formatted ?? value;
 };
 
 const shiftDateKey = (dateKey: string, offsetDays: number): string => {
@@ -207,20 +212,54 @@ const shiftMonthAnchor = (anchor: string, offset: number): string => {
 };
 
 const buildEquityPoints = (
-  overview: PnLCalendarOverview,
+  rows: BrokerAccountEquityRow[],
   currentEquity: number
 ): Array<{ label: string; value: number }> => {
-  const labels = overview.charts.dailyCumulative.labels;
-  const cumulative = overview.charts.dailyCumulative.data;
-  if (!labels.length || labels.length !== cumulative.length) {
-    return [
-      { label: '', value: currentEquity },
-      { label: '', value: currentEquity }
-    ];
+  const points = rows
+    .map((row) => ({
+      label: row.trading_date_ny,
+      value: Number(row.latest_equity)
+    }))
+    .filter((point) => point.label && Number.isFinite(point.value));
+  if (points.length) {
+    return points;
   }
-  const endingCumulative = cumulative[cumulative.length - 1] ?? 0;
-  const openingEquity = currentEquity - endingCumulative;
-  return labels.map((label, index) => ({ label, value: openingEquity + (cumulative[index] ?? 0) }));
+  return Number.isFinite(currentEquity) && currentEquity > 0
+    ? [{ label: '', value: currentEquity }, { label: '', value: currentEquity }]
+    : [];
+};
+
+const resolveOrderTimestamp = (order: OrderItem): string | null =>
+  order.positionOpenedAt ?? order.executedAt ?? order.createdAt ?? order.updatedAt ?? null;
+
+const isEntryOrder = (order: OrderItem): boolean => {
+  if (order.status !== 'filled') return false;
+  const effect = String(order.positionEffect ?? order.raw?.position_effect ?? order.raw?.positionEffect ?? '')
+    .trim()
+    .toLowerCase();
+  return effect === 'open' || effect === 'entry' || effect === '';
+};
+
+const resolvePositionOpenedAt = (position: PositionItem, orders: OrderItem[]): string | null => {
+  if (position.positionOpenedAt) return position.positionOpenedAt;
+  const symbol = position.symbol.trim().toUpperCase();
+  const side = position.direction === 'long' ? 'buy' : 'sell';
+  const timestamps = orders
+    .filter((order) => order.symbol.trim().toUpperCase() === symbol && order.side === side && isEntryOrder(order))
+    .map(resolveOrderTimestamp)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => ({ value, timestamp: new Date(normalizeTimestampToUtc(value) ?? value).getTime() }))
+    .filter((item) => Number.isFinite(item.timestamp))
+    .sort((left, right) => left.timestamp - right.timestamp);
+  return timestamps[0]?.value ?? null;
+};
+
+const formatHoldingDuration = (position: PositionItem, orders: OrderItem[], now: number): string => {
+  const openedAt = resolvePositionOpenedAt(position, orders);
+  if (!openedAt) return '--';
+  const timestamp = new Date(normalizeTimestampToUtc(openedAt) ?? openedAt).getTime();
+  if (!Number.isFinite(timestamp)) return '--';
+  return `${Math.max(0, Math.floor((now - timestamp) / 60000))}m`;
 };
 
 function LineChart({
@@ -673,6 +712,12 @@ function MobileMonitorPage() {
   const kline = useAppSelector((state) => state.market.kline);
   const marketStatus = useAppSelector((state) => state.market.status);
   const riskMetrics = useAppSelector((state) => state.risk.metrics);
+  const activeBrokerProfile = useAppSelector((state) =>
+    state.brokerRuntime.profiles.find(
+      (profile) => profile.profileId === state.brokerRuntime.activeProfileId
+    ) ?? null
+  );
+  const brokerAccountId = activeBrokerProfile?.brokerAccountId ?? null;
   const [activeModule, setActiveModule] = useState<ModuleKey>('account');
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [loadedModules, setLoadedModules] = useState<Set<ModuleKey>>(() => new Set(['account']));
@@ -690,7 +735,7 @@ function MobileMonitorPage() {
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
-  const [equityOverview, setEquityOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
+  const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
   const [equityStatus, setEquityStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
@@ -698,6 +743,9 @@ function MobileMonitorPage() {
   const [exitOverlayTargets, setExitOverlayTargets] = useState<Record<string, ExitOverlayTarget>>({});
   const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [aiResult, setAiResult] = useState<string>('');
+  const [watchlistGroups, setWatchlistGroups] = useState<WatchlistGroup[]>([]);
+  const [watchlistStatus, setWatchlistStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
+  const [clockMs, setClockMs] = useState(() => Date.now());
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const calendarTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const accountRealtimeRef = useRef<AccountRealtimeClient | null>(null);
@@ -907,16 +955,16 @@ function MobileMonitorPage() {
   }, [dispatch, legacyStrategiesNeeded, store, strategiesState.status, token]);
 
   useEffect(() => {
-    if (!token || !accountLoaded || equityStatus !== 'idle') {
+    if (!token || !accountLoaded || !brokerAccountId || equityStatus !== 'idle') {
       return;
     }
     let cancelled = false;
     const range = resolveRangeDates('week');
     setEquityStatus('loading');
-    void getPnLCalendarOverview(token, range)
-      .then((nextOverview) => {
+    void fetchBrokerAccountEquity(token, brokerAccountId, { start: range.start, end: range.end })
+      .then((payload) => {
         if (!cancelled) {
-          setEquityOverview(nextOverview);
+          setEquityRows(payload.items);
           setEquityStatus('succeeded');
         }
       })
@@ -928,7 +976,34 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [accountLoaded, equityStatus, token]);
+  }, [accountLoaded, brokerAccountId, equityStatus, token]);
+
+  useEffect(() => {
+    if (!token || !accountLoaded || watchlistStatus !== 'idle') {
+      return;
+    }
+    let cancelled = false;
+    setWatchlistStatus('loading');
+    void fetchWatchlist(token)
+      .then((groups) => {
+        if (!cancelled) {
+          setWatchlistGroups(groups);
+          setWatchlistStatus('succeeded');
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setWatchlistStatus('failed');
+          void error;
+        }
+      });
+    return () => { cancelled = true; };
+  }, [accountLoaded, token, watchlistStatus]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!token || !chartsLoaded) {
@@ -987,8 +1062,8 @@ function MobileMonitorPage() {
   const monthAnchor = calendarAnchor;
   const monthCells = useMemo(() => buildMonthCells(overview.days, monthAnchor), [monthAnchor, overview.days]);
   const equityPoints = useMemo(
-    () => buildEquityPoints(equityOverview, account?.equity ?? 0),
-    [account?.equity, equityOverview]
+    () => buildEquityPoints(equityRows, account?.equity ?? 0),
+    [account?.equity, equityRows]
   );
   const unreadNotifications = notificationsState.items.filter((item) => !item.read);
   const severeNotifications = notificationsState.items.filter((item) => item.severity === 'error');
@@ -1370,10 +1445,30 @@ function MobileMonitorPage() {
                     <span>{l('Unrealized PnL', '浮动盈亏')}</span>
                     <strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong>
                     <div className={styles.smallText}>{formatPct(resolvePositionPnlPct(position))}</div>
+                    <div className={styles.positionDuration}>{l('Held', '持仓')} {formatHoldingDuration(position, orders, clockMs)}</div>
                   </div>
                   </article>
                 );
               }) : <div className={styles.emptyState}>{l('No positions.', '暂无持仓。')}</div>}
+            </div>
+            <div className={styles.sectionHeader}>
+              <h3>{l('Watch List', '自选股')}</h3>
+            </div>
+            <div className={styles.mobileWatchlist}>
+              {watchlistStatus === 'loading' ? <div className={styles.emptyState}>{l('Loading watch list…', '自选股加载中…')}</div> : null}
+              {watchlistStatus !== 'loading' && !watchlistGroups.some((group) => group.items.length) ? (
+                <div className={styles.emptyState}>{l('No watch list symbols.', '暂无自选股。')}</div>
+              ) : null}
+              {watchlistGroups.flatMap((group) => group.items).map((item) => (
+                <button
+                  type="button"
+                  className={styles.mobileWatchlistSymbol}
+                  key={item.id}
+                  onClick={() => setSheet({ type: 'kline', symbol: item.symbol })}
+                >
+                  {item.symbol}
+                </button>
+              ))}
             </div>
           </section>
 
@@ -1505,7 +1600,7 @@ function MobileMonitorPage() {
               )) : <div className={styles.emptyState}>{strategyGroup === 'spec' && specStatus === 'loading' ? l('Loading Spec strategies.', 'Spec 策略加载中。') : l('No strategy records.', '暂无策略记录。')}</div>}
             </div>
             {screenersVisible && strategiesLoaded ? (
-              <Suspense fallback={null}><MobileScreenersSection /></Suspense>
+              <Suspense fallback={null}><MobileScreenersSection onOpenSymbol={(symbol) => setSheet({ type: 'kline', symbol })} /></Suspense>
             ) : null}
           </section>
 
@@ -1659,6 +1754,7 @@ function MobileMonitorPage() {
           <SheetView
             sheet={sheet}
             onClose={() => setSheet(null)}
+            brokerAccountId={brokerAccountId}
             orders={symbolOrders}
             rootState={store.getState()}
             klineBars={sheet.type === 'kline' ? (kline?.bars ?? []) : []}
@@ -1691,6 +1787,7 @@ function MobileMonitorPage() {
 function SheetView({
   sheet,
   onClose,
+  brokerAccountId,
   orders,
   rootState,
   klineBars,
@@ -1706,6 +1803,7 @@ function SheetView({
 }: {
   sheet: Sheet;
   onClose: () => void;
+  brokerAccountId: string | null;
   orders: OrderItem[];
   rootState: RootState;
   klineBars: MarketBar[];
@@ -1737,7 +1835,7 @@ function SheetView({
   onCancelOrder: (order: OrderItem) => void;
 }) {
   if (sheet.type === 'equityCurve') {
-    return <EquityCurveSheet onClose={onClose} />;
+    return <EquityCurveSheet onClose={onClose} brokerAccountId={brokerAccountId} />;
   }
 
   if (sheet.type === 'order') {
@@ -1865,24 +1963,25 @@ function SheetView({
   );
 }
 
-function EquityCurveSheet({ onClose }: { onClose: () => void }) {
+function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; brokerAccountId: string | null }) {
   const token = useAppSelector((state) => state.auth.token);
   const equity = useAppSelector((state) => state.account.summary?.equity ?? 0);
   const [range, setRange] = useState<EquityRange>('week');
-  const [data, setData] = useState<PnLCalendarOverview>(() => createEmptyOverview());
+  const [rows, setRows] = useState<BrokerAccountEquityRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'succeeded' | 'failed'>('loading');
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !brokerAccountId) {
       setStatus('failed');
       return;
     }
     let active = true;
     setStatus('loading');
-    void getPnLCalendarOverview(token, resolveRangeDates(range))
-      .then((overview) => {
+    const bounds = resolveRangeDates(range);
+    void fetchBrokerAccountEquity(token, brokerAccountId, bounds)
+      .then((payload) => {
         if (active) {
-          setData(overview);
+          setRows(payload.items);
           setStatus('succeeded');
         }
       })
@@ -1894,10 +1993,10 @@ function EquityCurveSheet({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [range, token]);
+  }, [brokerAccountId, range, token]);
 
-  const points = useMemo(() => buildEquityPoints(data, equity), [data, equity]);
-  const change = points[points.length - 1].value - points[0].value;
+  const points = useMemo(() => buildEquityPoints(rows, equity), [equity, rows]);
+  const change = points.length > 1 ? points[points.length - 1].value - points[0].value : 0;
   return (
     <>
       <button type="button" className={styles.sheetBackdrop} aria-label={l('Close equity curve', '关闭权益曲线')} onClick={onClose} />
@@ -1921,7 +2020,7 @@ function EquityCurveSheet({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className={styles.equityChartShell}>
-          {status === 'failed' ? <div className={styles.emptyState}>{l('Equity curve is unavailable.', '权益曲线暂不可用。')}</div> : <LineChart points={points} />}
+          {status === 'failed' || !points.length ? <div className={styles.emptyState}>{l('Equity curve is unavailable.', '权益曲线暂不可用。')}</div> : <LineChart points={points} />}
           {status === 'loading' ? <span className={styles.chartLoading}>{l('Loading', '加载中')}…</span> : null}
         </div>
         <div className={styles.chartAxisLabels}>

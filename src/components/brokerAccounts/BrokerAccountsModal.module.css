@@ -10,7 +10,14 @@
 .form label { display: grid; gap: .3rem; }
 .form input, .form select { padding: .55rem .65rem; border-radius: .4rem; border: 1px solid #475569; background: rgba(15, 23, 42, .65); color: inherit; }
 .actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
-.actions button, .sidebarHeader button { padding: .45rem .75rem; border-radius: .4rem; }
+.primaryButton, .secondaryButton, .dangerButton { min-height: 34px; padding: 0.4rem 0.8rem; border-radius: var(--radius-sm, 8px); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+.primaryButton { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }
+.primaryButton:hover:not(:disabled) { border-color: var(--color-primary-dark); background: var(--color-primary-dark); }
+.secondaryButton { border: 1px solid var(--color-border-subtle); background: var(--color-surface); color: var(--color-text-primary); }
+.secondaryButton:hover:not(:disabled) { background: var(--color-surface-hover); }
+.dangerButton { border: 1px solid #fca5a5; background: #fee2e2; color: #b91c1c; }
+.dangerButton:hover:not(:disabled) { border-color: #f87171; background: #fecaca; }
+.primaryButton:disabled, .secondaryButton:disabled, .dangerButton:disabled { cursor: not-allowed; opacity: .6; }
 .accountDetails > div:first-child { display: flex; align-items: center; gap: .75rem; }
 .accountDetails dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .accountDetails dl div { padding: .75rem; border: 1px solid rgba(148, 163, 184, .25); border-radius: .5rem; }

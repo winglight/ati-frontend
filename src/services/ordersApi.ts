@@ -42,6 +42,8 @@ export interface OrderRecordPayload {
   rule_id?: string | null;
   notes?: string | null;
   position_effect?: string | null;
+  position_opened_at?: string | null;
+  positionOpenedAt?: string | null;
   decision_trace_id?: string | null;
   sim_run_id?: string | null;
   exec_plan_id?: string | null;
@@ -644,6 +646,7 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     updatedAt: resolveTimestamp(payload),
     createdAt,
     executedAt,
+    positionOpenedAt: toNullableString(recordMap.position_opened_at ?? recordMap.positionOpenedAt),
     exchange: toNullableString(exchangeCandidate),
     secType: toNullableString(secTypeCandidate),
     account: toNullableString(accountCandidate),

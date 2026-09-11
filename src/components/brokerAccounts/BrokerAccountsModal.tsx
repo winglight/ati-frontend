@@ -197,7 +197,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
             <strong>Accounts</strong>
-            {isAdmin ? <button type="button" disabled={busy || createTypes.length === 0} onClick={() => {
+            {isAdmin ? <button type="button" className={styles.primaryButton} disabled={busy || createTypes.length === 0} onClick={() => {
               setCreating(true);
               setEditingId(null);
               setSelectedId(null);
@@ -231,7 +231,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               <label>Display name<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
               {configFields.map(([key, definition]) => <label key={key}>{definition.title ?? key}<input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
               {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? 'Leave blank to keep current credential' : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
-              <div className={styles.actions}><button type="button" onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" disabled={busy}>{editingId ? 'Save and validate' : 'Validate broker account'}</button></div>
+              <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? 'Save and validate' : 'Validate broker account'}</button></div>
             </form>
           ) : selected ? (
             <div className={styles.accountDetails}>
@@ -261,7 +261,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 <div className={styles.deploymentNotice}><strong>Multiple accounts: Not supported</strong><p>To replace the IB account, run the documented maintenance script on the host.</p></div>
               ) : isAdmin ? (
                 <div className={styles.actions}>
-                  <button type="button" disabled={busy || selected.active} onClick={() => {
+                  <button type="button" className={styles.secondaryButton} disabled={busy || selected.active} onClick={() => {
                     const configValues = Object.fromEntries(
                       Object.entries(selected.config ?? {}).map(([key, value]) => [key, String(value ?? '')])
                     );
@@ -275,9 +275,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                     });
                     setDirty(false);
                   }}>Edit</button>
-                  <button type="button" disabled={busy} onClick={() => void run(() => validateBrokerAccount(token, selected.profile_id))}>Validate</button>
-                  <button type="button" disabled={busy || selected.active || selected.lifecycle_status !== 'ready'} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
-                  <button type="button" disabled={busy || selected.active} onClick={() => {
+                  <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void run(() => validateBrokerAccount(token, selected.profile_id))}>Validate</button>
+                  <button type="button" className={styles.primaryButton} disabled={busy || selected.active || selected.lifecycle_status !== 'ready'} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
+                  <button type="button" className={styles.dangerButton} disabled={busy || selected.active} onClick={() => {
                     if (globalThis.confirm(`Delete ${selected.display_name}?`)) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));
                   }}>Delete</button>
                 </div>
