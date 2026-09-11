@@ -1124,6 +1124,7 @@
       "screener_preview_failed": "Screener 预览失败，请检查配置后重试。",
       "screener_preview_stage_timeout": "等待 Broker Adapter 返回数据时超时，请检查 Broker 连接后重新预览。",
       "screener_preview_status_unavailable": "无法获取预览结果，请检查连接后重新运行预览。",
+      "screeners_trade_parameters_invalid": "交易数量必须大于 0，最大成交数量必须是正整数。",
       "screeners_invalid_response": "Screener 服务返回了异常数据，请刷新页面后重试。",
       "screeners_request_failed": "Screener 操作失败，请重试。",
       "default": "无法完成 Screener 操作，请刷新页面后重试；如果问题持续，请在“详情”中检查配置。"
@@ -1290,6 +1291,8 @@
       "selectWatchlist": "选择 Watch List",
       "addWatchlist": "加入 Watch List",
       "selectStrategy": "选择 SPEC 策略",
+      "tradeQuantity": "交易数量",
+      "maxFilledOrders": "最大成交数量",
       "createDeployment": "创建 Deployment",
       "manualDeploymentHint": "创建固定 Symbol 的草稿 Deployment；检查策略与风险参数后再手动启动。",
       "automation": "自动单次交易",

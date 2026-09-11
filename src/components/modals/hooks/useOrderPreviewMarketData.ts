@@ -3,7 +3,7 @@ import { useStore } from 'react-redux';
 import { useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
 import type { MarketBar } from '@features/dashboard/types';
-import { loadMarketSnapshot, dedupeMarketBars } from '@services/marketApi';
+import { dedupeMarketBars } from '@services/marketApi';
 import { normalizeTickerPayload, normalizeBarEventPayload } from '@services/marketNormalization';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 
@@ -222,49 +222,10 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
       return;
     }
 
-    let cancelled = false;
+    // The WebSocket subscription below sends the initial ticker/bar snapshot.
+    // Do not fetch a REST market snapshot here: opening an order/trade modal
+    // must never start a historical kline + availability request chain.
     setState((previous) => ({ ...previous, loading: true, error: null }));
-
-    void loadMarketSnapshot(token, {
-      symbol: trimmedSymbol,
-      timeframe: SNAPSHOT_TIMEFRAME,
-      intervalSeconds: SNAPSHOT_INTERVAL_SECONDS,
-      durationSeconds: SNAPSHOT_DURATION_SECONDS
-    })
-      .then((snapshot) => {
-        if (cancelled) {
-          return;
-        }
-        const nextBars = snapshot.kline?.bars
-          ? limitBars(dedupeMarketBars(snapshot.kline.bars))
-          : [];
-        const ticker = snapshot.ticker;
-        const derivedPrice = extractFinitePrice([
-          ticker?.last,
-          ticker?.midPrice,
-          ticker?.close,
-          ticker?.bid,
-          ticker?.ask,
-          nextBars.length ? nextBars[nextBars.length - 1]?.close : null
-        ]);
-        setState({
-          currentPrice: derivedPrice,
-          bars: nextBars,
-          loading: false,
-          error: null
-        });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : '获取行情快照失败';
-        setState((previous) => ({ ...previous, loading: false, error: message }));
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [clearSubscription, open, resetState, symbol, token]);
 
   useEffect(() => {
@@ -310,7 +271,7 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
             typeof envelope.message === 'string' && envelope.message
               ? envelope.message
               : '行情推送出现错误';
-          setState((previous) => ({ ...previous, error: message }));
+          setState((previous) => ({ ...previous, loading: false, error: message }));
           return;
         }
         if (envelope.type === 'ack') {
@@ -363,6 +324,7 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
               }
             }
           }
+          setState((previous) => ({ ...previous, loading: false }));
           return;
         }
         if (envelope.type !== 'event') {
@@ -443,12 +405,12 @@ export default function useOrderPreviewMarketData(symbol: string, open: boolean)
       },
       onError: () => {
         if (!disposed) {
-          setState((previous) => ({ ...previous, error: '实时行情连接异常' }));
+          setState((previous) => ({ ...previous, loading: false, error: '实时行情连接异常' }));
         }
       },
       onClose: () => {
         if (!disposed) {
-          setState((previous) => ({ ...previous, error: '实时行情连接已断开' }));
+          setState((previous) => ({ ...previous, loading: false, error: '实时行情连接已断开' }));
         }
       }
     });
