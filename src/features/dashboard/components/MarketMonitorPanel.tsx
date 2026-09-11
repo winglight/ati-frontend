@@ -920,7 +920,7 @@ const computeDistribution = (
                   timeframe={selectedTimeframe}
                   onLayersChange={handleIndicatorLayersChange}
                 />
-                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} />
+                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
                 <button
                   type="button"
                   className={styles.actionButton}

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Modal from '@components/modals/Modal';
 import { useTranslation } from '@i18n';
 import { addWatchlistItem, fetchWatchlist } from '@services/watchlistApi';
@@ -11,9 +11,10 @@ interface Props {
   symbol: string;
   className?: string;
   label?: string;
+  iconOnly?: boolean;
 }
 
-export default function AddToWatchlistButton({ symbol, className, label }: Props) {
+export default function AddToWatchlistButton({ symbol, className, label, iconOnly = false }: Props) {
   const { t } = useTranslation();
   const token = useSyncExternalStore(
     store.subscribe,
@@ -25,7 +26,26 @@ export default function AddToWatchlistButton({ symbol, className, label }: Props
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isWatched, setIsWatched] = useState(false);
+  const [watchlistKnown, setWatchlistKnown] = useState(false);
   const normalizedSymbol = symbol.trim().toUpperCase();
+
+  useEffect(() => {
+    let active = true;
+    setIsWatched(false);
+    setWatchlistKnown(false);
+    if (!iconOnly || !token || !normalizedSymbol) return () => { active = false; };
+    void fetchWatchlist(token)
+      .then((loaded) => {
+        if (!active) return;
+        setIsWatched(loaded.some((group) => group.items.some((item) => item.symbol === normalizedSymbol)));
+        setWatchlistKnown(true);
+      })
+      .catch(() => {
+        if (active) setWatchlistKnown(true);
+      });
+    return () => { active = false; };
+  }, [iconOnly, normalizedSymbol, token]);
 
   const add = async (targetGroupId: string) => {
     const token = store.getState().auth.token;
@@ -35,6 +55,8 @@ export default function AddToWatchlistButton({ symbol, className, label }: Props
     try {
       await addWatchlistItem(token, targetGroupId, normalizedSymbol);
       setOpen(false);
+      setIsWatched(true);
+      setWatchlistKnown(true);
       store.dispatch(addToast({
         message: t('watchlistAction.added', { symbol: normalizedSymbol }),
         variant: 'success'
@@ -48,7 +70,7 @@ export default function AddToWatchlistButton({ symbol, className, label }: Props
 
   const begin = async () => {
     const token = store.getState().auth.token;
-    if (!token || !normalizedSymbol || busy) return;
+    if (!token || !normalizedSymbol || busy || (iconOnly && isWatched)) return;
     setBusy(true);
     setError(null);
     try {
@@ -75,8 +97,21 @@ export default function AddToWatchlistButton({ symbol, className, label }: Props
 
   return (
     <>
-      <button type="button" className={className} disabled={!token || !normalizedSymbol || busy} onClick={() => void begin()}>
-        {busy ? t('watchlistAction.adding') : label ?? t('watchlistAction.watch')}
+      <button
+        type="button"
+        className={`${className ?? ''} ${iconOnly ? styles.iconButton : ''} ${iconOnly && isWatched ? styles.iconButtonWatched : ''}`.trim()}
+        disabled={!token || !normalizedSymbol || busy || (iconOnly && (!watchlistKnown || isWatched))}
+        aria-label={iconOnly ? t(isWatched ? 'watchlistAction.watched' : 'watchlistAction.watchAria', { symbol: normalizedSymbol }) : undefined}
+        aria-pressed={iconOnly ? isWatched : undefined}
+        title={iconOnly ? t(isWatched ? 'watchlistAction.watched' : 'watchlistAction.watchAria', { symbol: normalizedSymbol }) : undefined}
+        onClick={() => void begin()}
+      >
+        {iconOnly ? (
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M2.2 12s3.5-5.6 9.8-5.6S21.8 12 21.8 12 18.3 17.6 12 17.6 2.2 12 2.2 12Z" />
+            <circle cx="12" cy="12" r="2.7" />
+          </svg>
+        ) : busy ? t('watchlistAction.adding') : label ?? t('watchlistAction.watch')}
       </button>
       <Modal open={open} title={t('watchlistAction.title', { symbol: normalizedSymbol })} size="md" onClose={() => setOpen(false)}>
         <div className={styles.content}>

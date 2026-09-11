@@ -1626,6 +1626,8 @@
   },
   "watchlistAction": {
     "watch": "Watch",
+    "watchAria": "Add {{symbol}} to the Watch List",
+    "watched": "{{symbol}} is in the Watch List",
     "adding": "Adding…",
     "add": "Add to Watch List",
     "added": "{{symbol}} was added to the Watch List.",

@@ -1,6 +1,8 @@
 import type { ScreenerSummaryItem } from '../types';
 import styles from './screeners.module.css';
 import { formatBrowserDateTime } from '../formatBrowserDateTime';
+import { useTranslation } from '@i18n';
+import { BASE_CANDIDATE_FIELD_KEYS } from '../candidateFields';
 
 const number = (value: unknown): string => typeof value === 'number' ? value.toLocaleString() : '0';
 const record = (value: unknown): Record<string, unknown> => (
@@ -8,6 +10,12 @@ const record = (value: unknown): Record<string, unknown> => (
 );
 const text = (value: unknown): string => value == null || value === '' ? '—' : String(value);
 const fieldLabel = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+const chartHref = (symbol: string) => `/?symbol=${encodeURIComponent(symbol)}#market-monitor`;
+const fieldValue = (value: unknown, key: string): string => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return text(value);
+  if (['volume', 'float_shares', 'floatShares'].includes(key)) return Math.round(value).toLocaleString();
+  return value.toFixed(2);
+};
 
 const errorParts = (value: unknown): { code: string; details: string } => {
   const error = record(value);
@@ -35,6 +43,7 @@ interface Props {
 }
 
 export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy }: Props) {
+  const { t } = useTranslation();
   const state = String(item.runtime?.state ?? 'STOPPED').toUpperCase();
   const summary = item.runtime?.summary ?? {};
   const lastCycle = record(summary.lastCycleResult);
@@ -48,7 +57,10 @@ export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy 
     ?? item.runtime?.heartbeat_at
     ?? item.runtime?.updated_at
     ?? item.definition.updated_at;
-  const fieldKeys = Array.from(new Set(cycleItems.flatMap((value) => Object.keys(record(value.fields)))));
+  const fieldKeys = Array.from(new Set([
+    ...BASE_CANDIDATE_FIELD_KEYS,
+    ...cycleItems.flatMap((value) => Object.keys(record(value.fields)))
+  ]));
   const candidateCount = summary.candidateCount ?? summary.candidates ?? 0;
   const qualifiedCount = summary.qualifiedCount ?? summary.qualified ?? 0;
   const watchingCount = summary.watchingCount ?? summary.watching ?? 0;
@@ -114,10 +126,11 @@ export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy 
           <table className={styles.rowRecentTable}>
             {cycleItems.length ? (
               <>
-                <thead><tr><th>Rank</th><th>Symbol</th><th>Status</th>{fieldKeys.map((key) => <th key={key}>{fieldLabel(key)}</th>)}</tr></thead>
+                <thead><tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{key === 'price' ? t('screeners.preview.columns.price') : key === 'bid' ? t('screeners.preview.columns.bid') : key === 'ask' ? t('screeners.preview.columns.ask') : key === 'volume' ? t('screeners.preview.columns.volume') : key === 'change_pct' ? t('screeners.preview.columns.change') : key === 'high_of_day' ? t('screeners.preview.columns.highOfDay') : key === 'sector' ? t('screeners.table.sector') : key === 'industry' ? t('screeners.table.industry') : fieldLabel(key)}</th>)}</tr></thead>
                 <tbody>{cycleItems.map((value, index) => {
                   const fields = record(value.fields);
-                  return <tr key={text(value.symbolKey ?? value.symbol ?? index)}><td>{text(value.rank ?? index + 1)}</td><td><code>{text(value.symbol)}</code></td><td>{text(value.status ?? (Object.keys(fields).length ? 'AVAILABLE' : 'PENDING_FIELDS'))}</td>{fieldKeys.map((key) => <td key={key}>{text(fields[key])}</td>)}</tr>;
+                  const symbol = text(value.symbol);
+                  return <tr key={text(value.symbolKey ?? value.symbol ?? index)}><td>{text(value.rank ?? index + 1)}</td><td><a className={styles.symbolLink} href={chartHref(symbol)} target="_blank" rel="noreferrer"><code>{symbol}</code></a></td><td>{text(value.status ?? (Object.keys(fields).length ? 'AVAILABLE' : 'PENDING_FIELDS'))}</td>{fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key] ?? value[key], key)}</td>)}</tr>;
                 })}</tbody>
               </>
             ) : error ? (
