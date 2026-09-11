@@ -26,6 +26,7 @@ import styles from './SpecStrategyDetailModal.module.css';
 import i18n, { useTranslation } from '@i18n';
 import { instrumentDisplayLabel, resolveInstrumentTypeHint } from '@utils/instruments';
 import { resolveSpecRuntimeBlockingError } from '@utils/specRuntimeError';
+import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -206,7 +207,61 @@ const collectReasonTexts = (value: unknown, result: string[]) => {
   });
 };
 
+const globalHaltMetrics = (
+  event: SpecRuntimeEventSummary
+): Record<string, number | string | null> | null => {
+  if (event.eventType !== 'risk') {
+    return null;
+  }
+  const payload = isRecord(event.payload) ? event.payload : {};
+  const candidates = [payload, ...asArray(payload.events)];
+  const globalHaltEvent = candidates.find((candidate) => {
+    const metrics = isRecord(candidate.metrics) ? candidate.metrics : null;
+    return metrics?.event === 'GLOBAL_TRADING_HALTED';
+  });
+  const source = globalHaltEvent && isRecord(globalHaltEvent.metrics)
+    ? globalHaltEvent.metrics
+    : null;
+  if (!source) {
+    return null;
+  }
+  const metrics: Record<string, number | string | null> = {};
+  Object.entries(source).forEach(([key, value]) => {
+    if (typeof value === 'number' || typeof value === 'string' || value === null) {
+      metrics[key] = value;
+    }
+  });
+  const ruleId =
+    readString(payload.ruleId ?? payload.rule_id) ??
+    readString(globalHaltEvent?.id);
+  metrics.scope =
+    readString(metrics.scope) ??
+    readString(payload.scope) ??
+    (ruleId?.split(':')[1] || null) ??
+    readString(payload.symbol);
+  metrics.until = readString(metrics.until) ?? readString(metrics.halt_until);
+  return metrics;
+};
+
+const localizedGlobalHaltReason = (event: SpecRuntimeEventSummary): string | null => {
+  const metrics = globalHaltMetrics(event);
+  if (!metrics) {
+    return null;
+  }
+  const locale = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en')
+    ? 'en'
+    : 'zh';
+  return buildGlobalHaltLocalizedContent(
+    String(metrics.symbol ?? ''),
+    metrics
+  )?.[locale]?.message?.trim() || null;
+};
+
 const extractEventReasons = (event: SpecRuntimeEventSummary): string[] => {
+  const globalHaltReason = localizedGlobalHaltReason(event);
+  if (globalHaltReason) {
+    return [globalHaltReason];
+  }
   const raw: string[] = [];
   collectReasonTexts(isRecord(event.payload) ? event.payload : {}, raw);
   const seen = new Set<string>();

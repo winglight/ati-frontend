@@ -1125,6 +1125,7 @@
       "screener_preview_failed": "The Screener preview could not be completed. Review the configuration and try again.",
       "screener_preview_stage_timeout": "The Screener preview timed out while waiting for the Broker Adapter. Check the broker connection and try again.",
       "screener_preview_status_unavailable": "The preview result could not be retrieved. Check the connection and run the preview again.",
+      "screeners_trade_parameters_invalid": "Trade quantity must be positive and maximum filled orders must be a positive integer.",
       "screeners_invalid_response": "The Screener service returned an invalid response. Refresh the page and try again.",
       "screeners_request_failed": "The Screener operation failed. Please try again.",
       "default": "The Screener operation could not be completed. Refresh the page and try again; if the problem continues, review the configuration in Details."
@@ -1291,6 +1292,8 @@
       "selectWatchlist": "Select Watch List",
       "addWatchlist": "Add to Watch List",
       "selectStrategy": "Select SPEC strategy",
+      "tradeQuantity": "Trade quantity",
+      "maxFilledOrders": "Maximum filled orders",
       "createDeployment": "Create Deployment",
       "manualDeploymentHint": "Creates a draft fixed-symbol Deployment. Review the strategy and risk settings before starting it manually.",
       "automation": "Automatic one-shot trading",

@@ -91,6 +91,8 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
   const [specPackageId, setSpecPackageId] = useState(0);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [candidateAction, setCandidateAction] = useState<'watch' | 'trade' | null>(null);
+  const [tradeQuantity, setTradeQuantity] = useState('1000');
+  const [maxFilledOrders, setMaxFilledOrders] = useState('1');
   const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
   const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? [] : []);
@@ -242,6 +244,10 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
   const openCandidateAction = (kind: 'watch' | 'trade', symbol: string) => {
     setSelectedSymbol(symbol);
     setCandidateAction(kind);
+    if (kind === 'trade') {
+      setTradeQuantity('1000');
+      setMaxFilledOrders('1');
+    }
     setActionMessage(null);
   };
 
@@ -348,6 +354,12 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
     if (!token || !selectedSymbol || !specPackageId) return;
     const pkg = specPackages.find((item) => item.id === specPackageId);
     if (!pkg?.latestVersionId) return;
+    const quantity = Number(tradeQuantity);
+    const fillLimit = Number(maxFilledOrders);
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(fillLimit) || fillLimit < 1) {
+      setError('screeners_trade_parameters_invalid');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -356,7 +368,11 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
         versionId: pkg.latestVersionId,
         runtimeProfileKey: 'strategy-spec-service-default',
         symbolOverride: selectedSymbol,
-        runtimeOverride: { _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' } }
+        runtimeOverride: {
+          quantity,
+          maxFilledOrders: Math.floor(fillLimit),
+          _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' }
+        }
       });
       setActionMessage(t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: deployment.deploymentId }));
       setCandidateAction(null);
@@ -584,9 +600,13 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
             {candidateAction === 'watch' ? (
               <label className={styles.fieldLabel}><span>{t('screeners.detail.selectWatchlist')}</span><select value={watchlistGroupId} onChange={(event) => setWatchlistGroupId(event.target.value)}><option value="">{t('screeners.detail.selectWatchlist')}</option>{watchlistGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
             ) : (
-              <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
+              <>
+                <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
+                <label className={styles.fieldLabel}><span>{t('screeners.detail.tradeQuantity')}</span><input type="number" min="0.000001" step="any" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} /></label>
+                <label className={styles.fieldLabel}><span>{t('screeners.detail.maxFilledOrders')}</span><input type="number" min="1" step="1" value={maxFilledOrders} onChange={(event) => setMaxFilledOrders(event.target.value)} /></label>
+              </>
             )}
-            <div className={styles.modalActionRow}><button type="button" className={styles.secondaryButton} onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>
+            <div className={styles.modalActionRow}><button type="button" className={styles.secondaryButton} onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxFilledOrders)) || Number(maxFilledOrders) < 1)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>
           </div>
         </Modal>
       ) : null}

@@ -47,6 +47,12 @@ describe('Screeners frontend architecture contracts', () => {
     assert.doesNotMatch(combined, /provider\s*===\s*['"](?:ib|alpaca)['"]/i);
   });
 
+  it('keeps the order preview market stream push-only', () => {
+    const previewHook = source('src/components/modals/hooks/useOrderPreviewMarketData.ts');
+    assert.match(previewHook, /subscribeWebSocket/);
+    assert.doesNotMatch(previewHook, /loadMarketSnapshot|fetchMarketSnapshot|setInterval/);
+  });
+
   it('uses one summary request and lazy tab pagination', () => {
     const api = source('src/services/screenersApi.ts');
     const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
