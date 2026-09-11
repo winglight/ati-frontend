@@ -1,10 +1,33 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
 import styles from './MobileScreenersSection.module.css';
 
 const metric = (value: unknown): string => typeof value === 'number' ? value.toLocaleString() : '0';
+const record = (value: unknown): Record<string, unknown> => (
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+);
+const text = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
 
-export default function MobileScreenersSection() {
+const latestCandidates = (item: ReturnType<typeof useScreenersFeed>['itemsById'][string]): string[] => {
+  const summary = item.runtime?.summary ?? {};
+  const lastCycle = record(summary.lastCycleResult);
+  const sources = [lastCycle.symbols, summary.candidates, summary.latestCandidates];
+  for (const source of sources) {
+    if (!Array.isArray(source)) continue;
+    const symbols = source
+      .map((candidate) => text(record(candidate).symbol ?? candidate))
+      .filter(Boolean);
+    if (symbols.length) return Array.from(new Set(symbols)).slice(0, 3);
+  }
+  return [];
+};
+
+interface Props {
+  onOpenSymbol?: (symbol: string) => void;
+}
+
+export default function MobileScreenersSection({ onOpenSymbol }: Props) {
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = selectedId ? state.itemsById[selectedId] : null;
@@ -16,17 +39,26 @@ export default function MobileScreenersSection() {
           const item = state.itemsById[id];
           const summary = item.runtime?.summary ?? {};
           return (
-            <button type="button" className={styles.row} key={id} onClick={() => setSelectedId(id)}>
+            <div className={styles.screenerBlock} key={id}>
+            <button type="button" className={styles.row} onClick={() => setSelectedId(id)}>
               <span><strong>{item.definition.name}</strong><small>{item.definition.adapterBinding?.provider ?? 'Adapter'} · {item.runtime?.state ?? 'STOPPED'}</small></span>
               <span><b>{metric(summary.candidateCount ?? summary.candidates)}</b><small>Candidates</small></span>
               <span><b>{metric(summary.eventCount ?? summary.eventsToday)}</b><small>Events</small></span>
               <i>›</i>
             </button>
+            {latestCandidates(item).length ? (
+              <div className={styles.candidates} aria-label="Latest candidates">
+                {latestCandidates(item).map((symbol) => (
+                  <button type="button" className={styles.candidateSymbol} key={symbol} onClick={() => onOpenSymbol?.(symbol)}>{symbol}</button>
+                ))}
+              </div>
+            ) : null}
+            </div>
           );
         })}
         {!state.order.length ? <div className={styles.empty}>{state.status === 'loading' ? '正在加载…' : '暂无 Screener'}</div> : null}
       </div>
-      {selected ? (
+      {selected && typeof document !== 'undefined' ? createPortal((
         <>
           <button type="button" className={styles.backdrop} aria-label="关闭 Screener 摘要" onClick={() => setSelectedId(null)} />
           <aside className={styles.sheet}>
@@ -40,7 +72,7 @@ export default function MobileScreenersSection() {
             <p className={styles.hint}>复杂编辑、日志与自动执行配置请在桌面端完成。</p>
           </aside>
         </>
-      ) : null}
+      ), document.body) : null}
     </section>
   );
 }

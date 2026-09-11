@@ -52,6 +52,7 @@ export interface PositionItem {
   marketPriceUpdatedAt?: string | null;
   pnl: number;
   multiplier?: number;
+  positionOpenedAt?: string | null;
 }
 
 export interface WatchlistItem {
@@ -92,6 +93,7 @@ export interface OrderItem {
   updatedAt: string;
   createdAt?: string | null;
   executedAt?: string | null;
+  positionOpenedAt?: string | null;
   exchange?: string | null;
   secType?: string | null;
   account?: string | null;

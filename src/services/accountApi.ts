@@ -46,6 +46,10 @@ export interface AccountPositionsPayload {
     markPrice?: number | null;
     market_price_updated_at?: string | null;
     marketPriceUpdatedAt?: string | null;
+    position_opened_at?: string | null;
+    positionOpenedAt?: string | null;
+    opened_at?: string | null;
+    openedAt?: string | null;
     unrealized_pnl?: number | null;
     unrealizedPnL?: number | null;
     multiplier?: number | null;
@@ -506,6 +510,12 @@ export const mapAccountPositions = (payload: AccountPositionsPayload): PositionI
             position.marketPriceUpdatedAt.trim())
             ? position.marketPriceUpdatedAt
             : null,
+      positionOpenedAt: parseOptionalString(
+        position.position_opened_at ??
+          position.positionOpenedAt ??
+          position.opened_at ??
+          position.openedAt
+      ),
       pnl,
       multiplier
     });

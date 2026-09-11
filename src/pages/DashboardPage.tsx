@@ -743,6 +743,10 @@ function DashboardPage() {
   }, [t, token, watchlistLoaded, watchlistStatus]);
 
   useEffect(() => {
+    void refreshWatchlist();
+  }, [refreshWatchlist]);
+
+  useEffect(() => {
     setWatchlistGroups([]);
     setWatchlistStatus('idle');
     setWatchlistError(null);
@@ -1550,9 +1554,6 @@ function DashboardPage() {
               onUpdateWatchlistItem={handleUpdateWatchlistItem}
               onDeleteWatchlistItem={handleDeleteWatchlistItem}
               onMoveWatchlistItem={handleMoveWatchlistItem}
-              onWatchlistOpen={() => {
-                void refreshWatchlist();
-              }}
               watchlistTokenProvider={provideWatchlistToken}
             />
           </div>
