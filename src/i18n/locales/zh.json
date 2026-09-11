@@ -1625,6 +1625,8 @@
   },
   "watchlistAction": {
     "watch": "Watch",
+    "watchAria": "将 {{symbol}} 加入 Watch List",
+    "watched": "{{symbol}} 已在 Watch List 中",
     "adding": "正在添加…",
     "add": "加入 Watch List",
     "added": "{{symbol}} 已加入 Watch List。",
