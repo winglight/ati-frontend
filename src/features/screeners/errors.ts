@@ -15,6 +15,7 @@ const USER_FACING_ERROR_CODES = new Set([
   'screener_preview_failed',
   'screener_preview_stage_timeout',
   'screener_preview_status_unavailable',
+  'screener_deployment_symbol_already_active',
   'screeners_trade_parameters_invalid',
   'screeners_invalid_response',
   'screeners_request_failed'
