@@ -6,11 +6,16 @@ import {
   hydrateManagedServiceStatuses,
   hydrateSystemInfo
 } from '@store/slices/systemSlice';
-import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
-import { loadLicenseSnapshot } from '@store/thunks/license';
+import {
+  hydrateLicenseSnapshot,
+  licenseRealtimeFailed,
+  licenseRealtimeRequested
+} from '@store/slices/licenseSlice';
+import { hydrateCurrentUser } from '@store/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import type { LicenseSnapshot } from '@services/licenseApi';
+import { mapSessionUserPayload } from '@services/authApi';
 import { mapBrokerSwitchOperation } from '@services/brokerRuntimeApi';
 import { hydrateBrokerRuntimeEvent } from '@store/slices/brokerRuntimeSlice';
 import { addToast } from '@store/slices/toastSlice';
@@ -36,26 +41,23 @@ const BROKER_SWITCH_UI_ENABLED = (() => {
 function AppRealtimeBootstrap() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
-  const authStatus = useAppSelector((state) => state.auth.status);
-  const licenseStatus = useAppSelector((state) => state.license.status);
-  const activationRequired = useAppSelector((state) => Boolean(state.license.snapshot?.activation_required));
   const tokenRef = useRef<string | null>(token);
   const brokerToastKeysRef = useRef<Set<string>>(new Set());
   const allowAnonymous = isAnonymousAccessAllowed();
-  const canConnect = allowAnonymous || (authStatus === 'authenticated' && Boolean(token));
+  const canConnect = allowAnonymous || Boolean(token);
 
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
 
   useEffect(() => {
-    if (canConnect && licenseStatus === 'idle') {
-      void dispatch(loadLicenseSnapshot());
+    if (canConnect) {
+      dispatch(licenseRealtimeRequested());
     }
-  }, [canConnect, dispatch, licenseStatus]);
+  }, [canConnect, dispatch]);
 
   useEffect(() => {
-    if (!canConnect || activationRequired) {
+    if (!canConnect) {
       return;
     }
 
@@ -86,6 +88,14 @@ function AppRealtimeBootstrap() {
 
       if (envelope.event === 'license.snapshot') {
         dispatch(hydrateLicenseSnapshot(envelope.payload as LicenseSnapshot));
+        return;
+      }
+
+      if (envelope.event === 'auth.current') {
+        const user = mapSessionUserPayload(envelope.payload);
+        if (user) {
+          dispatch(hydrateCurrentUser(user));
+        }
         return;
       }
 
@@ -137,7 +147,8 @@ function AppRealtimeBootstrap() {
         if (disposed) {
           return;
         }
-        const topics = ['system.info', 'services.status', 'license.snapshot'];
+        dispatch(licenseRealtimeRequested());
+        const topics = ['auth.current', 'system.info', 'services.status', 'license.snapshot'];
         if (BROKER_SWITCH_UI_ENABLED) {
           topics.push(...BROKER_SWITCH_TOPICS);
           void dispatch(loadBrokerRuntime());
@@ -153,6 +164,10 @@ function AppRealtimeBootstrap() {
           recoverStoredSessionOrLogout(dispatch);
           return;
         }
+        dispatch(licenseRealtimeFailed('授权状态实时连接已断开，正在重连'));
+      },
+      onError: () => {
+        dispatch(licenseRealtimeFailed('无法接收授权状态推送，正在重连'));
       }
     });
 
@@ -160,7 +175,7 @@ function AppRealtimeBootstrap() {
       disposed = true;
       handle?.dispose();
     };
-  }, [activationRequired, allowAnonymous, authStatus, canConnect, dispatch]);
+  }, [allowAnonymous, canConnect, dispatch]);
 
   return null;
 }

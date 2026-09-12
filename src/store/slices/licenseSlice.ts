@@ -2,7 +2,6 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { LicenseSnapshot } from '@services/licenseApi';
 import {
   completeLicenseOnboarding,
-  loadLicenseSnapshot,
   runLicenseCheckout,
   startLicenseOnboarding,
   syncCloudLicenseFromCallback
@@ -54,19 +53,6 @@ const licenseSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(loadLicenseSnapshot.pending, (state) => {
-        state.status = 'loading';
-        state.error = undefined;
-      })
-      .addCase(loadLicenseSnapshot.fulfilled, (state, action) => {
-        state.status = 'succeeded';
-        state.snapshot = action.payload;
-        state.error = undefined;
-      })
-      .addCase(loadLicenseSnapshot.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload ?? action.error.message;
-      })
       .addCase(startLicenseOnboarding.pending, (state) => {
         state.onboardingStatus = 'loading';
         state.error = undefined;

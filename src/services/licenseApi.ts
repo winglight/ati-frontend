@@ -195,9 +195,6 @@ export interface OnboardingStartResponse {
   session: Record<string, unknown>;
 }
 
-export const fetchLicenseSnapshot = async (): Promise<LicenseSnapshot> =>
-  requestJson<LicenseSnapshot>('/api/license/environment/current');
-
 export const startOnboarding = async (
   payload: {
     selected_plan_code?: string | null;

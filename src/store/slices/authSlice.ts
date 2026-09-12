@@ -87,6 +87,11 @@ const authSlice = createSlice({
         state.user.language = action.payload;
       }
     },
+    hydrateCurrentUser(state, action: PayloadAction<SessionUser>) {
+      state.user = action.payload;
+      state.status = 'authenticated';
+      state.error = undefined;
+    },
     logout(state) {
       resetToDefaultState(state);
       state.error = undefined;
@@ -99,7 +104,7 @@ const authSlice = createSlice({
         state.error = undefined;
       })
       .addCase(loadStoredSession.fulfilled, (state, action) => {
-        state.status = 'authenticated';
+        state.status = 'loading';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
@@ -116,7 +121,7 @@ const authSlice = createSlice({
         state.error = undefined;
       })
       .addCase(loginWithCredentials.fulfilled, (state, action) => {
-        state.status = 'authenticated';
+        state.status = 'loading';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
@@ -137,6 +142,6 @@ const authSlice = createSlice({
   }
 });
 
-export const { setToken, setUserLanguage, logout } = authSlice.actions;
+export const { hydrateCurrentUser, setToken, setUserLanguage, logout } = authSlice.actions;
 
 export default authSlice.reducer;

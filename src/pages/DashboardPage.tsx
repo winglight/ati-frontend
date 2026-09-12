@@ -1521,41 +1521,39 @@ function DashboardPage() {
               selectedAccountId={selectedAccountId}
               onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
               onRefresh={handleRefreshAccount}
-            />
-          </div>
-          <div className={styles.panelSlot}>
-            <PositionsPanel
-              positions={displayedPositions}
-              positionAccounts={positionAccountOptions}
-              selectedPositionAccountId={selectedPositionAccountId}
-              onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
-              symbols={symbols}
-              exitTargets={exitOverlayTargets}
-              exitAtrValues={exitAtrValues}
-              onSelectSymbol={handleSelectSymbol}
-              onOpenExitEngineDetails={handleOpenExitEngineDetails}
-              onConfigureRiskRule={handleConfigureRiskRule}
-              onQuickClosePosition={handleQuickClosePosition}
-              onQuickReversePosition={handleQuickReversePosition}
-              onRefresh={handleRefreshPositions}
-              quickCloseStatus={positionCloseStatus}
-              quickCloseError={positionCloseError}
-              quickReverseStatus={positionReverseStatus}
-              quickReverseError={positionReverseError}
-              watchlistGroups={watchlistGroups}
-              watchlistStatus={watchlistStatus}
-              watchlistError={watchlistError}
-              watchlistSaving={watchlistSaving}
-              onCreateWatchlistGroup={handleCreateWatchlistGroup}
-              onRenameWatchlistGroup={handleRenameWatchlistGroup}
-              onDeleteWatchlistGroup={handleDeleteWatchlistGroup}
-              onReorderWatchlistGroups={handleReorderWatchlistGroups}
-              onAddWatchlistItem={handleAddWatchlistItem}
-              onUpdateWatchlistItem={handleUpdateWatchlistItem}
-              onDeleteWatchlistItem={handleDeleteWatchlistItem}
-              onMoveWatchlistItem={handleMoveWatchlistItem}
-              watchlistTokenProvider={provideWatchlistToken}
-            />
+            >
+              <PositionsPanel
+                positions={displayedPositions}
+                positionAccounts={positionAccountOptions}
+                selectedPositionAccountId={selectedPositionAccountId}
+                onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
+                symbols={symbols}
+                exitTargets={exitOverlayTargets}
+                exitAtrValues={exitAtrValues}
+                onSelectSymbol={handleSelectSymbol}
+                onConfigureRiskRule={handleConfigureRiskRule}
+                onQuickClosePosition={handleQuickClosePosition}
+                onQuickReversePosition={handleQuickReversePosition}
+                onRefresh={handleRefreshPositions}
+                quickCloseStatus={positionCloseStatus}
+                quickCloseError={positionCloseError}
+                quickReverseStatus={positionReverseStatus}
+                quickReverseError={positionReverseError}
+                watchlistGroups={watchlistGroups}
+                watchlistStatus={watchlistStatus}
+                watchlistError={watchlistError}
+                watchlistSaving={watchlistSaving}
+                onCreateWatchlistGroup={handleCreateWatchlistGroup}
+                onRenameWatchlistGroup={handleRenameWatchlistGroup}
+                onDeleteWatchlistGroup={handleDeleteWatchlistGroup}
+                onReorderWatchlistGroups={handleReorderWatchlistGroups}
+                onAddWatchlistItem={handleAddWatchlistItem}
+                onUpdateWatchlistItem={handleUpdateWatchlistItem}
+                onDeleteWatchlistItem={handleDeleteWatchlistItem}
+                onMoveWatchlistItem={handleMoveWatchlistItem}
+                watchlistTokenProvider={provideWatchlistToken}
+              />
+            </AccountSummaryCard>
           </div>
         </section>
         <section className={clsx(styles.panelSlide, styles.rightColumn)}>

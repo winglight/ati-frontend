@@ -1,5 +1,5 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import { fetchCurrentUser, login, AuthApiError, SessionUser } from '@services/authApi';
+import { login, AuthApiError, sessionUserFromToken, SessionUser } from '@services/authApi';
 import { acceptCurrentEula } from '@services/licenseApi';
 import type { RootState } from '@store/index';
 import { isJwtExpired } from '@utils/authToken';
@@ -136,7 +136,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
       try {
         const { accessToken } = await login(storedCredentials.username, storedCredentials.password);
         persistAccessToken(accessToken);
-        const user = await fetchCurrentUser(accessToken);
+        const user = sessionUserFromToken(accessToken);
         return { token: accessToken, user };
       } catch (_error) {
         clearPersistedSession();
@@ -146,7 +146,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
       }
     }
     try {
-      const user = await fetchCurrentUser(token);
+      const user = sessionUserFromToken(token);
       return { token, user };
     } catch (_error) {
       const autoLoginEnabled = readAutoLoginPreference();
@@ -160,7 +160,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
               storedCredentials.password,
             );
             persistAccessToken(accessToken);
-            const user = await fetchCurrentUser(accessToken);
+            const user = sessionUserFromToken(accessToken);
             return { token: accessToken, user };
           } catch (_retryError) {
             clearPersistedSession();
@@ -200,7 +200,7 @@ export const loginWithCredentials = createAsyncThunk<
       }
       const { accessToken } = await login(username, password);
       persistAccessToken(accessToken);
-      const user = await fetchCurrentUser(accessToken);
+      const user = sessionUserFromToken(accessToken);
       await acceptCurrentEula(accessToken);
       if (autoLogin) {
         persistAutoLoginPreference(true);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from '@i18n';
 import clsx from 'clsx';
 import PanelCard, { PanelAction } from './PanelCard';
@@ -9,6 +9,7 @@ import { assetClassLabel, resolveAccountSummaryAssetClass } from '@utils/instrum
 
 interface AccountSummaryCardProps {
   account: AccountSummary;
+  children?: ReactNode;
   activeAdapterId?: string | null;
   accounts?: AccountSummary[];
   selectedAccountId?: string | null;
@@ -40,6 +41,7 @@ export const accountValuationCurrencies = (
 
 function AccountSummaryCard({
   account,
+  children,
   activeAdapterId,
   accounts = [],
   selectedAccountId,
@@ -234,6 +236,7 @@ function AccountSummaryCard({
           </div>
         ))}
       </div>
+      {children ? <div className={styles.accountDetails}>{children}</div> : null}
     </PanelCard>
   );
 }

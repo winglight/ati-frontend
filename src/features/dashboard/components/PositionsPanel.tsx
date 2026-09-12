@@ -7,7 +7,6 @@ import {
   useState,
   type DragEvent
 } from 'react';
-import PanelCard, { PanelAction } from './PanelCard';
 import { useTranslation } from '@i18n';
 import styles from './PositionsPanel.module.css';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
@@ -186,7 +185,6 @@ interface PositionsPanelProps {
   exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
   exitAtrValues?: Record<string, number | null>;
   onSelectSymbol: (symbol: string) => void;
-  onOpenExitEngineDetails?: () => void;
   onConfigureRiskRule: (position: PositionItem) => void;
   onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
   onQuickReversePosition?: (symbol: string, position: PositionItem) => void;
@@ -492,7 +490,6 @@ function PositionsPanel({
   exitTargets = {},
   exitAtrValues = {},
   onSelectSymbol,
-  onOpenExitEngineDetails,
   onConfigureRiskRule,
   onQuickClosePosition,
   onQuickReversePosition,
@@ -537,10 +534,6 @@ function PositionsPanel({
   const watchlistQuoteFlushTimerRef = useRef<number | null>(null);
   const watchlistQuotesRef = useRef<Record<string, WatchlistQuoteSnapshot>>({});
 
-  const actions: PanelAction[] = [
-    onOpenExitEngineDetails ? { label: 'EE', onClick: onOpenExitEngineDetails } : null
-  ].filter(Boolean) as PanelAction[];
-
   const isClosingPosition = quickCloseStatus === 'loading';
   const isReversingPosition = quickReverseStatus === 'loading';
   const quickActionError = quickCloseStatus === 'failed'
@@ -551,30 +544,28 @@ function PositionsPanel({
 
   const watchlistBusy = watchlistStatus === 'loading' || watchlistSaving;
 
-  const headerMeta = (
+  const positionAccountTabs = positionAccounts.length > 1 ? (
     <div className={styles.headerTabs}>
-      {positionAccounts.length > 1 ? (
-        <div className={styles.productTabs} role="tablist" aria-label={t('dashboard.positions.tabs.positions', '持仓')}>
-          {positionAccounts.map((item) => {
-            const active = item.accountId === selectedPositionAccountId;
-            return (
-              <button
-                key={item.accountId}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                title={item.accountId}
-                className={`${styles.productTab} ${active ? styles.productTabActive : ''}`.trim()}
-                onClick={() => onSelectPositionAccount?.(item.accountId)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+      <div className={styles.productTabs} role="tablist" aria-label={t('dashboard.positions.tabs.positions', '持仓')}>
+        {positionAccounts.map((item) => {
+          const active = item.accountId === selectedPositionAccountId;
+          return (
+            <button
+              key={item.accountId}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              title={item.accountId}
+              className={`${styles.productTab} ${active ? styles.productTabActive : ''}`.trim()}
+              onClick={() => onSelectPositionAccount?.(item.accountId)}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
-  );
+  ) : null;
 
   const sortedWatchlistGroups = useMemo(
     () => [...watchlistGroups].sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name)),
@@ -1032,8 +1023,6 @@ function PositionsPanel({
   };
 
   const renderWatchlistSection = () => {
-    const quotePending = Boolean(watchlistTokenProvider) && watchlistSymbols.length > 0 && Object.keys(watchlistQuotes).length === 0;
-
     return (
       <div className={styles.watchlistSection}>
         <div className={styles.watchlistToolbar} ref={watchlistToolbarRef}>
@@ -1223,10 +1212,6 @@ function PositionsPanel({
 
         {sortedWatchlistGroups.length === 0 && watchlistStatus !== 'loading' ? (
           <div className={styles.emptyState}>{t('dashboard.positions.watchlist.empty', '暂无自选股分组')}</div>
-        ) : null}
-
-        {quotePending ? (
-          <div className={styles.watchlistQuoteHint}>{t('dashboard.positions.watchlist.quote_loading', '更新报价中...')}</div>
         ) : null}
 
         {sortedWatchlistGroups.length > 0 ? (
@@ -1462,15 +1447,12 @@ function PositionsPanel({
   };
 
   return (
-    <PanelCard
-      actions={actions}
-      className={styles.card}
-      headerMeta={headerMeta}
-    >
+    <div className={styles.card}>
+      {positionAccountTabs}
       {renderPositionsTab()}
       <div className={styles.watchlistDivider} />
       {renderWatchlistSection()}
-    </PanelCard>
+    </div>
   );
 }
 

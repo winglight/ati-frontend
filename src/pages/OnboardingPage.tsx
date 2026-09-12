@@ -7,10 +7,7 @@ import {
 } from '@services/licenseApi';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import {
-  loadLicenseSnapshot,
-  startLicenseOnboarding
-} from '@store/thunks/license';
+import { startLicenseOnboarding } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
@@ -70,7 +67,6 @@ function OnboardingPage() {
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
   const license = useAppSelector((state) => state.license.snapshot);
-  const licenseStatus = useAppSelector((state) => state.license.status);
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
   const error = useAppSelector((state) => state.license.error);
   const canBindLocalEnvironment = Boolean(authToken);
@@ -134,12 +130,6 @@ function OnboardingPage() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const bindingWindowRef = useRef<Window | null>(null);
   const recoveryOperationIdRef = useRef<string | null>(persistedRecoveryOperationId);
-
-  useEffect(() => {
-    if (licenseStatus === 'idle') {
-      void dispatch(loadLicenseSnapshot());
-    }
-  }, [dispatch, licenseStatus]);
 
   useEffect(() => {
     if (
