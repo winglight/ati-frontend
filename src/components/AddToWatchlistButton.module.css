@@ -6,7 +6,7 @@
 .actions button { min-height: 38px; border-radius: 8px; padding: 0 .85rem; border: 1px solid var(--border-color, #d5deea); background: var(--surface-color, #fff); color: inherit; cursor: pointer; }
 .actions button:last-child { border-color: #059669; background: #059669; color: #fff; }
 .actions button:disabled { opacity: .55; cursor: default; }
-.iconButton.iconButton { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; background: transparent; color: #94a3b8; cursor: pointer; }
+.iconButton.iconButton { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 1px solid var(--color-border-subtle, #d5deea); border-radius: 999px; background: var(--color-surface, #fff); color: #94a3b8; cursor: pointer; }
 .iconButton svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .iconButton.iconButtonWatched { color: #111827; }
 .iconButton:disabled { cursor: default; opacity: 1; }

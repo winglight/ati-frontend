@@ -1,4 +1,4 @@
-import { getJwtExpirationMs, isJwtExpired } from './authToken.js';
+import { getJwtExpirationMs, getJwtPayload, isJwtExpired } from './authToken.js';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -23,6 +23,12 @@ const buildToken = (payload: Record<string, unknown>): string =>
 const expiredToken = buildToken({ sub: 'chy', exp: 1000 });
 const freshToken = buildToken({ sub: 'chy', exp: 2000 });
 const noExpirationToken = buildToken({ sub: 'chy' });
+
+assertEqual(
+  getJwtPayload(buildToken({ sub: 'chy', roles: ['admin'], exp: 2000 }))?.sub,
+  'chy',
+  'should decode the JWT payload used to bootstrap the websocket-authenticated session'
+);
 
 assertEqual(
   getJwtExpirationMs(expiredToken),

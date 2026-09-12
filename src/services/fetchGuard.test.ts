@@ -37,15 +37,6 @@ assertEqual(
 );
 
 assertEqual(
-  shouldRecoverSessionFromUnauthorized(
-    { status: 401, headers: new Headers() },
-    '/api/auth/me'
-  ),
-  false,
-  'The auth session probe must handle its own 401 without recursive recovery'
-);
-
-assertEqual(
   shouldIgnoreRequestFailure('https://www.google-analytics.com/g/collect?v=2&tid=G-TEST'),
   true,
   'Google Analytics browser collection failures should be ignored'
@@ -110,7 +101,11 @@ window.localStorage.setItem(
 );
 window.localStorage.removeItem('algoTrader.accessToken');
 
-const recoveredToken = 'eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.';
+const recoveredToken = [
+  'eyJhbGciOiJub25lIn0',
+  'eyJzdWIiOiJzYXZlZC11c2VyIiwicm9sZXMiOlsidXNlciJdLCJleHAiOjQxMDI0NDQ4MDB9',
+  ''
+].join('.');
 const requestedUrls: string[] = [];
 const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
   const url = typeof input === 'string'
@@ -121,16 +116,6 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
   requestedUrls.push(url);
   if (url.includes('/api/login')) {
     return new Response(JSON.stringify({ access_token: recoveredToken, expires_in: 3600 }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-  if (url.includes('/api/auth/me')) {
-    return new Response(JSON.stringify({
-      username: 'saved-user',
-      roles: ['user'],
-      expires_at: '2100-01-01T00:00:00Z'
-    }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -150,13 +135,23 @@ globalThis.fetch = window.fetch as typeof globalThis.fetch;
 const unauthorizedResponse = await window.fetch('/api/orders');
 assertEqual(unauthorizedResponse.status, 401, 'The original request should retain its response');
 await waitFor(
-  () => store.getState().auth.status === 'authenticated',
+  () => store.getState().auth.token === recoveredToken,
   'Stored credentials should recover the expired session'
+);
+assertEqual(
+  store.getState().auth.status,
+  'loading',
+  'Recovered login should wait for the auth.current websocket snapshot'
 );
 assertEqual(
   requestedUrls.some((url) => url.includes('/api/login')),
   true,
   'A recoverable 401 should trigger automatic login'
+);
+assertEqual(
+  requestedUrls.some((url) => url.includes('/api/auth/me')),
+  false,
+  'Session recovery must not call /api/auth/me'
 );
 assertEqual(
   store.getState().toast.items.length,

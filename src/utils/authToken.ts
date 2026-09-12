@@ -10,7 +10,7 @@ const decodeBase64Url = (value: string): string | null => {
   }
 };
 
-export const getJwtExpirationMs = (token: string): number | null => {
+export const getJwtPayload = (token: string): Record<string, unknown> | null => {
   const parts = token.trim().split('.');
   if (parts.length !== JWT_PART_COUNT || !parts[1]) {
     return null;
@@ -22,13 +22,20 @@ export const getJwtExpirationMs = (token: string): number | null => {
   }
 
   try {
-    const parsed = JSON.parse(payload) as { exp?: unknown };
-    return typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)
-      ? parsed.exp * 1000
+    const parsed = JSON.parse(payload) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
       : null;
   } catch (_error) {
     return null;
   }
+};
+
+export const getJwtExpirationMs = (token: string): number | null => {
+  const payload = getJwtPayload(token);
+  return typeof payload?.exp === 'number' && Number.isFinite(payload.exp)
+    ? payload.exp * 1000
+    : null;
 };
 
 export const isJwtExpired = (

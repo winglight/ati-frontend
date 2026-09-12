@@ -2,26 +2,12 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
   checkoutSubscription,
   completeOnboarding,
-  fetchLicenseSnapshot,
   LicenseApiError,
   startOnboarding,
   syncCloudLicense,
   type LicenseSnapshot
 } from '@services/licenseApi';
 import type { RootState } from '@store/index';
-
-export const loadLicenseSnapshot = createAsyncThunk<LicenseSnapshot, void, { rejectValue: string }>(
-  'license/loadSnapshot',
-  async (_, thunkAPI) => {
-    try {
-      return await fetchLicenseSnapshot();
-    } catch (error) {
-      return thunkAPI.rejectWithValue(
-        error instanceof LicenseApiError ? error.message : '加载授权状态失败'
-      );
-    }
-  }
-);
 
 export const startLicenseOnboarding = createAsyncThunk<
   { activation_session_id: string },

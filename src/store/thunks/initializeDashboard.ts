@@ -7,7 +7,7 @@ import type {
   TimeframeOption
 } from '@features/dashboard/types';
 import { resolveTickSize } from '@features/dashboard/utils/priceFormatting';
-import { fetchCurrentUser, SessionUser } from '@services/authApi';
+import type { SessionUser } from '@services/authApi';
 import {
   fetchAccountPositions,
   fetchAccountSummary,
@@ -167,20 +167,12 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
       throw new Error('未找到有效的访问令牌，请先登录。');
     }
 
-    let user: SessionUser;
-    try {
-      user = await fetchCurrentUser(token);
-    } catch (error) {
-      const allowAnonymous = isAnonymousAccessAllowed();
-      const existingUser = state.auth.user;
-      if (existingUser) {
-        user = existingUser;
-      } else if (allowAnonymous) {
-        console.warn('获取用户信息失败，将使用访客身份继续：', error);
-        user = createPublicSessionUser();
-      } else {
-        throw new Error('获取用户信息失败，请重新登录。');
-      }
+    let user: SessionUser | null = state.auth.user;
+    if (!user && isAnonymousAccessAllowed()) {
+      user = createPublicSessionUser();
+    }
+    if (!user) {
+      throw new Error('当前用户快照尚未就绪，请稍后重试。');
     }
 
     const [summaryResult, positionsResult] = await Promise.all([

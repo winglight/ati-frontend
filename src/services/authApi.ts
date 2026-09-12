@@ -1,6 +1,6 @@
-import { buildGetRequestCoalesceKey, coalesceGetJsonRequest, resolveRequestUrl } from './config.js';
+import { resolveRequestUrl } from './config.js';
 import { normalizeLanguage, type Language } from '../i18n';
-import { isJwtExpired } from '@utils/authToken';
+import { getJwtPayload, isJwtExpired } from '@utils/authToken';
 
 export interface LoginResponse {
   accessToken: string;
@@ -62,38 +62,49 @@ export const login = async (username: string, password: string): Promise<LoginRe
   return normalized;
 };
 
-export const fetchCurrentUser = async (token: string): Promise<SessionUser> => {
+export const mapSessionUserPayload = (payload: unknown): SessionUser | null => {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return null;
+  }
+  const normalized = normalizeKeys<{
+    username?: string;
+    roles?: string[];
+    expiresAt?: string;
+    language?: string | null;
+  }>(payload as Record<string, unknown>);
+  if (!normalized.username) {
+    return null;
+  }
+  return {
+    username: normalized.username,
+    roles: Array.isArray(normalized.roles) ? normalized.roles : [],
+    expiresAt: normalized.expiresAt ?? new Date().toISOString(),
+    language: normalized.language === 'zh' || normalized.language === 'en'
+      ? normalizeLanguage(normalized.language)
+      : null
+  };
+};
+
+export const sessionUserFromToken = (token: string): SessionUser => {
   if (isJwtExpired(token)) {
     throw new AuthApiError('登录状态已过期，请重新登录');
   }
-
-  const url = resolveRequestUrl('/api/auth/me');
-  const send = async (): Promise<SessionUser> => {
-    const response = await fetch(url, {
-      credentials: 'include',
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    });
-
-    if (response.status === 401) {
-      throw new AuthApiError('登录状态已过期，请重新登录');
-    }
-    if (!response.ok) {
-      throw new AuthApiError('获取用户信息失败');
-    }
-
-    const data = await withJson<Record<string, unknown>>(response);
-    const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string; language?: string | null }>(data);
-    return {
-      username: normalized.username,
-      roles: Array.isArray(normalized.roles) ? normalized.roles : [],
-      expiresAt: normalized.expiresAt ?? new Date().toISOString(),
-      language: normalized.language === 'zh' || normalized.language === 'en' ? normalizeLanguage(normalized.language) : null
-    };
+  const claims = getJwtPayload(token);
+  const username = typeof claims?.sub === 'string' ? claims.sub.trim() : '';
+  if (!username) {
+    throw new AuthApiError('登录令牌缺少用户信息');
+  }
+  const expiresAt = typeof claims?.exp === 'number' && Number.isFinite(claims.exp)
+    ? new Date(claims.exp * 1000).toISOString()
+    : new Date().toISOString();
+  return {
+    username,
+    roles: Array.isArray(claims?.roles)
+      ? claims.roles.filter((role): role is string => typeof role === 'string')
+      : [],
+    expiresAt,
+    language: null
   };
-
-  return coalesceGetJsonRequest(buildGetRequestCoalesceKey(url, token), send);
 };
 
 export const updateUserPreferences = async (
@@ -118,12 +129,9 @@ export const updateUserPreferences = async (
     throw new AuthApiError('保存语言设置失败');
   }
 
-  const data = await withJson<Record<string, unknown>>(response);
-  const normalized = normalizeKeys<{ username: string; roles?: string[]; expiresAt?: string; language?: string | null }>(data);
-  return {
-    username: normalized.username,
-    roles: Array.isArray(normalized.roles) ? normalized.roles : [],
-    expiresAt: normalized.expiresAt ?? new Date().toISOString(),
-    language: normalized.language === 'zh' || normalized.language === 'en' ? normalizeLanguage(normalized.language) : null
-  };
+  const user = mapSessionUserPayload(await withJson<Record<string, unknown>>(response));
+  if (!user) {
+    throw new AuthApiError('保存语言设置响应缺少用户信息');
+  }
+  return user;
 };

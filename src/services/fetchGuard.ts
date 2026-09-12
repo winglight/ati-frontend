@@ -29,11 +29,9 @@ let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
 
-const isAuthSessionRequest = (url: string): boolean => url.includes('/api/auth/me');
-
 const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
 
-const isAuthRequest = (url: string): boolean => isAuthSessionRequest(url) || isAuthLoginRequest(url);
+const isAuthRequest = (url: string): boolean => isAuthLoginRequest(url);
 
 const GOOGLE_ANALYTICS_HOST_SUFFIX = 'google-analytics.com';
 const GOOGLE_ANALYTICS_PATHS = new Set(['/collect', '/g/collect', '/j/collect', '/mp/collect']);
@@ -351,6 +349,8 @@ const handleUnauthorized = (
   if (canRecoverStoredSession()) {
     if (!sessionRecoveryInFlight) {
       sessionRecoveryInFlight = true;
+      persistAccessToken(null);
+      store.dispatch(logout());
       const recovery = store.dispatch(loadStoredSession());
       void recovery
         .unwrap()

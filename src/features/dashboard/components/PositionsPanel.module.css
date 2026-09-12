@@ -1,11 +1,13 @@
 .card {
   display: flex;
   flex-direction: column;
+  gap: 0.65rem;
 }
 
 .headerTabs {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
 }
@@ -76,7 +78,7 @@
 
 .watchlistDivider {
   height: 1px;
-  margin: 1rem 0;
+  margin: 0.1rem 0;
   background: var(--color-border-subtle);
 }
 
@@ -506,22 +508,17 @@
   padding: 0.45rem 0.6rem;
 }
 
-.watchlistQuoteHint {
-  font-size: 0.74rem;
-  color: var(--color-text-tertiary);
-}
-
 .watchlistTable {
-  --watchlist-columns: 132px repeat(4, 72px) 46px;
+  --watchlist-columns: minmax(74px, 1.35fr) repeat(4, minmax(42px, 0.8fr)) 24px;
   border: 1px solid var(--color-border-subtle);
   border-radius: 12px;
   background: var(--color-surface);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
 }
 
 .watchlistGroupBlock {
-  min-width: max-content;
+  width: 100%;
+  min-width: 0;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
@@ -621,8 +618,8 @@
 .watchlistRows {
   display: flex;
   flex-direction: column;
-  width: max-content;
-  min-width: max-content;
+  width: 100%;
+  min-width: 0;
 }
 
 .watchlistEmptyGroup {
@@ -635,9 +632,9 @@
   display: grid;
   grid-template-columns: var(--watchlist-columns);
   align-items: center;
-  width: max-content;
-  min-width: max-content;
-  min-height: 2.2rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
 
@@ -651,7 +648,7 @@
 
 .watchlistSymbolCell {
   min-width: 0;
-  padding: 0.34rem 0.4rem;
+  padding: 0.28rem 0.32rem;
   display: inline-flex;
   align-items: center;
   gap: 0.24rem;
@@ -661,7 +658,7 @@
   border: none;
   background: transparent;
   color: var(--color-text-primary);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-align: left;
   padding: 0;
@@ -677,8 +674,9 @@
 }
 
 .watchlistValueCell {
-  padding: 0.34rem 0.36rem;
-  font-size: 0.78rem;
+  min-width: 0;
+  padding: 0.28rem 0.2rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--color-text-primary);
   text-align: right;
@@ -688,6 +686,7 @@
 }
 
 .watchlistRowActionCell {
+  min-width: 0;
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -752,10 +751,6 @@
   }
 
   .watchlistTable {
-    overflow-x: auto;
-  }
-
-  .watchlistQuoteRow {
-    min-width: 466px;
+    --watchlist-columns: minmax(68px, 1.3fr) repeat(4, minmax(38px, 0.8fr)) 22px;
   }
 }
