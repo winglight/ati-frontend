@@ -17,6 +17,13 @@ import {
   updateLicensePlan,
   updateStripeSettings
 } from '@services/licenseApi';
+import {
+  deleteFinancialJuiceCredential,
+  fetchFinancialJuiceSettings,
+  saveFinancialJuiceSettings,
+  testFinancialJuiceConnection,
+  type FinancialJuiceSettings
+} from '@services/marketApi';
 
 const l = (english: string, chinese: string): string =>
   (i18next.resolvedLanguage ?? i18next.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -94,6 +101,10 @@ function SettingsPage() {
     webhook_configured: false
   });
   const [planDrafts, setPlanDrafts] = useState<Record<string, { trial_days: string; allowed_services: string }>>({});
+  const [financialJuice, setFinancialJuice] = useState<FinancialJuiceSettings | null>(null);
+  const [financialJuiceToken, setFinancialJuiceToken] = useState('');
+  const [financialJuiceStatus, setFinancialJuiceStatus] = useState<'idle' | 'loading' | 'saving' | 'testing'>('idle');
+  const [financialJuiceMessage, setFinancialJuiceMessage] = useState<string | null>(null);
   const isAdmin = Boolean(authUser?.roles?.includes('admin'));
   const getKindLabel = (kind: 'application' | 'gateway' | 'service'): string => {
     if (kind === 'application') return t('settings.kind.application');
@@ -161,6 +172,21 @@ function SettingsPage() {
       active = false;
     };
   }, [authToken, isAdmin]);
+
+  useEffect(() => {
+    if (!authToken) return;
+    let active = true;
+    setFinancialJuiceStatus('loading');
+    fetchFinancialJuiceSettings(authToken)
+      .then((settings) => {
+        if (active) setFinancialJuice(settings);
+      })
+      .catch((error) => {
+        if (active) setFinancialJuiceMessage(error instanceof Error ? error.message : l('Failed to load FinancialJuice settings', '加载 FinancialJuice 设置失败'));
+      })
+      .finally(() => { if (active) setFinancialJuiceStatus('idle'); });
+    return () => { active = false; };
+  }, [authToken]);
 
   const refreshing = infoStatus === 'loading' || servicesStatus === 'loading';
 
@@ -282,6 +308,139 @@ function SettingsPage() {
               </div>
             ))}
           </div>
+        </section>
+        <section className={styles.servicesSection}>
+          <div className={styles.servicesHeader}>
+            <h2>{l('News Data Source', '新闻数据源')}</h2>
+            <div className={styles.timestamp}>{l('Credentials are encrypted by the local market service and are never returned to the browser.', '凭证由本地 market 服务加密保存，之后不会返回浏览器。')}</div>
+          </div>
+          {financialJuiceMessage ? <div className={styles.errorBanner}>{financialJuiceMessage}</div> : null}
+          {financialJuice ? (
+            <div className={styles.infoGrid}>
+              <div className={styles.infoCard}>
+                <span className={styles.cardLabel}>FinancialJuice</span>
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={financialJuice.enabled}
+                    onChange={(event) => setFinancialJuice({ ...financialJuice, enabled: event.target.checked })}
+                  />
+                  {l('Enable news ingestion', '启用新闻抓取')}
+                </label>
+                <label>
+                  <span className={styles.timestamp}>{l('Connection mode', '接入模式')}</span>
+                  <select
+                    className={styles.input}
+                    value={financialJuice.mode}
+                    onChange={(event) => setFinancialJuice({ ...financialJuice, mode: event.target.value as FinancialJuiceSettings['mode'] })}
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="api">API</option>
+                    <option value="rss">RSS</option>
+                  </select>
+                </label>
+                <input
+                  className={styles.input}
+                  value={financialJuice.apiUrl}
+                  placeholder={l('FinancialJuice API URL (optional in Auto)', 'FinancialJuice API 地址（Auto 模式可选）')}
+                  onChange={(event) => setFinancialJuice({ ...financialJuice, apiUrl: event.target.value })}
+                />
+                <input
+                  className={styles.input}
+                  type="password"
+                  autoComplete="new-password"
+                  value={financialJuiceToken}
+                  placeholder={financialJuice.credentialConfigured ? l('Credential configured; enter to replace', '凭证已配置；输入新值可替换') : l('API credential', 'API 凭证')}
+                  onChange={(event) => setFinancialJuiceToken(event.target.value)}
+                />
+                <label>
+                  <span className={styles.timestamp}>{l('Polling interval (seconds)', '轮询间隔（秒）')}</span>
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min={15}
+                    value={financialJuice.pollIntervalSeconds}
+                    onChange={(event) => setFinancialJuice({ ...financialJuice, pollIntervalSeconds: Math.max(15, Number(event.target.value) || 30) })}
+                  />
+                </label>
+                <div className={styles.timestamp}>
+                  {l('Credential', '凭证')}：{financialJuice.credentialConfigured ? l('configured', '已配置') : l('not configured', '未配置')} · {l('Active provider', '当前通道')}：{financialJuice.activeProvider ?? '—'}
+                </div>
+                <div className={styles.adminActions}>
+                  <button
+                    className={styles.actionButton}
+                    type="button"
+                    disabled={!authToken || financialJuiceStatus !== 'idle'}
+                    onClick={async () => {
+                      if (!authToken) return;
+                      setFinancialJuiceStatus('saving');
+                      setFinancialJuiceMessage(null);
+                      try {
+                        const saved = await saveFinancialJuiceSettings(authToken, {
+                          enabled: financialJuice.enabled,
+                          mode: financialJuice.mode,
+                          apiUrl: financialJuice.apiUrl,
+                          apiToken: financialJuiceToken || undefined,
+                          pollIntervalSeconds: financialJuice.pollIntervalSeconds
+                        });
+                        setFinancialJuice(saved);
+                        setFinancialJuiceToken('');
+                        setFinancialJuiceMessage(l('FinancialJuice settings saved', 'FinancialJuice 设置已保存'));
+                      } catch (error) {
+                        setFinancialJuiceMessage(error instanceof Error ? error.message : l('Save failed', '保存失败'));
+                      } finally { setFinancialJuiceStatus('idle'); }
+                    }}
+                  >{l('Save', '保存')}</button>
+                  <button
+                    className={styles.actionButtonSecondary}
+                    type="button"
+                    disabled={!authToken || financialJuiceStatus !== 'idle'}
+                    onClick={async () => {
+                      if (!authToken) return;
+                      setFinancialJuiceStatus('testing');
+                      setFinancialJuiceMessage(null);
+                      try {
+                        const saved = await saveFinancialJuiceSettings(authToken, {
+                          enabled: financialJuice.enabled,
+                          mode: financialJuice.mode,
+                          apiUrl: financialJuice.apiUrl,
+                          apiToken: financialJuiceToken || undefined,
+                          pollIntervalSeconds: financialJuice.pollIntervalSeconds
+                        });
+                        setFinancialJuice(saved);
+                        setFinancialJuiceToken('');
+                        const result = await testFinancialJuiceConnection(authToken);
+                        setFinancialJuice(result);
+                        setFinancialJuiceMessage(l(`Connection succeeded (${result.itemCount} items)`, `连接成功（${result.itemCount} 条）`));
+                      } catch (error) {
+                        setFinancialJuiceMessage(error instanceof Error ? error.message : l('Connection failed', '连接失败'));
+                      } finally { setFinancialJuiceStatus('idle'); }
+                    }}
+                  >{l('Test connection', '测试连接')}</button>
+                  {financialJuice.credentialConfigured ? (
+                    <button
+                      className={styles.actionButtonSecondary}
+                      type="button"
+                      disabled={!authToken || financialJuiceStatus !== 'idle'}
+                      onClick={async () => {
+                        if (!authToken) return;
+                        setFinancialJuiceStatus('saving');
+                        setFinancialJuiceMessage(null);
+                        try {
+                          setFinancialJuice(await deleteFinancialJuiceCredential(authToken));
+                          setFinancialJuiceToken('');
+                          setFinancialJuiceMessage(l('Credential deleted', '凭证已删除'));
+                        } catch (error) {
+                          setFinancialJuiceMessage(error instanceof Error ? error.message : l('Delete failed', '删除失败'));
+                        }
+                        finally { setFinancialJuiceStatus('idle'); }
+                      }}
+                    >{l('Delete credential', '删除凭证')}</button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : <div className={styles.emptyState}>{l('Loading FinancialJuice settings…', '正在加载 FinancialJuice 设置…')}</div>}
         </section>
         <section className={styles.servicesSection}>
           <div className={styles.servicesHeader}>

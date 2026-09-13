@@ -526,6 +526,12 @@
         "volume": "成交量"
       }
     },
+    "news": {
+      "title": "最近新闻",
+      "subtitle": "同品种 · 最近 24 小时",
+      "empty": "最近 24 小时没有匹配新闻",
+      "open_source": "打开 FinancialJuice 原文"
+    },
     "positions": {
       "title": "持仓信息",
       "actions": { "refresh": "刷新" },

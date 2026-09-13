@@ -408,7 +408,12 @@ await (async () => {
   internal['lastSubscribedTimeframe'] = '1m';
   internal['lastRequestedSymbol'] = 'ES';
   internal['lastRequestedTimeframe'] = '1m';
-  internal['lastSubscribedTopics'] = ['market.price.latest-ES', 'market.bar-ES'];
+  internal['lastSubscribedTopics'] = [
+    'market.price.latest-ES',
+    'market.bar-ES',
+    'market.indicators-ES',
+    'market.news-ES'
+  ];
 
   const events: MarketRealtimeMetricEvent[] = [];
   const unsubscribe = subscribeMarketRealtimeMetrics((event) => {
@@ -485,12 +490,16 @@ await (async () => {
     const topics = firstPayload['topics'] as string[];
     assert(Array.isArray(topics), 'subscription payload should include topics array');
     assert(
-      topics.length === 2,
-      `equity subscription should request two topics, received ${topics.length}`
+      topics.length === 4,
+      `equity subscription should request four topics, received ${topics.length}`
     );
     assert(
       topics.includes('market.price.latest-AAPL') && topics.includes('market.bar-AAPL'),
       'equity subscription should retain latest price and bar topics'
+    );
+    assert(
+      topics.includes('market.indicators-AAPL') && topics.includes('market.news-AAPL'),
+      'equity subscription should include built-in indicators and news topics'
     );
     assert(
       !topics.some((topic) => topic.startsWith('market.dom-') || topic.startsWith('market.depth-')),
@@ -499,7 +508,7 @@ await (async () => {
     const metrics = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
     assert(metrics.length === 1, 'subscription telemetry should emit for equity symbol');
     const [metric] = metrics;
-    assert(metric?.topics?.length === 2, 'subscription telemetry should record filtered topics');
+    assert(metric?.topics?.length === 4, 'subscription telemetry should record filtered topics');
   } finally {
     unsubscribe();
   }
@@ -980,7 +989,12 @@ void (async () => {
     const firstPayload = sendPayloads[0] as Record<string, unknown>;
     assertDeepEqual(
       firstPayload['topics'],
-      ['market.price.latest-ES', 'market.bar-ES'],
+      [
+        'market.price.latest-ES',
+        'market.bar-ES',
+        'market.indicators-ES',
+        'market.news-ES'
+      ],
       'subscription payload should include symbol-specific topics'
     );
     const requestEvents = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
@@ -1015,7 +1029,12 @@ void (async () => {
     );
     assertDeepEqual(
       unsubscribePayload['topics'],
-      ['market.price.latest-ES', 'market.bar-ES'],
+      [
+        'market.price.latest-ES',
+        'market.bar-ES',
+        'market.indicators-ES',
+        'market.news-ES'
+      ],
       'unsubscribe payload should target the previously subscribed topics'
     );
     const secondPayload = sendPayloads[2] as Record<string, unknown>;
@@ -1564,6 +1583,52 @@ await (async () => {
   assert(
     !dispatched.some((action) => action.type === 'toast/addToast'),
     'normalized matching bar event should not emit a toast'
+  );
+})();
+
+(() => {
+  const dispatched: AnyAction[] = [];
+  const dispatch: AppDispatch = ((action: Parameters<AppDispatch>[0]) => {
+    if (typeof action === 'function') throw new Error('Unexpected thunk');
+    dispatched.push(action as AnyAction);
+    return action;
+  }) as AppDispatch;
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ',
+    timeframeProvider: () => '1m'
+  });
+  (client as unknown as Record<string, unknown>)['lastSubscribedSymbol'] = 'MNQ';
+  const handler = client as unknown as { handleEvent: (payload: unknown) => void };
+  handler.handleEvent({
+    event: 'market.indicators-MNQ',
+    payload: {
+      schemaVersion: 'market_indicator_series.v1',
+      symbol: 'MNQ',
+      timeframe: '1m',
+      revision: 1,
+      asOf: '2026-09-13T00:00:00Z',
+      series: []
+    }
+  });
+  handler.handleEvent({
+    event: 'market.news-MNQ',
+    payload: {
+      schemaVersion: 'market_news_list.v1',
+      symbol: 'MNQ',
+      revision: 1,
+      asOf: '2026-09-13T00:00:00Z',
+      items: []
+    }
+  });
+  assert(
+    dispatched.some((action) => action.type === 'market/setBuiltinIndicatorSnapshot'),
+    'indicator snapshots should be dispatched from the realtime channel'
+  );
+  assert(
+    dispatched.some((action) => action.type === 'market/setMarketNewsList'),
+    'news lists should be dispatched from the realtime channel'
   );
 })();
 

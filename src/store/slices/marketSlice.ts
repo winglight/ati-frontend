@@ -16,6 +16,7 @@ import { dedupeMarketBars } from '@services/marketApi';
 import { applyMarketPriceToBars } from '@features/market/bars/barLifecycle';
 import { MAX_CACHED_KLINE_BARS } from '@features/market/history/initialBarLoadPolicy';
 import { fetchEarlierMarketBars } from '@store/thunks/fetchEarlierMarketBars';
+import type { BuiltInIndicatorSnapshot, MarketNewsList } from '@services/marketApi';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
@@ -52,6 +53,8 @@ interface MarketState {
   provisionalBarTimestamps: Record<string, true>;
   history: KlineHistoryPagingState;
   subscription: MarketSubscriptionState;
+  builtinIndicators: BuiltInIndicatorSnapshot | null;
+  news: MarketNewsList | null;
 }
 
 const initialState: MarketState = {
@@ -86,7 +89,9 @@ const initialState: MarketState = {
     metadata: null,
     error: null,
     connectionStatus: 'idle'
-  }
+  },
+  builtinIndicators: null,
+  news: null
 };
 
 interface UpsertMarketBarPayload {
@@ -214,6 +219,8 @@ const marketSlice = createSlice({
         state.kline = null;
         state.availability = null;
         state.ticker = null;
+        state.builtinIndicators = null;
+        state.news = null;
       }
       state.selectedSymbol = action.payload;
     },
@@ -223,6 +230,7 @@ const marketSlice = createSlice({
         state.kline = null;
         state.availability = null;
         state.ticker = null;
+        state.builtinIndicators = null;
       }
       state.selectedTimeframe = action.payload;
     },
@@ -297,6 +305,36 @@ const marketSlice = createSlice({
         return;
       }
       state.ticker = action.payload;
+    },
+    setBuiltinIndicatorSnapshot(state, action: PayloadAction<BuiltInIndicatorSnapshot | null>) {
+      const incoming = action.payload;
+      if (!incoming) {
+        state.builtinIndicators = null;
+        return;
+      }
+      if (
+        state.selectedSymbol &&
+        incoming.symbol.trim().toUpperCase() !== state.selectedSymbol.trim().toUpperCase()
+      ) return;
+      if (
+        state.selectedTimeframe &&
+        incoming.timeframe.replace(/^bar_/, '') !== state.selectedTimeframe.replace(/^bar_/, '')
+      ) return;
+      if (state.builtinIndicators && incoming.revision < state.builtinIndicators.revision) return;
+      state.builtinIndicators = incoming;
+    },
+    setMarketNewsList(state, action: PayloadAction<MarketNewsList | null>) {
+      const incoming = action.payload;
+      if (!incoming) {
+        state.news = null;
+        return;
+      }
+      if (
+        state.selectedSymbol &&
+        incoming.symbol.trim().toUpperCase() !== state.selectedSymbol.trim().toUpperCase()
+      ) return;
+      if (state.news && incoming.revision < state.news.revision) return;
+      state.news = incoming;
     },
     applyMarketPriceToKline(state, action: PayloadAction<ApplyMarketPriceToKlinePayload>) {
       const { symbol, timeframe, price, updatedAt, intervalSeconds, volumeDelta } = action.payload;
@@ -597,6 +635,8 @@ export const {
   setMarketKlineSnapshot,
   setMarketAvailability,
   setTickerSnapshot,
+  setBuiltinIndicatorSnapshot,
+  setMarketNewsList,
   applyMarketPriceToKline,
   upsertMarketBar,
   setMarketSubscriptionPending,

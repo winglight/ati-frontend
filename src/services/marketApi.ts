@@ -54,6 +54,65 @@ export interface MarketDataAvailabilityPayload {
   backfill_job_id?: string | null;
 }
 
+export interface BuiltInIndicatorPoint {
+  time: number;
+  value: number | null;
+}
+
+export interface BuiltInIndicatorSeries {
+  id: 'ema3' | 'rsi14' | 'cvd' | string;
+  title: string;
+  placement: 'overlay' | 'separate';
+  paneKey: string;
+  style: 'line' | 'area' | 'histogram';
+  color: string;
+  points: BuiltInIndicatorPoint[];
+  horizontalLines?: Array<{ price: number; title: string; color: string }>;
+  method?: string;
+  resetPolicy?: string;
+}
+
+export interface BuiltInIndicatorSnapshot {
+  schemaVersion: 'market_indicator_series.v1';
+  symbol: string;
+  timeframe: string;
+  revision: number;
+  asOf: string;
+  series: BuiltInIndicatorSeries[];
+}
+
+export interface MarketNewsItem {
+  id: string;
+  source: string;
+  title: string;
+  summary: string | null;
+  publishedAt: string;
+  url: string;
+  labels: string[];
+  matchedSymbol?: string;
+  matchReason?: string;
+}
+
+export interface MarketNewsList {
+  schemaVersion: 'market_news_list.v1';
+  symbol: string;
+  revision: number;
+  asOf: string;
+  items: MarketNewsItem[];
+}
+
+export interface FinancialJuiceSettings {
+  enabled: boolean;
+  mode: 'auto' | 'api' | 'rss';
+  apiUrl: string;
+  credentialConfigured: boolean;
+  credentialMask: string | null;
+  pollIntervalSeconds: number;
+  activeProvider: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+}
+
 export interface MarketSubscriptionStartPayload {
   symbol: string;
   enableDom?: boolean;
@@ -1742,3 +1801,68 @@ export const fetchLatestBar = async (
           : null
   });
 };
+
+export const fetchBuiltInIndicators = async (
+  token: string,
+  symbol: string,
+  timeframe: string
+): Promise<BuiltInIndicatorSnapshot> => {
+  const params = new URLSearchParams({ symbol, timeframe });
+  return fetchJson<BuiltInIndicatorSnapshot>(`/market/indicators/snapshot?${params}`, token, { method: 'GET' });
+};
+
+export const fetchMarketNews = async (
+  token: string,
+  symbol: string
+): Promise<MarketNewsList> => {
+  const params = new URLSearchParams({ symbol, limit: '10' });
+  return fetchJson<MarketNewsList>(`/market/news?${params}`, token, { method: 'GET' });
+};
+
+export const fetchMarketNewsDetail = async (
+  token: string,
+  newsId: string
+): Promise<MarketNewsItem> => fetchJson<MarketNewsItem>(
+  `/market/news/${encodeURIComponent(newsId)}`,
+  token,
+  { method: 'GET' }
+);
+
+export const fetchFinancialJuiceSettings = async (
+  token: string
+): Promise<FinancialJuiceSettings> => fetchJson<FinancialJuiceSettings>(
+  '/market/news/settings',
+  token,
+  { method: 'GET' }
+);
+
+export const saveFinancialJuiceSettings = async (
+  token: string,
+  payload: {
+    enabled: boolean;
+    mode: 'auto' | 'api' | 'rss';
+    apiUrl: string;
+    apiToken?: string;
+    pollIntervalSeconds: number;
+  }
+): Promise<FinancialJuiceSettings> => fetchJson<FinancialJuiceSettings>(
+  '/market/news/settings',
+  token,
+  { method: 'PUT', body: JSON.stringify(payload) }
+);
+
+export const deleteFinancialJuiceCredential = async (
+  token: string
+): Promise<FinancialJuiceSettings> => fetchJson<FinancialJuiceSettings>(
+  '/market/news/settings/credential',
+  token,
+  { method: 'DELETE' }
+);
+
+export const testFinancialJuiceConnection = async (
+  token: string
+): Promise<FinancialJuiceSettings & { ok: boolean; itemCount: number }> => fetchJson(
+  '/market/news/settings/test',
+  token,
+  { method: 'POST', body: '{}' }
+);

@@ -15,7 +15,11 @@ import RouteError from '@components/layout/RouteError';
 import type { RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
-import { resolveAggregationWindow } from '@services/marketApi';
+import {
+  fetchBuiltInIndicators,
+  fetchMarketNews,
+  resolveAggregationWindow
+} from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
 import { StrategyRealtimeClient } from '@services/strategyRealtime';
 import { getOrder, OrdersApiError } from '@services/ordersApi';
@@ -38,6 +42,8 @@ import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { fetchEarlierMarketBars } from '@store/thunks/fetchEarlierMarketBars';
 import {
   resetMarketHistory,
+  setBuiltinIndicatorSnapshot,
+  setMarketNewsList,
   setSelectedSymbol,
   setSelectedTimeframe,
   updateDepthSnapshot
@@ -213,6 +219,8 @@ function DashboardPage() {
   const marketError = useAppSelector((state) => state.market.error);
   const marketSubscription = useAppSelector((state) => state.market.subscription);
   const marketHistory = useAppSelector((state) => state.market.history);
+  const builtinIndicators = useAppSelector((state) => state.market.builtinIndicators);
+  const marketNews = useAppSelector((state) => state.market.news);
   const notificationsState = useAppSelector((state) => state.notifications);
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const token = useAppSelector((state) => state.auth.token);
@@ -452,6 +460,26 @@ function DashboardPage() {
     }
     setExitEngineSyncReady(true);
   }, [token]);
+
+  useEffect(() => {
+    if (!token || !effectiveSymbol || !chartTimeframe) return;
+    let active = true;
+    void fetchBuiltInIndicators(token, effectiveSymbol, chartTimeframe)
+      .then((indicators) => {
+        if (active) dispatch(setBuiltinIndicatorSnapshot(indicators));
+      })
+      .catch(() => {
+        // The indicator WebSocket topic can still populate the chart.
+      });
+    void fetchMarketNews(token, effectiveSymbol)
+      .then((news) => {
+        if (active) dispatch(setMarketNewsList(news));
+      })
+      .catch(() => {
+        // The news WebSocket topic can still populate the list.
+      });
+    return () => { active = false; };
+  }, [chartTimeframe, dispatch, effectiveSymbol, token]);
 
   useEffect(() => {
     chartTimeframeRef.current = chartTimeframe || null;
@@ -1569,8 +1597,10 @@ function DashboardPage() {
                     subscription={marketSubscription}
                     connectionStatus={marketSubscription.connectionStatus}
                     subscriptionNotice={subscriptionNotice}
-            monitorActive={monitorActive}
-            authToken={token}
+                    monitorActive={monitorActive}
+                    authToken={token}
+                    builtinIndicators={builtinIndicators}
+                    marketNews={marketNews}
                     position={selectedPosition}
                     riskRule={inlineRiskRule}
                     riskRuleSaving={riskRuleSaveStatus === 'loading'}

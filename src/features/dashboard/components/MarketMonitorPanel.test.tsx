@@ -231,7 +231,10 @@ const renderPanel = (
     !markup.includes('>Risk<') && !markup.includes('>风控<'),
     'K-line toolbar should not render the obsolete risk button'
   );
-  assert(markup.includes('aria-label="指标"'), 'indicator icon button should always be available');
+  assert(
+    markup.includes('aria-label="指标"') || markup.includes('aria-label="Indicators"'),
+    'indicator icon button should always be available'
+  );
   assert(!markup.includes('Price Candlestick Chart'), 'obsolete chart title should not render');
   assert(!markup.includes('Coverage:') && !markup.includes('覆盖区间'), 'coverage footer should not render');
   assert(!markup.includes('>Reference<') && !markup.includes('>High / Low<'), 'obsolete chart metric cards should not render');
@@ -346,7 +349,10 @@ const renderPanel = (
     markup.includes('网络错误'),
     'failed status should include error reason text'
   );
-  assert(markup.includes('点击重试连接'), 'failed status icon should expose the retry action');
+  assert(
+    markup.includes('点击重试连接') || markup.includes('Retry connection'),
+    'failed status icon should expose the retry action'
+  );
 })();
 
 (() => {
