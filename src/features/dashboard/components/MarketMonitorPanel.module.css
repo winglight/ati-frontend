@@ -216,6 +216,13 @@
   padding: 1.15rem 1.35rem 1.35rem;
 }
 
+.marketWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 0.9rem;
+  align-items: stretch;
+}
+
 .monitorPaused {
   background: #eff4fb;
   border: 1px dashed var(--color-border-subtle);
@@ -1030,6 +1037,10 @@ button.connectionStatusIcon {
 }
 
 @media (max-width: 1080px) {
+  .marketWorkspace {
+    grid-template-columns: 1fr;
+  }
+
   .marketSummary {
     flex-basis: 100%;
   }

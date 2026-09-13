@@ -8,7 +8,9 @@ import marketReducer, {
   applyMarketPriceToKline,
   setSelectedSymbol,
   setSelectedTimeframe,
+  setBuiltinIndicatorSnapshot,
   setMarketKlineSnapshot,
+  setMarketNewsList,
   setTickerSnapshot,
   upsertMarketBar
 } from './marketSlice';
@@ -298,5 +300,27 @@ state = marketReducer(state, upsertMarketBar({
   bar: { timestamp: '2026-03-09T14:40:00.000Z', open: 1, high: 1, low: 1, close: 1, volume: 1 }
 }));
 assert(state.kline === null, 'a late bar for another symbol must not initialize the selected stream');
+
+state = marketReducer(state, setBuiltinIndicatorSnapshot({
+  schemaVersion: 'market_indicator_series.v1',
+  symbol: 'ES',
+  timeframe: '1m',
+  revision: 2,
+  asOf: '2026-09-13T00:00:00Z',
+  series: []
+}));
+state = marketReducer(state, setMarketNewsList({
+  schemaVersion: 'market_news_list.v1',
+  symbol: 'ES',
+  revision: 3,
+  asOf: '2026-09-13T00:00:00Z',
+  items: []
+}));
+assert(state.builtinIndicators?.revision === 2, 'matching built-in indicators should be retained');
+assert(state.news?.revision === 3, 'matching market news should be retained');
+
+state = marketReducer(state, setSelectedSymbol('NQ'));
+assert(state.builtinIndicators === null, 'symbol changes should clear built-in indicator data');
+assert(state.news === null, 'symbol changes should clear market news data');
 
 console.log('marketSlice realtime aggregation tests passed');

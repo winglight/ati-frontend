@@ -20,6 +20,8 @@ import PineEnabledMarketChart from './PineEnabledMarketChart';
 import type { ResinIndicatorLayer } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
+import MarketNewsPanel from './MarketNewsPanel';
+import type { BuiltInIndicatorSnapshot, MarketNewsList } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
@@ -44,6 +46,8 @@ interface MarketMonitorPanelProps {
   subscriptionNotice?: string | null;
   monitorActive: boolean;
   authToken?: string | null;
+  builtinIndicators?: BuiltInIndicatorSnapshot | null;
+  marketNews?: MarketNewsList | null;
   position: PositionItem | null;
   riskRule: RiskRuleItem | null;
   riskRuleSaving: boolean;
@@ -515,6 +519,8 @@ const computeDistribution = (
   connectionStatus: realtimeConnectionStatus,
   monitorActive,
   authToken = null,
+  builtinIndicators = null,
+  marketNews = null,
   position,
   onSymbolChange,
   onTimeframeChange,
@@ -827,6 +833,7 @@ const computeDistribution = (
   return (
     <section className={styles.panel}>
       <div className={styles.body}>
+        <div className={styles.marketWorkspace}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
@@ -935,6 +942,7 @@ const computeDistribution = (
           </div>
           <PineEnabledMarketChart
             bars={renderableBars}
+            height={620}
             overlays={overlays}
             tradeMarkers={orderTradeMarkers}
             intervalSeconds={intervalSeconds}
@@ -944,6 +952,7 @@ const computeDistribution = (
             onLoadLater={onLoadLater}
             onViewportWidthChange={onChartViewportWidthChange}
             indicatorLayers={indicatorLayers}
+            builtinIndicators={builtinIndicators}
           />
           {historyEarlierStatus === 'failed' ? (
             <div className={styles.historyFeedback} role="status" aria-live="polite">
@@ -958,6 +967,8 @@ const computeDistribution = (
                 : t('dashboard.kline.chart.history_beginning', 'Beginning of available history')}
             </div>
           ) : null}
+        </div>
+        <MarketNewsPanel token={authToken} news={marketNews} />
         </div>
       </div>
     </section>

@@ -526,6 +526,12 @@
         "volume": "Volume"
       }
     },
+    "news": {
+      "title": "Recent news",
+      "subtitle": "Same symbol · last 24 hours",
+      "empty": "No matching news in the last 24 hours",
+      "open_source": "Open FinancialJuice source"
+    },
     "positions": {
       "title": "Positions",
       "actions": { "refresh": "Refresh" },
