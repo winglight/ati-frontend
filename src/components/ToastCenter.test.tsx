@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import ToastCenter from './ToastCenter';
 import { store } from '@store/index';
@@ -36,4 +36,21 @@ await (async () => {
   store.dispatch(clearToasts());
 })();
 
-console.log('ToastCenter hover pause test passed');
+await (async () => {
+  store.dispatch(clearToasts());
+  store.dispatch(addToast({ message: 'escape dismiss check', variant: 'error', duration: 5_000 }));
+
+  const view = render(
+    <Provider store={store}>
+      <ToastCenter />
+    </Provider>,
+  );
+
+  act(() => fireEvent.keyDown(window, { key: 'Escape' }));
+  assert(!view.queryByText('escape dismiss check'), 'ESC 应关闭最新的报错提示');
+
+  cleanup();
+  store.dispatch(clearToasts());
+})();
+
+console.log('ToastCenter interaction tests passed');

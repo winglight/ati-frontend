@@ -6,6 +6,8 @@ const positionsSource = readFileSync('src/features/dashboard/components/Position
 const positionsStyles = readFileSync('src/features/dashboard/components/PositionsPanel.module.css', 'utf8');
 const watchButtonStyles = readFileSync('src/components/AddToWatchlistButton.module.css', 'utf8');
 const dashboardSource = readFileSync('src/pages/DashboardPage.tsx', 'utf8');
+const accountSummarySource = readFileSync('src/features/dashboard/components/AccountSummaryCard.tsx', 'utf8');
+const mobileSource = readFileSync('src/pages/MobileMonitorPage.tsx', 'utf8');
 
 describe('Account, positions, and Watchlist layout contracts', () => {
   it('embeds positions inside Account Summary without a separate panel header or EE action', () => {
@@ -21,5 +23,18 @@ describe('Account, positions, and Watchlist layout contracts', () => {
 
   it('draws the chart Watch button with the same circular control treatment', () => {
     assert.match(watchButtonStyles, /\.iconButton\.iconButton[^}]*border:\s*1px solid[^}]*border-radius:\s*999px/s);
+  });
+
+  it('renders Account Summary without a title bar, refresh action, time, or valuation label', () => {
+    assert.doesNotMatch(accountSummarySource, /title=\{t\('dashboard\.account\.title'\)\}/);
+    assert.doesNotMatch(accountSummarySource, /dashboard\.account\.actions\.refresh|formatUpdatedTime|valuationRow|valuationLabel/);
+    assert.match(accountSummarySource, /allowedValuationCurrencies\.length > 1[\s\S]*<select[\s\S]*valuationCurrency/);
+  });
+
+  it('keeps successful mobile data requests alive and displays the database order id', () => {
+    assert.doesNotMatch(mobileSource, /\[accountLoaded, brokerAccountId, equityStatus, token\]/);
+    assert.doesNotMatch(mobileSource, /\[accountLoaded, token, watchlistStatus\]/);
+    assert.match(mobileSource, /className=\{styles\.orderId\}>#\{order\.id\}/);
+    assert.doesNotMatch(mobileSource, /className=\{styles\.orderId\}>#\{order\.adapterOrderId/);
   });
 });

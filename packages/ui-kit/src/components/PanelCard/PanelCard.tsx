@@ -21,9 +21,10 @@ export interface PanelCardProps {
 }
 
 export function PanelCard({ title, children, actions, footer, dense = false, className, headerMeta, subtitle }: PanelCardProps) {
+  const hasHeader = Boolean(title || subtitle || headerMeta || actions?.length);
   return (
     <section className={clsx(styles.card, dense && styles.dense, className)}>
-      <header className={styles.header}>
+      {hasHeader ? <header className={styles.header}>
         {title || subtitle ? <div className={styles.titleBlock}>
           {title ? <h3 className={styles.title}>{title}</h3> : null}
           {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
@@ -47,7 +48,7 @@ export function PanelCard({ title, children, actions, footer, dense = false, cla
             ))}
           </div>
         ) : null}
-      </header>
+      </header> : null}
       <div className={styles.content}>{children}</div>
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}
     </section>

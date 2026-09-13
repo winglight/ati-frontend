@@ -26,8 +26,18 @@
 .badge { padding: .2rem .5rem; border-radius: 999px; background: rgba(56, 189, 248, .15); }
 .deploymentNotice { padding: 1rem; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, .08); }
 .equityPreview { display: grid; gap: .5rem; padding: .75rem; border: 1px solid rgba(148, 163, 184, .25); border-radius: .5rem; }
-.equityPreview ol { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
-.equityPreview li { display: flex; justify-content: space-between; gap: .75rem; font-size: .75rem; }
+.equityHeader, .chartAxisLabels { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.rangeSwitch { display: flex; gap: .25rem; padding: .2rem; border-radius: 999px; background: var(--color-surface-subtle); }
+.rangeSwitch button { min-width: 2.5rem; padding: .28rem .5rem; border: 0; border-radius: 999px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font: inherit; font-size: .72rem; font-weight: 700; }
+.rangeSwitch button:hover { color: var(--color-primary); }
+.rangeSwitch .rangeActive { background: var(--color-primary); color: #fff; }
+.equityChartShell { position: relative; display: grid; place-items: center; min-height: 190px; overflow: hidden; border: 1px solid var(--color-border-subtle); border-radius: .5rem; background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)), var(--color-surface)); color: var(--color-primary); }
+.equityChart { display: block; width: 100%; height: 190px; color: var(--color-primary); }
+.chartGridLine { stroke: currentColor; stroke-width: 1; opacity: .12; }
+.equityLine { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.equityEndDot { fill: var(--color-surface); stroke: currentColor; stroke-width: 3; }
+.chartLoading { position: absolute; top: .55rem; right: .7rem; color: var(--color-text-secondary); font-size: .72rem; font-weight: 700; }
+.chartAxisLabels { margin: 0 .15rem; color: var(--color-text-secondary); font-size: .7rem; font-weight: 600; }
 .error { padding: .75rem; margin-bottom: .8rem; border-radius: .4rem; background: rgba(239, 68, 68, .14); color: #fecaca; }
 .empty { opacity: .7; }
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .sidebar { border-right: 0; border-bottom: 1px solid #334155; padding: 0 0 1rem; max-height: 220px; overflow: auto; } .accountDetails dl { grid-template-columns: 1fr; } }
