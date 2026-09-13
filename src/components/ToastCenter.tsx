@@ -201,6 +201,22 @@ const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
     dispatch(removeToast(id));
   }, [dispatch]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const latestError = [...toasts].reverse().find((toast) => toast.variant === 'error');
+      if (!latestError) {
+        return;
+      }
+      event.preventDefault();
+      handleDismiss(latestError.id);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleDismiss, toasts]);
+
   if (!toasts.length) {
     return null;
   }

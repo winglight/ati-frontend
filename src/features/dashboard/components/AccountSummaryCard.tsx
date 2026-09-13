@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from '@i18n';
 import clsx from 'clsx';
-import PanelCard, { PanelAction } from './PanelCard';
+import PanelCard from './PanelCard';
 import styles from './AccountSummaryCard.module.css';
 import type { AccountSummary, AccountValuationCurrency } from '../types';
 import { formatDashboardCurrency, formatDashboardCurrencyTitle } from '../utils/currencyFormatting';
@@ -14,21 +14,6 @@ interface AccountSummaryCardProps {
   accounts?: AccountSummary[];
   selectedAccountId?: string | null;
   onSelectAccount?: (accountId: string) => void;
-  onRefresh?: () => void;
-  onViewDetails?: () => void;
-}
-
-function formatUpdatedTime(value: string, locale: string) {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toLocaleTimeString(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  });
 }
 
 export const accountValuationCurrencies = (
@@ -45,14 +30,11 @@ function AccountSummaryCard({
   activeAdapterId,
   accounts = [],
   selectedAccountId,
-  onSelectAccount,
-  onRefresh,
-  onViewDetails
+  onSelectAccount
 }: AccountSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [showAccountId, setShowAccountId] = useState(false);
   const [valuationCurrency, setValuationCurrency] = useState<AccountValuationCurrency>('USD');
-  const valuationSelectId = useId();
   const allowedValuationCurrencies = accountValuationCurrencies(activeAdapterId);
 
   useEffect(() => {
@@ -78,11 +60,6 @@ function AccountSummaryCard({
     return `${id.slice(0, visible)}${'*'.repeat(id.length - visible)}`;
   }, [account.accountId]);
 
-  const actions: PanelAction[] = [
-    onRefresh ? { label: t('dashboard.account.actions.refresh'), onClick: onRefresh } : null,
-    onViewDetails ? { label: t('dashboard.account.actions.view_details'), onClick: onViewDetails } : null
-  ].filter(Boolean) as PanelAction[];
-  const updatedTime = formatUpdatedTime(account.updatedAt, i18n.language);
   const showAccountTabs = accounts.length > 1 && Boolean(onSelectAccount);
   const accountTabs = showAccountTabs ? (
     <div className={styles.accountTabs} role="tablist" aria-label={t('dashboard.account.title')}>
@@ -161,12 +138,10 @@ function AccountSummaryCard({
 
   return (
     <PanelCard
-      title={t('dashboard.account.title')}
-      actions={actions}
       className={styles.card}
       dense
-      headerMeta={accountTabs}
     >
+      {accountTabs}
       <div className={styles.metaRow}>
         <div className={styles.accountGroup}>
           <div className={styles.accountId}>{t('dashboard.account.labels.account')}：{showAccountId ? account.accountId : maskedAccountId}</div>
@@ -192,15 +167,8 @@ function AccountSummaryCard({
             )}
           </button>
         </div>
-        {updatedTime ? <div className={styles.updatedTime}>{updatedTime}</div> : null}
-      </div>
-      <div className={styles.valuationRow}>
-        <label htmlFor={valuationSelectId} className={styles.valuationLabel}>
-          {t('dashboard.account.labels.valuation_currency')}
-        </label>
-        <div className={styles.selectWrap}>
+        {allowedValuationCurrencies.length > 1 ? (
           <select
-            id={valuationSelectId}
             className={styles.valuationSelect}
             value={valuationCurrency}
             onChange={(event) => setValuationCurrency(event.target.value as AccountValuationCurrency)}
@@ -210,10 +178,9 @@ function AccountSummaryCard({
               <option key={currency} value={currency}>{currency}</option>
             ))}
           </select>
-          <svg viewBox="0 0 20 20" className={styles.selectChevron} aria-hidden="true">
-            <path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
+        ) : (
+          <span className={styles.valuationCurrency}>{valuationCurrency}</span>
+        )}
       </div>
       <div className={styles.metricsGrid}>
         {metricItems.map((item) => (

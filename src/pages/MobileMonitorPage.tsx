@@ -736,7 +736,6 @@ function MobileMonitorPage() {
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
   const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
-  const [equityStatus, setEquityStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [klineOrdersBySymbol, setKlineOrdersBySymbol] = useState<Record<string, OrderItem[]>>({});
@@ -955,31 +954,25 @@ function MobileMonitorPage() {
   }, [dispatch, legacyStrategiesNeeded, store, strategiesState.status, token]);
 
   useEffect(() => {
-    if (!token || !accountLoaded || !brokerAccountId || equityStatus !== 'idle') {
+    if (!token || !accountLoaded || !brokerAccountId) {
       return;
     }
     let cancelled = false;
     const range = resolveRangeDates('week');
-    setEquityStatus('loading');
     void fetchBrokerAccountEquity(token, brokerAccountId, { start: range.start, end: range.end })
       .then((payload) => {
         if (!cancelled) {
           setEquityRows(payload.items);
-          setEquityStatus('succeeded');
         }
       })
-      .catch(() => {
-        if (!cancelled) {
-          setEquityStatus('failed');
-        }
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [accountLoaded, brokerAccountId, equityStatus, token]);
+  }, [accountLoaded, brokerAccountId, token]);
 
   useEffect(() => {
-    if (!token || !accountLoaded || watchlistStatus !== 'idle') {
+    if (!token || !accountLoaded) {
       return;
     }
     let cancelled = false;
@@ -998,7 +991,7 @@ function MobileMonitorPage() {
         }
       });
     return () => { cancelled = true; };
-  }, [accountLoaded, token, watchlistStatus]);
+  }, [accountLoaded, token]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockMs(Date.now()), 60_000);
@@ -1507,7 +1500,7 @@ function MobileMonitorPage() {
                       <span className={order.side === 'sell' ? styles.sidePillSell : styles.sidePill}>{order.side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入')}</span>
                       <span>{order.filled} / {order.quantity}</span>
                     </div>
-                    <span className={styles.orderId}>#{order.adapterOrderId ?? order.id}</span>
+                    <span className={styles.orderId}>#{order.id}</span>
                   </div>
                   <div className={styles.orderCardMiddle}>
                     <div className={styles.listSub}>@{resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} · {formatTime(resolveOrderTime(order))}</div>

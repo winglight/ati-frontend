@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadBrokerRuntime } from '@store/thunks/brokerRuntime';
@@ -7,14 +7,18 @@ import {
   createBrokerAccount,
   deleteBrokerAccount,
   fetchBrokerAccounts,
-  fetchBrokerAccountEquity,
   fetchBrokerAdapterTypes,
   updateBrokerAccount,
   validateBrokerAccount,
   type BrokerAccountProfile,
-  type BrokerAdapterType,
-  type BrokerEquityPoint
+  type BrokerAdapterType
 } from '@services/brokerProfilesApi';
+import {
+  fetchBrokerAccountEquity as fetchBrokerEquityCurve,
+  type BrokerAccountEquityRow
+} from '@services/pnlShareApi';
+import { formatDateKey } from '@features/strategies/utils/dateAggregation';
+import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';
 
@@ -32,13 +36,75 @@ const secretFields = (adapter: BrokerAdapterType | null): string[] => {
   return [...new Set([...explicit, ...writeOnly])];
 };
 
+type EquityRange = 'week' | 'month' | 'year' | 'ytd';
+
+const resolveEquityRange = (range: EquityRange): { start: string; end: string } => {
+  const end = formatDateKey(new Date(), DEFAULT_MARKET_TIMEZONE);
+  if (range === 'ytd') return { start: `${end.slice(0, 4)}-01-01`, end };
+  const days = range === 'week' ? 7 : range === 'month' ? 30 : 365;
+  const [year, month, day] = end.split('-').map(Number);
+  const start = new Date(Date.UTC(year, month - 1, day - days + 1)).toISOString().slice(0, 10);
+  return { start, end };
+};
+
+const buildEquityPoints = (
+  rows: BrokerAccountEquityRow[],
+  currentEquity: number | null
+): Array<{ label: string; value: number }> => {
+  const points = rows
+    .map((row) => ({ label: row.trading_date_ny, value: Number(row.latest_equity) }))
+    .filter((point) => point.label && Number.isFinite(point.value));
+  if (points.length) return points;
+  return currentEquity != null && Number.isFinite(currentEquity)
+    ? [{ label: '', value: currentEquity }, { label: '', value: currentEquity }]
+    : [];
+};
+
+function EquityCurve({ points }: { points: Array<{ label: string; value: number }> }) {
+  const gradientId = useId().replace(/:/g, '');
+  const width = 640;
+  const height = 190;
+  const pad = 18;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(max - min, 1);
+  const coordinates = points.map((point, index) => ({
+    ...point,
+    x: pad + (index / Math.max(points.length - 1, 1)) * (width - pad * 2),
+    y: pad + ((max - point.value) / span) * (height - pad * 2)
+  }));
+  const path = coordinates.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ');
+  const lastCoordinate = coordinates[coordinates.length - 1];
+  const area = `${path} L ${lastCoordinate?.x ?? width - pad} ${height - pad} L ${coordinates[0]?.x ?? pad} ${height - pad} Z`;
+
+  return (
+    <svg className={styles.equityChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Equity curve">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.32" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {[0.25, 0.5, 0.75].map((ratio) => (
+        <line key={ratio} x1={pad} x2={width - pad} y1={height * ratio} y2={height * ratio} className={styles.chartGridLine} />
+      ))}
+      <path d={area} fill={`url(#${gradientId})`} />
+      <path d={path} className={styles.equityLine} />
+      <circle cx={lastCoordinate?.x} cy={lastCoordinate?.y} r="4" className={styles.equityEndDot} />
+    </svg>
+  );
+}
+
 function BrokerAccountsModal({ open, onClose }: Props) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token) ?? 'anonymous';
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const [types, setTypes] = useState<BrokerAdapterType[]>([]);
   const [profiles, setProfiles] = useState<BrokerAccountProfile[]>([]);
-  const [equity, setEquity] = useState<BrokerEquityPoint[]>([]);
+  const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
+  const [equityRange, setEquityRange] = useState<EquityRange>('week');
+  const [equityStatus, setEquityStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -95,19 +161,40 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     };
   }, [dispatch, load, open, token]);
 
+  const selected = profiles.find((profile) => profile.profile_id === selectedId) ?? null;
+  const selectedBrokerAccountId = selected?.broker_account?.id?.trim() || null;
+
   useEffect(() => {
     let current = true;
-    if (!open || !selectedId) {
-      setEquity([]);
+    if (!open || !selectedBrokerAccountId) {
+      setEquityRows([]);
+      setEquityStatus('idle');
       return () => { current = false; };
     }
-    void fetchBrokerAccountEquity(token, selectedId)
-      .then((result) => { if (current) setEquity(result.items.slice(-24)); })
-      .catch(() => { if (current) setEquity([]); });
+    setEquityRows([]);
+    setEquityStatus('loading');
+    const range = resolveEquityRange(equityRange);
+    void fetchBrokerEquityCurve(token, selectedBrokerAccountId, range)
+      .then((result) => {
+        if (!current) return;
+        setEquityRows(result.items);
+        setEquityStatus('succeeded');
+      })
+      .catch(() => {
+        if (!current) return;
+        setEquityRows([]);
+        setEquityStatus('failed');
+      });
     return () => { current = false; };
-  }, [open, selectedId, token]);
+  }, [equityRange, open, selectedBrokerAccountId, token]);
 
-  const selected = profiles.find((profile) => profile.profile_id === selectedId) ?? null;
+  const currentEquity = selected?.fund_state?.equity == null
+    ? null
+    : Number(selected.fund_state.equity);
+  const equityPoints = buildEquityPoints(
+    equityRows,
+    currentEquity != null && Number.isFinite(currentEquity) ? currentEquity : null
+  );
   const createTypes = types.filter(
     (item) => item.available && item.management_mode === 'api_multi_account'
   );
@@ -245,17 +332,24 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 <div><dt>Freshness</dt><dd>{selected.fund_state?.quality ?? 'unknown'} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
               </dl>
               <div className={styles.equityPreview}>
-                <strong>Recent Broker equity</strong>
-                {equity.length ? (
-                  <ol>
-                    {equity.slice(-6).map((point) => (
-                      <li key={`${point.broker_observed_at}-${point.equity}`}>
-                        <time dateTime={point.broker_observed_at}>{new Date(point.broker_observed_at).toLocaleString()}</time>
-                        <span>{point.equity} {point.currency}</span>
-                      </li>
+                <div className={styles.equityHeader}>
+                  <strong>Equity curve</strong>
+                  <div className={styles.rangeSwitch} aria-label="Equity curve range">
+                    {([['week', '1W'], ['month', '1M'], ['year', '1Y'], ['ytd', 'YTD']] as Array<[EquityRange, string]>).map(([range, label]) => (
+                      <button key={range} type="button" className={equityRange === range ? styles.rangeActive : undefined} onClick={() => setEquityRange(range)}>{label}</button>
                     ))}
-                  </ol>
-                ) : <small>No equity samples yet.</small>}
+                  </div>
+                </div>
+                <div className={styles.equityChartShell}>
+                  {equityPoints.length ? <EquityCurve points={equityPoints} /> : (
+                    <small>{equityStatus === 'loading' ? 'Loading equity curve…' : 'Equity curve is unavailable.'}</small>
+                  )}
+                  {equityStatus === 'loading' && equityPoints.length ? <span className={styles.chartLoading}>Loading…</span> : null}
+                </div>
+                <div className={styles.chartAxisLabels}>
+                  <span>{equityPoints[0]?.label || resolveEquityRange(equityRange).start}</span>
+                  <span>{equityPoints[equityPoints.length - 1]?.label || resolveEquityRange(equityRange).end}</span>
+                </div>
               </div>
               {selected.management_mode === 'deployment_singleton' ? (
                 <div className={styles.deploymentNotice}><strong>Multiple accounts: Not supported</strong><p>To replace the IB account, run the documented maintenance script on the host.</p></div>

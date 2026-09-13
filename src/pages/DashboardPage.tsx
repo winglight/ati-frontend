@@ -46,7 +46,7 @@ import { resolveInitialBarLoadPlan } from '@features/market/history/initialBarLo
 import { acknowledgeNotificationById } from '@store/thunks/notifications';
 import { markNotificationRead } from '@store/slices/notificationsSlice';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
-import { refreshAccountSummary, refreshAccountPositions } from '@store/thunks/account';
+import { refreshAccountPositions } from '@store/thunks/account';
 import { selectAccount } from '@store/slices/accountSlice';
 import {
   assetClassLabel,
@@ -1092,10 +1092,6 @@ function DashboardPage() {
     void client.connect({ force: true });
   }, []);
 
-  const handleRefreshAccount = useCallback(() => {
-    void dispatch(refreshAccountSummary());
-  }, [dispatch]);
-
   const handleRefreshPositions = useCallback(() => {
     void dispatch(refreshAccountPositions());
   }, [dispatch]);
@@ -1520,7 +1516,6 @@ function DashboardPage() {
               accounts={supportsMultiAccount ? accountOptions : undefined}
               selectedAccountId={selectedAccountId}
               onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
-              onRefresh={handleRefreshAccount}
             >
               <PositionsPanel
                 positions={displayedPositions}

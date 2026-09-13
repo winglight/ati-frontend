@@ -49,11 +49,6 @@
   color: var(--color-text-primary);
 }
 
-.updatedTime {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .metricsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -61,60 +56,31 @@
   margin: 0.2rem 0 0;
 }
 
-.valuationRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-}
-
-.valuationLabel {
-  color: var(--color-text-secondary);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.selectWrap {
-  position: relative;
-  min-width: 6.5rem;
-}
-
 .valuationSelect {
-  width: 100%;
   appearance: none;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 9px;
-  background: var(--color-surface-subtle);
-  color: var(--color-text-primary);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  padding: 0.45rem 2rem 0.45rem 0.7rem;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  padding: 0.2rem 0;
 }
 
 .valuationSelect:hover {
-  background: var(--color-surface);
-  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .valuationSelect:focus-visible {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
-.selectChevron {
-  position: absolute;
-  top: 50%;
-  right: 0.65rem;
-  width: 0.85rem;
-  height: 0.85rem;
+.valuationCurrency {
   color: var(--color-text-secondary);
-  pointer-events: none;
-  transform: translateY(-50%);
+  font-size: 0.7rem;
+  font-weight: 600;
 }
 
 .metricTile {
