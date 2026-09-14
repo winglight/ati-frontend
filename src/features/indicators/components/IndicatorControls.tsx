@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { MarketBar } from '@features/dashboard/types';
-import type { ResinIndicatorLayer } from '@features/dashboard/components/PineEnabledMarketChart';
+import {
+  DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
+  type BuiltinIndicatorId,
+  type BuiltinIndicatorVisibility,
+  type ResinIndicatorLayer
+} from '@features/dashboard/components/PineEnabledMarketChart';
+import type { BuiltInIndicatorSnapshot } from '@services/marketApi';
 import { useTranslation } from '@i18n';
 import { createIndicator, deleteIndicator, getIndicator, listIndicators, updateIndicator } from '../services/indicatorApi';
 import { toResinOhlcvData } from '../resin/toResinOhlcvData';
@@ -20,6 +26,9 @@ interface IndicatorControlsProps {
   symbol: string;
   timeframe: string;
   onLayersChange: (layers: ResinIndicatorLayer[]) => void;
+  builtinIndicators?: BuiltInIndicatorSnapshot | null;
+  builtinVisibility?: BuiltinIndicatorVisibility;
+  onToggleBuiltin?: (id: BuiltinIndicatorId) => void;
 }
 
 const MAX_ACTIVE_INDICATORS = 3;
@@ -74,7 +83,16 @@ const trapDialogFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
   }
 };
 
-export default function IndicatorControls({ token, bars, symbol, timeframe, onLayersChange }: IndicatorControlsProps) {
+export default function IndicatorControls({
+  token,
+  bars,
+  symbol,
+  timeframe,
+  onLayersChange,
+  builtinIndicators = null,
+  builtinVisibility = DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
+  onToggleBuiltin = () => undefined
+}: IndicatorControlsProps) {
   const { t } = useTranslation();
   const orchestratorRef = useRef<IndicatorOrchestrator | null>(null);
   const validationOrchestratorRef = useRef<IndicatorOrchestrator | null>(null);
@@ -123,6 +141,12 @@ export default function IndicatorControls({ token, bars, symbol, timeframe, onLa
     [active]
   );
   const currentDraftFingerprint = draftFingerprint({ name, description, tags, source, fileName });
+  const builtinSeries = builtinIndicators?.series.filter((series) =>
+    ['ema3', 'rsi14', 'cvd'].includes(series.id)
+  ) ?? [];
+  const enabledBuiltinCount = builtinSeries.filter((series) =>
+    builtinVisibility[series.id as BuiltinIndicatorId]
+  ).length;
 
   useEffect(() => {
     if (!successMessage) return;
@@ -748,7 +772,9 @@ export default function IndicatorControls({ token, bars, symbol, timeframe, onLa
             <path d="M4 17.5 8.5 13l3 3L20 7.5" />
             <path d="M4 7h4M16 17h4" />
           </svg>
-          {active.length ? <span className={styles.badge}>{active.length}</span> : null}
+          {active.length + enabledBuiltinCount ? (
+            <span className={styles.badge}>{active.length + enabledBuiltinCount}</span>
+          ) : null}
         </button>
         {pickerOpen ? (
           <div className={styles.picker} role="dialog" aria-label={t('indicators.picker_label')}>
@@ -772,6 +798,34 @@ export default function IndicatorControls({ token, bars, symbol, timeframe, onLa
               </div>
               <p className={styles.hint}>{chartRuntimeId === 'pinets' ? t('indicators.pinets_hint') : t('indicators.resin_hint')}</p>
             </fieldset>
+            {builtinSeries.length ? (
+              <section className={styles.activeSection} aria-label="Built-in indicators">
+                <h3>Built-in indicators</h3>
+                {builtinSeries.map((series) => {
+                  const id = series.id as BuiltinIndicatorId;
+                  const visible = builtinVisibility[id];
+                  return (
+                    <div key={id} className={styles.activeRow}>
+                      <span className={`${styles.dot} ${visible ? '' : styles.dotDisabled}`.trim()} />
+                      <div className={styles.activeSummary}>
+                        <strong>{series.title}</strong>
+                        <small>Market Data · {series.placement === 'separate' ? 'separate panel' : 'price overlay'}</small>
+                      </div>
+                      <div className={styles.activeActions}>
+                        <button
+                          type="button"
+                          aria-label={`${visible ? 'Hide' : 'Show'} ${series.title}`}
+                          title={visible ? 'Hide' : 'Show'}
+                          onClick={() => onToggleBuiltin(id)}
+                        >
+                          {visible ? '◉' : '○'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            ) : null}
             {active.length ? <section className={styles.activeSection} aria-label={t('indicators.on_chart')}>
               <h3>{t('indicators.on_chart')}</h3>
               {active.map((item) => <div key={item.instanceId} className={styles.activeRow}>

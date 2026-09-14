@@ -33,6 +33,7 @@
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #2563eb; }
 .dotRunning { background: #f59e0b; }
 .dotFailed { background: #dc2626; }
+.dotDisabled { background: #cbd5e1; }
 .backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(15,23,42,.46); }
 .libraryDialog, .editorDialog, .settingsDialog { width: min(920px, 96vw); max-height: 90vh; overflow: auto; border-radius: 10px; background: #fff; padding: 16px; box-shadow: 0 24px 60px rgba(15,23,42,.25); }
 .libraryDialog header, .editorDialog header, .settingsDialog header { display: flex; align-items: center; justify-content: space-between; }
