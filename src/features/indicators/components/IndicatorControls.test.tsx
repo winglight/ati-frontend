@@ -4,9 +4,32 @@ import IndicatorControls from './IndicatorControls';
 const assert = (condition: unknown, message: string): void => { if (!condition) throw new Error(message); };
 const container = document.createElement('div');
 document.body.appendChild(container);
+let toggledBuiltin: string | null = null;
 const view = render(
   <div>
-    <IndicatorControls bars={[]} symbol="ES" timeframe="5m" onLayersChange={() => undefined} />
+    <IndicatorControls
+      bars={[]}
+      symbol="ES"
+      timeframe="5m"
+      onLayersChange={() => undefined}
+      builtinIndicators={{
+        schemaVersion: 'market_indicator_series.v1',
+        symbol: 'ES',
+        timeframe: '5m',
+        revision: 1,
+        asOf: '2026-09-14T00:00:00Z',
+        series: [{
+          id: 'rsi14',
+          title: 'RSI 14',
+          placement: 'separate',
+          paneKey: 'rsi',
+          style: 'line',
+          color: '#7c3aed',
+          points: []
+        }]
+      }}
+      onToggleBuiltin={(id) => { toggledBuiltin = id; }}
+    />
     <button type="button">Outside target</button>
   </div>,
   { container }
@@ -15,6 +38,9 @@ const view = render(
 const indicatorButton = view.getByRole('button', { name: /^(指标|Indicators)$/ });
 fireEvent.click(indicatorButton);
 assert(Boolean(view.queryByRole('dialog', { name: /(指标选择器|Indicator picker)/ })), 'picker should open from its toolbar button');
+assert(Boolean(view.queryByText('Built-in indicators')), 'picker should list built-in indicators');
+fireEvent.click(view.getByRole('button', { name: 'Hide RSI 14' }));
+assert(toggledBuiltin === 'rsi14', 'built-in indicators should be toggleable from the picker');
 fireEvent.pointerDown(view.getByRole('button', { name: 'Outside target' }));
 assert(!view.queryByRole('dialog', { name: /(指标选择器|Indicator picker)/ }), 'pointer down outside the picker should close it');
 

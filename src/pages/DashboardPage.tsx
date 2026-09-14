@@ -92,7 +92,6 @@ import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monito
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
-import DashboardOverview from '@pages/Dashboard';
 import { useTranslation } from 'react-i18next';
 import { buildDemoModeToast } from '@utils/demoMode';
 import {
@@ -1508,7 +1507,6 @@ function DashboardPage() {
 
   return (
     <div className={styles.page}>
-      <DashboardOverview token={token} />
       {(() => {
         const item = notificationsState.items.find((n) => !n.read && (n.event === 'GLOBAL_TRADING_HALTED'));
         if (!item) return null;

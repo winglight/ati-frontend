@@ -5,7 +5,21 @@
   box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.panelFullscreen {
+  position: fixed;
+  z-index: 900;
+  inset: 10px;
+  border-radius: 14px;
+  background: #f8fafc;
+  overflow: auto;
+}
+
+.panelFullscreen .body {
+  min-height: 100%;
+  box-sizing: border-box;
 }
 
 .toolbar {
@@ -221,6 +235,20 @@
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
   gap: 0.9rem;
   align-items: stretch;
+}
+
+.marketWorkspaceChartOnly {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.newsButton {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.newsButtonActive {
+  color: #111827;
+  border-color: #64748b;
 }
 
 .monitorPaused {
@@ -935,6 +963,8 @@
 }
 
 .chartHeader {
+  position: relative;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;

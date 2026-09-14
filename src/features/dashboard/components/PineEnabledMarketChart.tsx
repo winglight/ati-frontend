@@ -55,10 +55,33 @@ interface PineEnabledMarketChartProps {
   onViewportWidthChange?: (width: number) => void;
   indicatorLayers?: ResinIndicatorLayer[];
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
+  builtinIndicatorVisibility?: BuiltinIndicatorVisibility;
 }
 
-const builtinRenderSpec = (snapshot: BuiltInIndicatorSnapshot): IndicatorRenderSpec => {
-  const paneIndex = new Map<string, number>([['main', 0], ['rsi', 1], ['cvd', 2]]);
+export type BuiltinIndicatorId = 'ema3' | 'rsi14' | 'cvd';
+export type BuiltinIndicatorVisibility = Record<BuiltinIndicatorId, boolean>;
+
+export const DEFAULT_BUILTIN_INDICATOR_VISIBILITY: BuiltinIndicatorVisibility = {
+  ema3: true,
+  rsi14: true,
+  cvd: true
+};
+
+export const builtinRenderSpec = (
+  snapshot: BuiltInIndicatorSnapshot,
+  visibility: BuiltinIndicatorVisibility
+): IndicatorRenderSpec => {
+  const visibleSeries = snapshot.series.filter((series) =>
+    visibility[series.id as BuiltinIndicatorId] ?? true
+  );
+  const paneIndex = new Map<string, number>([['main', 0]]);
+  let nextPane = 1;
+  for (const paneKey of ['rsi', 'cvd']) {
+    if (visibleSeries.some((series) => series.paneKey === paneKey)) {
+      paneIndex.set(paneKey, nextPane);
+      nextPane += 1;
+    }
+  }
   return {
     schemaVersion: 1,
     indicatorId: 'builtin-market-indicators',
@@ -68,10 +91,15 @@ const builtinRenderSpec = (snapshot: BuiltInIndicatorSnapshot): IndicatorRenderS
     dataRevision: String(snapshot.revision),
     panes: [
       { id: 'main', index: 0, title: 'Price' },
-      { id: 'rsi', index: 1, title: 'RSI 14' },
-      { id: 'cvd', index: 2, title: 'CVD (DOM)' }
+      ...[...paneIndex.entries()]
+        .filter(([paneKey]) => paneKey !== 'main')
+        .map(([paneKey, index]) => ({
+          id: paneKey,
+          index,
+          title: visibleSeries.find((series) => series.paneKey === paneKey)?.title ?? paneKey
+        }))
     ],
-    plots: snapshot.series.map((series) => ({
+    plots: visibleSeries.map((series) => ({
       id: series.id,
       title: series.title,
       pane: paneIndex.get(series.paneKey) ?? (series.placement === 'overlay' ? 0 : 1),
@@ -81,7 +109,7 @@ const builtinRenderSpec = (snapshot: BuiltInIndicatorSnapshot): IndicatorRenderS
       points: series.points
     })),
     candles: [],
-    horizontalLines: snapshot.series.flatMap((series) =>
+    horizontalLines: visibleSeries.flatMap((series) =>
       (series.horizontalLines ?? []).map((line, index) => ({
         id: `${series.id}:line:${index}`,
         pane: paneIndex.get(series.paneKey) ?? 1,
@@ -206,7 +234,8 @@ export default function PineEnabledMarketChart({
   onLoadLater,
   onViewportWidthChange,
   indicatorLayers = [],
-  builtinIndicators = null
+  builtinIndicators = null,
+  builtinIndicatorVisibility = DEFAULT_BUILTIN_INDICATOR_VISIBILITY
 }: PineEnabledMarketChartProps) {
   const { t, i18n } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -445,19 +474,26 @@ export default function PineEnabledMarketChart({
     indicatorHandlesRef.current = [];
     if (!chart) return;
     const visibleLayers = indicatorLayers.filter((layer) => layer.visible);
-    if (builtinIndicators) {
+    const builtinSpec = builtinIndicators
+      ? builtinRenderSpec(builtinIndicators, builtinIndicatorVisibility)
+      : null;
+    const builtinPaneCount = builtinSpec
+      ? Math.max(0, ...builtinSpec.panes.map((pane) => pane.index))
+      : 0;
+    if (builtinSpec?.plots.length || builtinSpec?.horizontalLines.length) {
       const builtinRenderer = new LightweightChartsIndicatorRenderer(
         0,
         candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
       );
-      indicatorHandlesRef.current.push(builtinRenderer.apply(chart, builtinRenderSpec(builtinIndicators)));
-      chart.panes()[1]?.setHeight(Math.max(80, Math.round(height * 0.18)));
-      chart.panes()[2]?.setHeight(Math.max(80, Math.round(height * 0.18)));
+      indicatorHandlesRef.current.push(builtinRenderer.apply(chart, builtinSpec));
+      for (let pane = 1; pane <= builtinPaneCount; pane += 1) {
+        chart.panes()[pane]?.setHeight(Math.max(80, Math.round(height * 0.18)));
+      }
     }
     // Imported PineTs/Resin indicators retain their browser runtime and are
     // placed after the two backend-owned panes.
     const customRenderer = new LightweightChartsIndicatorRenderer(
-      builtinIndicators ? 2 : 0,
+      builtinPaneCount,
       candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
     );
     indicatorHandlesRef.current.push(...visibleLayers.flatMap((layer) => {
@@ -474,14 +510,14 @@ export default function PineEnabledMarketChart({
     // Create the indicator pane first so Lightweight Charts does not collapse an
     // otherwise-empty pane index while moving volume out of the way.
     const hasCustomPane = visibleLayers.some((layer) => !(layer.renderSpec?.overlay ?? layer.viz?.overlay ?? true));
-    const volumePane = (builtinIndicators ? 3 : 1) + (hasCustomPane ? 1 : 0);
+    const volumePane = 1 + builtinPaneCount + (hasCustomPane ? 1 : 0);
     volumeSeries?.moveToPane(volumePane);
     chart.panes()[volumePane]?.setHeight(Math.max(72, Math.round(height * 0.16)));
     return () => {
       for (const handle of indicatorHandlesRef.current) handle.remove();
       indicatorHandlesRef.current = [];
     };
-  }, [builtinIndicators, height, indicatorLayers]);
+  }, [builtinIndicatorVisibility, builtinIndicators, height, indicatorLayers]);
 
   useEffect(() => {
     const plugin = markerPluginRef.current;

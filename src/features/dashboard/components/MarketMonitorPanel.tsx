@@ -16,8 +16,11 @@ import type {
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
 import type { PriceOverlay } from './CandlestickChart';
-import PineEnabledMarketChart from './PineEnabledMarketChart';
-import type { ResinIndicatorLayer } from './PineEnabledMarketChart';
+import PineEnabledMarketChart, {
+  DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
+  type BuiltinIndicatorId,
+  type ResinIndicatorLayer
+} from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
 import MarketNewsPanel from './MarketNewsPanel';
@@ -25,7 +28,7 @@ import type { BuiltInIndicatorSnapshot, MarketNewsList } from '@services/marketA
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
-import { extractRootSymbol, formatPriceWithTick } from '../utils/priceFormatting';
+import { extractRootSymbol } from '../utils/priceFormatting';
 
 const l = (english: string, chinese: string) =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -373,139 +376,6 @@ export const resolveRiskPrice = (
   return direction === 'long' ? base + distance : base - distance;
 };
 
-interface DistributionMarker {
-  key: 'low' | 'open' | 'close' | 'high';
-  label: string;
-  value: number | null;
-  percent: number;
-}
-
-const DISTRIBUTION_LABEL_MAP: Record<DistributionMarker['key'], string> = {
-  low: 'Low',
-  open: 'Open',
-  close: 'Close',
-  high: 'High'
-};
-
-const DISTRIBUTION_SORT_WEIGHT: Record<DistributionMarker['key'], number> = {
-  low: 0,
-  close: 1,
-  open: 2,
-  high: 3
-};
-
-type MarkerAlignment = 'center' | 'left' | 'right' | 'farLeft' | 'farRight';
-
-type EnrichedDistributionMarker = DistributionMarker & {
-  displayValue: string;
-  accessibleLabel: string;
-  tooltip: string;
-  alignment: MarkerAlignment;
-  displayPercent: number;
-};
-
-const clampPercent = (value: number | null, fallback: number): number => {
-  const boundedFallback = Math.max(0, Math.min(100, fallback));
-  if (value == null || Number.isNaN(value)) {
-    return boundedFallback;
-  }
-  return Math.max(0, Math.min(100, value));
-};
-
-const clampPercentWithPadding = (value: number, padding: number): number => {
-  const effectivePadding = Math.max(0, Math.min(50, padding));
-  const bounded = Math.max(0, Math.min(100, value));
-  return Math.max(effectivePadding, Math.min(100 - effectivePadding, bounded));
-};
-
-const distributeMarkerPercents = (markers: Array<{ percent: number }>): number[] => {
-  if (!markers.length) {
-    return [];
-  }
-  if (markers.length === 1) {
-    return [50];
-  }
-
-  const MIN_GAP = 18;
-  const EDGE_PADDING = 6;
-  const slotStep = markers.length > 1 ? (100 - EDGE_PADDING * 2) / (markers.length - 1) : 0;
-  const blended = markers.map((marker, index) => {
-    const slot = EDGE_PADDING + slotStep * index;
-    return clampPercentWithPadding(marker.percent * 0.32 + slot * 0.68, EDGE_PADDING);
-  });
-
-  for (let index = 1; index < blended.length; index++) {
-    blended[index] = Math.max(blended[index]!, blended[index - 1]! + MIN_GAP);
-  }
-
-  for (let index = blended.length - 2; index >= 0; index--) {
-    blended[index] = Math.min(blended[index]!, blended[index + 1]! - MIN_GAP);
-  }
-
-  return blended.map((value) => clampPercentWithPadding(value, EDGE_PADDING));
-};
-
-const isFiniteNumber = (value: number | null | undefined): value is number =>
-  value != null && Number.isFinite(value);
-
-const computeDistribution = (
-  bars: MarketBar[],
-  markerValues: { open: number | null; close: number | null; fallbackOpen?: number | null; fallbackClose?: number | null }
-) => {
-  if (!bars.length) {
-    return { low: null, high: null, markers: [] as DistributionMarker[] };
-  }
-  const lows = bars
-    .map((bar) => bar.low)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  const highs = bars
-    .map((bar) => bar.high)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  if (!lows.length || !highs.length) {
-    return { low: null, high: null, markers: [] as DistributionMarker[] };
-  }
-  const low = Math.min(...lows);
-  const high = Math.max(...highs);
-  const range = high - low;
-  const percentFor = (value: number | null): number | null => {
-    if (!isFiniteNumber(value) || range <= 0) {
-      return null;
-    }
-    const ratio = ((value - low) / range) * 100;
-    if (!Number.isFinite(ratio)) {
-      return null;
-    }
-    return Math.max(0, Math.min(100, ratio));
-  };
-  const resolvedOpen = isFiniteNumber(markerValues.open)
-    ? markerValues.open
-    : isFiniteNumber(markerValues.fallbackOpen)
-      ? markerValues.fallbackOpen
-      : null;
-  const resolvedClose = isFiniteNumber(markerValues.close)
-    ? markerValues.close
-    : isFiniteNumber(markerValues.fallbackClose)
-      ? markerValues.fallbackClose
-      : null;
-  const markers: DistributionMarker[] = [
-    { key: 'low', label: 'L', value: low, percent: 0 },
-    {
-      key: 'open',
-      label: 'O',
-      value: resolvedOpen,
-      percent: clampPercent(percentFor(resolvedOpen), 0)
-    },
-    {
-      key: 'close',
-      label: 'C',
-      value: resolvedClose,
-      percent: clampPercent(percentFor(resolvedClose), 50)
-    },
-    { key: 'high', label: 'H', value: high, percent: 100 }
-  ];
-  return { low, high, markers };
-};
-
   function MarketMonitorPanel({
   symbols,
   selectedSymbol,
@@ -537,8 +407,17 @@ const computeDistribution = (
   exitTarget = null
 }: MarketMonitorPanelProps) {
   const [indicatorLayers, setIndicatorLayers] = useState<ResinIndicatorLayer[]>([]);
+  const [builtinIndicatorVisibility, setBuiltinIndicatorVisibility] = useState(
+    DEFAULT_BUILTIN_INDICATOR_VISIBILITY
+  );
+  const [newsVisible, setNewsVisible] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [chartHeight, setChartHeight] = useState(620);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
     setIndicatorLayers(layers);
+  }, []);
+  const handleToggleBuiltin = useCallback((id: BuiltinIndicatorId) => {
+    setBuiltinIndicatorVisibility((current) => ({ ...current, [id]: !current[id] }));
   }, []);
   const { t } = useTranslation();
 
@@ -578,23 +457,6 @@ const computeDistribution = (
   const changePercent =
     ticker?.changePercent ?? (changeValue !== null && referencePrice ? (changeValue / referencePrice) * 100 : null);
 
-  const effectiveClosePrice = tickerBestPrice ?? latestBar?.close ?? null;
-  const distribution = useMemo(
-    () =>
-      computeDistribution(renderableBars, {
-        open: latestBar?.open ?? null,
-        close: effectiveClosePrice,
-        fallbackOpen: previousBar?.close ?? previousBar?.open ?? null,
-        fallbackClose: previousBar?.close ?? previousBar?.open ?? null
-      }),
-    [
-      renderableBars,
-      effectiveClosePrice,
-      latestBar?.open,
-      previousBar?.close,
-      previousBar?.open
-    ]
-  );
   useEffect(() => {
     if (!DEBUG_MARKET_MONITOR) {
       return;
@@ -630,30 +492,6 @@ const computeDistribution = (
 
   const hasPosition = Boolean(position && Number.isFinite(position.quantity) && position.quantity !== 0);
 
-  const positionSymbol = position?.symbol ?? selectedSymbol;
-  const symbolMetadata = useMemo(() => {
-    const target = positionSymbol?.toUpperCase() ?? selectedSymbol?.toUpperCase();
-    if (!target) {
-      return null;
-    }
-    const direct = symbols.find((item) => item.symbol.toUpperCase() === target);
-    if (direct) {
-      return direct;
-    }
-    const root = target.replace(/\d+.*/, '');
-    return symbols.find((item) => item.symbol.toUpperCase() === root) ?? null;
-  }, [positionSymbol, selectedSymbol, symbols]);
-  const priceTickSize = symbolMetadata?.tickSize ?? undefined;
-
-  const formattedLastPrice = formatPriceWithTick(effectiveClosePrice, positionSymbol, {
-    tickSize: priceTickSize
-  });
-  const formattedLow = formatPriceWithTick(distribution.low, positionSymbol, {
-    tickSize: priceTickSize
-  });
-  const formattedHigh = formatPriceWithTick(distribution.high, positionSymbol, {
-    tickSize: priceTickSize
-  });
   const changeValueClass =
     changeValue != null && !Number.isNaN(changeValue)
       ? changeValue >= 0
@@ -726,93 +564,26 @@ const computeDistribution = (
     t
   ]);
 
-  const distributionMarkers = useMemo<EnrichedDistributionMarker[]>(
-    () => {
-      const sorted = [...distribution.markers].sort((a, b) => {
-        if (a.percent !== b.percent) {
-          return a.percent - b.percent;
-        }
-        return DISTRIBUTION_SORT_WEIGHT[a.key] - DISTRIBUTION_SORT_WEIGHT[b.key];
-      });
-      const enriched = sorted.map<EnrichedDistributionMarker>((marker) => {
-        let value: string;
-        if (marker.key === 'low') {
-          value = formattedLow;
-        } else if (marker.key === 'high') {
-          value = formattedHigh;
-        } else if (marker.key === 'close') {
-          value = formattedLastPrice;
-        } else {
-          value = formatPriceWithTick(marker.value, positionSymbol);
-        }
-        const markerLabel = DISTRIBUTION_LABEL_MAP[marker.key];
-        const tooltipValue = isFiniteNumber(marker.value)
-          ? formatPriceWithTick(marker.value, positionSymbol, { tickSize: priceTickSize })
-          : value;
-        return {
-          ...marker,
-          displayValue: value,
-          accessibleLabel: `${markerLabel} ${tooltipValue}`,
-          tooltip: `${markerLabel}: ${tooltipValue}`,
-          alignment: 'center',
-          displayPercent: marker.percent
-        };
-      });
-
-      const percentGroups = new Map<string, number[]>();
-      enriched.forEach((marker, index) => {
-        const key = marker.percent.toFixed(4);
-        const group = percentGroups.get(key);
-        if (group) {
-          group.push(index);
-        } else {
-          percentGroups.set(key, [index]);
-        }
-      });
-
-      percentGroups.forEach((indexes) => {
-        if (indexes.length <= 1) {
-          return;
-        }
-
-        const alignments: MarkerAlignment[] = (() => {
-          switch (indexes.length) {
-            case 2:
-              return ['left', 'right'];
-            case 3:
-              return ['farLeft', 'center', 'farRight'];
-            case 4:
-              return ['farLeft', 'left', 'right', 'farRight'];
-            default:
-              return new Array(indexes.length).fill('center');
-          }
-        })();
-
-        indexes.forEach((markerIndex, orderIndex) => {
-          enriched[markerIndex] = {
-            ...enriched[markerIndex],
-            alignment: alignments[orderIndex] ?? 'center'
-          };
-        });
-      });
-
-      const displayPercents = distributeMarkerPercents(enriched);
-      return enriched.map((marker, index) => {
-        return {
-          ...marker,
-          displayPercent: displayPercents[index] ?? marker.percent
-        };
-      });
-    },
-    [
-      distribution.markers,
-      formattedHigh,
-      formattedLastPrice,
-      formattedLow,
-      positionSymbol,
-      priceTickSize
-    ]
-  );
+  useEffect(() => {
+    if (!fullscreen) {
+      setChartHeight(620);
+      return;
+    }
+    const resize = () => setChartHeight(Math.max(420, window.innerHeight - 150));
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    resize();
+    window.addEventListener('resize', resize);
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [fullscreen]);
 
   const connectionVisualStatus =
     realtimeConnectionStatus === 'failed' || subscriptionStatus === 'failed'
@@ -831,9 +602,9 @@ const computeDistribution = (
   // 删除 DOM 与信号摘要逻辑
 
   return (
-    <section className={styles.panel}>
+    <section className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
       <div className={styles.body}>
-        <div className={styles.marketWorkspace}>
+        <div className={`${styles.marketWorkspace} ${newsVisible ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
@@ -851,39 +622,6 @@ const computeDistribution = (
                     {changePercentInline}
                   </span>
                 </div>
-                {distributionMarkers.length ? (
-                  <div className={styles.toolbarDistribution}>
-                    <div className={styles.rangeTrack}>
-                      <div className={styles.rangeRail} />
-                      {distributionMarkers.map((marker) => {
-                        const variantKey = `rangeMarker${
-                          marker.key.charAt(0).toUpperCase() + marker.key.slice(1)
-                        }` as keyof typeof styles;
-                        const variantClass = styles[variantKey] ?? '';
-                        const alignmentKey = `rangeMarkerAlign${
-                          marker.alignment.charAt(0).toUpperCase() + marker.alignment.slice(1)
-                        }` as keyof typeof styles;
-                        const alignmentClass = styles[alignmentKey] ?? '';
-                        return (
-                          <div
-                            key={marker.key}
-                            className={`${styles.rangeMarker} ${styles.toolbarRangeMarker} ${variantClass} ${alignmentClass}`.trim()}
-                            aria-label={marker.accessibleLabel}
-                            title={marker.tooltip}
-                          >
-                            <span className={`${styles.rangeMarkerDot} ${styles.toolbarRangeMarkerDot}`.trim()} aria-hidden="true" />
-                            <span className={`${styles.rangeMarkerLabel} ${styles.toolbarRangeMarkerLabel}`.trim()} aria-hidden="true">
-                              {marker.label}
-                            </span>
-                            <span className={`${styles.rangeMarkerValue} ${styles.toolbarRangeMarkerValue}`.trim()} aria-hidden="true">
-                              {marker.displayValue}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
                 {connectionVisualStatus === 'disconnected' ? (
                   <button
                     type="button"
@@ -926,8 +664,31 @@ const computeDistribution = (
                   symbol={selectedSymbol}
                   timeframe={selectedTimeframe}
                   onLayersChange={handleIndicatorLayersChange}
+                  builtinIndicators={builtinIndicators}
+                  builtinVisibility={builtinIndicatorVisibility}
+                  onToggleBuiltin={handleToggleBuiltin}
                 />
                 <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
+                <button
+                  type="button"
+                  className={`${styles.actionButton} ${styles.newsButton} ${newsVisible ? styles.newsButtonActive : ''}`.trim()}
+                  onClick={() => setNewsVisible((visible) => !visible)}
+                  aria-pressed={newsVisible}
+                  aria-label={newsVisible ? l('Hide news', '关闭新闻列表') : l('Show news', '显示新闻列表')}
+                  title={newsVisible ? l('Hide news', '关闭新闻列表') : l('Show news', '显示新闻列表')}
+                >
+                  N
+                </button>
+                <button
+                  type="button"
+                  className={styles.actionButton}
+                  onClick={() => setFullscreen((active) => !active)}
+                  aria-pressed={fullscreen}
+                  aria-label={fullscreen ? l('Exit full screen', '退出全屏') : l('Full screen', '全屏')}
+                  title={fullscreen ? l('Exit full screen', '退出全屏') : l('Full screen', '全屏')}
+                >
+                  {fullscreen ? '↙' : '□'}
+                </button>
                 <button
                   type="button"
                   className={styles.actionButton}
@@ -942,7 +703,7 @@ const computeDistribution = (
           </div>
           <PineEnabledMarketChart
             bars={renderableBars}
-            height={620}
+            height={chartHeight}
             overlays={overlays}
             tradeMarkers={orderTradeMarkers}
             intervalSeconds={intervalSeconds}
@@ -953,6 +714,7 @@ const computeDistribution = (
             onViewportWidthChange={onChartViewportWidthChange}
             indicatorLayers={indicatorLayers}
             builtinIndicators={builtinIndicators}
+            builtinIndicatorVisibility={builtinIndicatorVisibility}
           />
           {historyEarlierStatus === 'failed' ? (
             <div className={styles.historyFeedback} role="status" aria-live="polite">
@@ -968,7 +730,7 @@ const computeDistribution = (
             </div>
           ) : null}
         </div>
-        <MarketNewsPanel token={authToken} news={marketNews} />
+        {newsVisible ? <MarketNewsPanel token={authToken} news={marketNews} /> : null}
         </div>
       </div>
     </section>
