@@ -441,6 +441,8 @@ function DashboardPage() {
   const [orderEntrySymbol, setOrderEntrySymbol] = useState<string>('');
   const orderEntrySubmissionRef = useRef(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
+  const [builtinIndicatorsError, setBuiltinIndicatorsError] = useState<string | null>(null);
+  const [marketNewsError, setMarketNewsError] = useState<string | null>(null);
   const [exitEngineSyncReady, setExitEngineSyncReady] = useState(false);
 
   const orderCreationStatus = ordersState.submitStatus;
@@ -460,25 +462,33 @@ function DashboardPage() {
     setExitEngineSyncReady(true);
   }, [token]);
 
+  const refreshMarketNews = useCallback(async (forceRefresh = false) => {
+    if (!token || !effectiveSymbol) return;
+    setMarketNewsError(null);
+    try {
+      const news = await fetchMarketNews(token, effectiveSymbol, { refresh: forceRefresh });
+      dispatch(setMarketNewsList(news));
+      setMarketNewsError(news.lastError ?? null);
+    } catch (reason) {
+      setMarketNewsError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, [dispatch, effectiveSymbol, token]);
+
   useEffect(() => {
     if (!token || !effectiveSymbol || !chartTimeframe) return;
     let active = true;
+    setBuiltinIndicatorsError(null);
+    setMarketNewsError(null);
     void fetchBuiltInIndicators(token, effectiveSymbol, chartTimeframe)
       .then((indicators) => {
         if (active) dispatch(setBuiltinIndicatorSnapshot(indicators));
       })
-      .catch(() => {
-        // The indicator WebSocket topic can still populate the chart.
+      .catch((reason) => {
+        if (active) setBuiltinIndicatorsError(reason instanceof Error ? reason.message : String(reason));
       });
-    void fetchMarketNews(token, effectiveSymbol)
-      .then((news) => {
-        if (active) dispatch(setMarketNewsList(news));
-      })
-      .catch(() => {
-        // The news WebSocket topic can still populate the list.
-      });
+    void refreshMarketNews();
     return () => { active = false; };
-  }, [chartTimeframe, dispatch, effectiveSymbol, token]);
+  }, [chartTimeframe, dispatch, effectiveSymbol, refreshMarketNews, token]);
 
   useEffect(() => {
     chartTimeframeRef.current = chartTimeframe || null;
@@ -554,12 +564,12 @@ function DashboardPage() {
             ...direct,
             tickSize: direct.tickSize ?? fallback.tickSize ?? null,
             secType: direct.secType ?? fallback.secType ?? null,
-            domCapable: false,
+            domCapable: direct.domCapable ?? fallback.domCapable ?? null,
             exchange: direct.exchange || fallback.exchange
           };
         }
         const base = direct ?? fallback ?? null;
-        return base ? { ...base, domCapable: false } : null;
+        return base ?? null;
       }
     });
     marketRealtimeRef.current = client;
@@ -1598,7 +1608,10 @@ function DashboardPage() {
                     monitorActive={monitorActive}
                     authToken={token}
                     builtinIndicators={builtinIndicators}
+                    builtinIndicatorsError={builtinIndicatorsError}
                     marketNews={marketNews}
+                    marketNewsError={marketNewsError}
+                    onRefreshNews={refreshMarketNews}
                     position={selectedPosition}
                     riskRule={inlineRiskRule}
                     riskRuleSaving={riskRuleSaveStatus === 'loading'}

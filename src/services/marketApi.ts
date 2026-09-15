@@ -99,6 +99,8 @@ export interface MarketNewsList {
   revision: number;
   asOf: string;
   items: MarketNewsItem[];
+  activeProvider?: string | null;
+  lastError?: string | null;
 }
 
 export interface FinancialJuiceSettings {
@@ -1813,9 +1815,11 @@ export const fetchBuiltInIndicators = async (
 
 export const fetchMarketNews = async (
   token: string,
-  symbol: string
+  symbol: string,
+  options: { refresh?: boolean } = {}
 ): Promise<MarketNewsList> => {
   const params = new URLSearchParams({ symbol, limit: '10' });
+  if (options.refresh) params.set('refresh', 'true');
   return fetchJson<MarketNewsList>(`/market/news?${params}`, token, { method: 'GET' });
 };
 

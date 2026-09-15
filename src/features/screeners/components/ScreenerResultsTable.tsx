@@ -64,11 +64,11 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
     : groupedCycles;
 
   return (
-    <div className={styles.resultCycles}>{cycles.map(([cycleId, cycleItems]) => {
+    <div className={styles.resultCycles}>{cycles.map(([cycleId, cycleItems], cycleIndex) => {
       const summaryItems = cycleItems.filter((item) => item.summary_visible !== false);
       const expanded = expandedCycles.has(cycleId);
       const visibleItems = expandable && !expanded ? summaryItems : cycleItems;
-      return <section className={styles.resultCycle} key={cycleId}>
+      return <section className={`${styles.resultCycle} ${cycleIndex % 2 ? styles.resultCycleAlt : styles.resultCyclePrimary}`} key={cycleId}>
         {showCycleHeader ? <header><strong>{formatBrowserDateTime(cycleItems[0]?.cycle_at ?? cycleItems[0]?.updated_at, timezone)}</strong><span>{t('screeners.detail.cycleCandidates', { count: cycleItems.length })}</span>{expandable && cycleItems.length > summaryItems.length ? <button type="button" className={styles.secondaryButton} onClick={() => setExpandedCycles((current) => { const next = new Set(current); if (expanded) next.delete(cycleId); else next.add(cycleId); return next; })}>{t(expanded ? 'screeners.detail.hideDetails' : 'screeners.detail.details')}</button> : null}</header> : null}
         <div className={styles.tableWrap}><table className={styles.traceTable}>
         <thead>
