@@ -9,7 +9,7 @@ import {
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { addWatchlistItem, fetchWatchlist } from '@services/watchlistApi';
-import { createSpecDeployment, fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
+import { createSpecDeployment, fetchSpecPackages, startSpecDeployment, type SpecPackageSummary } from '@services/specApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
 import { useTranslation } from '@i18n';
@@ -374,6 +374,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
           _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' }
         }
       });
+      await startSpecDeployment(token, deployment.deploymentId);
       setActionMessage(t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: deployment.deploymentId }));
       setCandidateAction(null);
       dispatch(addToast({ message: t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: deployment.deploymentId }), variant: 'success' }));

@@ -4,6 +4,8 @@ import type { MarketBar } from '@features/dashboard/types';
 import {
   DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
   type BuiltinIndicatorId,
+  type BuiltinIndicatorSettings,
+  type BuiltinIndicatorSettingsMap,
   type BuiltinIndicatorVisibility,
   type ResinIndicatorLayer
 } from '@features/dashboard/components/PineEnabledMarketChart';
@@ -29,6 +31,9 @@ interface IndicatorControlsProps {
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
   builtinVisibility?: BuiltinIndicatorVisibility;
   onToggleBuiltin?: (id: BuiltinIndicatorId) => void;
+  builtinSettings?: BuiltinIndicatorSettingsMap;
+  onSaveBuiltinSettings?: (id: BuiltinIndicatorId, settings: BuiltinIndicatorSettings) => void;
+  builtinIndicatorsError?: string | null;
 }
 
 const MAX_ACTIVE_INDICATORS = 3;
@@ -91,7 +96,10 @@ export default function IndicatorControls({
   onLayersChange,
   builtinIndicators = null,
   builtinVisibility = DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
-  onToggleBuiltin = () => undefined
+  onToggleBuiltin = () => undefined,
+  builtinSettings = {},
+  onSaveBuiltinSettings = () => undefined,
+  builtinIndicatorsError = null
 }: IndicatorControlsProps) {
   const { t } = useTranslation();
   const orchestratorRef = useRef<IndicatorOrchestrator | null>(null);
@@ -129,6 +137,8 @@ export default function IndicatorControls({
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [settingsInstanceId, setSettingsInstanceId] = useState<string | null>(null);
+  const [builtinSettingsId, setBuiltinSettingsId] = useState<BuiltinIndicatorId | null>(null);
+  const [builtinSettingsDraft, setBuiltinSettingsDraft] = useState<BuiltinIndicatorSettings>({});
   const [settingsInputs, setSettingsInputs] = useState<Record<string, unknown>>({});
   const [settingsInputDefinitions, setSettingsInputDefinitions] = useState<PineInputDefinition[]>([]);
   const [settingsInputsLoading, setSettingsInputsLoading] = useState(false);
@@ -801,6 +811,7 @@ export default function IndicatorControls({
             {builtinSeries.length ? (
               <section className={styles.activeSection} aria-label="Built-in indicators">
                 <h3>Built-in indicators</h3>
+                {builtinIndicatorsError ? <p className={styles.error} role="status">{builtinIndicatorsError}</p> : null}
                 {builtinSeries.map((series) => {
                   const id = series.id as BuiltinIndicatorId;
                   const visible = builtinVisibility[id];
@@ -810,6 +821,7 @@ export default function IndicatorControls({
                       <div className={styles.activeSummary}>
                         <strong>{series.title}</strong>
                         <small>Market Data · {series.placement === 'separate' ? 'separate panel' : 'price overlay'}</small>
+                        {id === 'cvd' && !series.points.some((point) => typeof point.value === 'number' && Number.isFinite(point.value)) ? <small className={styles.warning}>No DOM data yet</small> : null}
                       </div>
                       <div className={styles.activeActions}>
                         <button
@@ -820,6 +832,12 @@ export default function IndicatorControls({
                         >
                           {visible ? '◉' : '○'}
                         </button>
+                        <button
+                          type="button"
+                          aria-label={`Configure ${series.title}`}
+                          title="Settings"
+                          onClick={() => { setBuiltinSettingsId(id); setBuiltinSettingsDraft({ ...builtinSettings[id] }); }}
+                        >⚙</button>
                       </div>
                     </div>
                   );
@@ -923,6 +941,13 @@ export default function IndicatorControls({
         {settingsInstance.diagnostics.length ? <pre className={styles.diagnostics}>{settingsInstance.diagnostics.join('\n')}</pre> : null}
         {error ? <p className={styles.error}>{error}</p> : null}
         <footer><button type="button" onClick={() => { setSettingsInstanceId(null); restoreFocus(); }}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={() => void applySettings()}>{t('indicators.apply')}</button></footer>
+      </div></div> : null}
+      {builtinSettingsId ? <div className={styles.backdrop} role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setBuiltinSettingsId(null); }}><div className={styles.settingsDialog} role="dialog" aria-modal="true" aria-label={`Settings for ${builtinSettingsId}`} onKeyDown={trapDialogFocus}>
+        <header><h2>{builtinSeries.find((item) => item.id === builtinSettingsId)?.title ?? builtinSettingsId} settings</h2><button type="button" aria-label="Close built-in indicator settings" onClick={() => setBuiltinSettingsId(null)}>×</button></header>
+        <label>Display title<input data-autofocus type="text" value={builtinSettingsDraft.title ?? ''} placeholder={builtinSeries.find((item) => item.id === builtinSettingsId)?.title} onChange={(event) => setBuiltinSettingsDraft((current) => ({ ...current, title: event.target.value }))} /></label>
+        <label>Line color<input type="color" value={builtinSettingsDraft.color ?? builtinSeries.find((item) => item.id === builtinSettingsId)?.color ?? '#2563eb'} onChange={(event) => setBuiltinSettingsDraft((current) => ({ ...current, color: event.target.value }))} /></label>
+        <label>Line width<input type="number" min={1} max={4} step={1} value={builtinSettingsDraft.lineWidth ?? 2} onChange={(event) => setBuiltinSettingsDraft((current) => ({ ...current, lineWidth: Math.min(4, Math.max(1, event.target.valueAsNumber || 2)) }))} /></label>
+        <footer><button type="button" onClick={() => setBuiltinSettingsId(null)}>Cancel</button><button type="button" onClick={() => { onSaveBuiltinSettings(builtinSettingsId, builtinSettingsDraft); setBuiltinSettingsId(null); }}>Save</button></footer>
       </div></div> : null}
       {successMessage ? <div className={styles.toast} role="status" aria-live="polite">{successMessage}</div> : null}
     </>

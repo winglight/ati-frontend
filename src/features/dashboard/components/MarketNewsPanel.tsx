@@ -7,12 +7,15 @@ import styles from './MarketNewsPanel.module.css';
 interface Props {
   token?: string | null;
   news: MarketNewsList | null;
+  error?: string | null;
+  onRefresh?: (forceRefresh?: boolean) => Promise<void>;
 }
 
-export default function MarketNewsPanel({ token, news }: Props) {
+export default function MarketNewsPanel({ token, news, error = null, onRefresh }: Props) {
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState<MarketNewsItem | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const locale = i18n.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
   const formatter = useMemo(() => new Intl.DateTimeFormat(locale, {
     month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -35,6 +38,13 @@ export default function MarketNewsPanel({ token, news }: Props) {
     }
   };
 
+  const refresh = async () => {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    try { await onRefresh(true); }
+    finally { setRefreshing(false); }
+  };
+
   return (
     <aside className={styles.panel} aria-label={t('dashboard.news.title', 'Recent news')}>
       <header className={styles.header}>
@@ -42,10 +52,29 @@ export default function MarketNewsPanel({ token, news }: Props) {
           <h3>{t('dashboard.news.title', 'Recent news')}</h3>
           <span>{t('dashboard.news.subtitle', 'Same symbol · last 24 hours')}</span>
         </div>
-        <span className={styles.count}>{news?.items.length ?? 0}/10</span>
+        <div className={styles.headerActions}>
+          <span className={styles.count}>{news?.items.length ?? 0}/10</span>
+          <button
+            type="button"
+            className={styles.refreshButton}
+            onClick={() => void refresh()}
+            disabled={!onRefresh || refreshing}
+            aria-label="Refresh news"
+            title="Refresh news"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20 11a8 8 0 0 0-14.9-3.8L3 9" />
+              <path d="M3 4v5h5" />
+              <path d="M4 13a8 8 0 0 0 14.9 3.8L21 15" />
+              <path d="M21 20v-5h-5" />
+            </svg>
+          </button>
+        </div>
       </header>
       <div className={styles.list}>
-        {news === null ? (
+        {error ? (
+          <div className={styles.empty} role="status">{error}</div>
+        ) : news === null ? (
           <div className={styles.empty}>{t('common.loading', 'Loading…')}</div>
         ) : news.items.length ? news.items.map((item) => (
           <button key={item.id} type="button" className={styles.item} onClick={() => void openDetail(item)}>

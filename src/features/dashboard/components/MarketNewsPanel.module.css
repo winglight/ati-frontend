@@ -21,6 +21,13 @@
 .header h3 { margin: 0; color: var(--color-text-primary); font-size: 1rem; }
 .header span { color: var(--color-text-tertiary); font-size: .72rem; }
 .count { padding: 3px 8px; border-radius: 999px; background: #eff6ff; color: #2563eb !important; }
+.headerActions { display: flex; align-items: center; gap: 6px; }
+.refreshButton { display: inline-grid; width: 28px; height: 28px; place-items: center; padding: 0; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: #fff; color: var(--color-text-secondary); cursor: pointer; }
+.refreshButton:hover:not(:disabled) { border-color: #93c5fd; background: #eff6ff; color: #2563eb; }
+.refreshButton:disabled { cursor: wait; opacity: .55; }
+.refreshButton svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.refreshButton:disabled svg { animation: newsRefreshSpin .8s linear infinite; }
+@keyframes newsRefreshSpin { to { transform: rotate(360deg); } }
 .list { display: flex; flex-direction: column; overflow: auto; }
 
 .item {

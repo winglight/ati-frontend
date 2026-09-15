@@ -19,6 +19,9 @@ import type { PriceOverlay } from './CandlestickChart';
 import PineEnabledMarketChart, {
   DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
   type BuiltinIndicatorId,
+  type BuiltinIndicatorSettings,
+  type BuiltinIndicatorSettingsMap,
+  type BuiltinIndicatorVisibility,
   type ResinIndicatorLayer
 } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
@@ -51,6 +54,9 @@ interface MarketMonitorPanelProps {
   authToken?: string | null;
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
   marketNews?: MarketNewsList | null;
+  marketNewsError?: string | null;
+  onRefreshNews?: (forceRefresh?: boolean) => Promise<void>;
+  builtinIndicatorsError?: string | null;
   position: PositionItem | null;
   riskRule: RiskRuleItem | null;
   riskRuleSaving: boolean;
@@ -391,6 +397,9 @@ export const resolveRiskPrice = (
   authToken = null,
   builtinIndicators = null,
   marketNews = null,
+  marketNewsError = null,
+  onRefreshNews,
+  builtinIndicatorsError = null,
   position,
   onSymbolChange,
   onTimeframeChange,
@@ -407,9 +416,27 @@ export const resolveRiskPrice = (
   exitTarget = null
 }: MarketMonitorPanelProps) {
   const [indicatorLayers, setIndicatorLayers] = useState<ResinIndicatorLayer[]>([]);
-  const [builtinIndicatorVisibility, setBuiltinIndicatorVisibility] = useState(
-    DEFAULT_BUILTIN_INDICATOR_VISIBILITY
-  );
+  const [builtinPreference, setBuiltinPreference] = useState<{ visibility: BuiltinIndicatorVisibility; settings: BuiltinIndicatorSettingsMap }>(() => {
+    const defaults = { visibility: DEFAULT_BUILTIN_INDICATOR_VISIBILITY, settings: {} };
+    try {
+      if (typeof window === 'undefined') return defaults;
+      const raw = window.localStorage.getItem('ati.builtinIndicators.v1');
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as { visibility?: Partial<BuiltinIndicatorVisibility>; settings?: BuiltinIndicatorSettingsMap };
+      const persistedVisibility = { ...defaults.visibility, ...(parsed.visibility ?? {}) };
+      for (const [id, settings] of Object.entries(parsed.settings ?? {})) {
+        if (typeof settings?.visible === 'boolean' && id in persistedVisibility) {
+          persistedVisibility[id as BuiltinIndicatorId] = settings.visible;
+        }
+      }
+      return {
+        visibility: persistedVisibility,
+        settings: parsed.settings ?? {}
+      };
+    } catch { return defaults; }
+  });
+  const builtinIndicatorVisibility = builtinPreference.visibility;
+  const builtinIndicatorSettings = builtinPreference.settings;
   const [newsVisible, setNewsVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [chartHeight, setChartHeight] = useState(620);
@@ -417,8 +444,20 @@ export const resolveRiskPrice = (
     setIndicatorLayers(layers);
   }, []);
   const handleToggleBuiltin = useCallback((id: BuiltinIndicatorId) => {
-    setBuiltinIndicatorVisibility((current) => ({ ...current, [id]: !current[id] }));
+    setBuiltinPreference((current) => {
+      const visible = !current.visibility[id];
+      return { visibility: { ...current.visibility, [id]: visible }, settings: { ...current.settings, [id]: { ...current.settings[id], visible } } };
+    });
   }, []);
+  const handleSaveBuiltinSettings = useCallback((id: BuiltinIndicatorId, settings: BuiltinIndicatorSettings) => {
+    setBuiltinPreference((current) => ({
+      visibility: current.visibility,
+      settings: { ...current.settings, [id]: { ...current.settings[id], ...settings } }
+    }));
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem('ati.builtinIndicators.v1', JSON.stringify(builtinPreference)); } catch { /* storage is optional */ }
+  }, [builtinPreference]);
   const { t } = useTranslation();
 
   const timeframeLabelMap: Record<string, string> = useMemo(
@@ -667,6 +706,9 @@ export const resolveRiskPrice = (
                   builtinIndicators={builtinIndicators}
                   builtinVisibility={builtinIndicatorVisibility}
                   onToggleBuiltin={handleToggleBuiltin}
+                  builtinSettings={builtinIndicatorSettings}
+                  onSaveBuiltinSettings={handleSaveBuiltinSettings}
+                  builtinIndicatorsError={builtinIndicatorsError}
                 />
                 <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
                 <button
@@ -715,6 +757,7 @@ export const resolveRiskPrice = (
             indicatorLayers={indicatorLayers}
             builtinIndicators={builtinIndicators}
             builtinIndicatorVisibility={builtinIndicatorVisibility}
+            builtinIndicatorSettings={builtinIndicatorSettings}
           />
           {historyEarlierStatus === 'failed' ? (
             <div className={styles.historyFeedback} role="status" aria-live="polite">
@@ -730,7 +773,7 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-        {newsVisible ? <MarketNewsPanel token={authToken} news={marketNews} /> : null}
+        {newsVisible ? <MarketNewsPanel token={authToken} news={marketNews} error={marketNewsError} onRefresh={onRefreshNews} /> : null}
         </div>
       </div>
     </section>

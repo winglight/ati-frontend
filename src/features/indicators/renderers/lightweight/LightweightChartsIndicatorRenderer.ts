@@ -81,6 +81,15 @@ export class LightweightChartsIndicatorRenderer {
       return host;
     };
 
+    // Lightweight Charts only creates a pane when it owns a series there. Keep
+    // an explicit (invisible) host for declared panes even when a backend
+    // series is temporarily empty (for example CVD before the first DOM tick),
+    // so the user still sees the separate panel and its status can be shown.
+    for (const pane of spec.panes) {
+      const chartPane = this.chartPane(pane.index);
+      if (chartPane > 0) ensureHost(chartPane, []);
+    }
+
     for (const line of spec.horizontalLines) {
       const pane = this.chartPane(line.pane);
       ensureHost(pane, []).createPriceLine({

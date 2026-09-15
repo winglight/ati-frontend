@@ -48,7 +48,11 @@
 .runPlan dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .tableWrap { max-width: 100%; overflow: auto; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
 .resultCycles { display: flex; flex-direction: column; gap: 1rem; }
-.resultCycle { display: flex; flex-direction: column; gap: .45rem; }
+.resultCycle { display: flex; flex-direction: column; gap: .45rem; padding: .55rem; border-radius: 9px; }
+.resultCyclePrimary { background: color-mix(in srgb, var(--color-surface-hover) 38%, transparent); }
+.resultCycleAlt { background: color-mix(in srgb, var(--color-primary, #2563eb) 7%, transparent); }
+.resultCyclePrimary .traceTable tbody tr { background: color-mix(in srgb, var(--color-surface-hover) 28%, transparent); }
+.resultCycleAlt .traceTable tbody tr { background: color-mix(in srgb, var(--color-primary, #2563eb) 5%, transparent); }
 .resultCycle > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; color: var(--color-text-secondary); }
 .resultCycle > header strong { color: var(--color-text-primary); }
 .candidateWarning summary { color: var(--color-warning, #9a6700); cursor: pointer; }
