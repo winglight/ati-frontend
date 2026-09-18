@@ -42,7 +42,7 @@ assert(
 );
 
 const originalFetch = globalContext.fetch;
-globalContext.__ALGOTRADER_RUNTIME_CONFIG__ = { apiBaseUrl: 'http://127.0.0.1:8000' };
+globalContext.__ALGOTRADER_RUNTIME_CONFIG__ = { apiBaseUrl: 'http://backend:8000' };
 
 const requestedUrls: string[] = [];
 
