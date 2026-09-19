@@ -85,9 +85,9 @@ const applySnapshot = (state: BrokerRuntimeState, snapshot: BrokerRuntimeSnapsho
   state.profiles = snapshot.profiles;
   state.activeProfileId = snapshot.activeProfileId;
   state.gateActive = snapshot.gateActive;
-  state.availability = 'available';
+  state.availability = snapshot.controlPlaneAvailable !== false ? 'available' : 'unavailable';
   state.loadStatus = 'succeeded';
-  state.error = null;
+  state.error = snapshot.error?.message ?? null;
   if (snapshot.operation && shouldApplyBrokerOperation(state.operation, snapshot.operation)) {
     state.operation = snapshot.operation;
     if (!isTerminal(snapshot.operation)) {

@@ -9,7 +9,15 @@ import {
   updateScreenerDefinition
 } from '@services/screenersApi';
 import { addWatchlistItem, fetchWatchlist } from '@services/watchlistApi';
-import { createSpecDeployment, fetchSpecPackages, startSpecDeployment, type SpecPackageSummary } from '@services/specApi';
+import {
+  createSpecDeployment,
+  fetchSpecPackages,
+  fetchSpecVersionRiskEEEditable,
+  resolveSpecVersionRiskEEEditable,
+  startSpecDeployment,
+  type SpecPackageSummary,
+  type SpecRiskEEEditablePayload
+} from '@services/specApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
 import { useTranslation } from '@i18n';
@@ -93,6 +101,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
   const [candidateAction, setCandidateAction] = useState<'watch' | 'trade' | null>(null);
   const [tradeQuantity, setTradeQuantity] = useState('1000');
   const [maxCompletedTrades, setMaxCompletedTrades] = useState('1');
+  const [riskEEEditable, setRiskEEEditable] = useState<SpecRiskEEEditablePayload | null>(null);
   const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
   const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? [] : []);
@@ -241,6 +250,29 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
     return () => controller.abort();
   }, [candidateAction, tab, token]);
 
+  useEffect(() => {
+    if (!token || candidateAction !== 'trade') {
+      setRiskEEEditable(null);
+      return;
+    }
+    const versionId = specPackages.find((pkg) => pkg.id === specPackageId)?.latestVersionId;
+    if (!versionId) {
+      setRiskEEEditable(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchSpecVersionRiskEEEditable(token, versionId)
+      .then((editable) => {
+        if (!controller.signal.aborted) setRiskEEEditable(editable);
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : 'screeners_risk_ee_load_failed');
+        }
+      });
+    return () => controller.abort();
+  }, [candidateAction, specPackageId, specPackages, token]);
+
   const openCandidateAction = (kind: 'watch' | 'trade', symbol: string) => {
     setSelectedSymbol(symbol);
     setCandidateAction(kind);
@@ -363,6 +395,9 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
     setLoading(true);
     setError(null);
     try {
+      const riskEeOverlay = riskEEEditable
+        ? await resolveSpecVersionRiskEEEditable(token, pkg.latestVersionId, riskEEEditable)
+        : null;
       const deployment = await createSpecDeployment(token, {
         packageId: pkg.id,
         versionId: pkg.latestVersionId,
@@ -371,6 +406,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
         runtimeOverride: {
           quantity,
           maxCompletedTrades: tradeLimit,
+          ...(riskEeOverlay ? { riskEeOverlay } : {}),
           _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' }
         }
       });
@@ -605,6 +641,13 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
                 <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
                 <label className={styles.fieldLabel}><span>{t('screeners.detail.tradeQuantity')}</span><input type="number" min="0.000001" step="any" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} /></label>
                 <label className={styles.fieldLabel}><span>{t('screeners.detail.maxCompletedTrades')}</span><input type="number" min="1" step="1" value={maxCompletedTrades} onChange={(event) => setMaxCompletedTrades(event.target.value)} /></label>
+                {riskEEEditable?.risk.maxRiskPerTrade != null ? <label className={styles.fieldLabel}><span>Max risk per trade</span><input type="number" min="0" step="any" value={riskEEEditable.risk.maxRiskPerTrade} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, risk: { ...current.risk, maxRiskPerTrade: Number(event.target.value) } } : current)} /></label> : null}
+                {riskEEEditable?.risk.dailyMaxLoss != null ? <label className={styles.fieldLabel}><span>Daily max loss</span><input type="number" min="0" step="any" value={riskEEEditable.risk.dailyMaxLoss} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, risk: { ...current.risk, dailyMaxLoss: Number(event.target.value) } } : current)} /></label> : null}
+                {riskEEEditable?.ee.hardStopValue != null ? <label className={styles.fieldLabel}><span>Hard stop value</span><input type="number" min="0" step="any" value={riskEEEditable.ee.hardStopValue} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, hardStopValue: Number(event.target.value) } } : current)} /></label> : null}
+                {riskEEEditable?.ee.takeProfitRR != null ? <label className={styles.fieldLabel}><span>Take-profit RR</span><input type="number" min="0" step="any" value={riskEEEditable.ee.takeProfitRR} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, takeProfitRR: Number(event.target.value) } } : current)} /></label> : null}
+                {riskEEEditable?.ee.timeframe != null ? <label className={styles.fieldLabel}><span>EE timeframe</span><input type="text" value={riskEEEditable.ee.timeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, timeframe: event.target.value } } : current)} /></label> : null}
+                {riskEEEditable?.ee.breakEvenMonitorTimeframe != null ? <label className={styles.fieldLabel}><span>Break-even monitor timeframe</span><input type="text" value={riskEEEditable.ee.breakEvenMonitorTimeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, breakEvenMonitorTimeframe: event.target.value } } : current)} /></label> : null}
+                {riskEEEditable?.ee.trailingMonitorTimeframe != null ? <label className={styles.fieldLabel}><span>Trailing-stop monitor timeframe</span><input type="text" value={riskEEEditable.ee.trailingMonitorTimeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, trailingMonitorTimeframe: event.target.value } } : current)} /></label> : null}
               </>
             )}
             <div className={styles.modalActionRow}><button type="button" className={styles.secondaryButton} onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxCompletedTrades)) || Number(maxCompletedTrades) < 1)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>

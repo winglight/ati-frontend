@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
   fetchSpecDeploymentPerformanceList,
+  fetchSpecPackagePerformance,
   type SpecDeploymentPerformanceRangeSummary,
   type SpecDeploymentPerformanceSummary
 } from '@services/specApi';
@@ -74,11 +75,49 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     let cancelled = false;
     setLoading(true);
     void fetchSpecDeploymentPerformanceList(token, { startTime, endTime })
-      .then((response) => {
+      .then(async (response) => {
         if (cancelled) {
           return;
         }
-        setItems(response.items);
+        const deploymentsByPackage = new Map<number, SpecDeploymentPerformanceSummary[]>();
+        response.items.forEach((item) => {
+          const current = deploymentsByPackage.get(item.packageId) ?? [];
+          current.push(item);
+          deploymentsByPackage.set(item.packageId, current);
+        });
+        const strategyItems = await Promise.all(
+          [...deploymentsByPackage.entries()].map(async ([packageId, deployments]) => {
+            const detail = await fetchSpecPackagePerformance(token, packageId, {
+              startTime,
+              endTime
+            });
+            const representative = deployments[0];
+            const symbols = [...new Set(deployments.map((item) => item.symbol).filter(Boolean))];
+            const activeCount = deployments.filter((item) => item.status === 'running').length;
+            return {
+              ...representative,
+              deploymentId: -packageId,
+              versionLabel: `${deployments.length} deployments`,
+              status: `${activeCount}/${deployments.length} running`,
+              symbol: symbols.join(', ') || null,
+              netPnl: detail.netPnl,
+              realizedPnl: detail.realizedPnl,
+              unrealizedPnl: detail.unrealizedPnl,
+              commission: detail.commission,
+              tradeCount: detail.tradeCount,
+              filledOrderCount: detail.filledOrderCount,
+              winRate: detail.winRate,
+              profitFactor: detail.profitFactor,
+              maxDrawdown: detail.maxDrawdown,
+              sharpe: detail.sharpe,
+              openPositionGroupCount: detail.openPositionGroupCount,
+              closedPositionGroupCount: detail.closedPositionGroupCount,
+              updatedAt: detail.updatedAt
+            } satisfies SpecDeploymentPerformanceSummary;
+          })
+        );
+        if (cancelled) return;
+        setItems(strategyItems);
         setSummary(response.summary);
         setError(null);
       })
