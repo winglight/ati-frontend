@@ -60,7 +60,7 @@ export const issuePayloadFromToast = (
 });
 
 export const submitCloudIssue = async (token: string, payload: CloudIssuePayload): Promise<Record<string, unknown>> => {
-  const response = await fetch(resolveRequestUrl('/cloud/issues'), {
+  const response = await fetch(resolveRequestUrl('/api/cloud/issues'), {
     method: 'POST',
     headers: {
       Accept: 'application/json',

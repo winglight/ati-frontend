@@ -96,6 +96,8 @@ export interface BrokerRuntimeSnapshot {
   profiles: BrokerProfile[];
   operation: BrokerSwitchOperation | null;
   gateActive: boolean;
+  controlPlaneAvailable?: boolean;
+  error?: { code: string | null; message: string | null } | null;
 }
 
 export interface BrokerTargetValidation {
@@ -285,7 +287,14 @@ export const mapBrokerRuntimeSnapshot = (value: unknown): BrokerRuntimeSnapshot 
     activeProfileId: asNullableString(payload.active_profile_id),
     profiles,
     operation: mapBrokerSwitchOperation(payload.switch),
-    gateActive: asBoolean(payload.gate_active)
+    gateActive: asBoolean(payload.gate_active),
+    controlPlaneAvailable: payload.control_plane_available !== false,
+    error: Object.keys(asObject(payload.error)).length
+      ? {
+          code: asNullableString(asObject(payload.error).code),
+          message: asNullableString(asObject(payload.error).message)
+        }
+      : null
   };
 };
 

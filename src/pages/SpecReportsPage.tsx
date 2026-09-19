@@ -754,7 +754,7 @@ function SpecReportsPage() {
               <option value="spec_runtime">SPEC Runtime Performance</option>
               <option value="spec_evaluation">SPEC Evaluation Report</option>
               <option value="daily_execution_quality">Daily Execution Quality</option>
-              <option value="weekly_execution_trend">Weekly Slippage Trend</option>
+              <option value="weekly_execution_trend">Weekly Exit Execution Trend</option>
               <option value="monthly_execution_trend">Monthly Slippage Trend</option>
             </select>
           </label>

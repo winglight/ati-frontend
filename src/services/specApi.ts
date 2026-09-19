@@ -1026,6 +1026,27 @@ export const importSpecCloudWorkflow = async (
 export const fetchSpecPackageDetail = async (token: string, packageId: number): Promise<SpecPackageDetailResponse> =>
   requestJson<SpecPackageDetailResponse>(`/specs/packages/${packageId}`, token, { method: 'GET' });
 
+export const fetchSpecVersionRiskEEEditable = async (
+  token: string,
+  versionId: number
+): Promise<SpecRiskEEEditablePayload> =>
+  requestJson<SpecRiskEEEditablePayload>(
+    `/specs/versions/${versionId}/risk-ee/editable`,
+    token,
+    { method: 'GET' }
+  );
+
+export const resolveSpecVersionRiskEEEditable = async (
+  token: string,
+  versionId: number,
+  editable: SpecRiskEEEditablePayload
+): Promise<SpecRiskEESpecPayload> =>
+  requestJson<SpecRiskEESpecPayload>(
+    `/specs/versions/${versionId}/risk-ee/editable/resolve`,
+    token,
+    { method: 'POST', body: JSON.stringify(editable) }
+  );
+
 export const deleteSpecPackage = async (token: string, packageId: number): Promise<void> =>
   requestJson<void>(`/specs/packages/${packageId}`, token, { method: 'DELETE' });
 
@@ -1414,6 +1435,23 @@ export const fetchSpecDeploymentPerformance = async (
       method: 'GET'
     });
   };
+
+export const fetchSpecPackagePerformance = async (
+  token: string,
+  packageId: number,
+  options: { startTime?: string | null; endTime?: string | null } = {}
+): Promise<SpecPerformanceDetailResponse> => {
+  const params = new URLSearchParams();
+  if (options.startTime) params.set('start_time', options.startTime);
+  if (options.endTime) params.set('end_time', options.endTime);
+  params.set('orders_page_size', '1');
+  const suffix = params.size > 0 ? `?${params.toString()}` : '';
+  return requestJson<SpecPerformanceDetailResponse>(
+    `/specs/packages/${packageId}/performance${suffix}`,
+    token,
+    { method: 'GET' }
+  );
+};
 
 export const fetchSpecRuntimeEvaluationSettings = async (
   token: string
