@@ -1812,9 +1812,15 @@ function SpecStrategyDetailModal({
             type="button"
             className={styles.headerButtonPrimary}
             onClick={() => void handleToggle()}
-            disabled={!deployment || busy === 'toggle'}
+            disabled={!deployment || busy === 'toggle' || deployment.status === 'starting'}
           >
-            {busy === 'toggle' ? l('Processing...', '处理中...') : deployment?.status === 'running' ? l('Stop', '停止') : l('Start', '启动')}
+            {busy === 'toggle'
+              ? l('Processing...', '处理中...')
+              : deployment?.status === 'starting'
+                ? l('Warming history…', '正在加载历史数据…')
+                : deployment?.status === 'running'
+                  ? l('Stop', '停止')
+                  : l('Start', '启动')}
           </button>
         </div>
       }

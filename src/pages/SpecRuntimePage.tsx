@@ -1670,6 +1670,14 @@ function SpecRuntimePage() {
                       >
                         Stop
                       </button>
+                    ) : deploymentDetail.status === 'starting' ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        disabled
+                      >
+                        {l('Warming history…', '正在加载历史数据…')}
+                      </button>
                     ) : (
                       <button
                         type="button"
