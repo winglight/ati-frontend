@@ -232,6 +232,12 @@ export interface SpecDeploymentSummary {
   oneShotVersion?: number;
 }
 
+export interface SpecDeploymentStartResponse {
+  deploymentId: number;
+  status: 'running';
+  accepted: boolean;
+}
+
 export interface SpecDeploymentDailyMetrics {
   deploymentId: number;
   dailyPnl: number;
@@ -1306,8 +1312,10 @@ export const createSpecDeployment = async (
     body: JSON.stringify(request)
   });
 
-export const startSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
-  requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/start`, token, { method: 'POST' });
+export const startSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> => {
+  await requestJson<SpecDeploymentStartResponse>(`/specs/deployments/${deploymentId}/start`, token, { method: 'POST' });
+  return fetchSpecDeployment(token, deploymentId);
+};
 
 export const stopSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/stop`, token, { method: 'POST' });
@@ -1373,7 +1381,7 @@ export const fetchSpecRuntimeLogGroups = async (
   limit = 4
 ): Promise<SpecRuntimeLogGroupsResponse> =>
   requestJson<SpecRuntimeLogGroupsResponse>(
-    `/specs/deployments/${deploymentId}/runtime-log-groups?limit=${encodeURIComponent(String(limit))}&recover_market_data=true`,
+    `/specs/deployments/${deploymentId}/runtime-log-groups?limit=${encodeURIComponent(String(limit))}`,
     token,
     { method: 'GET' }
   );
