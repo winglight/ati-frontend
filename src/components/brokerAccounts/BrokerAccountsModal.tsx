@@ -11,7 +11,8 @@ import {
   updateBrokerAccount,
   validateBrokerAccount,
   type BrokerAccountProfile,
-  type BrokerAdapterType
+  type BrokerAdapterType,
+  BrokerProfilesApiError
 } from '@services/brokerProfilesApi';
 import {
   fetchBrokerAccountEquity as fetchBrokerEquityCurve,
@@ -235,7 +236,6 @@ function BrokerAccountsModal({ open, onClose }: Props) {
           secret_action: replaceSecrets ? 'replace' : 'keep',
           ...(replaceSecrets ? { secrets } : {})
         });
-        await validateBrokerAccount(token, editingId);
       } else {
         await createBrokerAccount(token, {
           profile_id: form.profile_id,
@@ -252,7 +252,22 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       await load();
       await dispatch(loadBrokerRuntime());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to create broker account');
+      // Refresh after a failed edit in case another request won the
+      // optimistic lock. Keep the form so the user's input is not lost.
+      if (editingId) {
+        try {
+          await load();
+        } catch {
+          // Keep the mutation error as the actionable message.
+        }
+      }
+      setError(
+        reason instanceof BrokerProfilesApiError && reason.status === 412
+          ? 'Broker account changed while editing. Latest version loaded; review and save again.'
+          : reason instanceof Error
+            ? reason.message
+            : 'Unable to create broker account'
+      );
     } finally {
       setBusy(false);
     }
@@ -300,7 +315,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
             >
               <span>{profile.display_name}</span>
               <small>{profile.adapter_type} · {profile.broker_account?.masked ?? 'unverified'}</small>
-              <small>{profile.active ? 'Active' : profile.lifecycle_status}</small>
+              <small>{profile.active ? 'Active' : profile.configured ? 'Configured' : 'Configuration required'}</small>
             </button>
           ))}
           {!busy && profiles.length === 0 ? <p className={styles.empty}>No broker accounts configured.</p> : null}
@@ -318,11 +333,11 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               <label>Display name<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
               {configFields.map(([key, definition]) => <label key={key}>{definition.title ?? key}<input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
               {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? 'Leave blank to keep current credential' : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
-              <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? 'Save and validate' : 'Validate broker account'}</button></div>
+              <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? 'Save changes' : 'Create account'}</button></div>
             </form>
           ) : selected ? (
             <div className={styles.accountDetails}>
-              <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? 'Active' : selected.lifecycle_status}</span></div>
+              <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? 'Active' : selected.configured ? 'Configured' : 'Configuration required'}</span></div>
               <dl>
                 <div><dt>Adapter</dt><dd>{selected.adapter_type}</dd></div>
                 <div><dt>Account</dt><dd>{selected.broker_account?.masked ?? 'Unverified'}</dd></div>
@@ -370,7 +385,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                     setDirty(false);
                   }}>Edit</button>
                   <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void run(() => validateBrokerAccount(token, selected.profile_id))}>Validate</button>
-                  <button type="button" className={styles.primaryButton} disabled={busy || selected.active || selected.lifecycle_status !== 'ready'} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
+                  <button type="button" className={styles.primaryButton} disabled={busy || selected.active || !selected.enabled || !selected.installed || !selected.configured} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
                   <button type="button" className={styles.dangerButton} disabled={busy || selected.active} onClick={() => {
                     if (globalThis.confirm(`Delete ${selected.display_name}?`)) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));
                   }}>Delete</button>

@@ -1,10 +1,9 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000';
-const frontendProxy = {
+const createFrontendProxy = (devProxyTarget: string) => ({
   '/auth': {
     target: devProxyTarget,
     changeOrigin: true
@@ -98,7 +97,7 @@ const frontendProxy = {
     changeOrigin: true,
     ws: true
   }
-};
+});
 const spaNavigationRoutes = [
   /^\/audit$/,
   /^\/orders$/,
@@ -188,47 +187,59 @@ function spaNavigationFallback(): Plugin {
     }
   };
 }
-export default defineConfig({
-  envDir: path.resolve(__dirname, '..'),
-  plugins: [spaNavigationFallback(), react()],
-  cacheDir: '.vite',
-  optimizeDeps: {
-    include: ['chart.js', 'react-chartjs-2']
-  },
-  build: {
-    modulePreload: {
-      resolveDependencies: resolveModulePreloadDependencies
+export default defineConfig(({ mode }) => {
+  // Vite does not copy values loaded from .env files into process.env while
+  // evaluating its config. Read the frontend-local file explicitly so the
+  // proxy target works both on the host and inside the frontend container.
+  const frontendEnv = loadEnv(mode, __dirname, 'VITE_DEV_PROXY_TARGET');
+  const devProxyTarget =
+    process.env.VITE_DEV_PROXY_TARGET?.trim() ||
+    frontendEnv.VITE_DEV_PROXY_TARGET?.trim() ||
+    'http://localhost:8000';
+  const frontendProxy = createFrontendProxy(devProxyTarget);
+
+  return {
+    envDir: path.resolve(__dirname, '..'),
+    plugins: [spaNavigationFallback(), react()],
+    cacheDir: '.vite',
+    optimizeDeps: {
+      include: ['chart.js', 'react-chartjs-2']
     },
-    rollupOptions: {
-      output: {
-        manualChunks: getManualChunk
+    build: {
+      modulePreload: {
+        resolveDependencies: resolveModulePreloadDependencies
+      },
+      rollupOptions: {
+        output: {
+          manualChunks: getManualChunk
+        }
       }
+    },
+    resolve: {
+      alias: {
+        '@i18n': path.resolve(__dirname, 'src/i18n'),
+        '@components': path.resolve(__dirname, 'src/components'),
+        '@pages': path.resolve(__dirname, 'src/pages'),
+        '@router': path.resolve(__dirname, 'src/router'),
+        '@store': path.resolve(__dirname, 'src/store'),
+        '@styles': path.resolve(__dirname, 'src/styles'),
+        '@features': path.resolve(__dirname, 'src/features'),
+        '@services': path.resolve(__dirname, 'src/services'),
+        '@utils': path.resolve(__dirname, 'src/utils'),
+        '@ui-kit': path.resolve(__dirname, 'packages/ui-kit/src'),
+        // Ensure deps from ui-kit resolve to frontend's node_modules
+        'clsx': path.resolve(__dirname, 'node_modules/clsx')
+      }
+    },
+    server: {
+      port: 5173,
+      host: '0.0.0.0',
+      proxy: frontendProxy
+    },
+    preview: {
+      port: 5173,
+      host: '0.0.0.0',
+      proxy: frontendProxy
     }
-  },
-  resolve: {
-    alias: {
-      '@i18n': path.resolve(__dirname, 'src/i18n'),
-      '@components': path.resolve(__dirname, 'src/components'),
-      '@pages': path.resolve(__dirname, 'src/pages'),
-      '@router': path.resolve(__dirname, 'src/router'),
-      '@store': path.resolve(__dirname, 'src/store'),
-      '@styles': path.resolve(__dirname, 'src/styles'),
-      '@features': path.resolve(__dirname, 'src/features'),
-      '@services': path.resolve(__dirname, 'src/services'),
-      '@utils': path.resolve(__dirname, 'src/utils'),
-      '@ui-kit': path.resolve(__dirname, 'packages/ui-kit/src'),
-      // Ensure deps from ui-kit resolve to frontend's node_modules
-      'clsx': path.resolve(__dirname, 'node_modules/clsx')
-    }
-  },
-  server: {
-    port: 5173,
-    host: '0.0.0.0',
-    proxy: frontendProxy
-  },
-  preview: {
-    port: 5173,
-    host: '0.0.0.0',
-    proxy: frontendProxy
-  }
+  };
 });
