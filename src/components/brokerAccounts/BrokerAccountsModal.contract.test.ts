@@ -15,4 +15,19 @@ describe('Broker Accounts equity curve contract', () => {
     assert.doesNotMatch(source, /Recent Broker equity|<ol>/);
     assert.match(source, /<EquityCurve points=\{equityPoints\}/);
   });
+
+  it('refreshes the optimistic-lock revision after failed edits', () => {
+    assert.match(source, /reason instanceof BrokerProfilesApiError && reason\.status === 412/);
+    assert.match(source, /if \(editingId\) \{[\s\S]*await load\(\);/);
+    assert.match(source, /Latest version loaded; review and save again\./);
+  });
+
+  it('keeps save and read-only validation as separate actions', () => {
+    assert.doesNotMatch(
+      source,
+      /await updateBrokerAccount[\s\S]*await validateBrokerAccount[\s\S]*} else/
+    );
+    assert.match(source, /editingId \? 'Save changes' : 'Create account'/);
+    assert.match(source, />Validate<\/button>/);
+  });
 });

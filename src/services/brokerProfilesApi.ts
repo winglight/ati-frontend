@@ -21,6 +21,8 @@ export interface BrokerAccountProfile {
   environment: string;
   management_mode: 'api_multi_account' | 'deployment_singleton';
   enabled: boolean;
+  installed: boolean;
+  configured: boolean;
   active: boolean;
   lifecycle_status: string;
   configuration_status: string;
@@ -113,7 +115,7 @@ export const validateBrokerAccount = (
 ): Promise<BrokerAccountProfile> => request(
   `/runtime/broker-accounts/${encodeURIComponent(profileId)}/validate`,
   token,
-  { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() } }
+  { method: 'POST' }
 );
 
 export const updateBrokerAccount = (
