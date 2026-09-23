@@ -11,7 +11,6 @@ import type {
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
-import RouteError from '@components/layout/RouteError';
 import type { RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
@@ -206,7 +205,6 @@ function DashboardPage() {
   const strategyFilesStatus = useAppSelector((state) => state.strategies.filesStatus);
   const strategySaveStatus = useAppSelector((state) => state.strategies.saveStatus);
   const strategySaveError = useAppSelector((state) => state.strategies.saveError ?? null);
-  const depth = useAppSelector((state) => state.market.depth);
   const symbols = useAppSelector((state) => state.market.symbols);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
   const timeframes = useAppSelector((state) => state.market.timeframes);
@@ -1498,23 +1496,6 @@ function DashboardPage() {
     );
   }, [strategyDetailId, strategyPerformanceMap, selectedStrategy]);
 
-  const accountReady = Boolean(accountSummary);
-  const marketReady = Boolean(depth);
-  const accountLoading = (accountStatus === 'idle' || accountStatus === 'loading') && !accountReady;
-  const marketLoading = (marketStatus === 'idle' || marketStatus === 'loading') && !marketReady;
-
-  if (accountLoading || marketLoading) {
-    return <LoadingIndicator message={t('dashboard.loading')} />;
-  }
-
-  if (accountStatus === 'failed' || marketStatus === 'failed') {
-    return <RouteError status={500} message={marketError ?? t('dashboard.error_load_failed')} />;
-  }
-
-  if (!accountReady || !marketReady) {
-    return <RouteError status={500} message={t('dashboard.error_data_missing')} />;
-  }
-
   return (
     <div className={styles.page}>
       {(() => {
@@ -1546,8 +1527,8 @@ function DashboardPage() {
       <div className={styles.layout}>
         <section className={clsx(styles.panelSlide, styles.leftColumn)}>
           <div className={styles.panelSlot}>
-            <AccountSummaryCard
-              account={accountSummary!}
+            {accountSummary ? <AccountSummaryCard
+              account={accountSummary}
               activeAdapterId={activeBrokerAdapterId}
               accounts={supportsMultiAccount ? accountOptions : undefined}
               selectedAccountId={selectedAccountId}
@@ -1584,7 +1565,20 @@ function DashboardPage() {
                 onMoveWatchlistItem={handleMoveWatchlistItem}
                 watchlistTokenProvider={provideWatchlistToken}
               />
-            </AccountSummaryCard>
+            </AccountSummaryCard> : (
+              <div role="status">
+                {accountStatus === 'loading' || accountStatus === 'idle' ? (
+                  <LoadingIndicator message={t('dashboard.loading')} />
+                ) : (
+                  <>
+                    <p>{t('dashboard.error_load_failed')}</p>
+                    <button type="button" onClick={() => void dispatch(initializeDashboard())}>
+                      {t('common.retry', 'Retry')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </section>
         <section className={clsx(styles.panelSlide, styles.rightColumn)}>
@@ -1626,7 +1620,7 @@ function DashboardPage() {
                     initialHistoryLoading={!chartViewportMeasured || marketHistory.initialStatus === 'loading' || marketHistory.initialStatus === 'measuring'}
                     historyEarlierStatus={marketHistory.earlierStatus}
                     historyBoundaryReason={marketHistory.boundaryReason}
-                    historyError={marketHistory.error}
+                    historyError={marketHistory.error ?? (marketStatus === 'failed' ? marketError : null)}
                     onChartViewportWidthChange={handleChartViewportWidthChange}
                     onSaveRiskRule={handleSubmitRiskRule}
                     onToggleRiskRule={handleToggleInlineRiskRule}

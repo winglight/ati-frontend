@@ -38,6 +38,7 @@ import {
 import { emitMarketRealtimeMetric } from './marketTelemetry';
 import {
   resolveAggregationWindow,
+  dedupeMarketBars,
   type BuiltInIndicatorSnapshot,
   type MarketNewsList
 } from './marketApi';
@@ -110,6 +111,7 @@ interface HistoricalBarsContext {
 }
 
 const DEFAULT_SUBSCRIPTION_TOPICS = [
+  'market_data.backfill.history',
   'market.price.latest',
   'market.bar',
   'market.indicators',
@@ -147,6 +149,7 @@ const FUTURE_EXCHANGE_HINTS = new Set([
 const EQUITY_EXCHANGE_HINTS = new Set(['SMART', 'NASDAQ', 'NYSE', 'ARCA', 'BATS', 'IEX']);
 
 const KNOWN_TOPIC_BASES = [
+  'market_data.backfill.history',
   'market.dom',
   'market.depth',
   'market.ticker',
@@ -1037,7 +1040,7 @@ export class MarketRealtimeClient {
     if (!symbol) {
       return uniqueTopics;
     }
-    return uniqueTopics.map((topic) => `${topic}-${symbol}`);
+    return uniqueTopics.map((topic) => topic === 'market_data.backfill.history' ? topic : `${topic}-${symbol}`);
   }
 
   private ingestAckSnapshot(payload: SubscriptionAckPayload): AckSnapshotResult {
@@ -1530,6 +1533,12 @@ export class MarketRealtimeClient {
     const eventPayload = this.resolveEventPayload(payload);
     const descriptor = this.parseTopicDescriptor(eventName);
     const normalizedBase = descriptor.normalizedBaseTopic;
+    if (normalizedBase === 'market_data.backfill.history') {
+      const incoming = this.isRecord(eventPayload) ? eventPayload.timeframe : null;
+      const selected = this.timeframeProvider();
+      const canonical = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase().replace(/^bar_/, '') : '';
+      if (!canonical(incoming) || canonical(incoming) !== canonical(selected)) return;
+    }
     if (!MARKET_EVENT_TOPIC_BASES.has(normalizedBase)) {
       this.log('ignoring event for unsupported topic', eventName);
       return;
@@ -1633,6 +1642,9 @@ export class MarketRealtimeClient {
     });
 
     switch (normalizedBase) {
+      case 'market_data.backfill.history':
+        this.handleBarUpdate(eventPayload, 'market.bar', topicSymbol);
+        break;
       case 'market.depth':
       case 'market.dom':
       case 'depth':
@@ -2032,7 +2044,10 @@ export class MarketRealtimeClient {
 
   private queueKlineSnapshot(snapshot: MarketKlineSnapshot) {
     this.touchBarActivity();
-    this.pendingKlineSnapshot = snapshot;
+    const pending = this.pendingKlineSnapshot;
+    this.pendingKlineSnapshot = pending && pending.symbol === snapshot.symbol && pending.timeframe === snapshot.timeframe
+      ? { ...snapshot, bars: dedupeMarketBars([...pending.bars, ...snapshot.bars]) }
+      : snapshot;
     this.scheduleBarFlush();
   }
 

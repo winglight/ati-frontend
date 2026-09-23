@@ -219,11 +219,11 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
     const orders: DashboardData['orders'] = [];
     const notifications: DashboardData['notifications'] = [];
 
-    let strategies: DashboardData['strategies'] = [];
+    let strategies: DashboardData['strategies'] = state.strategies.items;
     try {
       strategies = await listStrategiesMapped(token);
     } catch (error) {
-      console.warn('加载策略数据失败，将展示空列表：', error);
+      console.warn('加载策略数据失败，保留已有策略列表：', error);
     }
 
     let riskRules: DashboardData['riskRules'] = [];
