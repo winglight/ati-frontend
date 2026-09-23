@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useStore } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
-import RouteError from '@components/layout/RouteError';
 import StrategyDetailPanel from '@features/strategies/components/StrategyDetailPanel';
 import StrategyListCard from '@features/strategies/components/StrategyListCard';
 import StrategyEditorModal from '@components/modals/StrategyEditorModal';
@@ -245,10 +244,6 @@ function StrategiesPage() {
     return <LoadingIndicator message={t('strategies.loading')} />;
   }
 
-  if (status === 'failed') {
-    return <RouteError status={500} message={error ?? t('strategies.error_load_failed')} />;
-  }
-
   const handleOpenCreate = () => {
     if (demoMode) {
       dispatch(addToast(buildDemoModeToast()));
@@ -304,6 +299,14 @@ function StrategiesPage() {
 
   return (
     <div className={styles.page}>
+      {status === 'failed' ? (
+        <div role="alert">
+          {error ?? t('strategies.error_load_failed')}
+          <button type="button" onClick={() => void dispatch(loadStrategies())}>
+            {t('common.retry', 'Retry')}
+          </button>
+        </div>
+      ) : null}
       <PageHeader
         title={t('strategies.page.title')}
         description={t('strategies.page.description')}
