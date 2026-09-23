@@ -409,6 +409,7 @@ await (async () => {
   internal['lastRequestedSymbol'] = 'ES';
   internal['lastRequestedTimeframe'] = '1m';
   internal['lastSubscribedTopics'] = [
+    'market_data.backfill.history',
     'market.price.latest-ES',
     'market.bar-ES',
     'market.indicators-ES',
@@ -490,8 +491,8 @@ await (async () => {
     const topics = firstPayload['topics'] as string[];
     assert(Array.isArray(topics), 'subscription payload should include topics array');
     assert(
-      topics.length === 4,
-      `equity subscription should request four topics, received ${topics.length}`
+      topics.length === 5,
+      `equity subscription should request five topics, received ${topics.length}`
     );
     assert(
       topics.includes('market.price.latest-AAPL') && topics.includes('market.bar-AAPL'),
@@ -508,7 +509,7 @@ await (async () => {
     const metrics = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
     assert(metrics.length === 1, 'subscription telemetry should emit for equity symbol');
     const [metric] = metrics;
-    assert(metric?.topics?.length === 4, 'subscription telemetry should record filtered topics');
+    assert(metric?.topics?.length === 5, 'subscription telemetry should record filtered topics');
   } finally {
     unsubscribe();
   }
@@ -990,6 +991,7 @@ void (async () => {
     assertDeepEqual(
       firstPayload['topics'],
       [
+        'market_data.backfill.history',
         'market.price.latest-ES',
         'market.bar-ES',
         'market.indicators-ES',
@@ -1030,6 +1032,7 @@ void (async () => {
     assertDeepEqual(
       unsubscribePayload['topics'],
       [
+        'market_data.backfill.history',
         'market.price.latest-ES',
         'market.bar-ES',
         'market.indicators-ES',
@@ -1630,6 +1633,34 @@ await (async () => {
     dispatched.some((action) => action.type === 'market/setMarketNewsList'),
     'news lists should be dispatched from the realtime channel'
   );
+})();
+
+(() => {
+  const dispatched: AnyAction[] = [];
+  const client = new MarketRealtimeClient({
+    dispatch: ((action: AnyAction) => { dispatched.push(action); return action; }) as AppDispatch,
+    tokenProvider: () => 'token', symbolProvider: () => 'MNQ', timeframeProvider: () => '5m'
+  });
+  const internal = client as unknown as {
+    lastBarDispatchedAt: number; handleEvent: (event: unknown) => void; flushBarUpdates: () => void;
+  };
+  internal.lastBarDispatchedAt = Date.now();
+  const push = (timestamp: string, timeframe = 'bar_5m', symbol = 'MNQ') => internal.handleEvent({
+    event: 'market_data.backfill.history',
+    payload: { symbol, timeframe, source: 'historical_backfill', bars: [
+      { timestamp, open: 100, high: 101, low: 99, close: 100, volume: 2 }
+    ] }
+  });
+  push('2026-09-21T12:00:00Z');
+  push('2026-09-21T12:05:00Z');
+  push('2026-09-21T12:06:00Z', 'bar_1m');
+  push('2026-09-21T12:10:00Z', 'bar_5m', 'AAPL');
+  internal.flushBarUpdates();
+  const updates = dispatched.filter((action) => action.type === 'market/setMarketKlineSnapshot');
+  assert(updates.length === 1, 'backfill batches should merge within the dispatch window');
+  assert(updates[0]?.payload.bars.length === 2, 'both matching history batches must survive; other symbols/timeframes must be ignored');
+  assert(updates[0]?.payload.timeframe === '5m', 'history must use the active chart timeframe alias');
+  void client.disconnect();
 })();
 
 console.log('marketRealtime normalization helpers tests passed');

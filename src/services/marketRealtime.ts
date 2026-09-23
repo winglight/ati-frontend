@@ -1545,7 +1545,8 @@ export class MarketRealtimeClient {
     }
     const topicSymbolRaw = descriptor.topicSymbol?.trim() ?? null;
     const payloadSymbolRaw = this.extractPayloadSymbol(eventPayload);
-    const topicSymbol = this.normalizeSymbolForComparison(topicSymbolRaw);
+    const topicSymbol = this.normalizeSymbolForComparison(topicSymbolRaw) ??
+      (normalizedBase === 'market_data.backfill.history' ? this.normalizeSymbolForComparison(payloadSymbolRaw) : null);
     const payloadSymbol = this.normalizeSymbolForComparison(payloadSymbolRaw);
     const selectedSymbolRaw = this.symbolProvider();
     const selectedSymbol = typeof selectedSymbolRaw === 'string' ? selectedSymbolRaw.trim() : '';
@@ -1643,7 +1644,7 @@ export class MarketRealtimeClient {
 
     switch (normalizedBase) {
       case 'market_data.backfill.history':
-        this.handleBarUpdate(eventPayload, 'market.bar', topicSymbol);
+        this.handleBarUpdate({ ...eventPayload as Record<string, unknown>, timeframe: this.timeframeProvider() }, 'market_data.backfill.history', topicSymbol);
         break;
       case 'market.depth':
       case 'market.dom':
@@ -2028,7 +2029,7 @@ export class MarketRealtimeClient {
     }
     if (normalized.snapshot) {
       this.log('dispatching kline snapshot from bar payload', normalized.snapshot);
-      this.queueKlineSnapshot(normalized.snapshot);
+      this.queueKlineSnapshot(normalized.snapshot, baseTopic !== 'market_data.backfill.history');
     }
     if (normalized.bar) {
       this.log('dispatching incremental bar update', normalized.bar);
@@ -2042,8 +2043,8 @@ export class MarketRealtimeClient {
     }
   }
 
-  private queueKlineSnapshot(snapshot: MarketKlineSnapshot) {
-    this.touchBarActivity();
+  private queueKlineSnapshot(snapshot: MarketKlineSnapshot, isLive = true) {
+    if (isLive) this.touchBarActivity();
     const pending = this.pendingKlineSnapshot;
     this.pendingKlineSnapshot = pending && pending.symbol === snapshot.symbol && pending.timeframe === snapshot.timeframe
       ? { ...snapshot, bars: dedupeMarketBars([...pending.bars, ...snapshot.bars]) }

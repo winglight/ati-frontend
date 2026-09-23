@@ -524,7 +524,9 @@ export const startStrategy = createAsyncThunk<
     thunkAPI.dispatch(
       addToast({
         message: `启动策略失败：${message}`,
-        variant: 'error',
+        variant: error instanceof StrategyApiError && error.status !== undefined && error.status >= 400 && error.status < 500
+          ? 'warning' : 'error',
+        statusCode: error instanceof StrategyApiError ? error.status : undefined,
         preventDuplicates: true
       })
     );

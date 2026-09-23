@@ -59,6 +59,7 @@ const ToastMessage = ({
   cloudBound
 }: ToastMessageProps) => {
   const { t, i18n } = useTranslation();
+  const isSystemError = variant === 'error' && !(typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [submittingIssue, setSubmittingIssue] = useState(false);
@@ -158,7 +159,7 @@ const ToastMessage = ({
         <time className={styles.timestamp} dateTime={createdAt}>
           {formatLocalDateTime(createdAt, i18n.language, true)}
         </time>
-        {variant === 'error' ? (
+        {isSystemError ? (
           <div className={styles.actions}>
             {debugText ? (
               <>

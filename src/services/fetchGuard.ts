@@ -325,7 +325,6 @@ const dispatchRequestToast = (
       variant: toVariant(payload.statusCode),
       statusCode: payload.statusCode,
       preventDuplicates: payload.preventDuplicates ?? true,
-      duration: 3000,
       debug: {
         page: window.location.pathname,
         action: `${payload.method} ${payload.url}`,

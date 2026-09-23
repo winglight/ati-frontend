@@ -54,3 +54,13 @@ await (async () => {
 })();
 
 console.log('ToastCenter interaction tests passed');
+
+await (async () => {
+  store.dispatch(clearToasts());
+  store.dispatch(addToast({ message: '当前券商不支持该策略', variant: 'error', statusCode: 422 }));
+  const view = render(<Provider store={store}><ToastCenter /></Provider>);
+  assert(view.queryByText('当前券商不支持该策略'), '业务拒绝应显示原因');
+  assert(!view.container.querySelector('[class*="actions"]'), '业务拒绝不应显示诊断或提交问题按钮');
+  cleanup();
+  store.dispatch(clearToasts());
+})();
