@@ -324,3 +324,10 @@ assert(state.builtinIndicators === null, 'symbol changes should clear built-in i
 assert(state.news === null, 'symbol changes should clear market news data');
 
 console.log('marketSlice realtime aggregation tests passed');
+
+const retainedBars = state.kline?.bars;
+state = marketReducer(state, fetchMarketSnapshot.rejected(
+  new Error('HTTP 504'), 'failed-refresh', { symbol: 'MNQ', timeframe: '5m' }
+));
+assert(state.status === 'failed', 'the request error should remain visible for retry');
+assert(state.kline?.bars === retainedBars, 'a failed history request must preserve displayed bars');

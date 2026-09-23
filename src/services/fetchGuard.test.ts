@@ -5,6 +5,7 @@ import {
   shouldRecoverSessionFromUnauthorized
 } from './fetchGuard';
 import { store } from '@store/index';
+import { clearToasts } from '@store/slices/toastSlice';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -120,6 +121,12 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       headers: { 'Content-Type': 'application/json' }
     });
   }
+  if (url.includes('/api/market/historical') || url.includes('/api/strategies')) {
+    return new Response(JSON.stringify({ detail: 'Service temporarily unavailable' }), {
+      status: url.includes('/api/market/historical') ? 504 : 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
   return new Response(JSON.stringify({ detail: 'Unauthorized' }), {
     status: 401,
     headers: {
@@ -160,3 +167,18 @@ assertEqual(
 );
 
 window.localStorage.clear();
+
+for (const [url, status] of [['/api/strategies', 500], ['/api/market/historical', 504]] as const) {
+  store.dispatch(clearToasts());
+  const before = window.location.href;
+  const response = await window.fetch(url);
+  assertEqual(response.status, status, 'API errors must remain available to the local component');
+  const toast = store.getState().toast.items[0];
+  assertEqual(toast?.variant, 'error', '500/504 must use the standard error popup');
+  assertEqual(toast?.statusCode, status, 'Popup must preserve the response status');
+  assertEqual(toast?.debug?.action, `GET ${url}`, 'Issue submission must include the failing request');
+  assertEqual(toast?.debug?.response?.includes('Service temporarily unavailable'), true, 'Issue submission must include response details');
+  assertEqual(toast?.duration, 30000, 'API errors must follow the standard error popup duration');
+  assertEqual(window.location.href, before, 'API errors must not navigate away from the page');
+}
+store.dispatch(clearToasts());
