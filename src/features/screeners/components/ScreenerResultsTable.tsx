@@ -62,6 +62,12 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
   const cycles: Array<[string, Array<Record<string, unknown>>]> = showCycleColumn
     ? [['all', items]]
     : groupedCycles;
+  const cycleTone = new Map(groupedCycles.map(([cycleId], index) => [cycleId, index % 2]));
+  const visibleDuplicateCounts = items.reduce((counts, item) => {
+    const symbolKey = String(item.symbol_key ?? item.symbol ?? '');
+    if (symbolKey) counts.set(symbolKey, (counts.get(symbolKey) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>());
 
   return (
     <div className={styles.resultCycles}>{cycles.map(([cycleId, cycleItems], cycleIndex) => {
@@ -78,15 +84,26 @@ export default function ScreenerResultsTable({ items, empty, selectedSymbol, onS
           const fields = item.fields && typeof item.fields === 'object'
             ? item.fields as Record<string, unknown>
             : {};
+          const itemCycleId = String(item.cycle_id ?? cycleId);
+          const symbolKey = String(item.symbol_key ?? item.symbol ?? '');
+          const duplicateCount = Math.max(
+            1,
+            Number(item.duplicate_count ?? 1),
+            visibleDuplicateCounts.get(symbolKey) ?? 1
+          );
+          const rowClasses = [
+            showCycleColumn ? (cycleTone.get(itemCycleId) ? styles.candidateGroupAlt : styles.candidateGroupPrimary) : '',
+            selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : ''
+          ].filter(Boolean).join(' ');
           return (
             <tr
-              key={`${String(item.cycle_id ?? cycleId)}:${String(item.symbol_key ?? item.symbol ?? index)}`}
-              className={selectedSymbol === String(item.symbol ?? '') ? styles.selectedResultRow : undefined}
+              key={`${itemCycleId}:${String(item.symbol_key ?? item.symbol ?? index)}`}
+              className={rowClasses || undefined}
               onClick={() => onSelect?.(String(item.symbol ?? ''))}
             >
               {showCycleColumn ? <td>{formatBrowserTime(item.cycle_at ?? item.updated_at, timezone)}</td> : null}
               {matchPreviewColumns ? null : <td>{text(item.rank ?? index + 1)}</td>}
-              <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}</code></a></td>
+              <td onClick={(event) => event.stopPropagation()}><a className={styles.symbolLink} href={chartHref(String(item.symbol ?? ''))} target="_blank" rel="noreferrer"><code>{text(item.symbol)}{duplicateCount > 1 ? ` * ${duplicateCount}` : ''}</code></a></td>
               <td>{text(item.lifecycle ?? fields.classificationStatus)}</td>
               {fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key] ?? item[key], key)}</td>)}
               {matchPreviewColumns ? null : <td>{item.error ? <details className={styles.candidateWarning}><summary>{errorText(item.error)}</summary><pre>{JSON.stringify(item.error, null, 2)}</pre></details> : text(item.supplemental_fields_ready === false ? t('screeners.detail.fieldsPending') : t('screeners.detail.fieldsReady'))}</td>}

@@ -19,6 +19,7 @@ export default function ScreenersPanel() {
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState<ScreenerDetailTab>('overview');
+  const [candidateAction, setCandidateAction] = useState<{ kind: 'watch' | 'trade'; symbol: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +70,8 @@ export default function ScreenersPanel() {
             onOpen={() => { setSelectedTab('overview'); setSelectedId(id); }}
             onOpenLogs={() => { setSelectedTab('logs'); setSelectedId(id); }}
             onControl={(command) => void control(id, command)}
+            onWatch={(symbol) => { setCandidateAction({ kind: 'watch', symbol }); setSelectedTab('results'); setSelectedId(id); }}
+            onTrade={(symbol) => { setCandidateAction({ kind: 'trade', symbol }); setSelectedTab('results'); setSelectedId(id); }}
           />
         ))}
       </div>
@@ -78,7 +81,9 @@ export default function ScreenersPanel() {
             item={selected}
             createMode={createOpen}
             initialTab={selectedTab}
-            onClose={() => { setSelectedId(null); setSelectedTab('overview'); setCreateOpen(false); }}
+            initialCandidateAction={candidateAction?.kind}
+            initialSymbol={candidateAction?.symbol}
+            onClose={() => { setSelectedId(null); setSelectedTab('overview'); setCandidateAction(null); setCreateOpen(false); }}
             onChanged={refreshOnce}
           />
         </Suspense>

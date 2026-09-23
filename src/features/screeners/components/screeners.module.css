@@ -53,6 +53,10 @@
 .resultCycleAlt { background: color-mix(in srgb, var(--color-primary, #2563eb) 7%, transparent); }
 .resultCyclePrimary .traceTable tbody tr { background: color-mix(in srgb, var(--color-surface-hover) 28%, transparent); }
 .resultCycleAlt .traceTable tbody tr { background: color-mix(in srgb, var(--color-primary, #2563eb) 5%, transparent); }
+.traceTable tbody tr.candidateGroupPrimary { background: color-mix(in srgb, #dbeafe 24%, var(--color-surface)); }
+.traceTable tbody tr.candidateGroupAlt { background: color-mix(in srgb, #dcfce7 24%, var(--color-surface)); }
+.traceTable tbody tr.candidateGroupPrimary:hover,
+.traceTable tbody tr.candidateGroupAlt:hover { filter: brightness(.985); }
 .resultCycle > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; color: var(--color-text-secondary); }
 .resultCycle > header strong { color: var(--color-text-primary); }
 .candidateWarning summary { color: var(--color-warning, #9a6700); cursor: pointer; }

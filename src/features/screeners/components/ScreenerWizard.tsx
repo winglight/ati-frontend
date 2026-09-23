@@ -12,7 +12,7 @@ import { useAppSelector } from '@store/hooks';
 import { useTranslation } from '@i18n';
 import type { ScreenerCapabilityProfile, ScreenerDefinition } from '../types';
 import { formatScreenerError } from '../errors';
-import { previewRecoveryEnvelope, type PreviewRecoveryEnvelope } from '../previewRecovery';
+import { mergePreviewEnvelopes, previewRecoveryEnvelope, type PreviewRecoveryEnvelope } from '../previewRecovery';
 import CatalogCombobox, { type CatalogItem } from './CatalogCombobox';
 import DynamicParameterForm, { type ParameterControl } from './DynamicParameterForm';
 import SemanticNotice from './SemanticNotice';
@@ -342,6 +342,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
   const [customEditor, setCustomEditor] = useState<CustomRule | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const catalogControllerRef = useRef<AbortController | null>(null);
+  const nativeCatalogControllerRef = useRef<AbortController | null>(null);
   const previewRunIdRef = useRef<string | null>(null);
   const cancelPreviewEnrichment = (runId: string | null) => {
     if (!runId) return;
@@ -353,6 +354,30 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
     cancelPreviewEnrichment(previewRunIdRef.current);
   }, []);
   useEffect(() => () => catalogControllerRef.current?.abort(), []);
+  useEffect(() => () => nativeCatalogControllerRef.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    nativeCatalogControllerRef.current = controller;
+    void fetchScreenerCatalogItems('native_field', controller.signal)
+      .then((page) => {
+        const items = (page.items as CatalogItem[]).map((item) => {
+          const recommended = RECOMMENDED_NATIVE_FIELDS.find((shortcut) => shortcut.key === (item.key ?? item.item_key));
+          return {
+            ...item,
+            group: recommended?.group ?? catalogGroupFor(item, 'field'),
+            source: 'NATIVE' as const,
+            ...(recommended ? { defaultOperator: recommended.defaultOperator, defaultValue: recommended.defaultValue } : {})
+          };
+        });
+        if (!controller.signal.aborted) setNativeFieldShortcuts(items);
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setCatalogError(reason instanceof Error ? reason.message : 'screener_catalog_unavailable');
+        }
+      });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -408,16 +433,12 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       floatSharesBelow: 'maximumFloat',
       has_news: 'hasNews'
     };
-    return translationKeys[key] ? t(`screeners.wizard.common.${translationKeys[key]}`) : fallback;
+    if (translationKeys[key]) return t(`screeners.wizard.common.${translationKeys[key]}`);
+    const catalogName = nativeFieldShortcuts.find((item) => String(item.key ?? item.item_key) === key)?.name;
+    return catalogName || fallback;
   };
   const pushedPreviewEnvelope = useAppSelector((state) => previewRunId ? state.screeners.previewByRunId[previewRunId] : undefined);
-  const pushedPreviewEventType = String(pushedPreviewEnvelope?.eventType ?? '');
-  const pushedPreviewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(pushedPreviewEventType);
-  const previewEnvelope = pushedPreviewTerminal ? {
-    ...previewRecovery,
-    ...pushedPreviewEnvelope,
-    lastStagePayload: pushedPreviewEnvelope?.lastStagePayload ?? previewRecovery?.lastStagePayload
-  } : previewRecovery ?? pushedPreviewEnvelope;
+  const previewEnvelope = mergePreviewEnvelopes(previewRecovery, pushedPreviewEnvelope);
   const previewEventType = String(previewEnvelope?.eventType ?? '');
   const previewTerminal = ['screener.preview.completed', 'screener.preview.failed', 'screener.preview.cancelled'].includes(previewEventType);
   const previewFailed = previewEventType === 'screener.preview.failed' || previewEventType === 'screener.preview.cancelled';

@@ -187,6 +187,16 @@ describe('Screeners frontend architecture contracts', () => {
     assert.doesNotMatch(detail, /selectCandidateCycle|candidateCycles/);
     assert.match(results, /showCycleColumn \? <th>\{t\('screeners\.table\.time'\)\}/);
     assert.match(results, /\? \[\['all', items\]\]/);
+    assert.match(results, /candidateGroupPrimary/);
+    assert.match(results, /candidateGroupAlt/);
+    assert.match(results, /duplicate_count/);
+    assert.match(results, /` \* \$\{duplicateCount\}`/);
+  });
+
+  it('uses native catalog names for candidate columns', () => {
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    assert.match(detail, /fetchScreenerCatalogItems\('native_field'/);
+    assert.match(detail, /nativeFieldNames\.get\(key\)/);
   });
 
   it('shows actual asset values for native thresholds and exposes chart/watch actions', () => {
@@ -219,6 +229,18 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(detail, /outsideSchedule/);
     assert.match(detail, /deploymentType: 'SCREENER_ONE_SHOT'/);
     assert.match(api, /SCREENER_ONE_SHOT/);
+  });
+
+  it('reuses Candidate Watch and Trade actions in recent screening results', () => {
+    const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
+    const row = source('src/features/screeners/components/ScreenerRow.tsx');
+    const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
+    assert.match(row, /onWatch\(symbol\)/);
+    assert.match(row, /onTrade\(symbol\)/);
+    assert.match(row, /screeners\.table\.actions/);
+    assert.match(panel, /initialCandidateAction=\{candidateAction\?\.kind\}/);
+    assert.match(panel, /initialSymbol=\{candidateAction\?\.symbol\}/);
+    assert.match(detail, /initialCandidateAction \?\? null/);
   });
 
   it('keeps adapter constraints without repeating the adapter banner in the wizard', () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import ExecutionSettingsEditor from './ExecutionSettingsEditor';
 import Modal from '@components/modals/Modal';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadBrokerRuntime } from '@store/thunks/brokerRuntime';
@@ -22,6 +23,7 @@ import { formatDateKey } from '@features/strategies/utils/dateAggregation';
 import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';
+import BrokerAccountRiskSettings from './BrokerAccountRiskSettings';
 
 interface Props {
   open: boolean;
@@ -113,6 +115,8 @@ function BrokerAccountsModal({ open, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'basic' | 'risk' | 'orders'>('basic');
+  const demoMode = useAppSelector((state) => state.system.info?.demoMode ?? false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -167,7 +171,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
 
   useEffect(() => {
     let current = true;
-    if (!open || !selectedBrokerAccountId) {
+    if (!open || !selectedBrokerAccountId || settingsTab !== 'basic' || creating) {
       setEquityRows([]);
       setEquityStatus('idle');
       return () => { current = false; };
@@ -187,7 +191,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
         setEquityStatus('failed');
       });
     return () => { current = false; };
-  }, [equityRange, open, selectedBrokerAccountId, token]);
+  }, [equityRange, open, selectedBrokerAccountId, token, settingsTab, creating]);
 
   const currentEquity = selected?.fund_state?.equity == null
     ? null
@@ -300,6 +304,8 @@ function BrokerAccountsModal({ open, onClose }: Props) {
           <div className={styles.sidebarHeader}>
             <strong>Accounts</strong>
             {isAdmin ? <button type="button" className={styles.primaryButton} disabled={busy || createTypes.length === 0} onClick={() => {
+              if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+              setDirty(false);
               setCreating(true);
               setEditingId(null);
               setSelectedId(null);
@@ -311,7 +317,11 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               type="button"
               key={profile.profile_id}
               className={profile.profile_id === selectedId ? styles.selected : styles.profile}
-              onClick={() => { setCreating(false); setEditingId(null); setSelectedId(profile.profile_id); }}
+              onClick={() => {
+                if (profile.profile_id === selectedId && !creating) return;
+                if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+                setDirty(false); setCreating(false); setEditingId(null); setSelectedId(profile.profile_id);
+              }}
             >
               <span>{profile.display_name}</span>
               <small>{profile.adapter_type} · {profile.broker_account?.masked ?? 'unverified'}</small>
@@ -338,6 +348,18 @@ function BrokerAccountsModal({ open, onClose }: Props) {
           ) : selected ? (
             <div className={styles.accountDetails}>
               <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? 'Active' : selected.configured ? 'Configured' : 'Configuration required'}</span></div>
+              <div className={styles.actions} aria-label="Account settings">
+                {([['basic', 'Basic settings'], ['risk', 'Risk settings'], ['orders', 'Order settings']] as const).map(([tab, label]) => <button key={tab} type="button" aria-pressed={settingsTab === tab} className={settingsTab === tab ? styles.primaryButton : styles.secondaryButton} onClick={() => {
+                  if (tab === settingsTab) return;
+                  if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+                  setDirty(false); setSettingsTab(tab);
+                }}>{label}</button>)}
+              </div>
+              {settingsTab === 'orders' ? selectedBrokerAccountId ? (
+                open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
+              ) : <p className={styles.empty}>Verify this account before configuring its order settings.</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
+                open ? <BrokerAccountRiskSettings key={selectedBrokerAccountId} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
+              ) : <p className={styles.empty}>Verify this account before configuring its risk settings.</p> : <>
               <dl>
                 <div><dt>Adapter</dt><dd>{selected.adapter_type}</dd></div>
                 <div><dt>Account</dt><dd>{selected.broker_account?.masked ?? 'Unverified'}</dd></div>
@@ -391,6 +413,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                   }}>Delete</button>
                 </div>
               ) : <p className={styles.empty}>You have read-only access to Broker Accounts.</p>}
+              </>}
             </div>
           ) : !busy ? <p className={styles.empty}>Select an account or add a new one.</p> : null}
         </section>

@@ -64,7 +64,7 @@ export class BrokerProfilesApiError extends Error {
   }
 }
 
-const request = async <T>(path: string, token: string, init?: RequestInit): Promise<T> => {
+export const requestBrokerProfile = async <T>(path: string, token: string, init?: RequestInit): Promise<T> => {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
   headers.set('Authorization', `Bearer ${token}`);
@@ -77,14 +77,22 @@ const request = async <T>(path: string, token: string, init?: RequestInit): Prom
     const detail = root.detail && typeof root.detail === 'object'
       ? root.detail as Record<string, unknown>
       : root;
+    const validationMessage = Array.isArray(root.detail) ? root.detail.map((issue: unknown) => {
+      if (!issue || typeof issue !== 'object') return '';
+      const item = issue as { loc?: unknown; msg?: unknown };
+      const path = Array.isArray(item.loc) ? item.loc.filter(part => part !== 'body').join('.') : '';
+      return typeof item.msg === 'string' ? `${path ? `${path}: ` : ''}${item.msg}` : '';
+    }).filter(Boolean).join('; ') : '';
     throw new BrokerProfilesApiError(
-      String(detail.message || 'Broker account request failed'),
+      typeof root.detail === 'string' ? root.detail : validationMessage || String(detail.message || 'Broker account request failed'),
       response.status,
       typeof detail.code === 'string' ? detail.code : null
     );
   }
   return payload as T;
 };
+
+const request = requestBrokerProfile;
 
 export const fetchBrokerAdapterTypes = (token: string): Promise<BrokerAdapterType[]> =>
   request('/runtime/broker-adapter-types?installed=true', token);

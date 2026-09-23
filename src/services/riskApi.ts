@@ -719,6 +719,8 @@ export interface GlobalRiskSettingsPayload {
 
 export interface GlobalRiskSettingsResponse {
   settings: GlobalRiskSettingsPayload;
+  defaults: GlobalRiskSettingsPayload;
+  defaultsVersion: string;
 }
 
 export interface RiskSimSettingsPayload {
@@ -784,6 +786,14 @@ export const fetchGlobalRiskSettings = async (
   const endpoint = `/risk/global-settings?broker_account_id=${encodeURIComponent(brokerAccountId)}`;
   const result = await fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'GET' });
   return result.settings;
+};
+
+export const fetchAccountRiskSettings = async (
+  token: string,
+  brokerAccountId: string
+): Promise<GlobalRiskSettingsResponse> => {
+  const endpoint = `/risk/global-settings?broker_account_id=${encodeURIComponent(brokerAccountId)}`;
+  return fetchJson<GlobalRiskSettingsResponse>(endpoint, token, { method: 'GET' });
 };
 
 export const saveGlobalRiskSettings = async (
