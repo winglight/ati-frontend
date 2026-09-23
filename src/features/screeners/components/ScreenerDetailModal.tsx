@@ -4,6 +4,7 @@ import {
   controlScreenerRuntime,
   fetchScreenerCandidates,
   fetchScreenerCapability,
+  fetchScreenerCatalogItems,
   fetchScreenerDefinition,
   fetchScreenerLogs,
   updateScreenerDefinition
@@ -29,6 +30,7 @@ import type {
 } from '../types';
 import { formatScreenerError } from '../errors';
 import ScreenerWizard, { type ScreenerWizardHandle } from './ScreenerWizard';
+import type { CatalogItem } from './CatalogCombobox';
 import CandidateDateNavigator from './CandidateDateNavigator';
 import ScreenerResultsTable from './ScreenerResultsTable';
 import TraceTable from './TraceTable';
@@ -38,6 +40,7 @@ import { zonedLocalDateTimeToUtc } from '../formatBrowserDateTime';
 export type ScreenerDetailTab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions';
 type Tab = ScreenerDetailTab;
 const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions'];
+const EMPTY_RUNTIME_EVENTS: Array<Record<string, unknown>> = [];
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const resultFieldKey = (key: string): string => ({
   priceAbove: 'price',
@@ -49,7 +52,7 @@ const resultFieldKey = (key: string): string => ({
 }[key] ?? key);
 const fieldLabel = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
 const isCandidateLifecycle = (value: unknown): boolean => (
-  ['PENDING_FIELDS', 'PENDING', 'PARTIAL_DATA', 'WATCHING'].includes(String(value ?? ''))
+  ['PENDING_FIELDS', 'PENDING', 'PARTIAL_DATA', 'WATCHING', 'ERROR'].includes(String(value ?? ''))
 );
 
 const cycleDate = (value: unknown, timezone: string): string => {
@@ -66,11 +69,13 @@ interface Props {
   item: ScreenerSummaryItem | null;
   createMode?: boolean;
   initialTab?: ScreenerDetailTab;
+  initialCandidateAction?: 'watch' | 'trade';
+  initialSymbol?: string;
   onClose: () => void;
   onChanged: () => void;
 }
 
-export default function ScreenerDetailModal({ item, createMode, initialTab, onClose, onChanged }: Props) {
+export default function ScreenerDetailModal({ item, createMode, initialTab, initialCandidateAction, initialSymbol, onClose, onChanged }: Props) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const itemId = item?.definition.id ?? null;
@@ -89,22 +94,23 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
   const [previousTradingDate, setPreviousTradingDate] = useState<string | null>(null);
   const [nextTradingDate, setNextTradingDate] = useState<string | null>(null);
   const [candidateTimezone, setCandidateTimezone] = useState('America/New_York');
+  const [nativeFieldNames, setNativeFieldNames] = useState<Map<string, string>>(() => new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [selectedSymbol, setSelectedSymbol] = useState('');
+  const [selectedSymbol, setSelectedSymbol] = useState(initialSymbol ?? '');
   const [watchlistGroups, setWatchlistGroups] = useState<WatchlistGroup[]>([]);
   const [watchlistGroupId, setWatchlistGroupId] = useState('');
   const [specPackages, setSpecPackages] = useState<SpecPackageSummary[]>([]);
   const [specPackageId, setSpecPackageId] = useState(0);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [candidateAction, setCandidateAction] = useState<'watch' | 'trade' | null>(null);
+  const [candidateAction, setCandidateAction] = useState<'watch' | 'trade' | null>(initialCandidateAction ?? null);
   const [tradeQuantity, setTradeQuantity] = useState('1000');
   const [maxCompletedTrades, setMaxCompletedTrades] = useState('1');
   const [riskEEEditable, setRiskEEEditable] = useState<SpecRiskEEEditablePayload | null>(null);
   const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
-  const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? [] : []);
+  const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? EMPTY_RUNTIME_EVENTS : EMPTY_RUNTIME_EVENTS);
   const requestControllers = useRef(new Set<AbortController>());
   const handledRuntimeEvent = useRef<Record<string, unknown> | undefined>(recentRuntimeEvents[0]);
   const wizardRef = useRef<ScreenerWizardHandle | null>(null);
@@ -165,6 +171,19 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [itemId, itemTimezone, tab]);
+
+  useEffect(() => {
+    if (tab !== 'results' || nativeFieldNames.size) return;
+    const controller = new AbortController();
+    void fetchScreenerCatalogItems('native_field', controller.signal)
+      .then((page) => setNativeFieldNames(new Map(
+        (page.items as CatalogItem[])
+          .map((field) => [String(field.key ?? field.item_key ?? ''), String(field.name ?? '')] as const)
+          .filter(([key, name]) => Boolean(key && name))
+      )))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [nativeFieldNames.size, tab]);
 
   useEffect(() => {
     const event = recentRuntimeEvents[0];
@@ -529,13 +548,13 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, onCl
       key,
       label: key === 'float_shares'
         ? t('screeners.table.floatShares')
-        : customNames.get(key) ?? fieldLabel(key)
+        : customNames.get(key) ?? nativeFieldNames.get(key) ?? fieldLabel(key)
     }));
     return [...base, ...configured.filter((column, index) => (
       !base.some((item) => item.key === column.key)
       && configured.findIndex((item) => item.key === column.key) === index
     ))];
-  }, [definition, t]);
+  }, [definition, nativeFieldNames, t]);
 
   return (
     <Modal

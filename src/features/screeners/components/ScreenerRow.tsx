@@ -39,10 +39,12 @@ interface Props {
   onOpen: () => void;
   onOpenLogs: () => void;
   onControl: (command: 'start' | 'pause' | 'resume' | 'stop') => void;
+  onWatch: (symbol: string) => void;
+  onTrade: (symbol: string) => void;
   busy?: boolean;
 }
 
-export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy }: Props) {
+export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, onWatch, onTrade, busy }: Props) {
   const { t } = useTranslation();
   const state = String(item.runtime?.state ?? 'STOPPED').toUpperCase();
   const summary = item.runtime?.summary ?? {};
@@ -126,11 +128,11 @@ export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, busy 
           <table className={styles.rowRecentTable}>
             {cycleItems.length ? (
               <>
-                <thead><tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{key === 'price' ? t('screeners.preview.columns.price') : key === 'bid' ? t('screeners.preview.columns.bid') : key === 'ask' ? t('screeners.preview.columns.ask') : key === 'volume' ? t('screeners.preview.columns.volume') : key === 'change_pct' ? t('screeners.preview.columns.change') : key === 'high_of_day' ? t('screeners.preview.columns.highOfDay') : key === 'sector' ? t('screeners.table.sector') : key === 'industry' ? t('screeners.table.industry') : fieldLabel(key)}</th>)}</tr></thead>
+                <thead><tr><th>{t('screeners.table.rank')}</th><th>{t('screeners.table.symbol')}</th><th>{t('screeners.table.status')}</th>{fieldKeys.map((key) => <th key={key}>{key === 'price' ? t('screeners.preview.columns.price') : key === 'bid' ? t('screeners.preview.columns.bid') : key === 'ask' ? t('screeners.preview.columns.ask') : key === 'volume' ? t('screeners.preview.columns.volume') : key === 'change_pct' ? t('screeners.preview.columns.change') : key === 'high_of_day' ? t('screeners.preview.columns.highOfDay') : key === 'sector' ? t('screeners.table.sector') : key === 'industry' ? t('screeners.table.industry') : fieldLabel(key)}</th>)}<th>{t('screeners.table.actions')}</th></tr></thead>
                 <tbody>{cycleItems.map((value, index) => {
                   const fields = record(value.fields);
                   const symbol = text(value.symbol);
-                  return <tr key={text(value.symbolKey ?? value.symbol ?? index)}><td>{text(value.rank ?? index + 1)}</td><td><a className={styles.symbolLink} href={chartHref(symbol)} target="_blank" rel="noreferrer"><code>{symbol}</code></a></td><td>{text(value.status ?? (Object.keys(fields).length ? 'AVAILABLE' : 'PENDING_FIELDS'))}</td>{fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key] ?? value[key], key)}</td>)}</tr>;
+                  return <tr key={text(value.symbolKey ?? value.symbol ?? index)}><td>{text(value.rank ?? index + 1)}</td><td><a className={styles.symbolLink} href={chartHref(symbol)} target="_blank" rel="noreferrer"><code>{symbol}</code></a></td><td>{text(value.status ?? (Object.keys(fields).length ? 'AVAILABLE' : 'PENDING_FIELDS'))}</td>{fieldKeys.map((key) => <td key={key}>{fieldValue(fields[key] ?? value[key], key)}</td>)}<td className={styles.candidateActions}><button type="button" className={styles.secondaryButton} onClick={(event) => { event.stopPropagation(); onWatch(symbol); }}>{t('screeners.detail.watch')}</button><button type="button" className={styles.primaryButton} onClick={(event) => { event.stopPropagation(); onTrade(symbol); }}>{t('screeners.detail.trade')}</button></td></tr>;
                 })}</tbody>
               </>
             ) : error ? (

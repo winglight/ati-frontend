@@ -75,6 +75,9 @@ export const DEFAULT_BUILTIN_INDICATOR_VISIBILITY: BuiltinIndicatorVisibility = 
   cvd: true
 };
 
+export const VOLUME_PANE_INDEX = 0;
+export const VOLUME_SCALE_MARGINS = { top: 0.8, bottom: 0 } as const;
+
 export const builtinRenderSpec = (
   snapshot: BuiltInIndicatorSnapshot,
   visibility: BuiltinIndicatorVisibility,
@@ -364,9 +367,8 @@ export default function PineEnabledMarketChart({
     const volumeSeries = chart.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
       priceScaleId: ''
-    });
-    volumeSeries.moveToPane(1);
-    chart.panes()[1]?.setHeight(Math.max(72, Math.round(height * 0.24)));
+    }, VOLUME_PANE_INDEX);
+    volumeSeries.priceScale().applyOptions({ scaleMargins: VOLUME_SCALE_MARGINS });
     const markerPlugin = createSeriesMarkers(candleSeries, []);
 
     chartRef.current = chart;
@@ -479,7 +481,6 @@ export default function PineEnabledMarketChart({
 
   useEffect(() => {
     const chart = chartRef.current;
-    const volumeSeries = volumeSeriesRef.current;
     for (const handle of indicatorHandlesRef.current) handle.remove();
     indicatorHandlesRef.current = [];
     if (!chart) return;
@@ -517,12 +518,6 @@ export default function PineEnabledMarketChart({
       }) : null);
       return spec ? [customRenderer.apply(chart, spec)] : [];
     }));
-    // Create the indicator pane first so Lightweight Charts does not collapse an
-    // otherwise-empty pane index while moving volume out of the way.
-    const hasCustomPane = visibleLayers.some((layer) => !(layer.renderSpec?.overlay ?? layer.viz?.overlay ?? true));
-    const volumePane = 1 + builtinPaneCount + (hasCustomPane ? 1 : 0);
-    volumeSeries?.moveToPane(volumePane);
-    chart.panes()[volumePane]?.setHeight(Math.max(72, Math.round(height * 0.16)));
     return () => {
       for (const handle of indicatorHandlesRef.current) handle.remove();
       indicatorHandlesRef.current = [];

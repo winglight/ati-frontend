@@ -40,4 +40,9 @@
 .chartAxisLabels { margin: 0 .15rem; color: var(--color-text-secondary); font-size: .7rem; font-weight: 600; }
 .error { padding: .75rem; margin-bottom: .8rem; border-radius: .4rem; background: rgba(239, 68, 68, .14); color: #fecaca; }
 .empty { opacity: .7; }
+.preferenceField { display: grid; gap: .4rem; border-bottom: 1px solid var(--color-border-subtle); padding-bottom: .65rem; }
+.form .inheritControl { display: flex; align-items: center; gap: .5rem; }
+.form .inheritControl input { width: auto; }
+.assetRules { display: grid; gap: 1rem; }
+.assetRules fieldset { display: grid; gap: .8rem; border: 1px solid var(--color-border-subtle); border-radius: .5rem; padding: 1rem; }
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .sidebar { border-right: 0; border-bottom: 1px solid #334155; padding: 0 0 1rem; max-height: 220px; overflow: auto; } .accountDetails dl { grid-template-columns: 1fr; } }

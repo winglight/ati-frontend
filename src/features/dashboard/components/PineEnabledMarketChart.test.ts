@@ -1,4 +1,9 @@
-import { builtinRenderSpec, DEFAULT_BUILTIN_INDICATOR_VISIBILITY } from './PineEnabledMarketChart';
+import {
+  builtinRenderSpec,
+  DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
+  VOLUME_PANE_INDEX,
+  VOLUME_SCALE_MARGINS
+} from './PineEnabledMarketChart';
 import type { BuiltInIndicatorSnapshot } from '@services/marketApi';
 
 const assert = (condition: unknown, message: string): void => {
@@ -29,5 +34,10 @@ const hiddenRsi = builtinRenderSpec(snapshot, {
 });
 assert(!hiddenRsi.plots.some((plot) => plot.id === 'rsi14'), 'hidden built-in series should be removed');
 assert(hiddenRsi.plots.find((plot) => plot.id === 'cvd')?.pane === 1, 'remaining panes should stay contiguous');
+assert(VOLUME_PANE_INDEX === 0, 'volume should share the main candlestick pane');
+assert(
+  VOLUME_SCALE_MARGINS.top === 0.8 && VOLUME_SCALE_MARGINS.bottom === 0,
+  'volume should remain confined to the bottom of the main pane'
+);
 
 console.log('built-in indicator pane tests passed');

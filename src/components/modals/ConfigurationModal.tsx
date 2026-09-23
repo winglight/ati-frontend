@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ExecutionSettingsEditor from '../brokerAccounts/ExecutionSettingsEditor';
 import Modal from './Modal';
 import styles from './ConfigurationModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -6,8 +7,6 @@ import { addToast } from '@store/slices/toastSlice';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 import { loadBrokerRuntime } from '@store/thunks/brokerRuntime';
 import { useTranslation } from '@i18n';
-import type { GlobalRiskSettingsPayload } from '@services/riskApi';
-import { fetchGlobalRiskSettings, saveGlobalRiskSettings } from '@services/riskApi';
 import {
   fetchRuntimeStatus,
   restartIbGateway,
@@ -62,22 +61,17 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   const systemState = useAppSelector((state) => state.system);
   const { info, infoStatus, servicesStatus, infoUpdatedAt, servicesUpdatedAt } = systemState;
   const token = useAppSelector((s) => s.auth.token);
+  const isAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('admin') ?? false);
+  const [executionDirty, setExecutionDirty] = useState(false);
   const brokerRuntime = useAppSelector((s) => s.brokerRuntime);
   const { t, i18n } = useTranslation();
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (english: string, chinese: string) => isEnglish ? english : chinese;
 
-  const [globalRiskLoading, setGlobalRiskLoading] = useState(false);
-  const [globalRiskSaving, setGlobalRiskSaving] = useState(false);
-  const [riskAdapterId, setRiskAdapterId] = useState('');
-  const [globalRiskForm, setGlobalRiskForm] = useState<GlobalRiskSettingsPayload>({
-    max_drawdown_ratio: 0.05,
-    max_loss_streak_trades: 3,
-    consecutive_loss_days_threshold: 2,
-    halt_duration_days: 1
-  });
   const [guardrailsLoading, setGuardrailsLoading] = useState(false);
   const [guardrailsSaving, setGuardrailsSaving] = useState(false);
+  const [guardrailsReady, setGuardrailsReady] = useState(false);
+  const [guardrailsError, setGuardrailsError] = useState<string | null>(null);
   const [guardrailsUpdatedAt, setGuardrailsUpdatedAt] = useState<string | null>(null);
   const [guardrailsForm, setGuardrailsForm] = useState<DomGuardrailsConfig>(
     DEFAULT_DOM_GUARDRAILS_CONFIG
@@ -114,45 +108,24 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (brokerRuntime.loadStatus === 'idle') {
       void dispatch(loadBrokerRuntime());
     }
-    if (token) {
-      setGuardrailsLoading(true);
-      fetchDomGuardrailsConfig(token)
-        .then((response) => {
-          setGuardrailsForm({ ...DEFAULT_DOM_GUARDRAILS_CONFIG, ...(response.config ?? {}) });
-          setGuardrailsUpdatedAt(response.updated_at ?? null);
-        })
-        .catch(() => {
-          setGuardrailsForm(DEFAULT_DOM_GUARDRAILS_CONFIG);
-          setGuardrailsUpdatedAt(null);
-        })
-        .finally(() => setGuardrailsLoading(false));
-    }
   }, [brokerRuntime.loadStatus, dispatch, infoStatus, servicesStatus, open, token]);
 
   useEffect(() => {
-    if (!open || !brokerRuntime.profiles.length) return;
-    const active = brokerRuntime.profiles.find(
-      (profile) => profile.profileId === brokerRuntime.activeProfileId
-    );
-    setRiskAdapterId(active?.brokerAccountId ?? '');
-  }, [brokerRuntime.activeProfileId, brokerRuntime.profiles, open]);
-
-  useEffect(() => {
-    if (!open || !token || !riskAdapterId) return;
+    if (!open || !token) return;
     let current = true;
-    setGlobalRiskLoading(true);
-    fetchGlobalRiskSettings(token, riskAdapterId)
-      .then((settings) => {
-        if (current) setGlobalRiskForm(settings);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (current) setGlobalRiskLoading(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, [open, riskAdapterId, token]);
+    setGuardrailsReady(false);
+    setGuardrailsError(null);
+    setGuardrailsLoading(true);
+    void fetchDomGuardrailsConfig(token).then(response => {
+      if (!current) return;
+      setGuardrailsForm(response.config);
+      setGuardrailsUpdatedAt(response.updated_at ?? null);
+      setGuardrailsReady(true);
+    }).catch(reason => {
+      if (current) setGuardrailsError(reason instanceof Error ? reason.message : String(reason));
+    }).finally(() => { if (current) setGuardrailsLoading(false); });
+    return () => { current = false; };
+  }, [open, token]);
 
   // 左侧操作与服务状态面板已移除，此处无需刷新按钮状态
 
@@ -162,28 +135,8 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     { label: t('settings.info.last_updated'), value: formatTimestamp(infoUpdatedAt ?? info?.timestamp ?? null) }
   ];
 
-  const updateGlobalRisk = (patch: Partial<GlobalRiskSettingsPayload>) => {
-    setGlobalRiskForm((prev) => ({ ...prev, ...patch }));
-  };
-
   const blockDemoOperation = () => {
     dispatch(addToast(buildDemoModeToast()));
-  };
-
-  const saveGlobalRisk = async () => {
-    if (info?.demoMode) {
-      blockDemoOperation();
-      return;
-    }
-    if (!token) return;
-    setGlobalRiskSaving(true);
-    try {
-      if (!riskAdapterId) return;
-      const saved = await saveGlobalRiskSettings(token, riskAdapterId, globalRiskForm);
-      setGlobalRiskForm(saved);
-    } finally {
-      setGlobalRiskSaving(false);
-    }
   };
 
   const updateGuardrails = (patch: Partial<DomGuardrailsConfig>) => {
@@ -195,12 +148,15 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
       blockDemoOperation();
       return;
     }
-    if (!token) return;
+    if (!token || !guardrailsReady) return;
     setGuardrailsSaving(true);
+    setGuardrailsError(null);
     try {
       const response = await saveDomGuardrailsConfig(token, guardrailsForm);
-      setGuardrailsForm({ ...DEFAULT_DOM_GUARDRAILS_CONFIG, ...(response.config ?? {}) });
+      setGuardrailsForm(response.config);
       setGuardrailsUpdatedAt(response.updated_at ?? null);
+    } catch (reason) {
+      setGuardrailsError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setGuardrailsSaving(false);
     }
@@ -379,12 +335,19 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (executionDirty && !globalThis.confirm(l('Discard unsaved execution settings?', '放弃尚未保存的执行设置？'))) return;
+        setExecutionDirty(false); onClose();
+      }}
       title={t('modals.configuration.title')}
       subtitle={t('modals.configuration.subtitle')}
       size="lg"
     >
       <div className={styles.container}>
+        <div className={styles.section}>
+          <div className={styles.sectionTitle}>{l('Global execution settings', '全局执行设置')}</div>
+          {open && token ? <ExecutionSettingsEditor token={token} readOnly={!isAdmin || Boolean(info?.demoMode)} onDirtyChange={setExecutionDirty} /> : null}
+        </div>
         <div className={styles.section}>
           <div className={styles.sectionTitle}>{t('modals.configuration.system.title')}</div>
           <div className={styles.sectionSubtitle}>
@@ -440,107 +403,13 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
           ) : null}
         </div>
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>{l('Account Risk Settings', '账户风控设置')}</div>
-          <div className={styles.sectionSubtitle}>{l('Risk is stored and enforced only for the current broker account.', '风控按当前交易账户独立保存和执行。')}</div>
-          <div className={styles.infoGrid}>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Current Broker Account', '当前交易账户')}</span>
-              <strong>{brokerRuntime.profiles.find((profile) => profile.active)?.maskedAccount ?? l('Unavailable', '不可用')}</strong>
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Maximum Intraday Equity Drawdown (%)', '日内账户净值最大回撤比例 (%)')}</span>
-              <input
-                type="number"
-                min={0}
-                step={0.01}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.max_drawdown_ratio * 100}
-                onChange={(e) => updateGlobalRisk({ max_drawdown_ratio: Math.max(0, Number(e.target.value)) / 100 })}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Consecutive Losing Trades', '连续亏损数量 (笔)')}</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.max_loss_streak_trades}
-                onChange={(e) => updateGlobalRisk({ max_loss_streak_trades: Math.max(1, Math.floor(Number(e.target.value))) })}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Consecutive Losing Days', '连续亏损天数 (天)')}</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.consecutive_loss_days_threshold}
-                onChange={(e) => updateGlobalRisk({ consecutive_loss_days_threshold: Math.max(1, Math.floor(Number(e.target.value))) })}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Trading Halt Duration (days)', '停止交易时长 (天)')}</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.halt_duration_days}
-                onChange={(e) => updateGlobalRisk({ halt_duration_days: Math.max(1, Math.floor(Number(e.target.value))) })}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Maximum Loss per Trade (Hard Cap)', '单笔最大允许亏损 (Hard Cap)')}</span>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                placeholder={l('Unlimited', '不限制')}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.single_trade_max_loss ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  updateGlobalRisk({ single_trade_max_loss: val ? Number(val) : null });
-                }}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Daily Maximum Loss Halt (amount)', '日内最大亏损停手 (金额)')}</span>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                placeholder={l('Unlimited', '不限制')}
-                disabled={globalRiskLoading || globalRiskSaving}
-                value={globalRiskForm.daily_max_loss ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  updateGlobalRisk({ daily_max_loss: val ? Number(val) : null });
-                }}
-              />
-            </div>
-            <div className={styles.infoCard}>
-              <span className={styles.infoLabel}>{l('Force Close Before Weekend / Scheduled Halt', '周末/例行停盘前强制平仓')}</span>
-              <input
-                type="checkbox"
-                disabled={globalRiskLoading || globalRiskSaving}
-                checked={globalRiskForm.weekend_force_close ?? false}
-                onChange={(e) => updateGlobalRisk({ weekend_force_close: e.target.checked })}
-              />
-            </div>
-          </div>
-          <div className={styles.actions}>
-            <button className={styles.actionButton} disabled={globalRiskSaving || globalRiskLoading || !riskAdapterId} onClick={saveGlobalRisk}>{l('Save for current account', '保存到当前账户')}</button>
-          </div>
-        </div>
-
-        <div className={styles.section}>
-          <div className={styles.sectionTitle}>{l('Entry Guardrails (System-wide)', '开仓 Guardrail（系统级）')}</div>
+          <div className={styles.sectionTitle}>{l('Global execution · DOM/Candle entry checks', '全局执行 · DOM/Candle 开仓检查')}</div>
           <div className={styles.sectionSubtitle}>
-            {l('DOM/Candle entry constraints. Last updated:', 'DOM/Candle 开仓限制参数。上次更新：')} {formatTimestamp(guardrailsUpdatedAt)}
+            {l('Only enabled DOM/Candle strategies use these checks; they do not cover every SPEC deployment. Last updated:', '仅作用于已启用检查的 DOM/Candle 策略，并非所有 SPEC deployment。上次更新：')} {formatTimestamp(guardrailsUpdatedAt)}
           </div>
+          {guardrailsError ? <div role="alert">{guardrailsError}</div> : null}
+          {guardrailsLoading ? <p>{l('Loading…', '加载中…')}</p> : null}
+          {guardrailsReady ? <>
           <div className={styles.infoGrid}>
             <div className={styles.infoCard}>
               <span className={styles.infoLabel}>{l('DOM Strategy Guardrail', 'DOM 策略 Guardrail 开关')}</span>
@@ -690,6 +559,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               {guardrailsSaving ? l('Saving…', '保存中…') : l('Save', '保存')}
             </button>
           </div>
+          </> : null}
         </div>
 
       </div>
