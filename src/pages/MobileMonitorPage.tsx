@@ -758,7 +758,7 @@ function MobileMonitorPage() {
   const strategiesLoaded = loadedModules.has('strategies');
   const chartsLoaded = loadedModules.has('charts');
   const moreLoaded = loadedModules.has('more');
-  const legacyStrategiesNeeded = strategiesLoaded && (strategyGroup === 'legacy' || sheet?.type === 'strategyPerformance');
+  const legacyStrategiesNeeded = false;
 
   const handleExitItemsChange = useCallback(
     (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
@@ -1088,7 +1088,7 @@ function MobileMonitorPage() {
     },
     [specDeployments, store, strategyRuntimeState]
   );
-  const shouldBuildLegacyRows = strategyGroup === 'legacy' || sheet?.type === 'strategyPerformance';
+  const shouldBuildLegacyRows = false;
   const legacyStrategyRows = useMemo<StrategyRow[]>(() => {
     if (!shouldBuildLegacyRows) {
       return [];
@@ -1125,7 +1125,7 @@ function MobileMonitorPage() {
   );
   const visibleStrategyRows = useMemo(
     () =>
-      (strategyGroup === 'legacy' ? legacyStrategyRows : specStrategyRows).filter((row) => {
+      specStrategyRows.filter((row) => {
         if (strategyScope === 'running') {
           return row.strategy.status === 'running';
         }
@@ -1559,7 +1559,6 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.groupSwitch}>
               <button type="button" className={clsx(strategyGroup === 'spec' && styles.groupSwitchActive)} onClick={() => setStrategyGroup('spec')}>{l('Spec Strategies', 'Spec 策略')}</button>
-              <button type="button" className={clsx(strategyGroup === 'legacy' && styles.groupSwitchActive)} onClick={() => setStrategyGroup('legacy')}>{l('Legacy Strategies', '老策略')}</button>
             </div>
             <div className={styles.tableHeader}>
               <span>{l('Strategy / Symbol', '策略 / 合约')}</span>

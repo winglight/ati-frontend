@@ -109,6 +109,7 @@ const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/Mar
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
 const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
+const LEGACY_STRATEGY_UI_ENABLED = false;
 
 function LazyOnVisible({
   children,
@@ -453,6 +454,7 @@ function DashboardPage() {
   const riskRuleSaveError = riskState.saveError ?? null;
 
   useEffect(() => {
+    if (!LEGACY_STRATEGY_UI_ENABLED) return;
     if (!token) {
       setExitEngineSyncReady(false);
       return;
@@ -1650,7 +1652,7 @@ function DashboardPage() {
               </Suspense>
             </LazyOnVisible>
           </div>
-          <div className={styles.panelSlot}>
+          {LEGACY_STRATEGY_UI_ENABLED ? <div className={styles.panelSlot}>
             <LazyOnVisible minHeight={320}>
               <Suspense fallback={null}>
                 <StrategiesPanel
@@ -1666,7 +1668,7 @@ function DashboardPage() {
                 />
               </Suspense>
             </LazyOnVisible>
-          </div>
+          </div> : null}
           {screenersVisible ? (
             <div className={styles.panelSlot}>
               <LazyOnVisible minHeight={280}>
@@ -1722,7 +1724,7 @@ function DashboardPage() {
             onClose={handleCloseRiskRuleEditor}
           />
         ) : null}
-        {strategyEditorOpen ? (
+        {LEGACY_STRATEGY_UI_ENABLED && strategyEditorOpen ? (
           <StrategyEditorModal
             open={strategyEditorOpen}
             strategy={editingStrategy}
@@ -1738,7 +1740,7 @@ function DashboardPage() {
             onClose={handleCloseStrategyEditor}
           />
         ) : null}
-        {strategyModalOpen ? (
+        {LEGACY_STRATEGY_UI_ENABLED && strategyModalOpen ? (
           <StrategyDetailModal
             open={strategyModalOpen}
             strategy={selectedStrategy}

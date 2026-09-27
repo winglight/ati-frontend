@@ -1,3 +1,4 @@
+import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from '@features/screeners/components/DeploymentRiskEEThresholdFields';
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
@@ -1756,30 +1757,8 @@ function SpecRuntimePage() {
                           </div>
                         </article>
                         <article className={styles.runtimeRuleCard}>
-                          <div className={styles.runtimeRuleHeader}>
-                            <div>
-                              <h3 className={styles.sectionTitle}>Order Spec</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display?.orderSpec?.status ?? 'base spec'}</p>
-                            </div>
-                          </div>
-                          <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display?.orderSpec?.lines ?? []).map((line) => (
-                              <span key={line}>{line}</span>
-                            ))}
-                          </div>
-                        </article>
-                        <article className={styles.runtimeRuleCard}>
-                          <div className={styles.runtimeRuleHeader}>
-                            <div>
-                              <h3 className={styles.sectionTitle}>Simulation Spec</h3>
-                              <p className={styles.sectionHint}>{riskEESummary?.display?.simulationSpec?.status ?? 'missing'}</p>
-                            </div>
-                          </div>
-                          <div className={styles.runtimeRuleList}>
-                            {(riskEESummary?.display?.simulationSpec?.lines ?? []).map((line) => (
-                              <span key={line}>{line}</span>
-                            ))}
-                          </div>
+                          <h3 className={styles.sectionTitle}>{l('Execution', '执行方式')}</h3>
+                          <p className={styles.sectionHint}>{l('Inherits local global settings and matching account / asset order settings. Manage defaults in Configuration and Broker Accounts.', '继承本地全局及匹配的账户、资产订单设置。默认值在 Configuration 和 Broker Accounts 中管理。')}</p>
                         </article>
                       </section>
                       {riskEESummary?.validation.issues.length ? (
@@ -2117,104 +2096,9 @@ function SpecRuntimePage() {
             </span>
           </div>
 
-          {riskEEEditorKind === 'risk' ? (
-            <div className={styles.fieldRow}>
-              <RuntimeEditorField label="Risk template" detail={RISK_EE_FIELD_DETAILS['risk.id']}>
-                <span className={styles.readonlyValue}>{riskEEEditorDraft?.risk.riskSpecId || 'not configured'}</span>
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Risk mode" detail={RISK_EE_FIELD_DETAILS['risk.mode']}>
-                <select
-                  className={styles.select}
-                  value={riskEEEditorDraft?.risk.mode ?? 'strategy_first'}
-                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, mode: event.target.value } }) : current)}
-                >
-                  <option value="strategy_first">strategy_first</option>
-                  <option value="legacy_first">legacy_first</option>
-                </select>
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Max risk per trade" detail={RISK_EE_FIELD_DETAILS['risk.maxRiskPerTrade']}>
-                <input
-                  className={styles.input}
-                  type="number"
-                  min="0"
-                  value={riskEEEditorDraft?.risk.maxRiskPerTrade ?? ''}
-                  onChange={(event) =>
-                    setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, maxRiskPerTrade: Number(event.target.value || 0) } }) : current)
-                  }
-                  placeholder="max risk per trade"
-                />
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Daily max loss" detail={RISK_EE_FIELD_DETAILS['risk.dailyMaxLoss']}>
-                <input
-                  className={styles.input}
-                  type="number"
-                  min="0"
-                  value={riskEEEditorDraft?.risk.dailyMaxLoss ?? ''}
-                  onChange={(event) =>
-                    setRiskEEEditorDraft((current) => current ? ({ ...current, risk: { ...current.risk, dailyMaxLoss: Number(event.target.value || 0) } }) : current)
-                  }
-                  placeholder="daily max loss"
-                />
-              </RuntimeEditorField>
-            </div>
-          ) : (
-            <div className={styles.fieldRow}>
-              <RuntimeEditorField label="EE template" detail={RISK_EE_FIELD_DETAILS['ee.id']}>
-                <span className={styles.readonlyValue}>{riskEEEditorDraft?.ee.eeSpecId || 'not configured'}</span>
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Runtime timeframe" detail={RISK_EE_FIELD_DETAILS['ee.timeframe']}>
-                <input
-                  className={styles.input}
-                  value={riskEEEditorDraft?.ee.timeframe ?? ''}
-                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, timeframe: event.target.value } }) : current)}
-                  placeholder="timeframe"
-                />
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Hard stop value" detail={RISK_EE_FIELD_DETAILS['ee.hardStop']}>
-                <input
-                  className={styles.input}
-                  type="number"
-                  min="0"
-                  value={riskEEEditorDraft?.ee.hardStopValue ?? ''}
-                  onChange={(event) => setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, hardStopValue: Number(event.target.value || 0) } }) : current)}
-                  placeholder="hard stop value"
-                />
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Take profit RR" detail={RISK_EE_FIELD_DETAILS['ee.takeProfitRR']}>
-                <input
-                  className={styles.input}
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={riskEEEditorDraft?.ee.takeProfitRR ?? ''}
-                  onChange={(event) =>
-                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, takeProfitRR: Number(event.target.value || 0) } }) : current)
-                  }
-                  placeholder="take profit RR"
-                />
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Break-even monitor timeframe" detail={RISK_EE_FIELD_DETAILS['ee.breakEvenMonitorTimeframe']}>
-                <input
-                  className={styles.input}
-                  value={riskEEEditorDraft?.ee.breakEvenMonitorTimeframe ?? ''}
-                  onChange={(event) =>
-                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, breakEvenMonitorTimeframe: event.target.value } }) : current)
-                  }
-                  placeholder="break-even monitor timeframe"
-                />
-              </RuntimeEditorField>
-              <RuntimeEditorField label="Trailing monitor timeframe" detail={RISK_EE_FIELD_DETAILS['ee.trailingMonitorTimeframe']}>
-                <input
-                  className={styles.input}
-                  value={riskEEEditorDraft?.ee.trailingMonitorTimeframe ?? ''}
-                  onChange={(event) =>
-                    setRiskEEEditorDraft((current) => current ? ({ ...current, ee: { ...current.ee, trailingMonitorTimeframe: event.target.value } }) : current)
-                  }
-                  placeholder="trailing monitor timeframe"
-                />
-              </RuntimeEditorField>
-            </div>
-          )}
+          {riskEEEditorDraft && <div className={styles.fieldRow}>
+            <DeploymentRiskEEThresholdFields value={riskEEEditorDraft} section={riskEEEditorKind} onChange={setRiskEEEditorDraft} />
+          </div>}
           {riskEEValidation ? (
             <section className={styles.subPanel}>
               <h3 className={styles.sectionTitle}>Validation</h3>
@@ -2236,7 +2120,7 @@ function SpecRuntimePage() {
             </section>
           ) : null}
           <div className={styles.buttonRow}>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleApplyRiskEEEditor()} disabled={busyAction === 'apply-risk-ee' || !riskEEEditorDraft}>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleApplyRiskEEEditor()} disabled={busyAction === 'apply-risk-ee' || !riskEEEditorDraft || invalidDeploymentThresholds(riskEEEditorDraft)}>
               Apply Overlay
             </button>
           </div>

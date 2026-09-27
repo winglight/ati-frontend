@@ -1766,16 +1766,11 @@ function SpecStrategyDetailModal({
         lines: riskEESummary?.display?.exitEngine?.lines ?? []
       },
       {
-        key: 'orderSpec' as const,
-        title: riskEESummary?.display?.orderSpec?.title ?? 'Order Spec',
-        meta: <span>{riskEESummary?.display?.orderSpec?.status ?? 'base spec'}</span>,
-        lines: riskEESummary?.display?.orderSpec?.lines ?? []
-      },
-      {
-        key: 'simulationSpec' as const,
-        title: riskEESummary?.display?.simulationSpec?.title ?? 'Simulation Spec',
-        meta: <span>{riskEESummary?.display?.simulationSpec?.status ?? 'missing'}</span>,
-        lines: riskEESummary?.display?.simulationSpec?.lines ?? []
+        key: 'execution' as const,
+        title: l('Execution', '执行方式'),
+        meta: <span>{l('Inherited', '继承统一执行配置')}</span>,
+        lines: [l('Uses local global settings and matching account / asset order settings.', '使用本地全局配置及匹配的账户、资产订单设置。'),
+          l('Manage defaults in Configuration and Broker Accounts.', '默认值在 Configuration 和 Broker Accounts 中管理。')]
       }
     ],
     [deployment, riskEESummary]

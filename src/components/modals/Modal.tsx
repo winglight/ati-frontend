@@ -25,6 +25,26 @@ export interface ModalProps {
 }
 
 const modalRoot = typeof document !== 'undefined' ? document.body : null;
+let bodyScrollLockCount = 0;
+let bodyOverflowBeforeModal = '';
+
+const lockBodyScroll = () => {
+  if (!modalRoot) return;
+  if (bodyScrollLockCount === 0) {
+    bodyOverflowBeforeModal = modalRoot.style.overflow;
+    modalRoot.style.overflow = 'hidden';
+  }
+  bodyScrollLockCount += 1;
+};
+
+const unlockBodyScroll = () => {
+  if (!modalRoot || bodyScrollLockCount === 0) return;
+  bodyScrollLockCount -= 1;
+  if (bodyScrollLockCount === 0) {
+    modalRoot.style.overflow = bodyOverflowBeforeModal;
+    bodyOverflowBeforeModal = '';
+  }
+};
 
 function Modal({
   open,
@@ -45,11 +65,8 @@ function Modal({
       return;
     }
     if (open) {
-      const previousOverflow = modalRoot.style.overflow;
-      modalRoot.style.overflow = 'hidden';
-      return () => {
-        modalRoot.style.overflow = previousOverflow;
-      };
+      lockBodyScroll();
+      return unlockBodyScroll;
     }
     return;
   }, [open]);

@@ -723,15 +723,6 @@ export interface GlobalRiskSettingsResponse {
   defaultsVersion: string;
 }
 
-export interface RiskSimSettingsPayload {
-  enabled: boolean;
-  dry_run: boolean;
-  execution_mode: string;
-  effective_mode: string;
-  simulation_active: boolean;
-  updated_at?: string | null;
-}
-
 export interface GlobalRiskStatusResponse {
   adapter_id?: string | null;
   daily_halt: boolean;
@@ -765,7 +756,6 @@ export interface RiskSpecSummaryResponse {
   globalSettings: Record<string, unknown>;
   globalStatus: Record<string, unknown>;
   haltDiagnostics: Record<string, unknown>;
-  simulationSettings: Record<string, unknown>;
   guardrails?: Record<string, unknown> | null;
 }
 
@@ -833,22 +823,6 @@ export const fetchRiskSpecSummary = async (
 
 export const fetchRiskSpecCounts = async (token: string): Promise<RiskSpecCounts> =>
   fetchJson<RiskSpecCounts>('/risk/spec-counts', token, { method: 'GET' });
-
-export const fetchRiskSimSettings = async (
-  token: string
-): Promise<RiskSimSettingsPayload> => {
-  return fetchJson<RiskSimSettingsPayload>('/risk/sim-settings', token, { method: 'GET' });
-};
-
-export const updateRiskSimSettings = async (
-  token: string,
-  input: Partial<Pick<RiskSimSettingsPayload, 'execution_mode' | 'enabled' | 'dry_run'>>
-): Promise<RiskSimSettingsPayload> => {
-  return fetchJson<RiskSimSettingsPayload>('/risk/sim-settings', token, {
-    method: 'POST',
-    body: JSON.stringify(input)
-  });
-};
 
 export interface ExitIntentItem {
   id: string;

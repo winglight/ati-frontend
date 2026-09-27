@@ -30,7 +30,7 @@ function App() {
       case '/mobile':
         return 'Algo Trader - Mobile Monitor';
       case '/strategies':
-        return 'Algo Trader - Strategies';
+        return 'Algo Trader - Strategy Specs';
       case '/risk-rules':
         return 'Algo Trader - Risk Rules';
       case '/exit-engine':

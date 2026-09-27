@@ -10,7 +10,6 @@ import {
   fetchBrokerAccounts,
   fetchBrokerAdapterTypes,
   updateBrokerAccount,
-  validateBrokerAccount,
   type BrokerAccountProfile,
   type BrokerAdapterType,
   BrokerProfilesApiError
@@ -357,9 +356,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               </div>
               {settingsTab === 'orders' ? selectedBrokerAccountId ? (
                 open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>Verify this account before configuring its order settings.</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
+              ) : <p className={styles.empty}>Account settings become available after the broker reports its account identity.</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
                 open ? <BrokerAccountRiskSettings key={selectedBrokerAccountId} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>Verify this account before configuring its risk settings.</p> : <>
+              ) : <p className={styles.empty}>Risk settings become available after the broker reports its account identity.</p> : <>
               <dl>
                 <div><dt>Adapter</dt><dd>{selected.adapter_type}</dd></div>
                 <div><dt>Account</dt><dd>{selected.broker_account?.masked ?? 'Unverified'}</dd></div>
@@ -406,7 +405,6 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                     });
                     setDirty(false);
                   }}>Edit</button>
-                  <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void run(() => validateBrokerAccount(token, selected.profile_id))}>Validate</button>
                   <button type="button" className={styles.primaryButton} disabled={busy || selected.active || !selected.enabled || !selected.installed || !selected.configured} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
                   <button type="button" className={styles.dangerButton} disabled={busy || selected.active} onClick={() => {
                     if (globalThis.confirm(`Delete ${selected.display_name}?`)) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));

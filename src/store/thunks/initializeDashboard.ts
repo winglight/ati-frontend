@@ -22,7 +22,6 @@ import {
   fetchRiskRules,
   mapRiskRules
 } from '@services/riskApi';
-import { listStrategiesMapped } from '@services/strategyApi';
 import { setAccountServiceWarning, setAccountSummary, setPositions } from '@store/slices/accountSlice';
 import type { RootState } from '@store/index';
 import { createPublicSessionUser, isAnonymousAccessAllowed } from '@store/publicSession';
@@ -219,12 +218,9 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
     const orders: DashboardData['orders'] = [];
     const notifications: DashboardData['notifications'] = [];
 
-    let strategies: DashboardData['strategies'] = state.strategies.items;
-    try {
-      strategies = await listStrategiesMapped(token);
-    } catch (error) {
-      console.warn('加载策略数据失败，保留已有策略列表：', error);
-    }
+    // Legacy strategy-service strategies have been retired. Strategy cards
+    // are loaded independently by the Strategy Spec panel.
+    const strategies: DashboardData['strategies'] = [];
 
     let riskRules: DashboardData['riskRules'] = [];
     try {

@@ -1,3 +1,6 @@
+import DeploymentReviewSummary from './DeploymentReviewSummary';
+import { deploymentLaunch } from './deploymentLaunch';
+import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from './DeploymentRiskEEThresholdFields';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
@@ -107,7 +110,13 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const [candidateAction, setCandidateAction] = useState<'watch' | 'trade' | null>(initialCandidateAction ?? null);
   const [tradeQuantity, setTradeQuantity] = useState('1000');
   const [maxCompletedTrades, setMaxCompletedTrades] = useState('1');
+  const [riskEEVersionId, setRiskEEVersionId] = useState<number | null>(null);
   const [riskEEEditable, setRiskEEEditable] = useState<SpecRiskEEEditablePayload | null>(null);
+  const [riskEEOriginal, setRiskEEOriginal] = useState<SpecRiskEEEditablePayload | null>(null);
+  const [deploymentReview, setDeploymentReview] = useState(false);
+  const [createdDeploymentId, setCreatedDeploymentId] = useState<number | null>(null);
+  const deploymentLaunchRef = useRef<ReturnType<typeof deploymentLaunch> | null>(null);
+  const deploymentBusyRef = useRef(false);
   const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
   const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? EMPTY_RUNTIME_EVENTS : EMPTY_RUNTIME_EVENTS);
@@ -270,6 +279,9 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   }, [candidateAction, tab, token]);
 
   useEffect(() => {
+    setRiskEEEditable(null);
+    setRiskEEOriginal(null);
+    setRiskEEVersionId(null);
     if (!token || candidateAction !== 'trade') {
       setRiskEEEditable(null);
       return;
@@ -282,7 +294,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
     const controller = new AbortController();
     void fetchSpecVersionRiskEEEditable(token, versionId)
       .then((editable) => {
-        if (!controller.signal.aborted) setRiskEEEditable(editable);
+        if (!controller.signal.aborted) { setRiskEEEditable(editable); setRiskEEOriginal(editable); setRiskEEVersionId(versionId); }
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
@@ -295,6 +307,9 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const openCandidateAction = (kind: 'watch' | 'trade', symbol: string) => {
     setSelectedSymbol(symbol);
     setCandidateAction(kind);
+    setDeploymentReview(false);
+    setCreatedDeploymentId(null);
+    deploymentLaunchRef.current = null;
     if (kind === 'trade') {
       setTradeQuantity('1000');
       setMaxCompletedTrades('1');
@@ -402,40 +417,44 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   };
 
   const createSelectedDeployment = async () => {
-    if (!token || !selectedSymbol || !specPackageId) return;
-    const pkg = specPackages.find((item) => item.id === specPackageId);
-    if (!pkg?.latestVersionId) return;
-    const quantity = Number(tradeQuantity);
-    const tradeLimit = Number(maxCompletedTrades);
-    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(tradeLimit) || tradeLimit < 1) {
-      setError('screeners_trade_parameters_invalid');
-      return;
+    if (!token || deploymentBusyRef.current) return;
+    if (!deploymentLaunchRef.current) {
+      const pkg = specPackages.find((item) => item.id === specPackageId);
+      if (!selectedSymbol || !pkg?.latestVersionId || !riskEEEditable || riskEEVersionId !== pkg.latestVersionId) return;
+      const quantity = Number(tradeQuantity);
+      const tradeLimit = Number(maxCompletedTrades);
+      if (invalidDeploymentThresholds(riskEEEditable) || !Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(tradeLimit) || tradeLimit < 1) {
+        setError('请填写有效的数量、交易次数和 Risk / EE 阈值。');
+        return;
+      }
+      if (!deploymentReview) { setDeploymentReview(true); setError(null); return; }
+      // Capture the reviewed inputs. Retries never re-resolve or re-create a deployment.
+      const editable = riskEEEditable;
+      deploymentLaunchRef.current = deploymentLaunch(async () => {
+        const riskEeOverlay = await resolveSpecVersionRiskEEEditable(token, pkg.latestVersionId!, editable);
+        return createSpecDeployment(token, {
+          packageId: pkg.id, versionId: pkg.latestVersionId!,
+          runtimeProfileKey: 'strategy-spec-service-default', symbolOverride: selectedSymbol,
+          runtimeOverride: { quantity, maxCompletedTrades: tradeLimit, riskEeOverlay,
+            _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' } },
+        });
+      }, id => startSpecDeployment(token, id), setCreatedDeploymentId);
     }
+    deploymentBusyRef.current = true;
     setLoading(true);
     setError(null);
     try {
-      const riskEeOverlay = riskEEEditable
-        ? await resolveSpecVersionRiskEEEditable(token, pkg.latestVersionId, riskEEEditable)
-        : null;
-      const deployment = await createSpecDeployment(token, {
-        packageId: pkg.id,
-        versionId: pkg.latestVersionId,
-        runtimeProfileKey: 'strategy-spec-service-default',
-        symbolOverride: selectedSymbol,
-        runtimeOverride: {
-          quantity,
-          maxCompletedTrades: tradeLimit,
-          ...(riskEeOverlay ? { riskEeOverlay } : {}),
-          _screenerSource: { screenerId: definition?.id, source: 'manual-result-selection' }
-        }
-      });
-      await startSpecDeployment(token, deployment.deploymentId);
-      setActionMessage(t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: deployment.deploymentId }));
+      const id = await deploymentLaunchRef.current.run();
+      setActionMessage(t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: id }));
       setCandidateAction(null);
-      dispatch(addToast({ message: t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: deployment.deploymentId }), variant: 'success' }));
+      deploymentLaunchRef.current = null;
+      setCreatedDeploymentId(null);
+      setDeploymentReview(false);
+      dispatch(addToast({ message: t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: id }), variant: 'success' }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'screeners_deployment_create_failed');
     } finally {
+      deploymentBusyRef.current = false;
       setLoading(false);
     }
   };
@@ -443,7 +462,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const createOneShotDeployment = async () => {
     if (!token || !definition || !specPackageId) return;
     const pkg = specPackages.find((candidate) => candidate.id === specPackageId);
-    if (!pkg?.latestVersionId) return;
+    if (!pkg?.latestVersionId || !riskEEEditable || riskEEVersionId !== pkg.latestVersionId) return;
     setLoading(true);
     setError(null);
     try {
@@ -556,6 +575,38 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
     ))];
   }, [definition, nativeFieldNames, t]);
 
+  if (candidateAction) {
+    return (
+      <Modal open title={`${selectedSymbol} · ${t(`screeners.detail.${candidateAction}`)}`} size="md" onClose={() => { if (!deploymentBusyRef.current) setCandidateAction(null); }}>
+        <div className={styles.candidateActionModal}>
+          {candidateAction === 'watch' ? (
+            <label className={styles.fieldLabel}><span>{t('screeners.detail.selectWatchlist')}</span><select value={watchlistGroupId} onChange={(event) => setWatchlistGroupId(event.target.value)}><option value="">{t('screeners.detail.selectWatchlist')}</option>{watchlistGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+          ) : (
+            <fieldset disabled={loading || deploymentReview || createdDeploymentId !== null} style={{ border: 0, padding: 0, margin: 0 }}>
+              <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
+              <label className={styles.fieldLabel}><span>{t('screeners.detail.tradeQuantity')}</span><input type="number" min="0.000001" step="any" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} /></label>
+              <label className={styles.fieldLabel}><span>{t('screeners.detail.maxCompletedTrades')}</span><input type="number" min="1" step="1" value={maxCompletedTrades} onChange={(event) => setMaxCompletedTrades(event.target.value)} /></label>
+              {riskEEEditable && <DeploymentRiskEEThresholdFields value={riskEEEditable} onChange={setRiskEEEditable} />}
+            </fieldset>
+          )}
+          {candidateAction === 'trade' && deploymentReview && riskEEEditable && <DeploymentReviewSummary
+            symbol={selectedSymbol} strategy={specPackages.find(pkg => pkg.id === specPackageId)?.name ?? ''}
+            version={riskEEVersionId} quantity={tradeQuantity} maxTrades={maxCompletedTrades}
+            original={riskEEOriginal} draft={riskEEEditable} />}
+          {createdDeploymentId !== null && <p role="status">部署 #{createdDeploymentId} 已创建。重试只启动此部署；关闭后可在 Deployments 中继续管理。</p>}
+          {error && <p role="alert">{error}</p>}
+          <div className={styles.modalActionRow}>
+            <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => setCandidateAction(null)}>{createdDeploymentId !== null ? '关闭' : t('modals.common.cancel')}</button>
+            {deploymentReview && createdDeploymentId === null && <button type="button" disabled={loading} className={styles.secondaryButton} onClick={() => { deploymentLaunchRef.current = null; setDeploymentReview(false); }}>返回修改</button>}
+            <button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : createdDeploymentId === null && (!specPackageId || !riskEEEditable || riskEEVersionId !== specPackages.find((pkg) => pkg.id === specPackageId)?.latestVersionId || !Number.isFinite(Number(tradeQuantity)) || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxCompletedTrades)) || Number(maxCompletedTrades) < 1 || invalidDeploymentThresholds(riskEEEditable)))} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>
+              {candidateAction === 'watch' ? t('modals.common.save') : createdDeploymentId !== null ? '重试启动此部署' : deploymentReview ? '确认创建并启动' : '检查部署设置'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open
@@ -649,29 +700,6 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
           </section>
           {actionMessage ? <div className={styles.success}>{actionMessage}</div> : null}
         </div>
-      ) : null}
-      {candidateAction ? (
-        <Modal open title={`${selectedSymbol} · ${t(`screeners.detail.${candidateAction}`)}`} size="md" onClose={() => setCandidateAction(null)}>
-          <div className={styles.candidateActionModal}>
-            {candidateAction === 'watch' ? (
-              <label className={styles.fieldLabel}><span>{t('screeners.detail.selectWatchlist')}</span><select value={watchlistGroupId} onChange={(event) => setWatchlistGroupId(event.target.value)}><option value="">{t('screeners.detail.selectWatchlist')}</option>{watchlistGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
-            ) : (
-              <>
-                <label className={styles.fieldLabel}><span>{t('screeners.detail.selectStrategy')}</span><select value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select></label>
-                <label className={styles.fieldLabel}><span>{t('screeners.detail.tradeQuantity')}</span><input type="number" min="0.000001" step="any" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} /></label>
-                <label className={styles.fieldLabel}><span>{t('screeners.detail.maxCompletedTrades')}</span><input type="number" min="1" step="1" value={maxCompletedTrades} onChange={(event) => setMaxCompletedTrades(event.target.value)} /></label>
-                {riskEEEditable?.risk.maxRiskPerTrade != null ? <label className={styles.fieldLabel}><span>Max risk per trade</span><input type="number" min="0" step="any" value={riskEEEditable.risk.maxRiskPerTrade} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, risk: { ...current.risk, maxRiskPerTrade: Number(event.target.value) } } : current)} /></label> : null}
-                {riskEEEditable?.risk.dailyMaxLoss != null ? <label className={styles.fieldLabel}><span>Daily max loss</span><input type="number" min="0" step="any" value={riskEEEditable.risk.dailyMaxLoss} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, risk: { ...current.risk, dailyMaxLoss: Number(event.target.value) } } : current)} /></label> : null}
-                {riskEEEditable?.ee.hardStopValue != null ? <label className={styles.fieldLabel}><span>Hard stop value</span><input type="number" min="0" step="any" value={riskEEEditable.ee.hardStopValue} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, hardStopValue: Number(event.target.value) } } : current)} /></label> : null}
-                {riskEEEditable?.ee.takeProfitRR != null ? <label className={styles.fieldLabel}><span>Take-profit RR</span><input type="number" min="0" step="any" value={riskEEEditable.ee.takeProfitRR} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, takeProfitRR: Number(event.target.value) } } : current)} /></label> : null}
-                {riskEEEditable?.ee.timeframe != null ? <label className={styles.fieldLabel}><span>EE timeframe</span><input type="text" value={riskEEEditable.ee.timeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, timeframe: event.target.value } } : current)} /></label> : null}
-                {riskEEEditable?.ee.breakEvenMonitorTimeframe != null ? <label className={styles.fieldLabel}><span>Break-even monitor timeframe</span><input type="text" value={riskEEEditable.ee.breakEvenMonitorTimeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, breakEvenMonitorTimeframe: event.target.value } } : current)} /></label> : null}
-                {riskEEEditable?.ee.trailingMonitorTimeframe != null ? <label className={styles.fieldLabel}><span>Trailing-stop monitor timeframe</span><input type="text" value={riskEEEditable.ee.trailingMonitorTimeframe} onChange={(event) => setRiskEEEditable((current) => current ? { ...current, ee: { ...current.ee, trailingMonitorTimeframe: event.target.value } } : current)} /></label> : null}
-              </>
-            )}
-            <div className={styles.modalActionRow}><button type="button" className={styles.secondaryButton} onClick={() => setCandidateAction(null)}>{t('modals.common.cancel')}</button><button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : !specPackageId || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxCompletedTrades)) || Number(maxCompletedTrades) < 1)} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>{t('modals.common.save')}</button></div>
-          </div>
-        </Modal>
       ) : null}
     </Modal>
   );
