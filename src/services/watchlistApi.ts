@@ -158,11 +158,11 @@ const fetchGroups = async (
 };
 
 export const fetchWatchlist = async (token: string): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, '/strategies/watchlist', { method: 'GET' });
+  return fetchGroups(token, '/account/watchlist', { method: 'GET' });
 };
 
 export const createWatchlistGroup = async (token: string, name: string): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, '/strategies/watchlist/groups', {
+  return fetchGroups(token, '/account/watchlist/groups', {
     method: 'POST',
     body: JSON.stringify({ name })
   });
@@ -173,7 +173,7 @@ export const renameWatchlistGroup = async (
   groupId: string,
   name: string
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, `/strategies/watchlist/groups/${encodeURIComponent(groupId)}`, {
+  return fetchGroups(token, `/account/watchlist/groups/${encodeURIComponent(groupId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ name })
   });
@@ -183,7 +183,7 @@ export const deleteWatchlistGroup = async (
   token: string,
   groupId: string
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, `/strategies/watchlist/groups/${encodeURIComponent(groupId)}`, {
+  return fetchGroups(token, `/account/watchlist/groups/${encodeURIComponent(groupId)}`, {
     method: 'DELETE'
   });
 };
@@ -195,7 +195,7 @@ export const reorderWatchlistGroups = async (
   const normalized = groupIds
     .map((id) => Number(id))
     .filter((id) => Number.isInteger(id) && id > 0);
-  return fetchGroups(token, '/strategies/watchlist/groups/reorder', {
+  return fetchGroups(token, '/account/watchlist/groups/reorder', {
     method: 'POST',
     body: JSON.stringify({ group_ids: normalized })
   });
@@ -206,7 +206,7 @@ export const addWatchlistItem = async (
   groupId: string,
   symbol: string
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, `/strategies/watchlist/groups/${encodeURIComponent(groupId)}/items`, {
+  return fetchGroups(token, `/account/watchlist/groups/${encodeURIComponent(groupId)}/items`, {
     method: 'POST',
     body: JSON.stringify({ symbol })
   });
@@ -217,7 +217,7 @@ export const updateWatchlistItem = async (
   itemId: string,
   symbol: string
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, `/strategies/watchlist/items/${encodeURIComponent(itemId)}`, {
+  return fetchGroups(token, `/account/watchlist/items/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ symbol })
   });
@@ -227,7 +227,7 @@ export const deleteWatchlistItem = async (
   token: string,
   itemId: string
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, `/strategies/watchlist/items/${encodeURIComponent(itemId)}`, {
+  return fetchGroups(token, `/account/watchlist/items/${encodeURIComponent(itemId)}`, {
     method: 'DELETE'
   });
 };
@@ -236,7 +236,7 @@ export const moveWatchlistItem = async (
   token: string,
   args: { itemId: string; targetGroupId: string; targetIndex: number }
 ): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, '/strategies/watchlist/items/move', {
+  return fetchGroups(token, '/account/watchlist/items/move', {
     method: 'POST',
     body: JSON.stringify({
       item_id: Number(args.itemId),

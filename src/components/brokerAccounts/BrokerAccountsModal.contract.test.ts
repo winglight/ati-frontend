@@ -22,12 +22,9 @@ describe('Broker Accounts equity curve contract', () => {
     assert.match(source, /Latest version loaded; review and save again\./);
   });
 
-  it('keeps save and read-only validation as separate actions', () => {
-    assert.doesNotMatch(
-      source,
-      /await updateBrokerAccount[\s\S]*await validateBrokerAccount[\s\S]*} else/
-    );
+  it('does not gate account use behind a separate validation action', () => {
     assert.match(source, /editingId \? 'Save changes' : 'Create account'/);
-    assert.match(source, />Validate<\/button>/);
+    assert.doesNotMatch(source, /validateBrokerAccount|>Validate<\/button>/);
+    assert.match(source, /Set active<\/button>/);
   });
 });

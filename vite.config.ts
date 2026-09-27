@@ -68,10 +68,6 @@ const createFrontendProxy = (devProxyTarget: string) => ({
     target: devProxyTarget,
     changeOrigin: true
   },
-  '/sim': {
-    target: devProxyTarget,
-    changeOrigin: true
-  },
   '/audit': {
     target: devProxyTarget,
     changeOrigin: true

@@ -13,8 +13,6 @@ const OnboardingPage = lazy(() => import('@pages/OnboardingPage'));
 const OrdersPage = lazy(() => import('@pages/OrdersPage'));
 const RiskRulesPage = lazy(() => import('@pages/RiskRulesPage'));
 const ExitEnginePage = lazy(() => import('@pages/ExitEnginePage'));
-const ExitSimulationConsolePage = lazy(() => import('@pages/ExitSimulationConsolePage'));
-const StrategiesPage = lazy(() => import('@pages/StrategiesPage'));
 const SettingsPage = lazy(() => import('@pages/SettingsPage'));
 const LogsPage = lazy(() => import('@pages/LogsPage'));
 const DocumentationPage = lazy(() => import('@pages/DocumentationPage'));
@@ -200,12 +198,12 @@ const baseRoutes: RouteObject[] = [
   },
   {
     path: '/simulation',
-    element: <FeatureGate service="simulation" entitlement="local_trading.simulation.enabled"><ExitSimulationConsolePage /></FeatureGate>,
+    element: <Navigate to="/reports?history=simulation" replace />,
     errorElement: <RouteError />
   },
   {
     path: '/strategies',
-    element: <StrategiesPage />,
+    element: <Navigate to="/spec-runtime" replace />,
     errorElement: <RouteError />
   },
   {

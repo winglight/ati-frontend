@@ -534,8 +534,6 @@ export interface SpecRuntimeRuleIssue {
 export interface SpecRiskEESpecPayload {
   riskManagementSpec?: Record<string, unknown> | null;
   exitEngineSpec?: Record<string, unknown> | null;
-  orderSpec?: Record<string, unknown> | null;
-  simulationSpec?: Record<string, unknown> | null;
 }
 
 export interface SpecRiskEEValidationResponse {
@@ -568,6 +566,10 @@ export interface SpecEEEditableFields {
 export interface SpecRiskEEEditablePayload {
   risk: SpecRiskEditableFields;
   ee: SpecEEEditableFields;
+  thresholds?: Array<{
+    key: string; value: number; section?: 'risk' | 'ee'; rule?: string;
+    parameter?: string; unit?: string; minimum?: number | null; exclusiveMinimum?: boolean; integer?: boolean;
+  }>;
 }
 
 export interface SpecRiskEESummaryResponse {

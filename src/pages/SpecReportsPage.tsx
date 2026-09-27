@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import Modal from '@components/modals/Modal';
 import PageHeader from './components/PageHeader';
+import SimulationHistory from './components/SimulationHistory';
 import layoutStyles from './PageLayout.module.css';
 import styles from './SpecReportsPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -312,6 +313,7 @@ function SpecReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("history") === "simulation");
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<ReportCatalogCategory>('all');
@@ -729,6 +731,7 @@ function SpecReportsPage() {
           <span>Scope: all running SPEC deployments</span>
         </div>
         <div className={styles.actions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => setHistoryOpen(true)}>{l("Simulation History", "Simulation 历史证据")}</button>
           <button type="button" className={styles.secondaryButton} onClick={handleOpenTaskRuns} disabled={taskRunsLoading}>
             {taskRunsLoading ? 'Loading Runs...' : 'Scheduled Runs'}
           </button>
@@ -1234,6 +1237,9 @@ function SpecReportsPage() {
       </div>
       </div>
 
+      <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title={l("Simulation History", "Simulation 历史证据")} size="xl">
+        {historyOpen && token && <SimulationHistory token={token} />}
+      </Modal>
       <Modal open={taskRunsModalOpen} onClose={() => setTaskRunsModalOpen(false)} title="Scheduled Runs" size="lg">
         <div className={styles.modalStack}>
           <div className={styles.modalMeta}>

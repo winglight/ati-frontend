@@ -715,6 +715,9 @@ function SpecStrategiesPanel() {
               </div>
             </div>
             <div className={styles.actionGroup}>
+              <button type="button" className={styles.actionButton} onClick={() => navigate('/exit-engine')}>
+                EE
+              </button>
               {isAdmin ? (
                 <button
                   type="button"

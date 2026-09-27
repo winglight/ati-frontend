@@ -22,7 +22,6 @@ interface NavGroup {
 
 const lockedEntitlementByPath: Record<string, string> = {
   '/reports': 'local_trading.reports.enabled',
-  '/simulation': 'local_trading.simulation.enabled',
   '/pnl-calendar': 'local_trading.pnl_calendar.enabled',
   '/audit': 'local_trading.audit.enabled',
   '/spec-runtime': 'local_trading.spec_runtime.enabled',
@@ -32,7 +31,6 @@ const lockedEntitlementByPath: Record<string, string> = {
 
 const upgradeFeatureByPath: Record<string, string> = {
   '/reports': 'Strategy reports',
-  '/simulation': 'Runtime simulation',
   '/pnl-calendar': 'PnL Calendar',
   '/audit': 'Audit analysis',
   '/spec-runtime': 'SPEC Runtime',
@@ -64,7 +62,6 @@ const LEFT_NAV: NavGroup[] = [
     links: [
       { label: '风险规则', to: '/risk-rules' },
       { label: 'Exit Engine', to: '/exit-engine' },
-      { label: 'Simulation', to: '/simulation' },
       { label: 'PnL 日历', to: '/pnl-calendar' },
       { label: '审计分析', to: '/audit' },
       { label: '系统日志', to: '/logs' }
@@ -178,8 +175,6 @@ function SideNavigation({ variant }: SideNavigationProps) {
                                       ? 'Risk Rules'
                                       : link.to === '/exit-engine'
                                         ? 'Exit Engine'
-                                        : link.to === '/simulation'
-                                          ? 'Simulation'
                                         : link.to === '/pnl-calendar'
                                           ? 'PnL Calendar'
                                           : link.to === '/audit'
