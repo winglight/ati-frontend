@@ -23,6 +23,7 @@ import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';
 import BrokerAccountRiskSettings from './BrokerAccountRiskSettings';
+import { useTranslation } from '@i18n';
 
 interface Props {
   open: boolean;
@@ -99,6 +100,9 @@ function EquityCurve({ points }: { points: Array<{ label: string; value: number 
 }
 
 function BrokerAccountsModal({ open, onClose }: Props) {
+  const { i18n } = useTranslation();
+  const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+  const l = (en: string, zh: string) => english ? en : zh;
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token) ?? 'anonymous';
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
@@ -129,11 +133,11 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       setProfiles(snapshot.profiles);
       setSelectedId((current) => current ?? snapshot.profiles[0]?.profile_id ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to load broker accounts');
+      setError(reason instanceof Error ? reason.message : english ? 'Unable to load broker accounts' : '无法加载经纪商账户');
     } finally {
       setBusy(false);
     }
-  }, [token]);
+  }, [english, token]);
 
   useEffect(() => {
     if (open) void load();
@@ -210,7 +214,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     .filter(([key, value]) => !value.writeOnly && !secretFields(selectedType).includes(key));
 
   const requestClose = () => {
-    if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+    if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
     setCreating(false);
     setEditingId(null);
     setForm({});
@@ -231,7 +235,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     try {
       if (editingId) {
         const editing = profiles.find((profile) => profile.profile_id === editingId);
-        if (!editing) throw new Error('Broker account changed while editing');
+        if (!editing) throw new Error(l('Broker account changed while editing', '编辑期间经纪商账户已发生变化'));
         const replaceSecrets = Object.values(secrets).some((value) => value !== '');
         await updateBrokerAccount(token, editingId, editing.revision, {
           display_name: form.display_name || editing.display_name,
@@ -266,10 +270,10 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       }
       setError(
         reason instanceof BrokerProfilesApiError && reason.status === 412
-          ? 'Broker account changed while editing. Latest version loaded; review and save again.'
+          ? l('Broker account changed while editing. Latest version loaded; review and save again.', '编辑期间经纪商账户已发生变化。已加载最新版本，请检查后再次保存。')
           : reason instanceof Error
             ? reason.message
-            : 'Unable to create broker account'
+            : l('Unable to create broker account', '无法创建经纪商账户')
       );
     } finally {
       setBusy(false);
@@ -284,7 +288,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       await load();
       await dispatch(loadBrokerRuntime());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Broker account operation failed');
+      setError(reason instanceof Error ? reason.message : l('Broker account operation failed', '经纪商账户操作失败'));
     } finally {
       setBusy(false);
     }
@@ -294,22 +298,22 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     <Modal
       open={open}
       onClose={requestClose}
-      title="Broker Accounts"
-      subtitle="Manage configured accounts for installed adapters. Adapter software is installed from the host updater."
+      title={l('Broker Accounts', '经纪商账户')}
+      subtitle={l('Manage configured accounts for installed adapters. Adapter software is installed from the host updater.', '管理已安装适配器的账户配置。适配器软件由主机更新器安装。')}
       size="xl"
     >
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarHeader}>
-            <strong>Accounts</strong>
+            <strong>{l('Accounts', '账户')}</strong>
             {isAdmin ? <button type="button" className={styles.primaryButton} disabled={busy || createTypes.length === 0} onClick={() => {
-              if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+              if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
               setDirty(false);
               setCreating(true);
               setEditingId(null);
               setSelectedId(null);
               setForm({ adapter_type: createTypes[0]?.adapter_type ?? '' });
-            }}>Add account</button> : <small>Read only</small>}
+            }}>{l('Add account', '添加账户')}</button> : <small>{l('Read only', '只读')}</small>}
           </div>
           {profiles.map((profile) => (
             <button
@@ -318,59 +322,59 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               className={profile.profile_id === selectedId ? styles.selected : styles.profile}
               onClick={() => {
                 if (profile.profile_id === selectedId && !creating) return;
-                if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+                if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
                 setDirty(false); setCreating(false); setEditingId(null); setSelectedId(profile.profile_id);
               }}
             >
               <span>{profile.display_name}</span>
-              <small>{profile.adapter_type} · {profile.broker_account?.masked ?? 'unverified'}</small>
-              <small>{profile.active ? 'Active' : profile.configured ? 'Configured' : 'Configuration required'}</small>
+              <small>{profile.adapter_type} · {profile.broker_account?.masked ?? l('unverified', '未验证')}</small>
+              <small>{profile.active ? l('Active', '已启用') : profile.configured ? l('Configured', '已配置') : l('Configuration required', '需要配置')}</small>
             </button>
           ))}
-          {!busy && profiles.length === 0 ? <p className={styles.empty}>No broker accounts configured.</p> : null}
+          {!busy && profiles.length === 0 ? <p className={styles.empty}>{l('No broker accounts configured.', '尚未配置经纪商账户。')}</p> : null}
         </aside>
         <section className={styles.details}>
           {error ? <div role="alert" className={styles.error}>{error}</div> : null}
-          {busy ? <p>Loading…</p> : null}
+          {busy ? <p>{l('Loading…', '加载中…')}</p> : null}
           {creating ? (
             <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className={styles.form}>
-              <h3>{editingId ? 'Edit Broker account' : 'Add an account from an installed adapter'}</h3>
-              <label>Adapter type<select disabled={Boolean(editingId)} value={selectedType?.adapter_type ?? ''} onChange={(event) => {
+              <h3>{editingId ? l('Edit broker account', '编辑经纪商账户') : l('Add an account from an installed adapter', '从已安装的适配器添加账户')}</h3>
+              <label>{l('Adapter type', '适配器类型')}<select disabled={Boolean(editingId)} value={selectedType?.adapter_type ?? ''} onChange={(event) => {
                 setForm({ adapter_type: event.target.value }); setDirty(true);
               }}>{createTypes.map((item) => <option key={item.adapter_type} value={item.adapter_type}>{item.display_name}</option>)}</select></label>
-              <label>Profile ID<input disabled={Boolean(editingId)} required pattern="[a-z][a-z0-9_]{1,63}" value={form.profile_id ?? ''} onChange={(event) => { setForm({ ...form, profile_id: event.target.value }); setDirty(true); }} /></label>
-              <label>Display name<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
+              <label>{l('Profile ID', '配置 ID')}<input disabled={Boolean(editingId)} required pattern="[a-z][a-z0-9_]{1,63}" value={form.profile_id ?? ''} onChange={(event) => { setForm({ ...form, profile_id: event.target.value }); setDirty(true); }} /></label>
+              <label>{l('Display name', '显示名称')}<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
               {configFields.map(([key, definition]) => <label key={key}>{definition.title ?? key}<input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
-              {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? 'Leave blank to keep current credential' : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
-              <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? 'Save changes' : 'Create account'}</button></div>
+              {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? l('Leave blank to keep current credential', '留空以保留当前凭据') : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
+              <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>{l('Cancel', '取消')}</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? l('Save changes', '保存修改') : l('Create account', '创建账户')}</button></div>
             </form>
           ) : selected ? (
             <div className={styles.accountDetails}>
-              <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? 'Active' : selected.configured ? 'Configured' : 'Configuration required'}</span></div>
-              <div className={styles.actions} aria-label="Account settings">
-                {([['basic', 'Basic settings'], ['risk', 'Risk settings'], ['orders', 'Order settings']] as const).map(([tab, label]) => <button key={tab} type="button" aria-pressed={settingsTab === tab} className={settingsTab === tab ? styles.primaryButton : styles.secondaryButton} onClick={() => {
+              <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? l('Active', '已启用') : selected.configured ? l('Configured', '已配置') : l('Configuration required', '需要配置')}</span></div>
+              <div className={styles.actions} aria-label={l('Account settings', '账户设置')}>
+                {([['basic', l('Basic settings', '基础设置')], ['risk', l('Risk settings', '风控设置')], ['orders', l('Order settings', '订单设置')]] as const).map(([tab, label]) => <button key={tab} type="button" aria-pressed={settingsTab === tab} className={settingsTab === tab ? styles.primaryButton : styles.secondaryButton} onClick={() => {
                   if (tab === settingsTab) return;
-                  if (dirty && !globalThis.confirm('Discard unsaved broker account changes?')) return;
+                  if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
                   setDirty(false); setSettingsTab(tab);
                 }}>{label}</button>)}
               </div>
               {settingsTab === 'orders' ? selectedBrokerAccountId ? (
                 open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>Account settings become available after the broker reports its account identity.</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
+              ) : <p className={styles.empty}>{l('Account settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置订单。')}</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
                 open ? <BrokerAccountRiskSettings key={selectedBrokerAccountId} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>Risk settings become available after the broker reports its account identity.</p> : <>
+              ) : <p className={styles.empty}>{l('Risk settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置风控。')}</p> : <>
               <dl>
-                <div><dt>Adapter</dt><dd>{selected.adapter_type}</dd></div>
-                <div><dt>Account</dt><dd>{selected.broker_account?.masked ?? 'Unverified'}</dd></div>
-                <div><dt>Management</dt><dd>{selected.management_mode === 'deployment_singleton' ? 'Deployment-managed' : 'API-managed'}</dd></div>
-                <div><dt>Equity</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
-                <div><dt>Buying power</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
-                <div><dt>Freshness</dt><dd>{selected.fund_state?.quality ?? 'unknown'} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
+                <div><dt>{l('Adapter', '适配器')}</dt><dd>{selected.adapter_type}</dd></div>
+                <div><dt>{l('Account', '账户')}</dt><dd>{selected.broker_account?.masked ?? l('Unverified', '未验证')}</dd></div>
+                <div><dt>{l('Management', '管理方式')}</dt><dd>{selected.management_mode === 'deployment_singleton' ? l('Deployment-managed', '由部署管理') : l('API-managed', '由 API 管理')}</dd></div>
+                <div><dt>{l('Equity', '账户净值')}</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
+                <div><dt>{l('Buying power', '购买力')}</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
+                <div><dt>{l('Freshness', '数据新鲜度')}</dt><dd>{selected.fund_state?.quality ?? l('unknown', '未知')} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
               </dl>
               <div className={styles.equityPreview}>
                 <div className={styles.equityHeader}>
-                  <strong>Equity curve</strong>
-                  <div className={styles.rangeSwitch} aria-label="Equity curve range">
+                  <strong>{l('Equity curve', '净值曲线')}</strong>
+                  <div className={styles.rangeSwitch} aria-label={l('Equity curve range', '净值曲线范围')}>
                     {([['week', '1W'], ['month', '1M'], ['year', '1Y'], ['ytd', 'YTD']] as Array<[EquityRange, string]>).map(([range, label]) => (
                       <button key={range} type="button" className={equityRange === range ? styles.rangeActive : undefined} onClick={() => setEquityRange(range)}>{label}</button>
                     ))}
@@ -378,9 +382,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
                 <div className={styles.equityChartShell}>
                   {equityPoints.length ? <EquityCurve points={equityPoints} /> : (
-                    <small>{equityStatus === 'loading' ? 'Loading equity curve…' : 'Equity curve is unavailable.'}</small>
+                    <small>{equityStatus === 'loading' ? l('Loading equity curve…', '正在加载净值曲线…') : l('Equity curve is unavailable.', '净值曲线暂不可用。')}</small>
                   )}
-                  {equityStatus === 'loading' && equityPoints.length ? <span className={styles.chartLoading}>Loading…</span> : null}
+                  {equityStatus === 'loading' && equityPoints.length ? <span className={styles.chartLoading}>{l('Loading…', '加载中…')}</span> : null}
                 </div>
                 <div className={styles.chartAxisLabels}>
                   <span>{equityPoints[0]?.label || resolveEquityRange(equityRange).start}</span>
@@ -388,7 +392,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
               </div>
               {selected.management_mode === 'deployment_singleton' ? (
-                <div className={styles.deploymentNotice}><strong>Multiple accounts: Not supported</strong><p>To replace the IB account, run the documented maintenance script on the host.</p></div>
+                <div className={styles.deploymentNotice}><strong>{l('Multiple accounts: Not supported', '不支持多账户')}</strong><p>{l('To replace the IB account, run the documented maintenance script on the host.', '如需更换 IB 账户，请在主机上运行文档规定的维护脚本。')}</p></div>
               ) : isAdmin ? (
                 <div className={styles.actions}>
                   <button type="button" className={styles.secondaryButton} disabled={busy || selected.active} onClick={() => {
@@ -404,16 +408,16 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                       ...configValues
                     });
                     setDirty(false);
-                  }}>Edit</button>
-                  <button type="button" className={styles.primaryButton} disabled={busy || selected.active || !selected.enabled || !selected.installed || !selected.configured} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>Set active</button>
+                  }}>{l('Edit', '编辑')}</button>
+                  <button type="button" className={styles.primaryButton} disabled={busy || selected.active || !selected.enabled || !selected.installed || !selected.configured} onClick={() => void run(() => activateBrokerAccount(token, selected.profile_id))}>{l('Set active', '设为启用')}</button>
                   <button type="button" className={styles.dangerButton} disabled={busy || selected.active} onClick={() => {
-                    if (globalThis.confirm(`Delete ${selected.display_name}?`)) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));
-                  }}>Delete</button>
+                    if (globalThis.confirm(l(`Delete ${selected.display_name}?`, `删除 ${selected.display_name}？`))) void run(() => deleteBrokerAccount(token, selected.profile_id, selected.revision));
+                  }}>{l('Delete', '删除')}</button>
                 </div>
-              ) : <p className={styles.empty}>You have read-only access to Broker Accounts.</p>}
+              ) : <p className={styles.empty}>{l('You have read-only access to Broker Accounts.', '你对经纪商账户只有只读权限。')}</p>}
               </>}
             </div>
-          ) : !busy ? <p className={styles.empty}>Select an account or add a new one.</p> : null}
+          ) : !busy ? <p className={styles.empty}>{l('Select an account or add a new one.', '请选择账户或添加新账户。')}</p> : null}
         </section>
       </div>
     </Modal>

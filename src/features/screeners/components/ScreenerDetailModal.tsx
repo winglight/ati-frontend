@@ -79,7 +79,9 @@ interface Props {
 }
 
 export default function ScreenerDetailModal({ item, createMode, initialTab, initialCandidateAction, initialSymbol, onClose, onChanged }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+  const l = (en: string, zh: string) => english ? en : zh;
   const dispatch = useAppDispatch();
   const itemId = item?.definition.id ?? null;
   const itemTimezone = item?.definition.timezone ?? 'America/New_York';
@@ -593,13 +595,13 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
             symbol={selectedSymbol} strategy={specPackages.find(pkg => pkg.id === specPackageId)?.name ?? ''}
             version={riskEEVersionId} quantity={tradeQuantity} maxTrades={maxCompletedTrades}
             original={riskEEOriginal} draft={riskEEEditable} />}
-          {createdDeploymentId !== null && <p role="status">部署 #{createdDeploymentId} 已创建。重试只启动此部署；关闭后可在 Deployments 中继续管理。</p>}
+          {createdDeploymentId !== null && <p role="status">{l(`Deployment #${createdDeploymentId} was created. Retry starts only this deployment; you can continue managing it from Deployments after closing.`, `部署 #${createdDeploymentId} 已创建。重试只启动此部署；关闭后可在 Deployments 中继续管理。`)}</p>}
           {error && <p role="alert">{error}</p>}
           <div className={styles.modalActionRow}>
-            <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => setCandidateAction(null)}>{createdDeploymentId !== null ? '关闭' : t('modals.common.cancel')}</button>
-            {deploymentReview && createdDeploymentId === null && <button type="button" disabled={loading} className={styles.secondaryButton} onClick={() => { deploymentLaunchRef.current = null; setDeploymentReview(false); }}>返回修改</button>}
+            <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => setCandidateAction(null)}>{createdDeploymentId !== null ? l('Close', '关闭') : t('modals.common.cancel')}</button>
+            {deploymentReview && createdDeploymentId === null && <button type="button" disabled={loading} className={styles.secondaryButton} onClick={() => { deploymentLaunchRef.current = null; setDeploymentReview(false); }}>{l('Back to edit', '返回修改')}</button>}
             <button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : createdDeploymentId === null && (!specPackageId || !riskEEEditable || riskEEVersionId !== specPackages.find((pkg) => pkg.id === specPackageId)?.latestVersionId || !Number.isFinite(Number(tradeQuantity)) || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxCompletedTrades)) || Number(maxCompletedTrades) < 1 || invalidDeploymentThresholds(riskEEEditable)))} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>
-              {candidateAction === 'watch' ? t('modals.common.save') : createdDeploymentId !== null ? '重试启动此部署' : deploymentReview ? '确认创建并启动' : '检查部署设置'}
+              {candidateAction === 'watch' ? t('modals.common.save') : createdDeploymentId !== null ? l('Retry starting this deployment', '重试启动此部署') : deploymentReview ? l('Confirm, create, and start', '确认创建并启动') : l('Review deployment settings', '检查部署设置')}
             </button>
           </div>
         </div>

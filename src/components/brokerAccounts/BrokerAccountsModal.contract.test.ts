@@ -23,8 +23,8 @@ describe('Broker Accounts equity curve contract', () => {
   });
 
   it('does not gate account use behind a separate validation action', () => {
-    assert.match(source, /editingId \? 'Save changes' : 'Create account'/);
+    assert.match(source, /editingId \? l\('Save changes'[^)]*\) : l\('Create account'/);
     assert.doesNotMatch(source, /validateBrokerAccount|>Validate<\/button>/);
-    assert.match(source, /Set active<\/button>/);
+    assert.match(source, /l\('Set active', '设为启用'\)/);
   });
 });
