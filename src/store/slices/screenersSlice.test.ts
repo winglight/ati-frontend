@@ -27,6 +27,37 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(state.error, 'screeners_invalid_response');
   });
 
+  it('keeps live candidates and cycle results under runtime.summary after a REST snapshot', () => {
+    const initial = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({
+      items: [{
+        definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
+        runtime: { state: 'PREPARING', enabled: true, summary: { candidateCount: 0 } }
+      }]
+    }, 'request-live-summary'));
+    const cycle = {
+      cycleId: 'cycle-1',
+      cycleAt: '2026-09-30T12:27:57Z',
+      symbols: [{ symbolKey: 'conid:101', symbol: 'TEST', rank: 1, status: 'WATCHING' }],
+      status: 'SUCCESS'
+    };
+    const state = reducer(initial, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      payload: {
+        schemaVersion: 'screener.runtime-event.v1',
+        eventType: 'screener.runtime.summary',
+        screenerId: 'small-cap-hod',
+        payload: { state: 'RUNNING', candidateCount: 1, eventCount: 2, lastCycleResult: cycle }
+      }
+    }));
+    const runtime = state.itemsById['small-cap-hod'].runtime;
+    assert.equal(runtime?.state, 'RUNNING');
+    assert.equal(runtime?.enabled, true);
+    assert.equal(runtime?.summary?.candidateCount, 1);
+    assert.equal(runtime?.summary?.eventCount, 2);
+    assert.deepEqual(runtime?.summary?.lastCycleResult, cycle);
+    assert.equal(state.itemsById['small-cap-hod'].definition.name, 'Small Cap HOD');
+  });
+
   it('ignores out-of-order deltas and detects a sequence gap', () => {
     let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
       event: 'screener.runtime.summary',

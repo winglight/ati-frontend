@@ -1265,7 +1265,7 @@ function SpecRuntimePage() {
       blockDemoOperation();
       return;
     }
-    if (!riskEESummary) {
+    if (!riskEESummary || !riskEESummary.validation.ok) {
       return;
     }
     setRiskEEEditorKind(kind);
@@ -1730,7 +1730,7 @@ function SpecRuntimePage() {
                               <h3 className={styles.sectionTitle}>Risk</h3>
                               <p className={styles.sectionHint}>{riskEESummary?.display?.risk?.status ?? 'base spec'}</p>
                             </div>
-                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('risk')} disabled={!riskEESummary}>
+                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('risk')} disabled={!riskEESummary?.validation.ok}>
                               Edit Risk
                             </button>
                           </div>
@@ -1746,7 +1746,7 @@ function SpecRuntimePage() {
                               <h3 className={styles.sectionTitle}>Exit Engine</h3>
                               <p className={styles.sectionHint}>{riskEESummary?.display?.exitEngine?.status ?? 'missing'}</p>
                             </div>
-                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('ee')} disabled={!riskEESummary}>
+                            <button type="button" className={styles.secondaryButton} onClick={() => openRiskEEEditor('ee')} disabled={!riskEESummary?.validation.ok}>
                               Edit EE
                             </button>
                           </div>
@@ -2079,7 +2079,7 @@ function SpecRuntimePage() {
               type="button"
               className={riskEEEditorKind === 'risk' ? styles.primaryButton : styles.secondaryButton}
               onClick={() => openRiskEEEditor('risk')}
-              disabled={!riskEESummary}
+              disabled={!riskEESummary?.validation.ok}
             >
               Risk
             </button>
@@ -2087,7 +2087,7 @@ function SpecRuntimePage() {
               type="button"
               className={riskEEEditorKind === 'ee' ? styles.primaryButton : styles.secondaryButton}
               onClick={() => openRiskEEEditor('ee')}
-              disabled={!riskEESummary}
+              disabled={!riskEESummary?.validation.ok}
             >
               EE
             </button>

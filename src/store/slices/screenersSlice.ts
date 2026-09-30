@@ -140,14 +140,24 @@ const screenersSlice = createSlice({
         return;
       }
       if (envelope.event === 'screener.runtime.summary') {
-        const runtime = (
+        const incoming = (
           envelope.payload.runtime && typeof envelope.payload.runtime === 'object'
             ? envelope.payload.runtime
             : envelope.payload.payload && typeof envelope.payload.payload === 'object'
               ? envelope.payload.payload
             : envelope.payload
-        ) as ScreenerRuntimeSummary;
+        ) as Record<string, unknown>;
         const current = state.itemsById[id];
+        // REST/reconnect snapshots contain a runtime record with `summary`.
+        // Live events contain the summary itself; keep the same store shape.
+        const runtime: ScreenerRuntimeSummary = incoming.summary
+          && typeof incoming.summary === 'object' && !Array.isArray(incoming.summary)
+          ? { ...current?.runtime, ...incoming }
+          : {
+              ...current?.runtime,
+              state: typeof incoming.state === 'string' ? incoming.state : current?.runtime?.state,
+              summary: incoming
+            };
         state.itemsById[id] = {
           definition: current?.definition ?? { id, name: id },
           runtime

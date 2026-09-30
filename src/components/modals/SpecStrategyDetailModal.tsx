@@ -525,8 +525,8 @@ export const localizeSubscriptionReason = (payload: Record<string, unknown>): st
       );
     case 'history_cache_stale':
       return l(
-        `${timeframe} market-data pushes are updating, but the historical cache is stale. The runtime will refresh this input from the market-data history API.`,
-        `${timeframe} 的 market-data 推送仍在更新，但历史缓存已过期；策略运行会从 market-data 历史接口刷新输入。`
+        `${timeframe} historical bars are stale. The runtime will request fresh bars from market-data; check the live bar stream if this persists.`,
+        `${timeframe} 历史 K 线已过期；策略运行会向 market-data 请求新数据。若持续如此，请检查实时 K 线流。`
       );
     case 'history_unavailable_no_push':
       return l(
