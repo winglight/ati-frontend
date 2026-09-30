@@ -12,7 +12,7 @@ const text = (value: unknown): string => typeof value === 'string' ? value.trim(
 const latestCandidates = (item: ReturnType<typeof useScreenersFeed>['itemsById'][string]): string[] => {
   const summary = item.runtime?.summary ?? {};
   const lastCycle = record(summary.lastCycleResult);
-  const sources = [lastCycle.symbols, summary.candidates, summary.latestCandidates];
+  const sources = [item.recentCandidates?.items, lastCycle.symbols, summary.candidates, summary.latestCandidates];
   for (const source of sources) {
     if (!Array.isArray(source)) continue;
     const symbols = source
@@ -42,7 +42,7 @@ export default function MobileScreenersSection({ onOpenSymbol }: Props) {
             <div className={styles.screenerBlock} key={id}>
             <button type="button" className={styles.row} onClick={() => setSelectedId(id)}>
               <span><strong>{item.definition.name}</strong><small>{item.definition.adapterBinding?.provider ?? 'Adapter'} · {item.runtime?.state ?? 'STOPPED'}</small></span>
-              <span><b>{metric(summary.candidateCount ?? summary.candidates)}</b><small>Candidates</small></span>
+              <span><b>{metric(item.recentCandidates?.candidateCount ?? summary.candidateCount ?? summary.candidates)}</b><small>Candidates</small></span>
               <span><b>{metric(summary.eventCount ?? summary.eventsToday)}</b><small>Events</small></span>
               <i>›</i>
             </button>

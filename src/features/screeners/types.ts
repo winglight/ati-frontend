@@ -36,6 +36,9 @@ export interface ScreenerRuntimeSummary {
 export interface ScreenerSummaryItem {
   definition: ScreenerDefinitionSummary;
   runtime: ScreenerRuntimeSummary | null;
+  recentCandidates?: ScreenerPage;
+  candidateDefinition?: ScreenerDefinition;
+  recentCandidatesError?: string;
 }
 
 export interface ScreenerDefinition extends Record<string, unknown> {

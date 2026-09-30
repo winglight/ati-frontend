@@ -159,6 +159,7 @@ const screenersSlice = createSlice({
               summary: incoming
             };
         state.itemsById[id] = {
+          ...current,
           definition: current?.definition ?? { id, name: id },
           runtime
         };

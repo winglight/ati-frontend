@@ -1,5 +1,6 @@
+import DeploymentTradingSettings from './components/DeploymentTradingSettings';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from '@features/screeners/components/DeploymentRiskEEThresholdFields';
-import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
@@ -132,99 +133,6 @@ type ActiveModal =
   | null;
 type FeedbackKind = 'success' | 'error';
 type RiskEEEditorKind = 'risk' | 'ee';
-type RuntimeEditorFieldDetail = {
-  summary: string;
-  goal: string;
-  usage: string;
-  validValues: string;
-};
-
-const RISK_EE_FIELD_DETAILS: Record<string, RuntimeEditorFieldDetail> = {
-  'risk.id': {
-    summary: 'Stable identifier for this risk policy block.',
-    goal: 'Helps distinguish different risk configurations when publishing, importing, or reviewing versions.',
-    usage: 'Template value is generated from the SPEC and deployment context; review it for traceability.',
-    validValues: 'Read-only template id, for example risk.default.minimal_guardrails.'
-  },
-  'risk.mode': {
-    summary: 'Controls how strategy-level and legacy or asset-level risk rules are arbitrated.',
-    goal: 'Defines which rule source should be evaluated first when multiple rule layers exist.',
-    usage: 'Keep strategy_first for SPEC strategies so workflow-specific rules stay authoritative.',
-    validValues: 'strategy_first, legacy_first.'
-  },
-  'risk.maxRiskPerTrade': {
-    summary: 'Maximum allowed risk budget for one trade.',
-    goal: 'Caps the loss exposure of each individual entry before the order is accepted.',
-    usage: 'Use when sizing comes from stop distance or account risk controls.',
-    validValues: 'Number greater than or equal to 0; suggested 0.25%-1.0% of account risk capital, or a fixed paper-trading amount.'
-  },
-  'risk.dailyMaxLoss': {
-    summary: 'Maximum realized or account-level daily loss allowed before trading should stop.',
-    goal: 'Protects the account from continuing to trade after the daily loss budget is consumed.',
-    usage: 'Set from account risk budget, instrument volatility, and expected daily trade count.',
-    validValues: 'Number greater than or equal to 0; suggested paper small accounts 200-500 or 0.5%-1.0% of daily risk capital.'
-  },
-  'ee.id': {
-    summary: 'Stable identifier for this Exit Engine configuration.',
-    goal: 'Makes exit policy changes traceable across workflow versions and deployments.',
-    usage: 'Template value is generated from the selected Exit Engine profile; review it for traceability.',
-    validValues: 'Read-only template id, for example ee.intraday_trend_atr_trailing.'
-  },
-  'ee.timeframe': {
-    summary: 'Bar timeframe used for Exit Engine evaluation.',
-    goal: 'Controls how often stop, profit, and state rules update.',
-    usage: 'Match the primary execution timeframe or the timeframe used by trailing logic.',
-    validValues: 'Common values: 1m, 5m, 15m, 1h, 1d. Use a timeframe supported by the market data service.'
-  },
-  'ee.hardStop': {
-    summary: 'Distance or multiple used by the hard stop rule.',
-    goal: 'Defines the maximum adverse move tolerated before forcing an exit.',
-    usage: 'For fixed points, use instrument tick/volatility knowledge; for ATR, use volatility-adjusted distance.',
-    validValues: 'Number greater than 0; suggested 8-20 points for MNQ-style fixed stops, or 1.5-2.5 ATR for adaptive stops.'
-  },
-  'ee.takeProfitRR': {
-    summary: 'Reward-to-risk target for full take-profit exits.',
-    goal: 'Defines where profit exits should trigger relative to initial risk.',
-    usage: 'Set above 1.0 when the strategy relies on asymmetric payoff.',
-    validValues: 'Number greater than 0; suggested 1.2-2.0 for mean reversion, 1.5-3.0 for trend or breakout systems.'
-  },
-  'ee.breakEvenMonitorTimeframe': {
-    summary: 'Monitor timeframe used by the break-even rule.',
-    goal: 'Controls which bar cadence evaluates whether the trade has reached the break-even threshold.',
-    usage: 'Usually keep this aligned with the runtime timeframe unless break-even checks need a faster or slower cadence.',
-    validValues: 'Optional timeframe such as 1m, 5m, 15m, 1h, or empty to use the rule/runtime default.'
-  },
-  'ee.trailingMonitorTimeframe': {
-    summary: 'Monitor timeframe used by the trailing stop rule.',
-    goal: 'Controls how often the trailing stop updates from the favorable price watermark.',
-    usage: 'Use the same timeframe as ATR/trailing logic so the stop distance and update cadence stay consistent.',
-    validValues: 'Optional timeframe such as 1m, 5m, 15m, 1h, or empty to use the rule/runtime default.'
-  }
-};
-
-function RuntimeEditorField({
-  label,
-  detail,
-  children
-}: {
-  label: string;
-  detail: RuntimeEditorFieldDetail;
-  children: ReactNode;
-}) {
-  return (
-    <label className={styles.runtimeEditorField}>
-      <span className={styles.runtimeEditorLabel}>{label}</span>
-      {children}
-      <span className={styles.runtimeEditorTooltip} role="tooltip">
-        <strong>{detail.summary}</strong>
-        <span>{detail.goal}</span>
-        <span>{detail.usage}</span>
-        <span>{l('Valid values:', '有效值:')} {detail.validValues}</span>
-      </span>
-    </label>
-  );
-}
-
 let pendingInitialSpecRuntimeRefresh: Promise<void> | null = null;
 
 const formatDateTime = (value?: string | null): string => {
@@ -459,7 +367,10 @@ function SpecRuntimePage() {
       fetchSpecPackages(authToken),
       fetchSpecDeployments(authToken),
       fetchSpecRuntimeSummary(authToken),
-      includePerformance ? fetchSpecPerformanceSummary(authToken) : Promise.resolve(null)
+      includePerformance ? fetchSpecPerformanceSummary(authToken).catch((nextError) => {
+        setError(formatLocalSpecRequestError(nextError, l('Performance summary is unavailable', '绩效摘要暂不可用')));
+        return null;
+      }) : Promise.resolve(null)
     ]);
     setPackages(nextPackages);
     setDeployments(nextDeployments);
@@ -695,6 +606,8 @@ function SpecRuntimePage() {
         setDeploymentDetail(detail);
         setRiskEESummary(runtimeRules);
         if (searchParams.get('panel') === 'risk-ee') {
+          setRiskEEEditorDraft(JSON.parse(JSON.stringify(runtimeRules.editable)) as SpecRiskEEEditablePayload);
+          setRiskEEValidation(runtimeRules.validation);
           setActiveModal('risk-ee');
         }
       })
@@ -1723,6 +1636,7 @@ function SpecRuntimePage() {
                           </small>
                         </div>
                       ) : null}
+                      <DeploymentTradingSettings deployment={deploymentDetail} />
                       <section className={styles.runtimeRulesGrid} id="risk-ee">
                         <article className={styles.runtimeRuleCard}>
                           <div className={styles.runtimeRuleHeader}>

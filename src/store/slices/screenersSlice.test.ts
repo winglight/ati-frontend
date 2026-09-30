@@ -58,6 +58,22 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(state.itemsById['small-cap-hod'].definition.name, 'Small Cap HOD');
   });
 
+  it('preserves saved rounds when an empty live cycle or reconnect snapshot arrives', () => {
+    const recentCandidates = { items: [{ id: 1, symbol: 'BIYA', cycle_id: 'earlier' }], candidateCount: 15 };
+    let state = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({ items: [{
+      definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
+      runtime: { state: 'RUNNING' }, recentCandidates
+    }] }, 'saved-rounds'));
+    for (const payload of [
+      { screenerId: 'small-cap-hod', payload: { state: 'RUNNING', candidateCount: 0, lastCycleResult: { symbols: [] } } },
+      { screenerId: 'small-cap-hod', snapshot: true, payload: { state: 'RUNNING', summary: { candidateCount: 0 } } }
+    ]) {
+      state = reducer(state, screenersRealtimeEnvelopeReceived({ event: 'screener.runtime.summary', payload }));
+      assert.deepEqual(state.itemsById['small-cap-hod'].recentCandidates, recentCandidates);
+      assert.equal(state.itemsById['small-cap-hod'].runtime?.summary?.candidateCount, 0);
+    }
+  });
+
   it('ignores out-of-order deltas and detects a sequence gap', () => {
     let state = reducer(initialScreenersState, screenersRealtimeEnvelopeReceived({
       event: 'screener.runtime.summary',

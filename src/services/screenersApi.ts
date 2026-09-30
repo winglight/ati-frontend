@@ -44,7 +44,29 @@ const unwrapDefinition = (value: unknown): ScreenerDefinition => {
 
 export const fetchScreenerSummaries = async (
   signal?: AbortSignal
-): Promise<{ items: ScreenerSummaryItem[] }> => request('/screeners/summary', { signal });
+): Promise<{ items: ScreenerSummaryItem[] }> => {
+  const snapshot = await request<{ items: ScreenerSummaryItem[] }>('/screeners/summary', { signal });
+  const items = await Promise.all(snapshot.items.map(async (item) => {
+    try {
+      const [page, candidateDefinition] = await Promise.all([
+        fetchScreenerCandidates(item.definition.id, { lifecycle: 'CANDIDATE', limit: 100, signal }),
+        fetchScreenerDefinition(item.definition.id, signal)
+      ]);
+      const latestCycleId = page.items[0]?.cycle_id;
+      const latestItems = page.items.filter((candidate) => candidate.cycle_id === latestCycleId);
+      const recentCandidates = {
+        ...page, items: latestItems, candidateCount: latestItems.length,
+        cycleId: latestCycleId == null ? null : String(latestCycleId),
+        cycleAt: page.items[0]?.cycle_at == null ? null : String(page.items[0].cycle_at)
+      };
+      return { ...item, recentCandidates, candidateDefinition };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return { ...item, recentCandidatesError: error instanceof Error ? error.message : 'screeners_request_failed' };
+    }
+  }));
+  return { items };
+};
 
 export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal): Promise<ScreenerDefinition> =>
   unwrapDefinition(await request(`/screeners/definitions/${encodeURIComponent(id)}`, { signal }));

@@ -1,3 +1,4 @@
+import { candidateColumns as buildCandidateColumns } from '../candidateFields';
 import DeploymentReviewSummary from './DeploymentReviewSummary';
 import { deploymentLaunch } from './deploymentLaunch';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from './DeploymentRiskEEThresholdFields';
@@ -45,15 +46,6 @@ type Tab = ScreenerDetailTab;
 const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions'];
 const EMPTY_RUNTIME_EVENTS: Array<Record<string, unknown>> = [];
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const resultFieldKey = (key: string): string => ({
-  priceAbove: 'price',
-  priceBelow: 'price',
-  volumeAbove: 'volume',
-  volumeBelow: 'volume',
-  floatSharesAbove: 'float_shares',
-  floatSharesBelow: 'float_shares'
-}[key] ?? key);
-const fieldLabel = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
 const isCandidateLifecycle = (value: unknown): boolean => (
   ['PENDING_FIELDS', 'PENDING', 'PARTIAL_DATA', 'WATCHING', 'ERROR'].includes(String(value ?? ''))
 );
@@ -319,6 +311,12 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
     setActionMessage(null);
   };
 
+  const closeCandidateAction = () => {
+    // Dashboard actions have no detail dialog to return to.
+    if (initialCandidateAction) onClose();
+    else setCandidateAction(null);
+  };
+
   const requestClose = () => {
     if (dirty && !window.confirm(t('screeners.wizard.discardConfirm'))) return;
     onClose();
@@ -409,7 +407,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
       const groups = await addWatchlistItem(token, watchlistGroupId, selectedSymbol);
       setWatchlistGroups(groups);
       setActionMessage(t('screeners.detail.watchlistAdded', { symbol: selectedSymbol }));
-      setCandidateAction(null);
+      closeCandidateAction();
       dispatch(addToast({ message: t('screeners.detail.watchlistAdded', { symbol: selectedSymbol }), variant: 'success' }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'screeners_watchlist_add_failed');
@@ -448,7 +446,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
     try {
       const id = await deploymentLaunchRef.current.run();
       setActionMessage(t('screeners.detail.deploymentCreated', { symbol: selectedSymbol, deployment: id }));
-      setCandidateAction(null);
+      closeCandidateAction();
       deploymentLaunchRef.current = null;
       setCreatedDeploymentId(null);
       setDeploymentReview(false);
@@ -546,40 +544,14 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
       }))
     : [];
   const overviewError = latestCycle.error ?? item?.runtime?.summary?.lastError;
-  const candidateColumns = useMemo(() => {
-    const base = [
-      { key: 'price', label: t('screeners.preview.columns.price') },
-      { key: 'bid', label: t('screeners.preview.columns.bid') },
-      { key: 'ask', label: t('screeners.preview.columns.ask') },
-      { key: 'volume', label: t('screeners.preview.columns.volume') },
-      { key: 'change_pct', label: t('screeners.preview.columns.change') },
-      { key: 'high_of_day', label: t('screeners.preview.columns.highOfDay') },
-      { key: 'sector', label: t('screeners.table.sector') },
-      { key: 'industry', label: t('screeners.table.industry') }
-    ];
-    if (!definition) return base;
-    const customNames = new Map(
-      definition.customFields.map((field) => [String(field.key), String(field.name ?? field.key)])
-    );
-    const configuredKeys = [
-      ...definition.discoverySources.flatMap((source) => Object.keys(record(source.parameters))),
-      ...definition.filters.map((filter) => String(filter.fieldKey ?? ''))
-    ].map(resultFieldKey).filter(Boolean);
-    const configured = configuredKeys.map((key) => ({
-      key,
-      label: key === 'float_shares'
-        ? t('screeners.table.floatShares')
-        : customNames.get(key) ?? nativeFieldNames.get(key) ?? fieldLabel(key)
-    }));
-    return [...base, ...configured.filter((column, index) => (
-      !base.some((item) => item.key === column.key)
-      && configured.findIndex((item) => item.key === column.key) === index
-    ))];
-  }, [definition, nativeFieldNames, t]);
+  const candidateColumns = useMemo(
+    () => buildCandidateColumns(definition, t, nativeFieldNames),
+    [definition, nativeFieldNames, t]
+  );
 
   if (candidateAction) {
     return (
-      <Modal open title={`${selectedSymbol} · ${t(`screeners.detail.${candidateAction}`)}`} size="md" onClose={() => { if (!deploymentBusyRef.current) setCandidateAction(null); }}>
+      <Modal open title={`${selectedSymbol} · ${t(`screeners.detail.${candidateAction}`)}`} size="md" onClose={() => { if (!deploymentBusyRef.current) closeCandidateAction(); }}>
         <div className={styles.candidateActionModal}>
           {candidateAction === 'watch' ? (
             <label className={styles.fieldLabel}><span>{t('screeners.detail.selectWatchlist')}</span><select value={watchlistGroupId} onChange={(event) => setWatchlistGroupId(event.target.value)}><option value="">{t('screeners.detail.selectWatchlist')}</option>{watchlistGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
@@ -598,7 +570,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
           {createdDeploymentId !== null && <p role="status">{l(`Deployment #${createdDeploymentId} was created. Retry starts only this deployment; you can continue managing it from Deployments after closing.`, `部署 #${createdDeploymentId} 已创建。重试只启动此部署；关闭后可在 Deployments 中继续管理。`)}</p>}
           {error && <p role="alert">{error}</p>}
           <div className={styles.modalActionRow}>
-            <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => setCandidateAction(null)}>{createdDeploymentId !== null ? l('Close', '关闭') : t('modals.common.cancel')}</button>
+            <button type="button" className={styles.secondaryButton} disabled={loading} onClick={closeCandidateAction}>{createdDeploymentId !== null ? l('Close', '关闭') : t('modals.common.cancel')}</button>
             {deploymentReview && createdDeploymentId === null && <button type="button" disabled={loading} className={styles.secondaryButton} onClick={() => { deploymentLaunchRef.current = null; setDeploymentReview(false); }}>{l('Back to edit', '返回修改')}</button>}
             <button type="button" className={styles.primaryButton} disabled={loading || (candidateAction === 'watch' ? !watchlistGroupId : createdDeploymentId === null && (!specPackageId || !riskEEEditable || riskEEVersionId !== specPackages.find((pkg) => pkg.id === specPackageId)?.latestVersionId || !Number.isFinite(Number(tradeQuantity)) || Number(tradeQuantity) <= 0 || !Number.isInteger(Number(maxCompletedTrades)) || Number(maxCompletedTrades) < 1 || invalidDeploymentThresholds(riskEEEditable)))} onClick={() => void (candidateAction === 'watch' ? addSelectedToWatchlist() : createSelectedDeployment())}>
               {candidateAction === 'watch' ? t('modals.common.save') : createdDeploymentId !== null ? l('Retry starting this deployment', '重试启动此部署') : deploymentReview ? l('Confirm, create, and start', '确认创建并启动') : l('Review deployment settings', '检查部署设置')}
