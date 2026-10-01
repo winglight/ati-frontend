@@ -95,31 +95,6 @@ const mapRuntimeLogGroups = (value: unknown): SpecRuntimeLogGroups | null => {
   };
 };
 
-const startOfToday = (): number => {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return now.getTime();
-};
-
-const resolveOrderTimestamp = (order: OrderItem): number | null => {
-  const raw = order.executedAt ?? order.updatedAt ?? order.createdAt ?? null;
-  if (!raw) {
-    return null;
-  }
-  const timestamp = new Date(raw).getTime();
-  return Number.isNaN(timestamp) ? null : timestamp;
-};
-
-const resolveOrderPnl = (order: OrderItem): number | null => {
-  const candidates = [order.realizedPnl, order.pnl, order.unrealizedPnl];
-  for (const candidate of candidates) {
-    if (typeof candidate === 'number' && Number.isFinite(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
-};
-
 const formatTimestamp = (value?: string | null): string => {
   if (!value) {
     return '—';
@@ -610,41 +585,17 @@ function SpecStrategiesPanel() {
   }, [deployments]);
 
   const strategyStats = useMemo(() => {
-    const todayStart = startOfToday();
     const stats = new Map<number, { dailyPnl: number | null; dailyTrades: number | null }>();
     for (const item of specStrategies) {
-      let dailyTrades = 0;
-      let dailyPnl = 0;
-      let pnlFound = false;
-      for (const order of orders) {
-        const strategyNameKey = normalizeOrderKey(order.strategyName ?? null);
-        const strategyKey = normalizeOrderKey(order.strategy ?? null);
-        const matches =
-          order.deploymentId === item.deployment.deploymentId ||
-          (strategyNameKey !== null && item.orderKeys.includes(strategyNameKey)) ||
-          (strategyKey !== null && item.orderKeys.includes(strategyKey));
-        if (!matches) {
-          continue;
-        }
-        const timestamp = resolveOrderTimestamp(order);
-        if (timestamp === null || timestamp < todayStart) {
-          continue;
-        }
-        dailyTrades += 1;
-        const pnl = resolveOrderPnl(order);
-        if (pnl !== null) {
-          dailyPnl += pnl;
-          pnlFound = true;
-        }
-      }
-      const pushed = dailyMetricsByDeploymentId[item.deployment.deploymentId];
-      stats.set(item.deployment.deploymentId, pushed ?? {
-        dailyPnl: pnlFound ? dailyPnl : null,
-        dailyTrades
-      });
+      // Server totals include matched entry lots across all pages of orders.
+      stats.set(item.deployment.deploymentId,
+        dailyMetricsByDeploymentId[item.deployment.deploymentId] ?? {
+          dailyPnl: null,
+          dailyTrades: null
+        });
     }
     return stats;
-  }, [dailyMetricsByDeploymentId, orders, specStrategies]);
+  }, [dailyMetricsByDeploymentId, specStrategies]);
 
   const selectedStrategy = useMemo(
     () =>

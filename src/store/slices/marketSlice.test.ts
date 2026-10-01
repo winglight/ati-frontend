@@ -6,6 +6,7 @@ const assert = (condition: unknown, message: string): void => {
 
 import marketReducer, {
   applyMarketPriceToKline,
+  resetMarketHistory,
   setSelectedSymbol,
   setSelectedTimeframe,
   setBuiltinIndicatorSnapshot,
@@ -251,6 +252,7 @@ assert(state.kline?.bars[1]?.close === 24318, 'authoritative bar should replace 
 assert(!state.provisionalBarTimestamps['2026-03-09T14:30:00.000Z'], 'authoritative bar should clear provisional metadata');
 assert(state.kline?.bars[2]?.timestamp === '2026-03-09T14:35:00.000Z', 'newer provisional should survive reconciliation');
 
+state = marketReducer(state, fetchMarketSnapshot.pending('snapshot-request', { symbol: 'MNQ', timeframe: '5m' }));
 state = marketReducer(
   state,
   fetchMarketSnapshot.fulfilled(
@@ -326,8 +328,44 @@ assert(state.news === null, 'symbol changes should clear market news data');
 console.log('marketSlice realtime aggregation tests passed');
 
 const retainedBars = state.kline?.bars;
+state = marketReducer(state, fetchMarketSnapshot.pending('failed-refresh', { symbol: 'MNQ', timeframe: '5m' }));
 state = marketReducer(state, fetchMarketSnapshot.rejected(
   new Error('HTTP 504'), 'failed-refresh', { symbol: 'MNQ', timeframe: '5m' }
 ));
 assert(state.status === 'failed', 'the request error should remain visible for retry');
 assert(state.kline?.bars === retainedBars, 'a failed history request must preserve displayed bars');
+
+const snapshotArgs = (symbol: string) => ({
+  symbol, timeframe: '1m', requestKey: `${symbol}|1m|300`
+});
+const snapshotPayload = (symbol: string) => ({
+  ...snapshotArgs(symbol), availability: null, ticker: null,
+  kline: {
+    symbol, timeframe: '1m', intervalSeconds: 60, durationSeconds: 300,
+    bars: [{ timestamp: '2026-10-01T00:00:00Z', open: 10, high: 12, low: 9, close: 11, volume: 5 }],
+    end: '2026-10-01T00:00:00Z'
+  }
+});
+// Revisit assets while a refresh for the previous chart is still in flight.
+let switching = marketReducer(undefined, { type: 'init' });
+for (const [index, symbol] of ['MNQ', 'SDEV', 'VEEA', 'MEDS', 'MNQ', 'SDEV'].entries()) {
+  switching = marketReducer(switching, setSelectedSymbol(symbol));
+  switching = marketReducer(switching, resetMarketHistory({ requestKey: snapshotArgs(symbol).requestKey, initialTargetBars: 300 }));
+  assert(switching.status !== 'loading', 'switching must release the previous chart request');
+  assert(switching.lastSnapshotAt === null, 'cleared chart data must not inherit the previous cooldown');
+  const requestId = `switch-${index}`;
+  switching = marketReducer(switching, fetchMarketSnapshot.pending(requestId, snapshotArgs(symbol)));
+  if (index > 0) {
+    switching = marketReducer(switching, fetchMarketSnapshot.fulfilled(snapshotPayload('OLD'), `refresh-${index - 1}`, snapshotArgs('OLD')));
+    switching = marketReducer(switching, fetchMarketSnapshot.rejected(new Error('late failure'), `refresh-${index - 1}`, snapshotArgs('OLD')));
+    assert(switching.status === 'loading', 'late success/failure must not change the current request status');
+    assert(switching.kline === null, 'late responses must not populate the newly selected chart');
+  }
+  switching = marketReducer(switching, fetchMarketSnapshot.fulfilled(snapshotPayload(symbol), requestId, snapshotArgs(symbol)));
+  assert(switching.status === 'succeeded' && switching.kline?.symbol === symbol, 'every visit must load the selected chart');
+  switching = marketReducer(switching, fetchMarketSnapshot.pending(`refresh-${index}`, snapshotArgs(symbol)));
+}
+switching = marketReducer(switching, resetMarketHistory({ requestKey: 'SDEV|1m|600', initialTargetBars: 600 }));
+assert(switching.status === 'idle', 'a new history plan must release the previous loading request');
+switching = marketReducer(switching, fetchMarketSnapshot.fulfilled(snapshotPayload('SDEV'), 'refresh-5', snapshotArgs('SDEV')));
+assert(switching.status === 'idle', 'a superseded completion must not relock the history plan');

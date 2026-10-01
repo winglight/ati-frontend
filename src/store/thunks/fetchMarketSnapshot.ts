@@ -64,10 +64,11 @@ export const fetchMarketSnapshot = createAsyncThunk<
       }
       const state = getState();
       const market = state.market;
-      if (market.status === 'loading') {
+      const key = buildSnapshotKey(args);
+      // A request for the previous chart must not block the newly selected chart.
+      if (market.status === 'loading' && market.lastSnapshotKey === key) {
         return false;
       }
-      const key = buildSnapshotKey(args);
       if (!market.lastSnapshotAt || market.lastSnapshotKey !== key) {
         return true;
       }
