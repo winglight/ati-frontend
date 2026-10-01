@@ -47,6 +47,7 @@ interface MarketState {
   ticker: MarketTickerSnapshot | null;
   status: RequestStatus;
   error?: string;
+  snapshotRequestId: string | null;
   lastSnapshotKey: string | null;
   lastSnapshotAt: number | null;
   lastSnapshotEmpty: boolean;
@@ -67,6 +68,7 @@ const initialState: MarketState = {
   availability: null,
   ticker: null,
   status: 'idle',
+  snapshotRequestId: null,
   lastSnapshotKey: null,
   lastSnapshotAt: null,
   lastSnapshotEmpty: false,
@@ -215,6 +217,12 @@ const marketSlice = createSlice({
   reducers: {
     setSelectedSymbol(state, action: PayloadAction<string>) {
       if (state.selectedSymbol !== action.payload) {
+        state.snapshotRequestId = null;
+        state.status = 'idle';
+        state.error = undefined;
+        state.lastSnapshotKey = null;
+        state.lastSnapshotAt = null;
+        state.lastSnapshotEmpty = false;
         state.provisionalBarTimestamps = {};
         state.kline = null;
         state.availability = null;
@@ -226,6 +234,12 @@ const marketSlice = createSlice({
     },
     setSelectedTimeframe(state, action: PayloadAction<string>) {
       if (state.selectedTimeframe !== action.payload) {
+        state.snapshotRequestId = null;
+        state.status = 'idle';
+        state.error = undefined;
+        state.lastSnapshotKey = null;
+        state.lastSnapshotAt = null;
+        state.lastSnapshotEmpty = false;
         state.provisionalBarTimestamps = {};
         state.kline = null;
         state.availability = null;
@@ -242,6 +256,13 @@ const marketSlice = createSlice({
         initialStatus?: KlineHistoryPagingState['initialStatus'];
       }>
     ) {
+      if (state.history.requestKey !== action.payload.requestKey && state.snapshotRequestId) {
+        state.snapshotRequestId = null;
+        state.status = 'idle';
+        state.lastSnapshotKey = null;
+        state.lastSnapshotAt = null;
+        state.lastSnapshotEmpty = false;
+      }
       state.history = {
         requestKey: action.payload.requestKey,
         initialStatus: action.payload.initialStatus ?? 'idle',
@@ -536,6 +557,7 @@ const marketSlice = createSlice({
         state.error = action.error.message;
       })
       .addCase(fetchMarketSnapshot.pending, (state, action) => {
+        state.snapshotRequestId = action.meta.requestId;
         state.status = 'loading';
         state.error = undefined;
         const { symbol, timeframe, durationSeconds, targetBars, minimumBars, requireRealtime } = action.meta.arg;
@@ -548,7 +570,14 @@ const marketSlice = createSlice({
         }
       })
       .addCase(fetchMarketSnapshot.fulfilled, (state, action) => {
-        if (action.payload.requestKey && state.history.requestKey !== action.payload.requestKey) return;
+        if (state.snapshotRequestId !== action.meta.requestId) return;
+        state.snapshotRequestId = null;
+        if (action.payload.requestKey && state.history.requestKey !== action.payload.requestKey) {
+          state.status = 'idle';
+          state.lastSnapshotKey = null;
+          state.lastSnapshotAt = null;
+          return;
+        }
         state.status = 'succeeded';
         if (action.payload.kline) {
           const authoritative = normalizeKlineSnapshot(action.payload.kline);
@@ -591,6 +620,9 @@ const marketSlice = createSlice({
         }
       })
       .addCase(fetchMarketSnapshot.rejected, (state, action) => {
+        if (state.snapshotRequestId !== action.meta.requestId) return;
+        state.snapshotRequestId = null;
+        state.lastSnapshotAt = null;
         state.status = 'failed';
         state.error = action.error.message;
         state.lastSnapshotEmpty = false;
