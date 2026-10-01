@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, type Ref } from 'react';
+import { ReactNode, useEffect, useId, type Ref } from 'react';
 import { useTranslation } from '@i18n';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
@@ -59,6 +59,8 @@ function Modal({
   dialogRef
 }: ModalProps) {
   const { t } = useTranslation();
+  const titleId = useId();
+  const subtitleId = useId();
   const { handleBackdropClick } = useTopModalDismiss(open, onClose);
   useEffect(() => {
     if (!modalRoot) {
@@ -84,8 +86,8 @@ function Modal({
     [styles.frameless]: isFrameless
   });
 
-  const labelledBy = isFrameless ? undefined : 'modal-title';
-  const describedBy = isFrameless || !subtitle ? undefined : 'modal-subtitle';
+  const labelledBy = isFrameless ? undefined : titleId;
+  const describedBy = isFrameless || !subtitle ? undefined : subtitleId;
 
   const content = (
     <div className={styles.backdrop} role="presentation" onClick={handleBackdropClick}>
@@ -120,11 +122,11 @@ function Modal({
         ) : (
           <div className={styles.header}>
             <div className={styles.headerTexts}>
-              <h2 id="modal-title" className={styles.title}>
+              <h2 id={titleId} className={styles.title}>
                 {title}
               </h2>
               {subtitle ? (
-                <p id="modal-subtitle" className={styles.subtitle}>
+                <p id={subtitleId} className={styles.subtitle}>
                   {subtitle}
                 </p>
               ) : null}

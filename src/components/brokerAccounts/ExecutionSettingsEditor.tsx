@@ -7,7 +7,7 @@ import {
 import OrderPreferenceFields from './OrderPreferenceFields';
 import styles from './BrokerAccountsModal.module.css';
 
-interface Props { token: string; profileId?: string; readOnly: boolean; onDirtyChange: (dirty: boolean) => void }
+interface Props { token: string; profileId?: string; readOnly: boolean; onDirtyChange: (dirty: boolean) => void; onSaved?: (settings: GlobalExecutionSettings) => void }
 interface Draft {
   revision: number;
   global: GlobalExecutionSettings;
@@ -15,7 +15,7 @@ interface Draft {
   defaults: GlobalExecutionSettings | AccountOrderSettings;
 }
 
-export default function ExecutionSettingsEditor({ token, profileId, readOnly, onDirtyChange }: Props) {
+export default function ExecutionSettingsEditor({ token, profileId, readOnly, onDirtyChange, onSaved }: Props) {
   const { i18n } = useTranslation();
   const english = (i18n.resolvedLanguage ?? i18n.language).startsWith('en');
   const l = (en: string, zh: string) => english ? en : zh;
@@ -47,6 +47,7 @@ export default function ExecutionSettingsEditor({ token, profileId, readOnly, on
         const result: SettingsSnapshot<GlobalExecutionSettings> = await saveGlobalExecutionSettings(token, { revision: draft.revision, settings: draft.global });
         if (current !== generation.current) return;
         setDraft({ ...draft, revision: result.revision, global: result.settings });
+        onSaved?.(result.settings);
       }
       onDirtyChange(false);
     } catch (reason) {
