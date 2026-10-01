@@ -3,6 +3,7 @@ import { addToast } from '@store/slices/toastSlice';
 import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
 import type { AppStore } from '@store/index';
 import { requestMembershipPurchase } from './membershipPurchase';
+import { getApiBaseUrl } from './config';
 
 interface FailureState {
   count: number;
@@ -33,21 +34,20 @@ const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
 
 const isAuthRequest = (url: string): boolean => isAuthLoginRequest(url);
 
-const GOOGLE_ANALYTICS_HOST_SUFFIX = 'google-analytics.com';
-const GOOGLE_ANALYTICS_PATHS = new Set(['/collect', '/g/collect', '/j/collect', '/mp/collect']);
-
+// Only the application and its configured backend belong to the global guard.
+// External requests retain their response/rejection without app toasts or auth handling.
 export const shouldIgnoreRequestFailure = (url: string): boolean => {
   try {
-    const baseUrl = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
-    const parsedUrl = new URL(url, baseUrl);
-    const hostname = parsedUrl.hostname.toLowerCase();
-    const isGoogleAnalyticsHost =
-      hostname === GOOGLE_ANALYTICS_HOST_SUFFIX
-      || hostname.endsWith(`.${GOOGLE_ANALYTICS_HOST_SUFFIX}`)
-      || hostname === 'stats.g.doubleclick.net';
-    return isGoogleAnalyticsHost && GOOGLE_ANALYTICS_PATHS.has(parsedUrl.pathname);
+    const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+    const request = new URL(url, origin);
+    if (!['http:', 'https:'].includes(request.protocol)) return true;
+    if (request.origin === origin) return false;
+    const backend = new URL(getApiBaseUrl() || origin, origin);
+    const basePath = backend.pathname.replace(/\/$/, '');
+    return !(request.origin === backend.origin
+      && (!basePath || request.pathname === basePath || request.pathname.startsWith(`${basePath}/`)));
   } catch (_error) {
-    return false;
+    return true;
   }
 };
 
@@ -405,9 +405,7 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const method = toMethod(input, init);
     const url = toUrl(input);
 
-    // Analytics is best-effort third-party telemetry. Its no-cors requests can
-    // legitimately yield opaque status-0 responses and must not be treated as
-    // trading-system API failures, throttled, or surfaced to the user.
+    // Third-party failures are handled by their caller, outside the system guard.
     if (shouldIgnoreRequestFailure(url)) {
       return originalFetch(input, init);
     }

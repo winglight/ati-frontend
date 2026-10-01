@@ -57,8 +57,8 @@ assertEqual(
 
 assertEqual(
   shouldIgnoreRequestFailure('https://www.google-analytics.com/debug'),
-  false,
-  'Only known analytics collection endpoints should be ignored'
+  true,
+  'All third-party endpoints should stay outside the system guard'
 );
 
 assertEqual(
@@ -115,6 +115,10 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       ? input.toString()
       : input.url;
   requestedUrls.push(url);
+  if (url.startsWith('https://www.google.com/')) {
+    if (url.includes('reject=true')) throw new TypeError('Failed to fetch');
+    return { ok: false, status: 0, type: 'opaque', clone: () => { throw new Error('Opaque response must not be inspected'); } } as unknown as Response;
+  }
   if (url.includes('/api/login')) {
     return new Response(JSON.stringify({ access_token: recoveredToken, expires_in: 3600 }), {
       status: 200,
@@ -182,3 +186,31 @@ for (const [url, status] of [['/api/strategies', 500], ['/api/market/historical'
   assertEqual(window.location.href, before, 'API errors must not navigate away from the page');
 }
 store.dispatch(clearToasts());
+
+
+for (const url of [
+  'https://www.google.com/g/collect?v=2&tid=G-TEST',
+  '//www.google.com/g/collect',
+  'https://external.example/api/orders',
+  'http://localhost.external.example/api/orders',
+]) {
+  assertEqual(shouldIgnoreRequestFailure(url), true, 'External URLs must bypass the guard');
+  store.dispatch(clearToasts());
+  // Neither opaque telemetry nor external 401s may trigger app error handling.
+  const response = await window.fetch(url);
+  assertEqual(response.status, url.startsWith('https://www.google.com/') ? 0 : 401, 'External responses must be preserved');
+  assertEqual(store.getState().toast.items.length, 0, 'External failures must not produce system toasts');
+}
+
+const runtimeGlobal = globalThis as typeof globalThis & { __ALGOTRADER_RUNTIME_CONFIG__?: { apiBaseUrl: string } };
+runtimeGlobal.__ALGOTRADER_RUNTIME_CONFIG__ = { apiBaseUrl: 'https://backend.example/api' };
+assertEqual(shouldIgnoreRequestFailure('https://backend.example/api/orders'), false, 'Configured backend failures must be handled');
+assertEqual(shouldIgnoreRequestFailure('https://backend.example/api-other'), true, 'Backend path matching must respect boundaries');
+delete runtimeGlobal.__ALGOTRADER_RUNTIME_CONFIG__;
+assertEqual(shouldIgnoreRequestFailure('http://localhost/api/orders'), false, 'Absolute same-origin requests must be handled');
+
+let externalRejected = false;
+try { await window.fetch('https://www.google.com/g/collect?reject=true'); }
+catch (error) { externalRejected = error instanceof TypeError; }
+assertEqual(externalRejected, true, 'External network rejections must remain available to the caller');
+assertEqual(store.getState().toast.items.length, 0, 'External rejections must not produce system toasts');
