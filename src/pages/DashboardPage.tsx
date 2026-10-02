@@ -442,7 +442,6 @@ function DashboardPage() {
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
   const [builtinIndicatorsError, setBuiltinIndicatorsError] = useState<string | null>(null);
   const [marketNewsError, setMarketNewsError] = useState<string | null>(null);
-  const [exitEngineSyncReady, setExitEngineSyncReady] = useState(false);
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
@@ -452,15 +451,6 @@ function DashboardPage() {
   const positionReverseError = ordersState.positionReverseError ?? null;
   const riskRuleSaveStatus = riskState.saveStatus;
   const riskRuleSaveError = riskState.saveError ?? null;
-
-  useEffect(() => {
-    if (!LEGACY_STRATEGY_UI_ENABLED) return;
-    if (!token) {
-      setExitEngineSyncReady(false);
-      return;
-    }
-    setExitEngineSyncReady(true);
-  }, [token]);
 
   const refreshMarketNews = useCallback(async (forceRefresh = false) => {
     if (!token || !effectiveSymbol) return;
@@ -1680,7 +1670,8 @@ function DashboardPage() {
           ) : null}
         </section>
       </div>
-      {exitEngineSyncReady ? (
+      {/* Asset exit prices belong to both SPEC and legacy strategies. */}
+      {token ? (
         <Suspense fallback={null}>
           <ExitEngineCompactPanel
             hidden

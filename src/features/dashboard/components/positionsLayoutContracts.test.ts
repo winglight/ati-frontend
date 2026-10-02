@@ -10,6 +10,13 @@ const accountSummarySource = readFileSync('src/features/dashboard/components/Acc
 const mobileSource = readFileSync('src/pages/MobileMonitorPage.tsx', 'utf8');
 
 describe('Account, positions, and Watchlist layout contracts', () => {
+  it('syncs asset ATR/SL/TP for authenticated SPEC users while legacy strategy UI is disabled', () => {
+    assert.match(dashboardSource, /const LEGACY_STRATEGY_UI_ENABLED = false/);
+    assert.match(dashboardSource, /\{token \? \(\s*<Suspense fallback=\{null\}>\s*<ExitEngineCompactPanel\s+hidden/);
+    assert.doesNotMatch(dashboardSource, /exitEngineSyncReady|setExitEngineSyncReady/);
+    assert.match(dashboardSource, /onItemsChange=\{handleExitItemsChange\}/);
+  });
+
   it('embeds positions inside Account Summary without a separate panel header or EE action', () => {
     assert.match(dashboardSource, /<AccountSummaryCard[\s\S]*<PositionsPanel[\s\S]*<\/AccountSummaryCard>/);
     assert.doesNotMatch(positionsSource, /<PanelCard|label:\s*['"]EE['"]/);
