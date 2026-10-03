@@ -6,7 +6,18 @@
     "off": "Off",
     "cancel": "Cancel",
     "boolean": { "yes": "Yes", "no": "No" },
-    "unconfigured": "Not configured"
+    "unconfigured": "Not configured",
+    "retry": "Retry",
+    "close": "Close",
+    "acknowledge": "Acknowledge",
+    "status": {
+      "saving": "Saving…",
+      "loading": "Loading…"
+    },
+    "labels": {
+      "exit": "Exit",
+      "intent": "Intent"
+    }
   },
   "notifications": {
     "risk_alert": {
@@ -194,7 +205,11 @@
       "config": "Config",
       "notifications": "Notifications",
       "logs": "Logs",
-      "optimizerPlans": "Optimizer Plans"
+      "optimizerPlans": "Optimizer Plans",
+      "audit": "Audit",
+      "pnl_calendar": "PnL Calendar",
+      "feedback": "Feedback",
+      "logout": "Logout"
     },
     "quick_menu": { "open": "Open quick menu" },
     "user": { "guest": "Guest", "role_guest": "Guest Mode", "version": "Version" },
@@ -234,7 +249,8 @@
         "system_error": "System error",
         "usage_problem": "Usage issue",
         "membership_problem": "Membership issue"
-      }
+      },
+      "title": "Submit Feedback"
     },
     "binding_required": {
       "title": "Cloud Binding Required",
@@ -257,6 +273,13 @@
       "binding_recovery_incomplete": "Cloud user bound, but broker runner recovery did not finish: {{detail}}. Check service-watchdog or broker_runner logs.",
       "binding_recovery_requested": "Cloud user bound. Broker runner recovery requested",
       "binding_failed": "Cloud user binding failed"
+    },
+    "subscription": "Subscriptions",
+    "locked": {
+      "requires_pro": "Requires Pro",
+      "pnl": "PnL Calendar requires Pro. Click to upgrade.",
+      "audit": "Audit requires Pro. Click to upgrade.",
+      "logs": "Logs require an eligible membership. Click to upgrade."
     }
   },
   "logs": {
@@ -294,6 +317,16 @@
         "updated_prefix": "Updated: ",
         "snapshot_prefix": "Snapshot: "
       }
+    },
+    "level_labels": {
+      "DEBUG": "DEBUG",
+      "INFO": "INFO",
+      "NOTICE": "NOTICE",
+      "WARNING": "WARNING",
+      "WARN": "WARN",
+      "ERROR": "ERROR",
+      "CRITICAL": "CRITICAL",
+      "FATAL": "FATAL"
     }
   },
   "route_error": {
@@ -475,7 +508,10 @@
         "5m": "5m",
         "15m": "15m",
         "1h": "1h",
-        "1d": "1d"
+        "1d": "1d",
+        "3m": "3m",
+        "30m": "30m",
+        "4h": "4h"
       },
       "overlay": {
         "latest": "Latest",
@@ -518,7 +554,14 @@
           "low": "Low: ",
           "close": "Close: ",
           "volume": "Volume: "
-        }
+        },
+        "loading_initial": "Loading chart…",
+        "loading_history": "Loading earlier bars…",
+        "history_failed": "Failed to load earlier bars",
+        "history_maximum": "Maximum cached history reached",
+        "history_beginning": "Beginning of available history",
+        "execution_outside_range": "Execution outside IB bar range",
+        "indicator_tables": "Pine indicator tables"
       },
       "footer": {
         "reference": "Reference",
@@ -574,7 +617,26 @@
         "symbol_prompt": "Enter a new symbol",
         "add_symbol": "Add",
         "edit_symbol": "Edit",
-        "delete_symbol": "Delete"
+        "delete_symbol": "Delete",
+        "add": "Add",
+        "columns": "Columns",
+        "column_slot": "Column",
+        "delete_short": "Del",
+        "column_labels": {
+          "last": "Last",
+          "change": "Chg",
+          "changePercent": "Chg%",
+          "extPercent": "Ext%",
+          "bid": "Bid",
+          "ask": "Ask",
+          "close": "Close",
+          "midPrice": "Mid",
+          "spread": "Spread",
+          "lastSize": "Size",
+          "open": "Open",
+          "high": "High",
+          "low": "Low"
+        }
       }
     },
     "risk_rules": {
@@ -652,6 +714,17 @@
           "earlier": "Earlier"
         }
       }
+    },
+    "common": {
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "market": {
+      "waiting_subscription_detail": "Waiting for subscription: {{detail}}",
+      "waiting_subscription": "Waiting for real-time market subscription"
+    },
+    "risk": {
+      "global_halt": "Global Trading Halt"
     }
   },
   "documentation": {
@@ -737,7 +810,9 @@
       "daily_summary": "Trades {{trades}} · Feeling {{feeling}}",
       "daily_trades": "Trades {{trades}}",
       "daily_feeling_only": "Feeling {{feeling}}",
-      "daily_default": "Daily review record"
+      "daily_default": "Daily review record",
+      "type_monthly": "Monthly Review",
+      "type_yearly": "Yearly Review"
     },
     "calendar": {
       "title": "Calendar View",
@@ -846,7 +921,13 @@
         "close": "Close",
         "save": "Save log",
         "cancel": "Cancel"
-      }
+      },
+      "ai": {
+        "credit_estimate": "Estimated AI generation cost: about {{credits}} credit. Actual usage is billed by the cloud platform based on model token usage.",
+        "generating": "Generating with AI…",
+        "generate": "Generate with AI"
+      },
+      "improvement_suggestions": "System and Strategy Improvement Suggestions (Markdown)"
     },
     "stats": {
       "title": "Performance Overview",
@@ -981,6 +1062,10 @@
       "cancelled": "Cancelled",
       "rejected": "Rejected",
       "inactive": "Inactive"
+    },
+    "detail": {
+      "unauthenticated": "This session is not authenticated. Sign in and try again.",
+      "load_failed": "Failed to load order details"
     }
   },
   
@@ -1088,7 +1173,15 @@
           "overall": "Overall Win Rate"
         },
         "empty": "No ORB stage telemetry yet."
-      }
+      },
+      "next_open": "Next open",
+      "risk": "Risk",
+      "signal": "Signal"
+    },
+    "subscription": {
+      "resync_success": "{{name}} subscription resynchronized",
+      "resync_not_updated": "{{name}} subscription status was not updated. Try again later.",
+      "resync_failed": "Failed to resynchronize {{name}} subscription"
     }
   },
 
@@ -1538,7 +1631,17 @@
   "spec_panel": {
     "title": "SPEC Strategies",
     "filters": { "running": "Running", "all": "All" },
-    "actions": { "ai_provider": "AI Provider", "performance": "Performance", "refresh": "Refresh", "processing": "Processing...", "start": "Start", "stop": "Stop" },
+    "actions": {
+      "ai_provider": "AI Provider",
+      "performance": "Performance",
+      "refresh": "Refresh",
+      "processing": "Processing...",
+      "start": "Start",
+      "stop": "Stop",
+      "specs": "Specs",
+      "reports": "Reports",
+      "reports_locked": "Strategy reports require Pro. Click to upgrade."
+    },
     "empty": { "running": "No running SPEC strategies.", "all": "No deployed SPEC strategies." },
     "status": { "running": "Running", "error": "Error", "stopped": "Stopped" },
     "metrics": { "daily_pnl": "Daily PnL", "daily_trades": "Daily Trades" },
@@ -1658,3 +1761,4 @@
     }
   }
 }
+

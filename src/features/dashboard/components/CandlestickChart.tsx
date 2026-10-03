@@ -1386,7 +1386,7 @@ function CandlestickChart({
           return (
             <g key={marker.id}>
               {hasBarRangeWarning ? (
-                <title>execution outside IB bar range</title>
+                <title>{t('dashboard.kline.chart.execution_outside_range')}</title>
               ) : null}
               <polygon
                 points={points}
@@ -1542,3 +1542,4 @@ function CandlestickChart({
 }
 
 export default CandlestickChart;
+

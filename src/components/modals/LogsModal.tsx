@@ -5,6 +5,7 @@ import { DEFAULT_LOG_LEVELS, expandLevels, sortLevels } from '../../utils/logLev
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { fetchLogs, pollLogs } from '@store/thunks/logs';
 import { useTranslation } from '@i18n';
+import { displayLogLevel } from '@utils/runtimeDisplayLabels';
 import {
   resetFilters,
   setAutoTail,
@@ -440,7 +441,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
               >
                 {levelOptions.map((level) => (
                   <option key={level} value={level}>
-                    {level === 'all' ? t('logs.modal.filters.level_all') : level}
+                    {level === 'all' ? t('logs.modal.filters.level_all') : displayLogLevel(level)}
                   </option>
                 ))}
               </select>
@@ -546,7 +547,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
                 className={`${styles.logLine} ${styles[`level-${level.toLowerCase()}`] ?? ''}`.trim()}
               >
                 <span className={styles.time}>{formatTimestamp(entry.timestamp)}</span>
-                <span className={styles.level}>{level}</span>
+                <span className={styles.level}>{displayLogLevel(level)}</span>
                 <span className={styles.logger}>{entry.logger ?? '—'}</span>
                 {entry.requestId ? (
                   <span className={styles.request}>{entry.requestId}</span>
@@ -592,3 +593,4 @@ function LogsModal({ open, onClose }: LogsModalProps) {
 }
 
 export default LogsModal;
+

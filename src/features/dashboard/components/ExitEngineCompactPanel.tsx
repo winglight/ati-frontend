@@ -31,19 +31,19 @@ const EMPTY_SUMMARY: ExitEngineSummaryResponse = {
   timestamp: null
 };
 
-const EXIT_MODE_LABEL: Record<string, string> = {
+const getExitModeLabels = (): Record<string, string> => ({
   fixed_rr: l('Fixed RR', '固定 RR'),
   atr: 'ATR',
   trail_atr: l('Trailing ATR', '追踪 ATR'),
   strategy_exit: l('Strategy Signal Exit', '策略信号退出')
-};
+});
 
 function modeLabel(value: string | null | undefined): string {
   const token = (value ?? '').trim();
   if (!token) {
     return l('Strategy Signal Exit', '策略信号退出');
   }
-  return EXIT_MODE_LABEL[token] ?? token;
+  return getExitModeLabels()[token] ?? token;
 }
 
 function formatPrice(value: number | null | undefined): string {
@@ -173,8 +173,9 @@ function ExitEngineCompactPanel({
       return {
         symbol: item.symbol,
         aliases,
-        ruleName: activeRuleId ? `EE ${activeRuleId}` : templateId ? `Template ${templateId}` : l('No EE rule bound', '未绑定 EE 规则'),
-        exitMode: modeLabel(item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit'),
+        activeRuleId,
+        templateId,
+        exitMode: item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit',
         sl,
         tp,
         atr
@@ -267,7 +268,7 @@ function ExitEngineCompactPanel({
   return (
     <section className={styles.panel}>
       <div className={styles.header}>
-        <div className={styles.title}>{l('Exit Engine Summary', 'Exit Engine 简报')}</div>
+        <div className={styles.title}>{l('Exit Engine Summary', '退出引擎简报')}</div>
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={() => void refresh()} disabled={loading || !token}>
             {loading ? l('Refreshing', '刷新中') : l('Refresh', '刷新')}
@@ -313,13 +314,13 @@ function ExitEngineCompactPanel({
                   {item.symbol}
                 </button>
                 <div className={styles.badges}>
-                  <span className={styles.mode}>{item.ruleName}</span>
-                  <span className={styles.mode}>{item.exitMode}</span>
+                  <span className={styles.mode}>{item.activeRuleId ? `EE ${item.activeRuleId}` : item.templateId ? `${l('Template', '模板')} ${item.templateId}` : l('No EE rule bound', '未绑定 EE 规则')}</span>
+                  <span className={styles.mode}>{modeLabel(item.exitMode)}</span>
                 </div>
               </div>
               <div className={styles.assetBody}>
-                <span className={styles.slValue}>SL: {formatPrice(item.sl)}</span>
-                <span className={styles.tpValue}>TP: {formatPrice(item.tp)}</span>
+                <span className={styles.slValue}>{l('SL:', '止损：')} {formatPrice(item.sl)}</span>
+                <span className={styles.tpValue}>{l('TP:', '止盈：')} {formatPrice(item.tp)}</span>
               </div>
             </div>
           ))}
@@ -331,3 +332,4 @@ function ExitEngineCompactPanel({
 }
 
 export default ExitEngineCompactPanel;
+

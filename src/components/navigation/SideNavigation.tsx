@@ -54,14 +54,14 @@ const LEFT_NAV: NavGroup[] = [
       { label: '新闻情绪工作台', to: '/news-workbench' },
       { label: 'News LLM Trade', to: '/news-llm-trade/config' },
       { label: 'SPEC Runtime', to: '/spec-runtime' },
-      { label: 'Reports', to: '/reports' }
+      { label: '报告', to: '/reports' }
     ]
   },
   {
     title: '数据与监控',
     links: [
       { label: '风险规则', to: '/risk-rules' },
-      { label: 'Exit Engine', to: '/exit-engine' },
+      { label: '退出引擎', to: '/exit-engine' },
       { label: 'PnL 日历', to: '/pnl-calendar' },
       { label: '审计分析', to: '/audit' },
       { label: '系统日志', to: '/logs' }
@@ -85,7 +85,7 @@ const RIGHT_NAV: NavGroup[] = [
 ];
 
 function SideNavigation({ variant }: SideNavigationProps) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
@@ -146,11 +146,15 @@ function SideNavigation({ variant }: SideNavigationProps) {
                       reason: 'capability_required',
                       feature,
                       requiredPlan,
-                      message: `${feature} requires ${requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research'} or a higher membership.`
+                      message: isEnglish
+                        ? `${feature} requires ${requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research'} or a higher membership.`
+                        : `${link.label}需要 ${requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research'} 或更高等级会员。`
                     });
                   }}
                   title={locked
-                    ? `${feature} requires ${upgradePlanByPath[link.to] === 'research' ? 'ATI Research' : 'ATI Pro'} or higher.`
+                    ? isEnglish
+                      ? `${feature} requires ${upgradePlanByPath[link.to] === 'research' ? 'ATI Research' : 'ATI Pro'} or higher.`
+                      : `${link.label}需要 ${upgradePlanByPath[link.to] === 'research' ? 'ATI Research' : 'ATI Pro'} 或更高等级会员。`
                     : undefined}
                 >
                   <span className={styles.linkLabel}>
@@ -188,7 +192,7 @@ function SideNavigation({ variant }: SideNavigationProps) {
                                                   : link.label
                       : link.label}
                     {locked ? (
-                      <svg className={styles.featureLock} viewBox="0 0 16 16" aria-label="Requires Pro" role="img">
+                      <svg className={styles.featureLock} viewBox="0 0 16 16" aria-label={t('topbar.locked.requires_pro')} role="img">
                         <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     ) : null}
@@ -216,3 +220,4 @@ function SideNavigation({ variant }: SideNavigationProps) {
 }
 
 export default SideNavigation;
+

@@ -231,7 +231,7 @@ await (async () => {
     assert(blurCount >= 1, 'should call blur handler when focus leaves input');
 
     assert(screen.getByText('数据源'), 'should render data feed label');
-    assert(screen.getByText('Market Data Feed'), 'should use fallback data source label');
+    assert(screen.getByText('行情数据源'), 'should use fallback data source label');
     assert(screen.getAllByText('未配置').length >= 3, 'should render fallback parameter labels');
     assert(screen.getByText('默认全天'), 'should render default schedule hint');
     assert(screen.getByText('暂无描述'), 'should render description fallback');
@@ -415,3 +415,4 @@ await (async () => {
     container.remove();
   }
 })();
+
