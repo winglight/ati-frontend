@@ -15,6 +15,7 @@ import {
 } from '@store/slices/logsSlice';
 import type { LogEntry } from '@services/logsApi';
 import i18n, { useTranslation } from '@i18n';
+import { displayLogLevel } from '@utils/runtimeDisplayLabels';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -213,7 +214,7 @@ function LogsPage() {
   }, [dispatch]);
 
   const isLoading = logsState.status === 'loading';
-  const streamStatusLabel = useMemo(() => {
+  const streamStatusLabel = (() => {
     switch (logsState.streamStatus) {
       case 'polling':
         return l('Checking for updates…', '检查更新中…');
@@ -224,7 +225,7 @@ function LogsPage() {
       default:
         return l('Idle', '待命');
     }
-  }, [logsState.streamStatus, logsState.streamError]);
+  })();
 
   return (
     <div className={layoutStyles.page}>
@@ -310,11 +311,11 @@ function LogsPage() {
                 return (
                   <button
                     type="button"
-                    key={level}
+                    key={displayLogLevel(level)}
                     className={className}
                     onClick={() => toggleLevel(level)}
                   >
-                    {level}
+                    {displayLogLevel(level)}
                   </button>
                 );
               })}
@@ -362,7 +363,7 @@ function LogsPage() {
               <span className={styles.metaLabel}>{l('Available Levels', '可选级别')}</span>
               <span className={styles.metaValue}>
                 {logsState.availableLevels.length > 0
-                  ? logsState.availableLevels.join(' / ')
+                  ? logsState.availableLevels.map(displayLogLevel).join(' / ')
                   : '—'}
               </span>
             </div>
@@ -406,7 +407,7 @@ function LogsPage() {
                     <tr key={entry.sequence}>
                       <td>{formatTimestamp(entry.timestamp)}</td>
                       <td>
-                        <span className={`${styles.levelBadge} ${badgeClass}`}>{level}</span>
+                        <span className={`${styles.levelBadge} ${badgeClass}`}>{displayLogLevel(level)}</span>
                       </td>
                       <td className={styles.messageCell}>{entry.message}</td>
                       <td>{entry.logger ?? '—'}</td>
@@ -461,3 +462,4 @@ function LogsPage() {
 }
 
 export default LogsPage;
+

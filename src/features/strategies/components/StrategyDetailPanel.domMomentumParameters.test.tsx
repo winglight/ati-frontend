@@ -272,7 +272,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
     const selectedTags = view.getAllByTestId('disabled-tag');
     assert(selectedTags.length === 1, 'Only one disabled regime tag should remain');
-    assert(selectedTags[0]?.textContent?.includes('Low'), 'Low regime tag should display');
+    assert(selectedTags[0]?.textContent?.includes('低波动'), 'Low regime tag should display');
 
     await user.click(view.getByTestId('disabled-submit'));
 
@@ -297,3 +297,4 @@ function assert(condition: unknown, message: string): asserts condition {
     globalThis.fetch = originalFetch;
   }
 })();
+

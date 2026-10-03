@@ -23,7 +23,7 @@ function SymbolToolbar({
   onSymbolChange,
   onTimeframeChange
 }: SymbolToolbarProps) {
-  useTranslation();
+  const { t } = useTranslation();
   const handleSymbolChange = (event: ChangeEvent<HTMLSelectElement>) => {
     onSymbolChange?.(event.target.value);
   };
@@ -52,7 +52,7 @@ function SymbolToolbar({
               }`}
               onClick={handleTimeframeClick(timeframe.value)}
             >
-              {timeframe.label}
+              {t(`dashboard.kline.timeframe.${timeframe.value}`, timeframe.label)}
             </button>
           ))}
         </div>
@@ -70,3 +70,4 @@ function SymbolToolbar({
 }
 
 export default SymbolToolbar;
+

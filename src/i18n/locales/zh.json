@@ -6,7 +6,18 @@
     "off": "关闭",
     "cancel": "取消",
     "boolean": { "yes": "是", "no": "否" },
-    "unconfigured": "未配置"
+    "unconfigured": "未配置",
+    "retry": "重试",
+    "close": "关闭",
+    "acknowledge": "确认",
+    "status": {
+      "saving": "保存中…",
+      "loading": "加载中…"
+    },
+    "labels": {
+      "exit": "退出",
+      "intent": "意图"
+    }
   },
   "notifications": {
     "risk_alert": {
@@ -194,7 +205,11 @@
       "config": "配置",
       "notifications": "通知",
       "logs": "日志",
-      "optimizerPlans": "优化计划"
+      "optimizerPlans": "优化计划",
+      "audit": "审计",
+      "pnl_calendar": "盈亏日历",
+      "feedback": "反馈",
+      "logout": "退出登录"
     },
     "quick_menu": { "open": "打开快捷菜单" },
     "user": { "guest": "访客用户", "role_guest": "访客模式", "version": "版本" },
@@ -234,7 +249,8 @@
         "system_error": "系统报错",
         "usage_problem": "使用问题",
         "membership_problem": "会员问题"
-      }
+      },
+      "title": "提交反馈"
     },
     "binding_required": {
       "title": "需要绑定云端用户",
@@ -257,6 +273,13 @@
       "binding_recovery_incomplete": "云端用户绑定成功，但 broker runner 自动恢复未完成：{{detail}}。请在日志中查看 service-watchdog 或 broker_runner 记录。",
       "binding_recovery_requested": "云端用户绑定成功，已请求恢复 broker runner",
       "binding_failed": "云端用户绑定失败"
+    },
+    "subscription": "订阅",
+    "locked": {
+      "requires_pro": "需要 Pro 会员",
+      "pnl": "盈亏日历需要 Pro 会员，点击升级。",
+      "audit": "审计分析需要 Pro 会员，点击升级。",
+      "logs": "日志需要相应会员权限，点击升级。"
     }
   },
   "logs": {
@@ -294,6 +317,16 @@
         "updated_prefix": "更新：",
         "snapshot_prefix": "快照："
       }
+    },
+    "level_labels": {
+      "DEBUG": "调试 (DEBUG)",
+      "INFO": "信息 (INFO)",
+      "NOTICE": "通知 (NOTICE)",
+      "WARNING": "警告 (WARNING)",
+      "WARN": "警告 (WARN)",
+      "ERROR": "错误 (ERROR)",
+      "CRITICAL": "严重 (CRITICAL)",
+      "FATAL": "致命 (FATAL)"
     }
   },
   "route_error": {
@@ -421,7 +454,7 @@
     "account": {
       "title": "账户概览",
       "actions": {
-        "analytics": "Analytics",
+        "analytics": "账户分析",
         "refresh": "刷新",
         "view_details": "资金明细"
       },
@@ -435,8 +468,8 @@
         "balance": "账户余额",
         "available": "可用资金",
         "margin_used": "占用保证金",
-        "realized_pnl": "Realized PnL",
-        "unrealized_pnl": "Unrealized PnL"
+        "realized_pnl": "已实现盈亏",
+        "unrealized_pnl": "未实现盈亏"
       },
       "visibility": {
         "show": "显示帐号",
@@ -465,17 +498,20 @@
         "retry_connect": "重试连接"
       },
       "duration": {
-        "1d": "1d",
-        "1w": "1w",
-        "1M": "1M",
-        "1y": "1y"
+        "1d": "1天",
+        "1w": "1周",
+        "1M": "1个月",
+        "1y": "1年"
       },
       "timeframe": {
-        "1m": "1m",
-        "5m": "5m",
-        "15m": "15m",
-        "1h": "1h",
-        "1d": "1d"
+        "1m": "1分钟",
+        "5m": "5分钟",
+        "15m": "15分钟",
+        "1h": "1小时",
+        "1d": "1天",
+        "3m": "3分钟",
+        "30m": "30分钟",
+        "4h": "4小时"
       },
       "overlay": {
         "latest": "最新",
@@ -518,7 +554,14 @@
           "low": "低：",
           "close": "收：",
           "volume": "成交量："
-        }
+        },
+        "loading_initial": "正在加载图表…",
+        "loading_history": "正在加载更早的 K 线…",
+        "history_failed": "加载更早的 K 线失败",
+        "history_maximum": "已达到历史数据缓存上限",
+        "history_beginning": "已到可用历史数据起点",
+        "execution_outside_range": "成交价格超出 IB K 线范围",
+        "indicator_tables": "Pine 指标表格"
       },
       "footer": {
         "reference": "参考价",
@@ -542,8 +585,8 @@
         "avg_price": "均价",
         "mark_price": "最新价",
         "pnl": "浮动盈亏",
-        "sl_price": "SL价格",
-        "tp_price": "TP价格"
+        "sl_price": "止损价",
+        "tp_price": "止盈价"
       },
       "quick": {
         "close": "平仓",
@@ -551,16 +594,16 @@
         "reverse": "反手",
         "reversing": "反手中…"
       },
-      "configure_risk": "Risk",
+      "configure_risk": "风控",
       "tabs": {
         "positions": "持仓",
-        "watchlist": "自选股"
+        "watchlist": "自选列表"
       },
       "watchlist": {
-        "loading": "加载自选股中...",
-        "empty": "暂无自选股分组",
-        "load_failed": "加载自选股失败",
-        "action_failed": "自选股操作失败",
+        "loading": "正在加载自选列表…",
+        "empty": "暂无自选分组",
+        "load_failed": "加载自选列表失败",
+        "action_failed": "自选列表操作失败",
         "group_placeholder": "新分组名称",
         "create_group": "新增分组",
         "rename": "重命名",
@@ -569,12 +612,31 @@
         "group_type": {
           "manual": "手动"
         },
-        "empty_group": "该分组暂无 symbol",
-        "symbol_placeholder": "输入 symbol，例如 AAPL",
-        "symbol_prompt": "请输入新的 symbol",
+        "empty_group": "该分组暂无标的",
+        "symbol_placeholder": "输入标的代码，例如 AAPL",
+        "symbol_prompt": "请输入新的标的代码",
         "add_symbol": "添加",
         "edit_symbol": "编辑",
-        "delete_symbol": "删除"
+        "delete_symbol": "删除",
+        "add": "添加",
+        "columns": "列设置",
+        "column_slot": "列",
+        "delete_short": "删除",
+        "column_labels": {
+          "last": "最新价",
+          "change": "涨跌额",
+          "changePercent": "涨跌幅",
+          "extPercent": "盘前盘后涨跌幅",
+          "bid": "买价",
+          "ask": "卖价",
+          "close": "收盘价",
+          "midPrice": "中间价",
+          "spread": "买卖价差",
+          "lastSize": "最新成交量",
+          "open": "开盘价",
+          "high": "最高价",
+          "low": "最低价"
+        }
       }
     },
     "risk_rules": {
@@ -652,6 +714,17 @@
           "earlier": "更早"
         }
       }
+    },
+    "common": {
+      "save": "保存",
+      "cancel": "取消"
+    },
+    "market": {
+      "waiting_subscription_detail": "等待订阅：{{detail}}",
+      "waiting_subscription": "等待实时行情订阅"
+    },
+    "risk": {
+      "global_halt": "全局交易暂停"
     }
   },
   "documentation": {
@@ -736,14 +809,16 @@
       "daily_summary": "交易 {{trades}} 笔 · 感受 {{feeling}}",
       "daily_trades": "交易 {{trades}} 笔",
       "daily_feeling_only": "感受 {{feeling}}",
-      "daily_default": "日度复盘记录"
+      "daily_default": "日度复盘记录",
+      "type_monthly": "月度复盘",
+      "type_yearly": "年度复盘"
     },
     "calendar": {
       "title": "日历视图",
       "summary_net": "净盈亏",
       "summary_trades_symbols": "交易/标的",
       "summary_win_rate": "胜率",
-      "summary_roi": "ROI",
+      "summary_roi": "收益率",
       "week_summary": "周汇总",
       "week_summary_trades": "交易 {{count}} 笔",
       "prev_month": "← 上个月",
@@ -774,7 +849,7 @@
       "summary_net": "净盈亏",
       "summary_trades_symbols": "交易笔数 / 标的",
       "summary_win_rate": "胜率",
-      "summary_roi": "ROI",
+      "summary_roi": "收益率",
       "side": { "long": "多头", "short": "空头" },
       "merged_subtitle": "合并 {{trades}} 笔，净盈亏 {{pnl}}",
       "back_to_groups": "返回合并列表",
@@ -795,7 +870,7 @@
         "symbol": "标的",
         "merged_trades": "合并笔数",
         "win_rate": "胜率",
-        "roi": "ROI"
+        "roi": "收益率"
       }
     },
     "log_modal": {
@@ -845,7 +920,13 @@
         "close": "关闭",
         "save": "保存日志",
         "cancel": "取消"
-      }
+      },
+      "ai": {
+        "credit_estimate": "AI 生成预估费用约为 {{credits}} 积分，实际费用由云平台按模型令牌用量结算。",
+        "generating": "AI 生成中…",
+        "generate": "使用 AI 生成"
+      },
+      "improvement_suggestions": "系统与策略改进建议（Markdown）"
     },
     "stats": {
       "title": "绩效概览",
@@ -855,7 +936,7 @@
       "win_rate": "胜率",
       "profit_day_rate": "盈利日率",
       "avg_trade_pnl": "平均单笔盈亏",
-      "profit_factor": "Profit Factor",
+      "profit_factor": "盈利因子",
       "avg_win_loss_ratio": "平均盈利/亏损比",
       "max_drawdown": "最大回撤",
       "avg_duration": "平均持仓时长",
@@ -980,6 +1061,10 @@
       "cancelled": "已撤销",
       "rejected": "拒单",
       "inactive": "已失效"
+    },
+    "detail": {
+      "unauthenticated": "当前会话未登录，请登录后重试。",
+      "load_failed": "加载订单详情失败"
     }
   },
   
@@ -1015,7 +1100,7 @@
         "placeholders": { "symbol": "例如：MNQ" },
         "fallback": {
           "default_all_day": "默认全天",
-          "market_data_feed": "Market Data Feed",
+          "market_data_feed": "行情数据源",
           "description_none": "暂无描述"
         },
         "actions": {
@@ -1030,7 +1115,7 @@
     },
     "runtime": {
       "common": {
-        "awaiting_text": "Awaiting {{label}} data…",
+        "awaiting_text": "等待 {{label}} 数据…",
         "awaiting_hint": "等待{{label}}数据…",
         "last_data_timestamp": "上次{{label}} {{timestamp}}",
         "not_enabled": "未启用"
@@ -1087,7 +1172,15 @@
           "overall": "综合胜率"
         },
         "empty": "暂无 ORB 阶段统计。"
-      }
+      },
+      "next_open": "下次开盘",
+      "risk": "风控",
+      "signal": "信号"
+    },
+    "subscription": {
+      "resync_success": "{{name}} 的订阅已重新同步",
+      "resync_not_updated": "{{name}} 的订阅状态未更新，请稍后重试。",
+      "resync_failed": "重新同步 {{name}} 的订阅失败"
     }
   },
 
@@ -1108,7 +1201,7 @@
   },
 
   "screeners_panel": {
-    "title": "Screeners",
+    "title": "筛选器",
     "actions": { "add": "新增" },
     "loading": "正在加载 Screeners…",
     "empty": "暂无 Screener，点击“新增”快速创建。"
@@ -1184,7 +1277,7 @@
         "asc": "正序（从小到大）",
         "fields": { "price": "价格", "change_pct": "涨跌幅 (%)", "volume": "成交量", "relative_volume": "相对成交量", "high_of_day": "当日最高价" }
       },
-      "primaryScanCode": "Primary Scan Code",
+      "primaryScanCode": "主扫描代码",
       "setScanCode": "设置",
       "filterConditions": "筛选条件",
       "addCondition": "添加条件",
@@ -1242,10 +1335,10 @@
       }
     },
     "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）", "columns": { "price": "价格", "bid": "买价", "ask": "卖价", "volume": "成交量", "change": "涨跌幅 %", "highOfDay": "当日最高价" } },
-    "table": { "updated": "更新时间", "rank": "排名", "symbol": "Symbol", "floatShares": "流通股数", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
+    "table": { "updated": "更新时间", "rank": "排名", "symbol": "标的", "floatShares": "流通股数", "sector": "板块", "industry": "行业", "subIndustry": "细分行业", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
     "detail": {
       "createTitle": "新建 Screener",
-      "title": "Screener",
+      "title": "筛选器",
       "tabs": { "overview": "概览", "results": "候选项", "logs": "日志", "configuration": "配置", "actions": "动作" },
       "loading": "正在加载…",
       "resultsEmpty": "暂无候选结果",
@@ -1276,7 +1369,7 @@
       "retention": "逐步输入、输出与错误保留 7 天。",
       "status": "状态",
       "adapterBinding": "Adapter Binding",
-      "revision": "Revision",
+      "revision": "修订版本",
       "recentRuns": "最近运行记录与日志",
       "latestCycle": "最近一次筛选结果",
       "runPlan": "运行计划",
@@ -1295,8 +1388,8 @@
       "trade": "交易",
       "candidateSymbol": "候选 Symbol",
       "select": "请选择",
-      "selectWatchlist": "选择 Watch List",
-      "addWatchlist": "加入 Watch List",
+      "selectWatchlist": "选择 自选列表",
+      "addWatchlist": "加入 自选列表",
       "selectStrategy": "选择 SPEC 策略",
       "tradeQuantity": "交易数量",
       "maxCompletedTrades": "最大成交次数",
@@ -1310,7 +1403,7 @@
       "oneShotCreated": "一次性 Deployment #{{deployment}} 正在等待合格候选。",
       "telegramAdded": "已增加 Telegram 通知。",
       "telegramRemoved": "已移除 Telegram 通知。",
-      "watchlistAdded": "{{symbol}} 已加入 Watch List。",
+      "watchlistAdded": "{{symbol}} 已加入 自选列表。",
       "deploymentCreated": "已为 {{symbol}} 创建 Deployment #{{deployment}}；请检查后手动启动交易。",
       "runtimeControls": "Screener 运行控制",
       "outsideSchedule": "当前不在 Screener 的计划运行时段内；现在启动可能需要等到下一个时段才会产生候选。",
@@ -1446,9 +1539,9 @@
     },
     "volatility": {
       "labels": {
-        "low": "Low Volatility",
-        "normal": "Normal Volatility",
-        "high": "High Volatility"
+        "low": "低波动",
+        "normal": "正常波动",
+        "high": "高波动"
       },
       "desc": {
         "low": "当市场较为平静时",
@@ -1537,7 +1630,17 @@
   "spec_panel": {
     "title": "SPEC 策略列表",
     "filters": { "running": "已启动", "all": "全部" },
-    "actions": { "ai_provider": "AI Provider", "performance": "绩效", "refresh": "刷新", "processing": "处理中...", "start": "启动", "stop": "停止" },
+    "actions": {
+      "ai_provider": "AI 服务商",
+      "performance": "绩效",
+      "refresh": "刷新",
+      "processing": "处理中...",
+      "start": "启动",
+      "stop": "停止",
+      "specs": "策略定义",
+      "reports": "报告",
+      "reports_locked": "策略报告需要 Pro 会员，点击升级。"
+    },
     "empty": { "running": "当前没有已启动的 SPEC 策略。", "all": "当前还没有已部署的 SPEC 策略。" },
     "status": { "running": "运行中", "error": "异常", "stopped": "已停止" },
     "metrics": { "daily_pnl": "日内 PnL", "daily_trades": "日内交易次数" },
@@ -1551,7 +1654,7 @@
       "single_hint": "只启用一个 Provider，不轮换，也不回退到云端。",
       "type": "Provider 类型",
       "name": "显示名称",
-      "base_url": "Base URL",
+      "base_url": "服务地址",
       "model": "模型",
       "timeout": "请求超时（秒）",
       "api_key": "API Key",
@@ -1634,16 +1737,16 @@
     "compatibility_warnings": "兼容性警告：{{count}}"
   },
   "watchlistAction": {
-    "watch": "Watch",
-    "watchAria": "将 {{symbol}} 加入 Watch List",
-    "watched": "{{symbol}} 已在 Watch List 中",
+    "watch": "加入自选",
+    "watchAria": "将 {{symbol}} 加入自选列表",
+    "watched": "{{symbol}} 已在自选列表中",
     "adding": "正在添加…",
-    "add": "加入 Watch List",
-    "added": "{{symbol}} 已加入 Watch List。",
-    "failed": "加入 Watch List 失败。",
-    "noGroups": "请先创建一个 Watch List 分组。",
-    "title": "Watch {{symbol}}",
-    "selectGroup": "Watch List 分组"
+    "add": "加入自选列表",
+    "added": "{{symbol}} 已加入自选列表。",
+    "failed": "加入自选列表失败。",
+    "noGroups": "请先创建一个自选分组。",
+    "title": "将 {{symbol}} 加入自选",
+    "selectGroup": "自选分组"
   },
   "risk_rules": {
     "loading": "正在加载风控规则与指标...",
@@ -1657,3 +1760,4 @@
     }
 }
 }
+

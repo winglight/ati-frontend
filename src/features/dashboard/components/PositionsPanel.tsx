@@ -1026,7 +1026,7 @@ function PositionsPanel({
     return (
       <div className={styles.watchlistSection}>
         <div className={styles.watchlistToolbar} ref={watchlistToolbarRef}>
-          <div className={styles.watchlistTitle}>Watchlist</div>
+          <div className={styles.watchlistTitle}>{t('dashboard.positions.tabs.watchlist')}</div>
           <div className={styles.watchlistToolbarActions}>
             <button
               type="button"
@@ -1101,7 +1101,7 @@ function PositionsPanel({
                     >
                       {WATCHLIST_COLUMN_OPTIONS.map((option) => (
                         <option key={option.key} value={option.key}>
-                          {option.label}
+                          {t(`dashboard.positions.watchlist.column_labels.${option.key}`, option.label)}
                         </option>
                       ))}
                     </select>
@@ -1299,10 +1299,12 @@ function PositionsPanel({
                     <button
                       type="button"
                       className={styles.watchlistDeleteButton}
+                      aria-label={`${t('dashboard.positions.watchlist.delete_group')}: ${group.name}`}
+                      title={t('dashboard.positions.watchlist.delete_group')}
                       onClick={() => onDeleteWatchlistGroup?.(group.id)}
                       disabled={watchlistBusy || !onDeleteWatchlistGroup}
                     >
-                      Del
+                      {t('dashboard.positions.watchlist.delete_short')}
                     </button>
                   </div>
 
@@ -1427,10 +1429,12 @@ function PositionsPanel({
                             <button
                               type="button"
                               className={styles.watchlistDeleteButton}
+                              aria-label={`${t('dashboard.positions.watchlist.delete_symbol')}: ${item.symbol}`}
+                              title={t('dashboard.positions.watchlist.delete_symbol')}
                               onClick={() => onDeleteWatchlistItem?.(item.id)}
                               disabled={watchlistBusy || !onDeleteWatchlistItem}
                             >
-                              Del
+                              {t('dashboard.positions.watchlist.delete_short')}
                             </button>
                           </div>
                         </div>
@@ -1457,3 +1461,4 @@ function PositionsPanel({
 }
 
 export default PositionsPanel;
+

@@ -5,7 +5,6 @@ import PanelCard from './PanelCard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import { useAppSelector } from '@store/hooks';
 import { isCloudAdminRuntimeLease } from '@services/licenseApi';
-import type { OrderItem } from '../types';
 import {
   fetchSpecDeployments,
   fetchSpecDeploymentDailyMetrics,
@@ -56,11 +55,14 @@ type SpecDailyMetrics = {
   dailyTrades: number;
 };
 
-const ProLockIcon = () => (
-  <svg viewBox="0 0 16 16" width="13" height="13" aria-label="Requires Pro" role="img">
+const ProLockIcon = () => {
+  const { t } = useTranslation();
+  return (
+  <svg viewBox="0 0 16 16" width="13" height="13" aria-label={t('topbar.locked.requires_pro')} role="img">
     <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
-);
+  );
+};
 
 const formatDailyPnl = (value: number | null): string => {
   if (value === null || Number.isNaN(value)) {
@@ -392,7 +394,6 @@ function SpecStrategiesPanel() {
   );
   const token = useAppSelector((state) => state.auth.token);
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
-  const orders = useAppSelector((state) => state.orders.items);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [error, setError] = useState<string | null>(null);
@@ -679,15 +680,15 @@ function SpecStrategiesPanel() {
                 </button>
               ) : null}
               <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
-                Specs
+                {t('spec_panel.actions.specs')}
               </button>
               <button
                 type="button"
                 className={styles.actionButton}
                 onClick={() => navigate('/reports')}
-                title={reportsLocked ? 'Strategy reports require Pro. Click to upgrade.' : undefined}
+                title={reportsLocked ? t('spec_panel.actions.reports_locked') : undefined}
               >
-                Reports {reportsLocked ? <ProLockIcon /> : null}
+                {t('spec_panel.actions.reports')} {reportsLocked ? <ProLockIcon /> : null}
               </button>
               <button type="button" className={styles.actionButton} onClick={() => setPerformanceOpen(true)}>
                 {t('spec_panel.actions.performance')}
@@ -908,3 +909,4 @@ function SpecStrategiesPanel() {
 }
 
 export default SpecStrategiesPanel;
+

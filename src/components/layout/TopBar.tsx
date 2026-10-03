@@ -40,11 +40,14 @@ const FEEDBACK_TOPIC_OPTIONS = [
   { value: 'membership_problem' }
 ] as const;
 
-const ProLockIcon = () => (
-  <svg viewBox="0 0 16 16" width="13" height="13" aria-label="Requires Pro" role="img">
+const ProLockIcon = () => {
+  const { t } = useTranslation();
+  return (
+  <svg viewBox="0 0 16 16" width="13" height="13" aria-label={t('topbar.locked.requires_pro')} role="img">
     <path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.2 7h9.6v7H3.2zM8 10v1.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
-);
+  );
+};
 
 const ConfigIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -661,11 +664,11 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               >
                 {`L: ${latestPriceCount} T: ${tickCount} B: ${barsCount}`}
               </button>
-              <button type="button" className={clsx(styles.iconButton, pnlLocked && styles.lockedFeature)} onClick={() => navigate('/pnl-calendar')} title={pnlLocked ? 'PnL Calendar requires Pro. Click to upgrade.' : undefined}>
+              <button type="button" className={clsx(styles.iconButton, pnlLocked && styles.lockedFeature)} onClick={() => navigate('/pnl-calendar')} title={pnlLocked ? t('topbar.locked.pnl') : undefined}>
                 PnL {pnlLocked ? <ProLockIcon /> : null}
               </button>
-              <button type="button" className={clsx(styles.iconButton, auditLocked && styles.lockedFeature)} onClick={() => navigate('/audit')} title={auditLocked ? 'Audit requires Pro. Click to upgrade.' : undefined}>
-                Audit {auditLocked ? <ProLockIcon /> : null}
+              <button type="button" className={clsx(styles.iconButton, auditLocked && styles.lockedFeature)} onClick={() => navigate('/audit')} title={auditLocked ? t('topbar.locked.audit') : undefined}>
+                {t('topbar.buttons.audit')} {auditLocked ? <ProLockIcon /> : null}
               </button>
               <button
                 type="button"
@@ -691,7 +694,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 className={clsx(styles.iconButton, styles.iconOnlyButton, logsLocked && styles.lockedFeature)}
                 onClick={() => logsLocked ? navigate('/logs') : onOpenLogs()}
                 aria-label={t('topbar.buttons.logs')}
-                title={logsLocked ? 'Logs require an eligible membership. Click to upgrade.' : t('topbar.buttons.logs')}
+                title={logsLocked ? t('topbar.locked.logs') : t('topbar.buttons.logs')}
               >
                 <LogsIcon />
                 {logsLocked ? <ProLockIcon /> : null}
@@ -733,7 +736,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       setMobileMenuOpen(false);
                     }}
                   >
-                    PnL Calendar {pnlLocked ? <ProLockIcon /> : null}
+                    {t('topbar.buttons.pnl_calendar')} {pnlLocked ? <ProLockIcon /> : null}
                   </button>
                   <button
                     type="button"
@@ -743,7 +746,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                       setMobileMenuOpen(false);
                     }}
                   >
-                    Audit {auditLocked ? <ProLockIcon /> : null}
+                    {t('topbar.buttons.audit')} {auditLocked ? <ProLockIcon /> : null}
                   </button>
                   <button
                     type="button"
@@ -933,14 +936,14 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                   className={styles.userMenuSecondaryActionButton}
                   onClick={openFeedbackModal}
                 >
-                  Feedback
+                  {t('topbar.buttons.feedback')}
                 </button>
                 <button
                   type="button"
                   className={styles.userMenuActionButton}
                   onClick={handleLogout}
                 >
-                  Logout
+                  {t('topbar.buttons.logout')}
                 </button>
               </div>
             </div>
@@ -1021,3 +1024,4 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 }
 
 export default TopBar;
+

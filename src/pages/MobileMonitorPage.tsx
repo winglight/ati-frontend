@@ -1134,7 +1134,7 @@ function MobileMonitorPage() {
         }
         return true;
       }),
-    [legacyStrategyRows, specStrategyRows, strategyGroup, strategyScope]
+    [specStrategyRows, strategyScope]
   );
   const activeStrategies = useMemo(
     () => specStrategyRows.filter((row) => row.strategy.status === 'running'),
@@ -2242,3 +2242,4 @@ const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string, bars: M
     .filter((marker): marker is TradeMarker => marker !== null);
 
 export default MobileMonitorPage;
+
