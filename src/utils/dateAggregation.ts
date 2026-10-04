@@ -44,7 +44,7 @@ const resolveLocalTimezone = (preferred?: string | null): string => {
 const buildFormatter = (timeZone: string) =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone,
-    hour12: false,
+    hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -104,8 +104,31 @@ export const buildZonedDate = (
     input.second ?? 0,
     input.millisecond ?? 0
   );
-  const offset = computeOffsetMs(zone, new Date(guess));
-  return new Date(guess - offset);
+  // The offset at the UTC guess can differ from the offset at the requested
+  // local time. Sample both sides of a transition instead of applying it once.
+  const dayMs = 24 * 60 * 60 * 1000;
+  const offsets = new Set(
+    [-dayMs, 0, dayMs].map((delta) => computeOffsetMs(zone, new Date(guess + delta)))
+  );
+  const candidates = [...offsets].map((offset) => {
+    const timestamp = guess - offset;
+    return {
+      timestamp,
+      wallClock: timestamp + computeOffsetMs(zone, new Date(timestamp))
+    };
+  });
+  // Match Date's compatible disambiguation: use the earlier occurrence of a
+  // repeated time, and advance a nonexistent time by the transition gap.
+  const exact = candidates
+    .filter((candidate) => candidate.wallClock === guess)
+    .sort((left, right) => left.timestamp - right.timestamp)[0];
+  const resolved = exact ?? candidates
+    .filter((candidate) => candidate.wallClock > guess)
+    .sort((left, right) => left.wallClock - right.wallClock || left.timestamp - right.timestamp)[0];
+  if (!resolved) {
+    throw new RangeError(`Unable to resolve local date in ${zone}`);
+  }
+  return new Date(resolved.timestamp);
 };
 
 export const getLocalTimezone = (preferred?: string | null): string => resolveLocalTimezone(preferred);
@@ -132,7 +155,7 @@ export const getMonthLayout = (
   // The calendar header is Sunday-first, so keep the native Sunday-based index.
   // Date.UTC also makes the layout independent of the machine running the UI/tests.
   const leadingWeekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
-  const totalDays = new Date(parts.year, parts.month, 0).getDate();
+  const totalDays = new Date(Date.UTC(parts.year, parts.month, 0)).getUTCDate();
   return { leadingWeekday, totalDays };
 };
 
@@ -159,20 +182,34 @@ const endOfDay = (value: DateLike, timezoneValue?: string | null) => {
   );
 };
 
-const addDays = (value: Date, days: number) => new Date(value.getTime() + days * 24 * 60 * 60 * 1000);
+const addDays = (value: Date, days: number, timezoneValue: string): Date => {
+  const parts = getDateParts(value, timezoneValue);
+  return buildZonedDate(
+    {
+      year: parts.year,
+      month: parts.month - 1,
+      date: parts.day + days,
+      hour: parts.hour,
+      minute: parts.minute,
+      second: parts.second,
+      millisecond: parts.millisecond
+    },
+    timezoneValue
+  );
+};
 
 const resolvePeriodStart = (period: string, timezoneValue?: string | null, nowInput?: DateLike) => {
   const zone = resolveLocalTimezone(timezoneValue);
   const now = startOfDay(nowInput ?? Date.now(), zone);
   const nowParts = getDateParts(now, zone);
-  const weekday = toMondayBasedWeekday(new Date(nowParts.year, nowParts.month - 1, nowParts.day).getDay());
+  const weekday = toMondayBasedWeekday(new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day)).getUTCDay());
 
   switch (period) {
     case 'day':
       return now;
     case 'week': {
       const offset = -weekday;
-      return addDays(now, offset);
+      return addDays(now, offset, zone);
     }
     case 'month':
       return buildZonedDate({ year: nowParts.year, month: nowParts.month - 1, date: 1 }, zone);
@@ -183,13 +220,13 @@ const resolvePeriodStart = (period: string, timezoneValue?: string | null, nowIn
       if (period.endsWith('d')) {
         const days = Number.parseInt(period.slice(0, -1), 10);
         if (Number.isFinite(days)) {
-          return addDays(now, -days);
+          return addDays(now, -days, zone);
         }
       }
       if (period.endsWith('w')) {
         const weeks = Number.parseInt(period.slice(0, -1), 10);
         if (Number.isFinite(weeks)) {
-          return addDays(now, -weeks * 7);
+          return addDays(now, -weeks * 7, zone);
         }
       }
       return null;
