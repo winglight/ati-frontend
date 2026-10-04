@@ -561,7 +561,7 @@ class ManagedWebSocket {
     this.inFailureCooldown = true;
     this.shouldReconnect = false;
     console.warn(
-      `WebSocket "${this.name}" failed to establish a connection multiple times. Switching to polling mode temporarily.`
+      `WebSocket "${this.name}" failed to establish a connection multiple times. Waiting before retrying the connection.`
     );
     this.failureCooldownTimer = window.setTimeout(() => {
       this.failureCooldownTimer = null;

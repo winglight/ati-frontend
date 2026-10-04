@@ -12,11 +12,8 @@ import {
   reversePosition,
   syncOrdersWithBroker
 } from '@store/thunks/orders';
-import { loadStrategies } from '@store/thunks/strategies';
-import {
-  loadStrategyPerformanceCalendar,
-  loadStrategyPerformanceSummary
-} from '@store/thunks/strategies';
+
+
 import { fetchNotifications } from '@store/thunks/notifications';
 import {
   resetFilters,
@@ -42,7 +39,7 @@ import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
-import { StrategyRealtimeClient } from '@services/strategyRealtime';
+
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import type { PriceOverlay } from '@features/dashboard/components/CandlestickChart';
 import {
@@ -75,7 +72,7 @@ import {
   buildZonedDate,
   formatDateKey,
   getZonedDateParts
-} from '@features/strategies/utils/dateAggregation';
+} from '@utils/dateAggregation';
 import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import styles from './MobileMonitorPage.module.css';
 import i18n, { useTranslation } from '@i18n';
@@ -88,7 +85,7 @@ const l = (english: string, chinese: string): string =>
 
 type ModuleKey = 'account' | 'orders' | 'strategies' | 'charts' | 'more';
 type StrategyScope = 'running' | 'all' | 'stopped';
-type StrategyGroup = 'spec' | 'legacy';
+type StrategyGroup = 'spec';
 type OrderScope = 'active' | 'pnl' | 'all';
 type EquityRange = 'week' | 'month' | 'year' | 'ytd';
 type StrategyPerformanceRange = 'day' | 'week' | 'month';
@@ -416,14 +413,6 @@ const matchesPositionSymbol = (position: PositionItem, symbol: string): boolean 
   );
 };
 
-const resolveStrategyPerformance = (
-  strategy: StrategyItem,
-  performanceMap: Record<string, Record<string, StrategyPerformanceSnapshot | null>>
-): StrategyPerformanceSnapshot | null =>
-  performanceMap[strategy.id]?.day ??
-  strategy.performanceSnapshot ??
-  Object.values(performanceMap[strategy.id] ?? {}).find(Boolean) ??
-  null;
 
 const readMetric = (
   source: Record<string, number | string | null> | undefined | null,
@@ -480,34 +469,13 @@ const resolveStrategyTrades = (
   strategy.triggerCount ??
   0;
 
-const resolveStaleness = (state: RootState, strategy: StrategyItem): string => {
-  const runtime = state.strategies.runtime[strategy.id];
-  const dataPush = runtime?.snapshot.data_push;
-  const timestamp = dataPush?.last_data_timestamp ?? runtime?.snapshot.refreshedAt ?? strategy.lastUpdatedAt;
-  if (!timestamp) {
-    return '--';
-  }
-  const parsed = new Date(timestamp).valueOf();
-  if (!Number.isFinite(parsed)) {
-    return '--';
-  }
-  const seconds = Math.max(0, (Date.now() - parsed) / 1000);
-  if (seconds < 10) {
-    return `${seconds.toFixed(1)}s`;
-  }
-  if (seconds < 60) {
-    return `${Math.round(seconds)}s`;
-  }
-  return `${Math.round(seconds / 60)}m`;
+const resolveStaleness = (_state: RootState, strategy: StrategyItem): string => {
+ const parsed = strategy.lastUpdatedAt ? new Date(strategy.lastUpdatedAt).valueOf() : NaN;
+ if (!Number.isFinite(parsed)) return '--';
+ return Math.round(Math.max(0, Date.now() - parsed) / 1000) + 's';
 };
 
-const resolveRuntimeLog = (state: RootState, strategy: StrategyItem): string => {
-  const log = state.strategies.runtime[strategy.id]?.snapshot.logs?.[0];
-  if (!log) {
-    return l('No data-processing logs', '暂无数据处理日志');
-  }
-  return [formatTime(log.timestamp), log.message].filter(Boolean).join(' · ');
-};
+const resolveRuntimeLog = (_state: RootState, _strategy: StrategyItem): string => l('See SPEC Runtime logs', '查看 SPEC Runtime 日志');
 
 const inferOpenClose = (order: OrderItem): 'O' | 'C' | '' => {
   const positionEffect = String(order.positionEffect ?? order.raw?.position_effect ?? order.raw?.positionEffect ?? '')
@@ -705,8 +673,8 @@ function MobileMonitorPage() {
   const accountStatus = useAppSelector((state) => state.account.status);
   const ordersState = useAppSelector((state) => state.orders);
   const orders = ordersState.items;
-  const strategiesState = useAppSelector((state) => state.strategies);
-  const strategies = strategiesState.items;
+
+
   const notificationsState = useAppSelector((state) => state.notifications);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
   const kline = useAppSelector((state) => state.market.kline);
@@ -728,7 +696,6 @@ function MobileMonitorPage() {
   }));
   const [orderScope, setOrderScope] = useState<OrderScope>('active');
   const [strategyScope, setStrategyScope] = useState<StrategyScope>('running');
-  const [strategyGroup, setStrategyGroup] = useState<StrategyGroup>('spec');
   const [specDeployments, setSpecDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [specStatus, setSpecStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overview, setOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
@@ -749,7 +716,7 @@ function MobileMonitorPage() {
   const calendarTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const accountRealtimeRef = useRef<AccountRealtimeClient | null>(null);
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
-  const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
+
   const specStatusRef = useRef(specStatus);
   const specLoadRequestRef = useRef(0);
 
@@ -758,7 +725,7 @@ function MobileMonitorPage() {
   const strategiesLoaded = loadedModules.has('strategies');
   const chartsLoaded = loadedModules.has('charts');
   const moreLoaded = loadedModules.has('more');
-  const legacyStrategiesNeeded = false;
+
 
   const handleExitItemsChange = useCallback(
     (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
@@ -802,20 +769,18 @@ function MobileMonitorPage() {
     if (ordersLoaded && ordersState.status === 'idle') {
       void dispatch(fetchOrders({ page: 1, pageSize: 40 }));
     }
-    if (legacyStrategiesNeeded && strategiesState.status === 'idle') {
-      void dispatch(loadStrategies({ period: 'day' }));
-    }
+
     if (moreLoaded && notificationsState.status === 'idle') {
       void dispatch(fetchNotifications({ limit: 30 }));
     }
   }, [
     dispatch,
-    legacyStrategiesNeeded,
+
     moreLoaded,
     notificationsState.status,
     ordersLoaded,
     ordersState.status,
-    strategiesState.status,
+
     token
   ]);
 
@@ -936,22 +901,6 @@ function MobileMonitorPage() {
     };
   }, [dispatch, moreLoaded, notificationsState.status, store, token]);
 
-  useEffect(() => {
-    if (!token || !legacyStrategiesNeeded || strategiesState.status !== 'succeeded') {
-      return;
-    }
-    const strategyClient = new StrategyRealtimeClient({
-      dispatch,
-      tokenProvider: () => store.getState().auth.token,
-      stateProvider: () => store.getState()
-    });
-    strategyRealtimeRef.current = strategyClient;
-    void strategyClient.connect();
-    return () => {
-      strategyRealtimeRef.current = null;
-      void strategyClient.disconnect();
-    };
-  }, [dispatch, legacyStrategiesNeeded, store, strategiesState.status, token]);
 
   useEffect(() => {
     if (!token || !accountLoaded || !brokerAccountId) {
@@ -1070,59 +1019,10 @@ function MobileMonitorPage() {
         : orders;
   const displayedOrders = scopedOrders.slice(0, 12);
 
-  const strategyRuntimeState = strategiesState.runtime;
-  const specStrategyRows = useMemo(
-    () => {
-      const currentState = store.getState();
-      const rootState =
-        currentState.strategies.runtime === strategyRuntimeState
-          ? currentState
-          : {
-              ...currentState,
-              strategies: {
-                ...currentState.strategies,
-                runtime: strategyRuntimeState
-              }
-            };
-      return buildSpecStrategyRows(specDeployments, rootState);
-    },
-    [specDeployments, store, strategyRuntimeState]
-  );
-  const shouldBuildLegacyRows = false;
-  const legacyStrategyRows = useMemo<StrategyRow[]>(() => {
-    if (!shouldBuildLegacyRows) {
-      return [];
-    }
-    const currentState = store.getState();
-    const rootState =
-      currentState.strategies.runtime === strategyRuntimeState
-        ? currentState
-        : {
-            ...currentState,
-            strategies: {
-              ...currentState.strategies,
-              runtime: strategyRuntimeState
-            }
-          };
-    return strategies.map((strategy) => {
-      const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
-      return {
-        strategy,
-        group: 'legacy',
-        performance,
-        pnl: resolveStrategyPnl(strategy, performance),
-        winRate: resolveStrategyWinRate(strategy, performance),
-        drawdown: resolveStrategyDrawdown(strategy, performance),
-        trades: resolveStrategyTrades(strategy, performance),
-        staleness: resolveStaleness(rootState, strategy),
-        log: resolveRuntimeLog(rootState, strategy)
-      };
-    });
-  }, [shouldBuildLegacyRows, store, strategies, strategiesState.performance, strategyRuntimeState]);
-  const strategyRowsAll = useMemo(
-    () => (legacyStrategyRows.length ? [...specStrategyRows, ...legacyStrategyRows] : specStrategyRows),
-    [legacyStrategyRows, specStrategyRows]
-  );
+
+  const specStrategyRows = useMemo(() => buildSpecStrategyRows(specDeployments, store.getState()), [specDeployments, store]);
+
+
   const visibleStrategyRows = useMemo(
     () =>
       specStrategyRows.filter((row) => {
@@ -1535,9 +1435,7 @@ function MobileMonitorPage() {
                   className={styles.iconButton}
                   onClick={() => {
                     setSpecStatus('idle');
-                    if (strategyGroup === 'legacy') {
-                      void dispatch(loadStrategies({ refresh: true, period: 'day' }));
-                    }
+
                   }}
                 >
                   ↻
@@ -1556,9 +1454,6 @@ function MobileMonitorPage() {
                 <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Average Win Rate', '平均胜率')}</span><strong>{formatPct(strategyTotals.count ? strategyTotals.winRate / strategyTotals.count : 0)}</strong></div>
                 <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Trades', '成交')}</span><strong>{compactNumber.format(strategyTotals.trades)}</strong></div>
               </div>
-            </div>
-            <div className={styles.groupSwitch}>
-              <button type="button" className={clsx(strategyGroup === 'spec' && styles.groupSwitchActive)} onClick={() => setStrategyGroup('spec')}>{l('Spec Strategies', 'Spec 策略')}</button>
             </div>
             <div className={styles.tableHeader}>
               <span>{l('Strategy / Symbol', '策略 / 合约')}</span>
@@ -1589,7 +1484,7 @@ function MobileMonitorPage() {
                   </span>
                   <span>{formatPct(row.winRate)} ›</span>
                 </div>
-              )) : <div className={styles.emptyState}>{strategyGroup === 'spec' && specStatus === 'loading' ? l('Loading Spec strategies.', 'Spec 策略加载中。') : l('No strategy records.', '暂无策略记录。')}</div>}
+              )) : <div className={styles.emptyState}>{specStatus === 'loading' ? l('Loading Spec strategies.', 'Spec 策略加载中。') : l('No strategy records.', '暂无策略记录。')}</div>}
             </div>
             {screenersVisible && strategiesLoaded ? (
               <Suspense fallback={null}><MobileScreenersSection onOpenSymbol={(symbol) => setSheet({ type: 'kline', symbol })} /></Suspense>
@@ -1685,7 +1580,7 @@ function MobileMonitorPage() {
               <div className={styles.metricGridThree}>
                 <div className={styles.serviceCell}><div className={styles.metricLabel}>API</div><div className={styles.positive}>{l('Normal', '正常')}</div></div>
                 <div className={styles.serviceCell}><div className={styles.metricLabel}>Orders</div><div className={ordersState.status === 'failed' ? styles.negative : styles.positive}>{ordersState.status === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</div></div>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div className={strategiesState.status === 'failed' ? styles.negative : styles.positive}>{strategiesState.status === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</div></div>
+                <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div className={specStatus === 'failed' ? styles.negative : styles.positive}>{specStatus === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</div></div>
               </div>
             </div>
             <div className={styles.sectionHeader}>
@@ -1753,7 +1648,7 @@ function MobileMonitorPage() {
             klineStatus={marketStatus}
             positions={positions}
             exitTargets={exitOverlayTargets}
-            strategyRows={strategyRowsAll}
+            strategyRows={specStrategyRows}
             orderFilterDraft={orderFilterDraft}
             setOrderFilterDraft={setOrderFilterDraft}
             applyOrderFilters={applyOrderFilters}
@@ -2033,19 +1928,14 @@ function StrategyDetailSheet({
   rootState: RootState;
   onClose: () => void;
 }) {
-  const dispatch = useAppDispatch();
+
   const token = useAppSelector((state) => state.auth.token);
-  const strategiesState = useAppSelector((state) => state.strategies);
+
   const isLegacy = !strategy.id.startsWith('spec-');
-  const performance = resolveStrategyPerformance(strategy, strategiesState.performance);
-  const weeklyPerformance = strategiesState.performance[strategy.id]?.week ?? null;
+  const performance = strategy.performanceSnapshot ?? null;
+
   const [specPerformance, setSpecPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
 
-  useEffect(() => {
-    if (isLegacy && !weeklyPerformance?.calendar) {
-      void dispatch(loadStrategyPerformanceCalendar({ strategyId: strategy.id, period: 'week' }));
-    }
-  }, [dispatch, isLegacy, strategy.id, weeklyPerformance?.calendar]);
 
   useEffect(() => {
     if (isLegacy || !token || strategy.specDeploymentId == null) {
@@ -2073,14 +1963,13 @@ function StrategyDetailSheet({
 
   const dayValues = useMemo(() => {
     const pnlByDate = new Map<string, number>();
-    (weeklyPerformance?.calendar?.months ?? []).flatMap((month) => month.days).forEach((day) => pnlByDate.set(day.date, day.pnl));
     (specPerformance?.byDay ?? []).forEach((day) => pnlByDate.set(day.date, day.netPnl));
     const today = formatMarketDate(new Date());
     return Array.from({ length: 7 }, (_, index) => {
       const date = shiftDateKey(today, index - 6);
       return { date, pnl: pnlByDate.get(date) ?? 0 };
     });
-  }, [specPerformance?.byDay, weeklyPerformance?.calendar]);
+  }, [specPerformance?.byDay]);
 
   const todayPnl = specPerformance?.byDay.find((day) => day.date === formatMarketDate(new Date()))?.netPnl;
   const detailPnl = todayPnl ?? resolveStrategyPnl(strategy, performance);
@@ -2128,25 +2017,17 @@ function StrategyPerformanceSheet({
   rows: Array<Pick<StrategyRow, 'strategy' | 'group' | 'pnl' | 'winRate' | 'drawdown' | 'trades'>>;
   onClose: () => void;
 }) {
-  const dispatch = useAppDispatch();
+
   const token = useAppSelector((state) => state.auth.token);
-  const performanceMap = useAppSelector((state) => state.strategies.performance);
+
   const [range, setRange] = useState<StrategyPerformanceRange>('day');
   const [specPerformanceMap, setSpecPerformanceMap] = useState<Record<number, SpecDeploymentPerformanceSummary>>({});
-  const legacyIds = useMemo(
-    () => rows.filter((row) => row.group === 'legacy').map((row) => row.strategy.id).join(','),
-    [rows]
-  );
+
   const specIds = useMemo(
     () => rows.filter((row) => row.group === 'spec').map((row) => row.strategy.specDeploymentId).filter((id): id is number => id != null).join(','),
     [rows]
   );
 
-  useEffect(() => {
-    legacyIds.split(',').filter(Boolean).forEach((strategyId) => {
-      void dispatch(loadStrategyPerformanceSummary({ strategyId, period: range }));
-    });
-  }, [dispatch, legacyIds, range]);
 
   useEffect(() => {
     if (!token || !specIds) {
@@ -2189,7 +2070,7 @@ function StrategyPerformanceSheet({
         </div>
         <div className={styles.performanceList}>
           {rows.map((row) => {
-            const snapshot = performanceMap[row.strategy.id]?.[range] ?? null;
+            const snapshot = row.strategy.performanceSnapshot ?? null;
             const specSnapshot = row.strategy.specDeploymentId == null ? null : specPerformanceMap[row.strategy.specDeploymentId] ?? null;
             const pnl = specSnapshot?.netPnl ?? (snapshot ? resolveStrategyPnl(row.strategy, snapshot) : row.pnl);
             const drawdown = specSnapshot?.maxDrawdown ?? (snapshot ? resolveStrategyDrawdown(row.strategy, snapshot) : row.drawdown);
@@ -2242,4 +2123,3 @@ const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string, bars: M
     .filter((marker): marker is TradeMarker => marker !== null);
 
 export default MobileMonitorPage;
-

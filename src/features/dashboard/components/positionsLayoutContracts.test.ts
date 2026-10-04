@@ -10,8 +10,8 @@ const accountSummarySource = readFileSync('src/features/dashboard/components/Acc
 const mobileSource = readFileSync('src/pages/MobileMonitorPage.tsx', 'utf8');
 
 describe('Account, positions, and Watchlist layout contracts', () => {
-  it('syncs asset ATR/SL/TP for authenticated SPEC users while legacy strategy UI is disabled', () => {
-    assert.match(dashboardSource, /const LEGACY_STRATEGY_UI_ENABLED = false/);
+  it('syncs asset ATR/SL/TP for authenticated SPEC users after legacy strategy removal', () => {
+    assert.doesNotMatch(dashboardSource, /strategiesSlice|strategiesThunks|strategyRealtime|LEGACY_STRATEGY_UI_ENABLED/);
     assert.match(dashboardSource, /\{token \? \(\s*<Suspense fallback=\{null\}>\s*<ExitEngineCompactPanel\s+hidden/);
     assert.doesNotMatch(dashboardSource, /exitEngineSyncReady|setExitEngineSyncReady/);
     assert.match(dashboardSource, /onItemsChange=\{handleExitItemsChange\}/);

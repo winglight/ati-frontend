@@ -1,10 +1,11 @@
+import { useLogsStream } from '../hooks/useLogsStream';
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeader from './components/PageHeader';
 import layoutStyles from './PageLayout.module.css';
 import styles from './LogsPage.module.css';
 import { DEFAULT_LOG_LEVELS, compressLevels, expandLevels, sortLevels } from '../utils/logLevels';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { fetchLogs, pollLogs } from '@store/thunks/logs';
+import { fetchLogs } from '@store/thunks/logs';
 import {
   resetFilters,
   setDateRange,
@@ -95,21 +96,7 @@ function LogsPage() {
     }
   }, [dispatch, logsState.status]);
 
-  useEffect(() => {
-    if (logsState.page !== 1 || logsState.status === 'idle') {
-      return;
-    }
-
-    const tick = () => {
-      void dispatch(pollLogs());
-    };
-
-    tick();
-    const interval = window.setInterval(tick, 5000);
-    return () => {
-      window.clearInterval(interval);
-    };
-  }, [dispatch, logsState.page, logsState.status, logsState.pageSize]);
+  useLogsStream(true);
 
   useEffect(() => {
     setSearchInput(logsState.filters.search);
@@ -216,7 +203,7 @@ function LogsPage() {
   const isLoading = logsState.status === 'loading';
   const streamStatusLabel = (() => {
     switch (logsState.streamStatus) {
-      case 'polling':
+      case 'connecting':
         return l('Checking for updates…', '检查更新中…');
       case 'active':
         return l('Auto-refresh enabled', '自动刷新已开启');
@@ -462,4 +449,3 @@ function LogsPage() {
 }
 
 export default LogsPage;
-

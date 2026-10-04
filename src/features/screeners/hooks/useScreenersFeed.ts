@@ -17,18 +17,8 @@ export const useScreenersFeed = () => {
     if (!token) {
       return;
     }
-    let task = dispatch(loadScreenerSummaries());
-    // Persisted cycle projections can be enriched after the live summary arrives.
-    const refresh = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        task.abort();
-        task = dispatch(loadScreenerSummaries());
-      }
-    }, 30_000);
-    return () => {
-      task.abort();
-      window.clearInterval(refresh);
-    };
+    const task = dispatch(loadScreenerSummaries());
+    return () => task.abort();
   }, [dispatch, token]);
 
   useEffect(() => {

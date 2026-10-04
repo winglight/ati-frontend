@@ -44,7 +44,7 @@ import {
   setMarketDataSubscriptions,
   setMarketDataSubscriptionsStatus,
   setMarketDataSubscriptionsStreamingEnabled
-} from '@store/slices/strategiesSlice';
+} from '@store/slices/marketSubscriptionsSlice';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
@@ -582,7 +582,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     error: subscriptionError,
     updatedAt: subscriptionUpdatedAt,
     telemetry: subscriptionTelemetry
-  } = useAppSelector((state) => state.strategies.marketDataSubscriptions);
+  } = useAppSelector((state) => state.marketSubscriptions);
   // File-backed cache management and product backfill were removed.  Redis
   // history status remains available on the Historical Cache tab.
   const showCacheTab = false;

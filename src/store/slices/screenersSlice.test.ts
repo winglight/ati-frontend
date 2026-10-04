@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import reducer, {
   initialScreenersState,
-  screenersRealtimeEnvelopeReceived
+  screenersRealtimeEnvelopeReceived,
+  screenersSnapshotRequested
 } from './screenersSlice.js';
 import { loadScreenerSummaries } from '@store/thunks/screeners';
 
@@ -56,6 +57,13 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(runtime?.summary?.eventCount, 2);
     assert.deepEqual(runtime?.summary?.lastCycleResult, cycle);
     assert.equal(state.itemsById['small-cap-hod'].definition.name, 'Small Cap HOD');
+    assert.equal(state.realtime.needsSnapshot, true, 'a changed cycle must refresh persisted results');
+    const acknowledged = reducer(state, screenersSnapshotRequested());
+    const unchanged = reducer(acknowledged, screenersRealtimeEnvelopeReceived({
+      event: 'screener.runtime.summary',
+      payload: { screenerId: 'small-cap-hod', payload: { state: 'RUNNING', lastCycleResult: cycle } }
+    }));
+    assert.equal(unchanged.realtime.needsSnapshot, false, 'unchanged cycles must not repeat HTTP requests');
   });
 
   it('preserves saved rounds when an empty live cycle or reconnect snapshot arrives', () => {

@@ -1,10 +1,10 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { LogEntry } from '@services/logsApi';
-import { fetchLogs, pollLogs } from '@store/thunks/logs';
+import type { LogEntry, LogStreamResult } from '@services/logsApi';
+import { fetchLogs } from '@store/thunks/logs';
 import { compressLevels } from '../../utils/logLevels';
 
 export type LogsStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
-export type LogsStreamStatus = 'idle' | 'polling' | 'active' | 'failed';
+export type LogsStreamStatus = 'idle' | 'connecting' | 'active' | 'failed';
 
 interface LogsFiltersState {
   levels: string[];
@@ -106,6 +106,55 @@ const logsSlice = createSlice({
     setAutoTail(state, action: PayloadAction<boolean>) {
       state.autoTail = action.payload;
     },
+    logsStreamStatusChanged(state, action: PayloadAction<{ status: LogsStreamStatus; error?: string | null }>) {
+      state.streamStatus = action.payload.status;
+      state.streamError = action.payload.error ?? null;
+    },
+    logsStreamReceived(state, action: PayloadAction<LogStreamResult>) {
+        if (typeof action.payload.latestSequence === 'number' && Number.isFinite(action.payload.latestSequence)) {
+          state.latestSequence = action.payload.latestSequence;
+        }
+
+        if (action.payload.availableLevels.length > 0) {
+          state.availableLevels = action.payload.availableLevels;
+        }
+
+        if (action.payload.availableModules.length > 0) {
+          state.availableModules = action.payload.availableModules;
+        }
+
+        if (action.payload.sourcePath) {
+          state.sourcePath = action.payload.sourcePath;
+        }
+
+        if (action.payload.sourcePaths.length > 0) {
+          state.sourcePaths = action.payload.sourcePaths;
+        }
+
+        if (action.payload.sourceUpdatedAt) {
+          state.sourceUpdatedAt = action.payload.sourceUpdatedAt;
+        }
+
+        if (action.payload.generatedAt) {
+          state.generatedAt = action.payload.generatedAt;
+        }
+
+        if (state.page === 1 && action.payload.entries.length > 0) {
+          const knownSequences = new Set(state.entries.map((entry) => entry.sequence));
+          const newEntries = action.payload.entries.filter(
+            (entry) => !knownSequences.has(entry.sequence)
+          );
+
+          if (newEntries.length > 0) {
+            const combined = [...newEntries, ...state.entries];
+            state.entries = combined.slice(0, state.pageSize);
+            state.total += newEntries.length;
+          }
+        }
+
+        state.streamStatus = 'active';
+        state.streamError = null;
+    },
     resetFilters(state) {
       state.filters = createDefaultFilters();
       state.page = 1;
@@ -157,63 +206,13 @@ const logsSlice = createSlice({
         state.streamError = state.error;
         state.sourcePaths = [];
       })
-      .addCase(pollLogs.pending, (state) => {
-        state.streamStatus = 'polling';
-        state.streamError = null;
-      })
-      .addCase(pollLogs.fulfilled, (state, action) => {
-        if (typeof action.payload.latestSequence === 'number' && Number.isFinite(action.payload.latestSequence)) {
-          state.latestSequence = action.payload.latestSequence;
-        }
-
-        if (action.payload.availableLevels.length > 0) {
-          state.availableLevels = action.payload.availableLevels;
-        }
-
-        if (action.payload.availableModules.length > 0) {
-          state.availableModules = action.payload.availableModules;
-        }
-
-        if (action.payload.sourcePath) {
-          state.sourcePath = action.payload.sourcePath;
-        }
-
-        if (action.payload.sourcePaths.length > 0) {
-          state.sourcePaths = action.payload.sourcePaths;
-        }
-
-        if (action.payload.sourceUpdatedAt) {
-          state.sourceUpdatedAt = action.payload.sourceUpdatedAt;
-        }
-
-        if (action.payload.generatedAt) {
-          state.generatedAt = action.payload.generatedAt;
-        }
-
-        if (state.page === 1 && action.payload.entries.length > 0) {
-          const knownSequences = new Set(state.entries.map((entry) => entry.sequence));
-          const newEntries = action.payload.entries.filter(
-            (entry) => !knownSequences.has(entry.sequence)
-          );
-
-          if (newEntries.length > 0) {
-            const combined = [...newEntries, ...state.entries];
-            state.entries = combined.slice(0, state.pageSize);
-            state.total += newEntries.length;
-          }
-        }
-
-        state.streamStatus = 'active';
-        state.streamError = null;
-      })
-      .addCase(pollLogs.rejected, (state, action) => {
-        state.streamStatus = 'failed';
-        state.streamError = (action.payload as string) ?? action.error.message ?? '实时日志更新失败';
-      });
+;
   }
 });
 
 export const {
+  logsStreamStatusChanged,
+  logsStreamReceived,
   setPage,
   setPageSize,
   setLevels,

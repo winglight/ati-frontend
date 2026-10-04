@@ -26,8 +26,8 @@ import PineEnabledMarketChart, {
 } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
-import MarketNewsPanel from './MarketNewsPanel';
-import type { BuiltInIndicatorSnapshot, MarketNewsList } from '@services/marketApi';
+
+import type { BuiltInIndicatorSnapshot,  } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import styles from './MarketMonitorPanel.module.css';
@@ -53,9 +53,8 @@ interface MarketMonitorPanelProps {
   monitorActive: boolean;
   authToken?: string | null;
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
-  marketNews?: MarketNewsList | null;
-  marketNewsError?: string | null;
-  onRefreshNews?: (forceRefresh?: boolean) => Promise<void>;
+
+
   builtinIndicatorsError?: string | null;
   position: PositionItem | null;
   riskRule: RiskRuleItem | null;
@@ -396,9 +395,8 @@ export const resolveRiskPrice = (
   monitorActive,
   authToken = null,
   builtinIndicators = null,
-  marketNews = null,
-  marketNewsError = null,
-  onRefreshNews,
+
+
   builtinIndicatorsError = null,
   position,
   onSymbolChange,
@@ -437,7 +435,7 @@ export const resolveRiskPrice = (
   });
   const builtinIndicatorVisibility = builtinPreference.visibility;
   const builtinIndicatorSettings = builtinPreference.settings;
-  const [newsVisible, setNewsVisible] = useState(false);
+
   const [fullscreen, setFullscreen] = useState(false);
   const [chartHeight, setChartHeight] = useState(620);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
@@ -643,7 +641,7 @@ export const resolveRiskPrice = (
   return (
     <section className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
       <div className={styles.body}>
-        <div className={`${styles.marketWorkspace} ${newsVisible ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
+        <div className={`${styles.marketWorkspace} ${styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
@@ -711,16 +709,7 @@ export const resolveRiskPrice = (
                   builtinIndicatorsError={builtinIndicatorsError}
                 />
                 <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
-                <button
-                  type="button"
-                  className={`${styles.actionButton} ${styles.newsButton} ${newsVisible ? styles.newsButtonActive : ''}`.trim()}
-                  onClick={() => setNewsVisible((visible) => !visible)}
-                  aria-pressed={newsVisible}
-                  aria-label={newsVisible ? l('Hide news', '关闭新闻列表') : l('Show news', '显示新闻列表')}
-                  title={newsVisible ? l('Hide news', '关闭新闻列表') : l('Show news', '显示新闻列表')}
-                >
-                  N
-                </button>
+
                 <button
                   type="button"
                   className={styles.actionButton}
@@ -773,7 +762,7 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-        {newsVisible ? <MarketNewsPanel token={authToken} news={marketNews} error={marketNewsError} onRefresh={onRefreshNews} /> : null}
+
         </div>
       </div>
     </section>

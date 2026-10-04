@@ -45,27 +45,16 @@ const createOrder = (symbol: string): DashboardData['orders'][number] => ({
   updatedAt: '2024-01-01T00:00:00.000Z'
 });
 
-const createStrategy = (symbol: string): DashboardData['strategies'][number] => ({
-  id: `${symbol}-strategy`,
-  name: `${symbol} strategy`,
-  symbol,
-  status: 'running',
-  mode: 'live',
-  returnRate: 0
-});
-
 (() => {
   const symbols = [createSymbolInfo('ES'), createSymbolInfo('MNQ')];
   const positions = [createPosition('ES')];
   const orders = [createOrder('MES')];
-  const strategies = [createStrategy('RTY')];
 
   const preferredResult = resolveInitialSymbol({
     preferredSymbol: ' MNQ ',
     symbols,
     positions,
-    orders,
-    strategies
+    orders
   });
   assertEqual(preferredResult, 'MNQ', 'Preferred symbol should take precedence over other candidates');
 
@@ -73,8 +62,7 @@ const createStrategy = (symbol: string): DashboardData['strategies'][number] => 
     preferredSymbol: null,
     symbols,
     positions,
-    orders,
-    strategies
+    orders
   });
   assertEqual(positionResult, 'ES', 'Positions should be considered when no preferred symbol is provided');
 
@@ -82,30 +70,15 @@ const createStrategy = (symbol: string): DashboardData['strategies'][number] => 
     preferredSymbol: null,
     symbols,
     positions: [],
-    orders,
-    strategies
+    orders
   });
   assertEqual(orderResult, 'MES', 'Orders should provide the next fallback when no positions are available');
-
-  const strategyResult = resolveInitialSymbol({
-    preferredSymbol: null,
-    symbols,
-    positions: [],
-    orders: [],
-    strategies
-  });
-  assertEqual(
-    strategyResult,
-    'RTY',
-    'Strategies should be used when positions and orders are unavailable'
-  );
 
   const directoryResult = resolveInitialSymbol({
     preferredSymbol: null,
     symbols,
     positions: [],
-    orders: [],
-    strategies: []
+    orders: []
   });
   assertEqual(
     directoryResult,

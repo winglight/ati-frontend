@@ -24,10 +24,6 @@ const createFrontendProxy = (devProxyTarget: string) => ({
     target: devProxyTarget,
     changeOrigin: true
   },
-  '/strategies': {
-    target: devProxyTarget,
-    changeOrigin: true
-  },
   '^/specs(?:/|$)': {
     target: devProxyTarget,
     changeOrigin: true
@@ -49,18 +45,6 @@ const createFrontendProxy = (devProxyTarget: string) => ({
     changeOrigin: true
   },
   '/trade_logs': {
-    target: devProxyTarget,
-    changeOrigin: true
-  },
-  '/ai-model-ops': {
-    target: devProxyTarget,
-    changeOrigin: true
-  },
-  '/news-service': {
-    target: devProxyTarget,
-    changeOrigin: true
-  },
-  '/llm': {
     target: devProxyTarget,
     changeOrigin: true
   },
@@ -98,7 +82,6 @@ const spaNavigationRoutes = [
   /^\/audit$/,
   /^\/orders$/,
   /^\/risk-rules$/,
-  /^\/strategies$/
 ];
 
 function getManualChunk(id: string): string | undefined {
@@ -115,7 +98,6 @@ function getManualChunk(id: string): string | undefined {
     normalized.includes('/src/components/OrderSummaryCard') ||
     normalized.includes('/src/hooks/useOrdersRealtime') ||
     normalized.includes('/src/services/accountRealtime') ||
-    normalized.includes('/src/services/strategyRealtime') ||
     normalized.includes('/src/utils/riskRules') ||
     normalized.includes('/src/features/dashboard/utils/') ||
     normalized.includes('/src/features/dashboard/components/AccountSummaryCard') ||

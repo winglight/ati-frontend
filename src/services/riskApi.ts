@@ -1016,16 +1016,6 @@ export interface ExitOrderPage {
   has_next: boolean;
 }
 
-export interface ExitSimulationOverview {
-  active_symbols: string[];
-  metrics: {
-    dry_run_intents: number;
-    executed_intents: number;
-    exec_plan_ready: number;
-  };
-  recent_intents: ExitIntentItem[];
-  timestamp?: string | null;
-}
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -1188,10 +1178,6 @@ export const fetchExitOrdersPage = async (
   return fetchJson<ExitOrderPage>(`/risk/exit/orders?${searchParams}`, token, { method: 'GET' });
 };
 
-export const fetchExitSimulationOverview = async (
-  token: string
-): Promise<ExitSimulationOverview> =>
-  fetchJson<ExitSimulationOverview>('/risk/exit/simulation-overview', token, { method: 'GET' });
 
 export const saveExitSettings = async (
   token: string,

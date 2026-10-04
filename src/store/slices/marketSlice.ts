@@ -16,7 +16,7 @@ import { dedupeMarketBars } from '@services/marketApi';
 import { applyMarketPriceToBars } from '@features/market/bars/barLifecycle';
 import { MAX_CACHED_KLINE_BARS } from '@features/market/history/initialBarLoadPolicy';
 import { fetchEarlierMarketBars } from '@store/thunks/fetchEarlierMarketBars';
-import type { BuiltInIndicatorSnapshot, MarketNewsList } from '@services/marketApi';
+import type { BuiltInIndicatorSnapshot,  } from '@services/marketApi';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
@@ -55,7 +55,7 @@ interface MarketState {
   history: KlineHistoryPagingState;
   subscription: MarketSubscriptionState;
   builtinIndicators: BuiltInIndicatorSnapshot | null;
-  news: MarketNewsList | null;
+
 }
 
 const initialState: MarketState = {
@@ -93,7 +93,7 @@ const initialState: MarketState = {
     connectionStatus: 'idle'
   },
   builtinIndicators: null,
-  news: null
+
 };
 
 interface UpsertMarketBarPayload {
@@ -228,7 +228,7 @@ const marketSlice = createSlice({
         state.availability = null;
         state.ticker = null;
         state.builtinIndicators = null;
-        state.news = null;
+
       }
       state.selectedSymbol = action.payload;
     },
@@ -344,19 +344,7 @@ const marketSlice = createSlice({
       if (state.builtinIndicators && incoming.revision < state.builtinIndicators.revision) return;
       state.builtinIndicators = incoming;
     },
-    setMarketNewsList(state, action: PayloadAction<MarketNewsList | null>) {
-      const incoming = action.payload;
-      if (!incoming) {
-        state.news = null;
-        return;
-      }
-      if (
-        state.selectedSymbol &&
-        incoming.symbol.trim().toUpperCase() !== state.selectedSymbol.trim().toUpperCase()
-      ) return;
-      if (state.news && incoming.revision < state.news.revision) return;
-      state.news = incoming;
-    },
+
     applyMarketPriceToKline(state, action: PayloadAction<ApplyMarketPriceToKlinePayload>) {
       const { symbol, timeframe, price, updatedAt, intervalSeconds, volumeDelta } = action.payload;
       if (!symbol || !timeframe || !Number.isFinite(intervalSeconds) || intervalSeconds <= 0) return;
@@ -668,7 +656,7 @@ export const {
   setMarketAvailability,
   setTickerSnapshot,
   setBuiltinIndicatorSnapshot,
-  setMarketNewsList,
+
   applyMarketPriceToKline,
   upsertMarketBar,
   setMarketSubscriptionPending,

@@ -1,4 +1,4 @@
-import { buildZonedDate } from '@features/strategies/utils/dateAggregation';
+import { buildZonedDate } from '@utils/dateAggregation';
 import { getBrowserResolvedTimeZone } from './timezone';
 
 const parseDateInput = (value: string): { year: number; month: number; day: number } | null => {

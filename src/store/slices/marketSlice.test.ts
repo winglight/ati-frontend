@@ -11,7 +11,6 @@ import marketReducer, {
   setSelectedTimeframe,
   setBuiltinIndicatorSnapshot,
   setMarketKlineSnapshot,
-  setMarketNewsList,
   setTickerSnapshot,
   upsertMarketBar
 } from './marketSlice';
@@ -311,19 +310,10 @@ state = marketReducer(state, setBuiltinIndicatorSnapshot({
   asOf: '2026-09-13T00:00:00Z',
   series: []
 }));
-state = marketReducer(state, setMarketNewsList({
-  schemaVersion: 'market_news_list.v1',
-  symbol: 'ES',
-  revision: 3,
-  asOf: '2026-09-13T00:00:00Z',
-  items: []
-}));
 assert(state.builtinIndicators?.revision === 2, 'matching built-in indicators should be retained');
-assert(state.news?.revision === 3, 'matching market news should be retained');
 
 state = marketReducer(state, setSelectedSymbol('NQ'));
 assert(state.builtinIndicators === null, 'symbol changes should clear built-in indicator data');
-assert(state.news === null, 'symbol changes should clear market news data');
 
 console.log('marketSlice realtime aggregation tests passed');
 

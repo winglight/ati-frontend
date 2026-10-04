@@ -241,15 +241,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.newsButton {
-  color: #94a3b8;
-  font-weight: 700;
-}
 
-.newsButtonActive {
-  color: #111827;
-  border-color: #64748b;
-}
 
 .monitorPaused {
   background: #eff4fb;

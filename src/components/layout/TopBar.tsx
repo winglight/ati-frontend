@@ -121,7 +121,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
   const { user, token: authToken } = useAppSelector((state) => state.auth);
   const { items: subscriptions, error: subscriptionsError } = useAppSelector(
-    (state) => state.strategies.marketDataSubscriptions
+    (state) => state.marketSubscriptions
   );
   const systemInfo = useAppSelector((state) => state.system.info);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
@@ -1024,4 +1024,3 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
 }
 
 export default TopBar;
-

@@ -21,7 +21,7 @@ import {
   setMarketSubscriptionReady,
   setTickerSnapshot,
   setBuiltinIndicatorSnapshot,
-  setMarketNewsList,
+
   updateDepthSnapshot,
   upsertMarketBar
 } from '@store/slices/marketSlice';
@@ -40,7 +40,7 @@ import {
   resolveAggregationWindow,
   dedupeMarketBars,
   type BuiltInIndicatorSnapshot,
-  type MarketNewsList
+
 } from './marketApi';
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -115,7 +115,7 @@ const DEFAULT_SUBSCRIPTION_TOPICS = [
   'market.price.latest',
   'market.bar',
   'market.indicators',
-  'market.news'
+
 ] as const;
 
 const DOM_TOPIC_BASES = ['market.dom', 'market.depth'] as const;
@@ -157,7 +157,7 @@ const KNOWN_TOPIC_BASES = [
   'market.bar',
   'market.kline',
   'market.indicators',
-  'market.news',
+
   'dom',
   'depth',
   'ticker',
@@ -1670,11 +1670,7 @@ export class MarketRealtimeClient {
           this.dispatch(setBuiltinIndicatorSnapshot(eventPayload as unknown as BuiltInIndicatorSnapshot));
         }
         break;
-      case 'market.news':
-        if (this.isRecord(eventPayload) && eventPayload.schemaVersion === 'market_news_list.v1') {
-          this.dispatch(setMarketNewsList(eventPayload as unknown as MarketNewsList));
-        }
-        break;
+
       default:
         this.log('ignoring event for unsupported topic', eventName);
         break;

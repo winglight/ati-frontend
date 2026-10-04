@@ -1,9 +1,10 @@
+import { useLogsStream } from '../../hooks/useLogsStream';
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import styles from './LogsModal.module.css';
 import { DEFAULT_LOG_LEVELS, expandLevels, sortLevels } from '../../utils/logLevels';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { fetchLogs, pollLogs } from '@store/thunks/logs';
+import { fetchLogs } from '@store/thunks/logs';
 import { useTranslation } from '@i18n';
 import { displayLogLevel } from '@utils/runtimeDisplayLabels';
 import {
@@ -136,17 +137,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
     }
   }, [dispatch, logsState.status, open]);
 
-  useEffect(() => {
-    if (!open || !logsState.autoTail) {
-      return;
-    }
-    const interval = window.setInterval(() => {
-      void dispatch(pollLogs());
-    }, 5000);
-    return () => {
-      window.clearInterval(interval);
-    };
-  }, [dispatch, logsState.autoTail, open]);
+  useLogsStream(open);
 
   useEffect(() => {
     if (!open) {
@@ -277,8 +268,8 @@ function LogsModal({ open, onClose }: LogsModalProps) {
     if (logsState.streamStatus === 'failed') {
       return logsState.streamError ?? t('logs.modal.status.failed');
     }
-    if (logsState.streamStatus === 'polling') {
-      return t('logs.modal.status.polling');
+    if (logsState.streamStatus === 'connecting') {
+      return t('logs.modal.status.connecting');
     }
     if (logsState.streamStatus === 'active') {
       return t('logs.modal.status.active');
@@ -383,9 +374,6 @@ function LogsModal({ open, onClose }: LogsModalProps) {
   const handleToggleTail = (event: ChangeEvent<HTMLInputElement>) => {
     const enabled = event.target.checked;
     dispatch(setAutoTail(enabled));
-    if (enabled) {
-      void dispatch(pollLogs());
-    }
   };
 
   return (
@@ -593,4 +581,3 @@ function LogsModal({ open, onClose }: LogsModalProps) {
 }
 
 export default LogsModal;
-
