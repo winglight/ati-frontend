@@ -18,7 +18,7 @@ import {
   fetchBrokerAccountEquity as fetchBrokerEquityCurve,
   type BrokerAccountEquityRow
 } from '@services/pnlShareApi';
-import { formatDateKey } from '@features/strategies/utils/dateAggregation';
+import { formatDateKey } from '@utils/dateAggregation';
 import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';

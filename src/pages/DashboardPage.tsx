@@ -5,7 +5,7 @@ import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCar
 import type {
   PositionItem,
   RiskRuleItem,
-  StrategyPerformanceSnapshot,
+
   WatchlistGroup
 } from '@features/dashboard/types';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
@@ -16,11 +16,11 @@ import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
 import {
   fetchBuiltInIndicators,
-  fetchMarketNews,
+
   resolveAggregationWindow
 } from '@services/marketApi';
 import { RiskRealtimeClient } from '@services/riskRealtime';
-import { StrategyRealtimeClient } from '@services/strategyRealtime';
+
 import { getOrder, OrdersApiError } from '@services/ordersApi';
 import {
   WatchlistApiError,
@@ -42,7 +42,7 @@ import { fetchEarlierMarketBars } from '@store/thunks/fetchEarlierMarketBars';
 import {
   resetMarketHistory,
   setBuiltinIndicatorSnapshot,
-  setMarketNewsList,
+
   setSelectedSymbol,
   setSelectedTimeframe,
   updateDepthSnapshot
@@ -72,20 +72,11 @@ import {
   saveRiskRule,
   type SaveRiskRuleArgs
 } from '@store/thunks/riskRules';
-import {
-  loadStrategyTemplates,
-  loadStrategyFiles,
-  startStrategy,
-  stopStrategy,
-  deleteStrategy,
-  createStrategy,
-  updateStrategy,
-  type SaveStrategyArgs
-} from '@store/thunks/strategies';
+
 import styles from './DashboardPage.module.css';
 import { resetOrderCreation } from '@store/slices/ordersSlice';
 import { resetRiskRuleSave } from '@store/slices/riskSlice';
-import { resetStrategySave, selectStrategy } from '@store/slices/strategiesSlice';
+
 import { addToast } from '@store/slices/toastSlice';
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
@@ -99,17 +90,16 @@ import {
   sameExitOverlayTargets
 } from './dashboardExitTargets';
 
-const StrategyDetailModal = lazy(() => import('@components/modals/StrategyDetailModal'));
-const StrategyEditorModal = lazy(() => import('@components/modals/StrategyEditorModal'));
+
 const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
 const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
 const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
-const StrategiesPanel = lazy(() => import('@features/dashboard/components/StrategiesPanel'));
+
 const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
-const LEGACY_STRATEGY_UI_ENABLED = false;
+
 
 function LazyOnVisible({
   children,
@@ -181,31 +171,8 @@ function DashboardPage() {
   const orders = useMemo(() => ordersState.items, [ordersState.items]);
   const riskState = useAppSelector((state) => state.risk);
   const riskRules = riskState.rules;
-  const strategies = useAppSelector((state) => state.strategies.items);
-  const strategiesStatus = useAppSelector((state) => state.strategies.status);
-  const strategyMetricsMap = useAppSelector((state) => state.strategies.metrics);
-  const strategyPerformanceMap = useAppSelector((state) => state.strategies.performance);
-  const strategyRuntimeMap = useAppSelector((state) => state.strategies.runtime);
-  const strategyPerformanceSnapshots = useMemo<Record<string, StrategyPerformanceSnapshot | null>>(() => {
-    const result: Record<string, StrategyPerformanceSnapshot | null> = {};
-    for (const [strategyId, periods] of Object.entries(strategyPerformanceMap)) {
-      if (!periods) {
-        result[strategyId] = null;
-        continue;
-      }
-      const preferred =
-        periods['day'] ?? Object.values(periods).find((snapshot) => snapshot) ?? null;
-      result[strategyId] = preferred ?? null;
-    }
-    return result;
-  }, [strategyPerformanceMap]);
-  const strategiesFallbackMode = useAppSelector((state) => state.strategies.fallbackMode);
-  const strategyTemplates = useAppSelector((state) => state.strategies.templates);
-  const strategyTemplatesStatus = useAppSelector((state) => state.strategies.templatesStatus);
-  const strategyFiles = useAppSelector((state) => state.strategies.files);
-  const strategyFilesStatus = useAppSelector((state) => state.strategies.filesStatus);
-  const strategySaveStatus = useAppSelector((state) => state.strategies.saveStatus);
-  const strategySaveError = useAppSelector((state) => state.strategies.saveError ?? null);
+
+
   const symbols = useAppSelector((state) => state.market.symbols);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
   const timeframes = useAppSelector((state) => state.market.timeframes);
@@ -218,7 +185,7 @@ function DashboardPage() {
   const marketSubscription = useAppSelector((state) => state.market.subscription);
   const marketHistory = useAppSelector((state) => state.market.history);
   const builtinIndicators = useAppSelector((state) => state.market.builtinIndicators);
-  const marketNews = useAppSelector((state) => state.market.news);
+
   const notificationsState = useAppSelector((state) => state.notifications);
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const token = useAppSelector((state) => state.auth.token);
@@ -421,7 +388,7 @@ function DashboardPage() {
   const latestBarsRefreshAtRef = useRef(0);
   const marketRealtimeRef = useRef<MarketRealtimeClient | null>(null);
   const riskRealtimeRef = useRef<RiskRealtimeClient | null>(null);
-  const strategyRealtimeRef = useRef<StrategyRealtimeClient | null>(null);
+
 
   const [selectedOrder, setSelectedOrder] = useState<typeof orders[number] | null>(null);
   const [orderDetailOpen, setOrderDetailOpen] = useState(false);
@@ -432,16 +399,14 @@ function DashboardPage() {
   const [editingRiskRule, setEditingRiskRule] = useState<typeof riskRules[number] | null>(null);
   const [riskRuleDraft, setRiskRuleDraft] = useState<Partial<UpsertRiskRuleInput> | null>(null);
   const [riskRuleContext, setRiskRuleContext] = useState<RiskRuleEditorContext | null>(null);
-  const [strategyModalOpen, setStrategyModalOpen] = useState(false);
-  const [strategyEditorOpen, setStrategyEditorOpen] = useState(false);
-  const [editingStrategy, setEditingStrategy] = useState<typeof strategies[number] | null>(null);
-  const [strategyDetailId, setStrategyDetailId] = useState<string | null>(null);
+
+
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [orderEntrySymbol, setOrderEntrySymbol] = useState<string>('');
   const orderEntrySubmissionRef = useRef(false);
   const [subscriptionNotice, setSubscriptionNotice] = useState<string | null>(null);
   const [builtinIndicatorsError, setBuiltinIndicatorsError] = useState<string | null>(null);
-  const [marketNewsError, setMarketNewsError] = useState<string | null>(null);
+
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
@@ -452,23 +417,12 @@ function DashboardPage() {
   const riskRuleSaveStatus = riskState.saveStatus;
   const riskRuleSaveError = riskState.saveError ?? null;
 
-  const refreshMarketNews = useCallback(async (forceRefresh = false) => {
-    if (!token || !effectiveSymbol) return;
-    setMarketNewsError(null);
-    try {
-      const news = await fetchMarketNews(token, effectiveSymbol, { refresh: forceRefresh });
-      dispatch(setMarketNewsList(news));
-      setMarketNewsError(news.lastError ?? null);
-    } catch (reason) {
-      setMarketNewsError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }, [dispatch, effectiveSymbol, token]);
 
   useEffect(() => {
     if (!token || !effectiveSymbol || !chartTimeframe) return;
     let active = true;
     setBuiltinIndicatorsError(null);
-    setMarketNewsError(null);
+
     void fetchBuiltInIndicators(token, effectiveSymbol, chartTimeframe)
       .then((indicators) => {
         if (active) dispatch(setBuiltinIndicatorSnapshot(indicators));
@@ -476,9 +430,9 @@ function DashboardPage() {
       .catch((reason) => {
         if (active) setBuiltinIndicatorsError(reason instanceof Error ? reason.message : String(reason));
       });
-    void refreshMarketNews();
+
     return () => { active = false; };
-  }, [chartTimeframe, dispatch, effectiveSymbol, refreshMarketNews, token]);
+  }, [chartTimeframe, dispatch, effectiveSymbol, token]);
 
   useEffect(() => {
     chartTimeframeRef.current = chartTimeframe || null;
@@ -631,63 +585,6 @@ function DashboardPage() {
     };
   }, [accountStatus, dispatch, store, token]);
 
-  useEffect(() => {
-    if (!strategyEditorOpen) {
-      return;
-    }
-    if (strategyTemplatesStatus === 'idle') {
-      void dispatch(loadStrategyTemplates());
-    }
-  }, [dispatch, strategyEditorOpen, strategyTemplatesStatus]);
-
-  useEffect(() => {
-    if (!strategyEditorOpen) {
-      return;
-    }
-    if (strategyFilesStatus === 'idle') {
-      void dispatch(loadStrategyFiles());
-    }
-  }, [dispatch, strategyEditorOpen, strategyFilesStatus]);
-
-  useEffect(() => {
-    if (!strategyEditorOpen) {
-      return;
-    }
-    if (strategySaveStatus === 'succeeded') {
-      setStrategyEditorOpen(false);
-      setEditingStrategy(null);
-      dispatch(resetStrategySave());
-    }
-  }, [dispatch, strategyEditorOpen, strategySaveStatus]);
-
-  useEffect(() => {
-    if (!token) {
-      if (strategyRealtimeRef.current) {
-        void strategyRealtimeRef.current.disconnect();
-        strategyRealtimeRef.current = null;
-      }
-      return;
-    }
-
-    if (strategyRealtimeRef.current || strategiesStatus === 'loading') {
-      return;
-    }
-
-    const client = new StrategyRealtimeClient({
-      dispatch,
-      tokenProvider: () => store.getState().auth.token,
-      stateProvider: () => store.getState()
-    });
-    strategyRealtimeRef.current = client;
-    void client.connect();
-
-    return () => {
-      void client.disconnect();
-      if (strategyRealtimeRef.current === client) {
-        strategyRealtimeRef.current = null;
-      }
-    };
-  }, [dispatch, store, strategiesStatus, token]);
 
   useEffect(() => {
     if (!monitorActive || !effectiveSymbol || !chartTimeframe || chartViewportMeasured) return;
@@ -1363,130 +1260,6 @@ function DashboardPage() {
     [dispatch]
   );
 
-  const handleInspectStrategy = useCallback(
-    (strategy: typeof strategies[number]) => {
-      setStrategyDetailId(strategy.id);
-      setStrategyModalOpen(true);
-      dispatch(selectStrategy(strategy.id));
-    },
-    [dispatch]
-  );
-
-  const handleToggleStrategy = useCallback(
-    (strategy: typeof strategies[number]) => {
-      if (demoMode) {
-        dispatch(addToast(buildDemoModeToast()));
-        return;
-      }
-      if (strategy.status === 'running') {
-        void dispatch(stopStrategy({ strategyId: strategy.id }));
-      } else {
-        void dispatch(startStrategy({ strategyId: strategy.id }));
-      }
-    },
-    [demoMode, dispatch]
-  );
-
-  const handleDeleteStrategy = useCallback(
-    (strategyId: string) => {
-      if (demoMode) {
-        dispatch(addToast(buildDemoModeToast()));
-        return;
-      }
-      void dispatch(deleteStrategy({ strategyId }));
-      setStrategyModalOpen(false);
-      setStrategyDetailId(null);
-    },
-    [demoMode, dispatch]
-  );
-
-  const handleCreateStrategy = useCallback(() => {
-    if (demoMode) {
-      dispatch(addToast(buildDemoModeToast()));
-      return;
-    }
-    dispatch(resetStrategySave());
-    setEditingStrategy(null);
-    setStrategyEditorOpen(true);
-    if (strategyTemplatesStatus === 'idle') {
-      void dispatch(loadStrategyTemplates());
-    }
-  }, [demoMode, dispatch, strategyTemplatesStatus]);
-
-  const handleEditStrategy = useCallback(
-    (strategy: typeof strategies[number]) => {
-      if (demoMode) {
-        dispatch(addToast(buildDemoModeToast()));
-        return;
-      }
-      dispatch(resetStrategySave());
-      setEditingStrategy(strategy);
-      setStrategyEditorOpen(true);
-      if (strategyTemplatesStatus === 'idle') {
-        void dispatch(loadStrategyTemplates());
-      }
-    },
-    [demoMode, dispatch, strategyTemplatesStatus]
-  );
-
-  const handleCloseStrategyEditor = useCallback(() => {
-    setStrategyEditorOpen(false);
-    setEditingStrategy(null);
-    dispatch(resetStrategySave());
-  }, [dispatch]);
-
-  const handleSubmitStrategy = useCallback(
-    (payload: SaveStrategyArgs) => {
-      if (demoMode) {
-        dispatch(addToast(buildDemoModeToast()));
-        return;
-      }
-      if (payload.id) {
-        void dispatch(updateStrategy(payload));
-      } else {
-        void dispatch(createStrategy(payload));
-      }
-    },
-    [demoMode, dispatch]
-  );
-
-  const handleRefreshStrategyTemplates = useCallback(() => {
-    void dispatch(loadStrategyTemplates());
-  }, [dispatch]);
-
-  const handleRefreshStrategyFiles = useCallback(() => {
-    void dispatch(loadStrategyFiles());
-  }, [dispatch]);
-
-  
-
-  const selectedStrategy = useMemo(
-    () => strategies.find((strategy) => strategy.id === strategyDetailId) ?? null,
-    [strategies, strategyDetailId]
-  );
-
-  const strategyMetrics = useMemo(() => {
-    if (!strategyDetailId) {
-      return selectedStrategy?.metricsSnapshot ?? null;
-    }
-    return strategyMetricsMap[strategyDetailId] ?? selectedStrategy?.metricsSnapshot ?? null;
-  }, [strategyDetailId, strategyMetricsMap, selectedStrategy]);
-
-  const strategyPerformance = useMemo(() => {
-    if (!strategyDetailId) {
-      return selectedStrategy?.performanceSnapshot ?? null;
-    }
-    const periods = strategyPerformanceMap[strategyDetailId] ?? null;
-    if (!periods) {
-      return selectedStrategy?.performanceSnapshot ?? null;
-    }
-    return (
-      periods['day'] ??
-      Object.values(periods).find((snapshot) => snapshot) ??
-      selectedStrategy?.performanceSnapshot ??
-      null
-    );
-  }, [strategyDetailId, strategyPerformanceMap, selectedStrategy]);
 
   return (
     <div className={styles.page}>
@@ -1595,9 +1368,8 @@ function DashboardPage() {
                     authToken={token}
                     builtinIndicators={builtinIndicators}
                     builtinIndicatorsError={builtinIndicatorsError}
-                    marketNews={marketNews}
-                    marketNewsError={marketNewsError}
-                    onRefreshNews={refreshMarketNews}
+
+
                     position={selectedPosition}
                     riskRule={inlineRiskRule}
                     riskRuleSaving={riskRuleSaveStatus === 'loading'}
@@ -1642,23 +1414,7 @@ function DashboardPage() {
               </Suspense>
             </LazyOnVisible>
           </div>
-          {LEGACY_STRATEGY_UI_ENABLED ? <div className={styles.panelSlot}>
-            <LazyOnVisible minHeight={320}>
-              <Suspense fallback={null}>
-                <StrategiesPanel
-                  strategies={strategies}
-                  onInspect={handleInspectStrategy}
-                  onEdit={handleEditStrategy}
-                  onToggle={handleToggleStrategy}
-                  onCreate={handleCreateStrategy}
-                  metricsById={strategyMetricsMap}
-                  performanceById={strategyPerformanceSnapshots}
-                  runtimeById={strategyRuntimeMap}
-                  onSelectSymbol={handleSelectSymbol}
-                />
-              </Suspense>
-            </LazyOnVisible>
-          </div> : null}
+
           {screenersVisible ? (
             <div className={styles.panelSlot}>
               <LazyOnVisible minHeight={280}>
@@ -1670,7 +1426,7 @@ function DashboardPage() {
           ) : null}
         </section>
       </div>
-      {/* Asset exit prices belong to both SPEC and legacy strategies. */}
+      {/* Asset exit prices come from the SPEC runtime. */}
       {token ? (
         <Suspense fallback={null}>
           <ExitEngineCompactPanel
@@ -1715,36 +1471,8 @@ function DashboardPage() {
             onClose={handleCloseRiskRuleEditor}
           />
         ) : null}
-        {LEGACY_STRATEGY_UI_ENABLED && strategyEditorOpen ? (
-          <StrategyEditorModal
-            open={strategyEditorOpen}
-            strategy={editingStrategy}
-            templates={strategyTemplates}
-            templatesLoading={strategyTemplatesStatus === 'loading'}
-            files={strategyFiles}
-            filesLoading={strategyFilesStatus === 'loading'}
-            submitting={strategySaveStatus === 'loading'}
-            error={strategySaveError}
-            onRefreshTemplates={handleRefreshStrategyTemplates}
-            onRefreshFiles={handleRefreshStrategyFiles}
-            onSubmit={handleSubmitStrategy}
-            onClose={handleCloseStrategyEditor}
-          />
-        ) : null}
-        {LEGACY_STRATEGY_UI_ENABLED && strategyModalOpen ? (
-          <StrategyDetailModal
-            open={strategyModalOpen}
-            strategy={selectedStrategy}
-            metrics={strategyMetrics}
-            performance={strategyPerformance}
-            fallbackMode={strategiesFallbackMode}
-            onDelete={handleDeleteStrategy}
-            onClose={() => {
-              setStrategyModalOpen(false);
-              setStrategyDetailId(null);
-            }}
-          />
-        ) : null}
+
+
       </Suspense>
     </div>
   );

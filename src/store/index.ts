@@ -1,4 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
+import marketSubscriptionsReducer from './slices/marketSubscriptionsSlice';
 import accountReducer from './slices/accountSlice';
 import authReducer from './slices/authSlice';
 import marketReducer from './slices/marketSlice';
@@ -7,7 +8,7 @@ import notificationSettingsReducer from './slices/notificationSettingsSlice';
 import ordersReducer from './slices/ordersSlice';
 import realtimeReducer from './slices/realtimeSlice';
 import riskReducer from './slices/riskSlice';
-import strategiesReducer from './slices/strategiesSlice';
+
 import uiReducer from './slices/uiSlice';
 import documentationReducer from './slices/documentationSlice';
 import systemReducer from './slices/systemSlice';
@@ -27,10 +28,11 @@ export const store = configureStore({
     account: accountReducer,
     orders: ordersReducer,
     risk: riskReducer,
-    strategies: strategiesReducer,
+
     notifications: notificationsReducer,
     notificationSettings: notificationSettingsReducer,
     market: marketReducer,
+    marketSubscriptions: marketSubscriptionsReducer,
     realtime: realtimeReducer,
     documentation: documentationReducer,
     system: systemReducer,

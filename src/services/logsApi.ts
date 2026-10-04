@@ -350,9 +350,7 @@ interface LogStreamResponsePayload {
   generated_at?: string | null;
 }
 
-export const streamLogs = async (params: LogStreamParams = {}): Promise<LogStreamResult> => {
-  const query = buildStreamQuery(params);
-  const payload = await requestJson<LogStreamResponsePayload>(`/system/logs/stream${query}`);
+const mapStreamPayload = (payload: LogStreamResponsePayload): LogStreamResult => {
   const entries = Array.isArray(payload.entries) ? payload.entries : [];
   const sourcePaths = Array.isArray(payload.source?.paths)
     ? payload.source?.paths.filter(
@@ -388,4 +386,38 @@ export const streamLogs = async (params: LogStreamParams = {}): Promise<LogStrea
     sourceUpdatedAt: normalizeString(payload.source?.updated_at),
     generatedAt: normalizeString(payload.generated_at)
   };
+};
+
+export const subscribeLogs = async (
+  params: LogStreamParams,
+  token: string,
+  signal: AbortSignal,
+  onEntries: (result: LogStreamResult) => void
+): Promise<void> => {
+  const response = await fetch(resolveRequestUrl(`/system/logs/events${buildStreamQuery(params)}`), {
+    headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+    signal
+  });
+  if (!response.ok || !response.body) throw new Error(`Log stream failed: HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let boundary: number;
+      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const data = frame.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
+        if (data) onEntries(mapStreamPayload(JSON.parse(data) as LogStreamResponsePayload));
+      }
+    }
+    if (!signal.aborted) throw new Error('Log stream disconnected. Reopen live logs to reconnect.');
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 };

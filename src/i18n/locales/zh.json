@@ -5,7 +5,10 @@
     "on": "开启",
     "off": "关闭",
     "cancel": "取消",
-    "boolean": { "yes": "是", "no": "否" },
+    "boolean": {
+      "yes": "是",
+      "no": "否"
+    },
     "unconfigured": "未配置",
     "retry": "重试",
     "close": "关闭",
@@ -46,7 +49,9 @@
     }
   },
   "topbar": {
-    "brand": { "title": "ALGO Trader" },
+    "brand": {
+      "title": "ALGO Trader"
+    },
     "status": {
       "connected": "WebSocket 已连接",
       "connecting": "正在连接",
@@ -200,7 +205,9 @@
         "failed": "Broker 执行模式切换失败"
       }
     },
-    "data": { "error": "加载订阅统计失败" },
+    "data": {
+      "error": "加载订阅统计失败"
+    },
     "buttons": {
       "config": "配置",
       "notifications": "通知",
@@ -211,8 +218,14 @@
       "feedback": "反馈",
       "logout": "退出登录"
     },
-    "quick_menu": { "open": "打开快捷菜单" },
-    "user": { "guest": "访客用户", "role_guest": "访客模式", "version": "版本" },
+    "quick_menu": {
+      "open": "打开快捷菜单"
+    },
+    "user": {
+      "guest": "访客用户",
+      "role_guest": "访客模式",
+      "version": "版本"
+    },
     "lang": {
       "label": "语言",
       "zh": "中",
@@ -293,17 +306,31 @@
         "search": "搜索文本",
         "module_all": "全部模块",
         "level_all": "全部",
-        "range_options": { "today": "今日", "week": "近一周", "custom": "自定义" },
+        "range_options": {
+          "today": "今日",
+          "week": "近一周",
+          "custom": "自定义"
+        },
         "custom_start": "起始时间",
         "custom_end": "结束时间"
       },
-      "placeholders": { "request": "请求 ID / Trace", "search": "关键字 / 正则" },
-      "actions": { "reset": "重置" },
-      "pagination": { "prev": "上一页", "next": "下一页" },
-      "tail": { "auto_follow": "自动跟随" },
+      "placeholders": {
+        "request": "请求 ID / Trace",
+        "search": "关键字 / 正则"
+      },
+      "actions": {
+        "reset": "重置"
+      },
+      "pagination": {
+        "prev": "上一页",
+        "next": "下一页"
+      },
+      "tail": {
+        "auto_follow": "自动跟随"
+      },
       "status": {
         "failed": "实时日志更新失败",
-        "polling": "拉取最新日志…",
+        "connecting": "正在连接实时日志…",
         "active": "实时跟踪中",
         "loading": "加载日志中…",
         "ready": "准备就绪"
@@ -427,7 +454,10 @@
         "unset": "未设置"
       },
       "latest_job": "最新任务",
-      "job_type": { "training": "训练", "tuning": "调优" },
+      "job_type": {
+        "training": "训练",
+        "tuning": "调优"
+      },
       "no_jobs": "暂无任务",
       "latest_result": "最新结果",
       "no_result": "暂无回传",
@@ -449,8 +479,7 @@
       "none": "暂无",
       "untagged": "未标注",
       "no_realtime_signals": "暂无实时信号"
-    }
-    ,
+    },
     "account": {
       "title": "账户概览",
       "actions": {
@@ -577,9 +606,14 @@
     },
     "positions": {
       "title": "持仓信息",
-      "actions": { "refresh": "刷新" },
+      "actions": {
+        "refresh": "刷新"
+      },
       "empty": "暂无持仓记录",
-      "direction": { "long": "多头", "short": "空头" },
+      "direction": {
+        "long": "多头",
+        "short": "空头"
+      },
       "labels": {
         "quantity": "数量",
         "avg_price": "均价",
@@ -641,7 +675,11 @@
     },
     "risk_rules": {
       "title": "风险规则",
-      "actions": { "refresh": "刷新", "enable": "启用", "disable": "停用" },
+      "actions": {
+        "refresh": "刷新",
+        "enable": "启用",
+        "disable": "停用"
+      },
       "columns": {
         "symbol": "合约",
         "status": "状态",
@@ -655,7 +693,10 @@
         "actions": "操作"
       },
       "global": "全局",
-      "status": { "enabled": "启用", "disabled": "停用" }
+      "status": {
+        "enabled": "启用",
+        "disabled": "停用"
+      }
     },
     "orders": {
       "title": "订单列表",
@@ -681,7 +722,10 @@
           "rejected": "拒单",
           "inactive": "已失效"
         },
-        "side": { "buy": "买入", "sell": "卖出" },
+        "side": {
+          "buy": "买入",
+          "sell": "卖出"
+        },
         "position_effect": {
           "open": "开仓",
           "close": "平仓",
@@ -690,7 +734,9 @@
           "stop_loss": "止损",
           "timeout": "超时"
         },
-        "order_type": { "market": "市价" },
+        "order_type": {
+          "market": "市价"
+        },
         "pnl_prefix": "PnL ",
         "commission_prefix": "手续费 ",
         "origin_prefix": "来源 ",
@@ -698,15 +744,29 @@
           "manual": "手动",
           "strategy_prefix": "策略",
           "risk_prefix": "风控",
-          "risk": { "tp": "止盈", "time": "超时", "sl": "止损" },
+          "risk": {
+            "tp": "止盈",
+            "time": "超时",
+            "sl": "止损"
+          },
           "auto_stop": {
             "default": "自动止损",
-            "reason": { "loss_breach": "亏损超限" }
+            "reason": {
+              "loss_breach": "亏损超限"
+            }
           },
-          "tags": { "reverse_order": "反向订单", "close_order": "平仓订单" }
+          "tags": {
+            "reverse_order": "反向订单",
+            "close_order": "平仓订单"
+          }
         },
-        "meta": { "last_updated_prefix": "最新更新 " },
-        "actions": { "cancel": "撤单", "cancelling": "撤单中…" },
+        "meta": {
+          "last_updated_prefix": "最新更新 "
+        },
+        "actions": {
+          "cancel": "撤单",
+          "cancelling": "撤单中…"
+        },
         "executed_tag": {
           "today": "今天",
           "yesterday": "昨天",
@@ -850,7 +910,10 @@
       "summary_trades_symbols": "交易笔数 / 标的",
       "summary_win_rate": "胜率",
       "summary_roi": "收益率",
-      "side": { "long": "多头", "short": "空头" },
+      "side": {
+        "long": "多头",
+        "short": "空头"
+      },
       "merged_subtitle": "合并 {{trades}} 笔，净盈亏 {{pnl}}",
       "back_to_groups": "返回合并列表",
       "group_title": "合并交易列表",
@@ -1017,7 +1080,6 @@
       }
     }
   },
-  
   "orders": {
     "page": {
       "title": "订单管理",
@@ -1067,146 +1129,14 @@
       "load_failed": "加载订单详情失败"
     }
   },
-  
-  "strategies": {
-    "loading": "正在加载策略数据...",
-    "error_load_failed": "加载策略数据失败",
-    "page": {
-      "title": "策略管理中心",
-      "description": "集中管理策略启停、参数与实时运行指标，支持回退轮询模式监控。"
-    },
-    "filters": {
-      "all": "全部"
-    },
-    "actions": {
-      "add": "新增策略",
-      "edit_current": "编辑当前",
-      "refresh_list": "刷新列表",
-      "reload_metrics": "重新加载指标"
-    },
-    "kline": {
-      "summary": {
-        "title": "K 线策略概览",
-        "labels": {
-          "primary_symbol": "主符号",
-          "data_feed": "数据源",
-          "kline_interval": "K 线周期",
-          "lookback_window": "回溯窗口",
-          "aggregation": "聚合",
-          "trading_window": "交易时段",
-          "timezone": "时区",
-          "description": "策略描述"
-        },
-        "placeholders": { "symbol": "例如：MNQ" },
-        "fallback": {
-          "default_all_day": "默认全天",
-          "market_data_feed": "行情数据源",
-          "description_none": "暂无描述"
-        },
-        "actions": {
-          "edit": "编辑",
-          "edit_symbol_aria": "编辑主符号"
-        },
-        "optimizer": {
-          "saved_with_path": "优化器输出已保存：{{path}}",
-          "saved": "优化器输出已保存"
-        }
-      }
-    },
-    "runtime": {
-      "common": {
-        "awaiting_text": "等待 {{label}} 数据…",
-        "awaiting_hint": "等待{{label}}数据…",
-        "last_data_timestamp": "上次{{label}} {{timestamp}}",
-        "not_enabled": "未启用"
-      },
-      "ui": {
-        "title": "运行指标",
-        "status_prefix": "状态：",
-        "last_refresh_prefix": "上次刷新：",
-        "refresh": "刷新",
-        "refreshing": "刷新中…",
-        "refreshing_hint": "刷新中，指标可能延迟。",
-        "last_run_label": "上次运行",
-        "empty_hint": "暂无运行信息",
-        "empty_body": "暂时无运行信息"
-      },
-      "kline": {
-        "phases": {
-          "subscription": "行情订阅",
-          "batch_aggregation": "批量聚合",
-          "signal_generation": "信号生成",
-          "order_execution": "订单执行"
-        }
-      },
-      "dynamic_orb": {
-        "stage_cache_title": "阶段进度",
-        "stage_status": {
-          "complete": "完成",
-          "pending": "构建中",
-          "disabled": "已禁用",
-          "unknown": "待更新"
-        },
-        "metrics": {
-          "atr_ratio": "ATR 比例",
-          "volume_ratio": "量能比例",
-          "breakout_up": "突破向上",
-          "breakout_down": "突破向下",
-          "retest": "回测次数",
-          "failures": "失败次数"
-        },
-        "stage_minutes_suffix": "{{minutes}}分钟",
-        "todays_trades_title": "今日交易",
-        "todays_trades": {
-          "wins_label": "胜 {{count}}",
-          "losses_label": "负 {{count}}",
-          "breakout_up": "突破向上",
-          "breakout_down": "突破向下",
-          "retest": "回测机会",
-          "total": "合计"
-        },
-        "win_rate_title": "胜率概览",
-        "win_rate": {
-          "breakout": "突破胜率",
-          "retest": "回测胜率",
-          "overall": "综合胜率"
-        },
-        "empty": "暂无 ORB 阶段统计。"
-      },
-      "next_open": "下次开盘",
-      "risk": "风控",
-      "signal": "信号"
-    },
-    "subscription": {
-      "resync_success": "{{name}} 的订阅已重新同步",
-      "resync_not_updated": "{{name}} 的订阅状态未更新，请稍后重试。",
-      "resync_failed": "重新同步 {{name}} 的订阅失败"
-    }
-  },
-
-  "dashboard_strategies": {
-    "title": "策略列表",
-    "actions": { "add": "新增", "refresh": "刷新", "performance": "绩效", "select_action": "操作" },
-    "scope": { "running": "已启动", "all": "全部" },
-    "empty": {
-      "running": "当前没有已启动的策略。",
-      "all": "暂无策略，点击“新增”快速创建。"
-    },
-    "card": {
-      "status": { "running": "运行中", "stopped": "已停止", "error": "异常", "starting": "启动中" },
-      "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
-      "metrics": { "daily_pnl": "日内 PnL", "daily_commission": "日内佣金", "daily_trades": "日内交易次数" },
-      "actions": { "edit": "编辑", "start": "启动", "stop": "停止" }
-    }
-  },
-
   "screeners_panel": {
     "title": "筛选器",
-    "actions": { "add": "新增" },
+    "actions": {
+      "add": "新增"
+    },
     "loading": "正在加载 Screeners…",
     "empty": "暂无 Screener，点击“新增”快速创建。"
   },
-
   "screeners": {
     "errors": {
       "screener_catalog_item_stale": "该 Screener 使用的筛选目录版本已过期。请打开“详情 → 配置”，检查所选扫描条件并保存配置，然后重新启动。",
@@ -1249,7 +1179,11 @@
       }
     },
     "wizard": {
-      "steps": { "basics": "基础设置", "customFields": "自定义字段", "optionalActions": "可选操作" },
+      "steps": {
+        "basics": "基础设置",
+        "customFields": "自定义字段",
+        "optionalActions": "可选操作"
+      },
       "fields": {
         "name": "名称",
         "start": "Screener 开始时间",
@@ -1275,7 +1209,13 @@
         "description": "Primary Scan 返回候选资产后，等待所选字段就绪，再在本地进行正序/逆序排序。该功能可选。",
         "desc": "逆序（从大到小）",
         "asc": "正序（从小到大）",
-        "fields": { "price": "价格", "change_pct": "涨跌幅 (%)", "volume": "成交量", "relative_volume": "相对成交量", "high_of_day": "当日最高价" }
+        "fields": {
+          "price": "价格",
+          "change_pct": "涨跌幅 (%)",
+          "volume": "成交量",
+          "relative_volume": "相对成交量",
+          "high_of_day": "当日最高价"
+        }
       },
       "primaryScanCode": "主扫描代码",
       "setScanCode": "设置",
@@ -1334,12 +1274,54 @@
         "hasNews": "必须有新闻"
       }
     },
-    "preview": { "title": "预览结果", "running": "正在运行…", "failed": "预览失败", "symbols": "{{count}} 个 Symbols", "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条", "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）", "columns": { "price": "价格", "bid": "买价", "ask": "卖价", "volume": "成交量", "change": "涨跌幅 %", "highOfDay": "当日最高价" } },
-    "table": { "updated": "更新时间", "rank": "排名", "symbol": "标的", "floatShares": "流通股数", "sector": "板块", "industry": "行业", "subIndustry": "细分行业", "status": "状态", "fields": "字段", "error": "错误详情", "supplemental": "补充字段", "actions": "操作", "time": "时间", "stage": "阶段", "stageSymbol": "阶段 / Symbol", "reason": "原因", "resource": "资源", "request": "请求", "message": "说明", "trace": "输入 / 输出 / 错误" },
+    "preview": {
+      "title": "预览结果",
+      "running": "正在运行…",
+      "failed": "预览失败",
+      "symbols": "{{count}} 个 Symbols",
+      "summary": "{{count}} 条匹配 · 已评估 {{evaluated}} 条",
+      "nativePredicateMatched": "已通过（{{operator}} {{threshold}}）",
+      "columns": {
+        "price": "价格",
+        "bid": "买价",
+        "ask": "卖价",
+        "volume": "成交量",
+        "change": "涨跌幅 %",
+        "highOfDay": "当日最高价"
+      }
+    },
+    "table": {
+      "updated": "更新时间",
+      "rank": "排名",
+      "symbol": "标的",
+      "floatShares": "流通股数",
+      "sector": "板块",
+      "industry": "行业",
+      "subIndustry": "细分行业",
+      "status": "状态",
+      "fields": "字段",
+      "error": "错误详情",
+      "supplemental": "补充字段",
+      "actions": "操作",
+      "time": "时间",
+      "stage": "阶段",
+      "stageSymbol": "阶段 / Symbol",
+      "reason": "原因",
+      "resource": "资源",
+      "request": "请求",
+      "message": "说明",
+      "trace": "输入 / 输出 / 错误"
+    },
     "detail": {
       "createTitle": "新建 Screener",
       "title": "筛选器",
-      "tabs": { "overview": "概览", "results": "候选项", "logs": "日志", "configuration": "配置", "actions": "动作" },
+      "tabs": {
+        "overview": "概览",
+        "results": "候选项",
+        "logs": "日志",
+        "configuration": "配置",
+        "actions": "动作"
+      },
       "loading": "正在加载…",
       "resultsEmpty": "暂无候选结果",
       "logsEmpty": "暂无运行日志",
@@ -1356,7 +1338,15 @@
       "previousMonth": "上个月",
       "nextMonth": "下个月",
       "hasCandidates": "该交易日有候选结果",
-      "weekdays": { "sun": "日", "mon": "一", "tue": "二", "wed": "三", "thu": "四", "fri": "五", "sat": "六" },
+      "weekdays": {
+        "sun": "日",
+        "mon": "一",
+        "tue": "二",
+        "wed": "三",
+        "thu": "四",
+        "fri": "五",
+        "sat": "六"
+      },
       "cycleCandidates": "本周期 {{count}} 条候选",
       "details": "详情",
       "hideDetails": "仅显示前列结果",
@@ -1413,7 +1403,6 @@
       "stop": "停止"
     }
   },
-
   "modals": {
     "common": {
       "cancel": "取消",
@@ -1453,20 +1442,49 @@
         "subtitle": "选择方向、类型与价格等字段"
       },
       "fields": {
-        "symbol": { "label": "交易合约" },
-        "side": { "label": "买卖方向" },
-        "type": { "label": "订单类型" },
-        "quantity": { "label": "数量" },
-        "limit_price": { "label": "限价" },
-        "stop_price": { "label": "触发价" },
-        "tag": { "label": "标签", "placeholder": "用于筛选或统计的标签" },
-        "comment": { "label": "备注", "placeholder": "补充说明该委托意图" },
-        "transmit": { "label": "立即发送到交易通道" }
+        "symbol": {
+          "label": "交易合约"
+        },
+        "side": {
+          "label": "买卖方向"
+        },
+        "type": {
+          "label": "订单类型"
+        },
+        "quantity": {
+          "label": "数量"
+        },
+        "limit_price": {
+          "label": "限价"
+        },
+        "stop_price": {
+          "label": "触发价"
+        },
+        "tag": {
+          "label": "标签",
+          "placeholder": "用于筛选或统计的标签"
+        },
+        "comment": {
+          "label": "备注",
+          "placeholder": "补充说明该委托意图"
+        },
+        "transmit": {
+          "label": "立即发送到交易通道"
+        }
       },
-      "side": { "buy": "买入", "sell": "卖出" },
-      "type": { "limit": "限价", "market": "市价", "stop": "止损单" },
+      "side": {
+        "buy": "买入",
+        "sell": "卖出"
+      },
+      "type": {
+        "limit": "限价",
+        "market": "市价",
+        "stop": "止损单"
+      },
       "select_symbol_placeholder": "请选择或输入合约代码",
-      "market": { "loading": "正在加载最新行情..." },
+      "market": {
+        "loading": "正在加载最新行情..."
+      },
       "chart": {
         "no_data": "暂无行情数据",
         "no_symbol_hint": "请选择合约后显示行情走势"
@@ -1487,8 +1505,13 @@
         "hint_label": "风控提示",
         "hint_text": "下单前请确认风控规则与账户仓位。"
       },
-      "footer": { "meta": "委托将提交至交易服务" },
-      "actions": { "submitting": "提交中…", "submit": "提交" }
+      "footer": {
+        "meta": "委托将提交至交易服务"
+      },
+      "actions": {
+        "submitting": "提交中…",
+        "submit": "提交"
+      }
     },
     "order_detail": {
       "title": "订单详情",
@@ -1565,33 +1588,106 @@
       "title_edit": "编辑策略",
       "title_new": "新增策略",
       "sections": {
-        "basic": { "title": "基本信息" },
-        "windows": { "title": "交易时段", "format_hint": "时间格式支持 HH:mm 或 HH:mm:ss" },
-        "parameters": { "title": "参数配置" }
+        "basic": {
+          "title": "基本信息"
+        },
+        "windows": {
+          "title": "交易时段",
+          "format_hint": "时间格式支持 HH:mm 或 HH:mm:ss"
+        },
+        "parameters": {
+          "title": "参数配置"
+        }
       },
       "fields": {
-        "name": { "label": "策略名称", "placeholder": "例如：趋势策略 A" },
-        "symbol": { "label": "交易合约", "placeholder": "例如：MNQ" },
-        "mode": { "label": "运行模式" },
-        "template": { "label": "策略模板" },
-        "file": { "label": "策略文件" },
-        "description": { "label": "策略说明", "placeholder": "简要描述策略逻辑与风险提示" },
-        "tags": { "label": "标签", "placeholder": "使用逗号分隔，例如：趋势,短线", "hint": "标签用于筛选与统计展示，可留空。" },
-        "window_start": { "label": "开始时间", "placeholder": "09:30" },
-        "window_end": { "label": "结束时间", "placeholder": "16:00" },
-        "param_name": { "label": "名称", "placeholder": "参数标识" },
-        "param_label": { "label": "显示名称", "placeholder": "界面展示名称" },
-        "param_type": { "label": "类型", "placeholder": "例如：number / string / boolean" },
-        "param_value": { "label": "取值", "placeholder": "请输入参数数值" },
-        "param_desc": { "label": "描述", "placeholder": "参数用途说明" }
+        "name": {
+          "label": "策略名称",
+          "placeholder": "例如：趋势策略 A"
+        },
+        "symbol": {
+          "label": "交易合约",
+          "placeholder": "例如：MNQ"
+        },
+        "mode": {
+          "label": "运行模式"
+        },
+        "template": {
+          "label": "策略模板"
+        },
+        "file": {
+          "label": "策略文件"
+        },
+        "description": {
+          "label": "策略说明",
+          "placeholder": "简要描述策略逻辑与风险提示"
+        },
+        "tags": {
+          "label": "标签",
+          "placeholder": "使用逗号分隔，例如：趋势,短线",
+          "hint": "标签用于筛选与统计展示，可留空。"
+        },
+        "window_start": {
+          "label": "开始时间",
+          "placeholder": "09:30"
+        },
+        "window_end": {
+          "label": "结束时间",
+          "placeholder": "16:00"
+        },
+        "param_name": {
+          "label": "名称",
+          "placeholder": "参数标识"
+        },
+        "param_label": {
+          "label": "显示名称",
+          "placeholder": "界面展示名称"
+        },
+        "param_type": {
+          "label": "类型",
+          "placeholder": "例如：number / string / boolean"
+        },
+        "param_value": {
+          "label": "取值",
+          "placeholder": "请输入参数数值"
+        },
+        "param_desc": {
+          "label": "描述",
+          "placeholder": "参数用途说明"
+        }
       },
-      "mode": { "live": "非本地模式", "paper": "模拟盘", "backtest": "回测" },
-      "template": { "manual": "手动配置" },
-      "actions": { "refresh": "刷新", "add_window": "新增时段", "remove": "移除", "add_parameter": "新增参数", "add_filter": "新增筛选条件", "save": "保存", "saving": "保存中…" },
-      "status": { "loading_templates": "加载模板中...", "loading_files": "加载文件中..." },
-      "file": { "create_new": "创建新文件" },
-      "file_hint": { "new": "将创建文件：{{path}}", "selected": "已选择：{{path}}" },
-      "switches": { "enabled": "启用策略", "active": "立即进入运行态", "skip_weekends": "周末暂停" },
+      "mode": {
+        "live": "非本地模式",
+        "paper": "模拟盘",
+        "backtest": "回测"
+      },
+      "template": {
+        "manual": "手动配置"
+      },
+      "actions": {
+        "refresh": "刷新",
+        "add_window": "新增时段",
+        "remove": "移除",
+        "add_parameter": "新增参数",
+        "add_filter": "新增筛选条件",
+        "save": "保存",
+        "saving": "保存中…"
+      },
+      "status": {
+        "loading_templates": "加载模板中...",
+        "loading_files": "加载文件中..."
+      },
+      "file": {
+        "create_new": "创建新文件"
+      },
+      "file_hint": {
+        "new": "将创建文件：{{path}}",
+        "selected": "已选择：{{path}}"
+      },
+      "switches": {
+        "enabled": "启用策略",
+        "active": "立即进入运行态",
+        "skip_weekends": "周末暂停"
+      },
       "parameters": {
         "template_empty_hint": "模板 {{name}} 未提供可编辑参数，可根据实际需求新增。",
         "default_label": "参数",
@@ -1602,7 +1698,10 @@
       "title": "账户分析",
       "chart_aria_label": "账户净值与盈亏走势",
       "empty": "暂无可用的分析数据。",
-      "legend": { "equity": "净值", "pnl": "PnL" },
+      "legend": {
+        "equity": "净值",
+        "pnl": "PnL"
+      },
       "range": {
         "1m": "1个月",
         "3m": "3个月",
@@ -1626,10 +1725,12 @@
       }
     }
   },
-  
   "spec_panel": {
     "title": "SPEC 策略列表",
-    "filters": { "running": "已启动", "all": "全部" },
+    "filters": {
+      "running": "已启动",
+      "all": "全部"
+    },
     "actions": {
       "ai_provider": "AI 服务商",
       "performance": "绩效",
@@ -1641,11 +1742,27 @@
       "reports": "报告",
       "reports_locked": "策略报告需要 Pro 会员，点击升级。"
     },
-    "empty": { "running": "当前没有已启动的 SPEC 策略。", "all": "当前还没有已部署的 SPEC 策略。" },
-    "status": { "running": "运行中", "error": "异常", "stopped": "已停止" },
-    "metrics": { "daily_pnl": "日内 PnL", "daily_trades": "日内交易次数" },
-    "logs": { "risk": "风控", "signal": "信号" },
-    "errors": { "load": "加载 SPEC 策略列表失败", "update_status": "更新 SPEC 运行状态失败" },
+    "empty": {
+      "running": "当前没有已启动的 SPEC 策略。",
+      "all": "当前还没有已部署的 SPEC 策略。"
+    },
+    "status": {
+      "running": "运行中",
+      "error": "异常",
+      "stopped": "已停止"
+    },
+    "metrics": {
+      "daily_pnl": "日内 PnL",
+      "daily_trades": "日内交易次数"
+    },
+    "logs": {
+      "risk": "风控",
+      "signal": "信号"
+    },
+    "errors": {
+      "load": "加载 SPEC 策略列表失败",
+      "update_status": "更新 SPEC 运行状态失败"
+    },
     "provider": {
       "title": "本地 AI Provider",
       "subtitle": "Agent 策略及其他本地 AI 调用共用一个系统级 Provider。",
@@ -1671,18 +1788,40 @@
       "clear": "清除配置",
       "clear_confirm": "确定清除已保存的本地 AI Provider 配置吗？",
       "test_ok": "已连接 {{model}}，耗时 {{duration}} ms。",
-      "errors": { "load": "加载 Provider 配置失败", "save": "保存 Provider 配置失败", "test": "Provider 测试失败", "clear": "清除 Provider 配置失败" }
+      "errors": {
+        "load": "加载 Provider 配置失败",
+        "save": "保存 Provider 配置失败",
+        "test": "Provider 测试失败",
+        "clear": "清除 Provider 配置失败"
+      }
     }
   },
   "system_error": {
     "console_render_failed": "主程序页面渲染失败",
-    "actions": { "open_panel": "打开或刷新弹窗面板", "render_page": "渲染页面组件" },
-    "debug": { "page": "页面", "action": "操作", "error": "错误", "request": "请求", "response": "响应", "expected": "预期", "result": "结果" },
+    "actions": {
+      "open_panel": "打开或刷新弹窗面板",
+      "render_page": "渲染页面组件"
+    },
+    "debug": {
+      "page": "页面",
+      "action": "操作",
+      "error": "错误",
+      "request": "请求",
+      "response": "响应",
+      "expected": "预期",
+      "result": "结果"
+    },
     "expected": "页面组件错误应显示可复制的错误提示，不应导致整页白屏。",
     "result_panel": "弹窗面板渲染被 Error Boundary 拦截。",
     "result_page": "页面区域渲染被 Error Boundary 拦截。",
-    "toast": { "title": "页面组件渲染失败", "message": "页面组件渲染时发生异常" },
-    "copy_failed": { "title": "复制失败", "message": "浏览器阻止了自动复制，请手动选中调试信息复制。" },
+    "toast": {
+      "title": "页面组件渲染失败",
+      "message": "页面组件渲染时发生异常"
+    },
+    "copy_failed": {
+      "title": "复制失败",
+      "message": "浏览器阻止了自动复制，请手动选中调试信息复制。"
+    },
     "boundary": {
       "eyebrow": "页面组件异常",
       "compact_title": "这个面板暂时无法显示",
@@ -1696,7 +1835,17 @@
       "reload": "刷新页面",
       "debug_info": "调试信息"
     },
-    "issue": { "submit_failed": "提交 issue 失败", "duplicate": "该错误已提交过，无需重复提交。", "membership_required": "绑定有效的云平台会员后才能提交 issue。", "rate_limited": "提交过于频繁，请等待 {{seconds}} 秒后再试。", "hide_debug": "隐藏调试信息", "show_debug": "显示调试信息", "submitted": "已提交", "submitting": "提交中...", "submit": "提交 issue" }
+    "issue": {
+      "submit_failed": "提交 issue 失败",
+      "duplicate": "该错误已提交过，无需重复提交。",
+      "membership_required": "绑定有效的云平台会员后才能提交 issue。",
+      "rate_limited": "提交过于频繁，请等待 {{seconds}} 秒后再试。",
+      "hide_debug": "隐藏调试信息",
+      "show_debug": "显示调试信息",
+      "submitted": "已提交",
+      "submitting": "提交中...",
+      "submit": "提交 issue"
+    }
   },
   "indicators": {
     "button": "指标",
@@ -1758,6 +1907,5 @@
       "add_rule": "新增规则",
       "bulk_import": "批量导入"
     }
+  }
 }
-}
-

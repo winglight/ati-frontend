@@ -5,7 +5,10 @@
     "on": "On",
     "off": "Off",
     "cancel": "Cancel",
-    "boolean": { "yes": "Yes", "no": "No" },
+    "boolean": {
+      "yes": "Yes",
+      "no": "No"
+    },
     "unconfigured": "Not configured",
     "retry": "Retry",
     "close": "Close",
@@ -46,7 +49,9 @@
     }
   },
   "topbar": {
-    "brand": { "title": "ALGO Trader" },
+    "brand": {
+      "title": "ALGO Trader"
+    },
     "status": {
       "connected": "WebSocket Connected",
       "connecting": "Connecting",
@@ -200,7 +205,9 @@
         "failed": "Failed to change broker execution mode"
       }
     },
-    "data": { "error": "Failed to load subscription summary" },
+    "data": {
+      "error": "Failed to load subscription summary"
+    },
     "buttons": {
       "config": "Config",
       "notifications": "Notifications",
@@ -211,8 +218,14 @@
       "feedback": "Feedback",
       "logout": "Logout"
     },
-    "quick_menu": { "open": "Open quick menu" },
-    "user": { "guest": "Guest", "role_guest": "Guest Mode", "version": "Version" },
+    "quick_menu": {
+      "open": "Open quick menu"
+    },
+    "user": {
+      "guest": "Guest",
+      "role_guest": "Guest Mode",
+      "version": "Version"
+    },
     "lang": {
       "label": "Language",
       "zh": "中",
@@ -293,17 +306,31 @@
         "search": "Search Text",
         "module_all": "All Modules",
         "level_all": "All",
-        "range_options": { "today": "Today", "week": "Past Week", "custom": "Custom" },
+        "range_options": {
+          "today": "Today",
+          "week": "Past Week",
+          "custom": "Custom"
+        },
         "custom_start": "Start Time",
         "custom_end": "End Time"
       },
-      "placeholders": { "request": "Request ID / Trace", "search": "Keyword / Regex" },
-      "actions": { "reset": "Reset" },
-      "pagination": { "prev": "Previous", "next": "Next" },
-      "tail": { "auto_follow": "Auto tail" },
+      "placeholders": {
+        "request": "Request ID / Trace",
+        "search": "Keyword / Regex"
+      },
+      "actions": {
+        "reset": "Reset"
+      },
+      "pagination": {
+        "prev": "Previous",
+        "next": "Next"
+      },
+      "tail": {
+        "auto_follow": "Auto tail"
+      },
       "status": {
         "failed": "Realtime logs update failed",
-        "polling": "Fetching latest logs…",
+        "connecting": "Connecting to live logs…",
         "active": "Tailing realtime",
         "loading": "Loading logs…",
         "ready": "Ready"
@@ -427,7 +454,10 @@
         "unset": "Not set"
       },
       "latest_job": "Latest job",
-      "job_type": { "training": "Training", "tuning": "Tuning" },
+      "job_type": {
+        "training": "Training",
+        "tuning": "Tuning"
+      },
       "no_jobs": "No jobs",
       "latest_result": "Latest result",
       "no_result": "No result",
@@ -449,8 +479,7 @@
       "none": "None",
       "untagged": "Untagged",
       "no_realtime_signals": "No realtime signals"
-    }
-    ,
+    },
     "account": {
       "title": "Account Summary",
       "actions": {
@@ -479,7 +508,7 @@
     },
     "kline": {
       "title": "Price Candlestick Chart (with Volume)",
-      "monitor_paused": "Monitoring paused. Click \u201cMonitor\u201d to reload K-lines and resume realtime subscription.",
+      "monitor_paused": "Monitoring paused. Click “Monitor” to reload K-lines and resume realtime subscription.",
       "controls": {
         "hide": "Hide",
         "hide_aria": "Hide panel",
@@ -577,9 +606,14 @@
     },
     "positions": {
       "title": "Positions",
-      "actions": { "refresh": "Refresh" },
+      "actions": {
+        "refresh": "Refresh"
+      },
       "empty": "No positions",
-      "direction": { "long": "Long", "short": "Short" },
+      "direction": {
+        "long": "Long",
+        "short": "Short"
+      },
       "labels": {
         "quantity": "Quantity",
         "avg_price": "Avg Price",
@@ -641,7 +675,11 @@
     },
     "risk_rules": {
       "title": "Risk Rules",
-      "actions": { "refresh": "Refresh", "enable": "Enable", "disable": "Disable" },
+      "actions": {
+        "refresh": "Refresh",
+        "enable": "Enable",
+        "disable": "Disable"
+      },
       "columns": {
         "symbol": "Symbol",
         "status": "Status",
@@ -655,7 +693,10 @@
         "actions": "Actions"
       },
       "global": "Global",
-      "status": { "enabled": "Enabled", "disabled": "Disabled" }
+      "status": {
+        "enabled": "Enabled",
+        "disabled": "Disabled"
+      }
     },
     "orders": {
       "title": "Orders",
@@ -681,7 +722,10 @@
           "rejected": "Rejected",
           "inactive": "Inactive"
         },
-        "side": { "buy": "Buy", "sell": "Sell" },
+        "side": {
+          "buy": "Buy",
+          "sell": "Sell"
+        },
         "position_effect": {
           "open": "Entry",
           "close": "Exit",
@@ -690,7 +734,9 @@
           "stop_loss": "Stop Loss",
           "timeout": "Timeout"
         },
-        "order_type": { "market": "Market" },
+        "order_type": {
+          "market": "Market"
+        },
         "pnl_prefix": "PnL ",
         "commission_prefix": "Commission ",
         "origin_prefix": "Origin ",
@@ -698,15 +744,29 @@
           "manual": "Manual",
           "strategy_prefix": "Strategy",
           "risk_prefix": "Risk",
-          "risk": { "tp": "Take Profit", "time": "Timed Out", "sl": "Stop Loss" },
+          "risk": {
+            "tp": "Take Profit",
+            "time": "Timed Out",
+            "sl": "Stop Loss"
+          },
           "auto_stop": {
             "default": "Auto stop loss",
-            "reason": { "loss_breach": "Loss limit breach" }
+            "reason": {
+              "loss_breach": "Loss limit breach"
+            }
           },
-          "tags": { "reverse_order": "reverse order", "close_order": "close order" }
+          "tags": {
+            "reverse_order": "reverse order",
+            "close_order": "close order"
+          }
         },
-        "meta": { "last_updated_prefix": "Last updated " },
-        "actions": { "cancel": "Cancel", "cancelling": "Cancelling…" },
+        "meta": {
+          "last_updated_prefix": "Last updated "
+        },
+        "actions": {
+          "cancel": "Cancel",
+          "cancelling": "Cancelling…"
+        },
         "executed_tag": {
           "today": "Today",
           "yesterday": "Yesterday",
@@ -762,7 +822,6 @@
     },
     "error_prefix": "Error:"
   },
-
   "pnl_calendar": {
     "common": {
       "empty": "—",
@@ -851,7 +910,10 @@
       "summary_trades_symbols": "Trades / Symbols",
       "summary_win_rate": "Win rate",
       "summary_roi": "ROI",
-      "side": { "long": "Long", "short": "Short" },
+      "side": {
+        "long": "Long",
+        "short": "Short"
+      },
       "merged_subtitle": "Merged {{trades}} trades, Net {{pnl}}",
       "back_to_groups": "Back to groups",
       "group_title": "Merged trades",
@@ -1018,7 +1080,6 @@
       }
     }
   },
-  
   "orders": {
     "page": {
       "title": "Order Management",
@@ -1068,146 +1129,14 @@
       "load_failed": "Failed to load order details"
     }
   },
-  
-  "strategies": {
-    "loading": "Loading strategies...",
-    "error_load_failed": "Failed to load strategies",
-    "page": {
-      "title": "Strategy Management",
-      "description": "Manage strategy start/stop, parameters, and real-time metrics. Supports polling fallback."
-    },
-    "filters": {
-      "all": "All"
-    },
-    "actions": {
-      "add": "Add Strategy",
-      "edit_current": "Edit Current",
-      "refresh_list": "Refresh List",
-      "reload_metrics": "Reload Metrics"
-    },
-    "kline": {
-      "summary": {
-        "title": "Kline Strategy Overview",
-        "labels": {
-          "primary_symbol": "Primary Symbol",
-          "data_feed": "Data Feed",
-          "kline_interval": "Kline Interval",
-          "lookback_window": "Lookback Window",
-          "aggregation": "Aggregation",
-          "trading_window": "Trading Window",
-          "timezone": "Timezone",
-          "description": "Strategy Description"
-        },
-        "placeholders": { "symbol": "e.g., MNQ" },
-        "fallback": {
-          "default_all_day": "Default: all day",
-          "market_data_feed": "Market Data Feed",
-          "description_none": "No description"
-        },
-        "actions": {
-          "edit": "Edit",
-          "edit_symbol_aria": "Edit primary symbol"
-        },
-        "optimizer": {
-          "saved_with_path": "Optimizer output saved: {{path}}",
-          "saved": "Optimizer output saved"
-        }
-      }
-    },
-    "runtime": {
-      "common": {
-        "awaiting_text": "Awaiting {{label}} data…",
-        "awaiting_hint": "Awaiting {{label}} data…",
-        "last_data_timestamp": "Last {{label}} {{timestamp}}",
-        "not_enabled": "Not enabled"
-      },
-      "ui": {
-        "title": "Runtime Metrics",
-        "status_prefix": "Status:",
-        "last_refresh_prefix": "Last refresh:",
-        "refresh": "Refresh",
-        "refreshing": "Refreshing…",
-        "refreshing_hint": "Refreshing; metrics may be delayed.",
-        "last_run_label": "Last run",
-        "empty_hint": "No runtime info",
-        "empty_body": "No runtime info for now"
-      },
-      "kline": {
-        "phases": {
-          "subscription": "Subscription",
-          "batch_aggregation": "Batch Aggregation",
-          "signal_generation": "Signal Generation",
-          "order_execution": "Order Execution"
-        }
-      },
-      "dynamic_orb": {
-        "stage_cache_title": "Stage Progress",
-        "stage_status": {
-          "complete": "Complete",
-          "pending": "Building",
-          "disabled": "Disabled",
-          "unknown": "Pending"
-        },
-        "metrics": {
-          "atr_ratio": "ATR Ratio",
-          "volume_ratio": "Volume Ratio",
-          "breakout_up": "Breakout ↑",
-          "breakout_down": "Breakout ↓",
-          "retest": "Retests",
-          "failures": "Failures"
-        },
-        "stage_minutes_suffix": "{{minutes}}m",
-        "todays_trades_title": "Today's Trades",
-        "todays_trades": {
-          "wins_label": "Wins {{count}}",
-          "losses_label": "Losses {{count}}",
-          "breakout_up": "Breakout Up",
-          "breakout_down": "Breakout Down",
-          "retest": "Retest Plays",
-          "total": "Total"
-        },
-        "win_rate_title": "Win Rate",
-        "win_rate": {
-          "breakout": "Breakout Win Rate",
-          "retest": "Retest Win Rate",
-          "overall": "Overall Win Rate"
-        },
-        "empty": "No ORB stage telemetry yet."
-      },
-      "next_open": "Next open",
-      "risk": "Risk",
-      "signal": "Signal"
-    },
-    "subscription": {
-      "resync_success": "{{name}} subscription resynchronized",
-      "resync_not_updated": "{{name}} subscription status was not updated. Try again later.",
-      "resync_failed": "Failed to resynchronize {{name}} subscription"
-    }
-  },
-
-  "dashboard_strategies": {
-    "title": "Strategies",
-    "actions": { "add": "Add", "refresh": "Refresh", "performance": "Performance", "select_action": "Actions" },
-    "scope": { "running": "Running", "all": "All" },
-    "empty": {
-      "running": "No running strategies.",
-      "all": "No strategies yet; click Add to create."
-    },
-    "card": {
-      "status": { "running": "Running", "stopped": "Stopped", "error": "Error", "starting": "Starting" },
-      "mode": { "live": "Live", "paper": "Paper", "backtest": "Backtest" },
-      "metrics": { "daily_pnl": "Daily PnL", "daily_commission": "Daily Commission", "daily_trades": "Daily Trades" },
-      "actions": { "edit": "Edit", "start": "Start", "stop": "Stop" }
-    }
-  },
-
   "screeners_panel": {
     "title": "Screeners",
-    "actions": { "add": "Add" },
+    "actions": {
+      "add": "Add"
+    },
     "loading": "Loading screeners…",
     "empty": "No screeners yet; click Add to create"
   },
-
   "screeners": {
     "errors": {
       "screener_catalog_item_stale": "This Screener uses an outdated catalog selection. Open Details → Configuration, review the selected scan code and conditions, save the configuration, and then try starting it again.",
@@ -1250,7 +1179,11 @@
       }
     },
     "wizard": {
-      "steps": { "basics": "Basics", "customFields": "Custom fields", "optionalActions": "Optional actions" },
+      "steps": {
+        "basics": "Basics",
+        "customFields": "Custom fields",
+        "optionalActions": "Optional actions"
+      },
       "fields": {
         "name": "Name",
         "start": "Screener start time",
@@ -1276,7 +1209,13 @@
         "description": "After Primary Scan returns candidates, wait for the selected field and sort the candidates locally in ascending or descending order. Optional.",
         "desc": "Descending (high to low)",
         "asc": "Ascending (low to high)",
-        "fields": { "price": "Price", "change_pct": "Change (%)", "volume": "Volume", "relative_volume": "Relative volume", "high_of_day": "High of day" }
+        "fields": {
+          "price": "Price",
+          "change_pct": "Change (%)",
+          "volume": "Volume",
+          "relative_volume": "Relative volume",
+          "high_of_day": "High of day"
+        }
       },
       "primaryScanCode": "Primary Scan Code",
       "setScanCode": "Set",
@@ -1335,12 +1274,54 @@
         "hasNews": "Has news"
       }
     },
-    "preview": { "title": "Preview results", "running": "Running…", "failed": "Preview failed", "symbols": "{{count}} symbols", "summary": "{{count}} matched · {{evaluated}} evaluated", "nativePredicateMatched": "Matched ({{operator}} {{threshold}})", "columns": { "price": "Price", "bid": "Bid", "ask": "Ask", "volume": "Volume", "change": "Change %", "highOfDay": "High of day" } },
-    "table": { "updated": "Updated", "rank": "Rank", "symbol": "Symbol", "floatShares": "Float shares", "sector": "Sector", "industry": "Industry", "subIndustry": "Sub-industry", "status": "Status", "fields": "Fields", "error": "Error details", "supplemental": "Supplemental fields", "actions": "Actions", "time": "Time", "stage": "Stage", "stageSymbol": "Stage / Symbol", "reason": "Reason", "resource": "Resource", "request": "Request", "message": "Message", "trace": "Input / Output / Error" },
+    "preview": {
+      "title": "Preview results",
+      "running": "Running…",
+      "failed": "Preview failed",
+      "symbols": "{{count}} symbols",
+      "summary": "{{count}} matched · {{evaluated}} evaluated",
+      "nativePredicateMatched": "Matched ({{operator}} {{threshold}})",
+      "columns": {
+        "price": "Price",
+        "bid": "Bid",
+        "ask": "Ask",
+        "volume": "Volume",
+        "change": "Change %",
+        "highOfDay": "High of day"
+      }
+    },
+    "table": {
+      "updated": "Updated",
+      "rank": "Rank",
+      "symbol": "Symbol",
+      "floatShares": "Float shares",
+      "sector": "Sector",
+      "industry": "Industry",
+      "subIndustry": "Sub-industry",
+      "status": "Status",
+      "fields": "Fields",
+      "error": "Error details",
+      "supplemental": "Supplemental fields",
+      "actions": "Actions",
+      "time": "Time",
+      "stage": "Stage",
+      "stageSymbol": "Stage / Symbol",
+      "reason": "Reason",
+      "resource": "Resource",
+      "request": "Request",
+      "message": "Message",
+      "trace": "Input / Output / Error"
+    },
     "detail": {
       "createTitle": "New Screener",
       "title": "Screener",
-      "tabs": { "overview": "Overview", "results": "Candidates", "logs": "Logs", "configuration": "Configuration", "actions": "Actions" },
+      "tabs": {
+        "overview": "Overview",
+        "results": "Candidates",
+        "logs": "Logs",
+        "configuration": "Configuration",
+        "actions": "Actions"
+      },
       "loading": "Loading…",
       "resultsEmpty": "No candidates yet",
       "logsEmpty": "No runtime logs yet",
@@ -1357,7 +1338,15 @@
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
       "hasCandidates": "Candidates are available for this trading day",
-      "weekdays": { "sun": "Su", "mon": "Mo", "tue": "Tu", "wed": "We", "thu": "Th", "fri": "Fr", "sat": "Sa" },
+      "weekdays": {
+        "sun": "Su",
+        "mon": "Mo",
+        "tue": "Tu",
+        "wed": "We",
+        "thu": "Th",
+        "fri": "Fr",
+        "sat": "Sa"
+      },
       "cycleCandidates": "{{count}} candidates",
       "details": "Details",
       "hideDetails": "Show top results",
@@ -1414,7 +1403,6 @@
       "stop": "Stop"
     }
   },
-
   "modals": {
     "common": {
       "cancel": "Cancel",
@@ -1454,20 +1442,49 @@
         "subtitle": "Select side, type, and pricing fields"
       },
       "fields": {
-        "symbol": { "label": "Instrument" },
-        "side": { "label": "Order Side" },
-        "type": { "label": "Order Type" },
-        "quantity": { "label": "Quantity" },
-        "limit_price": { "label": "Limit Price" },
-        "stop_price": { "label": "Stop Price" },
-        "tag": { "label": "Tags", "placeholder": "Tags for filtering or analytics" },
-        "comment": { "label": "Comment", "placeholder": "Additional context for the order" },
-        "transmit": { "label": "Transmit immediately to trading channel" }
+        "symbol": {
+          "label": "Instrument"
+        },
+        "side": {
+          "label": "Order Side"
+        },
+        "type": {
+          "label": "Order Type"
+        },
+        "quantity": {
+          "label": "Quantity"
+        },
+        "limit_price": {
+          "label": "Limit Price"
+        },
+        "stop_price": {
+          "label": "Stop Price"
+        },
+        "tag": {
+          "label": "Tags",
+          "placeholder": "Tags for filtering or analytics"
+        },
+        "comment": {
+          "label": "Comment",
+          "placeholder": "Additional context for the order"
+        },
+        "transmit": {
+          "label": "Transmit immediately to trading channel"
+        }
       },
-      "side": { "buy": "Buy", "sell": "Sell" },
-      "type": { "limit": "Limit", "market": "Market", "stop": "Stop" },
+      "side": {
+        "buy": "Buy",
+        "sell": "Sell"
+      },
+      "type": {
+        "limit": "Limit",
+        "market": "Market",
+        "stop": "Stop"
+      },
       "select_symbol_placeholder": "Select or enter symbol",
-      "market": { "loading": "Loading latest market data..." },
+      "market": {
+        "loading": "Loading latest market data..."
+      },
       "chart": {
         "no_data": "No market data",
         "no_symbol_hint": "Select a symbol to view prices"
@@ -1488,8 +1505,13 @@
         "hint_label": "Risk Hint",
         "hint_text": "Verify risk rules and positions before submitting."
       },
-      "footer": { "meta": "Order will be submitted to trading service" },
-      "actions": { "submitting": "Submitting…", "submit": "Submit" }
+      "footer": {
+        "meta": "Order will be submitted to trading service"
+      },
+      "actions": {
+        "submitting": "Submitting…",
+        "submit": "Submit"
+      }
     },
     "order_detail": {
       "title": "Order Detail",
@@ -1551,12 +1573,12 @@
       }
     },
     "disabled_regimes": {
-      "title": "Edit \u201c{{parameter}}\u201d",
+      "title": "Edit “{{parameter}}”",
       "subtitle": "Select volatility regimes to disable",
       "empty_tag_hint": "No regimes disabled"
     },
     "volatility_multipliers": {
-      "title": "Edit \u201c{{parameter}}\u201d",
+      "title": "Edit “{{parameter}}”",
       "subtitle": "Set multipliers per volatility regime",
       "validation": {
         "invalid_number": "Please enter valid numbers for all regimes"
@@ -1566,33 +1588,106 @@
       "title_edit": "Edit Strategy",
       "title_new": "Create Strategy",
       "sections": {
-        "basic": { "title": "Basic Info" },
-        "windows": { "title": "Trading Windows", "format_hint": "Time format: HH:mm or HH:mm:ss" },
-        "parameters": { "title": "Parameters" }
+        "basic": {
+          "title": "Basic Info"
+        },
+        "windows": {
+          "title": "Trading Windows",
+          "format_hint": "Time format: HH:mm or HH:mm:ss"
+        },
+        "parameters": {
+          "title": "Parameters"
+        }
       },
       "fields": {
-        "name": { "label": "Strategy Name", "placeholder": "e.g., Trend Strategy A" },
-        "symbol": { "label": "Instrument", "placeholder": "e.g., MNQ" },
-        "mode": { "label": "Run Mode" },
-        "template": { "label": "Strategy Template" },
-        "file": { "label": "Strategy File" },
-        "description": { "label": "Description", "placeholder": "Briefly describe logic and risk" },
-        "tags": { "label": "Tags", "placeholder": "Comma-separated, e.g., trend,scalping", "hint": "Tags are used for filtering and analytics; optional." },
-        "window_start": { "label": "Start Time", "placeholder": "09:30" },
-        "window_end": { "label": "End Time", "placeholder": "16:00" },
-        "param_name": { "label": "Name", "placeholder": "Parameter identifier" },
-        "param_label": { "label": "Display Name", "placeholder": "UI display name" },
-        "param_type": { "label": "Type", "placeholder": "e.g., number / string / boolean" },
-        "param_value": { "label": "Value", "placeholder": "Enter parameter value" },
-        "param_desc": { "label": "Description", "placeholder": "Explain parameter usage" }
+        "name": {
+          "label": "Strategy Name",
+          "placeholder": "e.g., Trend Strategy A"
+        },
+        "symbol": {
+          "label": "Instrument",
+          "placeholder": "e.g., MNQ"
+        },
+        "mode": {
+          "label": "Run Mode"
+        },
+        "template": {
+          "label": "Strategy Template"
+        },
+        "file": {
+          "label": "Strategy File"
+        },
+        "description": {
+          "label": "Description",
+          "placeholder": "Briefly describe logic and risk"
+        },
+        "tags": {
+          "label": "Tags",
+          "placeholder": "Comma-separated, e.g., trend,scalping",
+          "hint": "Tags are used for filtering and analytics; optional."
+        },
+        "window_start": {
+          "label": "Start Time",
+          "placeholder": "09:30"
+        },
+        "window_end": {
+          "label": "End Time",
+          "placeholder": "16:00"
+        },
+        "param_name": {
+          "label": "Name",
+          "placeholder": "Parameter identifier"
+        },
+        "param_label": {
+          "label": "Display Name",
+          "placeholder": "UI display name"
+        },
+        "param_type": {
+          "label": "Type",
+          "placeholder": "e.g., number / string / boolean"
+        },
+        "param_value": {
+          "label": "Value",
+          "placeholder": "Enter parameter value"
+        },
+        "param_desc": {
+          "label": "Description",
+          "placeholder": "Explain parameter usage"
+        }
       },
-      "mode": { "live": "Live", "paper": "Paper", "backtest": "Backtest" },
-      "template": { "manual": "Manual configuration" },
-      "actions": { "refresh": "Refresh", "add_window": "Add Window", "remove": "Remove", "add_parameter": "Add Parameter", "add_filter": "Add Filter", "save": "Save", "saving": "Saving…" },
-      "status": { "loading_templates": "Loading templates...", "loading_files": "Loading files..." },
-      "file": { "create_new": "Create New File" },
-      "file_hint": { "new": "Will create: {{path}}", "selected": "Selected: {{path}}" },
-      "switches": { "enabled": "Enable Strategy", "active": "Activate immediately", "skip_weekends": "Pause on weekends" },
+      "mode": {
+        "live": "Live",
+        "paper": "Paper",
+        "backtest": "Backtest"
+      },
+      "template": {
+        "manual": "Manual configuration"
+      },
+      "actions": {
+        "refresh": "Refresh",
+        "add_window": "Add Window",
+        "remove": "Remove",
+        "add_parameter": "Add Parameter",
+        "add_filter": "Add Filter",
+        "save": "Save",
+        "saving": "Saving…"
+      },
+      "status": {
+        "loading_templates": "Loading templates...",
+        "loading_files": "Loading files..."
+      },
+      "file": {
+        "create_new": "Create New File"
+      },
+      "file_hint": {
+        "new": "Will create: {{path}}",
+        "selected": "Selected: {{path}}"
+      },
+      "switches": {
+        "enabled": "Enable Strategy",
+        "active": "Activate immediately",
+        "skip_weekends": "Pause on weekends"
+      },
       "parameters": {
         "template_empty_hint": "Template {{name}} provides no editable params; add as needed.",
         "default_label": "Parameter",
@@ -1603,7 +1698,10 @@
       "title": "Account Analytics",
       "chart_aria_label": "Equity and PnL trends",
       "empty": "No analytics data available.",
-      "legend": { "equity": "Equity", "pnl": "PnL" },
+      "legend": {
+        "equity": "Equity",
+        "pnl": "PnL"
+      },
       "range": {
         "1m": "1 month",
         "3m": "3 months",
@@ -1627,10 +1725,12 @@
       }
     }
   },
-  
   "spec_panel": {
     "title": "SPEC Strategies",
-    "filters": { "running": "Running", "all": "All" },
+    "filters": {
+      "running": "Running",
+      "all": "All"
+    },
     "actions": {
       "ai_provider": "AI Provider",
       "performance": "Performance",
@@ -1642,11 +1742,27 @@
       "reports": "Reports",
       "reports_locked": "Strategy reports require Pro. Click to upgrade."
     },
-    "empty": { "running": "No running SPEC strategies.", "all": "No deployed SPEC strategies." },
-    "status": { "running": "Running", "error": "Error", "stopped": "Stopped" },
-    "metrics": { "daily_pnl": "Daily PnL", "daily_trades": "Daily Trades" },
-    "logs": { "risk": "Risk", "signal": "Signal" },
-    "errors": { "load": "Failed to load SPEC strategies", "update_status": "Failed to update SPEC runtime status" },
+    "empty": {
+      "running": "No running SPEC strategies.",
+      "all": "No deployed SPEC strategies."
+    },
+    "status": {
+      "running": "Running",
+      "error": "Error",
+      "stopped": "Stopped"
+    },
+    "metrics": {
+      "daily_pnl": "Daily PnL",
+      "daily_trades": "Daily Trades"
+    },
+    "logs": {
+      "risk": "Risk",
+      "signal": "Signal"
+    },
+    "errors": {
+      "load": "Failed to load SPEC strategies",
+      "update_status": "Failed to update SPEC runtime status"
+    },
     "provider": {
       "title": "Local AI Provider",
       "subtitle": "One system-level provider for Agent strategies and other local AI calls.",
@@ -1672,18 +1788,40 @@
       "clear": "Clear configuration",
       "clear_confirm": "Clear the saved local AI Provider configuration?",
       "test_ok": "Connected to {{model}} in {{duration}} ms.",
-      "errors": { "load": "Failed to load Provider configuration", "save": "Failed to save Provider configuration", "test": "Provider test failed", "clear": "Failed to clear Provider configuration" }
+      "errors": {
+        "load": "Failed to load Provider configuration",
+        "save": "Failed to save Provider configuration",
+        "test": "Provider test failed",
+        "clear": "Failed to clear Provider configuration"
+      }
     }
   },
   "system_error": {
     "console_render_failed": "Application page render failed",
-    "actions": { "open_panel": "Open or refresh modal panel", "render_page": "Render page component" },
-    "debug": { "page": "Page", "action": "Action", "error": "Error", "request": "Request", "response": "Response", "expected": "Expected", "result": "Result" },
+    "actions": {
+      "open_panel": "Open or refresh modal panel",
+      "render_page": "Render page component"
+    },
+    "debug": {
+      "page": "Page",
+      "action": "Action",
+      "error": "Error",
+      "request": "Request",
+      "response": "Response",
+      "expected": "Expected",
+      "result": "Result"
+    },
     "expected": "Component errors should show a copyable error message without blanking the entire page.",
     "result_panel": "The modal panel render was intercepted by the error boundary.",
     "result_page": "The page region render was intercepted by the error boundary.",
-    "toast": { "title": "Page component failed to render", "message": "An error occurred while rendering a page component" },
-    "copy_failed": { "title": "Copy failed", "message": "The browser blocked automatic copying. Select and copy the debug information manually." },
+    "toast": {
+      "title": "Page component failed to render",
+      "message": "An error occurred while rendering a page component"
+    },
+    "copy_failed": {
+      "title": "Copy failed",
+      "message": "The browser blocked automatic copying. Select and copy the debug information manually."
+    },
     "boundary": {
       "eyebrow": "Page component error",
       "compact_title": "This panel is temporarily unavailable",
@@ -1697,7 +1835,17 @@
       "reload": "Reload page",
       "debug_info": "Debug information"
     },
-    "issue": { "submit_failed": "Failed to submit issue", "duplicate": "This error has already been submitted.", "membership_required": "Bind an active Cloud membership before submitting issues.", "rate_limited": "Please wait {{seconds}} seconds before submitting another issue.", "hide_debug": "Hide debug information", "show_debug": "Show debug information", "submitted": "Submitted", "submitting": "Submitting...", "submit": "Submit issue" }
+    "issue": {
+      "submit_failed": "Failed to submit issue",
+      "duplicate": "This error has already been submitted.",
+      "membership_required": "Bind an active Cloud membership before submitting issues.",
+      "rate_limited": "Please wait {{seconds}} seconds before submitting another issue.",
+      "hide_debug": "Hide debug information",
+      "show_debug": "Show debug information",
+      "submitted": "Submitted",
+      "submitting": "Submitting...",
+      "submit": "Submit issue"
+    }
   },
   "indicators": {
     "button": "Indicators",
@@ -1761,4 +1909,3 @@
     }
   }
 }
-

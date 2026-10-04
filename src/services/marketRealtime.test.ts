@@ -413,7 +413,6 @@ await (async () => {
     'market.price.latest-ES',
     'market.bar-ES',
     'market.indicators-ES',
-    'market.news-ES'
   ];
 
   const events: MarketRealtimeMetricEvent[] = [];
@@ -491,16 +490,16 @@ await (async () => {
     const topics = firstPayload['topics'] as string[];
     assert(Array.isArray(topics), 'subscription payload should include topics array');
     assert(
-      topics.length === 5,
-      `equity subscription should request five topics, received ${topics.length}`
+      topics.length === 4,
+      `equity subscription should request four topics, received ${topics.length}`
     );
     assert(
       topics.includes('market.price.latest-AAPL') && topics.includes('market.bar-AAPL'),
       'equity subscription should retain latest price and bar topics'
     );
     assert(
-      topics.includes('market.indicators-AAPL') && topics.includes('market.news-AAPL'),
-      'equity subscription should include built-in indicators and news topics'
+      topics.includes('market.indicators-AAPL'),
+      'equity subscription should include built-in indicator topics'
     );
     assert(
       !topics.some((topic) => topic.startsWith('market.dom-') || topic.startsWith('market.depth-')),
@@ -509,7 +508,7 @@ await (async () => {
     const metrics = events.filter((event) => event.type === 'market.realtime.subscribe.requested');
     assert(metrics.length === 1, 'subscription telemetry should emit for equity symbol');
     const [metric] = metrics;
-    assert(metric?.topics?.length === 5, 'subscription telemetry should record filtered topics');
+    assert(metric?.topics?.length === 4, 'subscription telemetry should record filtered topics');
   } finally {
     unsubscribe();
   }
@@ -995,7 +994,6 @@ void (async () => {
         'market.price.latest-ES',
         'market.bar-ES',
         'market.indicators-ES',
-        'market.news-ES'
       ],
       'subscription payload should include symbol-specific topics'
     );
@@ -1036,7 +1034,6 @@ void (async () => {
         'market.price.latest-ES',
         'market.bar-ES',
         'market.indicators-ES',
-        'market.news-ES'
       ],
       'unsubscribe payload should target the previously subscribed topics'
     );
@@ -1615,23 +1612,13 @@ await (async () => {
       series: []
     }
   });
-  handler.handleEvent({
-    event: 'market.news-MNQ',
-    payload: {
-      schemaVersion: 'market_news_list.v1',
-      symbol: 'MNQ',
-      revision: 1,
-      asOf: '2026-09-13T00:00:00Z',
-      items: []
-    }
-  });
   assert(
     dispatched.some((action) => action.type === 'market/setBuiltinIndicatorSnapshot'),
     'indicator snapshots should be dispatched from the realtime channel'
   );
   assert(
-    dispatched.some((action) => action.type === 'market/setMarketNewsList'),
-    'news lists should be dispatched from the realtime channel'
+    !dispatched.some((action) => action.type === 'market/setMarketNewsList'),
+    'retired news events must not be dispatched'
   );
 })();
 

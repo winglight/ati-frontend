@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo,  useState, type ChangeEvent } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import Modal from '@components/modals/Modal';
@@ -11,9 +11,8 @@ import {
   fetchAuditFunnel,
   fetchAuditFunnelExplain,
   fetchAuditIssues,
-  fetchAuditSignalMonitorStatus,
-  startAuditSignalMonitor,
-  stopAuditSignalMonitor,
+
+
   resolveAllAuditIssues,
   resolveAuditIssue,
   type AuditCollectorStats,
@@ -23,10 +22,10 @@ import {
   type AuditIssue,
   type AuditToolDefinition,
   type AuditToolRunResult,
-  type AuditSignalMonitorStatus,
+
   runAuditToolboxTool
 } from '@services/auditService';
-import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
+import {    } from '@services/websocketHub';
 import { useAppSelector } from '@store/hooks';
 import i18n, { useTranslation } from '@i18n';
 
@@ -206,33 +205,6 @@ const coerceToolParamValue = (raw: string): unknown => {
   return value;
 };
 
-interface MonitorDetailItem {
-  time: string;
-  stage: 'subscription' | 'signal' | 'risk' | 'order';
-  message: string;
-  metadata?: Record<string, unknown>;
-}
-
-interface StrategySignalMonitorState {
-  strategyId: string;
-  strategyName: string;
-  strategyType: string;
-  active: boolean;
-  enabled: boolean;
-  pollCount: number;
-  subscriptionHealthyCount: number;
-  signalCount: number;
-  riskCount: number;
-  orderCount: number;
-  lastSubscriptionAt: string | null;
-  lastSignalAt: string | null;
-  lastRiskAt: string | null;
-  lastOrderAt: string | null;
-  latestStatus: string;
-  details: MonitorDetailItem[];
-}
-
-type SignalMonitorStrategyFilter = 'active' | 'enabled';
 
 interface ToolboxIssueView {
   key: string;
@@ -245,15 +217,6 @@ interface ToolboxIssueView {
   nodeId?: string;
 }
 
-const SIGNAL_MONITOR_TOPIC = 'audit.signal_monitor';
-const LEGACY_SIGNAL_MONITOR_TOOL_ID = '__legacy_signal_monitor';
-
-const asObj = (value: unknown): Record<string, unknown> | null => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return null;
-  }
-  return value as Record<string, unknown>;
-};
 
 const asString = (value: unknown): string | null => {
   if (typeof value !== 'string') {
@@ -340,15 +303,7 @@ function AuditPage() {
   const [toolboxParamsRaw, setToolboxParamsRaw] = useState<Record<string, string>>({});
   const [toolboxRunning, setToolboxRunning] = useState(false);
   const [toolboxRunResult, setToolboxRunResult] = useState<AuditToolRunResult | null>(null);
-  const [signalMonitorRunning, setSignalMonitorRunning] = useState(false);
-  const [signalMonitorBusy, setSignalMonitorBusy] = useState(false);
-  const [signalMonitorError, setSignalMonitorError] = useState<string | null>(null);
-  const [signalMonitorStartedAt, setSignalMonitorStartedAt] = useState<string | null>(null);
-  const [signalMonitorLastPolledAt, setSignalMonitorLastPolledAt] = useState<string | null>(null);
-  const [signalMonitorPollCount, setSignalMonitorPollCount] = useState(0);
-  const [signalMonitorStrategies, setSignalMonitorStrategies] = useState<Record<string, StrategySignalMonitorState>>({});
-  const [signalMonitorStrategyFilter, setSignalMonitorStrategyFilter] = useState<SignalMonitorStrategyFilter>('active');
-  const signalMonitorSocketRef = useRef<WebSocketSubscription | null>(null);
+
 
   const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
 
@@ -805,234 +760,6 @@ function AuditPage() {
     await runTool(selectedTool, toolboxParamsRaw);
   }, [runTool, selectedTool, toolboxParamsRaw]);
 
-  const applySignalMonitorStatus = useCallback((status: AuditSignalMonitorStatus) => {
-    const mapped = status.strategies.reduce<Record<string, StrategySignalMonitorState>>((acc, item) => {
-      const details = (Array.isArray(item.details) ? item.details : []).map((detail): MonitorDetailItem => {
-        const detailRecord = asObj(detail) ?? {};
-        const stageRaw = String(detailRecord.stage ?? 'signal');
-        const stage: MonitorDetailItem['stage'] =
-          stageRaw === 'subscription' || stageRaw === 'risk' || stageRaw === 'order' ? stageRaw : 'signal';
-        return {
-          time: String(detailRecord.time ?? ''),
-          stage,
-          message: String(detailRecord.message ?? ''),
-          metadata: asObj(detailRecord.metadata) ?? undefined
-        };
-      });
-      const strategyId = String(item.strategy_id ?? '');
-      if (!strategyId) {
-        return acc;
-      }
-      acc[strategyId] = {
-        strategyId,
-        strategyName: String(item.strategy_name ?? strategyId),
-        strategyType: String(item.strategy_type ?? ''),
-        active: Boolean(item.active),
-        enabled: Boolean(item.enabled),
-        pollCount: Number(item.push_count ?? 0),
-        subscriptionHealthyCount: Number(item.subscription_healthy_count ?? 0),
-        signalCount: Number(item.signal_count ?? 0),
-        riskCount: Number(item.risk_count ?? 0),
-        orderCount: Number(item.order_count ?? 0),
-        lastSubscriptionAt: asString(item.last_subscription_at),
-        lastSignalAt: asString(item.last_signal_at),
-        lastRiskAt: asString(item.last_risk_at),
-        lastOrderAt: asString(item.last_order_at),
-        latestStatus: String(item.latest_status ?? 'idle'),
-        details: details.slice(-200)
-      };
-      return acc;
-    }, {});
-    setSignalMonitorStrategies(mapped);
-    setSignalMonitorRunning(status.running);
-    setSignalMonitorStartedAt(status.monitor_started_at);
-    setSignalMonitorLastPolledAt(status.monitor_last_pushed_at);
-    setSignalMonitorPollCount(status.monitor_push_count);
-    setSignalMonitorBusy(false);
-    setSignalMonitorError(null);
-  }, []);
-
-  const handleSignalMonitorMessage = useCallback(
-    (raw: string) => {
-      try {
-        const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
-        if (envelope.type !== 'event' || envelope.event !== SIGNAL_MONITOR_TOPIC) {
-          return;
-        }
-        const payload = asObj(envelope.payload);
-        if (!payload) {
-          return;
-        }
-        const status: AuditSignalMonitorStatus = {
-          running: Boolean(payload.running),
-          monitor_started_at: asString(payload.monitor_started_at),
-          monitor_last_pushed_at: asString(payload.monitor_last_pushed_at),
-          monitor_push_count: Number(payload.monitor_push_count ?? 0),
-          strategy_filter: asString(payload.strategy_filter) ?? 'active',
-          summary: asObj(payload.summary) ?? {},
-          strategies: Array.isArray(payload.strategies)
-            ? payload.strategies.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
-            : []
-        };
-        applySignalMonitorStatus(status);
-      } catch {
-        setSignalMonitorError(l('Failed to parse strategy signal diagnostic stream', '策略信号自检推送解析失败'));
-      }
-    },
-    [applySignalMonitorStatus]
-  );
-
-  const handleStartSignalMonitor = useCallback(async () => {
-    if (!token) {
-      setSignalMonitorError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
-      return;
-    }
-    setSignalMonitorBusy(true);
-    setSignalMonitorError(null);
-    const status = await startAuditSignalMonitor(token, signalMonitorStrategyFilter);
-    applySignalMonitorStatus(status);
-    signalMonitorSocketRef.current?.dispose();
-    signalMonitorSocketRef.current = subscribeWebSocket({
-      name: 'ws',
-      tokenProvider: () => token,
-      onOpen: () => {
-        const socket = signalMonitorSocketRef.current;
-        socket?.send({
-          action: 'subscribe',
-          topics: [SIGNAL_MONITOR_TOPIC]
-        });
-      },
-      onMessage: handleSignalMonitorMessage,
-      onError: () => {
-        setSignalMonitorBusy(false);
-      },
-      onClose: (event) => {
-        setSignalMonitorBusy(false);
-        setSignalMonitorRunning(false);
-        if (isAuthenticationFailureCloseEvent(event)) {
-          setSignalMonitorError(l('Your session has expired. Sign in again.', '登录状态失效，请重新登录'));
-          return;
-        }
-        setSignalMonitorError(l('Strategy signal diagnostic stream disconnected', '策略信号自检推送连接已断开'));
-      }
-    });
-  }, [applySignalMonitorStatus, handleSignalMonitorMessage, signalMonitorStrategyFilter, token]);
-
-  const handleStopSignalMonitor = useCallback(async () => {
-    if (!token) {
-      return;
-    }
-    const status = await stopAuditSignalMonitor(token);
-    applySignalMonitorStatus(status);
-    const socket = signalMonitorSocketRef.current;
-    socket?.send({
-      action: 'unsubscribe',
-      topics: [SIGNAL_MONITOR_TOPIC]
-    });
-    socket?.dispose();
-    signalMonitorSocketRef.current = null;
-    setSignalMonitorBusy(false);
-  }, [applySignalMonitorStatus, token]);
-
-  useEffect(() => {
-    if (!signalMonitorRunning || !token) {
-      return;
-    }
-    const socket = signalMonitorSocketRef.current;
-    if (!socket || !socket.isOpen()) {
-      return;
-    }
-    socket.send({
-      action: 'subscribe',
-      topics: [SIGNAL_MONITOR_TOPIC]
-    });
-  }, [signalMonitorRunning, token]);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    const initialize = async () => {
-      try {
-        const status = await fetchAuditSignalMonitorStatus(token);
-        applySignalMonitorStatus(status);
-        if (!status.running) {
-          return;
-        }
-        signalMonitorSocketRef.current?.dispose();
-        signalMonitorSocketRef.current = subscribeWebSocket({
-          name: 'ws',
-          tokenProvider: () => token,
-          onOpen: () => {
-            const socket = signalMonitorSocketRef.current;
-            socket?.send({
-              action: 'subscribe',
-              topics: [SIGNAL_MONITOR_TOPIC]
-            });
-          },
-          onMessage: handleSignalMonitorMessage,
-          onError: () => {
-            setSignalMonitorBusy(false);
-          },
-          onClose: (event) => {
-            setSignalMonitorBusy(false);
-            if (isAuthenticationFailureCloseEvent(event)) {
-              setSignalMonitorError(l('Your session has expired. Sign in again.', '登录状态失效，请重新登录'));
-              return;
-            }
-            setSignalMonitorError(l('Strategy signal diagnostic stream disconnected', '策略信号自检推送连接已断开'));
-          }
-        });
-      } catch (error) {
-        setSignalMonitorError(error instanceof Error ? error.message : l('Failed to load strategy monitoring status', '获取策略监控状态失败'));
-      }
-    };
-    void initialize();
-  }, [applySignalMonitorStatus, handleSignalMonitorMessage, token]);
-
-  useEffect(() => {
-    return () => {
-      signalMonitorSocketRef.current?.dispose();
-      signalMonitorSocketRef.current = null;
-    };
-  }, []);
-
-  const signalMonitorStrategyRows = useMemo(() => {
-    const items = Object.values(signalMonitorStrategies).filter((item) =>
-      signalMonitorStrategyFilter === 'active' ? item.active : item.enabled
-    );
-    return items.sort((a, b) => a.strategyName.localeCompare(b.strategyName));
-  }, [signalMonitorStrategies, signalMonitorStrategyFilter]);
-
-  const signalMonitorSummary = useMemo(() => {
-    const summary = {
-      strategyCount: signalMonitorStrategyRows.length,
-      subscriptionHealthyTotal: 0,
-      signalTotal: 0,
-      riskTotal: 0,
-      orderTotal: 0
-    };
-    for (const row of signalMonitorStrategyRows) {
-      summary.subscriptionHealthyTotal += row.subscriptionHealthyCount;
-      summary.signalTotal += row.signalCount;
-      summary.riskTotal += row.riskCount;
-      summary.orderTotal += row.orderCount;
-    }
-    return summary;
-  }, [signalMonitorStrategyRows]);
-
-  const signalMonitorLogLines = useMemo(() => {
-    const lines: string[] = [];
-    for (const item of signalMonitorStrategyRows) {
-      for (const detail of item.details) {
-        const time = detail.time || 'unknown_time';
-        const stage = detail.stage || 'unknown_stage';
-        const message = detail.message || '';
-        lines.push(`${time} [${item.strategyName}] [${stage}] ${message}`.trim());
-      }
-    }
-    return lines.slice(-200);
-  }, [signalMonitorStrategyRows]);
 
   const toolboxOutputLines = useMemo(() => {
     if (!toolboxRunResult) {
@@ -1054,13 +781,7 @@ function AuditPage() {
         category: tool.category,
         kind: 'tool' as const
       })),
-      {
-        id: LEGACY_SIGNAL_MONITOR_TOOL_ID,
-        title: l('Legacy Strategy Live Signal Monitor', '旧策略实时信号监控'),
-        description: l('Subscribe to legacy strategy runtime events and continuously track subscriptions, signals, risk, and orders.', '订阅老策略运行事件，持续统计订阅、信号、风控和订单。'),
-        category: 'monitor',
-        kind: 'monitor' as const
-      }
+
     ];
 
   if (loading) {
@@ -1385,49 +1106,7 @@ function AuditPage() {
 
               <div className={styles.toolboxMain}>
                 <section className={styles.toolboxConfig}>
-                  {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
-                    <>
-                      <div className={styles.toolboxSectionHeader}>
-                        <h3>{l('Legacy Strategy Live Signal Monitor', '旧策略实时信号监控')}</h3>
-                        <span>{l('Subscribe to WebSocket events for legacy strategy runtimes.', '订阅 WebSocket 推送，适用于老策略运行态。')}</span>
-                      </div>
-                      <label className={styles.toolboxField}>
-                        <span>{l('Strategy Filter', '策略过滤')}</span>
-                        <select
-                          className={styles.toolboxSelect}
-                          value={signalMonitorStrategyFilter}
-                          onChange={(event) => setSignalMonitorStrategyFilter(event.target.value as SignalMonitorStrategyFilter)}
-                        >
-                          <option value="active">{l('Running strategies only (default)', '仅已启动策略（默认）')}</option>
-                          <option value="enabled">{l('All enabled strategies', '全部启用策略')}</option>
-                        </select>
-                      </label>
-                      <div className={styles.toolboxQuickActions}>
-                        <button
-                          type="button"
-                          className={styles.inlineButton}
-                          disabled={signalMonitorRunning || signalMonitorBusy}
-                          onClick={handleStartSignalMonitor}
-                        >
-                          {signalMonitorBusy && signalMonitorPollCount === 0 ? l('Starting...', '启动中...') : l('Run Monitor', '运行监控')}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.inlineButton}
-                          disabled={!signalMonitorRunning}
-                          onClick={handleStopSignalMonitor}
-                        >
-                          {l('Stop Monitor', '停止监控')}
-                        </button>
-                      </div>
-                      <div className={styles.toolboxStats}>
-                        <span>{l('Status:', '状态：')} {signalMonitorRunning ? l('Monitoring', '监控中') : l('Stopped', '已停止')}</span>
-                        <span>{l('Messages:', '推送：')} {signalMonitorPollCount}</span>
-                        <span>{l('Started:', '开始：')} {formatTimestamp(signalMonitorStartedAt)}</span>
-                        <span>{l('Latest:', '最近：')} {formatTimestamp(signalMonitorLastPolledAt)}</span>
-                      </div>
-                    </>
-                  ) : selectedTool ? (
+                  {selectedTool ? (
                     <>
                       <div className={styles.toolboxSectionHeader}>
                         <h3>{selectedTool.title}</h3>
@@ -1465,54 +1144,11 @@ function AuditPage() {
                   ) : (
                     <div className={styles.emptyReport}>{l('Select a tool on the left.', '请选择左侧工具。')}</div>
                   )}
-                  {signalMonitorError && selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
-                    <div className={styles.warningBanner}>{signalMonitorError}</div>
-                  ) : null}
+                  {null}
                 </section>
 
                 <section className={styles.toolboxOutput}>
-                  {selectedToolId === LEGACY_SIGNAL_MONITOR_TOOL_ID ? (
-                    <>
-                      <div className={styles.toolboxSectionHeader}>
-                        <h3>{l('Summary', '结论')}</h3>
-                        <span>
-                          {l(`Strategies ${signalMonitorSummary.strategyCount} · Subscriptions ${signalMonitorSummary.subscriptionHealthyTotal} · Signals ${signalMonitorSummary.signalTotal} · Risk ${signalMonitorSummary.riskTotal} · Orders ${signalMonitorSummary.orderTotal}`, `策略 ${signalMonitorSummary.strategyCount} 个 · 订阅 ${signalMonitorSummary.subscriptionHealthyTotal} · 信号 ${signalMonitorSummary.signalTotal} · 风控 ${signalMonitorSummary.riskTotal} · 订单 ${signalMonitorSummary.orderTotal}`)}
-                        </span>
-                      </div>
-                      {signalMonitorStrategyRows.length > 0 ? (
-                        <div className={styles.tableWrapper}>
-                          <table className={styles.table}>
-                            <thead>
-                              <tr>
-                                <th>{l('Strategy', '策略')}</th>
-                                <th>{l('Signals', '信号')}</th>
-                                <th>{l('Risk', '风控')}</th>
-                                <th>{l('Orders', '订单')}</th>
-                                <th>{l('Latest Order', '最近订单')}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {signalMonitorStrategyRows.map((item) => (
-                                <tr key={item.strategyId}>
-                                  <td>{item.strategyName}</td>
-                                  <td>{item.signalCount}</td>
-                                  <td>{item.riskCount}</td>
-                                  <td>{item.orderCount}</td>
-                                  <td>{formatTimestamp(item.lastOrderAt)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <div className={styles.emptyReport}>{l('No monitoring samples yet.', '尚未产生监控样本。')}</div>
-                      )}
-                      <div className={styles.failureReason}>{l('Output Log', '输出日志')}</div>
-                      <pre className={`${styles.jsonBlock} ${styles.logBlock}`}>
-                        {signalMonitorLogLines.join('\n') || l('(No logs)', '(暂无日志)')}
-                      </pre>
-                    </>
-                  ) : toolboxRunResult ? (
+                  {toolboxRunResult ? (
                     <>
                       <div
                         className={`${styles.toolboxResult} ${

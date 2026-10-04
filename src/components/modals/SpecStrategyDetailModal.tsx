@@ -19,7 +19,7 @@ import {
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
-import { formatTimestamp } from '@features/strategies/components/formatTimestamp';
+import { formatTimestamp } from '@utils/formatTimestamp';
 import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';

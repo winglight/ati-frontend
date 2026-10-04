@@ -1,13 +1,14 @@
+import { subscribeWebSocket } from '@services/websocketHub';
 import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import Modal from '@components/modals/Modal';
 import PageHeader from './components/PageHeader';
-import SimulationHistory from './components/SimulationHistory';
+
 import layoutStyles from './PageLayout.module.css';
 import styles from './SpecReportsPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
 import { buildDemoModeToast } from '@utils/demoMode';
-import { fetchLlmLog, type LlmLogEntry } from '@services/llmApi';
+
 import {
   fetchSpecRuntimePeriodReport,
   fetchSpecRuntimePeriodReports,
@@ -115,7 +116,6 @@ const asScheduledReportDetails = (details: Record<string, unknown>): ScheduledRe
     llmStatus: typeof item.llmStatus === 'string' ? item.llmStatus : null
   }));
 
-const formatJson = (value: unknown): string => JSON.stringify(value ?? {}, null, 2);
 
 const normalizePeriod = (value: string | null): SpecRuntimeReportPeriod =>
   PERIODS.includes(value as SpecRuntimeReportPeriod) ? (value as SpecRuntimeReportPeriod) : 'daily';
@@ -313,7 +313,7 @@ function SpecReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<SpecRuntimeEvaluationSettings>(DEFAULT_EVALUATION_SETTINGS);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("history") === "simulation");
+
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<ReportCatalogCategory>('all');
@@ -328,10 +328,8 @@ function SpecReportsPage() {
   const [taskRunsLoading, setTaskRunsLoading] = useState(false);
   const [taskRunsModalOpen, setTaskRunsModalOpen] = useState(false);
   const [taskRunsPage, setTaskRunsPage] = useState(1);
-  const [selectedLlmLogId, setSelectedLlmLogId] = useState<string | null>(null);
-  const [llmLog, setLlmLog] = useState<LlmLogEntry | null>(null);
-  const [llmLogLoading, setLlmLogLoading] = useState(false);
-  const [llmLogError, setLlmLogError] = useState<string | null>(null);
+
+
   const [legacyReport, setLegacyReport] = useState<SpecRuntimeEvaluationReportSummary | null>(null);
   const [legacyReportLoading, setLegacyReportLoading] = useState(false);
   const [legacyReportError, setLegacyReportError] = useState<string | null>(null);
@@ -543,20 +541,6 @@ function SpecReportsPage() {
     }
   }, [loadReports, token, updateReportUrl]);
 
-  const handleOpenLlmLog = useCallback(async (logId: string) => {
-    if (!token) return;
-    setSelectedLlmLogId(logId);
-    setLlmLog(null);
-    setLlmLogError(null);
-    setLlmLogLoading(true);
-    try {
-      setLlmLog(await fetchLlmLog(token, logId));
-    } catch (nextError) {
-      setLlmLogError(nextError instanceof Error ? nextError.message : l('Failed to load LLM log', '加载 LLM log 失败'));
-    } finally {
-      setLlmLogLoading(false);
-    }
-  }, [token]);
 
   const handleOpenManualEvaluation = useCallback((target: ManualEvaluationTarget) => {
     if (demoMode) {
@@ -636,63 +620,43 @@ function SpecReportsPage() {
   }, [demoMode, dispatch, loadCatalog, token]);
 
   useEffect(() => {
-    const reportId = report?.reportId;
-    const statusValue = report?.llmStatus ?? report?.llmEvaluation?.status;
-    if (!token || !reportId || !isLlmEvaluationPending(statusValue)) return;
+    if (!token) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const refresh = async () => {
+    const refresh = async (reportType?: string, reportId?: string) => {
       try {
-        const updated = await fetchSpecRuntimePeriodReport(token, reportId);
-        if (!active) return;
-        setReport(updated);
-        const nextStatus = updated.llmStatus ?? updated.llmEvaluation?.status;
-        if (isLlmEvaluationPending(nextStatus)) {
-          timer = setTimeout(() => void refresh(), 1500);
-        } else {
-          void loadCatalog(0);
+        if (report?.reportId && (!reportId || (reportType === 'period' && reportId === report.reportId))) {
+          const updated = await fetchSpecRuntimePeriodReport(token, report.reportId);
+          if (active) setReport(updated);
         }
+        if (legacyReport?.reportId && (!reportId || (reportType === 'evaluation' && reportId === legacyReport.reportId))) {
+          const updated = await fetchSpecRuntimeEvaluationReport(token, legacyReport.reportId);
+          if (active) setLegacyReport(updated);
+        }
+        if (active) await loadCatalog(0);
       } catch (nextError) {
-        if (active) {
-          setError(nextError instanceof Error ? nextError.message : l('Failed to refresh LLM evaluation', '刷新 LLM 评估失败'));
-        }
+        if (active) setError(nextError instanceof Error ? nextError.message : l('Failed to refresh report', '刷新报告失败'));
       }
     };
-    timer = setTimeout(() => void refresh(), 500);
-    return () => {
-      active = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [loadCatalog, report?.llmEvaluation?.status, report?.llmStatus, report?.reportId, token]);
-
-  useEffect(() => {
-    const reportId = legacyReport?.reportId;
-    const statusValue = reportLlmStatus(legacyReport);
-    if (!token || !reportId || !isLlmEvaluationPending(statusValue)) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const refresh = async () => {
-      try {
-        const updated = await fetchSpecRuntimeEvaluationReport(token, reportId);
-        if (!active) return;
-        setLegacyReport(updated);
-        if (isLlmEvaluationPending(reportLlmStatus(updated))) {
-          timer = setTimeout(() => void refresh(), 1500);
-        } else {
-          void loadCatalog(0);
-        }
-      } catch (nextError) {
-        if (active) {
-          setLegacyReportError(nextError instanceof Error ? nextError.message : l('Failed to refresh LLM evaluation', '刷新 LLM 评估失败'));
+    const subscription = subscribeWebSocket({
+      name: 'spec-reports', tokenProvider: () => token,
+      onOpen: () => {
+        subscription.send({ action: 'subscribe', topics: ['strategy_spec.reports'] });
+        void refresh();
+      },
+      onMessage: (data) => {
+        let envelope: { event?: string; payload?: { reportId?: string; reportType?: string } };
+        try { envelope = JSON.parse(data); } catch { return; }
+        if (envelope.event === 'strategy_spec.reports' && envelope.payload) {
+          void refresh(envelope.payload.reportType, envelope.payload.reportId);
         }
       }
-    };
-    timer = setTimeout(() => void refresh(), 500);
+    });
     return () => {
       active = false;
-      if (timer) clearTimeout(timer);
+      subscription.send({ action: 'unsubscribe', topics: ['strategy_spec.reports'] });
+      subscription.dispose();
     };
-  }, [legacyReport, loadCatalog, token]);
+  }, [token, loadCatalog, report?.reportId, legacyReport?.reportId]);
 
   const overall = report?.overall ?? {};
   const comparison = report?.comparison ?? {};
@@ -731,7 +695,7 @@ function SpecReportsPage() {
           <span>Scope: all running SPEC deployments</span>
         </div>
         <div className={styles.actions}>
-          <button type="button" className={styles.secondaryButton} onClick={() => setHistoryOpen(true)}>{l("Simulation History", "Simulation 历史证据")}</button>
+
           <button type="button" className={styles.secondaryButton} onClick={handleOpenTaskRuns} disabled={taskRunsLoading}>
             {taskRunsLoading ? 'Loading Runs...' : 'Scheduled Runs'}
           </button>
@@ -854,11 +818,7 @@ function SpecReportsPage() {
             <div className={styles.panelHeader}>
               <h3>LLM Evaluation</h3>
               <div className={styles.headerActions}>
-                {legacyReport.llmLogId ? (
-                  <button type="button" className={styles.inlineLinkButton} onClick={() => void handleOpenLlmLog(legacyReport.llmLogId ?? '')}>
-                    Open LLM log
-                  </button>
-                ) : <span>{reportLlmLabel(reportLlmStatus(legacyReport))}</span>}
+
                 <button
                   type="button"
                   className={styles.secondaryButton}
@@ -1237,9 +1197,7 @@ function SpecReportsPage() {
       </div>
       </div>
 
-      <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title={l("Simulation History", "Simulation 历史证据")} size="xl">
-        {historyOpen && token && <SimulationHistory token={token} />}
-      </Modal>
+
       <Modal open={taskRunsModalOpen} onClose={() => setTaskRunsModalOpen(false)} title="Scheduled Runs" size="lg">
         <div className={styles.modalStack}>
           <div className={styles.modalMeta}>
@@ -1300,10 +1258,7 @@ function SpecReportsPage() {
                             {item.llmLogIds.length ? (
                               <div className={styles.logIdList}>
                                 {item.llmLogIds.map((logId) => (
-                                  <button key={logId} type="button" className={styles.logIdButton} onClick={() => void handleOpenLlmLog(logId)}>
-                                    <strong>LLM evaluated</strong>
-                                    <span>{logId}</span>
-                                  </button>
+                                  <span key={logId} className={styles.logIdButton}>{logId}</span>
                                 ))}
                               </div>
                             ) : '—'}
@@ -1422,30 +1377,6 @@ function SpecReportsPage() {
         </div>
       </Modal>
 
-      <Modal open={Boolean(selectedLlmLogId)} onClose={() => setSelectedLlmLogId(null)} title="LLM Log" size="lg">
-        <div className={styles.modalStack}>
-          <div className={styles.modalMeta}>
-            <span>{selectedLlmLogId ?? '—'}</span>
-            <span>{llmLog?.status ?? '—'} · {llmLog?.model ?? '—'} · {formatTime(llmLog?.timestamp)}</span>
-          </div>
-          {llmLogLoading ? <div className={styles.emptyInline}>Loading LLM log...</div> : null}
-          {llmLogError ? <div className={styles.errorBox}>{llmLogError}</div> : null}
-          {llmLog ? (
-            <>
-              <h4 className={styles.modalSectionTitle}>Request</h4>
-              <pre className={styles.preBlock}>{formatJson(llmLog.request_payload ?? {})}</pre>
-              <h4 className={styles.modalSectionTitle}>Response</h4>
-              <pre className={styles.preBlock}>{formatJson(llmLog.response_payload ?? {})}</pre>
-              {llmLog.error ? (
-                <>
-                  <h4 className={styles.modalSectionTitle}>Error</h4>
-                  <pre className={styles.preBlock}>{llmLog.error}</pre>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-      </Modal>
 
       <Modal
         open={Boolean(manualEvaluationTarget)}

@@ -158,6 +158,12 @@ const screenersSlice = createSlice({
               state: typeof incoming.state === 'string' ? incoming.state : current?.runtime?.state,
               summary: incoming
             };
+        const previousCycle = current?.runtime?.summary?.lastCycleResult;
+        const nextCycle = runtime.summary?.lastCycleResult;
+        if (nextCycle && JSON.stringify(nextCycle) !== JSON.stringify(previousCycle)) {
+          // Refresh persisted candidates after a cycle/enrichment update, without a polling timer.
+          state.realtime.needsSnapshot = true;
+        }
         state.itemsById[id] = {
           ...current,
           definition: current?.definition ?? { id, name: id },

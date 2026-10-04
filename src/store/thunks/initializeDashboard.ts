@@ -79,28 +79,6 @@ const ensureSymbolList = (symbols: SymbolInfo[], fallbackSymbol: string | null):
   ];
 };
 
-const normalizePositionsWithSymbols = (
-  positions: PositionItem[],
-  symbols: SymbolInfo[]
-): PositionItem[] => {
-  if (!positions.length || !symbols.length) {
-    return positions;
-  }
-
-  const bySymbol = new Map<string, SymbolInfo>();
-  for (const info of symbols) {
-    bySymbol.set(info.symbol.toUpperCase(), info);
-    const root = info.symbol ? info.symbol.replace(/\d+.*/, '').toUpperCase() : null;
-    if (root && !bySymbol.has(root)) {
-      bySymbol.set(root, info);
-    }
-  }
-
-  // 撤回初始化阶段的价格归一化，保持后端或实时订阅提供的原始价格与 PnL。
-  // 这避免了由于 tickSize 推断导致的尺度变化，从而造成 PnL 百分比异常。
-  return positions;
-};
-
 const normaliseSymbolCandidate = (value: string | null | undefined): string | null => {
   if (typeof value !== 'string') {
     return null;
@@ -124,21 +102,18 @@ interface InitialSymbolInput {
   symbols: SymbolInfo[];
   positions: PositionItem[];
   orders: DashboardData['orders'];
-  strategies: DashboardData['strategies'];
 }
 
 const resolveInitialSymbol = ({
   preferredSymbol,
   symbols,
   positions,
-  orders,
-  strategies
+  orders
 }: InitialSymbolInput): string | null => {
   const candidates: Array<string | null> = [
     normaliseSymbolCandidate(preferredSymbol),
     pickFirstSymbol(positions),
     pickFirstSymbol(orders),
-    pickFirstSymbol(strategies),
     normaliseSymbolCandidate(symbols[0]?.symbol)
   ];
 
@@ -197,7 +172,7 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
     }
 
     const existingPositions = state.account.positions ?? [];
-    let positions = positionsOffline
+    const positions = positionsOffline
       ? existingPositions.map((position) => ({ ...position }))
       : mapAccountPositions(positionsResult.data);
 
@@ -232,32 +207,20 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
 
     // 初始化阶段不再请求行情目录，避免页面加载阻塞和后端目录扫描开销
     let symbols: SymbolInfo[] = [];
-    let timeframes: TimeframeOption[] = [];
+    const timeframes = ensureAllowedTimeframes(fallbackTimeframes);
     const directoryPreferredSymbol: string | null = null;
-
-    if (!timeframes.length) {
-      timeframes = ensureAllowedTimeframes(fallbackTimeframes);
-    } else {
-      timeframes = ensureAllowedTimeframes(timeframes);
-    }
 
     const selectedSymbol = resolveInitialSymbol({
       preferredSymbol: directoryPreferredSymbol,
       symbols,
       positions,
-      orders,
-      strategies
+      orders
     });
 
     const ensuredSymbol =
       selectedSymbol ?? directoryPreferredSymbol ?? symbols[0]?.symbol ?? null;
 
     symbols = ensureSymbolList(symbols, ensuredSymbol);
-
-    const normalizedPositions = normalizePositionsWithSymbols(positions, symbols);
-    if (normalizedPositions !== positions) {
-      positions = normalizedPositions;
-    }
 
     if (!positionsOffline) {
       thunkAPI.dispatch(setPositions(positions));

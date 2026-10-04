@@ -7,7 +7,7 @@ import {
   type SpecDeploymentPerformanceSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
-import { formatDateKey } from '@features/strategies/utils/dateAggregation';
+import { formatDateKey } from '@utils/dateAggregation';
 import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
 import { getBrowserResolvedTimeZone } from '@utils/timezone';
 import { useTranslation } from '@i18n';

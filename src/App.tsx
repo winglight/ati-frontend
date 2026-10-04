@@ -29,14 +29,10 @@ function App() {
         return 'Algo Trader - Orders';
       case '/mobile':
         return 'Algo Trader - Mobile Monitor';
-      case '/strategies':
-        return 'Algo Trader - Strategy Specs';
       case '/risk-rules':
         return 'Algo Trader - Risk Rules';
       case '/exit-engine':
         return 'Algo Trader - Exit Engine';
-      case '/simulation':
-        return 'Algo Trader - Simulation Console';
       case '/pnl-calendar':
         return 'Algo Trader - PnL Calendar';
       case '/audit':
@@ -47,19 +43,6 @@ function App() {
         return 'Algo Trader - Logs';
       case '/docs':
         return 'Algo Trader - Documentation';
-      case '/model-ops':
-        return 'Algo Trader - Model Ops';
-      case '/news-workbench':
-        return 'Algo Trader - News Workbench';
-      case '/news-llm-trade':
-      case '/news-llm-trade/config':
-        return 'Algo Trader - News LLM Trade';
-      case '/news-llm-trade/news':
-        return 'Algo Trader - News LLM News';
-      case '/news-llm-trade/logs':
-        return 'Algo Trader - News LLM Logs';
-      case '/news-llm-trade/signals':
-        return 'Algo Trader - News LLM Signals';
       case '/login':
         return 'Algo Trader - Login';
       case '/onboarding':
@@ -92,7 +75,7 @@ function App() {
         <AnalyticsTracker />
         <AppRealtimeBootstrap />
         <AppErrorBoundary resetKeys={[location.pathname]}>
-          <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
+          <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}>
             {element}
           </Suspense>
         </AppErrorBoundary>
@@ -107,7 +90,7 @@ function App() {
       <AnalyticsTracker />
       <AppRealtimeBootstrap />
       <AppErrorBoundary resetKeys={[location.pathname]}>
-        <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}> 
+        <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}>
           {element}
         </Suspense>
       </AppErrorBoundary>

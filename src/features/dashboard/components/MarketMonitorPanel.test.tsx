@@ -244,14 +244,7 @@ const renderPanel = (
   assert(markup.includes('data-field="volume" data-value="1500"'), 'OHLCV legend should include latest-bar volume');
   assert(markup.includes('data-field="change" data-value="4"'), 'OHLCV legend should include close minus open');
   assert(markup.includes('data-field="change-percent"'), 'OHLCV legend should include percent change from open');
-  assert(
-    markup.includes('aria-label="显示新闻列表"') || markup.includes('aria-label="Show news"'),
-    'news toggle should be available while the news list is closed by default'
-  );
-  assert(
-    !markup.includes('Recent news') && !markup.includes('最近新闻'),
-    'news list should not render until the user opens it'
-  );
+  assert(!markup.includes('Show news') && !markup.includes('显示新闻列表'), 'retired news controls must not render');
   assert(
     markup.includes('aria-label="全屏"') || markup.includes('aria-label="Full screen"'),
     'chart toolbar should expose a full-screen toggle'

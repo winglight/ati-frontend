@@ -18,12 +18,8 @@ const LogsPage = lazy(() => import('@pages/LogsPage'));
 const DocumentationPage = lazy(() => import('@pages/DocumentationPage'));
 const PnLCalendarPage = lazy(() => import('@pages/pnl-calendar'));
 const AuditPage = lazy(() => import('@pages/AuditPage'));
-const ModelOpsWorkbenchPage = lazy(() => import('@pages/ModelOpsWorkbench'));
-const NewsWorkbenchPage = lazy(() => import('@pages/NewsWorkbench'));
-const NewsLlmTradeConfigPage = lazy(() => import('@pages/NewsLlmTrade/ConfigPage'));
-const NewsLlmTradeNewsPage = lazy(() => import('@pages/NewsLlmTrade/NewsListPage'));
-const NewsLlmTradeLogsPage = lazy(() => import('@pages/NewsLlmTrade/LlmLogsPage'));
-const NewsLlmTradeSignalsPage = lazy(() => import('@pages/NewsLlmTrade/TradeSignalsPage'));
+
+
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
 const MobileMonitorPage = lazy(() => import('@pages/MobileMonitorPage'));
@@ -33,12 +29,8 @@ const enableTestRoutes = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST
 const testRoutes: RouteObject[] = [];
 
 if (enableTestRoutes) {
-  const StrategyDetailE2EPage = lazy(() => import('@pages/__tests__/StrategyDetailE2EPage'));
-  testRoutes.push({
-    path: '/__test__/strategy-detail',
-    element: <StrategyDetailE2EPage />,
-    errorElement: <RouteError />
-  });
+
+
   const IndicatorChartE2EPage = lazy(() => import('@pages/__tests__/IndicatorChartE2EPage'));
   testRoutes.push({
     path: '/__test__/indicator-chart',
@@ -112,7 +104,7 @@ function FeatureGate({
   entitlement,
   children
 }: {
-  service?: 'audit' | 'simulation' | 'strategy_spec';
+  service?: 'audit' | 'strategy_spec';
   entitlement?: string;
   children: ReactElement;
 }) {
@@ -126,7 +118,7 @@ function FeatureGate({
   }
   const isCloudAdmin = isCloudAdminRuntimeLease(snapshot?.runtime_lease);
   if (service && snapshot && !new Set(snapshot.allowed_services ?? []).has(service)) {
-    return <SubscriptionRequiredRedirect feature={service === 'simulation' ? 'Runtime simulation' : service === 'audit' ? 'Audit analysis' : 'Strategy reports'} />;
+    return <SubscriptionRequiredRedirect feature={service === 'audit' ? 'Audit analysis' : 'Strategy reports'} />;
   }
   if (!isCloudAdmin && entitlement && snapshot?.runtime_lease?.entitlements?.[entitlement] !== true) {
     const feature = entitlement === 'local_trading.pnl_calendar.enabled'
@@ -141,7 +133,7 @@ function FeatureGate({
               ? 'Logs'
               : entitlement === 'local_trading.exit_rules.enabled'
                 ? 'Exit Engine'
-                : 'Runtime simulation';
+                : 'Feature access';
     const requiredPlan = entitlement === 'local_trading.logs.enabled'
       || entitlement === 'local_trading.exit_rules.enabled'
       ? 'research'
@@ -196,51 +188,8 @@ const baseRoutes: RouteObject[] = [
     element: <FeatureGate entitlement="local_trading.exit_rules.enabled"><ExitEnginePage /></FeatureGate>,
     errorElement: <RouteError />
   },
-  {
-    path: '/simulation',
-    element: <Navigate to="/reports?history=simulation" replace />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/strategies',
-    element: <Navigate to="/spec-runtime" replace />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/model-ops',
-    element: <ModelOpsWorkbenchPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-workbench',
-    element: <NewsWorkbenchPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-llm-trade',
-    element: <Navigate to="/news-llm-trade/config" replace />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-llm-trade/config',
-    element: <NewsLlmTradeConfigPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-llm-trade/news',
-    element: <NewsLlmTradeNewsPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-llm-trade/logs',
-    element: <NewsLlmTradeLogsPage />,
-    errorElement: <RouteError />
-  },
-  {
-    path: '/news-llm-trade/signals',
-    element: <NewsLlmTradeSignalsPage />,
-    errorElement: <RouteError />
-  },
+
+
   {
     path: '/spec-runtime',
     element: <FeatureGate service="strategy_spec" entitlement="local_trading.spec_runtime.enabled"><SpecRuntimePage /></FeatureGate>,
@@ -280,7 +229,7 @@ const baseRoutes: RouteObject[] = [
     element: <DocumentationPage />,
     errorElement: <RouteError />
   }
-  
+
 ];
 
 const routes: RouteObject[] = [

@@ -29,7 +29,7 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(vite, /['"]\/screeners['"]:\s*\{/);
     assert.match(packageJson, /vite preview --config vite\.config\.ts/);
     assert.match(packageJson, /vite --config vite\.config\.ts/);
-    assert.match(api, /request\('\/screeners\/summary'/);
+    assert.match(api, /request(?:<[^\n]+?>)?\('\/screeners\/summary'/);
   });
 
   it('uses realtime for preview progress with bounded status recovery for missed terminal events', () => {
@@ -57,7 +57,7 @@ describe('Screeners frontend architecture contracts', () => {
     const api = source('src/services/screenersApi.ts');
     const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
-    assert.match(api, /request\('\/screeners\/summary'/);
+    assert.match(api, /request(?:<[^\n]+?>)?\('\/screeners\/summary'/);
     assert.match(panel, /lazy\(\(\) => import\('\.\/ScreenerDetailModal'\)\)/);
     assert.match(detail, /tab !== 'results' && tab !== 'logs'/);
     assert.doesNotMatch(detail, /tab !== 'overview' && tab !== 'results'/);
@@ -167,12 +167,10 @@ describe('Screeners frontend architecture contracts', () => {
   });
 
   it('keeps Preview and Candidates on the same explicit market-data columns', () => {
-    const wizard = source('src/features/screeners/components/ScreenerWizard.tsx');
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     const results = source('src/features/screeners/components/ScreenerResultsTable.tsx');
     for (const field of ['price', 'bid', 'ask', 'volume', 'change_pct', 'high_of_day', 'sector', 'industry']) {
-      assert.match(wizard, new RegExp(`key: '${field}'`));
-      assert.match(detail, new RegExp(`key: '${field}'`));
+      assert.match(source('src/features/screeners/candidateFields.ts'), new RegExp(`'${field}'`));
     }
     assert.match(detail, /matchPreviewColumns/);
     assert.match(results, /columns\?\.map/);
@@ -196,7 +194,8 @@ describe('Screeners frontend architecture contracts', () => {
   it('uses native catalog names for candidate columns', () => {
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
     assert.match(detail, /fetchScreenerCatalogItems\('native_field'/);
-    assert.match(detail, /nativeFieldNames\.get\(key\)/);
+    assert.match(detail, /buildCandidateColumns\(definition, t, nativeFieldNames\)/);
+    assert.match(source('src/features/screeners/candidateFields.ts'), /nativeNames\.get\(key\)/);
   });
 
   it('shows actual asset values for native thresholds and exposes chart/watch actions', () => {
@@ -235,9 +234,9 @@ describe('Screeners frontend architecture contracts', () => {
     const panel = source('src/features/screeners/components/ScreenersPanel.tsx');
     const row = source('src/features/screeners/components/ScreenerRow.tsx');
     const detail = source('src/features/screeners/components/ScreenerDetailModal.tsx');
-    assert.match(row, /onWatch\(symbol\)/);
-    assert.match(row, /onTrade\(symbol\)/);
-    assert.match(row, /screeners\.table\.actions/);
+    assert.match(row, /onWatch=\{onWatch\}/);
+    assert.match(row, /onTrade=\{onTrade\}/);
+    assert.match(source('src/features/screeners/components/ScreenerResultsTable.tsx'), /screeners\.table\.actions/);
     assert.match(panel, /initialCandidateAction=\{candidateAction\?\.kind\}/);
     assert.match(panel, /initialSymbol=\{candidateAction\?\.symbol\}/);
     assert.match(detail, /initialCandidateAction \?\? null/);

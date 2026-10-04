@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import i18n from '@i18n';
 import type { ActiveSubscriptionSummaryPayload } from '@services/marketApi';
 import MarketDataModal, { __TESTING__ } from './MarketDataModal';
-import strategiesReducer, { setMarketDataSubscriptions, setMarketDataSubscriptionsStatus } from '../../store/slices/strategiesSlice';
+import marketSubscriptionsReducer, { setMarketDataSubscriptions, setMarketDataSubscriptionsStatus } from '../../store/slices/marketSubscriptionsSlice';
 
 const dom = globalThis.window
   ? { window: globalThis.window }
@@ -179,11 +179,11 @@ const createJsonResponse = (payload: unknown) => ({
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-const baseStrategiesState = strategiesReducer(undefined, { type: '@@INIT' } as never);
+const baseSubscriptionsState = marketSubscriptionsReducer(undefined, { type: '@@INIT' } as never);
 
 const createStore = (
   overrides?: {
-    strategies?: Partial<typeof baseStrategiesState>;
+    marketSubscriptions?: Partial<typeof baseSubscriptionsState>;
     auth?: Record<string, unknown>;
     market?: Record<string, unknown>;
     system?: Record<string, unknown>;
@@ -202,9 +202,9 @@ const createStore = (
         }
       ]
     }) as Record<string, unknown>;
-  const strategiesState = clone({
-    ...baseStrategiesState,
-    ...(overrides?.strategies ?? {})
+  const subscriptionsState = clone({
+    ...baseSubscriptionsState,
+    ...(overrides?.marketSubscriptions ?? {})
   });
   const authReducer = (state = authState) => state;
   const marketReducer = (state = marketState) => state;
@@ -214,13 +214,13 @@ const createStore = (
     reducer: {
       auth: authReducer,
       market: marketReducer,
-      strategies: strategiesReducer,
+      marketSubscriptions: marketSubscriptionsReducer,
       system: systemReducer
     },
     preloadedState: {
       auth: authState,
       market: marketState,
-      strategies: strategiesState,
+      marketSubscriptions: subscriptionsState,
       system: systemState
     }
   });
@@ -652,9 +652,9 @@ await (async () => {
     if (rows.length !== 5) {
       throw new Error('Expected subscription rows for each stream subscriber');
     }
-    
+
     // Find the row containing Strategy Alpha (should be the ES/dom row)
-    const strategyAlphaRow = Array.from(rows).find(row => 
+    const strategyAlphaRow = Array.from(rows).find(row =>
       row.textContent?.includes('Strategy Alpha')
     );
     if (!strategyAlphaRow) {

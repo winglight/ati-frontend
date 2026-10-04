@@ -23,7 +23,7 @@ import {
   formatDateKey,
   getMonthLayout,
   getZonedDateParts
-} from '@features/strategies/utils/dateAggregation';
+} from '@utils/dateAggregation';
 import { DEFAULT_MARKET_TIMEZONE, formatWithTimezone, normalizeTimestampToUtc } from '@utils/timezone';
 import {
   createTradeLog,
