@@ -78,6 +78,16 @@
 .runtimeControls button { padding: .45rem .75rem; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; font: inherit; }
 .runtimeControls button:first-child { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 .candidateActionModal { display: grid; gap: 18px; min-width: min(420px, 80vw); }
+.deploymentForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.deploymentForm > .fieldLabel:first-child, .deploymentThresholds { grid-column: 1 / -1; }
+.deploymentThresholds, .deploymentSpecSection { display: grid; gap: 14px; min-width: 0; }
+.deploymentSpecSection h3 { margin: 0; font-size: .95rem; }
+.deploymentThresholdGroup { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
+.deploymentThresholdGroup legend { padding: 0 6px; color: var(--color-text-primary); font-size: .82rem; font-weight: 600; }
+.deploymentRuleGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.deploymentRuleCard { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 12px; border-radius: 7px; background: var(--color-surface-hover); }
+.deploymentRuleCard > strong { color: var(--color-text-primary); font-size: .82rem; overflow-wrap: anywhere; }
+.deploymentParameterGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 12px; }
 .modalActionRow { display: flex; justify-content: flex-end; gap: 10px; }
 .runtimeControls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
 .scheduleWarning { color: #9a6700; background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: 10px 12px; }
@@ -204,6 +214,8 @@
 }
 
 @media (max-width: 720px) {
+  .candidateActionModal { min-width: 0; }
+  .deploymentForm { grid-template-columns: minmax(0, 1fr); }
   .screenerRow { grid-template-columns: 1fr; }
   .rowMain { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
   .rowMetrics { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }
