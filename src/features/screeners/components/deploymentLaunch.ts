@@ -1,4 +1,4 @@
-/** One reviewed deployment creation followed by retryable starts of that same ID. */
+/** One deployment creation followed by retryable starts of that same ID. */
 export function deploymentLaunch(
   create: () => Promise<{ deploymentId: number }>,
   start: (id: number) => Promise<unknown>,
@@ -7,6 +7,7 @@ export function deploymentLaunch(
   let id: number | null = null;
   let running: Promise<number> | null = null;
   return {
+    get deploymentId(): number | null { return id; },
     run(): Promise<number> {
       if (running) return running;
       running = (async () => {

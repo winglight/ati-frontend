@@ -1742,7 +1742,7 @@ function PnLCalendarPage() {
                         </tr>
                       ) : (
                         selectedGroup.trades.map((trade) => (
-                          <tr key={trade.TransactionID}>
+                          <tr key={`${trade.TransactionID}-${trade.EntryTransactionID ?? ''}`}>
                             <td className={styles.cellId}>{trade.TransactionID || t('pnl_calendar.common.empty')}</td>
                             <td>{formatDateTime(trade.OpenDateTime)}</td>
                             <td>{formatDateTime(trade.DateTime)}</td>
@@ -1772,6 +1772,7 @@ function PnLCalendarPage() {
                             <td>{trade.Quantity}</td>
                             <td>{formatTradeDuration(resolveTradeDurationMinutes(trade.OpenDateTime, trade.DateTime))}</td>
                             <td
+                              title={trade.PnlAllocation === 'quantity' ? l('Entry fill data is unavailable; PnL is allocated by matched quantity.', '缺少开仓成交数据；PnL 按匹配数量分摊。') : undefined}
                               className={clsx({
                                 [styles.positive]: trade.FifoPnlRealized > 0,
                                 [styles.negative]: trade.FifoPnlRealized < 0
