@@ -4,6 +4,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const createFrontendProxy = (devProxyTarget: string) => ({
+  '^/options(?:/|$)': {
+    target: process.env.OPTIONS_FRONTEND_DEV_URL || 'http://127.0.0.1:5175',
+    changeOrigin: true,
+    ws: true
+  },
+  '/options-api': {target: devProxyTarget, changeOrigin: true},
   '/auth': {
     target: devProxyTarget,
     changeOrigin: true

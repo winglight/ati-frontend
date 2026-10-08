@@ -629,6 +629,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </button>
       </div>
       <div className={styles.centerGroup}>
+        {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/inbox" className={styles.iconButton} title="期权交易 / Options">Options</a>}
         <div className={styles.statusIcons}>
           <div
             className={clsx(styles.statusIcon, statusToneClass)}
