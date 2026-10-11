@@ -54,6 +54,8 @@ interface TickerEventPayload {
   lastPrice?: NullableNumber;
   trade_price?: NullableNumber;
   price?: NullableNumber;
+  price_source?: string | null;
+  priceSource?: string | null;
   last_size?: NullableNumber;
   volume?: NullableNumber;
   close?: NullableNumber;
@@ -334,13 +336,19 @@ export const normalizeTickerPayload = (
     toNumber(payload.bid_ask_spread) ??
     toNumber(payload.bidAskSpread) ??
     (bid !== null && ask !== null ? Math.abs(ask - bid) : null);
+  const priceSource = payload.price_source ?? payload.priceSource;
+  const isBarClose = typeof priceSource === 'string' && priceSource.toLowerCase().startsWith('bar_close');
   return {
     symbol: resolvedSymbol,
     bid,
     ask,
     last,
     lastSize: toNumber(payload.last_size),
-    volume: toNumber(payload.volume),
+    // Latest-price events can carry a source bar's volume. Ticker volume is
+    // cumulative: mixing the two resets the live candle's delta baseline and
+    // makes the next ticker add almost the entire session volume to one bar.
+    // Period volume reaches the chart through the authoritative bar stream.
+    volume: isBarClose ? null : toNumber(payload.volume),
     close,
     midPrice,
     spread,

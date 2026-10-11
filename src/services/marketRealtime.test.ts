@@ -40,6 +40,7 @@ if (!globalContext.window) {
 
 import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
+import marketReducer, { setMarketKlineSnapshot } from '@store/slices/marketSlice';
 import { normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
 import {
   normalizeBarEventPayload,
@@ -132,6 +133,19 @@ const baseContext: NormalizeBarEventContext = {
   intervalSeconds: 300,
   durationSeconds: 3600
 };
+
+for (const source of ['bar_close_1s', 'bar_close_5s', 'bar_close_1m']) {
+  const latestPrice = normalizeTickerPayload({
+    symbol: 'MNQ', price: 31335, price_source: source, volume: 12,
+    timestamp: '2026-10-08T14:30:05Z'
+  });
+  assert(latestPrice?.last === 31335, `${source} should preserve the latest price`);
+  assert(latestPrice?.volume === null, `${source} period volume must not be treated as cumulative ticker volume`);
+}
+const tickerLatestPrice = normalizeTickerPayload({
+  symbol: 'MNQ', price: 31335, price_source: 'last', volume: 1397151
+});
+assert(tickerLatestPrice?.volume === 1397151, 'ticker-derived latest price should preserve cumulative volume');
 
 const snapshotResult = normalizeBarEventPayload(
   {
@@ -1647,6 +1661,68 @@ await (async () => {
   assert(updates.length === 1, 'backfill batches should merge within the dispatch window');
   assert(updates[0]?.payload.bars.length === 2, 'both matching history batches must survive; other symbols/timeframes must be ignored');
   assert(updates[0]?.payload.timeframe === '5m', 'history must use the active chart timeframe alias');
+  void client.disconnect();
+})();
+
+(() => {
+  let state = marketReducer(undefined, setMarketKlineSnapshot({
+    symbol: 'MNQ', timeframe: '5m', intervalSeconds: 300, durationSeconds: 3600,
+    bars: [{
+      timestamp: '2026-10-08T14:25:00.000Z',
+      open: 31319, high: 31330, low: 31319, close: 31325, volume: 100
+    }]
+  }));
+  const client = new MarketRealtimeClient({
+    dispatch: ((action: AnyAction) => {
+      state = marketReducer(state, action);
+      return action;
+    }) as AppDispatch,
+    tokenProvider: () => 'token', symbolProvider: () => 'MNQ', timeframeProvider: () => '5m'
+  });
+  const internal = client as unknown as {
+    lastTickerDispatchedAt: number;
+    handleEvent: (event: unknown) => void;
+  };
+  const push = (topic: string, payload: Record<string, unknown>) => {
+    // Flush each event immediately so the alternating volume scopes are deterministic.
+    internal.lastTickerDispatchedAt = 0;
+    internal.handleEvent({ event: `${topic}-MNQ`, payload: { symbol: 'MNQ', ...payload } });
+  };
+  const latestBar = () => {
+    const bars = state.kline?.bars ?? [];
+    return bars[bars.length - 1];
+  };
+  push('market.ticker', {
+    last: 31325, volume: 1397150, timestamp: '2026-10-08T14:29:58Z'
+  });
+  push('market.price.latest', {
+    price: 31330, price_source: 'bar_close_5s', volume: 12,
+    timestamp: '2026-10-08T14:30:05Z'
+  });
+  assert(latestBar()?.close === 31330, 'bar-derived latest price should still create a live candle');
+  push('market.ticker', {
+    last: 31335, volume: 1397163, timestamp: '2026-10-08T14:30:06Z'
+  });
+  assert(
+    latestBar()?.volume === 13,
+    `5m volume should use the cumulative ticker delta, not the daily total; received ${latestBar()?.volume}`
+  );
+  push('market.price.latest', {
+    price: 31336, price_source: 'bar_close_5s', volume: 4,
+    timestamp: '2026-10-08T14:30:10Z'
+  });
+  push('market.ticker', {
+    last: 31338, volume: 1397170, timestamp: '2026-10-08T14:30:11Z'
+  });
+  assert(latestBar()?.volume === 20, 'repeated bar/ticker interleaving should preserve the cumulative baseline');
+  push('market.bar', {
+    timeframe: '5m', interval_seconds: 300,
+    bar: {
+      timestamp: '2026-10-08T14:30:00Z',
+      open: 31328, high: 31340, low: 31327, close: 31338, volume: 42
+    }
+  });
+  assert(latestBar()?.volume === 42, 'authoritative bar should replace provisional volume');
   void client.disconnect();
 })();
 

@@ -180,6 +180,8 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     trades: [
       {
         TransactionID: '42',
+        EntryTransactionID: '41',
+        PnlAllocation: 'entry_price',
         Symbol: 'MNQ',
         TradeDate: '2026-06-08',
         DateTime: '2026-06-08T15:00:00Z',
@@ -215,5 +217,7 @@ assertEqual(
 );
 assertEqual(details.trades.length, 1, 'PnL Calendar details should normalize returned trades');
 assertEqual(details.trades[0]?.TransactionID, '42', 'PnL Calendar details should preserve transaction id');
+assertEqual(details.trades[0]?.EntryTransactionID, '41', 'Split details should preserve the opening id');
+assertEqual(details.trades[0]?.PnlAllocation, 'entry_price', 'Split details should preserve the allocation method');
 
 console.log('pnlCalendarApi trade details request tests passed');
