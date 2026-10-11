@@ -23,6 +23,7 @@ import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';
 import BrokerAccountRiskSettings from './BrokerAccountRiskSettings';
+import IBFlexSettings from './IBFlexSettings';
 import { useTranslation } from '@i18n';
 
 interface Props {
@@ -392,7 +393,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
               </div>
               {selected.management_mode === 'deployment_singleton' ? (
-                <div className={styles.deploymentNotice}><strong>{l('Multiple accounts: Not supported', '不支持多账户')}</strong><p>{l('To replace the IB account, run the documented maintenance script on the host.', '如需更换 IB 账户，请在主机上运行文档规定的维护脚本。')}</p></div>
+                <div className={styles.deploymentNotice}><strong>{l('Multiple accounts: Not supported', '不支持多账户')}</strong><p>{l('To replace the IB account, run the documented maintenance script on the host.', '如需更换 IB 账户，请在主机上运行文档规定的维护脚本。')}</p>
+                  {selected.adapter_type === 'ibkr_paper' && open ? <IBFlexSettings key={selected.profile_id} profile={selected} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} onSaved={load} /> : null}
+                </div>
               ) : isAdmin ? (
                 <div className={styles.actions}>
                   <button type="button" className={styles.secondaryButton} disabled={busy || selected.active} onClick={() => {

@@ -153,6 +153,24 @@ export const activateBrokerAccount = (
   { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() } }
 );
 
+export const configureBrokerAccountFlex = (
+  token: string,
+  profileId: string,
+  revision: number,
+  payload: {
+    config: { ib_flex_query_id: string; ib_flex_accounts: string };
+    secret_action: 'keep' | 'replace' | 'clear';
+    secrets?: { ib_flex_token: string };
+  }
+): Promise<BrokerAccountProfile> => request(
+  `/runtime/broker-accounts/${encodeURIComponent(profileId)}/flex`, token,
+  {
+    method: 'PATCH',
+    headers: { 'If-Match': `"${revision}"`, 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify(payload)
+  }
+);
+
 export const deleteBrokerAccount = (
   token: string,
   profileId: string,
