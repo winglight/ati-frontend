@@ -8,6 +8,7 @@ import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
 import { updateUserPreferences } from '@services/authApi';
+import { resolvePublicAccessToken } from '@store/publicSession';
 import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, revalidateCloudBinding, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
@@ -245,7 +246,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     }
     setLanguage(next);
     dispatch(setUserLanguage(next));
-    if (!authToken) {
+    if (!authToken || authToken === resolvePublicAccessToken()) {
       return;
     }
     void updateUserPreferences(authToken, { language: next })
@@ -465,7 +466,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     const initialLanguage = readBrowserLanguage();
     setLanguage(initialLanguage);
     dispatch(setUserLanguage(initialLanguage));
-    if (!authToken) {
+    if (!authToken || authToken === resolvePublicAccessToken()) {
       return;
     }
 
