@@ -104,7 +104,7 @@ const authSlice = createSlice({
         state.error = undefined;
       })
       .addCase(loadStoredSession.fulfilled, (state, action) => {
-        state.status = 'loading';
+        state.status = 'authenticated';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
@@ -121,7 +121,7 @@ const authSlice = createSlice({
         state.error = undefined;
       })
       .addCase(loginWithCredentials.fulfilled, (state, action) => {
-        state.status = 'loading';
+        state.status = 'authenticated';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
