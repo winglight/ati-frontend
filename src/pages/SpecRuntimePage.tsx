@@ -129,6 +129,7 @@ type ActiveModal =
   | 'risk-ee'
   | 'delete-spec'
   | 'delete-deployment'
+  | 'delete-all-deployments'
   | 'ml-detail'
   | null;
 type FeedbackKind = 'success' | 'error';
@@ -325,6 +326,8 @@ function SpecRuntimePage() {
   const [visibleLocalSpecCount, setVisibleLocalSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
   const [visibleCloudSpecCount, setVisibleCloudSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [deleteAllTargets, setDeleteAllTargets] = useState<SpecDeploymentSummary[]>([]);
+  const [deleteAllProgress, setDeleteAllProgress] = useState<string | null>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
   const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
   const [importBundleText, setImportBundleText] = useState('{\n  "manifest": {},\n  "normalizedSpec": {},\n  "compiledSpec": {},\n  "uiLayout": {},\n  "compileDiagnostics": {},\n  "simulationSummary": {},\n  "releaseMetadata": {},\n  "compatibilityReports": []\n}');
@@ -700,6 +703,7 @@ function SpecRuntimePage() {
   };
 
   const openMutationModal = (modal: ActiveModal) => {
+    if (busyAction) return;
     if (demoMode) {
       blockDemoOperation();
       return;
@@ -707,6 +711,10 @@ function SpecRuntimePage() {
     if (modal === 'deployment' && packageDetail?.agentStrategy && !isAdmin) {
       setError(l('Agent Strategy deployment requires an administrator.', 'Agent Strategy 部署仅限管理员。'));
       return;
+    }
+    if (modal === 'delete-all-deployments') {
+      if (!isAdmin || busyAction) return;
+      setDeleteAllTargets([...deployments]);
     }
     setActiveModal(modal);
   };
@@ -838,10 +846,65 @@ function SpecRuntimePage() {
       await deleteSpecDeployment(token, selectedDeploymentId);
       setFeedback(`已删除 ${formatDeploymentLabel(deploymentDetail)}。`);
       setDeploymentDetail(null);
+      if (Number(searchParams.get('deploymentId')) === selectedDeploymentId) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('deploymentId');
+        nextParams.delete('panel');
+        setSearchParams(nextParams, { replace: true });
+      }
       await refreshOverview(token);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : l('Failed to delete deployment', '删除 deployment 失败'));
     } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteAllDeployments = async () => {
+    if (demoMode) {
+      blockDemoOperation();
+      return;
+    }
+    if (!token || !isAdmin || busyAction || deleteAllTargets.length === 0) return;
+    closeModal();
+    setBusyAction('delete-all-deployments');
+    setError(null);
+    setFeedback(null);
+    const deletedIds = new Set<number>();
+    const failures: string[] = [];
+    try {
+      for (const [index, deployment] of deleteAllTargets.entries()) {
+        setDeleteAllProgress(`${index + 1} / ${deleteAllTargets.length}`);
+        try {
+          await deleteSpecDeployment(token, deployment.deploymentId);
+          deletedIds.add(deployment.deploymentId);
+        } catch (nextError) {
+          if (nextError instanceof SpecApiError && nextError.status === 404) {
+            deletedIds.add(deployment.deploymentId);
+          } else {
+            failures.push(`#${deployment.deploymentId}: ${formatLocalSpecRequestError(nextError, l('Delete failed', '删除失败'))}`);
+          }
+        }
+      }
+      setDeployments((current) => current.filter((item) => !deletedIds.has(item.deploymentId)));
+      if (selectedDeploymentId != null && deletedIds.has(selectedDeploymentId)) {
+        setSelectedDeploymentId(null);
+        setDeploymentDetail(null);
+        setRiskEESummary(null);
+      }
+      if (deletedIds.has(Number(searchParams.get('deploymentId')))) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('deploymentId');
+        nextParams.delete('panel');
+        setSearchParams(nextParams, { replace: true });
+      }
+      setFeedback(l(`Deleted ${deletedIds.size} / ${deleteAllTargets.length} deployments.`, `已删除 ${deletedIds.size} / ${deleteAllTargets.length} 个 deployment。`));
+      if (failures.length > 0) setError(failures.join('\n'));
+      await refreshOverview(token);
+    } catch (nextError) {
+      setError([...failures, formatLocalSpecRequestError(nextError, l('Failed to refresh deployments', '刷新 deployment 失败'))].join('\n'));
+    } finally {
+      setDeleteAllProgress(null);
       setBusyAction(null);
     }
   };
@@ -1241,6 +1304,18 @@ function SpecRuntimePage() {
 
       <div className={styles.page}>
         <section className={styles.panel}>
+          <div className={styles.toolbar}>
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${styles.dangerButton}`}
+              onClick={() => openMutationModal('delete-all-deployments')}
+              disabled={!isAdmin || Boolean(busyAction) || deployments.length === 0}
+            >
+              {deleteAllProgress
+                ? l(`Deleting deployments… ${deleteAllProgress}`, `正在删除 deployment… ${deleteAllProgress}`)
+                : l('Delete all deployments', '删除全部 deployment')}
+            </button>
+          </div>
           <div className={styles.statsRow}>
             <div className={styles.statItem}>
               <div className={styles.statLabel}>Packages</div>
@@ -1559,7 +1634,7 @@ function SpecRuntimePage() {
                       type="button"
                       className={styles.primaryButton}
                       onClick={() => void handleUpdateSelectedDeployment()}
-                      disabled={busyAction === 'update-deployment'}
+                      disabled={Boolean(busyAction)}
                     >
                       Update Deployment
                     </button>
@@ -1569,7 +1644,7 @@ function SpecRuntimePage() {
                       type="button"
                       className={`${styles.secondaryButton} ${styles.dangerButton}`}
                       onClick={() => openMutationModal('delete-deployment')}
-                      disabled={busyAction === 'delete-deployment'}
+                      disabled={Boolean(busyAction)}
                     >
                       Delete
                     </button>
@@ -1580,7 +1655,7 @@ function SpecRuntimePage() {
                         type="button"
                         className={styles.secondaryButton}
                         onClick={() => void handleTransitionDeployment('stop')}
-                        disabled={busyAction === 'stop'}
+                        disabled={Boolean(busyAction)}
                       >
                         Stop
                       </button>
@@ -1597,7 +1672,7 @@ function SpecRuntimePage() {
                         type="button"
                         className={styles.secondaryButton}
                         onClick={() => void handleTransitionDeployment('start')}
-                        disabled={busyAction === 'start'}
+                        disabled={Boolean(busyAction)}
                       >
                         Start
                       </button>
@@ -1608,13 +1683,14 @@ function SpecRuntimePage() {
 
               {packageDeployments.length > 0 ? (
                 <div className={styles.stack}>
-                  <div className={styles.tabBar}>
+                  <div className={`${styles.tabBar} ${styles.deploymentTabBar}`}>
                     {packageDeployments.map((item) => (
                       <button
                         key={item.deploymentId}
                         type="button"
                         className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
                         onClick={() => setSelectedDeploymentId(item.deploymentId)}
+                        title={`#${item.deploymentId} - ${formatSpecVersionLabel(item)}`}
                       >
                         #{item.deploymentId} - {formatSpecVersionLabel(item)}
                       </button>
@@ -1785,6 +1861,7 @@ function SpecRuntimePage() {
             </button>
             <button
               type="button"
+              autoFocus
               className={`${styles.secondaryButton} ${styles.dangerButton}`}
               onClick={() => {
                 closeModal();
@@ -1820,12 +1897,42 @@ function SpecRuntimePage() {
             </button>
             <button
               type="button"
+              autoFocus
               className={`${styles.secondaryButton} ${styles.dangerButton}`}
               onClick={() => {
                 closeModal();
                 void handleDeleteSelectedDeployment();
               }}
               disabled={busyAction === 'delete-deployment'}
+            >
+              {l('Delete', '删除')}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={activeModal === 'delete-all-deployments'}
+        onClose={closeModal}
+        title={l('Delete all deployments', '删除全部 deployment')}
+        subtitle={l('This action cannot be undone.', '此操作无法撤销。')}
+        size="md"
+      >
+        <div className={styles.confirmDialog}>
+          <p>{l(
+            `Delete all ${deleteAllTargets.length} deployments across every SPEC? Running deployments will be stopped and their runtime events deleted. SPEC packages and versions will be kept.`,
+            `确认删除所有 SPEC 下的全部 ${deleteAllTargets.length} 个 deployment 吗？运行中的 deployment 会先停止，关联 runtime events 会被删除。SPEC 包和版本将保留。`
+          )}</p>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.secondaryButton} onClick={closeModal}>
+              {l('Cancel', '取消')}
+            </button>
+            <button
+              type="button"
+              autoFocus
+              className={`${styles.secondaryButton} ${styles.dangerButton}`}
+              onClick={() => void handleDeleteAllDeployments()}
+              disabled={Boolean(busyAction) || deleteAllTargets.length === 0}
             >
               {l('Delete', '删除')}
             </button>
