@@ -878,6 +878,23 @@
   box-shadow: inset 3px 0 0 #059669;
 }
 
+.deploymentTabBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deploymentTabBar .tabButton {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .list {
   gap: 12px;
   flex: 1 1 auto;
