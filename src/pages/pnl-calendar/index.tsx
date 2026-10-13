@@ -731,75 +731,16 @@ function PnLCalendarPage() {
     }
     const weekStart = startOfWeek(parsed);
     const weekStartKey = formatDateKey(weekStart, PNL_TIMEZONE);
-    const weekEnd = new Date(weekStart);
-    weekEnd.setUTCDate(weekStart.getUTCDate() + 4);
-    const weekEndKey = formatDateKey(weekEnd, PNL_TIMEZONE);
-    const weekTrades = filteredTrades.filter((trade) => {
-      const tradeDate = resolveTradeDateKey(trade);
-      return tradeDate >= weekStartKey && tradeDate <= weekEndKey;
-    });
-    if (!weekTrades.length) {
-      return {
-        weeklyTotalTrades: 0,
-        weeklyPnlResult: 0,
-        weeklyMaxWin: 0,
-        weeklyMaxLoss: 0,
-        weeklyWinRate: 0,
-        followsDailyLimit: null
-      };
-    }
-    const uniqueIds = new Set(
-      weekTrades
-        .map((trade) => String(trade.TransactionID || '').trim())
-        .filter((id) => id.length > 0)
-    );
-    const weeklyTotalTrades = uniqueIds.size || weekTrades.length;
-    let weeklyPnlResult = 0;
-    let weeklyMaxWin = 0;
-    let weeklyMaxLoss = 0;
-    let winners = 0;
-    const perDayCounts = new Map<string, Set<string>>();
-    weekTrades.forEach((trade) => {
-      const pnl = trade.FifoPnlRealized ?? 0;
-      weeklyPnlResult += pnl;
-      if (pnl > weeklyMaxWin) {
-        weeklyMaxWin = pnl;
-      }
-      if (pnl < weeklyMaxLoss) {
-        weeklyMaxLoss = pnl;
-      }
-      if (pnl > 0) {
-        winners += 1;
-      }
-      const tradeDate = resolveTradeDateKey(trade);
-      if (!tradeDate) {
-        return;
-      }
-      const existing = perDayCounts.get(tradeDate) ?? new Set<string>();
-      const transactionId = String(trade.TransactionID || '').trim();
-      if (transactionId) {
-        existing.add(transactionId);
-      } else {
-        existing.add(`${trade.Symbol || ''}-${trade.DateTime || ''}-${trade.Quantity || ''}`);
-      }
-      perDayCounts.set(tradeDate, existing);
-    });
-    let followsDailyLimit = true;
-    for (const countSet of perDayCounts.values()) {
-      if (countSet.size > 3) {
-        followsDailyLimit = false;
-        break;
-      }
-    }
+    const metrics = overview.weeklyMetrics?.find(week => week.weekStart === weekStartKey);
     return {
-      weeklyTotalTrades,
-      weeklyPnlResult,
-      weeklyMaxWin,
-      weeklyMaxLoss,
-      weeklyWinRate: weekTrades.length ? winners / weekTrades.length : 0,
-      followsDailyLimit
+      weeklyTotalTrades: metrics?.tradeCount ?? null,
+      weeklyPnlResult: metrics?.netPnl ?? null,
+      weeklyMaxWin: metrics?.maxWin ?? null,
+      weeklyMaxLoss: metrics?.maxLoss ?? null,
+      weeklyWinRate: metrics?.winRate ?? null,
+      followsDailyLimit: metrics?.followsDailyLimit ?? null
     };
-  }, [filteredTrades]);
+  }, [overview.weeklyMetrics]);
 
   const resolveWeeklyDefaults = useCallback((dateKey: string): WeeklyDefaults => {
     const parsed = parseDateKey(dateKey);

@@ -1,0 +1,49 @@
+import { resolveRequestUrl } from '@services/config';
+import type { Period } from './PeriodNavigator';
+
+export interface Metrics {
+  netRealizedPnl: string | null; grossRealizedPnl: string | null; fees: string | null;
+  tradeCount: number; winRate: number | null; currency: string | null;
+  profitFactor: number | null; maxDrawdown?: string | null; sharpe?: number | null;
+}
+export interface Contribution extends Metrics {
+  ownerId: string; name: string; packageId: number | null; versionId: number | null;
+  deploymentId: number | null; quality?: string;
+}
+export interface Strategy extends Metrics {
+  strategyId: string; packageId: number | null; name: string; versions: Contribution[];
+  quality?: { status: string };
+}
+export interface AccountSnapshot {
+  schemaVersion: number; ledgerRevision: string; calculationVersion: string;
+  metrics: Metrics; scope: { from: string; toExclusive: string; asOf: string };
+  byDay: Array<Metrics & { date: string; cumulativePnl: string | null }>;
+  contributions: Contribution[]; strategies: Strategy[];
+  quality: { status: string; issues: Array<{ code: string; fillId: string }> };
+  reconciliation: { manualAndUnattributed: string | null; status: string; brokerDelta: string | null };
+}
+export interface Combination extends Metrics {
+  comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
+  versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; revision: number; dataState: string;
+  lifetimeBacktestDays: number; completeDays: number; targetDays: number;
+  historyStart: string | null; targetDate: string | null; updatedAt: string;
+  days?: Array<{ date: string; state: string; reason: string | null }>;
+}
+export interface ReportOptions {
+  screeners: Array<{ screenerId: string; name: string }>;
+  strategies: Array<{ packageId: number; name: string; versionLabel: string }>;
+}
+export async function reportRequest<T>(path: string, token: string, signal?: AbortSignal, body?: unknown, method?: string): Promise<T> {
+  const response = await fetch(resolveRequestUrl(`/spec/reports/v2${path}`), {
+    signal, method: method ?? (body ? 'POST' : 'GET'),
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type':'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) {
+    let message = `请求失败 (${response.status})`;
+    try { const error = await response.json(); message = typeof error.detail === 'string' ? error.detail : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
+    throw new Error(message);
+  }
+  return response.json() as Promise<T>;
+}
+export const accountRequest = (period: Period, token: string, signal?: AbortSignal) => reportRequest<AccountSnapshot>(`/account?${new URLSearchParams({...period})}`, token, signal);

@@ -1753,7 +1753,7 @@
     },
     "metrics": {
       "daily_pnl": "日内 PnL",
-      "daily_trades": "日内交易次数"
+      "daily_trades": "今日完整交易轮次"
     },
     "logs": {
       "risk": "风控",

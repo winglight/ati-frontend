@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
@@ -19,6 +19,7 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
 import { instrumentDisplayLabel } from '@utils/instruments';
+import { today, performanceRange } from '@features/reports/PeriodNavigator';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
 const MlSpecStrategyDetailModal = lazy(() => import('@components/modals/MlSpecStrategyDetailModal'));
@@ -51,8 +52,8 @@ type SubscriptionStalenessSummary = {
 };
 
 type SpecDailyMetrics = {
-  dailyPnl: number;
-  dailyTrades: number;
+  dailyPnl: number | null;
+  dailyTrades: number | null;
 };
 
 const ProLockIcon = () => {
@@ -403,6 +404,7 @@ function SpecStrategiesPanel() {
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
+  const lastMetricUpdate = useRef<Record<number,string>>({});
   const [dailyMetricsByDeploymentId, setDailyMetricsByDeploymentId] = useState<
     Record<number, SpecDailyMetrics>
   >({});
@@ -411,20 +413,22 @@ function SpecStrategiesPanel() {
     if (!token) {
       return;
     }
+    const metricUpdatesAtStart = { ...lastMetricUpdate.current };
     const nextDeployments = await fetchSpecDeployments(token);
     setDeployments(nextDeployments);
     const dailyMetrics = await fetchSpecDeploymentDailyMetrics(
       token,
       nextDeployments.map((deployment) => deployment.deploymentId)
     );
-    setDailyMetricsByDeploymentId(
-      Object.fromEntries(
-        dailyMetrics.map((metrics) => [
-          metrics.deploymentId,
-          { dailyPnl: metrics.dailyPnl, dailyTrades: metrics.dailyTrades }
-        ])
-      )
-    );
+    setDailyMetricsByDeploymentId((current) => {
+      const next = { ...current };
+      dailyMetrics.forEach((metrics) => {
+        if (metrics.tradingDate && metrics.tradingDate !== today()) return;
+        if (lastMetricUpdate.current[metrics.deploymentId] !== metricUpdatesAtStart[metrics.deploymentId]) return;
+        next[metrics.deploymentId] = { dailyPnl: metrics.dailyPnl, dailyTrades: metrics.dailyTrades };
+      });
+      return next;
+    });
     setRuntimeLogGroupsByDeploymentId((current) => {
       const next = { ...current };
       nextDeployments.forEach((deployment) => {
@@ -446,6 +450,22 @@ function SpecStrategiesPanel() {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.load'));
     });
   }, [refresh, t, token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const schedule = () => {
+      const end = performanceRange({grain:'day',anchorDate:today()}).endTime;
+      timer = setTimeout(() => {
+        setDailyMetricsByDeploymentId({}); lastMetricUpdate.current = {};
+        void refresh().catch(() => undefined);
+        if (!stopped) schedule();
+      }, Math.max(1000, Date.parse(end)-Date.now()+500));
+    };
+    schedule();
+    return () => { stopped=true; clearTimeout(timer); };
+  }, [refresh, token]);
 
   useEffect(() => {
     if (!token) {
@@ -486,18 +506,25 @@ function SpecStrategiesPanel() {
           return;
         }
         if (envelope.event === dailyMetricsTopic) {
+          if (payload.tradingDate && payload.tradingDate !== today()) return;
           const deploymentId = Number(payload.deploymentId ?? payload.deployment_id);
-          const dailyPnl = Number(payload.dailyPnl ?? payload.daily_pnl);
-          const dailyTrades = Number(payload.dailyTrades ?? payload.daily_trades);
+          const rawPnl = payload.dailyPnl ?? payload.daily_pnl;
+          const dailyPnl = rawPnl == null ? null : Number(rawPnl);
+          const quality = payload.quality as {status?: string} | undefined;
+          const rawTrades = payload.dailyTrades ?? payload.daily_trades;
+          const dailyTrades = rawTrades == null || quality?.status === 'INCOMPLETE' ? null : Number(rawTrades);
           if (
             Number.isInteger(deploymentId) &&
             deploymentId > 0 &&
-            Number.isFinite(dailyPnl) &&
-            Number.isFinite(dailyTrades)
+            (dailyPnl === null || Number.isFinite(dailyPnl)) &&
+            (dailyTrades === null || Number.isFinite(dailyTrades))
           ) {
+            const updatedAt = String(payload.updatedAt ?? '');
+            if (updatedAt && updatedAt < (lastMetricUpdate.current[deploymentId] ?? '')) return;
+            if (updatedAt) lastMetricUpdate.current[deploymentId] = updatedAt;
             setDailyMetricsByDeploymentId((current) => ({
               ...current,
-              [deploymentId]: { dailyPnl, dailyTrades: Math.round(dailyTrades) }
+              [deploymentId]: { dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades) }
             }));
           }
           return;
