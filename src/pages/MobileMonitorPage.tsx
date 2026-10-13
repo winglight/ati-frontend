@@ -1963,7 +1963,7 @@ function StrategyDetailSheet({
 
   const dayValues = useMemo(() => {
     const pnlByDate = new Map<string, number>();
-    (specPerformance?.byDay ?? []).forEach((day) => pnlByDate.set(day.date, day.netPnl));
+    (specPerformance?.byDay ?? []).forEach((day) => { if (day.netPnl != null) pnlByDate.set(day.date, day.netPnl); });
     const today = formatMarketDate(new Date());
     return Array.from({ length: 7 }, (_, index) => {
       const date = shiftDateKey(today, index - 6);

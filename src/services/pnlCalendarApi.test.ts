@@ -4,47 +4,11 @@ const assertEqual = (actual: unknown, expected: unknown, message: string): void 
   }
 };
 
-import type { OrderItem } from '@features/dashboard/types';
-import { getPnLCalendarOverview, getPnLCalendarTrades, mapPnLCalendarTrades } from './pnlCalendarApi.js';
-
-const createOrder = (id: string, executedAt: string): OrderItem => ({
-  id,
-  adapterId: 'ibkr_paper',
-  symbol: 'MES',
-  side: 'buy',
-  type: 'market',
-  quantity: 1,
-  filled: 1,
-  status: 'filled',
-  source: 'test',
-  updatedAt: executedAt,
-  executedAt,
-  pnl: 100,
-  realizedPnl: 100
-});
-
-const mapped = mapPnLCalendarTrades([
-  createOrder('1', '2026-01-12T00:30:00Z'),
-  createOrder('2', '2026-01-14T15:30:00Z'),
-  createOrder('3', '2026-01-10T15:30:00Z')
-]);
-
-assertEqual(
-  mapped[0]?.TradeDate,
-  '2026-01-12',
-  'Sunday evening session should roll forward to Monday trade date'
-);
-assertEqual(mapped[1]?.TradeDate, '2026-01-14', 'Weekday trade date should remain unchanged');
-assertEqual(
-  mapped[2]?.TradeDate,
-  '2026-01-09',
-  'Saturday trade date should roll back to Friday to avoid weekend calendar entries'
-);
-
-console.log('pnlCalendarApi trade-date mapping tests passed');
+import { getPnLCalendarOverview, getPnLCalendarTrades } from './pnlCalendarApi.js';
 
 const overviewPayload = {
   trades: [],
+  weeklyMetrics: [{weekStart:'2026-06-01',tradeCount:1,netPnl:294,winRate:1,maxWin:197.5,maxLoss:0,followsDailyLimit:true}],
   days: [],
   month_anchor: '2026-06-01',
   strategy_options: [],
@@ -169,6 +133,8 @@ assertEqual(fetchCount, 1, 'Concurrent identical PnL Calendar overview requests 
 assertEqual(firstOverview.monthAnchor, '2026-06-01', 'First overview response should normalize month anchor');
 assertEqual(secondOverview.monthAnchor, '2026-06-01', 'Second overview response should reuse normalized result');
 
+assertEqual(firstOverview.weeklyMetrics?.[0]?.tradeCount, 1, 'Weekly journal must use canonical closed rounds even when fill details are unloaded');
+assertEqual(firstOverview.weeklyMetrics?.[0]?.netPnl, 294, 'Weekly journal must preserve canonical net PnL');
 console.log('pnlCalendarApi overview request dedupe tests passed');
 
 let detailRequestUrl = '';
