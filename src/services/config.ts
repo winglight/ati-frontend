@@ -1,3 +1,4 @@
+import { registerSessionCache } from './sessionCache';
 type EnvRecord = Record<string, string | undefined>;
 
 interface RuntimeConfig {
@@ -227,6 +228,7 @@ export const resolveRequestUrl = (path: string): string => {
 };
 
 const inFlightGetJsonRequests = new Map<string, Promise<unknown>>();
+registerSessionCache(() => inFlightGetJsonRequests.clear());
 
 export const isCoalescableGetRequest = (init: RequestInit = {}): boolean => {
   const method = (init.method ?? 'GET').toUpperCase();
@@ -245,7 +247,7 @@ export const coalesceGetJsonRequest = <T>(
     return existing as Promise<T>;
   }
   const pending = request().finally(() => {
-    inFlightGetJsonRequests.delete(key);
+    if (inFlightGetJsonRequests.get(key) === pending) inFlightGetJsonRequests.delete(key);
   });
   inFlightGetJsonRequests.set(key, pending);
   return pending;

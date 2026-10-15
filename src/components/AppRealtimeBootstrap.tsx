@@ -44,7 +44,8 @@ function AppRealtimeBootstrap() {
   const tokenRef = useRef<string | null>(token);
   const brokerToastKeysRef = useRef<Set<string>>(new Set());
   const allowAnonymous = isAnonymousAccessAllowed();
-  const canConnect = allowAnonymous || Boolean(token);
+  const consentStatus = useAppSelector((state) => state.auth.consentStatus);
+  const canConnect = allowAnonymous || (Boolean(token) && consentStatus === 'accepted');
 
   useEffect(() => {
     tokenRef.current = token;

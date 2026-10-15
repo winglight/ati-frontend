@@ -1,3 +1,4 @@
+import { registerSessionCache } from './sessionCache';
 import { resolveRequestUrl } from './config.js';
 
 export interface PnLCalendarTrade {
@@ -376,6 +377,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
 };
 
 const inFlightOverviewRequests = new Map<string, Promise<PnLCalendarOverview>>();
+registerSessionCache(() => inFlightOverviewRequests.clear());
 
 const buildPnLCalendarSearch = (params: {
   start?: string;

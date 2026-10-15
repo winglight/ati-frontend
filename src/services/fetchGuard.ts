@@ -1,6 +1,7 @@
-import { logout } from '@store/slices/authSlice';
+import { requireEulaConsent } from '@store/slices/authSlice';
+import { checkCurrentEula } from '@store/thunks/auth';
 import { addToast } from '@store/slices/toastSlice';
-import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
+import { browserSession, SessionSupersededError } from './browserSession';
 import type { AppStore } from '@store/index';
 import { requestMembershipPurchase } from './membershipPurchase';
 import { getApiBaseUrl } from './config';
@@ -23,8 +24,6 @@ const recentConsoleErrors: ConsoleErrorEntry[] = [];
 const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
-let unauthorizedRedirecting = false;
-let sessionRecoveryInFlight = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
@@ -32,7 +31,7 @@ const nowMs = (): number => Date.now();
 
 const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
 
-const isAuthRequest = (url: string): boolean => isAuthLoginRequest(url);
+const isAuthRequest = (url: string): boolean => isAuthLoginRequest(url) || url.includes('/api/license/eula/accept') || /\/api\/auth\/(?:refresh|logout)(?:[?/#]|$)/.test(url);
 
 // Only the application and its configured backend belong to the global guard.
 // External requests retain their response/rejection without app toasts or auth handling.
@@ -258,9 +257,7 @@ const recordFailure = (key: string, statusCode: number): FailureState => {
     count = previous.count + 1;
   }
   let cooldownUntil = 0;
-  if (statusCode === 401) {
-    cooldownUntil = now + 30000;
-  } else if (count >= 3 && statusCode >= 400) {
+  if (count >= 3 && statusCode >= 400 && statusCode !== 401) {
     cooldownUntil = now + 10000;
   }
   const current: FailureState = { count, lastFailedAt: now, cooldownUntil, statusCode };
@@ -338,61 +335,6 @@ const dispatchRequestToast = (
   );
 };
 
-const handleUnauthorized = (
-  store: AppStore,
-  method: string,
-  url: string,
-  requestBody: string,
-  responseText: string
-): void => {
-  if (canRecoverStoredSession()) {
-    if (!sessionRecoveryInFlight) {
-      sessionRecoveryInFlight = true;
-      persistAccessToken(null);
-      store.dispatch(logout());
-      const recovery = store.dispatch(loadStoredSession());
-      void recovery
-        .unwrap()
-        .then(() => {
-          sessionRecoveryInFlight = false;
-          clearUnauthorizedFailures();
-        })
-        .catch(() => {
-          sessionRecoveryInFlight = false;
-          persistAccessToken(null);
-          store.dispatch(logout());
-          if (!window.location.pathname.startsWith('/login')) {
-            window.location.assign('/login?reason=session_expired');
-          }
-        });
-    }
-    return;
-  }
-
-  persistAccessToken(null);
-  store.dispatch(logout());
-  dispatchRequestToast(store, {
-    statusCode: 401,
-    method,
-    url,
-    requestBody,
-    responseText,
-    message: '登录状态失效，已自动跳转到登录页',
-    expected: '接口返回 200 且会话有效',
-    result: '接口返回 401，当前会话已失效'
-  });
-  if (unauthorizedRedirecting) {
-    return;
-  }
-  unauthorizedRedirecting = true;
-  const currentPath = window.location.pathname;
-  if (!currentPath.startsWith('/login')) {
-    window.location.assign('/login?reason=session_expired');
-    return;
-  }
-  unauthorizedRedirecting = false;
-};
-
 export const installGlobalFetchGuard = (store: AppStore): void => {
   if (guardInstalled || typeof window === 'undefined') {
     return;
@@ -400,6 +342,9 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
   installConsoleErrorCapture();
   guardInstalled = true;
   const originalFetch = window.fetch.bind(window);
+  browserSession.subscribe((event) => {
+    if (event.type === 'ended') { failureMap.clear(); recentConsoleErrors.length = 0; }
+  });
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = toMethod(input, init);
@@ -411,7 +356,11 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     }
 
     const key = toRequestKey(input, init);
-    const requestBody = truncate(safeStringify(init?.body ?? ''));
+    const requestBody = isAuthRequest(url) ? '[authentication request redacted]' : truncate(safeStringify(init?.body ?? ''));
+    const generation = browserSession.getGeneration();
+    const originalHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const authorization = originalHeaders.get('Authorization');
+    const failedToken = authorization?.startsWith('Bearer ') ? authorization.slice(7) : browserSession.getToken();
 
     if (shouldThrottleRequest(key)) {
       const previous = failureMap.get(key);
@@ -430,16 +379,41 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       throw new Error(`Request throttled for repeated failure: ${method} ${url}`);
     }
 
-    const response = await originalFetch(input, init);
+    let response = await originalFetch(input, init);
+    if (!isAuthRequest(url) && generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    if (shouldRecoverSessionFromUnauthorized(response, url)) {
+      try {
+        const token = await browserSession.recover(failedToken);
+        if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+        clearUnauthorizedFailures();
+        // Trading writes can have ambiguous outcomes. Never replay them automatically.
+        if (method === 'GET' || method === 'HEAD') {
+          const headers = new Headers(originalHeaders);
+          headers.set('Authorization', `Bearer ${token}`);
+          response = await originalFetch(input, { ...init, headers });
+          if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+        }
+      } catch (error) {
+        // Preserve network/503 state; the central coordinator classifies only refresh 401 as terminal.
+        if (error instanceof SessionSupersededError) throw error;
+        throw error;
+      }
+    }
     if (response.ok) {
       clearFailure(key);
       return response;
     }
 
+    if (isAuthRequest(url)) return response;
     const rawResponseText = truncate(await response.clone().text());
     const responsePayload = parseJsonRecord(rawResponseText);
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
+    if (response.status === 403 && errorCode === 'eula_acceptance_required') {
+      store.dispatch(requireEulaConsent());
+      void store.dispatch(checkCurrentEula());
+      return response;
+    }
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
@@ -489,7 +463,8 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
 
     if (statusCode === 401) {
       if (shouldRecoverSessionFromUnauthorized(response, url)) {
-        handleUnauthorized(store, method, url, requestBody, responseText);
+        // Recovery already ran once above. A second 401 is surfaced without a loop.
+        return response;
       } else if (!isAuthRequest(url)) {
         dispatchRequestToast(store, {
           statusCode,
