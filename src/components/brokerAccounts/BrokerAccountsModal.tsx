@@ -9,6 +9,7 @@ import {
   deleteBrokerAccount,
   fetchBrokerAccounts,
   fetchBrokerAdapterTypes,
+  refreshBrokerAccountFunds,
   updateBrokerAccount,
   type BrokerAccountProfile,
   type BrokerAdapterType,
@@ -195,7 +196,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
         setEquityStatus('failed');
       });
     return () => { current = false; };
-  }, [equityRange, open, selectedBrokerAccountId, token, settingsTab, creating]);
+  }, [equityRange, open, selectedBrokerAccountId, selected?.fund_state?.broker_observed_at, token, settingsTab, creating]);
 
   const currentEquity = selected?.fund_state?.equity == null
     ? null
@@ -370,7 +371,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 <div><dt>{l('Management', '管理方式')}</dt><dd>{selected.management_mode === 'deployment_singleton' ? l('Deployment-managed', '由部署管理') : l('API-managed', '由 API 管理')}</dd></div>
                 <div><dt>{l('Equity', '账户净值')}</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
                 <div><dt>{l('Buying power', '购买力')}</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
-                <div><dt>{l('Freshness', '数据新鲜度')}</dt><dd>{selected.fund_state?.quality ?? l('unknown', '未知')} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
+                <div><dt>{l('Source quality / time', '来源质量 / 时点')}</dt><dd>{selected.fund_state?.quality ?? l('unknown', '未知')} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
               </dl>
               <div className={styles.equityPreview}>
                 <div className={styles.equityHeader}>
@@ -398,6 +399,8 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
               ) : isAdmin ? (
                 <div className={styles.actions}>
+                  <button type="button" className={styles.secondaryButton} disabled={busy || demoMode || !selected.enabled || !selectedBrokerAccountId}
+                    onClick={() => void run(() => refreshBrokerAccountFunds(token, selected.profile_id))}>{l('Refresh funds', '刷新资金')}</button>
                   <button type="button" className={styles.secondaryButton} disabled={busy || selected.active} onClick={() => {
                     const configValues = Object.fromEntries(
                       Object.entries(selected.config ?? {}).map(([key, value]) => [key, String(value ?? '')])
