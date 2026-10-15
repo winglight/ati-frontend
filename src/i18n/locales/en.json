@@ -1753,7 +1753,7 @@
     },
     "metrics": {
       "daily_pnl": "Daily PnL",
-      "daily_trades": "Completed Trades Today"
+      "daily_trades": "Trades Today"
     },
     "logs": {
       "risk": "Risk",
