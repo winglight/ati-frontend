@@ -1,3 +1,4 @@
+import { registerSessionCache, getCacheGeneration } from './sessionCache';
 import type {
   MarketAvailability,
   MarketBar,
@@ -540,6 +541,8 @@ const snapshotCache = new Map<
   }
 >();
 
+registerSessionCache(() => snapshotCache.clear());
+
 const buildSnapshotKey = (params: {
   symbol: string;
   timeframe?: string | null;
@@ -640,6 +643,7 @@ export const loadMarketSnapshot = async (
     requireRealtime?: boolean;
   }
 ): Promise<MarketSnapshotResult> => {
+  const generation = getCacheGeneration();
   const cacheKey = buildSnapshotKey(params);
   const now = Date.now();
   const cached = snapshotCache.get(cacheKey);
@@ -860,10 +864,10 @@ export const loadMarketSnapshot = async (
   snapshotCache.set(cacheKey, { requestedAt: now, inflight: inFlightPromise });
   try {
     const result = await inFlightPromise;
-    snapshotCache.set(cacheKey, { requestedAt: Date.now(), result });
+    if (generation === getCacheGeneration()) snapshotCache.set(cacheKey, { requestedAt: Date.now(), result });
     return result;
   } catch (error) {
-    snapshotCache.delete(cacheKey);
+    if (generation === getCacheGeneration()) snapshotCache.delete(cacheKey);
     throw error;
   }
 };

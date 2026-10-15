@@ -3,21 +3,23 @@ import type { SessionUser } from '@services/authApi';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import {
   loadStoredSession,
-  loginWithCredentials,
-  readAutoLoginPreference,
-  readPersistedToken,
-  readStoredCredentials
+  loginWithCredentials, checkCurrentEula, acceptSessionEula
 } from '@store/thunks/auth';
 import { createPublicSession, isAnonymousAccessAllowed } from '@store/publicSession';
 import type { Language } from '../../i18n';
 
-type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
+type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable';
 
 interface AuthState {
   status: AuthStatus;
   user: SessionUser | null;
   token: string | null;
   error?: string;
+  requestId?: string;
+  eula?: import('@services/licenseApi').EulaPayload;
+  consentStatus?: 'checking' | 'required' | 'accepted' | 'unavailable';
+  consentError?: string;
+  consentRequestId?: string;
 }
 
 const allowAnonymous = isAnonymousAccessAllowed();
@@ -33,16 +35,6 @@ const createUnauthenticatedState = (): AuthState => ({
   token: null
 });
 
-const hasStoredSessionCandidate = (): boolean => {
-  if (allowAnonymous) {
-    return false;
-  }
-  if (readPersistedToken()) {
-    return true;
-  }
-  return readAutoLoginPreference() && Boolean(readStoredCredentials());
-};
-
 const createDefaultState = (): AuthState => {
   if (allowAnonymous) {
     const session = createAnonymousSession();
@@ -55,15 +47,8 @@ const createDefaultState = (): AuthState => {
   return createUnauthenticatedState();
 };
 
-const createInitialState = (): AuthState => {
-  if (hasStoredSessionCandidate()) {
-    return {
-      status: 'loading',
-      user: null,
-      token: null
-    };
-  }
-  return createDefaultState();
+const createInitialState = (): AuthState => allowAnonymous ? createDefaultState() : {
+  status: 'loading', user: null, token: null
 };
 
 const initialState: AuthState = createInitialState();
@@ -92,43 +77,94 @@ const authSlice = createSlice({
       state.status = 'authenticated';
       state.error = undefined;
     },
+    requireEulaConsent(state) { state.consentStatus = 'required'; },
+    sessionRestored(state, action: PayloadAction<{ token: string; user: SessionUser }>) {
+      state.token = action.payload.token;
+      state.user = action.payload.user;
+      state.status = 'authenticated';
+      state.consentStatus = 'checking';
+      state.error = undefined;
+    },
+    recoveryUnavailable(state, action: PayloadAction<string>) {
+      state.status = state.token && state.user ? 'authenticated' : 'unavailable';
+      state.error = action.payload;
+    },
     logout(state) {
       resetToDefaultState(state);
       state.error = undefined;
+      state.requestId = undefined;
+      state.eula = undefined;
+      state.consentStatus = undefined;
+      state.consentError = undefined;
+      state.consentRequestId = undefined;
     }
   },
   extraReducers: (builder) => {
     builder
-      .addCase(loadStoredSession.pending, (state) => {
-        state.status = 'loading';
+      .addCase(loadStoredSession.pending, (state, action) => {
+        if (!state.token) state.status = 'loading';
+        state.requestId = action.meta.requestId;
         state.error = undefined;
       })
       .addCase(loadStoredSession.fulfilled, (state, action) => {
-        state.status = 'loading';
+        if (state.requestId !== action.meta.requestId) return;
+        state.status = 'authenticated';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
+        state.requestId = undefined;
       })
       .addCase(loadStoredSession.rejected, (state, action) => {
-        if (state.status === 'authenticated' && Boolean(state.token)) {
-          return;
-        }
-        state.error = action.payload ?? action.error.message;
-        resetToDefaultState(state);
+        if (state.requestId !== action.meta.requestId || action.payload?.superseded) return;
+        state.requestId = undefined;
+        state.error = action.payload?.message ?? action.error.message;
+        if (action.payload?.terminal) resetToDefaultState(state);
+        else state.status = state.token && state.user ? 'authenticated' : 'unavailable';
       })
-      .addCase(loginWithCredentials.pending, (state) => {
+      .addCase(loginWithCredentials.pending, (state, action) => {
         state.status = 'loading';
+        state.requestId = action.meta.requestId;
         state.error = undefined;
       })
       .addCase(loginWithCredentials.fulfilled, (state, action) => {
-        state.status = 'loading';
+        if (state.requestId !== action.meta.requestId) return;
+        state.status = 'authenticated';
         state.token = action.payload.token;
         state.user = action.payload.user;
         state.error = undefined;
+        state.requestId = undefined;
       })
       .addCase(loginWithCredentials.rejected, (state, action) => {
-        state.error = action.payload ?? action.error.message;
-        resetToDefaultState(state);
+        if (state.requestId !== action.meta.requestId || action.payload?.superseded) return;
+        state.requestId = undefined;
+        state.error = action.payload?.message ?? action.error.message;
+        state.status = state.token && state.user ? 'authenticated' : 'unauthenticated';
+      })
+      .addCase(checkCurrentEula.pending, (state, action) => {
+        state.consentStatus = 'checking'; state.consentRequestId = action.meta.requestId; state.consentError = undefined;
+      })
+      .addCase(checkCurrentEula.fulfilled, (state, action) => {
+        if (state.consentRequestId !== action.meta.requestId || state.token !== action.payload.token) return;
+        state.eula = action.payload.eula;
+        state.consentStatus = action.payload.eula.accepted ? 'accepted' : 'required';
+        state.consentRequestId = undefined;
+      })
+      .addCase(checkCurrentEula.rejected, (state, action) => {
+        if (state.consentRequestId !== action.meta.requestId) return;
+        state.consentStatus = 'unavailable'; state.consentError = action.payload; state.consentRequestId = undefined;
+      })
+      .addCase(acceptSessionEula.pending, (state, action) => {
+        state.consentStatus = 'checking'; state.consentRequestId = action.meta.requestId; state.consentError = undefined;
+      })
+      .addCase(acceptSessionEula.fulfilled, (state, action) => {
+        if (state.consentRequestId !== action.meta.requestId || state.token !== action.payload.token) return;
+        state.eula = action.payload.eula;
+        state.consentStatus = action.payload.eula.accepted ? 'accepted' : 'required';
+        state.consentRequestId = undefined;
+      })
+      .addCase(acceptSessionEula.rejected, (state, action) => {
+        if (state.consentRequestId !== action.meta.requestId) return;
+        state.consentStatus = 'required'; state.consentError = action.payload; state.consentRequestId = undefined;
       })
       .addCase(initializeDashboard.pending, (state) => {
         state.error = undefined;
@@ -142,6 +178,6 @@ const authSlice = createSlice({
   }
 });
 
-export const { hydrateCurrentUser, setToken, setUserLanguage, logout } = authSlice.actions;
+export const { hydrateCurrentUser, setToken, setUserLanguage, logout, sessionRestored, recoveryUnavailable, requireEulaConsent } = authSlice.actions;
 
 export default authSlice.reducer;

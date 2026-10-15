@@ -1,3 +1,5 @@
+import EulaConsent from '@components/auth/EulaConsent';
+import { SessionRecoveryScreen } from '@components/auth/SessionRecovery';
 import { lazy, useEffect, type ReactElement } from 'react';
 import { useRoutes, RouteObject, Navigate, Outlet, useLocation } from 'react-router-dom';
 import RouteError from '@components/layout/RouteError';
@@ -49,6 +51,7 @@ function RequireAuthLayout() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const licenseStatus = useAppSelector((state) => state.license.status);
   const licenseError = useAppSelector((state) => state.license.error);
@@ -56,6 +59,7 @@ function RequireAuthLayout() {
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const activationRequired = Boolean(licenseSnapshot?.activation_required);
 
+  if (authStatus === 'unavailable') return <SessionRecoveryScreen />;
   if (authStatus === 'loading') {
     return <LoadingIndicator message="正在检查登录状态..." />;
   }
@@ -63,6 +67,8 @@ function RequireAuthLayout() {
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
+
+  if (!allowAnonymous && consentStatus !== 'accepted') return <EulaConsent />;
 
   if (licenseStatus !== 'succeeded' || !licenseSnapshot) {
     return <LoadingIndicator message={licenseError || '正在检查会员与本地授权状态...'} />;
@@ -79,11 +85,13 @@ function RequireOnboardingAuth() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const hasLocalAccountSession =
     authStatus === 'authenticated'
     && Boolean(authToken)
     && authToken !== resolvePublicAccessToken();
 
+  if (authStatus === 'unavailable') return <SessionRecoveryScreen />;
   if (authStatus === 'loading') {
     return <LoadingIndicator message="正在检查本地登录状态..." />;
   }
@@ -96,6 +104,7 @@ function RequireOnboardingAuth() {
       />
     );
   }
+  if (consentStatus !== 'accepted') return <EulaConsent />;
   return <OnboardingPage />;
 }
 

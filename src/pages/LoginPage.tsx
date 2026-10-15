@@ -1,3 +1,4 @@
+import { SessionRecoveryScreen } from '@components/auth/SessionRecovery';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import LoginDialog from '@components/auth/LoginDialog';
@@ -38,6 +39,7 @@ function LoginPage() {
     navigate(redirectTarget, { replace: true });
   }, [isAuthenticated, navigate, redirectTarget]);
 
+  if (authStatus === 'unavailable') return <SessionRecoveryScreen />;
   if (authStatus === 'loading') {
     return <LoadingIndicator message={l('Restoring session...', '正在恢复登录状态...')} />;
   }
