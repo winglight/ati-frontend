@@ -326,6 +326,7 @@ function SpecRuntimePage() {
   const [visibleLocalSpecCount, setVisibleLocalSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
   const [visibleCloudSpecCount, setVisibleCloudSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [deleteAllPackage, setDeleteAllPackage] = useState<SpecPackageSummary | null>(null);
   const [deleteAllTargets, setDeleteAllTargets] = useState<SpecDeploymentSummary[]>([]);
   const [deleteAllProgress, setDeleteAllProgress] = useState<string | null>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
@@ -713,8 +714,9 @@ function SpecRuntimePage() {
       return;
     }
     if (modal === 'delete-all-deployments') {
-      if (!isAdmin || busyAction) return;
-      setDeleteAllTargets([...deployments]);
+      if (!isAdmin || !selectedPackage || packageDeployments.length === 0) return;
+      setDeleteAllPackage(selectedPackage);
+      setDeleteAllTargets([...packageDeployments]);
     }
     setActiveModal(modal);
   };
@@ -865,7 +867,8 @@ function SpecRuntimePage() {
       blockDemoOperation();
       return;
     }
-    if (!token || !isAdmin || busyAction || deleteAllTargets.length === 0) return;
+    if (!token || !isAdmin || busyAction || !deleteAllPackage || deleteAllTargets.length === 0
+      || deleteAllTargets.some((item) => item.packageId !== deleteAllPackage.id)) return;
     closeModal();
     setBusyAction('delete-all-deployments');
     setError(null);
@@ -1304,18 +1307,6 @@ function SpecRuntimePage() {
 
       <div className={styles.page}>
         <section className={styles.panel}>
-          <div className={styles.toolbar}>
-            <button
-              type="button"
-              className={`${styles.secondaryButton} ${styles.dangerButton}`}
-              onClick={() => openMutationModal('delete-all-deployments')}
-              disabled={!isAdmin || Boolean(busyAction) || deployments.length === 0}
-            >
-              {deleteAllProgress
-                ? l(`Deleting deployments… ${deleteAllProgress}`, `正在删除 deployment… ${deleteAllProgress}`)
-                : l('Delete all deployments', '删除全部 deployment')}
-            </button>
-          </div>
           <div className={styles.statsRow}>
             <div className={styles.statItem}>
               <div className={styles.statLabel}>Packages</div>
@@ -1508,6 +1499,16 @@ function SpecRuntimePage() {
                         Create Deployment
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className={`${styles.secondaryButton} ${styles.dangerButton}`}
+                      onClick={() => openMutationModal('delete-all-deployments')}
+                      disabled={!isAdmin || Boolean(busyAction) || packageDeployments.length === 0}
+                    >
+                      {deleteAllProgress
+                        ? l(`Deleting deployments… ${deleteAllProgress}`, `正在删除 deployment… ${deleteAllProgress}`)
+                        : l('Delete all deployments', '删除全部 deployment')}
+                    </button>
                     <button
                       type="button"
                       className={`${styles.secondaryButton} ${styles.dangerButton}`}
@@ -1920,8 +1921,8 @@ function SpecRuntimePage() {
       >
         <div className={styles.confirmDialog}>
           <p>{l(
-            `Delete all ${deleteAllTargets.length} deployments across every SPEC? Running deployments will be stopped and their runtime events deleted. SPEC packages and versions will be kept.`,
-            `确认删除所有 SPEC 下的全部 ${deleteAllTargets.length} 个 deployment 吗？运行中的 deployment 会先停止，关联 runtime events 会被删除。SPEC 包和版本将保留。`
+            `Delete all ${deleteAllTargets.length} deployments for SPEC “${deleteAllPackage?.name}”? Running deployments will be stopped and their runtime events deleted. The SPEC package and its versions will be kept.`,
+            `确认删除 SPEC “${deleteAllPackage?.name}” 下的全部 ${deleteAllTargets.length} 个 deployment 吗？运行中的 deployment 会先停止，关联 runtime events 会被删除。该 SPEC 包和版本将保留。`
           )}</p>
           <div className={styles.confirmActions}>
             <button type="button" className={styles.secondaryButton} onClick={closeModal}>
