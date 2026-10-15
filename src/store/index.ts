@@ -1,3 +1,8 @@
+import { checkCurrentEula } from './thunks/auth';
+import { combineReducers } from 'redux';
+import { browserSession } from '@services/browserSession';
+import { sessionUserFromToken } from '@services/authApi';
+import { logout, sessionRestored, recoveryUnavailable, requireEulaConsent } from './slices/authSlice';
 import { configureStore } from '@reduxjs/toolkit';
 import marketSubscriptionsReducer from './slices/marketSubscriptionsSlice';
 import accountReducer from './slices/accountSlice';
@@ -21,8 +26,7 @@ import screenersReducer from './slices/screenersSlice';
 
 const enableReduxRuntimeChecks = import.meta.env?.MODE === 'test';
 
-export const store = configureStore({
-  reducer: {
+const combinedReducer = combineReducers({
     ui: uiReducer,
     auth: authReducer,
     account: accountReducer,
@@ -42,12 +46,34 @@ export const store = configureStore({
     toast: toastReducer,
     brokerRuntime: brokerRuntimeReducer,
     screeners: screenersReducer
+});
+
+export const store = configureStore({
+  devTools: false,
+  reducer: (state: ReturnType<typeof combinedReducer> | undefined, action) => {
+    if (action.type === logout.type || (action.type === sessionRestored.type && state?.auth.user && state.auth.user.username !== action.payload.user.username)) {
+      state = undefined;
+    }
+    return combinedReducer(state, action);
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       immutableCheck: enableReduxRuntimeChecks,
       serializableCheck: enableReduxRuntimeChecks
     })
+});
+
+browserSession.subscribe((event) => {
+  if (event.type === 'session') {
+    store.dispatch(sessionRestored({ token: event.token, user: sessionUserFromToken(event.token) }));
+    void store.dispatch(checkCurrentEula());
+  } else if (event.type === 'ended') store.dispatch(logout());
+  else store.dispatch(recoveryUnavailable(event.message));
+});
+
+if (typeof window !== 'undefined') window.addEventListener('ati:eula-required', () => {
+  store.dispatch(requireEulaConsent());
+  void store.dispatch(checkCurrentEula());
 });
 
 export type RootState = ReturnType<typeof store.getState>;
