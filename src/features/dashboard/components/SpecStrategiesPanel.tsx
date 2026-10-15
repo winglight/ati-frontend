@@ -825,7 +825,7 @@ function SpecStrategiesPanel() {
                 >
                   <div className={styles.cardHeader}>
                     <div className={styles.titleGroup}>
-                      <span className={styles.name}>{item.displayName}</span>
+                      <span className={styles.name} title={item.displayName}>{item.displayName}</span>
                       <div className={styles.meta}>
                         <span className={styles.symbol}>{instrumentDisplayLabel(item.symbol, deployment.instrumentType, i18n.language)}</span>
                         <span className={styles.versionBadge}>{deployment.versionLabel}</span>
