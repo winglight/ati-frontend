@@ -36,6 +36,7 @@ const requestJson = async <T>(path: string): Promise<T> => {
 };
 
 export interface LogEntryPayload {
+  log_id?: string | null;
   timestamp?: string | null;
   level?: string | null;
   message?: string | null;
@@ -72,6 +73,7 @@ export interface LogsResponsePayload {
 }
 
 export interface LogEntry {
+  logId?: string | null;
   sequence: number;
   timestamp: string | null;
   level: string;
@@ -162,6 +164,7 @@ const mapEntry = (payload: LogEntryPayload): LogEntry => {
   const context = isRecord(payload.context) ? payload.context : {};
   return {
     sequence,
+    logId: normalizeString(payload.log_id),
     timestamp: normalizeString(payload.timestamp),
     level: normalizeLevel(payload.level),
     message: normalizeString(payload.message, '') ?? '',
@@ -192,7 +195,7 @@ const applyFilterParams = (searchParams: URLSearchParams, params: Partial<Filter
 };
 
 const buildQuery = (params: LogQueryParams): string => {
-  const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams({ summary_only: 'true' });
   if (params.page && Number.isFinite(params.page)) {
     searchParams.set('page', String(params.page));
   }
@@ -321,7 +324,7 @@ export const buildLogsDownloadUrl = (params: LogQueryParams = {}): string => {
 };
 
 const buildStreamQuery = (params: LogStreamParams): string => {
-  const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams({ summary_only: 'true' });
   if (params.afterSequence !== undefined && params.afterSequence !== null && Number.isFinite(params.afterSequence)) {
     searchParams.set('after_sequence', String(params.afterSequence));
   }
@@ -420,4 +423,53 @@ export const subscribeLogs = async (
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
+};
+
+
+
+export interface LogDetailsResult {
+  logId: string;
+  stacktrace: string | null;
+  stacktraceStatus: 'available' | 'not_recorded';
+  context: Record<string, unknown>;
+  truncated: boolean;
+  redacted: boolean;
+}
+
+// Defense in depth for rendered/copied text; the service remains the primary
+// redaction boundary and never returns raw records through this endpoint.
+const redactDetailText = (value: string): string => value
+  .replace(/((?:^|\n)[ \t]*(?:cookie|set-cookie|authorization|proxy-authorization)[ \t]*:[ \t]*)[^\r\n]*/gi, '$1[REDACTED]')
+  .replace(/(bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1[REDACTED]')
+  .replace(/((?:password|passwd|secret|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization|cookie)\s*[=:]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[REDACTED]');
+const sanitizeDetail = (value: unknown, depth = 0): unknown => {
+  if (depth > 20) return '[TRUNCATED]';
+  if (typeof value === 'string') return redactDetailText(value);
+  if (Array.isArray(value)) return value.map(item => sanitizeDetail(item, depth + 1));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+    /(?:password|passwd|secret|token|api.?key|authorization|cookie)/i.test(key) ? '[REDACTED]' : sanitizeDetail(item, depth + 1)]));
+  return value;
+};
+
+export const fetchLogDetails = async (logId: string, token: string, signal: AbortSignal): Promise<LogDetailsResult> => {
+  if (!logId || !token) throw new LogsApiError('Log details unavailable', 401);
+  const response = await fetch(resolveRequestUrl(`/system/logs/details/${encodeURIComponent(logId)}`), {
+    method: 'GET', signal, cache: 'no-store',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }
+  });
+  // Error bodies can contain raw exception text. Do not show or cache them.
+  if (!response.ok) throw new LogsApiError('Log details unavailable', response.status);
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || payload.log_id !== logId ||
+    !['available', 'not_recorded'].includes(String(payload.stacktrace_status)) ||
+    (payload.stacktrace !== null && typeof payload.stacktrace !== 'string') ||
+    !isRecord(payload.context)) throw new LogsApiError('Invalid log details response');
+  return {
+    logId,
+    stacktrace: typeof payload.stacktrace === 'string' ? redactDetailText(payload.stacktrace) : null,
+    stacktraceStatus: payload.stacktrace_status as LogDetailsResult['stacktraceStatus'],
+    context: sanitizeDetail(payload.context) as Record<string, unknown>,
+    truncated: payload.truncated === true,
+    redacted: payload.redacted === true
+  };
 };

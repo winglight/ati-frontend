@@ -1,3 +1,4 @@
+import { LogDetails, LogDetailsScope } from '@components/logs/LogDetails';
 import { useLogsStream } from '../hooks/useLogsStream';
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeader from './components/PageHeader';
@@ -14,7 +15,6 @@ import {
   setPageSize,
   setSearch
 } from '@store/slices/logsSlice';
-import type { LogEntry } from '@services/logsApi';
 import i18n, { useTranslation } from '@i18n';
 import { displayLogLevel } from '@utils/runtimeDisplayLabels';
 
@@ -70,22 +70,12 @@ const levelClassMap: Record<string, string> = {
   FATAL: styles.levelCritical
 };
 
-const renderContext = (entry: LogEntry): JSX.Element => {
-  if (entry.context && Object.keys(entry.context).length > 0) {
-    return (
-      <pre className={styles.contextBox}>{JSON.stringify(entry.context, null, 2)}</pre>
-    );
-  }
-  if (entry.raw) {
-    return <code className={styles.rawLine}>{entry.raw}</code>;
-  }
-  return <span className={styles.emptyPlaceholder}>—</span>;
-};
-
 function LogsPage() {
   useTranslation();
   const dispatch = useAppDispatch();
   const logsState = useAppSelector((state) => state.logs);
+  const detailToken = useAppSelector((state) => state.auth.token);
+  const detailScopeKey = JSON.stringify([detailToken, logsState.filters, logsState.page, logsState.pageSize]);
   const [searchInput, setSearchInput] = useState(logsState.filters.search);
   const [startInput, setStartInput] = useState(toInputValue(logsState.filters.start));
   const [endInput, setEndInput] = useState(toInputValue(logsState.filters.end));
@@ -368,6 +358,7 @@ function LogsPage() {
 
         <section className={styles.tableSection}>
           <div className={styles.tableWrapper}>
+            <LogDetailsScope key={detailScopeKey} token={detailToken}>
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -391,7 +382,7 @@ function LogsPage() {
                   const level = entry.level.toUpperCase();
                   const badgeClass = levelClassMap[level] ?? styles.levelDefault;
                   return (
-                    <tr key={entry.sequence}>
+                    <tr key={entry.logId ?? entry.sequence}>
                       <td>{formatTimestamp(entry.timestamp)}</td>
                       <td>
                         <span className={`${styles.levelBadge} ${badgeClass}`}>{displayLogLevel(level)}</span>
@@ -399,12 +390,13 @@ function LogsPage() {
                       <td className={styles.messageCell}>{entry.message}</td>
                       <td>{entry.logger ?? '—'}</td>
                       <td>{entry.requestId ?? '—'}</td>
-                      <td>{renderContext(entry)}</td>
+                      <td><LogDetails logId={entry.logId} /></td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            </LogDetailsScope>
           </div>
 
           <div className={styles.paginationBar}>

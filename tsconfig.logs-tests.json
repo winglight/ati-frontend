@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.tests.json",
+  "include": [
+    "src/components/logs/LogDetails.test.tsx",
+    "src/services/logsApi.test.ts",
+    "src/types/**/*.d.ts",
+    "types/**/*.d.ts"
+  ],
+  "exclude": [],
+  "compilerOptions": {
+    "types": [
+      "vite/client",
+      "node"
+    ]
+  }
+}
