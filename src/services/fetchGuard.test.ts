@@ -119,12 +119,13 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
     if (url.includes('reject=true')) throw new TypeError('Failed to fetch');
     return { ok: false, status: 0, type: 'opaque', clone: () => { throw new Error('Opaque response must not be inspected'); } } as unknown as Response;
   }
-  if (url.includes('/api/login')) {
+  if (url.includes('/api/auth/refresh')) {
     return new Response(JSON.stringify({ access_token: recoveredToken, expires_in: 3600 }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
   }
+  if (url.includes('/api/license/eula/current')) return new Response(JSON.stringify({ version: 'fixture-v1', content: 'Fixture terms', accepted: true }), { status: 200 });
   if (url.includes('/api/market/historical') || url.includes('/api/strategies')) {
     return new Response(JSON.stringify({ detail: 'Service temporarily unavailable' }), {
       status: url.includes('/api/market/historical') ? 504 : 500,
@@ -147,17 +148,17 @@ const unauthorizedResponse = await window.fetch('/api/orders');
 assertEqual(unauthorizedResponse.status, 401, 'The original request should retain its response');
 await waitFor(
   () => store.getState().auth.token === recoveredToken,
-  'Stored credentials should recover the expired session'
+  'HttpOnly refresh should recover the expired session'
 );
 assertEqual(
   store.getState().auth.status,
-  'loading',
-  'Recovered login should wait for the auth.current websocket snapshot'
+  'authenticated',
+  'Recovered access establishes a provisional authenticated session'
 );
 assertEqual(
-  requestedUrls.some((url) => url.includes('/api/login')),
+  requestedUrls.some((url) => url.includes('/api/auth/refresh')),
   true,
-  'A recoverable 401 should trigger automatic login'
+  'A recoverable 401 should refresh without sending saved credentials'
 );
 assertEqual(
   requestedUrls.some((url) => url.includes('/api/auth/me')),
@@ -170,6 +171,9 @@ assertEqual(
   'Silent automatic login must not show either the 401 or 200 toast'
 );
 
+assertEqual(window.localStorage.getItem('algoTrader.credentials'), null, 'Legacy saved credentials must be deleted');
+assertEqual(window.localStorage.getItem('algoTrader.accessToken'), null, 'Access must not be persisted');
+assertEqual(requestedUrls.some((url) => url.includes('/api/login')), false, 'Recovery never resends passwords');
 window.localStorage.clear();
 
 for (const [url, status] of [['/api/strategies', 500], ['/api/market/historical', 504]] as const) {

@@ -45,9 +45,9 @@ function WebSocketTester({ authHeader }: WebSocketTesterProps) {
       return null;
     }
     if (authHeader.name.toLowerCase() === 'authorization') {
-      return l('The browser WebSocket API cannot set custom headers. Pass a token in the URL or through a subprotocol when authentication is required.', '浏览器 WebSocket API 无法直接设置自定义 Header，如需鉴权可在 URL 上附加 token 或通过子协议传递。');
+      return l('ATI browser connections authenticate in the first message. Never put credentials in a WebSocket URL.', 'ATI 浏览器连接通过首条消息认证，请勿把凭据放入 WebSocket URL。');
     }
-    return l(`The browser WebSocket API does not support custom headers. If the service requires ${authHeader.name}, pass it through a query parameter or subprotocol.`, `浏览器 WebSocket API 不支持自定义 Header，若服务要求 ${authHeader.name}，请考虑通过查询参数或子协议传递。`);
+    return l(`The browser WebSocket API does not support custom headers. If the service requires ${authHeader.name}, use the service’s documented first-message authentication.`, `浏览器 WebSocket API 不支持自定义 Header，若服务要求 ${authHeader.name}，请使用服务约定的首条消息认证。`);
   }, [authHeader]);
 
   const appendLog = (entry: Omit<LogEntry, 'id'>) => {
@@ -172,7 +172,7 @@ function WebSocketTester({ authHeader }: WebSocketTesterProps) {
           <span className={styles.fieldLabel}>{l('Subprotocols (optional, comma-separated)', '子协议（可选，使用逗号分隔）')}</span>
           <input
             className={styles.input}
-            placeholder={l('For example, bearer,token-123', '例如 bearer,token-123')}
+            placeholder={l('Optional application subprotocol', '可选应用子协议')}
             value={protocols}
             onChange={(event: ChangeEvent<HTMLInputElement>) => setProtocols(event.target.value)}
           />
