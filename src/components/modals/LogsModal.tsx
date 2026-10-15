@@ -1,3 +1,4 @@
+import { LogDetails, LogDetailsScope } from '@components/logs/LogDetails';
 import { useLogsStream } from '../../hooks/useLogsStream';
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
@@ -90,6 +91,8 @@ const resolveRange = (
 function LogsModal({ open, onClose }: LogsModalProps) {
   const dispatch = useAppDispatch();
   const logsState = useAppSelector((state) => state.logs);
+  const detailToken = useAppSelector((state) => state.auth.token);
+  const detailScopeKey = JSON.stringify([detailToken, logsState.filters, logsState.page, logsState.pageSize, open]);
   const { t } = useTranslation();
   const [moduleSelect, setModuleSelect] = useState(logsState.filters.module);
   const [rangeSelect, setRangeSelect] = useState(logsState.filters.range);
@@ -526,12 +529,13 @@ function LogsModal({ open, onClose }: LogsModalProps) {
           </label>
           <div className={styles.status}>{statusText}</div>
         </div>
+        <LogDetailsScope key={detailScopeKey} token={detailToken}>
         <div className={styles.logStream} ref={logStreamRef}>
           {sortedEntries.map((entry) => {
             const level = (entry.level ?? 'INFO').toUpperCase();
             return (
               <div
-                key={entry.sequence}
+                key={entry.logId ?? entry.sequence}
                 className={`${styles.logLine} ${styles[`level-${level.toLowerCase()}`] ?? ''}`.trim()}
               >
                 <span className={styles.time}>{formatTimestamp(entry.timestamp)}</span>
@@ -540,7 +544,9 @@ function LogsModal({ open, onClose }: LogsModalProps) {
                 {entry.requestId ? (
                   <span className={styles.request}>{entry.requestId}</span>
                 ) : null}
-                <span className={styles.message}>{entry.message || entry.raw || '—'}</span>
+                <div className={styles.message}>{entry.message || '—'}
+                  <LogDetails logId={entry.logId} />
+                </div>
               </div>
             );
           })}
@@ -549,6 +555,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
           ) : null}
           {loading ? <div className={styles.loading}>{t('logs.modal.loading')}</div> : null}
         </div>
+        </LogDetailsScope>
         <div className={styles.metaRow}>
           <div className={styles.pageInfo}>
             {t('logs.modal.meta.page_info', { page: logsState.page, total: totalPages })}
