@@ -4,8 +4,7 @@ import i18n, { useTranslation } from '@i18n';
 import { useEffect, useMemo, useState } from 'react';
 import LoadingIndicator from './LoadingIndicator';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { logout } from '@store/slices/authSlice';
-import { canRecoverStoredSession, loadStoredSession } from '@store/thunks/auth';
+import { loadStoredSession } from '@store/thunks/auth';
 import { isSessionExpiredError } from '@utils/authSessionError';
 import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
 
@@ -59,6 +58,7 @@ function RouteError({ status, message }: RouteErrorProps) {
     status: effectiveStatus,
     message: effectiveMessage
   });
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [submittingIssue, setSubmittingIssue] = useState(false);
   const [issueSubmitted, setIssueSubmitted] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
@@ -108,24 +108,14 @@ function RouteError({ status, message }: RouteErrorProps) {
       return;
     }
 
-    if (canRecoverStoredSession()) {
-      void dispatch(loadStoredSession())
-        .unwrap()
-        .then(() => {
-          window.location.reload();
-        })
-        .catch(() => {
-          dispatch(logout());
-          navigate('/login?reason=session_expired', { replace: true });
-        });
-      return;
-    }
-
-    dispatch(logout());
-    navigate('/login?reason=session_expired', { replace: true });
+    void dispatch(loadStoredSession()).then((result) => {
+      if (loadStoredSession.fulfilled.match(result)) window.location.reload();
+      else if (result.payload?.terminal) navigate('/login?reason=session_expired', { replace: true });
+      else setRecoveryFailed(true);
+    });
   }, [dispatch, isSessionExpired, navigate]);
 
-  if (isSessionExpired) {
+  if (isSessionExpired && !recoveryFailed) {
     return <LoadingIndicator message={l('Restoring session...', '正在恢复登录状态...')} />;
   }
 

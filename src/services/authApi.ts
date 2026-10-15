@@ -21,11 +21,21 @@ const normalizeKeys = <T extends Record<string, unknown>>(payload: Record<string
 };
 
 export class AuthApiError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'AuthApiError';
   }
 }
+
+const authFetch = async (url: string, init: RequestInit): Promise<Response> => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  const abort = () => controller.abort();
+  if (init.signal?.aborted) controller.abort();
+  init.signal?.addEventListener('abort', abort, { once: true });
+  try { return await fetch(url, { ...init, signal: controller.signal }); }
+  finally { clearTimeout(timeout); init.signal?.removeEventListener('abort', abort); }
+};
 
 const withJson = async <T>(response: Response): Promise<T> => {
   const text = await response.text();
@@ -39,19 +49,24 @@ const withJson = async <T>(response: Response): Promise<T> => {
   }
 };
 
-export const login = async (username: string, password: string): Promise<LoginResponse> => {
+export const login = async (username: string, password: string, signal?: AbortSignal): Promise<LoginResponse> => {
   const url = resolveRequestUrl('/api/login');
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'X-ATI-Client': 'browser',
+      'X-ATI-CSRF': '1'
     },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password }),
+    signal
   });
 
   if (!response.ok) {
-    throw new AuthApiError('登录失败，请检查账号密码');
+    const detail = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const badCredentials = response.status === 401 || (response.status === 403 && detail?.detail === 'Invalid username or password');
+    throw new AuthApiError(badCredentials ? '登录失败，请检查账号密码' : '登录服务暂不可用，请稍后重试', response.status);
   }
 
   const data = await withJson<Record<string, unknown>>(response);
@@ -59,7 +74,30 @@ export const login = async (username: string, password: string): Promise<LoginRe
   if (!normalized.accessToken) {
     throw new AuthApiError('登录响应缺少访问令牌');
   }
+  sessionUserFromToken(normalized.accessToken);
   return normalized;
+};
+
+
+export const refreshBrowserSession = async (): Promise<LoginResponse> => {
+  const response = await authFetch(resolveRequestUrl('/api/auth/refresh'), {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-ATI-CSRF': '1', 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  if (!response.ok) throw new AuthApiError('无法恢复登录会话', response.status);
+  const data = normalizeKeys<{ accessToken: string; expiresIn: number }>(await withJson<Record<string, unknown>>(response));
+  if (!data.accessToken) throw new AuthApiError('认证响应缺少访问令牌');
+  sessionUserFromToken(data.accessToken);
+  return data;
+};
+
+export const logoutBrowserSession = async (): Promise<void> => {
+  const response = await authFetch(resolveRequestUrl('/api/auth/logout'), {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-ATI-CSRF': '1', 'Content-Type': 'application/json' }, body: '{}'
+  });
+  if (!response.ok) throw new AuthApiError('未能在服务器退出会话，请重试', response.status);
 };
 
 export const mapSessionUserPayload = (payload: unknown): SessionUser | null => {
