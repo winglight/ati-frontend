@@ -153,6 +153,10 @@ export const activateBrokerAccount = (
   { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() } }
 );
 
+export const refreshBrokerAccountFunds = (token: string, profileId: string): Promise<BrokerAccountProfile> => request(
+  `/runtime/broker-accounts/${encodeURIComponent(profileId)}/fund-state/refresh`, token, { method: 'POST' }
+);
+
 export const configureBrokerAccountFlex = (
   token: string,
   profileId: string,
