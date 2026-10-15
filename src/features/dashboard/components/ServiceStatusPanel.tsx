@@ -111,8 +111,6 @@ function ServiceStatusPanel() {
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [manualCooldown, setManualCooldown] = useState<number>(0);
-  const [nextRefreshTarget, setNextRefreshTarget] = useState<number | null>(null);
-  const [countdown, setCountdown] = useState<number | null>(null);
   const [restartStates, setRestartStates] = useState<Record<string, ServiceRestartState>>({});
   const [expandedServices, setExpandedServices] = useState<Record<string, boolean>>({});
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -143,29 +141,6 @@ function ServiceStatusPanel() {
     setServices(result.services);
     setFetchError(null);
 
-    const nextSeconds = (() => {
-      if (
-        typeof result.cache.nextRefreshIn === 'number' &&
-        Number.isFinite(result.cache.nextRefreshIn) &&
-        result.cache.nextRefreshIn > 0
-      ) {
-        return result.cache.nextRefreshIn;
-      }
-      if (
-        typeof result.cache.refreshInterval === 'number' &&
-        Number.isFinite(result.cache.refreshInterval) &&
-        result.cache.refreshInterval > 0
-      ) {
-        return result.cache.refreshInterval;
-      }
-      return null;
-    })();
-
-    if (nextSeconds != null) {
-      setNextRefreshTarget(Date.now() + nextSeconds * 1000);
-    } else {
-      setNextRefreshTarget(null);
-    }
     setLoading(false);
   }, []);
 
@@ -259,7 +234,6 @@ function ServiceStatusPanel() {
         if (!disposed) {
           setFetchError(l('Live connection error. Retrying…', '实时连接异常，正在重试…'));
           setLoading(false);
-          setNextRefreshTarget(null);
         }
       },
       onClose: (event) => {
@@ -270,7 +244,6 @@ function ServiceStatusPanel() {
         if (!disposed) {
           setFetchError(l('Live connection disconnected. Retrying…', '实时连接已断开，正在重试…'));
           setLoading(true);
-          setNextRefreshTarget(null);
         }
       }
     });
@@ -283,22 +256,6 @@ function ServiceStatusPanel() {
       socketHandleRef.current = null;
     };
   }, [dispatch, handleSocketMessage, token, closeDropdown]);
-
-  useEffect(() => {
-    if (nextRefreshTarget == null) {
-      setCountdown(null);
-      return;
-    }
-    const updateCountdown = () => {
-      const remaining = Math.max(0, Math.round((nextRefreshTarget - Date.now()) / 1000));
-      setCountdown(remaining);
-    };
-    updateCountdown();
-    const intervalId = window.setInterval(updateCountdown, 1000);
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [nextRefreshTarget]);
 
   useEffect(() => {
     if (manualCooldown <= 0) {
@@ -449,9 +406,7 @@ function ServiceStatusPanel() {
           </div>
           <div className={styles.dropdownBody}>
             {fetchError && !loading ? <div className={styles.fetchError}>{fetchError}</div> : null}
-            {countdown != null ? (
-              <div className={styles.metaLine}>{l(`Next refresh in about ${countdown}s`, `下次刷新约 ${countdown}s`)}</div>
-            ) : null}
+            <div className={styles.metaLine}>{l('Updates when service state changes', '服务状态变化时更新')}</div>
             {manualCooldown > 0 ? (
               <div className={styles.metaLine}>{l(`Manual refresh cooldown (${manualCooldown}s)`, `手动刷新冷却中（${manualCooldown}s）`)}</div>
             ) : null}
