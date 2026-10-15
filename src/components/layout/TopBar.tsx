@@ -13,14 +13,10 @@ import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { addToast } from '@store/slices/toastSlice';
-import { logout as logoutAction, setUserLanguage } from '@store/slices/authSlice';
+import { setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
 import { buildDemoModeToast } from '@utils/demoMode';
-import {
-  persistAccessToken,
-  persistAutoLoginPreference,
-  persistStoredCredentials
-} from '@store/thunks/auth';
+import { logoutSession } from '@store/thunks/auth';
 import BrokerAdapterSelector from './BrokerAdapterSelector';
 import { CLOUD_PLATFORM_URL, CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 
@@ -275,18 +271,18 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     onOpenConfiguration();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (demoMode) {
       notifyDemoModeBlocked();
       return;
     }
-    persistAccessToken(null);
-    persistAutoLoginPreference(false);
-    persistStoredCredentials(null);
-    dispatch(logoutAction());
     setUserMenuOpen(false);
-    navigate('/');
-    dispatch(addToast({ message: t('topbar.toast.logged_out'), variant: 'success' }));
+    const result = await dispatch(logoutSession());
+    navigate('/login');
+    dispatch(addToast({
+      message: logoutSession.fulfilled.match(result) ? t('topbar.toast.logged_out') : result.payload || '服务器退出失败，请重试',
+      variant: logoutSession.fulfilled.match(result) ? 'success' : 'warning'
+    }));
   };
 
   const openFeedbackModal = () => {
