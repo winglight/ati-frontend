@@ -18,12 +18,18 @@ export const readBrowserLanguage = (): Language => {
   const languages = Array.isArray(navigator.languages) && navigator.languages.length > 0
     ? navigator.languages
     : [navigator.language];
-  return languages.some((value) => String(value || '').toLowerCase().startsWith('zh')) ? 'zh' : 'en';
+  for (const value of languages) {
+    const primary = String(value || '').toLowerCase().split(/[-_]/)[0];
+    if (primary === 'zh' || primary === 'en') return primary;
+  }
+  return 'en';
 };
 
 const getInitialLanguage = (): Language => {
   if (typeof window !== 'undefined') {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const saved = (() => {
+      try { return window.localStorage.getItem(STORAGE_KEY); } catch { return null; }
+    })();
     if (saved === 'zh' || saved === 'en') return saved;
   }
   return readBrowserLanguage();
@@ -44,7 +50,7 @@ i18n
 export const setLanguage = (lng: Language): void => {
   i18n.changeLanguage(lng);
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(STORAGE_KEY, lng);
+    try { window.localStorage.setItem(STORAGE_KEY, lng); } catch { /* Storage may be disabled. */ }
   }
 };
 
