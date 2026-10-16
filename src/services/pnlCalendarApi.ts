@@ -126,7 +126,19 @@ export interface PnLCalendarQualityIssue {
 export interface PnLCalendarQuality {
   status: string;
   metricStatus?: string;
+  excludedIssues?: PnLCalendarQualityIssue[];
   issues: PnLCalendarQualityIssue[];
+}
+
+export interface PnLReportingScope {
+  policy: 'paper_matched_only';
+  mode: 'PAPER';
+  hasMatchedTrades: boolean;
+  matchedExecutionCount: number;
+  matchedQuantity: string;
+  excludedExecutionCount: number;
+  excludedQuantity: string;
+  exclusions: Array<{ fillId: string; orderId: string; reason: string; quantity: string; owner?: string | null; at?: string | null }>;
 }
 
 export class PnLCalendarUnavailableError extends Error {
@@ -150,7 +162,18 @@ export class PnLCalendarUnavailableError extends Error {
   }
 }
 
+// A successful matched-only report with no pairs is an explicit non-numeric
+// result. Keep it out of the numeric adapter, just like unavailable accounting.
+export class PnLCalendarNoMatchesError extends PnLCalendarUnavailableError {
+  constructor(payload: Record<string, unknown>, quality: PnLCalendarQuality, readonly reportingScope: PnLReportingScope) {
+    super(payload, quality);
+    this.name = 'PnLCalendarNoMatchesError';
+    this.message = 'NO_MATCHED_TRADES';
+  }
+}
+
 export interface PnLCalendarOverview {
+  reportingScope?: PnLReportingScope;
   quality?: PnLCalendarQuality;
   ledgerRevision?: string | null;
   calculationVersion?: string | null;
@@ -167,6 +190,8 @@ export interface PnLCalendarOverview {
 }
 
 export interface PnLCalendarTradesResponse {
+  quality?: PnLCalendarQuality;
+  reportingScope?: PnLReportingScope;
   date: string;
   symbol: string;
   trades: PnLCalendarTrade[];
@@ -374,6 +399,10 @@ const normalizeQuality = (value: unknown): PnLCalendarQuality | undefined => {
   return {
     status: record.status,
     metricStatus: typeof record.metricStatus === 'string' ? record.metricStatus : undefined,
+    excludedIssues: Array.isArray(record.excludedIssues) ? record.excludedIssues.flatMap((value) => {
+      const issue = toRecord(value);
+      return typeof issue.code === 'string' ? [{ ...issue, code: issue.code }] : [];
+    }) : [],
     issues: Array.isArray(record.issues) ? record.issues.flatMap((value) => {
       const issue = toRecord(value);
       return typeof issue.code === 'string' ? [{ ...issue, code: issue.code }] : [];
@@ -382,25 +411,62 @@ const normalizeQuality = (value: unknown): PnLCalendarQuality | undefined => {
 };
 
 const isUnavailableQuality = (quality: PnLCalendarQuality): boolean =>
-  quality.status !== 'COMPLETE' || quality.metricStatus === 'UNAVAILABLE';
+  quality.status !== 'COMPLETE' || quality.metricStatus === 'UNAVAILABLE' || quality.issues.length > 0;
+
+const normalizeReportingScope = (value: unknown): PnLReportingScope | undefined => {
+  const row = toRecord(value);
+  const quantity = (value: unknown): value is string => typeof value === 'string' && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value));
+  const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  if (row.policy !== 'paper_matched_only' || row.mode !== 'PAPER' || typeof row.hasMatchedTrades !== 'boolean'
+    || !count(row.matchedExecutionCount) || !count(row.excludedExecutionCount)
+    || !quantity(row.matchedQuantity) || !quantity(row.excludedQuantity) || !Array.isArray(row.exclusions)) return undefined;
+  if (row.hasMatchedTrades ? row.matchedExecutionCount === 0 || Number(row.matchedQuantity) <= 0
+    : row.matchedExecutionCount !== 0 || Number(row.matchedQuantity) !== 0) return undefined;
+  if (!row.exclusions.every((value) => {
+    const item = toRecord(value);
+    return typeof item.fillId === 'string' && typeof item.orderId === 'string' && typeof item.reason === 'string'
+      && item.reason.length > 0 && quantity(item.quantity);
+  })) return undefined;
+  return row as unknown as PnLReportingScope;
+};
+
+const validateReportQuality = (record: Record<string, unknown>) => {
+  const quality = normalizeQuality(record.quality);
+  const reportingScope = normalizeReportingScope(record.reportingScope);
+  const rawQuality = toRecord(record.quality);
+  const trustedMatched = Boolean(reportingScope && quality && Array.isArray(rawQuality.issues)
+    && rawQuality.issues.length === 0 && quality.issues.length === 0);
+  if (trustedMatched && reportingScope && quality?.status === 'EMPTY'
+    && quality.metricStatus === 'UNAVAILABLE' && !reportingScope.hasMatchedTrades) {
+    throw new PnLCalendarNoMatchesError(record, quality, reportingScope);
+  }
+  const matchedAvailable = trustedMatched && reportingScope?.hasMatchedTrades && quality?.metricStatus === 'AVAILABLE'
+    && (quality.status === 'PARTIAL' || quality.status === 'COMPLETE');
+  // Only the explicit trusted PAPER report may expose partial realized metrics.
+  // Unknown policies, LIVE and hard errors always retain fail-closed behavior.
+  if ((record.reportingScope != null && !matchedAvailable) || (quality && isUnavailableQuality(quality) && !matchedAvailable)) {
+    throw new PnLCalendarUnavailableError(record, quality ?? { status: 'INCOMPLETE', issues: [] });
+  }
+  return { quality, reportingScope, matchedAvailable };
+};
 
 const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
   const record = toRecord(payload);
-  const quality = normalizeQuality(record.quality);
-  // Unavailable accounting is not an empty or zero-PnL period. Never normalize
-  // its null metrics through the complete-data numeric adapter.
-  if (quality && isUnavailableQuality(quality)) {
-    throw new PnLCalendarUnavailableError(record, quality);
-  }
+  const { quality, reportingScope, matchedAvailable } = validateReportQuality(record);
   const monthSummary = toRecord(record.month_summary);
   const stats = toRecord(record.stats);
   const charts = toRecord(record.charts);
+  if (matchedAvailable && (![monthSummary.netPnl, stats.netPnl, monthSummary.tradeCount, stats.totalTrades]
+    .every(value => typeof value === 'number' && Number.isFinite(value)))) {
+    throw new PnLCalendarUnavailableError(record, { ...quality!, status: 'INCOMPLETE', metricStatus: 'UNAVAILABLE', issues: [{ code: 'INVALID_MATCHED_METRICS' }] });
+  }
   if (monthSummary.netPnl == null || stats.netPnl == null) {
     throw new Error('PnL metrics are unavailable');
   }
 
   return {
     quality,
+    reportingScope,
     ledgerRevision: typeof record.ledgerRevision === 'string' ? record.ledgerRevision : null,
     calculationVersion: typeof record.calculationVersion === 'string' ? record.calculationVersion : null,
     trades: normalizeTradeList(record.trades),
@@ -491,11 +557,12 @@ export const getPnLCalendarOverview = async (
     symbol?: string;
     strategy?: string;
     monthAnchor?: string;
-  } = {}
+  } = {},
+  requestScope = ''
 ): Promise<PnLCalendarOverview> => {
   const search = buildPnLCalendarSearch(params);
   const suffix = search ? `?${search}` : '';
-  const requestKey = `${token}\n${suffix}`;
+  const requestKey = `${token}\n${requestScope}\n${suffix}`;
   const existingRequest = inFlightOverviewRequests.get(requestKey);
   if (existingRequest) {
     return existingRequest;
@@ -528,7 +595,10 @@ export const getPnLCalendarTrades = async (
     search.set('strategy', params.strategy);
   }
   const payload = toRecord(await requestJson<unknown>(`/orders/pnl-calendar/trades?${search.toString()}`, token));
+  const { quality, reportingScope } = validateReportQuality(payload);
   return {
+    quality,
+    reportingScope,
     date: typeof payload.date === 'string' ? payload.date : params.date,
     symbol: typeof payload.symbol === 'string' ? payload.symbol : params.symbol,
     trades: normalizeTradeList(payload.trades)

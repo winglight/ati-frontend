@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import {
   getPnLCalendarOverview,
   PnLCalendarUnavailableError,
+  PnLCalendarNoMatchesError,
   getPnLCalendarTrades,
   type PnLCalendarOverview,
   type PnLCalendarTrade
@@ -14,6 +15,7 @@ import layoutStyles from '../PageLayout.module.css';
 import styles from './PnLCalendarPage.module.css';
 import StatsCards from './StatsCards';
 import PnlAvailabilityNotice from './PnlAvailabilityNotice';
+import PnlMatchedScopeNotice from './PnlMatchedScopeNotice';
 import ChartsSection from './ChartsSection';
 import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
@@ -453,14 +455,17 @@ function PnLCalendarPage() {
   }, [logModalMode, logModalOpen, token]);
 
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
-  const overviewScope = JSON.stringify([token, dateRange.start, dateRange.end, monthAnchorKey, strategyFilter, symbolFilter]);
+  const overviewScope = JSON.stringify([token, activeBrokerProfileId, dateRange.start, dateRange.end, monthAnchorKey, strategyFilter, symbolFilter]);
+  const overviewScopeRef = useRef(overviewScope);
+  overviewScopeRef.current = overviewScope;
   const performanceAvailable = overviewStatus === 'succeeded' && loadedOverviewScope === overviewScope;
+
+  const matchedScope = performanceAvailable ? overview.reportingScope
+    : loadedOverviewScope === overviewScope && overviewError instanceof PnLCalendarNoMatchesError ? overviewError.reportingScope : undefined;
 
   useEffect(() => {
     const active = brokerProfiles.find((profile) => profile.profileId === activeBrokerProfileId);
-    if (active?.brokerAccountId) {
-      setSelectedBrokerAccountId((current) => current || active.brokerAccountId || '');
-    }
+    setSelectedBrokerAccountId(active?.brokerAccountId ?? '');
   }, [activeBrokerProfileId, brokerProfiles]);
 
   useEffect(() => {
@@ -608,7 +613,7 @@ function PnLCalendarPage() {
       symbol: symbolFilter.trim() || undefined,
       strategy: strategyFilter,
       monthAnchor: monthAnchorKey
-    })
+    }, activeBrokerProfileId ?? '')
       .then((nextOverview) => {
         if (!active) {
           return;
@@ -636,7 +641,7 @@ function PnLCalendarPage() {
     return () => {
       active = false;
     };
-  }, [dateRange.end, dateRange.start, monthAnchorKey, overviewScope, strategyFilter, symbolFilter, token]);
+  }, [activeBrokerProfileId, dateRange.end, dateRange.start, monthAnchorKey, overviewScope, strategyFilter, symbolFilter, token]);
 
   const strategyOptions = overview.strategyOptions;
   const baseSymbolOptions = overview.baseSymbolOptions;
@@ -841,12 +846,14 @@ function PnLCalendarPage() {
         trades: previous[group.key]?.trades ?? []
       }
     }));
+    const detailScope = overviewScope;
     getPnLCalendarTrades(token, {
       date: group.date,
       symbol: group.symbol,
       strategy: strategyFilter
     })
       .then((response) => {
+        if (overviewScopeRef.current !== detailScope) return;
         setDetailTradesByGroup((previous) => ({
           ...previous,
           [group.key]: {
@@ -856,6 +863,7 @@ function PnLCalendarPage() {
         }));
       })
       .catch((error: unknown) => {
+        if (overviewScopeRef.current !== detailScope) return;
         const message = error instanceof Error ? error.message : t('pnl_calendar.detail.empty');
         setDetailTradesByGroup((previous) => ({
           ...previous,
@@ -1200,7 +1208,8 @@ function PnLCalendarPage() {
               type="button"
               className={styles.iconToolbarButton}
               aria-label={l('Share PnL calendar', '分享 PnL 日历')}
-              title={l('Share PnL calendar', '分享 PnL 日历')}
+              title={matchedScope ? l('Matched trades only; sharing is not supported yet', '仅已配对交易统计，暂不支持分享') : l('Share PnL calendar', '分享 PnL 日历')}
+              disabled={!performanceAvailable || Boolean(matchedScope)}
               onClick={() => setShareModalOpen(true)}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1323,8 +1332,10 @@ function PnLCalendarPage() {
           </div>
         </div>
       </section>
+      {performanceAvailable && matchedScope ? <PnlMatchedScopeNotice scope={matchedScope} /> : null}
       <div className={styles.performanceCalendarLayout}>
         {performanceAvailable ? <StatsCards
+          matchedOnly={Boolean(matchedScope)}
           netPnl={stats.netPnl}
           totalTrades={stats.totalTrades}
           winRate={stats.winRate}
@@ -1348,7 +1359,7 @@ function PnLCalendarPage() {
         <section className={clsx(styles.calendarLayout, styles.calendarLayoutExpanded)}>
           <div className={styles.calendarCard}>
           <div className={styles.calendarHeader}>
-        <h2 className={styles.calendarTitle}>{t('pnl_calendar.calendar.title')}</h2>
+        <h2 className={styles.calendarTitle}>{matchedScope ? l('Matched trades calendar', '已配对交易日历') : t('pnl_calendar.calendar.title')}</h2>
         {performanceAvailable ? <div className={styles.monthSummaryRow}>
           <div className={styles.monthSummaryItem}>
             <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_net')}</span>
@@ -1563,9 +1574,10 @@ function PnLCalendarPage() {
       ) : null}
 
       {performanceAvailable ? <ChartsSection
+        matchedOnly={Boolean(matchedScope)}
         dailyNet={chartsData.dailyNet}
-        dailyCumulative={equityCharts.equity}
-        drawdown={equityCharts.drawdown}
+        dailyCumulative={matchedScope ? chartsData.dailyCumulative : equityCharts.equity}
+        drawdown={matchedScope ? chartsData.drawdown : equityCharts.drawdown}
         durationPerformance={chartsData.durationPerformance}
         timePerformance={chartsData.timePerformance}
         symbolPerformance={chartsData.symbolPerformance}
@@ -1574,7 +1586,7 @@ function PnLCalendarPage() {
         weeklyStats={chartsData.weeklyStats}
       /> : null}
       <PnlShareModal
-        open={shareModalOpen}
+        open={shareModalOpen && performanceAvailable && !matchedScope}
         token={token ?? ''}
         brokerAccountId={selectedBrokerAccountId || null}
         english={(i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en')}
