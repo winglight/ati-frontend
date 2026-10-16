@@ -118,7 +118,42 @@ export interface PnLCalendarCharts {
   weeklyStats: PnLCalendarWeeklySeriesData;
 }
 
+export interface PnLCalendarQualityIssue {
+  code: string;
+  [key: string]: unknown;
+}
+
+export interface PnLCalendarQuality {
+  status: string;
+  metricStatus?: string;
+  issues: PnLCalendarQualityIssue[];
+}
+
+export class PnLCalendarUnavailableError extends Error {
+  readonly quality: PnLCalendarQuality;
+  readonly strategyOptions: string[];
+  readonly baseSymbolOptions: string[];
+  readonly monthAnchor: string | null;
+  readonly ledgerRevision: string | null;
+  readonly calculationVersion: string | null;
+
+  constructor(payload: Record<string, unknown>, quality: PnLCalendarQuality) {
+    const codes = [...new Set(quality.issues.map((issue) => issue.code))];
+    super(`PERFORMANCE_INCOMPLETE${codes.length ? `: ${codes.join(', ')}` : ''}`);
+    this.name = 'PnLCalendarUnavailableError';
+    this.quality = quality;
+    this.strategyOptions = normalizeStringList(payload.strategy_options);
+    this.baseSymbolOptions = normalizeStringList(payload.base_symbol_options);
+    this.monthAnchor = typeof payload.month_anchor === 'string' ? payload.month_anchor : null;
+    this.ledgerRevision = typeof payload.ledgerRevision === 'string' ? payload.ledgerRevision : null;
+    this.calculationVersion = typeof payload.calculationVersion === 'string' ? payload.calculationVersion : null;
+  }
+}
+
 export interface PnLCalendarOverview {
+  quality?: PnLCalendarQuality;
+  ledgerRevision?: string | null;
+  calculationVersion?: string | null;
   weeklyMetrics?: Array<{weekStart: string; tradeCount: number; netPnl: number; winRate: number | null; maxWin: number; maxLoss: number; followsDailyLimit: boolean}>;
   trades: PnLCalendarTrade[];
   monthAnchor: string | null;
@@ -146,16 +181,31 @@ const requestJson = async <T>(path: string, token: string): Promise<T> => {
   });
 
   if (!response.ok) {
-    let detail = '获取盈亏日历失败';
+    let payload: Record<string, unknown> = {};
     try {
-      const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
-      }
+      payload = toRecord(await response.json());
     } catch {
-      // ignore parse errors
+      // Non-JSON gateway errors still produce a visible request failure.
     }
-    throw new Error(detail);
+    const detail = payload.detail;
+    const structuredDetail = toRecord(detail);
+    const quality = normalizeQuality(structuredDetail.quality ?? payload.quality);
+    if (quality && isUnavailableQuality(quality)) {
+      throw new PnLCalendarUnavailableError({ ...payload, ...structuredDetail }, quality);
+    }
+    if (typeof detail === 'string' && detail.startsWith('PERFORMANCE_INCOMPLETE')) {
+      const codes = detail.replace(/^PERFORMANCE_INCOMPLETE\s*:?\s*/, '').split(',').map((code) => code.trim()).filter(Boolean);
+      throw new PnLCalendarUnavailableError(payload, {
+        status: 'INCOMPLETE',
+        metricStatus: 'UNAVAILABLE',
+        issues: codes.map((code) => ({ code }))
+      });
+    }
+    const message = typeof detail === 'string' ? detail
+      : typeof structuredDetail.message === 'string' ? structuredDetail.message
+        : typeof structuredDetail.code === 'string' ? structuredDetail.code
+          : `PnL Calendar request failed (${response.status})`;
+    throw new Error(message);
   }
 
   return (await response.json()) as T;
@@ -318,13 +368,41 @@ const normalizeSymbolRows = (value: unknown): PnLCalendarSymbolPerformanceRow[] 
       })
     : [];
 
+const normalizeQuality = (value: unknown): PnLCalendarQuality | undefined => {
+  const record = toRecord(value);
+  if (typeof record.status !== 'string') return undefined;
+  return {
+    status: record.status,
+    metricStatus: typeof record.metricStatus === 'string' ? record.metricStatus : undefined,
+    issues: Array.isArray(record.issues) ? record.issues.flatMap((value) => {
+      const issue = toRecord(value);
+      return typeof issue.code === 'string' ? [{ ...issue, code: issue.code }] : [];
+    }) : []
+  };
+};
+
+const isUnavailableQuality = (quality: PnLCalendarQuality): boolean =>
+  quality.status !== 'COMPLETE' || quality.metricStatus === 'UNAVAILABLE';
+
 const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
   const record = toRecord(payload);
+  const quality = normalizeQuality(record.quality);
+  // Unavailable accounting is not an empty or zero-PnL period. Never normalize
+  // its null metrics through the complete-data numeric adapter.
+  if (quality && isUnavailableQuality(quality)) {
+    throw new PnLCalendarUnavailableError(record, quality);
+  }
   const monthSummary = toRecord(record.month_summary);
   const stats = toRecord(record.stats);
   const charts = toRecord(record.charts);
+  if (monthSummary.netPnl == null || stats.netPnl == null) {
+    throw new Error('PnL metrics are unavailable');
+  }
 
   return {
+    quality,
+    ledgerRevision: typeof record.ledgerRevision === 'string' ? record.ledgerRevision : null,
+    calculationVersion: typeof record.calculationVersion === 'string' ? record.calculationVersion : null,
     trades: normalizeTradeList(record.trades),
     weeklyMetrics: Array.isArray(record.weeklyMetrics) ? record.weeklyMetrics.map(value => {
       const row=toRecord(value);
