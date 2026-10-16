@@ -18,6 +18,7 @@ import ChartsSection from './ChartsSection';
 import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
 import LogModal from './LogModal';
+import { buildDailyLogDefaults } from './dailyLogDefaults';
 import PnlShareModal from './PnlShareModal';
 import { fetchBrokerAccountEquity } from '@services/pnlShareApi';
 import {
@@ -790,17 +791,12 @@ function PnLCalendarPage() {
   const selectedDay = selectedDate ? dayMap.get(selectedDate) : null;
   const logDay = logDate ? dayMap.get(logDate) : null;
 
-  const dailyDefaults = useMemo(() => {
-    const tradeCount = logDay?.tradeCount ?? 0;
-    const netPnl = logDay?.netPnl ?? 0;
-    const associatedTrades = logDay?.trades.map((trade) => trade.TransactionID) ?? [];
-    return {
-      date: logDate ?? formatDateKey(new Date(), PNL_TIMEZONE),
-      tradesCount: tradeCount,
-      overallFeeling: deriveOverallFeeling(netPnl, tradeCount),
-      associatedTrades
-    };
-  }, [deriveOverallFeeling, logDate, logDay]);
+  const dailyDefaults = useMemo(() => buildDailyLogDefaults(
+    logDate ?? formatDateKey(new Date(), PNL_TIMEZONE),
+    logDay,
+    performanceAvailable,
+    deriveOverallFeeling
+  ), [deriveOverallFeeling, logDate, logDay, performanceAvailable]);
 
   const weeklyDefaults = useMemo(
     () => resolveWeeklyDefaults(logDate ?? formatDateKey(new Date(), PNL_TIMEZONE)),
