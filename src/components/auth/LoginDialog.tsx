@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import clsx from 'clsx';
 import styles from './LoginDialog.module.css';
+import actions from './AuthActions.module.css';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -88,12 +88,31 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-dialog-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && onCancel && !loading) {
+            event.preventDefault();
+            onCancel();
+          }
+          if (event.key !== 'Tab') return;
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+            'input:not(:disabled), button:not(:disabled), a[href]',
+          );
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
       >
         <h2 id="login-dialog-title" className={styles.title}>
           {l('Welcome Back', '欢迎登录')}
         </h2>
         <p className={styles.subtitle}>{l('Enter your username and password to continue.', '请输入您的账号密码以继续使用控制台功能。')}</p>
-        {error ? <div className={styles.error}>{error}</div> : null}
+        {error ? <div className={styles.error} role="alert">{error}</div> : null}
         <form className={styles.form} onSubmit={handleSubmit} autoComplete="off">
           <label className={styles.field}>
             <span className={styles.label}>{l('Username', '用户名')}</span>
@@ -125,11 +144,12 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
               disabled={loading}
             />
           </label>
-          <div className={styles.actions}>
-            {onCancel ? <button type="button" disabled={loading} onClick={onCancel}>返回会话恢复 / Back to recovery</button> : null}
+          <div className={`${actions.actions} ${styles.actions}`}>
+            {onCancel ? <button className={actions.secondary} type="button" disabled={loading} onClick={onCancel}>{l('Back to recovery', '返回会话恢复')}</button> : null}
             <button
               type="submit"
-              className={clsx(styles.submitButton, { [styles.submitButtonLoading]: loading })}
+              className={actions.primary}
+              aria-busy={loading}
               disabled={loading}
             >
               {loading ? l('Signing In…', '登录中…') : l('Sign In', '登录')}
