@@ -1,3 +1,4 @@
+import i18n from '@i18n';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { store } from '@store/index';
@@ -5,6 +6,7 @@ import { recoveryUnavailable } from '@store/slices/authSlice';
 import { SessionRecoveryScreen } from './SessionRecovery';
 let calls = 0;
 globalThis.fetch = async () => { calls++; return new Response('{}', { status: 503 }); };
+await i18n.changeLanguage('en');
 store.dispatch(recoveryUnavailable('Temporary outage'));
 const view = render(<Provider store={store}><SessionRecoveryScreen /></Provider>);
 fireEvent.click(view.getByRole('button', { name: /Sign in again/ }));

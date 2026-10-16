@@ -66,7 +66,17 @@ export const login = async (username: string, password: string, signal?: AbortSi
   if (!response.ok) {
     const detail = await response.json().catch(() => null) as { detail?: unknown } | null;
     const badCredentials = response.status === 401 || (response.status === 403 && detail?.detail === 'Invalid username or password');
-    throw new AuthApiError(badCredentials ? '登录失败，请检查账号密码' : '登录服务暂不可用，请稍后重试', response.status);
+    // Render only known codes, never arbitrary backend/proxy response contents.
+    const code = detail?.detail && typeof detail.detail === 'object' && 'code' in detail.detail
+      ? detail.detail.code : undefined;
+    let message = `登录请求未成功（HTTP ${response.status}），请稍后重试`;
+    if (badCredentials) message = '登录失败，请检查账号密码';
+    else if (response.status === 403 && code === 'secure_transport_required') message = '登录需要 HTTPS 安全连接，请使用已配置的 HTTPS 地址';
+    else if (response.status === 403 && code === 'csrf_rejected') message = '登录来源校验未通过，请检查访问地址与服务器允许的来源配置';
+    else if (response.status === 403) message = '登录请求被拒绝（HTTP 403），请检查服务器或反向代理的访问限制';
+    else if (response.status === 404 || response.status === 405) message = '登录接口不可用，请检查前后端版本与反向代理路由';
+    else if (response.status === 429 || response.status >= 500) message = `登录服务暂时不可用（HTTP ${response.status}），请稍后重试`;
+    throw new AuthApiError(message, response.status);
   }
 
   const data = await withJson<Record<string, unknown>>(response);
