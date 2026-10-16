@@ -10,13 +10,14 @@ interface LoginDialogProps {
   open: boolean;
   loading?: boolean;
   error?: string;
+  onCancel?: () => void;
   onSubmit: (credentials: {
     username: string;
     password: string;
   }) => void;
 }
 
-function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProps) {
+function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: LoginDialogProps) {
   useTranslation();
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -125,6 +126,7 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
             />
           </label>
           <div className={styles.actions}>
+            {onCancel ? <button type="button" disabled={loading} onClick={onCancel}>返回会话恢复 / Back to recovery</button> : null}
             <button
               type="submit"
               className={clsx(styles.submitButton, { [styles.submitButtonLoading]: loading })}

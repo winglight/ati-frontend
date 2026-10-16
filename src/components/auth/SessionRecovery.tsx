@@ -1,13 +1,20 @@
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { loadStoredSession, logoutSession } from '@store/thunks/auth';
+import { useState } from 'react';
+import LoginDialog from './LoginDialog';
+import { loadStoredSession, logoutSession, loginWithCredentials } from '@store/thunks/auth';
 import { browserSession } from '@services/browserSession';
 
 export function SessionRecoveryScreen() {
   const dispatch = useAppDispatch();
   const error = useAppSelector((state) => state.auth.error);
+  const [showLogin, setShowLogin] = useState(false);
+  if (showLogin) return <LoginDialog open error={error} onCancel={() => setShowLogin(false)} onSubmit={(credentials) => {
+      void dispatch(loginWithCredentials(credentials));
+    }} />;
   return <section role="alert" style={{ padding: 24 }}>
     <p>{error || '登录服务暂时不可用，您的会话未被注销。'}</p>
     <button onClick={() => void dispatch(loadStoredSession())}>重试恢复会话 / Retry session</button>
+    <button onClick={() => setShowLogin(true)}>重新登录 / Sign in again</button>
   </section>;
 }
 
