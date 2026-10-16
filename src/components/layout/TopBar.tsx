@@ -6,8 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
-import { normalizeLanguage, readBrowserLanguage, setLanguage, type Language } from '../../i18n';
-import { updateUserPreferences } from '@services/authApi';
+import { normalizeLanguage } from '../../i18n';
+import { useLanguagePreference } from '../../i18n/useLanguagePreference';
 import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, revalidateCloudBinding, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
@@ -134,7 +134,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
-  const languageInitKeyRef = useRef<string | null>(null);
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
@@ -235,29 +234,13 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       ? t('topbar.heartbeat.handshake')
       : t('topbar.heartbeat.waiting');
 
-  const handleLanguageChange = (next: Language) => {
-    if (next === activeLanguage) {
-      return;
-    }
-    setLanguage(next);
-    dispatch(setUserLanguage(next));
-    if (!authToken) {
-      return;
-    }
-    void updateUserPreferences(authToken, { language: next })
-      .then((updatedUser) => {
-        if (updatedUser.language) {
-          setLanguage(updatedUser.language);
-          dispatch(setUserLanguage(updatedUser.language));
-        }
-      })
-      .catch((error) => {
-        dispatch(addToast({
-          message: error instanceof Error ? error.message : t('topbar.toast.language_save_failed'),
-          variant: 'error'
-        }));
-      });
-  };
+  const handleLanguageChange = useLanguagePreference(user, authToken,
+    (language) => dispatch(setUserLanguage(language)),
+    (error) => dispatch(addToast({
+      message: error instanceof Error ? error.message : t('topbar.toast.language_save_failed'),
+      variant: 'error'
+    }))
+  );
 
   const notifyDemoModeBlocked = () => {
     dispatch(addToast(buildDemoModeToast()));
@@ -441,44 +424,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       document.removeEventListener('keydown', handleEscape);
     };
   }, [userMenuOpen]);
-
-  useEffect(() => {
-    if (!user) {
-      languageInitKeyRef.current = null;
-      return;
-    }
-    const initKey = `${user.username}:${authToken ?? 'anonymous'}`;
-    if (languageInitKeyRef.current === initKey) {
-      return;
-    }
-    languageInitKeyRef.current = initKey;
-
-    if (user.language === 'zh' || user.language === 'en') {
-      setLanguage(user.language);
-      return;
-    }
-
-    const initialLanguage = readBrowserLanguage();
-    setLanguage(initialLanguage);
-    dispatch(setUserLanguage(initialLanguage));
-    if (!authToken) {
-      return;
-    }
-
-    void updateUserPreferences(authToken, { language: initialLanguage })
-      .then((updatedUser) => {
-        if (updatedUser.language) {
-          setLanguage(updatedUser.language);
-          dispatch(setUserLanguage(updatedUser.language));
-        }
-      })
-      .catch((error) => {
-        dispatch(addToast({
-          message: error instanceof Error ? error.message : t('topbar.toast.language_save_failed'),
-          variant: 'error'
-        }));
-      });
-  }, [authToken, dispatch, t, user]);
 
   useEffect(() => {
     if (!cloudBound) {
