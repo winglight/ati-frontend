@@ -37,9 +37,11 @@ await (async () => {
     JSON.stringify({ username: 'stale-user', password: 'stale-password' }),
   );
 
+  globalThis.fetch = async () => new Response(JSON.stringify({ version: 'fixture-v1', content: 'Fixture terms', accepted: false }), { status: 200 });
   const submissions: Array<{
     username: string;
     password: string;
+    acceptedEulaVersion?: string;
   }> = [];
   const container = window.document.createElement('div');
   window.document.body.appendChild(container);
@@ -57,7 +59,7 @@ await (async () => {
   const usernameInput = view.getByLabelText(/^(用户名|Username)$/) as HTMLInputElement;
   const passwordInput = view.getByLabelText(/^(密码|Password)$/) as HTMLInputElement;
   if (usernameInput.autocomplete !== 'off' || passwordInput.autocomplete !== 'off') throw new Error('Credential fields must not request browser saving');
-  if (view.queryByRole('checkbox')) throw new Error('Credential form must not imply unversioned EULA consent');
+  if ((view.getByRole('checkbox') as HTMLInputElement).checked) throw new Error('Credential form must never pre-check consent');
 
   await waitFor(() => {
     const currentUsername: string = usernameInput.value;
@@ -98,6 +100,18 @@ await (async () => {
   }
   if (view.queryByText(/Auto Sign-in|自动登录|记住用户名和密码/)) throw new Error('不得显示凭据自动登录选项');
 
+  await waitFor(() => { if ((view.getByRole('checkbox') as HTMLInputElement).disabled) throw new Error('Terms not ready'); });
+  fireEvent.click(view.getByRole('checkbox'));
+  view.rerender(<LoginDialog open error="Invalid credentials" onSubmit={(credentials) => submissions.push(credentials)} />);
+  fireEvent.change(usernameInput, { target: { value: 'other-user' } });
+  if ((view.getByRole('checkbox') as HTMLInputElement).checked) throw new Error('Account change must reset consent after failed login');
+  fireEvent.submit(form);
+  if (submissions[1]?.acceptedEulaVersion) throw new Error('New account must not inherit prior consent');
+  fireEvent.click(view.getByRole('checkbox'));
+  // Password managers can replace a DOM value without firing a React change.
+  usernameInput.value = 'autofilled-third-user';
+  fireEvent.submit(form);
+  if (submissions[2]?.acceptedEulaVersion) throw new Error('Autofill account replacement must not inherit consent');
   cleanup();
   window.localStorage.clear();
 })();

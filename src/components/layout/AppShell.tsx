@@ -35,11 +35,13 @@ function AppShell({ children }: AppShellProps) {
   const [dataOpen, setDataOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
+  const consentStatus = useAppSelector((state) => state.auth.consentStatus);
+  const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
   const isSpecRuntime = location.pathname === '/spec-runtime';
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
-    if (isAuthenticated && !activationRequired) {
+    if (canUseBusiness && !activationRequired) {
       return;
     }
     setNotificationsOpen(false);
@@ -47,10 +49,10 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
-  }, [activationRequired, isAuthenticated]);
+  }, [activationRequired, canUseBusiness]);
 
   useEffect(() => {
-    if (!isAuthenticated || activationRequired) {
+    if (!canUseBusiness || activationRequired) {
       if (notificationsRealtimeRef.current) {
         void notificationsRealtimeRef.current.disconnect();
         notificationsRealtimeRef.current = null;
@@ -75,7 +77,7 @@ function AppShell({ children }: AppShellProps) {
         notificationsRealtimeRef.current = null;
       }
     };
-  }, [activationRequired, allowAnonymous, dispatch, isAuthenticated, store]);
+  }, [activationRequired, allowAnonymous, dispatch, canUseBusiness, store]);
 
   const closeModalLayer = () => {
     setNotificationsOpen(false);
@@ -85,7 +87,7 @@ function AppShell({ children }: AppShellProps) {
     setDataOpen(false);
   };
 
-  if (!isAuthenticated) {
+  if (!canUseBusiness) {
     return (
       <div className={styles.shell}>
         <main className={styles.main}>

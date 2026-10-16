@@ -14,7 +14,7 @@ for (const language of ['en', 'zh']) {
   const back = english ? 'Back to recovery' : '返回会话恢复';
   const diagnostic = 'HTTP 404: recovery route unavailable';
   let calls = 0;
-  globalThis.fetch = async () => { calls++; return new Response('{}', { status: 503 }); };
+  globalThis.fetch = async (input) => { if (!String(input).includes('/eula/current')) calls++; return new Response('{}', { status: 503 }); };
   store.dispatch(recoveryUnavailable(diagnostic));
   const view = render(<Provider store={store}><SessionRecoveryScreen /></Provider>);
   if (!view.getByRole('button', { name: retry }).className) throw new Error('Retry must use designed button styling');

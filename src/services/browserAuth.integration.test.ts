@@ -87,11 +87,11 @@ assert(results.every((item) => item.status === 200), 'Safe reads retry once with
 assert(store.getState().auth.token === b, 'Actual Redux principal receives renewed access');
 subscription.dispose();
 const beforeStale = refreshCount;
-await window.fetch('/api/late-old-token', { headers: { Authorization: `Bearer ${a}` } });
+await window.fetch('/api/data/late-old-token', { headers: { Authorization: `Bearer ${a}` } });
 assert(refreshCount === beforeStale, 'Delayed old401 must use newer access without another refresh');
 
 // A Request object keeps its method, signal and all non-auth headers.
-const request = new Request('http://localhost/api/request-object', { headers: { Authorization: `Bearer ${a}`, 'X-Fixture': 'preserved' } });
+const request = new Request('http://localhost/api/data/request-object', { headers: { Authorization: `Bearer ${a}`, 'X-Fixture': 'preserved' } });
 assert((await window.fetch(request)).status === 200, 'Request object safely retries');
 nextToken = c;
 await window.fetch('/api/orders/place', { method: 'POST', headers: { Authorization: `Bearer ${b}` }, body: '{"fixture":true}' });
@@ -100,7 +100,7 @@ assert(browserSession.getToken() === c, 'Recovery still prepares the next intent
 
 refreshStatus = 503; validToken = 'expired-again';
 let unavailable = false;
-try { await window.fetch('/api/network', { headers: { Authorization: `Bearer ${c}` } }); } catch { unavailable = true; }
+try { await window.fetch('/api/data/network', { headers: { Authorization: `Bearer ${c}` } }); } catch { unavailable = true; }
 assert(unavailable && store.getState().auth.token === c && store.getState().auth.status === 'authenticated', '503 preserves actual current identity instead of logout');
 refreshStatus = 200; nextToken = d;
 await store.dispatch(loadStoredSession());
