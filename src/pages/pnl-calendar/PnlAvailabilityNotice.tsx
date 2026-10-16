@@ -1,5 +1,6 @@
-import { PnLCalendarUnavailableError } from '@services/pnlCalendarApi';
+import { PnLCalendarNoMatchesError, PnLCalendarUnavailableError } from '@services/pnlCalendarApi';
 import { useTranslation } from '@i18n';
+import PnlMatchedScopeNotice from './PnlMatchedScopeNotice';
 import styles from './PnLCalendarPage.module.css';
 
 export default function PnlAvailabilityNotice({ loading, error }: { loading: boolean; error: Error | null }) {
@@ -9,6 +10,7 @@ export default function PnlAvailabilityNotice({ loading, error }: { loading: boo
   if (loading) {
     return <div className={styles.availabilityNotice} role="status">{text('Loading PnL data…', '正在加载盈亏数据…')}</div>;
   }
+  if (error instanceof PnLCalendarNoMatchesError) return <PnlMatchedScopeNotice scope={error.reportingScope} />;
   const incomplete = error instanceof PnLCalendarUnavailableError ? error : null;
   return <div className={styles.availabilityNotice} role="alert">
     <strong>{text('PnL unavailable', '盈亏暂不可用')}</strong>
