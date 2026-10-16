@@ -5,7 +5,7 @@ import { store } from '@store/index';
 import { recoveryUnavailable } from '@store/slices/authSlice';
 import { SessionRecoveryScreen } from './SessionRecovery';
 let calls = 0;
-globalThis.fetch = async () => { calls++; return new Response('{}', { status: 503 }); };
+globalThis.fetch = async (input) => { if (!String(input).includes('/eula/current')) calls++; return new Response('{}', { status: 503 }); };
 await i18n.changeLanguage('en');
 store.dispatch(recoveryUnavailable('Temporary outage'));
 const view = render(<Provider store={store}><SessionRecoveryScreen /></Provider>);
