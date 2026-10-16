@@ -3,6 +3,7 @@ import styles from './PnLCalendarPage.module.css';
 import { useTranslation } from '@i18n';
 
 interface StatsCardsProps {
+  matchedOnly?: boolean;
   netPnl: number;
   totalTrades: number;
   winRate: number | null;
@@ -22,6 +23,7 @@ interface StatsCardsProps {
 }
 
 const StatsCards = ({
+  matchedOnly = false,
   netPnl,
   totalTrades,
   winRate,
@@ -153,7 +155,7 @@ const StatsCards = ({
     <section className={styles.statsSection}>
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.sectionTitle}>{t('pnl_calendar.stats.title')}</h2>
+          <h2 className={styles.sectionTitle}>{matchedOnly ? (i18n.language === 'en' ? 'Matched trades performance' : '已配对交易绩效') : t('pnl_calendar.stats.title')}</h2>
           <p className={styles.sectionSubtitle}>{t('pnl_calendar.stats.subtitle')}</p>
         </div>
       </div>

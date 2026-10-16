@@ -1,0 +1,765 @@
+{
+  "partial": {
+    "quality": {
+      "status": "PARTIAL",
+      "issues": [],
+      "metricStatus": "AVAILABLE",
+      "excludedIssues": [
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "RISK",
+          "packageId": null,
+          "versionId": null,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:1",
+          "packageId": 1,
+          "versionId": 1,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:2",
+          "packageId": null,
+          "versionId": null,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "RISK",
+          "packageId": null,
+          "versionId": null,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:1",
+          "packageId": 1,
+          "versionId": 1,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:2",
+          "packageId": null,
+          "versionId": null,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        }
+      ]
+    },
+    "reportingScope": {
+      "policy": "paper_matched_only",
+      "mode": "PAPER",
+      "hasMatchedTrades": true,
+      "matchedExecutionCount": 1,
+      "matchedQuantity": "10",
+      "excludedExecutionCount": 1,
+      "excludedQuantity": "10",
+      "exclusions": [
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "owner": "RISK",
+          "at": "2026-10-01T14:00:00+00:00",
+          "reason": "UNMATCHED_CLOSING_REMAINDER",
+          "quantity": "10",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        }
+      ]
+    },
+    "trades": [
+      {
+        "TransactionID": "c",
+        "EntryTransactionID": "a",
+        "Symbol": "AAPL",
+        "TradeDate": "2026-10-01",
+        "DateTime": "2026-10-01T14:00:00+00:00",
+        "Quantity": 10.0,
+        "FifoPnlRealized": 197.5,
+        "Commission": 2.5,
+        "GrossPnlRealized": 200.0,
+        "Buy/Sell": "Sell",
+        "PositionSide": "Long",
+        "OpenDateTime": "2026-10-01T14:00:00+00:00",
+        "TradeAmount": 1200.0,
+        "NetRoi": null,
+        "Instrument": "STK",
+        "Strategy": "spec-deployment:1",
+        "StrategyName": "spec-deployment:1",
+        "AttributedStrategyIds": [
+          "spec-deployment:1"
+        ],
+        "AttributedStrategyNames": [
+          "spec-deployment:1"
+        ],
+        "PnlAllocation": "entry_price",
+        "PositionEffect": "close"
+      }
+    ],
+    "month_anchor": "2026-10-01",
+    "strategy_options": [
+      "RISK",
+      "spec-deployment:1"
+    ],
+    "strategy_labels": {
+      "spec-deployment:1": "spec-deployment:1"
+    },
+    "base_symbol_options": [
+      "AAPL"
+    ],
+    "trade_dates": [
+      "2026-10-01"
+    ],
+    "days": [
+      {
+        "date": "2026-10-01",
+        "netPnl": 197.5,
+        "tradeCount": 1,
+        "symbolCount": 1,
+        "winRate": 1.0,
+        "roi": null,
+        "trades": [
+          {
+            "TransactionID": "c",
+            "EntryTransactionID": "a",
+            "Symbol": "AAPL",
+            "TradeDate": "2026-10-01",
+            "DateTime": "2026-10-01T14:00:00+00:00",
+            "Quantity": 10.0,
+            "FifoPnlRealized": 197.5,
+            "Commission": 2.5,
+            "GrossPnlRealized": 200.0,
+            "Buy/Sell": "Sell",
+            "PositionSide": "Long",
+            "OpenDateTime": "2026-10-01T14:00:00+00:00",
+            "TradeAmount": 1200.0,
+            "NetRoi": null,
+            "Instrument": "STK",
+            "Strategy": "spec-deployment:1",
+            "StrategyName": "spec-deployment:1",
+            "AttributedStrategyIds": [
+              "spec-deployment:1"
+            ],
+            "AttributedStrategyNames": [
+              "spec-deployment:1"
+            ],
+            "PnlAllocation": "entry_price",
+            "PositionEffect": "close"
+          }
+        ],
+        "groups": [
+          {
+            "key": "2026-10-01__AAPL",
+            "date": "2026-10-01",
+            "symbol": "AAPL",
+            "instrument": "STK",
+            "side": "Long",
+            "tradeTimes": 1,
+            "netPnl": 197.5,
+            "winCount": 1,
+            "absPnl": 197.5,
+            "roi": null,
+            "netRoi": null,
+            "openDateTime": "2026-10-01T14:00:00+00:00",
+            "trades": [
+              {
+                "TransactionID": "c",
+                "EntryTransactionID": "a",
+                "Symbol": "AAPL",
+                "TradeDate": "2026-10-01",
+                "DateTime": "2026-10-01T14:00:00+00:00",
+                "Quantity": 10.0,
+                "FifoPnlRealized": 197.5,
+                "Commission": 2.5,
+                "GrossPnlRealized": 200.0,
+                "Buy/Sell": "Sell",
+                "PositionSide": "Long",
+                "OpenDateTime": "2026-10-01T14:00:00+00:00",
+                "TradeAmount": 1200.0,
+                "NetRoi": null,
+                "Instrument": "STK",
+                "Strategy": "spec-deployment:1",
+                "StrategyName": "spec-deployment:1",
+                "AttributedStrategyIds": [
+                  "spec-deployment:1"
+                ],
+                "AttributedStrategyNames": [
+                  "spec-deployment:1"
+                ],
+                "PnlAllocation": "entry_price",
+                "PositionEffect": "close"
+              }
+            ]
+          }
+        ],
+        "cumulativePnl": 197.5,
+        "drawdown": 0.0
+      }
+    ],
+    "month_summary": {
+      "netPnl": 197.5,
+      "tradeCount": 1,
+      "symbolCount": 1,
+      "winRate": 1.0,
+      "roi": null
+    },
+    "stats": {
+      "netPnl": 197.5,
+      "totalTrades": 1,
+      "winRate": 1.0,
+      "avgTradePnl": 197.5,
+      "profitFactor": null,
+      "avgWinLossRatio": null,
+      "maxDrawdown": 0.0,
+      "avgDurationMinutes": 0.0,
+      "avgDailyPnl": 197.5,
+      "profitDayRate": 1.0,
+      "winCount": 1,
+      "lossCount": 0,
+      "flatCount": 0,
+      "dayWinCount": 1,
+      "dayLossCount": 0,
+      "dayFlatCount": 0
+    },
+    "charts": {
+      "dailyNet": {
+        "labels": [
+          "10-01"
+        ],
+        "data": [
+          197.5
+        ]
+      },
+      "dailyCumulative": {
+        "labels": [
+          "10-01"
+        ],
+        "data": [
+          197.5
+        ]
+      },
+      "drawdown": {
+        "labels": [
+          "10-01"
+        ],
+        "data": [
+          0.0
+        ]
+      },
+      "durationPerformance": {
+        "labels": [
+          "0-15m",
+          "15-30m",
+          "30-60m",
+          "1-2h",
+          "2-4h",
+          "4h+"
+        ],
+        "net": [
+          197.5,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "winRate": [
+          1.0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "timePerformance": {
+        "labels": [
+          "00:00",
+          "01:00",
+          "02:00",
+          "03:00",
+          "04:00",
+          "05:00",
+          "06:00",
+          "07:00",
+          "08:00",
+          "09:00",
+          "10:00",
+          "11:00",
+          "12:00",
+          "13:00",
+          "14:00",
+          "15:00",
+          "16:00",
+          "17:00",
+          "18:00",
+          "19:00",
+          "20:00",
+          "21:00",
+          "22:00",
+          "23:00"
+        ],
+        "net": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          197.5,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "winRate": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1.0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "symbolPerformance": {
+        "labels": [
+          "AAPL"
+        ],
+        "data": [
+          197.5
+        ]
+      },
+      "topProfitableSymbols": [
+        {
+          "symbol": "AAPL",
+          "net": 197.5,
+          "profit": 197.5,
+          "loss": 0.0,
+          "trades": 1
+        }
+      ],
+      "mostLossSymbols": [],
+      "weeklyStats": {
+        "labels": [
+          "09-28"
+        ],
+        "net": [
+          197.5
+        ],
+        "tradeCount": [
+          1
+        ],
+        "winRate": [
+          1.0
+        ],
+        "profitAmount": [
+          197.5
+        ],
+        "lossAmount": [
+          0.0
+        ],
+        "avgWinLossRatio": [
+          null
+        ]
+      }
+    },
+    "weeklyMetrics": [
+      {
+        "weekStart": "2026-09-28",
+        "tradeCount": 1,
+        "netPnl": 197.5,
+        "winRate": 1.0,
+        "maxWin": 197.5,
+        "maxLoss": 0.0,
+        "followsDailyLimit": true
+      }
+    ],
+    "ledgerRevision": "3ac477e1b2d021d7bf6e50152f88bf6f35840a1273828b4e8a420f6980429d71",
+    "calculationVersion": "fill-lot-performance.v2"
+  },
+  "empty": {
+    "quality": {
+      "status": "EMPTY",
+      "issues": [],
+      "metricStatus": "UNAVAILABLE",
+      "excludedIssues": [
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "RISK",
+          "packageId": null,
+          "versionId": null,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:1",
+          "packageId": null,
+          "versionId": null,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:2",
+          "packageId": null,
+          "versionId": null,
+          "code": "UNRESOLVED_ENTRY_LINK",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "RISK",
+          "packageId": null,
+          "versionId": null,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:1",
+          "packageId": null,
+          "versionId": null,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        },
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:2",
+          "packageId": null,
+          "versionId": null,
+          "code": "MISSING_OPENING_LOT",
+          "symbol": "AAPL",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        }
+      ]
+    },
+    "reportingScope": {
+      "policy": "paper_matched_only",
+      "mode": "PAPER",
+      "hasMatchedTrades": false,
+      "matchedExecutionCount": 0,
+      "matchedQuantity": "0",
+      "excludedExecutionCount": 1,
+      "excludedQuantity": "20",
+      "exclusions": [
+        {
+          "fillId": "c",
+          "orderId": "3",
+          "owner": "RISK",
+          "at": "2026-10-01T14:00:00+00:00",
+          "reason": "UNMATCHED_CLOSING_REMAINDER",
+          "quantity": "20",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        }
+      ]
+    },
+    "trades": [],
+    "month_anchor": "2026-10-01",
+    "strategy_options": [
+      "RISK"
+    ],
+    "strategy_labels": {},
+    "base_symbol_options": [
+      "AAPL"
+    ],
+    "trade_dates": [],
+    "days": [],
+    "month_summary": {
+      "netPnl": null,
+      "tradeCount": null,
+      "symbolCount": null,
+      "winRate": null,
+      "roi": null
+    },
+    "stats": {
+      "netPnl": null,
+      "totalTrades": null,
+      "winRate": null,
+      "avgTradePnl": null,
+      "profitFactor": null,
+      "avgWinLossRatio": null,
+      "maxDrawdown": null,
+      "avgDurationMinutes": null,
+      "avgDailyPnl": null,
+      "profitDayRate": null,
+      "winCount": null,
+      "lossCount": null,
+      "flatCount": null,
+      "dayWinCount": null,
+      "dayLossCount": null,
+      "dayFlatCount": null
+    },
+    "charts": {
+      "dailyNet": {
+        "labels": [],
+        "data": []
+      },
+      "dailyCumulative": {
+        "labels": [],
+        "data": []
+      },
+      "drawdown": {
+        "labels": [],
+        "data": []
+      },
+      "durationPerformance": {
+        "labels": [],
+        "net": [],
+        "winRate": []
+      },
+      "timePerformance": {
+        "labels": [],
+        "net": [],
+        "winRate": []
+      },
+      "symbolPerformance": {
+        "labels": [],
+        "data": []
+      },
+      "topProfitableSymbols": [],
+      "mostLossSymbols": [],
+      "weeklyStats": {
+        "labels": [],
+        "net": [],
+        "tradeCount": [],
+        "winRate": [],
+        "profitAmount": [],
+        "lossAmount": [],
+        "avgWinLossRatio": []
+      }
+    },
+    "weeklyMetrics": [],
+    "ledgerRevision": "40eb6b70592f7f79bb9dade7ff855242eeb8c59f5179fbc74ac7a54cdaf0ac1d",
+    "calculationVersion": "fill-lot-performance.v2"
+  },
+  "hard": {
+    "quality": {
+      "status": "INCOMPLETE",
+      "issues": [
+        {
+          "fillId": "a",
+          "orderId": "1",
+          "at": "2026-10-01T14:00:00+00:00",
+          "owner": "spec-deployment:1",
+          "packageId": 1,
+          "versionId": 1,
+          "code": "PENDING_FEES",
+          "symbol": null,
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD",
+          "entryOrderIds": []
+        }
+      ],
+      "metricStatus": "UNAVAILABLE",
+      "excludedIssues": []
+    },
+    "reportingScope": {
+      "policy": "paper_matched_only",
+      "mode": "PAPER",
+      "hasMatchedTrades": true,
+      "matchedExecutionCount": 1,
+      "matchedQuantity": "20",
+      "excludedExecutionCount": 1,
+      "excludedQuantity": "10",
+      "exclusions": [
+        {
+          "fillId": "b",
+          "orderId": "2",
+          "owner": "spec-deployment:2",
+          "at": "2026-10-01T14:00:00+00:00",
+          "reason": "UNMATCHED_OPENING_REMAINDER",
+          "quantity": "10",
+          "adapter": "ib",
+          "instrument": "stk:AAPL",
+          "currency": "USD"
+        }
+      ]
+    },
+    "trades": [],
+    "month_anchor": "2026-10-01",
+    "strategy_options": [
+      "spec-deployment:1",
+      "spec-deployment:2"
+    ],
+    "strategy_labels": {
+      "spec-deployment:1": "spec-deployment:1",
+      "spec-deployment:2": "spec-deployment:2"
+    },
+    "base_symbol_options": [
+      "AAPL"
+    ],
+    "trade_dates": [],
+    "days": [],
+    "month_summary": {
+      "netPnl": null,
+      "tradeCount": null,
+      "symbolCount": null,
+      "winRate": null,
+      "roi": null
+    },
+    "stats": {
+      "netPnl": null,
+      "totalTrades": null,
+      "winRate": null,
+      "avgTradePnl": null,
+      "profitFactor": null,
+      "avgWinLossRatio": null,
+      "maxDrawdown": null,
+      "avgDurationMinutes": null,
+      "avgDailyPnl": null,
+      "profitDayRate": null,
+      "winCount": null,
+      "lossCount": null,
+      "flatCount": null,
+      "dayWinCount": null,
+      "dayLossCount": null,
+      "dayFlatCount": null
+    },
+    "charts": {
+      "dailyNet": {
+        "labels": [],
+        "data": []
+      },
+      "dailyCumulative": {
+        "labels": [],
+        "data": []
+      },
+      "drawdown": {
+        "labels": [],
+        "data": []
+      },
+      "durationPerformance": {
+        "labels": [],
+        "net": [],
+        "winRate": []
+      },
+      "timePerformance": {
+        "labels": [],
+        "net": [],
+        "winRate": []
+      },
+      "symbolPerformance": {
+        "labels": [],
+        "data": []
+      },
+      "topProfitableSymbols": [],
+      "mostLossSymbols": [],
+      "weeklyStats": {
+        "labels": [],
+        "net": [],
+        "tradeCount": [],
+        "winRate": [],
+        "profitAmount": [],
+        "lossAmount": [],
+        "avgWinLossRatio": []
+      }
+    },
+    "weeklyMetrics": [],
+    "ledgerRevision": "1c48d0637c0cbc21f7fb792f20bc033a9669950af45e3665eb77b2a825c8255f",
+    "calculationVersion": "fill-lot-performance.v2"
+  }
+}
