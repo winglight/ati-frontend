@@ -85,7 +85,18 @@ export const refreshBrowserSession = async (): Promise<LoginResponse> => {
     headers: { 'X-ATI-CSRF': '1', 'Content-Type': 'application/json' },
     body: '{}'
   });
-  if (!response.ok) throw new AuthApiError('无法恢复登录会话', response.status);
+  if (!response.ok) {
+    // Render only known codes, never arbitrary backend/proxy response contents.
+    const payload = await response.json().catch(() => null) as { detail?: { code?: string } } | null;
+    const code = payload?.detail?.code;
+    let message = `无法恢复登录会话（HTTP ${response.status}），请重试或重新登录`;
+    if (response.status === 401) message = '登录会话已失效，请重新登录';
+    else if (response.status === 403 && code === 'secure_transport_required') message = '登录会话需要 HTTPS 安全连接，请使用已配置的 HTTPS 地址';
+    else if (response.status === 403 && code === 'csrf_rejected') message = '登录来源校验未通过，请检查访问地址与服务器允许的来源配置';
+    else if (response.status === 404 || response.status === 405) message = '会话恢复接口不可用，请检查前后端版本与反向代理路由';
+    else if (response.status === 429 || response.status >= 500) message = `登录服务暂时不可用（HTTP ${response.status}），会话未被主动注销，请稍后重试`;
+    throw new AuthApiError(message, response.status);
+  }
   const data = normalizeKeys<{ accessToken: string; expiresIn: number }>(await withJson<Record<string, unknown>>(response));
   if (!data.accessToken) throw new AuthApiError('认证响应缺少访问令牌');
   sessionUserFromToken(data.accessToken);
