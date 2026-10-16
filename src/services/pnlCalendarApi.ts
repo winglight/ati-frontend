@@ -131,8 +131,8 @@ export interface PnLCalendarQuality {
 
 export class PnLCalendarUnavailableError extends Error {
   readonly quality: PnLCalendarQuality;
-  readonly strategyOptions: string[];
-  readonly baseSymbolOptions: string[];
+  readonly strategyOptions: string[] | null;
+  readonly baseSymbolOptions: string[] | null;
   readonly monthAnchor: string | null;
   readonly ledgerRevision: string | null;
   readonly calculationVersion: string | null;
@@ -142,8 +142,8 @@ export class PnLCalendarUnavailableError extends Error {
     super(`PERFORMANCE_INCOMPLETE${codes.length ? `: ${codes.join(', ')}` : ''}`);
     this.name = 'PnLCalendarUnavailableError';
     this.quality = quality;
-    this.strategyOptions = normalizeStringList(payload.strategy_options);
-    this.baseSymbolOptions = normalizeStringList(payload.base_symbol_options);
+    this.strategyOptions = Array.isArray(payload.strategy_options) ? normalizeStringList(payload.strategy_options) : null;
+    this.baseSymbolOptions = Array.isArray(payload.base_symbol_options) ? normalizeStringList(payload.base_symbol_options) : null;
     this.monthAnchor = typeof payload.month_anchor === 'string' ? payload.month_anchor : null;
     this.ledgerRevision = typeof payload.ledgerRevision === 'string' ? payload.ledgerRevision : null;
     this.calculationVersion = typeof payload.calculationVersion === 'string' ? payload.calculationVersion : null;

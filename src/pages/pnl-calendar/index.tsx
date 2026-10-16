@@ -623,8 +623,8 @@ function PnLCalendarPage() {
         }
         setOverview((previous) => ({
           ...EMPTY_OVERVIEW,
-          strategyOptions: error instanceof PnLCalendarUnavailableError ? error.strategyOptions : previous.strategyOptions,
-          baseSymbolOptions: error instanceof PnLCalendarUnavailableError ? error.baseSymbolOptions : previous.baseSymbolOptions
+          strategyOptions: error instanceof PnLCalendarUnavailableError ? error.strategyOptions ?? previous.strategyOptions : previous.strategyOptions,
+          baseSymbolOptions: error instanceof PnLCalendarUnavailableError ? error.baseSymbolOptions ?? previous.baseSymbolOptions : previous.baseSymbolOptions
         }));
         setOverviewError(error instanceof Error ? error : new Error(l('Failed to load PnL Calendar', '加载盈亏日历失败')));
         setLoadedOverviewScope(overviewScope);
@@ -739,7 +739,7 @@ function PnLCalendarPage() {
 
   const resolveWeeklyMetrics = useCallback((dateKey: string): WeeklyMetrics => {
     const parsed = parseDateKey(dateKey);
-    if (!parsed) {
+    if (!parsed || !performanceAvailable) {
       return {
         weeklyTotalTrades: null,
         weeklyPnlResult: null,
@@ -760,7 +760,7 @@ function PnLCalendarPage() {
       weeklyWinRate: metrics?.winRate ?? null,
       followsDailyLimit: metrics?.followsDailyLimit ?? null
     };
-  }, [overview.weeklyMetrics]);
+  }, [overview.weeklyMetrics, performanceAvailable]);
 
   const resolveWeeklyDefaults = useCallback((dateKey: string): WeeklyDefaults => {
     const parsed = parseDateKey(dateKey);

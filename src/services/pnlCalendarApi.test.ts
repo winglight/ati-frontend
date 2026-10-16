@@ -230,8 +230,8 @@ try {
   assertEqual(incomplete.quality.issues[0]?.fillId, 'fill-42', 'Issue fill location should survive normalization');
   assertEqual(incomplete.quality.issues[0]?.orderId, 'order-42', 'Issue order location should survive normalization');
   assertEqual(incomplete.quality.issues[0]?.at, '2026-10-01T14:00:00Z', 'Issue timestamp should survive normalization');
-  assertEqual(incomplete.strategyOptions[0], 'console', 'Incomplete accounting must preserve strategy filters');
-  assertEqual(incomplete.baseSymbolOptions[0], 'MNQ', 'Incomplete accounting must preserve symbol filters');
+  assertEqual(incomplete.strategyOptions?.[0], 'console', 'Incomplete accounting must preserve strategy filters');
+  assertEqual(incomplete.baseSymbolOptions?.[0], 'MNQ', 'Incomplete accounting must preserve symbol filters');
   assertEqual(incomplete.monthAnchor, '2026-06-01', 'Incomplete accounting must preserve month metadata');
   assertEqual(incomplete.ledgerRevision, 'ledger-42', 'Incomplete accounting must retain ledger provenance');
   assertEqual(incomplete.calculationVersion, 'fifo-v2', 'Incomplete accounting must retain calculation provenance');
@@ -241,6 +241,7 @@ try {
   assertEqual(legacy instanceof PnLCalendarUnavailableError, true, 'Legacy 409 response must keep accounting errors distinguishable');
   if (!(legacy instanceof PnLCalendarUnavailableError)) throw legacy;
   assertEqual(legacy.quality.issues[1]?.code, 'UNRESOLVED_ENTRY_LINK', 'Legacy issue codes must remain visible');
+  assertEqual(legacy.strategyOptions, null, 'Legacy errors must distinguish missing filter metadata from an empty option list');
 
   const structured = await captureOverviewError({ detail: incompletePayload }, 409);
   assertEqual(structured instanceof PnLCalendarUnavailableError, true, 'Structured 409 quality must be retained');
