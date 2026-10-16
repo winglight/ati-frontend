@@ -39,7 +39,11 @@ if ((view.getByRole('checkbox') as HTMLInputElement).checked || accepts) throw n
 fireEvent.change(username, { target: { value: 'fixture-user' } });
 fireEvent.change(view.getByPlaceholderText('Enter password'), { target: { value: 'fixture-only' } });
 fireEvent.click(view.getByRole('checkbox'));
+holdTerms = new Promise<void>((resolve) => { releaseTerms = resolve; });
 fireEvent.submit(username.closest('form')!);
+await waitFor(() => { if (store.getState().auth.consentStatus !== 'checking') throw new Error('Post-login check not pending'); });
+if (view.queryByRole('dialog', { name: 'EULA agreement' }) || !view.queryByRole('status')) throw new Error('Post-login agreement lookup must show ordinary loading without a consent popup');
+await act(async () => { holdTerms = null; releaseTerms!(); });
 await waitFor(() => { if (store.getState().auth.consentStatus !== 'accepted' || view.getByTestId('location').textContent !== '/orders') throw new Error('Explicit login checkbox should complete consent and return to protected route'); });
 if (Number(accepts) !== 1 || Number(refreshes) !== 1 || view.queryByRole('dialog')) throw new Error('Login must not trigger a refresh/consent loop');
 
@@ -79,7 +83,7 @@ fireEvent.click(view.getByRole('button', { name: /Accept and continue/ }));
 await waitFor(() => { if (store.getState().auth.eula?.version !== 'v4' || (view.getByRole('checkbox') as HTMLInputElement).checked) throw new Error('Server409 must reload current version and require new consent'); });
 fireEvent.click(view.getByRole('checkbox'));
 fireEvent.click(view.getByRole('button', { name: /Accept and continue/ }));
-await waitFor(() => { if (view.queryByRole('dialog')) throw new Error('Current explicit acceptance should close modal'); });
+await waitFor(() => { if (store.getState().auth.consentStatus !== 'accepted' || view.queryByRole('dialog')) throw new Error('Current explicit acceptance should close modal after server confirmation'); });
 
 refreshStatus = 401;
 await act(async () => { await browserSession.recover(token).catch(() => undefined); });
