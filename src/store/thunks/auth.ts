@@ -1,7 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { AuthApiError, sessionUserFromToken, type SessionUser } from '@services/authApi';
 import { browserSession, SessionSupersededError } from '@services/browserSession';
-import { acceptCurrentEula, fetchCurrentEula } from '@services/licenseApi';
+import { acceptCurrentEula, fetchCurrentEula, LicenseApiError } from '@services/licenseApi';
 import type { RootState } from '@store/index';
 
 interface AuthPayload { token: string; user: SessionUser; generation: number }
@@ -21,7 +21,7 @@ export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectVal
   }
 );
 
-interface LoginCredentials { username: string; password: string }
+interface LoginCredentials { username: string; password: string; acceptedEulaVersion?: string }
 // Credentials exist only in this short-lived handoff, never in Redux action meta.arg.
 const loginCredentials = new Map<string, LoginCredentials>();
 const loginOperation = createAsyncThunk<AuthPayload, string, { rejectValue: AuthFailure; state: RootState }>(
@@ -30,9 +30,16 @@ const loginOperation = createAsyncThunk<AuthPayload, string, { rejectValue: Auth
     loginCredentials.delete(id);
     try {
       if (!credentials) throw new AuthApiError('登录请求已结束，请重试');
-      const { token, generation } = await browserSession.authenticate(credentials.username, credentials.password, thunkAPI.signal);
+      const { generation } = await browserSession.authenticate(credentials.username, credentials.password, thunkAPI.signal);
       if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
-      return { token, user: sessionUserFromToken(token), generation };
+      if (credentials.acceptedEulaVersion) {
+        // The explicit checkbox authorizes only the exact version displayed at login.
+        await thunkAPI.dispatch(acceptSessionEula(credentials.acceptedEulaVersion));
+        if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+      }
+      const currentToken = browserSession.getToken();
+      if (!currentToken) throw new SessionSupersededError();
+      return { token: currentToken, user: sessionUserFromToken(currentToken), generation };
     } catch (error) { return thunkAPI.rejectWithValue(failure(error)); }
   }
 );
@@ -71,14 +78,38 @@ export const checkCurrentEula = createAsyncThunk<
 });
 
 export const acceptSessionEula = createAsyncThunk<
-  { eula: import('@services/licenseApi').EulaPayload; token: string }, void, { rejectValue: string }
->('auth/acceptSessionEula', async (_, thunkAPI) => {
+  { eula: import('@services/licenseApi').EulaPayload; token: string }, string | undefined, { rejectValue: string; state: RootState }
+>('auth/acceptSessionEula', async (version, thunkAPI) => {
+  const generation = browserSession.getGeneration();
   const token = browserSession.getToken();
   if (!token) return thunkAPI.rejectWithValue('请先登录');
   try {
-    const eula = await acceptCurrentEula(token);
-    return { eula, token };
-  } catch { return thunkAPI.rejectWithValue('协议确认未完成。请重试，或刷新查看最新版本。'); }
+    const expectedVersion = version ?? thunkAPI.getState().auth.eula?.version;
+    if (!expectedVersion) return thunkAPI.rejectWithValue('请先加载当前协议');
+    // Also protect older servers that do not yet enforce the version field.
+    const current = await fetchCurrentEula(token);
+    if (current.version !== expectedVersion) {
+      await thunkAPI.dispatch(checkCurrentEula());
+      return thunkAPI.rejectWithValue('协议版本已更新，请重新阅读并勾选同意。');
+    }
+    if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    const activeToken = browserSession.getToken();
+    if (!activeToken) throw new SessionSupersededError();
+    const eula = await acceptCurrentEula(activeToken, expectedVersion);
+    if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    // Renewal can start its own read while this explicit acceptance is pending.
+    // Reconcile the server result with the current token instead of leaving an
+    // older unaccepted read as the final UI state.
+    if (thunkAPI.getState().auth.consentRequestId !== thunkAPI.requestId || activeToken !== browserSession.getToken()) {
+      await thunkAPI.dispatch(checkCurrentEula());
+    }
+    return { eula, token: activeToken };
+  } catch (error) {
+    if (error instanceof LicenseApiError && error.status === 409) {
+      await thunkAPI.dispatch(checkCurrentEula());
+    }
+    return thunkAPI.rejectWithValue('协议确认未完成。请重试，或刷新查看最新版本。');
+  }
 });
 
 export const __AUTH_TESTING__ = { pendingCredentialHandoffs: (): number => loginCredentials.size };
