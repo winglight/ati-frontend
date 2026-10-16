@@ -120,5 +120,10 @@ export async function load(url, context, nextLoad) {
       shortCircuit: true
     };
   }
-  return nextLoad(url, context);
+  const result = await nextLoad(url, context);
+  // App route integration tests execute Vite modules directly under Node.
+  if (result.format === 'module' && url.startsWith('file:') && url.includes('/.tests-dist/')) {
+    return { ...result, source: `import.meta.env = { DEV: false, MODE: 'test' };\n${result.source}` };
+  }
+  return result;
 }
