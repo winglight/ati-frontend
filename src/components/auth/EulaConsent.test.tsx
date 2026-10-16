@@ -1,3 +1,4 @@
+import i18n from '@i18n';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { Provider, useSelector } from 'react-redux';
 import { store, type RootState } from '@store/index';
@@ -15,6 +16,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   if (url.includes('/eula/accept')) { accepts++; if (status === 200) accepted = true; return response(payload(), status); }
   return response(payload());
 }) as typeof fetch;
+await i18n.changeLanguage('en');
 await browserSession.authenticate('fixture-user', 'one-use');
 await store.dispatch(checkCurrentEula());
 function Guard() {

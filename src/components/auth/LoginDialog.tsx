@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import styles from './LoginDialog.module.css';
 import actions from './AuthActions.module.css';
+import { fetchCurrentEula, type EulaPayload } from '@services/licenseApi';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -14,6 +15,7 @@ interface LoginDialogProps {
   onSubmit: (credentials: {
     username: string;
     password: string;
+    acceptedEulaVersion?: string;
   }) => void;
 }
 
@@ -23,6 +25,17 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [eula, setEula] = useState<EulaPayload | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [consentUsername, setConsentUsername] = useState('');
+  useEffect(() => { setAgreed(false); }, [username]);
+  useEffect(() => {
+    let active = true;
+    setAgreed(false);
+    setEula(null);
+    if (open) void fetchCurrentEula().then((value) => { if (active) setEula(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [open]);
 
   useEffect(() => {
     if (open && usernameRef.current) {
@@ -73,7 +86,8 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
     setPassword(submittedPassword);
     onSubmit({
       username: submittedUsername,
-      password: submittedPassword
+      password: submittedPassword,
+      acceptedEulaVersion: agreed && eula && consentUsername === submittedUsername ? eula.version : undefined
     });
   };
 
@@ -95,7 +109,7 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
           }
           if (event.key !== 'Tab') return;
           const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-            'input:not(:disabled), button:not(:disabled), a[href]',
+            'input:not(:disabled), button:not(:disabled), a[href], summary',
           );
           const first = controls[0];
           const last = controls[controls.length - 1];
@@ -144,6 +158,18 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
               disabled={loading}
             />
           </label>
+          <label className={styles.optionCard}>
+            <input className={styles.optionCheckbox} type="checkbox" checked={agreed}
+              disabled={loading || !eula} onChange={(event) => {
+                setAgreed(event.target.checked);
+                setConsentUsername((usernameRef.current?.value ?? username).trim());
+              }} />
+            <span className={styles.optionTexts}>
+              <span className={styles.optionTitle}>{l('I have read and agree to the current terms', '我已阅读并同意当前用户协议')}</span>
+              <a className={styles.eulaLink} href="https://ati.broyustudio.com/terms" target="_blank" rel="noreferrer">{l('Read terms', '查看用户协议')}{eula ? ` (${eula.version})` : ''}</a>
+            </span>
+          </label>
+          {eula ? <details><summary>{l('View this version', '查看此版本全文')}</summary><div style={{ whiteSpace: 'pre-wrap', maxHeight: '25vh', overflow: 'auto' }}>{eula.content}</div></details> : null}
           <div className={`${actions.actions} ${styles.actions}`}>
             {onCancel ? <button className={actions.secondary} type="button" disabled={loading} onClick={onCancel}>{l('Back to recovery', '返回会话恢复')}</button> : null}
             <button

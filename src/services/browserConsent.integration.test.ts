@@ -24,7 +24,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/api/license/eula/current')) return json(eula());
   if (url.includes('/api/license/eula/accept')) {
     acceptCalls++;
-    assert(init?.body === '{"agreed":true}', 'Consent keeps existing explicit backend contract');
+    assert(init?.body === JSON.stringify({ agreed: true, version }), 'Consent binds the explicitly reviewed version');
     if (acceptStatus === 200) accepted = true;
     return json(acceptStatus === 200 ? eula() : { detail: 'temporarily unavailable' }, acceptStatus);
   }

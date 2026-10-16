@@ -289,11 +289,11 @@ export const changeBillingInterval = async (
 export const fetchCurrentEula = async (token?: string): Promise<EulaPayload> =>
   requestJson<EulaPayload>('/api/license/eula/current', { headers: authHeaders(token) });
 
-export const acceptCurrentEula = async (token: string): Promise<EulaPayload> =>
+export const acceptCurrentEula = async (token: string, version?: string): Promise<EulaPayload> =>
   requestJson<EulaPayload>('/api/license/eula/accept', {
     method: 'POST',
     headers: authHeaders(token),
-    body: JSON.stringify({ agreed: true })
+    body: JSON.stringify({ agreed: true, ...(version ? { version } : {}) })
   });
 
 export const joinLicenseWaitingList = async (payload: {

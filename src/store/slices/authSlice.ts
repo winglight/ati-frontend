@@ -79,10 +79,12 @@ const authSlice = createSlice({
     },
     requireEulaConsent(state) { state.consentStatus = 'required'; },
     sessionRestored(state, action: PayloadAction<{ token: string; user: SessionUser }>) {
+      const sameAcceptedUser = state.user?.username === action.payload.user.username && state.consentStatus === 'accepted';
       state.token = action.payload.token;
       state.user = action.payload.user;
       state.status = 'authenticated';
-      state.consentStatus = 'checking';
+      // Revalidating the same user's accepted session must not remount every route.
+      if (!sameAcceptedUser) state.consentStatus = 'checking';
       state.error = undefined;
     },
     recoveryUnavailable(state, action: PayloadAction<string>) {
@@ -141,7 +143,8 @@ const authSlice = createSlice({
         state.status = state.token && state.user ? 'authenticated' : 'unauthenticated';
       })
       .addCase(checkCurrentEula.pending, (state, action) => {
-        state.consentStatus = 'checking'; state.consentRequestId = action.meta.requestId; state.consentError = undefined;
+        if (state.consentStatus !== 'accepted') state.consentStatus = 'checking';
+        state.consentRequestId = action.meta.requestId; state.consentError = undefined;
       })
       .addCase(checkCurrentEula.fulfilled, (state, action) => {
         if (state.consentRequestId !== action.meta.requestId || state.token !== action.payload.token) return;
