@@ -98,8 +98,8 @@ const StatsCards = ({
     {
       label: t('pnl_calendar.stats.total_trades'),
       value: totalTrades.toLocaleString(locale),
-      footnote: matchedSegmentCount == null ? t('pnl_calendar.stats.footnote_trades')
-        : t('pnl_calendar.detail.matched_segments', { count: matchedSegmentCount })
+      footnote: i18n.language === 'en' ? 'Completed round trips' : '已完成的开平仓交易',
+      tooltip: matchedSegmentCount == null ? undefined : t('pnl_calendar.detail.matched_segments', { count: matchedSegmentCount })
     },
     {
       label: t('pnl_calendar.stats.win_rate'),
@@ -139,7 +139,7 @@ const StatsCards = ({
       label: t('pnl_calendar.stats.max_drawdown'),
       value: formatPnlValue(maxDrawdown),
       tone: maxDrawdown && maxDrawdown < 0 ? 'negative' : undefined,
-      footnote: t('pnl_calendar.stats.footnote_drawdown')
+      footnote: matchedOnly ? (i18n.language === 'en' ? 'Peak drawdown of realized PnL' : '已实现盈亏峰值回撤') : t('pnl_calendar.stats.footnote_drawdown')
     },
     {
       label: t('pnl_calendar.stats.avg_duration'),
@@ -158,8 +158,7 @@ const StatsCards = ({
     <section className={styles.statsSection}>
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.sectionTitle}>{matchedOnly ? (i18n.language === 'en' ? 'Matched trades performance' : '已配对交易绩效') : t('pnl_calendar.stats.title')}</h2>
-          <p className={styles.sectionSubtitle}>{t('pnl_calendar.stats.subtitle')}</p>
+          <h2 className={styles.sectionTitle}>{t('pnl_calendar.stats.title')}</h2>
         </div>
       </div>
       <div className={styles.statsGrid}>
@@ -174,7 +173,7 @@ const StatsCards = ({
             >
               {card.value}
             </strong>
-            <span className={styles.statsFootnote}>{card.footnote}</span>
+            <span className={styles.statsFootnote} title={card.tooltip}>{card.footnote}</span>
           </article>
         ))}
       </div>
