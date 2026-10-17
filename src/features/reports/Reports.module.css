@@ -26,6 +26,20 @@
 .table th:not(:first-child), .table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .table small { display: block; margin-top: 5px; color: var(--color-text-secondary); }
 .notice { padding: 12px 16px; border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface, #fff); color: var(--color-text-secondary); }
+.exclusionDetails { margin-top: 8px; }
+.exclusionDetails summary { cursor: pointer; width: fit-content; }
+.exclusionDetails summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.exclusionList { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.exclusionItem { padding: 14px; border: 1px solid var(--color-border-subtle); border-radius: 6px; min-width: 0; overflow-wrap: anywhere; }
+.exclusionHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; color: var(--color-text-primary); }
+.exclusionReason { color: var(--color-text-secondary); font-size: 13px; }
+.exclusionExplanation { margin: 8px 0 12px; font-size: 13px; line-height: 1.6; }
+.exclusionFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px 20px; margin: 0; font-size: 13px; }
+.exclusionFacts > div { min-width: 0; }
+.exclusionFacts dt { color: var(--color-text-secondary); }
+.exclusionFacts dd { margin: 4px 0 0; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.exclusionTime { grid-column: 1 / -1; }
+.exclusionId { margin-top: 12px; font-size: 12px; overflow-wrap: anywhere; }
 .empty { padding: 60px 24px; text-align: center; color: var(--color-text-secondary); }
 .toolbar { justify-content: space-between; flex-wrap: wrap; }
 .toolbar h2 { margin: 0; font-size: 20px; }
