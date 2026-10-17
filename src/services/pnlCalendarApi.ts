@@ -24,11 +24,12 @@ export interface PnLCalendarTrade {
 }
 
 export interface PnLCalendarGroup {
+  matchedSegmentCount?: number | null;
   key: string;
   date: string;
   symbol: string;
   instrument: string | null;
-  side: 'Long' | 'Short';
+  side: 'Long' | 'Short' | 'Mixed';
   tradeTimes: number;
   netPnl: number;
   netRoi: number | null;
@@ -40,6 +41,7 @@ export interface PnLCalendarGroup {
 }
 
 export interface PnLCalendarDayAggregate {
+  matchedSegmentCount?: number | null;
   date: string;
   netPnl: number;
   tradeCount: number;
@@ -51,6 +53,7 @@ export interface PnLCalendarDayAggregate {
 }
 
 export interface PnLCalendarMonthSummary {
+  matchedSegmentCount?: number | null;
   netPnl: number;
   tradeCount: number;
   symbolCount: number;
@@ -59,6 +62,7 @@ export interface PnLCalendarMonthSummary {
 }
 
 export interface PnLCalendarStats {
+  matchedSegmentCount?: number | null;
   netPnl: number;
   totalTrades: number;
   winRate: number | null;
@@ -301,6 +305,10 @@ const normalizeNullableNumber = (value: unknown): number | null => {
 const normalizeStringList = (payload: unknown): string[] =>
   Array.isArray(payload) ? payload.map((item) => String(item)).filter((item) => item.trim().length > 0) : [];
 
+// Optional additive metadata: absent/null is unknown, never an invented zero.
+const normalizeMatchedSegmentCount = (value: unknown): number | null | undefined =>
+  value === undefined ? undefined : typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+
 const normalizeGroup = (payload: unknown): PnLCalendarGroup | null => {
   if (!payload || typeof payload !== 'object') {
     return null;
@@ -311,8 +319,9 @@ const normalizeGroup = (payload: unknown): PnLCalendarGroup | null => {
     date: typeof record.date === 'string' ? record.date : '',
     symbol: typeof record.symbol === 'string' ? record.symbol : '',
     instrument: typeof record.instrument === 'string' ? record.instrument : null,
-    side: record.side === 'Short' ? 'Short' : 'Long',
+    side: record.side === 'Mixed' ? 'Mixed' : record.side === 'Short' ? 'Short' : 'Long',
     tradeTimes: normalizeNumber(record.tradeTimes),
+    matchedSegmentCount: normalizeMatchedSegmentCount(record.matchedSegmentCount),
     netPnl: normalizeNumber(record.netPnl),
     netRoi: normalizeNullableNumber(record.netRoi),
     winCount: normalizeNumber(record.winCount),
@@ -332,6 +341,7 @@ const normalizeDay = (payload: unknown): PnLCalendarDayAggregate | null => {
     date: typeof record.date === 'string' ? record.date : '',
     netPnl: normalizeNumber(record.netPnl),
     tradeCount: normalizeNumber(record.tradeCount),
+    matchedSegmentCount: normalizeMatchedSegmentCount(record.matchedSegmentCount),
     symbolCount: normalizeNumber(record.symbolCount),
     winRate: normalizeNullableNumber(record.winRate),
     roi: normalizeNullableNumber(record.roi),
@@ -484,6 +494,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
     monthSummary: {
       netPnl: normalizeNumber(monthSummary.netPnl),
       tradeCount: normalizeNumber(monthSummary.tradeCount),
+      matchedSegmentCount: normalizeMatchedSegmentCount(monthSummary.matchedSegmentCount),
       symbolCount: normalizeNumber(monthSummary.symbolCount),
       winRate: normalizeNullableNumber(monthSummary.winRate),
       roi: normalizeNullableNumber(monthSummary.roi)
@@ -491,6 +502,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
     stats: {
       netPnl: normalizeNumber(stats.netPnl),
       totalTrades: normalizeNumber(stats.totalTrades),
+      matchedSegmentCount: normalizeMatchedSegmentCount(stats.matchedSegmentCount),
       winRate: normalizeNullableNumber(stats.winRate),
       avgTradePnl: normalizeNullableNumber(stats.avgTradePnl),
       profitFactor: normalizeNullableNumber(stats.profitFactor),

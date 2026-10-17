@@ -59,8 +59,9 @@ interface MergedTradeGroup {
   date: string;
   symbol: string;
   instrument: string | null;
-  side: 'Long' | 'Short';
+  side: 'Long' | 'Short' | 'Mixed';
   tradeTimes: number;
+  matchedSegmentCount?: number | null;
   netPnl: number;
   netRoi: number | null;
   winCount: number;
@@ -76,6 +77,7 @@ interface DayAggregate {
   date: string;
   netPnl: number;
   tradeCount: number;
+  matchedSegmentCount?: number | null;
   symbolCount: number;
   winRate: number | null;
   roi: number | null;
@@ -1338,6 +1340,7 @@ function PnLCalendarPage() {
           matchedOnly={Boolean(matchedScope)}
           netPnl={stats.netPnl}
           totalTrades={stats.totalTrades}
+          matchedSegmentCount={stats.matchedSegmentCount}
           winRate={stats.winRate}
           winCount={stats.winCount}
           lossCount={stats.lossCount}
@@ -1391,6 +1394,7 @@ function PnLCalendarPage() {
             </strong>
           </div>
         </div> : null}
+        {performanceAvailable && monthSummary.matchedSegmentCount != null ? <span>{t('pnl_calendar.detail.matched_segments', { count: monthSummary.matchedSegmentCount })}</span> : null}
         <div className={styles.calendarActions}>
           <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(-1)}>
             {t('pnl_calendar.calendar.prev_month')}
@@ -1433,7 +1437,7 @@ function PnLCalendarPage() {
                   );
                 }
                 const dayData = dayMap.get(date);
-                const hasTrades = Boolean(dayData && dayData.tradeCount > 0);
+                const hasTrades = Boolean(dayData && (dayData.tradeCount > 0 || (dayData.matchedSegmentCount ?? 0) > 0));
                 const isSaturday = dayIndex === 5;
                 const isSunday = dayIndex === 6;
                 const logType: TradeLogRecord['type'] = isSaturday ? 'weekly' : 'daily';
@@ -1488,6 +1492,7 @@ function PnLCalendarPage() {
                           {t('pnl_calendar.calendar.summary_trades_symbols')}: {dayData?.tradeCount ?? 0} /{' '}
                           {dayData?.symbolCount ?? 0}
                         </span>
+                        {dayData?.matchedSegmentCount != null ? <span>{t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount })}</span> : null}
                         <span className={styles.dayMetaSecondary}>
                           {t('pnl_calendar.calendar.summary_win_rate')}: {formatPercent(dayData?.winRate ?? null)}
                         </span>
@@ -1655,6 +1660,7 @@ function PnLCalendarPage() {
                 <strong>{formatPercent(selectedDay.roi)}</strong>
               </div>
             </div>
+            {selectedDay.matchedSegmentCount != null ? <p>{t('pnl_calendar.detail.matched_segments', { count: selectedDay.matchedSegmentCount })}</p> : null}
             {selectedGroup ? (
               <div className={styles.detailSection}>
                 <div className={styles.detailHeader}>
@@ -1668,6 +1674,7 @@ function PnLCalendarPage() {
                         pnl: formatPnlValue(selectedGroup.netPnl)
                       })}
                     </p>
+                    {selectedGroup.matchedSegmentCount != null ? <p>{t('pnl_calendar.detail.matched_segments', { count: selectedGroup.matchedSegmentCount })}</p> : null}
                   </div>
                   <button
                     type="button"
@@ -1770,6 +1777,7 @@ function PnLCalendarPage() {
                         <th>{t('pnl_calendar.detail.table.instrument')}</th>
                         <th>{t('pnl_calendar.detail.table.symbol')}</th>
                         <th>{t('pnl_calendar.detail.table.merged_trades')}</th>
+                        {selectedDay.groups.some(group => group.matchedSegmentCount != null) ? <th>{t('pnl_calendar.detail.table.matched_segments')}</th> : null}
                         <th>{t('pnl_calendar.detail.table.net_pnl')}</th>
                         <th>{t('pnl_calendar.detail.table.net_roi')}</th>
                         <th>{t('pnl_calendar.detail.table.win_rate')}</th>
@@ -1784,6 +1792,7 @@ function PnLCalendarPage() {
                             <td>{formatInstrument(group.instrument)}</td>
                             <td>{group.symbol}</td>
                             <td>{group.tradeTimes}</td>
+                            {selectedDay.groups.some(item => item.matchedSegmentCount != null) ? <td>{group.matchedSegmentCount ?? t('pnl_calendar.common.empty')}</td> : null}
                             <td
                               className={clsx({
                                 [styles.positive]: group.netPnl > 0,
