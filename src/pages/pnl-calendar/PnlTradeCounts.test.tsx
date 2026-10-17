@@ -1,0 +1,90 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { setLanguage } from '@i18n';
+import { getPnLCalendarOverview } from '@services/pnlCalendarApi';
+import PnLCalendarPage from './index';
+// Actual Python calendar outputs from synthetic fills, without production data.
+import mixed from './fixtures/mixed-round-segments.json';
+import partial from './fixtures/partial-exit-zero-rounds.json';
+const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
+const originalDate = globalThis.Date;
+globalThis.Date = new Proxy(Date, { construct: (target, args) => Reflect.construct(target, args.length ? args : ['2026-10-16T12:00:00Z']) });
+let payload: unknown = mixed;
+let tradePayload: unknown = {};
+const hold = false;
+const requests: { url: string; finish: (value: unknown) => void }[] = [];
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (input) => {
+  const url = String(input);
+  if (!url.includes('/pnl-calendar/overview') && !url.includes('/pnl-calendar/trades')) throw new Error(`Unexpected request: ${url}`);
+  if (hold) return new Promise<Response>((resolve) => requests.push({ url, finish: value => resolve(new Response(JSON.stringify(value))) }));
+  requests.push({ url, finish: () => undefined });
+  return new Response(JSON.stringify(url.includes('/pnl-calendar/trades') ? tradePayload : payload));
+};
+// Chart.js needs a canvas context, but pixel rendering is outside these DOM tests.
+// Preserve the actual chart components and their accessible titles/data lifecycle.
+const originalContext = window.HTMLCanvasElement.prototype.getContext;
+window.HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+  return new Proxy({ canvas: this, measureText: () => ({ width: 10 }), getLineDash: () => [] }, { get: (target, key) => key in target ? target[key as keyof typeof target] : () => undefined });
+} as unknown as typeof originalContext;
+const state = { auth: { token: 'dom-token', user: null }, system: { info: null }, account: { summary: null }, brokerRuntime: { profiles: [], activeProfileId: null as string | null } };
+const testStore = configureStore({ reducer: (current = state, action) => action.type === 'test/profile'
+  ? { ...current, brokerRuntime: { ...current.brokerRuntime, activeProfileId: String(action.payload) } } : current });
+const mount = () => render(<Provider store={testStore}><PnLCalendarPage /></Provider>);
+
+try {
+  setLanguage('zh');
+  const normalized = await getPnLCalendarOverview('counts-token');
+  assert(normalized.stats.totalTrades === 3 && normalized.stats.matchedSegmentCount === 4, 'Stats preserve completed versus segment counts');
+  assert(normalized.monthSummary.matchedSegmentCount === 4 && normalized.days[0].matchedSegmentCount === 4, 'Month/day preserve segment counts');
+  assert(normalized.days[0].groups[0].side === 'Mixed' && normalized.days[0].groups[0].matchedSegmentCount === 4, 'Mixed side and group segments survive adapter');
+  assert(normalized.stats.netPnl === mixed.stats.netPnl, 'Presentation does not change net accounting');
+
+  // Optional metadata must distinguish old payloads and unknown values from zero.
+  for (const value of [undefined, null, 0]) {
+    payload = { ...mixed, stats: { ...mixed.stats, matchedSegmentCount: value }, month_summary: { ...mixed.month_summary, matchedSegmentCount: value }, days: mixed.days.map(day => ({ ...day, matchedSegmentCount: value, groups: day.groups.map(group => ({ ...group, matchedSegmentCount: value })) })) };
+    const item = await getPnLCalendarOverview('optional-counts-token');
+    assert(item.stats.matchedSegmentCount === value && item.monthSummary.matchedSegmentCount === value && item.days[0].matchedSegmentCount === value && item.days[0].groups[0].matchedSegmentCount === value, 'Optional/null/zero count remains exact at every level');
+  }
+  payload = mixed;
+  let view = mount();
+  await waitFor(() => assert(view.queryByText('完成交易数'), 'Completed trade card has explicit label'));
+  assert(view.getByText('完成交易数').closest('article')?.textContent?.includes('3'), 'Card shows three completed trades');
+  assert(view.getAllByText('匹配成交片段 4 段').length >= 2, 'Stats, month and day expose four matched segments');
+  fireEvent.click(view.getByTitle(mixed.days[0].date));
+  const dialog = view.getByRole('dialog');
+  assert(within(dialog).getByRole('columnheader', { name: '完成交易数' }) && within(dialog).getByRole('columnheader', { name: '匹配成交片段' }), 'Grouped table distinguishes completed trades from segments');
+  fireEvent.click(within(dialog).getByRole('button', { name: '查看明细' }));
+  assert(within(dialog).getByRole('heading', { name: /多空/ }), 'Mixed-direction symbol must not be mislabeled Short or Long');
+  assert(dialog.querySelectorAll('.cellId').length === 4, 'Four matched segment rows remain visible');
+  assert(dialog.textContent?.includes('完成交易 3 笔') && dialog.textContent.includes('匹配成交片段 4 段'), 'Detail header reconciles three completed trades and four rows');
+  view.unmount();
+
+  // Zero completed rounds is not empty when a partial close has one matched segment.
+  payload = { ...partial, trades: [], days: partial.days.map(day => ({ ...day, trades: [], groups: day.groups.map(group => ({ ...group, trades: [] })) })) };
+  tradePayload = { ...partial, date: partial.days[0].date, symbol: partial.days[0].groups[0].symbol, trades: partial.days[0].groups[0].trades };
+  view = mount();
+  await waitFor(() => assert(view.queryByTitle(partial.days[0].date), 'Zero-round partial exit remains clickable'));
+  assert(view.getByText('完成交易数').closest('article')?.textContent?.includes('0'), 'Partial exit keeps actual zero completed rounds');
+  assert(view.getAllByText('匹配成交片段 1 段').length >= 2, 'Partial exit shows one matched segment');
+  fireEvent.click(view.getByTitle(partial.days[0].date));
+  fireEvent.click(view.getByRole('button', { name: '查看明细' }));
+  await waitFor(() => assert(view.baseElement.querySelectorAll('.cellId').length === 1, 'Zero-round partial exit loads its matched detail row'));
+  assert(requests.some(request => request.url.includes('/pnl-calendar/trades?')), 'Zero-round detail uses lazy endpoint');
+  view.unmount();
+
+  payload = { ...mixed, days: mixed.days.map(day => ({ ...day, matchedSegmentCount: 0 })) };
+  view = mount();
+  await waitFor(() => assert(view.queryByTitle(mixed.days[0].date), 'Explicit zero additive metadata must not suppress existing completed-trade detail'));
+  assert(view.getAllByText('匹配成交片段 0 段').length > 0, 'Explicit zero segment count stays visible rather than falling back');
+  view.unmount();
+
+  setLanguage('en'); payload = mixed; view = mount();
+  await waitFor(() => assert(view.queryByText('Completed trades'), 'English completed count is explicit'));
+  fireEvent.click(view.getByTitle(mixed.days[0].date));
+  fireEvent.click(view.getByRole('button', { name: 'View details' }));
+  assert(view.getByRole('heading', { name: /Mixed/ }) && view.getAllByText('4 matched execution segments').length > 0, 'English mixed side and segment labels render');
+  view.unmount();
+  console.log('Completed trades versus matched segments DOM/API regression passed');
+} finally { cleanup(); globalThis.Date = originalDate; globalThis.fetch = originalFetch; window.HTMLCanvasElement.prototype.getContext = originalContext; }
