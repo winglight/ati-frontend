@@ -1,0 +1,559 @@
+{
+  "quality": {
+    "status": "COMPLETE",
+    "issues": [],
+    "metricStatus": "AVAILABLE",
+    "excludedIssues": []
+  },
+  "reportingScope": {
+    "policy": "paper_matched_only",
+    "mode": "PAPER",
+    "hasMatchedTrades": true,
+    "matchedExecutionCount": 3,
+    "matchedQuantity": "100",
+    "excludedExecutionCount": 0,
+    "excludedQuantity": "0",
+    "exclusions": []
+  },
+  "trades": [
+    {
+      "TransactionID": "synthetic-exit-2",
+      "EntryTransactionID": "synthetic-entry",
+      "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+      "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+      "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+      "RoundTripCompleted": true,
+      "Symbol": "QQQ",
+      "TradeDate": "2026-10-15",
+      "DateTime": "2026-10-15T14:02:00+00:00",
+      "Quantity": 40.0,
+      "FifoPnlRealized": 39.2,
+      "Commission": 0.8,
+      "GrossPnlRealized": 40.0,
+      "Buy/Sell": "Sell",
+      "PositionSide": "Long",
+      "OpenDateTime": "2026-10-15T14:01:00+00:00",
+      "TradeAmount": 4080.0,
+      "NetRoi": null,
+      "Instrument": "STK",
+      "Strategy": "synthetic-owner",
+      "StrategyName": "synthetic-owner",
+      "AttributedStrategyIds": [
+        "synthetic-owner"
+      ],
+      "AttributedStrategyNames": [
+        "synthetic-owner"
+      ],
+      "PnlAllocation": "entry_price",
+      "PositionEffect": "close"
+    },
+    {
+      "TransactionID": "synthetic-exit-3",
+      "EntryTransactionID": "synthetic-entry",
+      "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+      "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+      "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+      "RoundTripCompleted": true,
+      "Symbol": "QQQ",
+      "TradeDate": "2026-10-15",
+      "DateTime": "2026-10-15T14:03:00+00:00",
+      "Quantity": 40.0,
+      "FifoPnlRealized": 79.2,
+      "Commission": 0.8,
+      "GrossPnlRealized": 80.0,
+      "Buy/Sell": "Sell",
+      "PositionSide": "Long",
+      "OpenDateTime": "2026-10-15T14:01:00+00:00",
+      "TradeAmount": 4120.0,
+      "NetRoi": null,
+      "Instrument": "STK",
+      "Strategy": "synthetic-owner",
+      "StrategyName": "synthetic-owner",
+      "AttributedStrategyIds": [
+        "synthetic-owner"
+      ],
+      "AttributedStrategyNames": [
+        "synthetic-owner"
+      ],
+      "PnlAllocation": "entry_price",
+      "PositionEffect": "close"
+    },
+    {
+      "TransactionID": "synthetic-exit-4",
+      "EntryTransactionID": "synthetic-entry",
+      "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+      "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+      "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+      "RoundTripCompleted": true,
+      "Symbol": "QQQ",
+      "TradeDate": "2026-10-15",
+      "DateTime": "2026-10-15T14:04:00+00:00",
+      "Quantity": 20.0,
+      "FifoPnlRealized": 59.6,
+      "Commission": 0.4,
+      "GrossPnlRealized": 60.0,
+      "Buy/Sell": "Sell",
+      "PositionSide": "Long",
+      "OpenDateTime": "2026-10-15T14:01:00+00:00",
+      "TradeAmount": 2080.0,
+      "NetRoi": null,
+      "Instrument": "STK",
+      "Strategy": "synthetic-owner",
+      "StrategyName": "synthetic-owner",
+      "AttributedStrategyIds": [
+        "synthetic-owner"
+      ],
+      "AttributedStrategyNames": [
+        "synthetic-owner"
+      ],
+      "PnlAllocation": "entry_price",
+      "PositionEffect": "close"
+    }
+  ],
+  "month_anchor": "2026-10-01",
+  "strategy_options": [
+    "synthetic-owner"
+  ],
+  "strategy_labels": {
+    "synthetic-owner": "synthetic-owner"
+  },
+  "base_symbol_options": [
+    "QQQ"
+  ],
+  "trade_dates": [
+    "2026-10-15"
+  ],
+  "days": [
+    {
+      "date": "2026-10-15",
+      "netPnl": 178.0,
+      "tradeCount": 1,
+      "matchedSegmentCount": 3,
+      "symbolCount": 1,
+      "winRate": 1.0,
+      "roi": null,
+      "trades": [
+        {
+          "TransactionID": "synthetic-exit-2",
+          "EntryTransactionID": "synthetic-entry",
+          "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+          "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+          "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+          "RoundTripCompleted": true,
+          "Symbol": "QQQ",
+          "TradeDate": "2026-10-15",
+          "DateTime": "2026-10-15T14:02:00+00:00",
+          "Quantity": 40.0,
+          "FifoPnlRealized": 39.2,
+          "Commission": 0.8,
+          "GrossPnlRealized": 40.0,
+          "Buy/Sell": "Sell",
+          "PositionSide": "Long",
+          "OpenDateTime": "2026-10-15T14:01:00+00:00",
+          "TradeAmount": 4080.0,
+          "NetRoi": null,
+          "Instrument": "STK",
+          "Strategy": "synthetic-owner",
+          "StrategyName": "synthetic-owner",
+          "AttributedStrategyIds": [
+            "synthetic-owner"
+          ],
+          "AttributedStrategyNames": [
+            "synthetic-owner"
+          ],
+          "PnlAllocation": "entry_price",
+          "PositionEffect": "close"
+        },
+        {
+          "TransactionID": "synthetic-exit-3",
+          "EntryTransactionID": "synthetic-entry",
+          "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+          "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+          "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+          "RoundTripCompleted": true,
+          "Symbol": "QQQ",
+          "TradeDate": "2026-10-15",
+          "DateTime": "2026-10-15T14:03:00+00:00",
+          "Quantity": 40.0,
+          "FifoPnlRealized": 79.2,
+          "Commission": 0.8,
+          "GrossPnlRealized": 80.0,
+          "Buy/Sell": "Sell",
+          "PositionSide": "Long",
+          "OpenDateTime": "2026-10-15T14:01:00+00:00",
+          "TradeAmount": 4120.0,
+          "NetRoi": null,
+          "Instrument": "STK",
+          "Strategy": "synthetic-owner",
+          "StrategyName": "synthetic-owner",
+          "AttributedStrategyIds": [
+            "synthetic-owner"
+          ],
+          "AttributedStrategyNames": [
+            "synthetic-owner"
+          ],
+          "PnlAllocation": "entry_price",
+          "PositionEffect": "close"
+        },
+        {
+          "TransactionID": "synthetic-exit-4",
+          "EntryTransactionID": "synthetic-entry",
+          "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+          "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+          "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+          "RoundTripCompleted": true,
+          "Symbol": "QQQ",
+          "TradeDate": "2026-10-15",
+          "DateTime": "2026-10-15T14:04:00+00:00",
+          "Quantity": 20.0,
+          "FifoPnlRealized": 59.6,
+          "Commission": 0.4,
+          "GrossPnlRealized": 60.0,
+          "Buy/Sell": "Sell",
+          "PositionSide": "Long",
+          "OpenDateTime": "2026-10-15T14:01:00+00:00",
+          "TradeAmount": 2080.0,
+          "NetRoi": null,
+          "Instrument": "STK",
+          "Strategy": "synthetic-owner",
+          "StrategyName": "synthetic-owner",
+          "AttributedStrategyIds": [
+            "synthetic-owner"
+          ],
+          "AttributedStrategyNames": [
+            "synthetic-owner"
+          ],
+          "PnlAllocation": "entry_price",
+          "PositionEffect": "close"
+        }
+      ],
+      "groups": [
+        {
+          "key": "2026-10-15__QQQ",
+          "date": "2026-10-15",
+          "symbol": "QQQ",
+          "instrument": "STK",
+          "side": "Long",
+          "tradeTimes": 1,
+          "matchedSegmentCount": 3,
+          "netPnl": 178.0,
+          "winCount": 1,
+          "absPnl": 178.0,
+          "roi": null,
+          "netRoi": null,
+          "openDateTime": "2026-10-15T14:01:00+00:00",
+          "trades": [
+            {
+              "TransactionID": "synthetic-exit-2",
+              "EntryTransactionID": "synthetic-entry",
+              "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+              "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+              "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+              "RoundTripCompleted": true,
+              "Symbol": "QQQ",
+              "TradeDate": "2026-10-15",
+              "DateTime": "2026-10-15T14:02:00+00:00",
+              "Quantity": 40.0,
+              "FifoPnlRealized": 39.2,
+              "Commission": 0.8,
+              "GrossPnlRealized": 40.0,
+              "Buy/Sell": "Sell",
+              "PositionSide": "Long",
+              "OpenDateTime": "2026-10-15T14:01:00+00:00",
+              "TradeAmount": 4080.0,
+              "NetRoi": null,
+              "Instrument": "STK",
+              "Strategy": "synthetic-owner",
+              "StrategyName": "synthetic-owner",
+              "AttributedStrategyIds": [
+                "synthetic-owner"
+              ],
+              "AttributedStrategyNames": [
+                "synthetic-owner"
+              ],
+              "PnlAllocation": "entry_price",
+              "PositionEffect": "close"
+            },
+            {
+              "TransactionID": "synthetic-exit-3",
+              "EntryTransactionID": "synthetic-entry",
+              "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+              "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+              "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+              "RoundTripCompleted": true,
+              "Symbol": "QQQ",
+              "TradeDate": "2026-10-15",
+              "DateTime": "2026-10-15T14:03:00+00:00",
+              "Quantity": 40.0,
+              "FifoPnlRealized": 79.2,
+              "Commission": 0.8,
+              "GrossPnlRealized": 80.0,
+              "Buy/Sell": "Sell",
+              "PositionSide": "Long",
+              "OpenDateTime": "2026-10-15T14:01:00+00:00",
+              "TradeAmount": 4120.0,
+              "NetRoi": null,
+              "Instrument": "STK",
+              "Strategy": "synthetic-owner",
+              "StrategyName": "synthetic-owner",
+              "AttributedStrategyIds": [
+                "synthetic-owner"
+              ],
+              "AttributedStrategyNames": [
+                "synthetic-owner"
+              ],
+              "PnlAllocation": "entry_price",
+              "PositionEffect": "close"
+            },
+            {
+              "TransactionID": "synthetic-exit-4",
+              "EntryTransactionID": "synthetic-entry",
+              "RoundTripID": "round-4cb195bd79a9dbe9db96456e59c42af2e19bd19d87f9126c58aae818c6f1edb1",
+              "RoundTripOpenDateTime": "2026-10-15T14:01:00+00:00",
+              "RoundTripCloseDateTime": "2026-10-15T14:04:00+00:00",
+              "RoundTripCompleted": true,
+              "Symbol": "QQQ",
+              "TradeDate": "2026-10-15",
+              "DateTime": "2026-10-15T14:04:00+00:00",
+              "Quantity": 20.0,
+              "FifoPnlRealized": 59.6,
+              "Commission": 0.4,
+              "GrossPnlRealized": 60.0,
+              "Buy/Sell": "Sell",
+              "PositionSide": "Long",
+              "OpenDateTime": "2026-10-15T14:01:00+00:00",
+              "TradeAmount": 2080.0,
+              "NetRoi": null,
+              "Instrument": "STK",
+              "Strategy": "synthetic-owner",
+              "StrategyName": "synthetic-owner",
+              "AttributedStrategyIds": [
+                "synthetic-owner"
+              ],
+              "AttributedStrategyNames": [
+                "synthetic-owner"
+              ],
+              "PnlAllocation": "entry_price",
+              "PositionEffect": "close"
+            }
+          ]
+        }
+      ],
+      "cumulativePnl": 178.0,
+      "drawdown": 0.0
+    }
+  ],
+  "month_summary": {
+    "netPnl": 178.0,
+    "tradeCount": 1,
+    "matchedSegmentCount": 3,
+    "symbolCount": 1,
+    "winRate": 1.0,
+    "roi": null
+  },
+  "stats": {
+    "netPnl": 178.0,
+    "totalTrades": 1,
+    "matchedSegmentCount": 3,
+    "winRate": 1.0,
+    "avgTradePnl": 178.0,
+    "profitFactor": null,
+    "avgWinLossRatio": null,
+    "maxDrawdown": 0.0,
+    "avgDurationMinutes": 3.0,
+    "avgDailyPnl": 178.0,
+    "profitDayRate": 1.0,
+    "winCount": 1,
+    "lossCount": 0,
+    "flatCount": 0,
+    "dayWinCount": 1,
+    "dayLossCount": 0,
+    "dayFlatCount": 0
+  },
+  "charts": {
+    "dailyNet": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        178.0
+      ]
+    },
+    "dailyCumulative": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        178.0
+      ]
+    },
+    "drawdown": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        0.0
+      ]
+    },
+    "durationPerformance": {
+      "labels": [
+        "0-15m",
+        "15-30m",
+        "30-60m",
+        "1-2h",
+        "2-4h",
+        "4h+"
+      ],
+      "net": [
+        178.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "winRate": [
+        1.0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "timePerformance": {
+      "labels": [
+        "00:00",
+        "01:00",
+        "02:00",
+        "03:00",
+        "04:00",
+        "05:00",
+        "06:00",
+        "07:00",
+        "08:00",
+        "09:00",
+        "10:00",
+        "11:00",
+        "12:00",
+        "13:00",
+        "14:00",
+        "15:00",
+        "16:00",
+        "17:00",
+        "18:00",
+        "19:00",
+        "20:00",
+        "21:00",
+        "22:00",
+        "23:00"
+      ],
+      "net": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        178.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "winRate": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "symbolPerformance": {
+      "labels": [
+        "QQQ"
+      ],
+      "data": [
+        178.0
+      ]
+    },
+    "topProfitableSymbols": [
+      {
+        "symbol": "QQQ",
+        "net": 178.0,
+        "profit": 178.0,
+        "loss": 0.0,
+        "trades": 1
+      }
+    ],
+    "mostLossSymbols": [],
+    "weeklyStats": {
+      "labels": [
+        "10-12"
+      ],
+      "net": [
+        178.0
+      ],
+      "tradeCount": [
+        1
+      ],
+      "winRate": [
+        1.0
+      ],
+      "profitAmount": [
+        178.0
+      ],
+      "lossAmount": [
+        0.0
+      ],
+      "avgWinLossRatio": [
+        null
+      ]
+    }
+  },
+  "weeklyMetrics": [
+    {
+      "weekStart": "2026-10-12",
+      "tradeCount": 1,
+      "netPnl": 178.0,
+      "winRate": 1.0,
+      "maxWin": 178.0,
+      "maxLoss": 0.0,
+      "followsDailyLimit": true
+    }
+  ],
+  "ledgerRevision": "1e4f0af0e663c54f2fe6ce9449e9dfc9a6ae6ed457ba2530a0cc3c58ee6fd1bb",
+  "calculationVersion": "fill-lot-performance.v2"
+}
