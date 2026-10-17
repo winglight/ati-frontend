@@ -6,20 +6,26 @@ export interface Metrics {
   tradeCount: number; winRate: number | null; currency: string | null;
   profitFactor: number | null; maxDrawdown?: string | null; sharpe?: number | null;
 }
+export interface ReportingScope {
+  policy: 'paper_matched_only'; mode: 'PAPER'; hasMatchedTrades: boolean;
+  matchedExecutionCount: number; excludedExecutionCount: number; excludedQuantity: string;
+  exclusions: Array<{ fillId: string; reason: string; quantity: string }>;
+}
 export interface Contribution extends Metrics {
   ownerId: string; name: string; packageId: number | null; versionId: number | null;
   deploymentId: number | null; quality?: string;
 }
 export interface Strategy extends Metrics {
   strategyId: string; packageId: number | null; name: string; versions: Contribution[];
-  quality?: { status: string };
+  quality?: { status: string; metricStatus?: string }; reportingScope?: ReportingScope;
 }
 export interface AccountSnapshot {
   schemaVersion: number; ledgerRevision: string; calculationVersion: string;
   metrics: Metrics; scope: { from: string; toExclusive: string; asOf: string };
   byDay: Array<Metrics & { date: string; cumulativePnl: string | null }>;
   contributions: Contribution[]; strategies: Strategy[];
-  quality: { status: string; issues: Array<{ code: string; fillId: string }> };
+  reportingScope?: ReportingScope;
+  quality: { status: string; metricStatus?: string; issues: Array<{ code: string; fillId: string }> };
   reconciliation: { manualAndUnattributed: string | null; status: string; brokerDelta: string | null };
 }
 export interface Combination extends Metrics {
