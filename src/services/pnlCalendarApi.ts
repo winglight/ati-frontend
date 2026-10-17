@@ -3,6 +3,12 @@ import { resolveRequestUrl } from './config.js';
 
 export interface PnLCalendarTrade {
   TransactionID: string;
+  RoundTripID?: string | null;
+  RoundTripOpenDateTime?: string | null;
+  RoundTripCloseDateTime?: string | null;
+  RoundTripCompleted?: boolean;
+  Commission?: number | null;
+  GrossPnlRealized?: number | null;
   EntryTransactionID?: string | null;
   PnlAllocation?: 'entry_price' | 'quantity' | null;
   Symbol: string;
@@ -247,6 +253,12 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
   const record = payload as Record<string, unknown>;
   return {
     TransactionID: typeof record.TransactionID === 'string' ? record.TransactionID : '',
+    RoundTripID: typeof record.RoundTripID === 'string' && record.RoundTripID.trim() ? record.RoundTripID : null,
+    RoundTripOpenDateTime: typeof record.RoundTripOpenDateTime === 'string' ? record.RoundTripOpenDateTime : null,
+    RoundTripCloseDateTime: typeof record.RoundTripCloseDateTime === 'string' ? record.RoundTripCloseDateTime : null,
+    RoundTripCompleted: record.RoundTripCompleted === true,
+    Commission: normalizeNullableNumber(record.Commission),
+    GrossPnlRealized: normalizeNullableNumber(record.GrossPnlRealized),
     EntryTransactionID: typeof record.EntryTransactionID === 'string' ? record.EntryTransactionID : null,
     PnlAllocation: record.PnlAllocation === 'entry_price' || record.PnlAllocation === 'quantity' ? record.PnlAllocation : null,
     Symbol: typeof record.Symbol === 'string' ? record.Symbol : '',
