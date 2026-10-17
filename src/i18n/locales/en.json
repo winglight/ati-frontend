@@ -737,6 +737,12 @@
         "order_type": {
           "market": "Market"
         },
+        "canonical_pnl_prefix": "Ledger PnL ",
+        "broker_commission_prefix": "Broker fee ",
+        "broker_pnl_evidence": "Broker-reported PnL (diagnostic)",
+        "pnl_quality": "PnL evidence",
+        "pnl_available": "Matched ledger events",
+        "pnl_unavailable": "No complete matched PnL evidence",
         "pnl_prefix": "PnL ",
         "commission_prefix": "Commission ",
         "origin_prefix": "Origin ",

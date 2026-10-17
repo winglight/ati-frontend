@@ -737,6 +737,12 @@
         "order_type": {
           "market": "市价"
         },
+        "canonical_pnl_prefix": "账本盈亏 ",
+        "broker_commission_prefix": "券商原始手续费 ",
+        "broker_pnl_evidence": "券商回报盈亏（诊断）",
+        "pnl_quality": "盈亏依据",
+        "pnl_available": "已配对账本事件",
+        "pnl_unavailable": "暂无完整配对盈亏证据",
         "pnl_prefix": "PnL ",
         "commission_prefix": "手续费 ",
         "origin_prefix": "来源 ",

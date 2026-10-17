@@ -170,9 +170,20 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
           muted: order.fillPrice == null
         },
         {
-          label: t('modals.order_detail.summary.pnl'),
+          label: t(order.pnlSource === 'canonical_ledger' ? 'dashboard.orders.card.canonical_pnl_prefix' : 'modals.order_detail.summary.pnl'),
           value: formatEstimatedSignedNumber(order.pnl, order.pnlEstimated),
           valueClass: valueToneClass(order.pnl, styles)
+        },
+        {
+          label: t('dashboard.orders.card.broker_pnl_evidence'),
+          value: formatEstimatedSignedNumber(order.brokerReportedPnl, false),
+          muted: order.brokerReportedPnl == null
+        },
+        {
+          label: t('dashboard.orders.card.pnl_quality'),
+          value: order.pnlSource === 'canonical_ledger'
+            ? t(order.pnlQuality === 'AVAILABLE' ? 'dashboard.orders.card.pnl_available' : 'dashboard.orders.card.pnl_unavailable')
+            : '—'
         },
         {
           label: t('modals.order_detail.summary.realized_unrealized'),
@@ -183,7 +194,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
           muted: order.realizedPnl == null && order.unrealizedPnl == null
         },
         {
-          label: t('modals.order_detail.summary.commission'),
+          label: t(order.commissionSource === 'broker_reported' ? 'dashboard.orders.card.broker_commission_prefix' : 'modals.order_detail.summary.commission'),
           value: formatNumber(order.commission, 2),
           muted: order.commission == null
         }

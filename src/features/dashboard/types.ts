@@ -128,6 +128,10 @@ export interface OrderItem {
   exitReasonSemantic?: 'take_profit' | 'stop_loss' | 'timeout' | string | null;
   exitId?: string | null;
   pnlEstimated?: boolean | null;
+  pnlSource?: string | null;
+  pnlQuality?: string | null;
+  commissionSource?: string | null;
+  brokerReportedPnl?: number | null;
   raw?: Record<string, unknown>;
   rawStatus?: string | null;
 }
