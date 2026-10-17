@@ -284,3 +284,10 @@ for (const [order, label] of [
   assert(html.includes(`title="${longStrategyName}"`), 'Long strategy title must retain the full displayed name');
   assert(html.includes(`>${label}</span>`), `Long strategy must preserve the ${label} action`);
 }
+
+await i18n.changeLanguage('zh');
+const canonicalRender=renderOrder(makeOrder({pnl:406.53,pnlSource:'canonical_ledger',pnlQuality:'AVAILABLE',brokerReportedPnl:813.06,commissionSource:'broker_reported'}));
+assert(canonicalRender.includes('账本盈亏') && canonicalRender.includes('+406.53'),'card labels the canonical ledger value');
+assert(canonicalRender.includes('券商原始手续费') && !canonicalRender.includes('813.06'),'card clearly separates broker fee and does not display broker PnL as canonical');
+const missingRender=renderOrder(makeOrder({pnl:null,pnlSource:'canonical_ledger',pnlQuality:'UNAVAILABLE',brokerReportedPnl:813.06}));
+assert(!missingRender.includes('813.06'),'missing ledger evidence cannot fall back to raw amount');

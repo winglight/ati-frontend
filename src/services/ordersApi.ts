@@ -684,6 +684,10 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     intentId: toNullableString(payload.intent_id),
     exitId: toNullableString(payload.exit_id),
     pnlEstimated: resolvePnlEstimated(payload),
+    pnlSource: toNullableString(recordMap.pnl_source),
+    pnlQuality: toNullableString(recordMap.pnl_quality),
+    commissionSource: toNullableString(recordMap.commission_source),
+    brokerReportedPnl: toNullableNumber(recordMap.broker_reported_pnl),
     raw: normalisePayload(payload)
   };
 };
@@ -886,6 +890,10 @@ export const mapOrderEventToChanges = (
   if (recordMap.unrealized_pnl !== undefined) {
     changes.unrealizedPnl = toNullableNumber(recordMap.unrealized_pnl);
   }
+  if (recordMap.pnl_source !== undefined) changes.pnlSource = toNullableString(recordMap.pnl_source);
+  if (recordMap.pnl_quality !== undefined) changes.pnlQuality = toNullableString(recordMap.pnl_quality);
+  if (recordMap.commission_source !== undefined) changes.commissionSource = toNullableString(recordMap.commission_source);
+  if (recordMap.broker_reported_pnl !== undefined) changes.brokerReportedPnl = toNullableNumber(recordMap.broker_reported_pnl);
   if (recordMap.pnl_estimated !== undefined) {
     changes.pnlEstimated = toNullableBoolean(recordMap.pnl_estimated);
   }

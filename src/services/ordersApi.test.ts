@@ -203,3 +203,9 @@ try {
 }
 
 console.log('ordersApi mapping helpers tests passed');
+
+const canonical = mapOrderRecord({id:416,pnl:406.53,realized_pnl:406.53,pnl_source:'canonical_ledger',pnl_quality:'AVAILABLE',broker_reported_pnl:813.06,commission_source:'broker_reported'});
+assert(canonical.pnl===406.53 && canonical.brokerReportedPnl===813.06,'canonical amount and broker evidence remain distinct');
+assert(canonical.pnlSource==='canonical_ledger' && canonical.commissionSource==='broker_reported','amount provenance survives REST mapping');
+const unavailable=mapOrderEventToChanges({id:416,pnl:null,realized_pnl:null,pnl_source:'canonical_ledger',pnl_quality:'UNAVAILABLE',broker_reported_pnl:813.06});
+assert(unavailable?.changes.pnl===null && unavailable.changes.brokerReportedPnl===813.06,'unavailable canonical event never falls back to broker');
