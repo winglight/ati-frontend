@@ -88,7 +88,7 @@ try {
   await waitFor(() => assert(drilldown.queryByTitle('2026-10-01'), 'Backend matched day renders'));
   fireEvent.click(drilldown.getByTitle('2026-10-01'));
   fireEvent.click(drilldown.getByRole('button', { name: '查看明细' }));
-  await waitFor(() => assert(drilldown.baseElement.querySelector('.cellId')?.textContent === 'c', 'Actual DOM drilldown loads matched close through API'));
+  await waitFor(() => assert(drilldown.baseElement.querySelector('.cellId')?.getAttribute('title') === 'c', 'Actual DOM drilldown loads matched close through API'));
   assert(requests.some(request => request.url.includes('/pnl-calendar/trades?')), 'Drilldown uses endpoint rather than embedded rows');
   drilldown.unmount();
 

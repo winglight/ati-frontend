@@ -7,6 +7,8 @@ import PnLCalendarPage from './index';
 // Actual Python calendar outputs from synthetic fills, without production data.
 import mixed from './fixtures/mixed-round-segments.json';
 import partial from './fixtures/partial-exit-zero-rounds.json';
+import splitRound from './fixtures/round-100-split.json';
+import { buildTradeDetailRows } from './tradeDetails';
 const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
 const originalDate = globalThis.Date;
 globalThis.Date = new Proxy(Date, { construct: (target, args) => Reflect.construct(target, args.length ? args : ['2026-10-16T12:00:00Z']) });
@@ -86,5 +88,47 @@ try {
   fireEvent.click(view.getByRole('button', { name: 'View details' }));
   assert(view.getByRole('heading', { name: /Mixed/ }) && view.getAllByText('4 matched execution segments').length > 0, 'English mixed side and segment labels render');
   view.unmount();
+  // BUG235: daily detail groups canonical rounds, including the lazy endpoint.
+  const roundTrades = mixed.days[0].groups[0].trades.map((trade, index) => ({
+    ...trade, RoundTripID: index === 1 || index === 2 ? 'opaque-round-middle' : `opaque-round-${index}`,
+    RoundTripOpenDateTime: trade.OpenDateTime, RoundTripCloseDateTime: trade.DateTime,
+    RoundTripCompleted: true,
+  }));
+  payload = { ...mixed, days: mixed.days.map(day => ({ ...day, trades: [], groups: day.groups.map(group => ({ ...group, trades: [] })) })) };
+  tradePayload = { date: mixed.days[0].date, symbol: mixed.days[0].groups[0].symbol, trades: roundTrades };
+  view = mount();
+  await waitFor(() => assert(view.queryByTitle(mixed.days[0].date), 'Round fixture loads'));
+  fireEvent.click(view.getByTitle(mixed.days[0].date));
+  fireEvent.click(view.getByRole('button', { name: 'View details' }));
+  await waitFor(() => assert(view.baseElement.querySelectorAll('.cellId').length === 3, 'Four matched rows render three canonical trades'));
+  assert(view.getAllByText('Completed trade', { exact: true }).length === 3, 'Rows explicitly represent completed trades');
+  assert(view.getByText('2 matched segments · this day'), 'Merged daily row keeps segment evidence');
+  view.unmount();
+
+  payload = { ...partial, days: partial.days.map(day => ({ ...day, groups: day.groups.map(group => ({ ...group, trades: group.trades.map(trade => ({ ...trade, RoundTripID: 'open-round', RoundTripCompleted: false })) })) })) };
+  view = mount();
+  await waitFor(() => assert(view.queryByTitle(partial.days[0].date), 'Partial round remains selectable'));
+  fireEvent.click(view.getByTitle(partial.days[0].date));
+  fireEvent.click(view.getByRole('button', { name: 'View details' }));
+  assert(view.getByText('Partial realization') && view.baseElement.querySelectorAll('.cellId').length === 1, 'Partial realization remains a row, not a completed count');
+  view.unmount();
+  // Actual Python service/API output, not a separately invented frontend contract.
+  payload = splitRound;
+  const realOutput = await getPnLCalendarOverview('round-fixture-token');
+  const [combined] = buildTradeDetailRows(realOutput.days[0].groups[0].trades);
+  assert(combined.Quantity === 100 && combined.Commission === 2 && combined.GrossPnlRealized === 180 && combined.FifoPnlRealized === 178, 'Actual backend identity and all amounts survive API normalization');
+  for (const lazy of [false, true]) {
+    payload = lazy ? { ...splitRound, days: splitRound.days.map(day => ({ ...day, trades: [], groups: day.groups.map(group => ({ ...group, trades: [] })) })) } : splitRound;
+    tradePayload = { date: splitRound.days[0].date, symbol: 'QQQ', trades: splitRound.trades };
+    view = mount();
+    await waitFor(() => assert(view.queryByTitle(splitRound.days[0].date), 'Backend split round day loads'));
+    fireEvent.click(view.getByTitle(splitRound.days[0].date));
+    fireEvent.click(view.getByRole('button', { name: 'View details' }));
+    await waitFor(() => assert(view.baseElement.querySelectorAll('.cellId').length === 1, '100-share backend trade renders one detail row'));
+    const cells = view.baseElement.querySelector('.cellId')!.parentElement!.querySelectorAll('td');
+    assert(cells[6].textContent === '100' && cells[8].textContent?.includes('178'), 'Actual DOM quantity and net PnL match service totals');
+    assert(view.getByText('3 matched segments · this day'), 'Three broker allocations remain explicit evidence');
+    view.unmount();
+  }
   console.log('Completed trades versus matched segments DOM/API regression passed');
 } finally { cleanup(); globalThis.Date = originalDate; globalThis.fetch = originalFetch; window.HTMLCanvasElement.prototype.getContext = originalContext; }

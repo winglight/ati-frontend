@@ -20,6 +20,7 @@ import ChartsSection from './ChartsSection';
 import Modal from '@components/modals/Modal';
 import LogSidebar from './LogSidebar';
 import LogModal from './LogModal';
+import { buildTradeDetailRows } from './tradeDetails';
 import { buildDailyLogDefaults } from './dailyLogDefaults';
 import PnlShareModal from './PnlShareModal';
 import { fetchBrokerAccountEquity } from '@services/pnlShareApi';
@@ -847,6 +848,8 @@ function PnLCalendarPage() {
     const detailTrades = detailTradesByGroup[detailGroupKey]?.trades;
     return detailTrades ? { ...group, trades: detailTrades } : group;
   }, [detailGroupKey, detailTradesByGroup, selectedDay]);
+
+  const selectedTradeRows = useMemo(() => buildTradeDetailRows(selectedGroup?.trades ?? []), [selectedGroup]);
 
   const selectedGroupDetailState = detailGroupKey ? detailTradesByGroup[detailGroupKey] ?? null : null;
 
@@ -1729,9 +1732,13 @@ function PnLCalendarPage() {
                           </td>
                         </tr>
                       ) : (
-                        selectedGroup.trades.map((trade) => (
-                          <tr key={`${trade.TransactionID}-${trade.EntryTransactionID ?? ''}`}>
-                            <td className={styles.cellId}>{trade.TransactionID || t('pnl_calendar.common.empty')}</td>
+                        selectedTradeRows.map((trade) => (
+                          <tr key={trade.detailKey}>
+                            <td className={styles.cellId} title={trade.TransactionID}>
+                              {trade.detailStatus === 'segment' ? trade.TransactionID || t('pnl_calendar.common.empty') : trade.TransactionID.slice(0, 12)}
+                              <div>{trade.detailStatus === 'completed' ? l('Completed trade', '完成交易') : trade.detailStatus === 'partial' ? l('Partial realization', '部分平仓') : l('Execution segment', '成交片段')}</div>
+                              {trade.detailStatus !== 'segment' ? <small>{l(`${trade.segmentCount} matched segments · this day`, `当日 ${trade.segmentCount} 个成交片段`)}</small> : null}
+                            </td>
                             <td>{formatDateTime(trade.OpenDateTime)}</td>
                             <td>{formatDateTime(trade.DateTime)}</td>
                             <td>
