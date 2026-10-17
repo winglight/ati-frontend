@@ -1,4 +1,4 @@
-.page { display: flex; flex-direction: column; gap: 20px; min-width: 880px; }
+.page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--color-border-subtle); }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 2px; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
 .tabs button[aria-selected="true"] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
@@ -27,7 +27,7 @@
 .table small { display: block; margin-top: 5px; color: var(--color-text-secondary); }
 .notice { padding: 12px 16px; border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface, #fff); color: var(--color-text-secondary); }
 .empty { padding: 60px 24px; text-align: center; color: var(--color-text-secondary); }
-.toolbar { justify-content: space-between; }
+.toolbar { justify-content: space-between; flex-wrap: wrap; }
 .toolbar h2 { margin: 0; font-size: 20px; }
 .page button.primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
 .form { display: flex; flex-direction: column; gap: 16px; }
@@ -42,3 +42,37 @@
 .calendarGrid button { padding: 10px; border: 1px solid var(--color-border-subtle); border-radius: 6px; font: inherit; background: var(--color-surface, #fff); cursor: pointer; }
 .chart { width: 100%; height: 240px; }
 .chart text { font-size: 11px; fill: var(--color-text-secondary); }
+
+/* Match the shared trading console fields, including keyboard focus and themes. */
+.searchInput {
+  width: min(100%, 360px);
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+.searchInput::placeholder { color: var(--color-text-tertiary); }
+.searchInput:focus-visible, .form select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.tablePanel { overflow-x: auto; }
+.form select {
+  min-height: 40px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+}
+.form input[type="checkbox"], .table input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+@media (max-width: 720px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}

@@ -30,14 +30,18 @@ export interface AccountSnapshot {
 }
 export interface Combination extends Metrics {
   comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
-  versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; revision: number; dataState: string;
+  versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; autoUpdateUnavailableReason?: string; revision: number; dataState: string;
   lifetimeBacktestDays: number; completeDays: number; targetDays: number;
   historyStart: string | null; targetDate: string | null; updatedAt: string;
+  priceView?: string | null;
   days?: Array<{ date: string; state: string; reason: string | null }>;
 }
 export interface ReportOptions {
   screeners: Array<{ screenerId: string; name: string }>;
-  strategies: Array<{ packageId: number; name: string; versionLabel: string }>;
+  strategies: Array<{ packageId: number; name: string; versionLabel: string; autoUpdateAvailable?: boolean; autoUpdateUnavailableReason?: string }>;
+}
+export class ReportRequestError extends Error {
+  constructor(message:string,public readonly status:number){super(message);this.name="ReportRequestError";}
 }
 export async function reportRequest<T>(path: string, token: string, signal?: AbortSignal, body?: unknown, method?: string): Promise<T> {
   const response = await fetch(resolveRequestUrl(`/spec/reports/v2${path}`), {
@@ -48,7 +52,7 @@ export async function reportRequest<T>(path: string, token: string, signal?: Abo
   if (!response.ok) {
     let message = `请求失败 (${response.status})`;
     try { const error = await response.json(); message = typeof error.detail === 'string' ? error.detail : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
-    throw new Error(message);
+    throw new ReportRequestError(message,response.status);
   }
   return response.json() as Promise<T>;
 }

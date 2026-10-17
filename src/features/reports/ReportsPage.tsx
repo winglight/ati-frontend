@@ -26,7 +26,7 @@ export default function ReportsPage() {
   },[token,tab,grain,anchorDate,reload]);
   useEffect(()=>{
     if(!token)return;let pending:ReturnType<typeof setTimeout>|undefined;
-    const topics=['strategy_spec.metrics','orders.fill'];
+    const topics=['strategy_spec.metrics','orders.fill','strategy_spec.reports'];
     const subscription=subscribeWebSocket({name:'report-performance',path:'/ws/events',tokenProvider:()=>token,
       onOpen:()=>{subscription.send({action:'subscribe',topics});setReload(v=>v+1);},
       onMessage:raw=>{try {const message=JSON.parse(raw);if(message.type==='event'&&topics.includes(String(message.event??''))){if(pending)clearTimeout(pending);pending=setTimeout(()=>setReload(v=>v+1),250);}}catch{/* Ignore heartbeat/non-JSON frames. */}},
@@ -43,6 +43,6 @@ export default function ReportsPage() {
       {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>重试</button></div>}
       {!token&&<div className={styles.empty}>请登录后查看</div>}
       {snapshot&&snapshot.scope.from===interval.start&&snapshot.scope.toExclusive===interval.end&&!loading&&!error&&<AccountReport snapshot={snapshot}/>}
-    </>:token?<CombinationReports token={token}/>:<div className={styles.empty}>请登录后查看</div>}
+    </>:token?<CombinationReports token={token} refreshVersion={reload}/>:<div className={styles.empty}>请登录后查看</div>}
   </div>;
 }
