@@ -295,7 +295,7 @@ function OrderSummaryCard({
       </div>
 
       <div className={styles.bottomRow}>
-        <span className={clsx(styles.bottomLeft)}>
+        <span className={clsx(styles.bottomLeft)} title={originLabel?.startsWith(`${t('dashboard.orders.card.origin.strategy_prefix')}-`) ? originLabel.slice(t('dashboard.orders.card.origin.strategy_prefix').length + 1) : originLabel ?? undefined}>
           {(() => {
             const sp = t('dashboard.orders.card.origin.strategy_prefix');
             const ol = originLabel ?? null;
