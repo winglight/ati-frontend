@@ -876,11 +876,11 @@
     "calendar": {
       "title": "日历视图",
       "summary_net": "净盈亏",
-      "summary_trades_symbols": "交易/标的",
+      "summary_trades_symbols": "完成交易/标的",
       "summary_win_rate": "胜率",
       "summary_roi": "收益率",
       "week_summary": "周汇总",
-      "week_summary_trades": "交易 {{count}} 笔",
+      "week_summary_trades": "完成交易 {{count}} 笔",
       "prev_month": "← 上个月",
       "next_month": "下个月 →"
     },
@@ -903,18 +903,19 @@
       "title": "交易明细",
       "title_with_date": "{{date}} 交易明细",
       "summary_title": "交易汇总",
-      "subtitle": "净盈亏 {{pnl}} · 交易 {{trades}} 笔",
+      "subtitle": "净盈亏 {{pnl}} · 完成交易 {{trades}} 笔",
       "prev_day": "← 前一交易日",
       "next_day": "后一交易日 →",
       "summary_net": "净盈亏",
-      "summary_trades_symbols": "交易笔数 / 标的",
+      "summary_trades_symbols": "完成交易数 / 标的",
       "summary_win_rate": "胜率",
       "summary_roi": "收益率",
       "side": {
         "long": "多头",
-        "short": "空头"
+        "short": "空头",
+        "mixed": "多空"
       },
-      "merged_subtitle": "合并 {{trades}} 笔，净盈亏 {{pnl}}",
+      "merged_subtitle": "完成交易 {{trades}} 笔，净盈亏 {{pnl}}",
       "back_to_groups": "返回合并列表",
       "group_title": "合并交易列表",
       "view_details": "查看明细",
@@ -931,10 +932,12 @@
         "net_pnl": "净盈亏",
         "net_roi": "净 ROI",
         "symbol": "标的",
-        "merged_trades": "合并笔数",
+        "merged_trades": "完成交易数",
         "win_rate": "胜率",
-        "roi": "收益率"
-      }
+        "roi": "收益率",
+        "matched_segments": "匹配成交片段"
+      },
+      "matched_segments": "匹配成交片段 {{count}} 段"
     },
     "log_modal": {
       "create_title": "新建交易日志",
@@ -995,7 +998,7 @@
       "title": "绩效概览",
       "subtitle": "核心指标与进阶统计随筛选条件动态更新。",
       "net_pnl": "净盈亏",
-      "total_trades": "交易笔数",
+      "total_trades": "完成交易数",
       "win_rate": "胜率",
       "profit_day_rate": "盈利日率",
       "avg_trade_pnl": "平均单笔盈亏",
@@ -1005,7 +1008,7 @@
       "avg_duration": "平均持仓时长",
       "avg_daily_pnl": "平均每日盈亏",
       "footnote_range": "筛选范围汇总",
-      "footnote_trades": "成交笔数统计",
+      "footnote_trades": "按完成开平仓计算，非匹配成交片段",
       "footnote_win_loss": "胜/平/负：{{win}}/{{flat}}/{{loss}}",
       "footnote_day_win_loss": "胜/平/负：{{win}}/{{flat}}/{{loss}}",
       "footnote_avg_trade_pnl": "单笔净盈亏均值",

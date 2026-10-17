@@ -1,0 +1,361 @@
+{
+  "quality": {
+    "status": "PARTIAL",
+    "issues": [],
+    "metricStatus": "AVAILABLE",
+    "excludedIssues": []
+  },
+  "reportingScope": {
+    "policy": "paper_matched_only",
+    "mode": "PAPER",
+    "hasMatchedTrades": true,
+    "matchedExecutionCount": 1,
+    "matchedQuantity": "1",
+    "excludedExecutionCount": 1,
+    "excludedQuantity": "1",
+    "exclusions": [
+      {
+        "fillId": "execution-1",
+        "orderId": "1",
+        "owner": "test-owner",
+        "at": "2026-10-15T14:01:00+00:00",
+        "reason": "UNMATCHED_OPENING_REMAINDER",
+        "quantity": "1",
+        "adapter": "test",
+        "instrument": "conid:1",
+        "currency": "USD"
+      }
+    ]
+  },
+  "trades": [
+    {
+      "TransactionID": "execution-2",
+      "EntryTransactionID": "execution-1",
+      "Symbol": "TEST",
+      "TradeDate": "2026-10-15",
+      "DateTime": "2026-10-15T14:02:00+00:00",
+      "Quantity": 1.0,
+      "FifoPnlRealized": 1.0,
+      "Commission": 0.0,
+      "GrossPnlRealized": 1.0,
+      "Buy/Sell": "Sell",
+      "PositionSide": "Long",
+      "OpenDateTime": "2026-10-15T14:01:00+00:00",
+      "TradeAmount": 102.0,
+      "NetRoi": null,
+      "Instrument": "STK",
+      "Strategy": "test-owner",
+      "StrategyName": "test-owner",
+      "AttributedStrategyIds": [
+        "test-owner"
+      ],
+      "AttributedStrategyNames": [
+        "test-owner"
+      ],
+      "PnlAllocation": "entry_price",
+      "PositionEffect": "close"
+    }
+  ],
+  "month_anchor": "2026-10-01",
+  "strategy_options": [],
+  "strategy_labels": {
+    "test-owner": "test-owner"
+  },
+  "base_symbol_options": [],
+  "trade_dates": [
+    "2026-10-15"
+  ],
+  "days": [
+    {
+      "date": "2026-10-15",
+      "netPnl": 1.0,
+      "tradeCount": 0,
+      "matchedSegmentCount": 1,
+      "symbolCount": 1,
+      "winRate": null,
+      "roi": null,
+      "trades": [
+        {
+          "TransactionID": "execution-2",
+          "EntryTransactionID": "execution-1",
+          "Symbol": "TEST",
+          "TradeDate": "2026-10-15",
+          "DateTime": "2026-10-15T14:02:00+00:00",
+          "Quantity": 1.0,
+          "FifoPnlRealized": 1.0,
+          "Commission": 0.0,
+          "GrossPnlRealized": 1.0,
+          "Buy/Sell": "Sell",
+          "PositionSide": "Long",
+          "OpenDateTime": "2026-10-15T14:01:00+00:00",
+          "TradeAmount": 102.0,
+          "NetRoi": null,
+          "Instrument": "STK",
+          "Strategy": "test-owner",
+          "StrategyName": "test-owner",
+          "AttributedStrategyIds": [
+            "test-owner"
+          ],
+          "AttributedStrategyNames": [
+            "test-owner"
+          ],
+          "PnlAllocation": "entry_price",
+          "PositionEffect": "close"
+        }
+      ],
+      "groups": [
+        {
+          "key": "2026-10-15__TEST",
+          "date": "2026-10-15",
+          "symbol": "TEST",
+          "instrument": "STK",
+          "side": "Long",
+          "tradeTimes": 0,
+          "matchedSegmentCount": 1,
+          "netPnl": 1.0,
+          "winCount": 0,
+          "absPnl": 1.0,
+          "roi": null,
+          "netRoi": null,
+          "openDateTime": "2026-10-15T14:01:00+00:00",
+          "trades": [
+            {
+              "TransactionID": "execution-2",
+              "EntryTransactionID": "execution-1",
+              "Symbol": "TEST",
+              "TradeDate": "2026-10-15",
+              "DateTime": "2026-10-15T14:02:00+00:00",
+              "Quantity": 1.0,
+              "FifoPnlRealized": 1.0,
+              "Commission": 0.0,
+              "GrossPnlRealized": 1.0,
+              "Buy/Sell": "Sell",
+              "PositionSide": "Long",
+              "OpenDateTime": "2026-10-15T14:01:00+00:00",
+              "TradeAmount": 102.0,
+              "NetRoi": null,
+              "Instrument": "STK",
+              "Strategy": "test-owner",
+              "StrategyName": "test-owner",
+              "AttributedStrategyIds": [
+                "test-owner"
+              ],
+              "AttributedStrategyNames": [
+                "test-owner"
+              ],
+              "PnlAllocation": "entry_price",
+              "PositionEffect": "close"
+            }
+          ]
+        }
+      ],
+      "cumulativePnl": 1.0,
+      "drawdown": 0.0
+    }
+  ],
+  "month_summary": {
+    "netPnl": 1.0,
+    "tradeCount": 0,
+    "matchedSegmentCount": 1,
+    "symbolCount": 1,
+    "winRate": null,
+    "roi": null
+  },
+  "stats": {
+    "netPnl": 1.0,
+    "totalTrades": 0,
+    "matchedSegmentCount": 1,
+    "winRate": null,
+    "avgTradePnl": null,
+    "profitFactor": null,
+    "avgWinLossRatio": null,
+    "maxDrawdown": 0.0,
+    "avgDurationMinutes": null,
+    "avgDailyPnl": 1.0,
+    "profitDayRate": 1.0,
+    "winCount": 0,
+    "lossCount": 0,
+    "flatCount": 0,
+    "dayWinCount": 1,
+    "dayLossCount": 0,
+    "dayFlatCount": 0
+  },
+  "charts": {
+    "dailyNet": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        1.0
+      ]
+    },
+    "dailyCumulative": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        1.0
+      ]
+    },
+    "drawdown": {
+      "labels": [
+        "10-15"
+      ],
+      "data": [
+        0.0
+      ]
+    },
+    "durationPerformance": {
+      "labels": [
+        "0-15m",
+        "15-30m",
+        "30-60m",
+        "1-2h",
+        "2-4h",
+        "4h+"
+      ],
+      "net": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "winRate": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "timePerformance": {
+      "labels": [
+        "00:00",
+        "01:00",
+        "02:00",
+        "03:00",
+        "04:00",
+        "05:00",
+        "06:00",
+        "07:00",
+        "08:00",
+        "09:00",
+        "10:00",
+        "11:00",
+        "12:00",
+        "13:00",
+        "14:00",
+        "15:00",
+        "16:00",
+        "17:00",
+        "18:00",
+        "19:00",
+        "20:00",
+        "21:00",
+        "22:00",
+        "23:00"
+      ],
+      "net": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "winRate": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "symbolPerformance": {
+      "labels": [
+        "TEST"
+      ],
+      "data": [
+        1.0
+      ]
+    },
+    "topProfitableSymbols": [],
+    "mostLossSymbols": [],
+    "weeklyStats": {
+      "labels": [
+        "10-12"
+      ],
+      "net": [
+        1.0
+      ],
+      "tradeCount": [
+        0
+      ],
+      "winRate": [
+        0
+      ],
+      "profitAmount": [
+        0.0
+      ],
+      "lossAmount": [
+        0.0
+      ],
+      "avgWinLossRatio": [
+        null
+      ]
+    }
+  },
+  "weeklyMetrics": [
+    {
+      "weekStart": "2026-10-12",
+      "tradeCount": 0,
+      "netPnl": 1.0,
+      "winRate": null,
+      "maxWin": 0.0,
+      "maxLoss": 0.0,
+      "followsDailyLimit": true
+    }
+  ],
+  "ledgerRevision": "ff84d413eeda94c02fbce419df124a44940fb3515410093b37f43fa0ad1fab57",
+  "calculationVersion": "fill-lot-performance.v2"
+}
