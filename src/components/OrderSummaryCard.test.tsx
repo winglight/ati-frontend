@@ -272,3 +272,15 @@ assert(
 );
 
 console.log('OrderSummaryCard component test passed');
+
+const longStrategyName = '超长策略名称 Long strategy name '.repeat(12).trim();
+for (const [order, label] of [
+  [makeOrder({ source: 'strategy', orderSource: 'strategy', positionEffect: 'OPEN' }), '开仓'],
+  [makeOrder({ source: 'strategy', orderSource: 'strategy', positionEffect: 'CLOSE' }), '平仓'],
+  [strategyStopLossOrder, '平仓-止损'],
+  [strategyTakeProfitOrder, '平仓-止盈']
+] as const) {
+  const html = renderOrder({ ...order, strategyName: longStrategyName });
+  assert(html.includes(`title="${longStrategyName}"`), 'Long strategy title must retain the full displayed name');
+  assert(html.includes(`>${label}</span>`), `Long strategy must preserve the ${label} action`);
+}
