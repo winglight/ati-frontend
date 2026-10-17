@@ -6,6 +6,7 @@ interface StatsCardsProps {
   matchedOnly?: boolean;
   netPnl: number;
   totalTrades: number;
+  matchedSegmentCount?: number | null;
   winRate: number | null;
   winCount: number;
   lossCount: number;
@@ -26,6 +27,7 @@ const StatsCards = ({
   matchedOnly = false,
   netPnl,
   totalTrades,
+  matchedSegmentCount,
   winRate,
   winCount,
   lossCount,
@@ -96,7 +98,8 @@ const StatsCards = ({
     {
       label: t('pnl_calendar.stats.total_trades'),
       value: totalTrades.toLocaleString(locale),
-      footnote: t('pnl_calendar.stats.footnote_trades')
+      footnote: matchedSegmentCount == null ? t('pnl_calendar.stats.footnote_trades')
+        : t('pnl_calendar.detail.matched_segments', { count: matchedSegmentCount })
     },
     {
       label: t('pnl_calendar.stats.win_rate'),
