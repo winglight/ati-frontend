@@ -1450,3 +1450,32 @@
 .availabilityNotice li + li {
   margin-top: 8px;
 }
+
+.dataDetails {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dataDetails summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.dataDetails p {
+  margin: 8px 0;
+}
+
+.dataDetails ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.filterSelect {
+  max-width: 100%;
+}
+
+.filterField:has(.filterSelect) {
+  min-width: 0;
+  max-width: 100%;
+}

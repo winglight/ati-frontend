@@ -100,10 +100,12 @@ try {
   view.unmount();
 
   payload = makePayload(); view = mount();
-  await waitFor(() => assert(view.queryByText('已配对交易'), 'Partial matched report is visible'));
+  await waitFor(() => assert(view.queryByText('数据详情'), 'Partial report keeps scope in collapsed details'));
+  assert(!(view.container.querySelector('details.dataDetails') as HTMLDetailsElement)?.open, 'Scope details are collapsed by default');
+  assert(!view.queryByText('已配对交易绩效') && !view.queryByText('已配对交易日历'), 'Matching headings are removed');
   assert(view.container.querySelector('.statsGrid')?.textContent?.includes('123.45'), 'Matched metrics remain visible');
   assert(view.container.querySelector('[role="grid"]')?.textContent?.includes('123.45'), 'Matched calendar remains visible');
-  assert(view.queryByText('已配对交易已实现盈亏曲线'), 'Curve explicitly describes realized matched PnL');
+  assert(view.queryByText('已实现盈亏曲线'), 'Curve describes realized PnL without a prominent matching disclaimer');
   assert(!view.queryByText('交易账户净值曲线'), 'Matched curve must not claim account equity');
   assert(view.container.textContent?.includes('MISSING_OPENING_LOT') && view.container.textContent.includes('orphan-1'), 'Exclusions and reasons are inspectable');
   assert((view.getByRole('button', { name: '分享 PnL 日历' }) as HTMLButtonElement).disabled, 'Unsupported matched report sharing is disabled');
@@ -118,10 +120,10 @@ try {
   await waitFor(() => assert(requests[requests.length - 1] !== first, 'Second month request issued'));
   const second = requests[requests.length - 1];
   await act(async () => { second.finish(empty()); });
-  await waitFor(() => assert(view.queryByText('无已配对交易'), 'All-unmatched result is a nonnumeric empty state'));
+  await waitFor(() => assert(view.queryByText('暂无盈亏数据'), 'All-unmatched result is a nonnumeric empty state'));
   assert(!view.container.querySelector('.statsGrid') && !view.container.querySelector('.monthSummaryRow'), 'Empty report never fabricates zero account totals');
   await act(async () => { first.finish(makePayload()); });
-  assert(view.queryByText('无已配对交易') && !view.container.querySelector('.statsGrid'), 'Late earlier month cannot resurrect partial data');
+  assert(view.queryByText('暂无盈亏数据') && !view.container.querySelector('.statsGrid'), 'Late earlier month cannot resurrect partial data');
   view.unmount(); hold = false;
 
   // A page refresh reads the current result rather than cached partial metrics.
@@ -131,15 +133,17 @@ try {
   assert(view.queryByText('CURRENCY_MISMATCH') && !view.container.querySelector('.statsGrid'), 'Hard failure does not retain matched values');
   view.unmount();
   payload = empty(); view = mount();
-  await waitFor(() => assert(view.queryByText('无已配对交易'), 'Refresh preserves empty matched scope'));
+  await waitFor(() => assert(view.queryByText('暂无盈亏数据'), 'Refresh preserves empty matched scope'));
   assert(!view.container.querySelector('.statsGrid'), 'Refresh does not synthesize zero');
   view.unmount();
   payload = makePayload(); view = mount();
-  await waitFor(() => assert(view.queryByText('已配对交易'), 'Refresh can recover to partial matched report'));
+  await waitFor(() => assert(view.queryByText('数据详情'), 'Refresh can recover to partial report'));
   view.unmount();
   payload = { ...makePayload(), stats: { ...makePayload().stats, netPnl: 0 }, month_summary: { ...makePayload().month_summary, netPnl: 0 } };
   setLanguage('en'); view = mount();
-  await waitFor(() => assert(view.queryByText('Matched trades only'), 'English scope stays explicit even for genuine zero matched PnL'));
+  await waitFor(() => assert(view.queryByText('Data details'), 'English scope remains inspectable for genuine zero PnL'));
+  assert(!view.queryByText('Matched trades only') && !view.queryByText('Matched trades performance') && !view.queryByText('Key metrics update dynamically with filters.'), 'Requested prominent English copy is removed');
+  assert(!(view.container.querySelector('details.dataDetails') as HTMLDetailsElement)?.open, 'English scope is collapsed');
   assert(view.container.querySelector('.statsGrid')?.textContent?.includes('0.00'), 'Genuine matched zero PnL remains a numeric result');
   view.unmount(); setLanguage('zh');
   hold = true; view = mount();

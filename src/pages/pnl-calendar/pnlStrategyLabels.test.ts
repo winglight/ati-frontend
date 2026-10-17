@@ -1,0 +1,16 @@
+import { mapSpecDeploymentSummary } from '@services/specApi';
+import { getPnlDeploymentId, getPnlStrategyLabel } from './pnlStrategyLabels';
+const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
+const makeDeployment = (fields: Record<string, unknown>) => mapSpecDeploymentSummary({ deploymentId: 43, packageId: 2, versionId: 3, packageName: 'QQQ Noise 100-share risk-consistent research', symbol: 'QQQ', ...fields })!;
+const deployment = makeDeployment({});
+assert(getPnlStrategyLabel('spec-deployment:43', [deployment], true) === 'QQQ Noise 100-share risk-consistent research - QQQ #43', 'Uses name, symbol and deployment number from metadata');
+assert(getPnlStrategyLabel('spec-deployment:44', [makeDeployment({ deploymentId: 44 })], true).endsWith(' #44'), 'Same-name deployments retain distinct IDs');
+assert(getPnlStrategyLabel('spec-deployment:43', [makeDeployment({ symbolOverride: 'IWM' })], true).endsWith(' - IWM #43'), 'Actual override beats default symbol');
+assert(getPnlStrategyLabel('spec-deployment:43', [makeDeployment({ assignedSymbol: 'SPY', symbolOverride: 'IWM' })], true).endsWith(' - SPY #43'), 'Assigned screener symbol takes priority');
+assert(getPnlStrategyLabel('spec-deployment:43', [makeDeployment({ symbol: null })], true) === 'QQQ Noise 100-share risk-consistent research #43', 'Never guesses QQQ from strategy name when symbol is missing');
+assert(getPnlStrategyLabel('spec-deployment:43', [makeDeployment({ symbol: null, subscriptionBindings: [{ symbol: 'MNQ' }, { symbol: 'MNQ' }] })], true).endsWith(' - MNQ #43'), 'Subscription metadata supplies missing default symbol without guessing');
+assert(getPnlStrategyLabel('spec-deployment:43', [], true) === 'Deployment #43', 'Missing or failed metadata has a readable truthful fallback');
+assert(getPnlStrategyLabel('spec-deployment:43', [], false) === '部署 #43', 'Fallback supports Chinese');
+assert(getPnlStrategyLabel('console', [deployment], true) === 'console', 'Nondeployment strategy filter values keep their labels');
+assert(getPnlDeploymentId('spec-deployment:43') === 43 && getPnlDeploymentId('spec-deployment:43-other') === null, 'Only canonical deployment identifiers are parsed');
+console.log('PnL strategy metadata labels passed');
