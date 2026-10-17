@@ -10,7 +10,10 @@ export default function PnlAvailabilityNotice({ loading, error }: { loading: boo
   if (loading) {
     return <div className={styles.availabilityNotice} role="status">{text('Loading PnL data…', '正在加载盈亏数据…')}</div>;
   }
-  if (error instanceof PnLCalendarNoMatchesError) return <PnlMatchedScopeNotice scope={error.reportingScope} />;
+  if (error instanceof PnLCalendarNoMatchesError) return <div className={styles.availabilityNotice} role="status">
+    <strong>{text('No PnL data', '暂无盈亏数据')}</strong>
+    <PnlMatchedScopeNotice scope={error.reportingScope} />
+  </div>;
   const incomplete = error instanceof PnLCalendarUnavailableError ? error : null;
   return <div className={styles.availabilityNotice} role="alert">
     <strong>{text('PnL unavailable', '盈亏暂不可用')}</strong>

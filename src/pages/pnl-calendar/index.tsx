@@ -23,6 +23,8 @@ import LogModal from './LogModal';
 import { buildDailyLogDefaults } from './dailyLogDefaults';
 import PnlShareModal from './PnlShareModal';
 import { fetchBrokerAccountEquity } from '@services/pnlShareApi';
+import { fetchSpecDeployments, type SpecDeploymentSummary } from '@services/specApi';
+import { getPnlDeploymentId, getPnlStrategyLabel } from './pnlStrategyLabels';
 import {
   buildZonedDate,
   formatDateKey,
@@ -393,7 +395,10 @@ function PnLCalendarPage() {
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overviewError, setOverviewError] = useState<Error | null>(null);
   const [loadedOverviewScope, setLoadedOverviewScope] = useState('');
-  const [selectedBrokerAccountId, setSelectedBrokerAccountId] = useState('');
+  const selectedBrokerAccountId = brokerProfiles.find((profile) => profile.profileId === activeBrokerProfileId)?.brokerAccountId ?? '';
+  const brokerAccountScope = JSON.stringify([activeBrokerProfileId, selectedBrokerAccountId]);
+  const [deploymentMetadata, setDeploymentMetadata] = useState<{ scope: string; items: SpecDeploymentSummary[] }>({ scope: '', items: [] });
+  const [loadedEquityScope, setLoadedEquityScope] = useState('');
   const [equityCharts, setEquityCharts] = useState({
     equity: { labels: [] as string[], data: [] as number[] },
     drawdown: { labels: [] as string[], data: [] as number[] }
@@ -457,7 +462,7 @@ function PnLCalendarPage() {
   }, [logModalMode, logModalOpen, token]);
 
   const monthAnchorKey = useMemo(() => formatDateKey(monthAnchor, PNL_TIMEZONE), [monthAnchor]);
-  const overviewScope = JSON.stringify([token, activeBrokerProfileId, dateRange.start, dateRange.end, monthAnchorKey, strategyFilter, symbolFilter]);
+  const overviewScope = JSON.stringify([token, brokerAccountScope, dateRange.start, dateRange.end, monthAnchorKey, strategyFilter, symbolFilter]);
   const overviewScopeRef = useRef(overviewScope);
   overviewScopeRef.current = overviewScope;
   const performanceAvailable = overviewStatus === 'succeeded' && loadedOverviewScope === overviewScope;
@@ -465,10 +470,13 @@ function PnLCalendarPage() {
   const matchedScope = performanceAvailable ? overview.reportingScope
     : loadedOverviewScope === overviewScope && overviewError instanceof PnLCalendarNoMatchesError ? overviewError.reportingScope : undefined;
 
+  const equityScope = JSON.stringify([token, brokerAccountScope, dateRange.start, dateRange.end]);
+  const equityScopeRef = useRef(equityScope);
+  equityScopeRef.current = equityScope;
+
   useEffect(() => {
-    const active = brokerProfiles.find((profile) => profile.profileId === activeBrokerProfileId);
-    setSelectedBrokerAccountId(active?.brokerAccountId ?? '');
-  }, [activeBrokerProfileId, brokerProfiles]);
+    setShareModalOpen(false);
+  }, [brokerAccountScope]);
 
   useEffect(() => {
     if (!token || !selectedBrokerAccountId) {
@@ -480,7 +488,7 @@ function PnLCalendarPage() {
       start: dateRange.start || undefined,
       end: dateRange.end || undefined
     }).then((payload) => {
-      if (cancelled) return;
+      if (cancelled || equityScopeRef.current !== equityScope) return;
       const labels = payload.items.map((item) => item.trading_date_ny);
       const values = payload.items.map((item) => Number(item.latest_equity));
       let peak = Number.NEGATIVE_INFINITY;
@@ -489,11 +497,12 @@ function PnLCalendarPage() {
         return value - peak;
       });
       setEquityCharts({ equity: { labels, data: values }, drawdown: { labels, data: drawdown } });
+      setLoadedEquityScope(equityScope);
     }).catch(() => {
       if (!cancelled) setEquityCharts({ equity: { labels: [], data: [] }, drawdown: { labels: [], data: [] } });
     });
     return () => { cancelled = true; };
-  }, [dateRange.end, dateRange.start, selectedBrokerAccountId, token]);
+  }, [dateRange.end, dateRange.start, equityScope, selectedBrokerAccountId, token]);
 
   const formatPnlValue = (value: number): string => {
     const formatter = new Intl.NumberFormat(locale, {
@@ -615,9 +624,9 @@ function PnLCalendarPage() {
       symbol: symbolFilter.trim() || undefined,
       strategy: strategyFilter,
       monthAnchor: monthAnchorKey
-    }, activeBrokerProfileId ?? '')
+    }, brokerAccountScope)
       .then((nextOverview) => {
-        if (!active) {
+        if (!active || overviewScopeRef.current !== overviewScope) {
           return;
         }
         setOverview(nextOverview);
@@ -626,7 +635,7 @@ function PnLCalendarPage() {
         setDetailTradesByGroup({});
       })
       .catch((error: unknown) => {
-        if (!active) {
+        if (!active || overviewScopeRef.current !== overviewScope) {
           return;
         }
         setOverview((previous) => ({
@@ -643,10 +652,24 @@ function PnLCalendarPage() {
     return () => {
       active = false;
     };
-  }, [activeBrokerProfileId, dateRange.end, dateRange.start, monthAnchorKey, overviewScope, strategyFilter, symbolFilter, token]);
+  }, [brokerAccountScope, dateRange.end, dateRange.start, monthAnchorKey, overviewScope, strategyFilter, symbolFilter, token]);
 
   const strategyOptions = overview.strategyOptions;
   const baseSymbolOptions = overview.baseSymbolOptions;
+  const needsDeploymentMetadata = strategyOptions.some((strategy) => getPnlDeploymentId(strategy) !== null);
+  const metadataScope = JSON.stringify([token, brokerAccountScope]);
+  const deployments = deploymentMetadata.scope === metadataScope ? deploymentMetadata.items : [];
+
+  useEffect(() => {
+    if (!token || !needsDeploymentMetadata) return;
+    let active = true;
+    fetchSpecDeployments(token).then((items) => {
+      if (active) setDeploymentMetadata({ scope: metadataScope, items });
+    }).catch(() => {
+      if (active) setDeploymentMetadata({ scope: metadataScope, items: [] });
+    });
+    return () => { active = false; };
+  }, [metadataScope, needsDeploymentMetadata, token]);
 
   const baseSymbolSuggestions = useMemo(
     () =>
@@ -1210,7 +1233,7 @@ function PnLCalendarPage() {
               type="button"
               className={styles.iconToolbarButton}
               aria-label={l('Share PnL calendar', '分享 PnL 日历')}
-              title={matchedScope ? l('Matched trades only; sharing is not supported yet', '仅已配对交易统计，暂不支持分享') : l('Share PnL calendar', '分享 PnL 日历')}
+              title={matchedScope ? l('Sharing unavailable for this data scope', '当前数据范围暂不支持分享') : l('Share PnL calendar', '分享 PnL 日历')}
               disabled={!performanceAvailable || Boolean(matchedScope)}
               onClick={() => setShareModalOpen(true)}
             >
@@ -1304,21 +1327,8 @@ function PnLCalendarPage() {
             </div>
             <div className={styles.filterField}>
               <select
-                id="pnl-broker-account-filter"
-                className={styles.filterSelect}
-                value={selectedBrokerAccountId}
-                onChange={(event) => setSelectedBrokerAccountId(event.target.value)}
-              >
-                {brokerProfiles.filter((profile) => profile.brokerAccountId).map((profile) => (
-                  <option key={profile.brokerAccountId ?? profile.profileId} value={profile.brokerAccountId ?? ''}>
-                    {profile.maskedAccount ?? profile.displayName} · {profile.environment}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={styles.filterField}>
-              <select
                 id="pnl-strategy-filter"
+                aria-label={l('Strategy', '策略')}
                 className={styles.filterSelect}
                 value={strategyFilter}
                 onChange={(event) => setStrategyFilter(event.target.value)}
@@ -1326,7 +1336,7 @@ function PnLCalendarPage() {
                 <option value="all">{t('pnl_calendar.filters.strategy_all')}</option>
                 {strategyOptions.map((strategy) => (
                   <option key={strategy} value={strategy}>
-                    {strategy}
+                    {getPnlStrategyLabel(strategy, deployments, (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en'))}
                   </option>
                 ))}
               </select>
@@ -1362,8 +1372,8 @@ function PnLCalendarPage() {
         <section className={clsx(styles.calendarLayout, styles.calendarLayoutExpanded)}>
           <div className={styles.calendarCard}>
           <div className={styles.calendarHeader}>
-        <h2 className={styles.calendarTitle}>{matchedScope ? l('Matched trades calendar', '已配对交易日历') : t('pnl_calendar.calendar.title')}</h2>
-        {performanceAvailable ? <div className={styles.monthSummaryRow}>
+        <h2 className={styles.calendarTitle}>{l('PnL Calendar', '盈亏日历')}</h2>
+        {performanceAvailable ? <div className={styles.monthSummaryRow} title={monthSummary.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: monthSummary.matchedSegmentCount }) : undefined}>
           <div className={styles.monthSummaryItem}>
             <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_net')}</span>
             <strong
@@ -1394,7 +1404,6 @@ function PnLCalendarPage() {
             </strong>
           </div>
         </div> : null}
-        {performanceAvailable && monthSummary.matchedSegmentCount != null ? <span>{t('pnl_calendar.detail.matched_segments', { count: monthSummary.matchedSegmentCount })}</span> : null}
         <div className={styles.calendarActions}>
           <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(-1)}>
             {t('pnl_calendar.calendar.prev_month')}
@@ -1487,12 +1496,11 @@ function PnLCalendarPage() {
                       {dayData ? formatPnlValue(dayData.netPnl) : null}
                     </div>
                     {hasTrades ? (
-                      <div className={styles.dayMeta}>
+                      <div className={styles.dayMeta} title={dayData?.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount }) : undefined}>
                         <span className={styles.dayMetaPrimary}>
                           {t('pnl_calendar.calendar.summary_trades_symbols')}: {dayData?.tradeCount ?? 0} /{' '}
                           {dayData?.symbolCount ?? 0}
                         </span>
-                        {dayData?.matchedSegmentCount != null ? <span>{t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount })}</span> : null}
                         <span className={styles.dayMetaSecondary}>
                           {t('pnl_calendar.calendar.summary_win_rate')}: {formatPercent(dayData?.winRate ?? null)}
                         </span>
@@ -1581,8 +1589,8 @@ function PnLCalendarPage() {
       {performanceAvailable ? <ChartsSection
         matchedOnly={Boolean(matchedScope)}
         dailyNet={chartsData.dailyNet}
-        dailyCumulative={matchedScope ? chartsData.dailyCumulative : equityCharts.equity}
-        drawdown={matchedScope ? chartsData.drawdown : equityCharts.drawdown}
+        dailyCumulative={matchedScope ? chartsData.dailyCumulative : loadedEquityScope === equityScope ? equityCharts.equity : EMPTY_OVERVIEW.charts.dailyCumulative}
+        drawdown={matchedScope ? chartsData.drawdown : loadedEquityScope === equityScope ? equityCharts.drawdown : EMPTY_OVERVIEW.charts.drawdown}
         durationPerformance={chartsData.durationPerformance}
         timePerformance={chartsData.timePerformance}
         symbolPerformance={chartsData.symbolPerformance}
@@ -1591,6 +1599,7 @@ function PnLCalendarPage() {
         weeklyStats={chartsData.weeklyStats}
       /> : null}
       <PnlShareModal
+        key={brokerAccountScope}
         open={shareModalOpen && performanceAvailable && !matchedScope}
         token={token ?? ''}
         brokerAccountId={selectedBrokerAccountId || null}

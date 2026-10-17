@@ -239,7 +239,7 @@ const ChartsSection = ({
     <section className={styles.chartsSection}>
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.sectionTitle}>{matchedOnly ? (english ? 'Matched trades charts' : '已配对交易图表') : t('pnl_calendar.charts.title')}</h2>
+          <h2 className={styles.sectionTitle}>{t('pnl_calendar.charts.title')}</h2>
           <p className={styles.sectionSubtitle}>{t('pnl_calendar.charts.subtitle')}</p>
         </div>
       </div>
@@ -250,8 +250,8 @@ const ChartsSection = ({
           <article className={styles.chartCard}>
             <header className={styles.chartHeader}>
               <div>
-                <h3 className={styles.chartTitle}>{matchedOnly ? (english ? 'Matched realized PnL curve' : '已配对交易已实现盈亏曲线') : (english ? 'Broker Account Equity Curve' : '交易账户净值曲线')}</h3>
-                <p className={styles.chartSubtitle}>{matchedOnly ? (english ? 'Cumulative realized PnL of matched trades only; not account equity.' : '仅已配对交易累计已实现盈亏，不代表账户净值。') : (english ? 'Daily broker equity; never reconstructed from orders.' : 'Broker 每日账户净值，不使用订单盈亏回退推算。')}</p>
+                <h3 className={styles.chartTitle}>{matchedOnly ? (english ? 'Realized PnL curve' : '已实现盈亏曲线') : (english ? 'Broker Account Equity Curve' : '交易账户净值曲线')}</h3>
+                {!matchedOnly ? <p className={styles.chartSubtitle}>{english ? 'Daily broker equity' : 'Broker 每日账户净值'}</p> : null}
               </div>
             </header>
             <div className={styles.chartBody}>
@@ -261,7 +261,7 @@ const ChartsSection = ({
                   labels: dailyCumulative.labels,
                   datasets: [
                     {
-                      label: matchedOnly ? (english ? 'Matched realized PnL' : '已配对交易已实现盈亏') : (english ? 'Account equity' : '账户净值'),
+                      label: matchedOnly ? (english ? 'Realized PnL' : '已实现盈亏') : (english ? 'Account equity' : '账户净值'),
                       data: dailyCumulative.data,
                       borderColor: '#2563eb',
                       backgroundColor: 'rgba(37, 99, 235, 0.2)',
@@ -391,8 +391,8 @@ const ChartsSection = ({
           <article className={styles.chartCard}>
             <header className={styles.chartHeader}>
               <div>
-                <h3 className={styles.chartTitle}>{matchedOnly ? (english ? 'Matched realized PnL drawdown' : '已配对交易已实现盈亏回撤') : t('pnl_calendar.charts.drawdown.title')}</h3>
-                <p className={styles.chartSubtitle}>{matchedOnly ? (english ? 'Drawdown within matched realized PnL only' : '仅计算已配对交易已实现盈亏的回撤') : t('pnl_calendar.charts.drawdown.subtitle')}</p>
+                <h3 className={styles.chartTitle}>{matchedOnly ? (english ? 'Realized PnL drawdown' : '已实现盈亏回撤') : t('pnl_calendar.charts.drawdown.title')}</h3>
+                {!matchedOnly ? <p className={styles.chartSubtitle}>{t('pnl_calendar.charts.drawdown.subtitle')}</p> : null}
               </div>
             </header>
             <div className={styles.chartBody}>
