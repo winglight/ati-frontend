@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Modal from '@components/modals/Modal';
-import type { AccountSnapshot, Strategy, ReportingScope } from './reportsApi';
+import type { AccountSnapshot, Strategy, ReportingScope, ReportExclusion } from './reportsApi';
 import styles from './Reports.module.css';
 import { reportMetricsAvailable } from './reportingScope';
 
@@ -30,20 +30,68 @@ function Curve({ points }: { points: AccountSnapshot['byDay'] }) {
     <text x="56" y="235">{points[0]?.date}</text><text x="716" y="235" textAnchor="end">{points[points.length-1]?.date}</text>
   </svg>;
 }
+const executionTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset',
+});
+function executionTime(value?: string | null) {
+  if (!value?.trim()) return '未提供';
+  // A timestamp without an offset must not be silently interpreted in the browser's time zone.
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) return '时间或时区未提供完整';
+  const date = new Date(value.trim());
+  if (Number.isNaN(date.getTime())) return '时间格式不可用';
+  const parts = Object.fromEntries(executionTimeFormat.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} ${parts.timeZoneName} · America/New_York`;
+}
+function decimalText(value?: string | null) {
+  // Preserve execution precision instead of rounding prices to two currency decimals.
+  const text = value?.trim();
+  return text && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(text) ? text : '—';
+}
+const exclusionReasons: Record<string, { label: string; explanation: string }> = {
+  UNMATCHED_OPENING_REMAINDER: {
+    label: '未配对开仓余量',
+    explanation: '在当前报表数据中，这部分开仓数量尚未与平仓成交配对，暂不计入配对收益。可能仍未平仓，未配对本身不代表异常。',
+  },
+  UNMATCHED_CLOSING_REMAINDER: {
+    label: '未配对平仓余量',
+    explanation: '当前报表数据中没有足量可配对的开仓成交，这部分平仓数量暂不计入配对收益。仅凭该状态无法确定具体原因。',
+  },
+};
+function ExcludedExecution({ item }: { item: ReportExclusion }) {
+  const reason = Object.prototype.hasOwnProperty.call(exclusionReasons, item.reason) ? exclusionReasons[item.reason] : undefined;
+  const side = item.side?.trim().toUpperCase();
+  const price = decimalText(item.price);
+  const currency = item.currency?.trim();
+  const version = item.versionId == null ? '' : String(item.versionId).trim();
+  return <li className={styles.exclusionItem}>
+    <div className={styles.exclusionHeading}>
+      <strong>{item.symbol?.trim() || '标的未提供'}</strong>
+      <span>{side === 'BUY' ? '买入' : side === 'SELL' ? '卖出' : '方向未提供'}</span>
+      <span className={styles.exclusionReason}>{reason?.label ?? '未配对成交'}</span>
+    </div>
+    <p className={styles.exclusionExplanation}>{reason?.explanation ?? '当前报表未将这部分数量计入配对收益，具体原因未提供。'}</p>
+    <dl className={styles.exclusionFacts}>
+      <div className={styles.exclusionTime}><dt>成交时间</dt><dd>{executionTime(item.at)}</dd></div>
+      <div><dt>成交数量</dt><dd>{decimalText(item.fillQuantity)}</dd></div>
+      <div><dt>未配对数量</dt><dd>{decimalText(item.quantity)}</dd></div>
+      <div><dt>成交价</dt><dd>{price}{price !== '—' && currency ? ` ${currency}` : ''}</dd></div>
+      {item.strategyName?.trim() && <div><dt>策略</dt><dd>{item.strategyName.trim()}</dd></div>}
+      {version && <div><dt>策略版本</dt><dd>{version}</dd></div>}
+      {item.orderId?.trim() && <div><dt>订单 ID</dt><dd>{item.orderId.trim()}</dd></div>}
+    </dl>
+    <div className={styles.exclusionId}>成交 ID（fillId）：{item.fillId || '未提供'}</div>
+    {!reason && item.reason && <div className={styles.exclusionId}>原因代码：{item.reason}</div>}
+  </li>;
+}
 function ScopeNotice({ scope }: { scope?: ReportingScope }) {
   if (!scope) return null;
-  const reasons: Record<string, string> = {
-    UNMATCHED_OPENING_REMAINDER: '未配对开仓余量',
-    UNMATCHED_CLOSING_REMAINDER: '未配对平仓余量',
-  };
   return <div className={styles.notice} role="status">
     <strong>PAPER 配对成交范围</strong>：仅统计已验证配对的成交，不代表完整账户收益。
-    已配对 {scope.matchedExecutionCount} 笔成交；排除 {scope.excludedExecutionCount} 笔未配对成交（数量 {scope.excludedQuantity}）。
+    已配对 {scope.matchedExecutionCount} 笔成交；排除 {scope.excludedExecutionCount} 笔未配对成交（未配对数量 {scope.excludedQuantity}）。
     {!scope.hasMatchedTrades && <span>当前范围暂无配对成交，收益指标不可用。</span>}
-    {scope.exclusions.length > 0 && <details><summary>查看排除原因</summary><ul>
-      {scope.exclusions.map((item, index) => <li key={`${item.fillId}:${index}`}>
-        {item.fillId} · {reasons[item.reason] ?? item.reason} · 数量 {item.quantity}
-      </li>)}
+    {scope.exclusions.length > 0 && <details className={styles.exclusionDetails}><summary>查看排除原因</summary><ul className={styles.exclusionList}>
+      {scope.exclusions.map((item, index) => <ExcludedExecution key={`${item.fillId}:${index}`} item={item} />)}
     </ul></details>}
   </div>;
 }

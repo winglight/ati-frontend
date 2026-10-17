@@ -6,10 +6,19 @@ export interface Metrics {
   tradeCount: number; winRate: number | null; currency: string | null;
   profitFactor: number | null; maxDrawdown?: string | null; sharpe?: number | null;
 }
+export interface ReportExclusion {
+  fillId: string; reason: string;
+  /** Unmatched remainder, not the full quantity of the execution. */
+  quantity: string;
+  // Older snapshots may lack execution metadata. Do not infer it from IDs.
+  symbol?: string | null; side?: string | null; at?: string | null;
+  fillQuantity?: string | null; price?: string | null; currency?: string | null;
+  orderId?: string | null; strategyName?: string | null; versionId?: number | string | null;
+}
 export interface ReportingScope {
   policy: 'paper_matched_only'; mode: 'PAPER'; hasMatchedTrades: boolean;
   matchedExecutionCount: number; excludedExecutionCount: number; excludedQuantity: string;
-  exclusions: Array<{ fillId: string; reason: string; quantity: string }>;
+  exclusions: ReportExclusion[];
 }
 export interface Contribution extends Metrics {
   ownerId: string; name: string; packageId: number | null; versionId: number | null;
