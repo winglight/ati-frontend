@@ -599,6 +599,8 @@ export interface SpecPerformanceSummaryResponse {
   totalRealizedPnl: number | null;
   totalUnrealizedPnl: number | null;
   totalTradeCount: number;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecDeploymentPerformanceSummary {
@@ -628,6 +630,7 @@ export interface SpecDeploymentPerformanceSummary {
   calculationVersion?: string | null;
   quality?: { status: string; issues: Array<{ code: string }> };
   updatedAt?: string | null;
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecDeploymentPerformanceRangeSummary {
@@ -639,6 +642,8 @@ export interface SpecDeploymentPerformanceRangeSummary {
   totalCommission: number | null;
   totalTradeCount: number;
   totalFilledOrderCount: number;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecPerformanceDayPoint {
@@ -716,6 +721,8 @@ export interface SpecPerformanceDetailResponse {
   ordersPageSize: number;
   ordersTotal: number;
   updatedAt?: string | null;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 interface SpecPackageListResponse {
@@ -974,7 +981,7 @@ const buildHeaders = (token: string, contentType = true): HeadersInit => {
   return headers;
 };
 
-const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}): Promise<T> => {
+const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}, coalesce = true): Promise<T> => {
   const shouldSetContentType = !(init.body instanceof FormData) && (init.body !== undefined || init.method === 'POST' || init.method === 'PUT');
   const url = resolveRequestUrl(path);
   const execute = async (): Promise<T> => {
@@ -1009,7 +1016,7 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitWith
     return (await response.json()) as T;
   };
 
-  if (isCoalescableGetRequest(init)) {
+  if (coalesce && isCoalescableGetRequest(init)) {
     return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
   return execute();
@@ -1400,7 +1407,7 @@ export const fetchSpecRuntimeSummary = async (token: string): Promise<SpecRuntim
   requestJson<SpecRuntimeSummaryResponse>('/specs/runtime/summary', token, { method: 'GET' });
 
 export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPerformanceSummaryResponse> =>
-  requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' });
+  requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' }, false);
 
 export const fetchSpecDeploymentPerformanceList = async (
   token: string,
@@ -1417,7 +1424,8 @@ export const fetchSpecDeploymentPerformanceList = async (
   const payload = await requestJson<SpecDeploymentPerformanceListResponse>(
     params.size > 0 ? `/specs/performance/deployments?${params.toString()}` : '/specs/performance/deployments',
     token,
-    { method: 'GET' }
+    { method: 'GET' },
+    false // Account/profile may change while an identical URL is in flight.
   );
   return payload;
 };
@@ -1452,7 +1460,7 @@ export const fetchSpecDeploymentPerformance = async (
         : `/specs/deployments/${deploymentId}/performance`;
     return requestJson<SpecPerformanceDetailResponse>(path, token, {
       method: 'GET'
-    });
+    }, false);
   };
 
 export const fetchSpecPackagePerformance = async (
@@ -1468,7 +1476,8 @@ export const fetchSpecPackagePerformance = async (
   return requestJson<SpecPerformanceDetailResponse>(
     `/specs/packages/${packageId}/performance${suffix}`,
     token,
-    { method: 'GET' }
+    { method: 'GET' },
+    false
   );
 };
 

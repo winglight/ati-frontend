@@ -51,7 +51,7 @@ try {
   let view = mount();
   await waitFor(() => assert(view.queryByText('完成交易数'), 'Completed trade card has explicit label'));
   assert(view.getByText('完成交易数').closest('article')?.textContent?.includes('3'), 'Card shows three completed trades');
-  assert(view.getAllByText('匹配成交片段 4 段').length >= 2, 'Stats, month and day expose four matched segments');
+  assert(view.getAllByTitle('匹配成交片段 4 段').length >= 2, 'Stats, month and day preserve four segment counts in tooltips');
   fireEvent.click(view.getByTitle(mixed.days[0].date));
   const dialog = view.getByRole('dialog');
   assert(within(dialog).getByRole('columnheader', { name: '完成交易数' }) && within(dialog).getByRole('columnheader', { name: '匹配成交片段' }), 'Grouped table distinguishes completed trades from segments');
@@ -67,7 +67,7 @@ try {
   view = mount();
   await waitFor(() => assert(view.queryByTitle(partial.days[0].date), 'Zero-round partial exit remains clickable'));
   assert(view.getByText('完成交易数').closest('article')?.textContent?.includes('0'), 'Partial exit keeps actual zero completed rounds');
-  assert(view.getAllByText('匹配成交片段 1 段').length >= 2, 'Partial exit shows one matched segment');
+  assert(view.getAllByTitle('匹配成交片段 1 段').length >= 2, 'Partial exit preserves one segment in tooltips');
   fireEvent.click(view.getByTitle(partial.days[0].date));
   fireEvent.click(view.getByRole('button', { name: '查看明细' }));
   await waitFor(() => assert(view.baseElement.querySelectorAll('.cellId').length === 1, 'Zero-round partial exit loads its matched detail row'));
@@ -77,7 +77,7 @@ try {
   payload = { ...mixed, days: mixed.days.map(day => ({ ...day, matchedSegmentCount: 0 })) };
   view = mount();
   await waitFor(() => assert(view.queryByTitle(mixed.days[0].date), 'Explicit zero additive metadata must not suppress existing completed-trade detail'));
-  assert(view.getAllByText('匹配成交片段 0 段').length > 0, 'Explicit zero segment count stays visible rather than falling back');
+  assert(view.getAllByTitle('匹配成交片段 0 段').length > 0, 'Explicit zero segment count remains inspectable rather than falling back');
   view.unmount();
 
   setLanguage('en'); payload = mixed; view = mount();

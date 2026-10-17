@@ -9,6 +9,7 @@ import { useAppSelector } from '@store/hooks';
 import PeriodNavigator, { today, performanceRange, type Period } from '@features/reports/PeriodNavigator';
 import { useTranslation } from '@i18n';
 import styles from './SpecPerformanceModal.module.css';
+import { specPerformanceHint } from './specPerformanceHint';
 
 interface SpecPerformanceModalProps {
   open: boolean;
@@ -50,6 +51,11 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = useCallback((english: string, chinese: string) => isEnglish ? english : chinese, [isEnglish]);
   const token = useAppSelector((state) => state.auth.token);
+  const brokerScope = useAppSelector((state) => {
+    const runtime = state.brokerRuntime;
+    const profile = runtime.profiles.find((item) => item.profileId === runtime.activeProfileId);
+    return JSON.stringify([runtime.activeProfileId, profile?.brokerAccountId]);
+  });
   const [items, setItems] = useState<SpecDeploymentPerformanceSummary[]>([]);
   const [summary, setSummary] = useState<SpecDeploymentPerformanceRangeSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -66,6 +72,8 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     }
     let cancelled = false;
     setLoading(true);
+    setItems([]);
+    setSummary(null);
     void fetchSpecDeploymentPerformanceList(token, { startTime, endTime, scopeKind: "package" })
       .then(async (response) => {
         if (cancelled) {
@@ -89,7 +97,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     return () => {
       cancelled = true;
     };
-  }, [endTime, l, open, startTime, token]);
+  }, [brokerScope, endTime, l, open, startTime, token]);
 
   const orderedItems = useMemo(
     () =>
@@ -138,7 +146,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
           {sortDir === 'asc' ? l('Ascending', '升序') : l('Descending', '降序')}
         </button>
       </div>
-      <div className={styles.summaryGrid}>
+      <div className={styles.summaryGrid} title={specPerformanceHint(summary, isEnglish)}>
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>{l('Total Realized', '已实现毛 PnL')}</span>
           <strong>{formatNumber(summary?.totalRealizedPnl ?? null)}</strong>
@@ -178,7 +186,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
             </thead>
             <tbody>
               {orderedItems.map((item) => (
-                <tr key={item.deploymentId}>
+                <tr key={item.deploymentId} title={specPerformanceHint(item, isEnglish)}>
                   <td>{item.packageName || item.packageKey}</td>
                   <td>{item.symbol ?? '—'}</td>
                   <td>{item.status}</td>
