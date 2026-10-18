@@ -1,5 +1,7 @@
+import { SessionRecoveryScreen } from '@components/auth/SessionRecovery';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import EulaConsent from '@components/auth/EulaConsent';
 import LoginDialog from '@components/auth/LoginDialog';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loginWithCredentials } from '@store/thunks/auth';
@@ -21,6 +23,7 @@ function LoginPage() {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const authError = useAppSelector((state) => state.auth.error);
   const allowAnonymous = isAnonymousAccessAllowed();
   const state = location.state as LocationState | null;
@@ -32,12 +35,14 @@ function LoginPage() {
     : allowAnonymous || hasAuthenticatedToken;
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || (!allowAnonymous && consentStatus !== 'accepted')) {
       return;
     }
     navigate(redirectTarget, { replace: true });
-  }, [isAuthenticated, navigate, redirectTarget]);
+  }, [isAuthenticated, allowAnonymous, consentStatus, navigate, redirectTarget]);
 
+  if (isAuthenticated && !allowAnonymous && consentStatus !== 'accepted') return <EulaConsent />;
+  if (authStatus === 'unavailable') return <SessionRecoveryScreen />;
   if (authStatus === 'loading') {
     return <LoadingIndicator message={l('Restoring session...', '正在恢复登录状态...')} />;
   }

@@ -1578,7 +1578,7 @@ function SpecStrategyDetailModal({
     () => [
       { label: l('Period PnL', '区间 PnL'), value: formatNumber(performance?.netPnl ?? null) },
       { label: l('Period Trades', '区间交易'), value: formatInteger(performance?.tradeCount ?? null) },
-      { label: l('Cumulative Equity', '累计净值'), value: formatNumber(performance?.netPnl ?? null) },
+      { label: l('Net Realized PnL', '已实现净 PnL'), value: formatNumber(performance?.netPnl ?? null) },
       { label: 'Realized', value: formatNumber(performance?.realizedPnl ?? null) },
       { label: 'Unrealized', value: formatNumber(performance?.unrealizedPnl ?? null) },
       { label: 'Commission', value: formatNumber(performance?.commission ?? null) },
@@ -2096,7 +2096,7 @@ function SpecStrategyDetailModal({
                         <tr key={day.date}>
                           <td>{day.date}</td>
                           <td>{day.tradeCount}</td>
-                          <td className={day.netPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
+                          <td className={day.netPnl != null && day.netPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
                             {formatSignedNumber(day.netPnl)}
                           </td>
                         </tr>

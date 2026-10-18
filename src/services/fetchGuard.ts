@@ -1,6 +1,7 @@
-import { logout } from '@store/slices/authSlice';
+import { requireEulaConsent } from '@store/slices/authSlice';
+import { checkCurrentEula } from '@store/thunks/auth';
 import { addToast } from '@store/slices/toastSlice';
-import { canRecoverStoredSession, loadStoredSession, persistAccessToken } from '@store/thunks/auth';
+import { browserSession, SessionSupersededError } from './browserSession';
 import type { AppStore } from '@store/index';
 import { requestMembershipPurchase } from './membershipPurchase';
 import { getApiBaseUrl } from './config';
@@ -23,16 +24,29 @@ const recentConsoleErrors: ConsoleErrorEntry[] = [];
 const MAX_RESPONSE_TEXT = 1500;
 const MAX_CONSOLE_ERROR_ENTRIES = 80;
 const CONSOLE_ERROR_WINDOW_MS = 15000;
-let unauthorizedRedirecting = false;
-let sessionRecoveryInFlight = false;
 let guardInstalled = false;
 let consoleCaptureInstalled = false;
 
 const nowMs = (): number => Date.now();
 
-const isAuthLoginRequest = (url: string): boolean => url.includes('/api/login');
+const isAuthRequest = (url: string): boolean => /\/(?:api\/)?(?:login|auth\/(?:refresh|logout)|license\/eula\/accept)(?:[?/#]|$)/.test(url);
 
-const isAuthRequest = (url: string): boolean => isAuthLoginRequest(url);
+// Match the backend's API namespaces, not arbitrary same-origin assets or
+// unrelated services hosted alongside an explicitly configured backend.
+export const isBrowserSessionApiRequest = (url: string): boolean => {
+  try {
+    const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+    const request = new URL(url, origin);
+    const backend = new URL(getApiBaseUrl() || origin, origin);
+    if (!['http:', 'https:'].includes(request.protocol) || request.origin !== backend.origin || request.username || request.password) return false;
+    const basePath = backend.pathname.replace(/\/$/, '');
+    if (basePath && !request.pathname.startsWith(`${basePath}/`)) return false;
+    const path = request.pathname.slice(basePath.length).replace(/^(?:\/api)+(?=\/|$)/, '');
+    return (/^\/(?:account|orders|risk|specs?|system|notifications|market|data|trade_logs|config|audit|services|runtime|screeners|indicators|license|admin|app)(?:\/|$)/.test(path)
+      || /^\/(?:auth\/(?:me|preferences)|cloud\/issues)(?:\/|$)/.test(path))
+      && !isAuthRequest(request.pathname);
+  } catch { return false; }
+};
 
 // Only the application and its configured backend belong to the global guard.
 // External requests retain their response/rejection without app toasts or auth handling.
@@ -60,7 +74,7 @@ export const isCloudBindingRequiredFailure = (
 );
 
 const toRequestKey = (input: RequestInfo | URL, init?: RequestInit): string => {
-  const method = (init?.method ?? 'GET').toUpperCase();
+  const method = toMethod(input, init);
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   return `${method} ${url}`;
 };
@@ -258,9 +272,7 @@ const recordFailure = (key: string, statusCode: number): FailureState => {
     count = previous.count + 1;
   }
   let cooldownUntil = 0;
-  if (statusCode === 401) {
-    cooldownUntil = now + 30000;
-  } else if (count >= 3 && statusCode >= 400) {
+  if (count >= 3 && statusCode >= 400 && statusCode !== 401) {
     cooldownUntil = now + 10000;
   }
   const current: FailureState = { count, lastFailedAt: now, cooldownUntil, statusCode };
@@ -338,61 +350,6 @@ const dispatchRequestToast = (
   );
 };
 
-const handleUnauthorized = (
-  store: AppStore,
-  method: string,
-  url: string,
-  requestBody: string,
-  responseText: string
-): void => {
-  if (canRecoverStoredSession()) {
-    if (!sessionRecoveryInFlight) {
-      sessionRecoveryInFlight = true;
-      persistAccessToken(null);
-      store.dispatch(logout());
-      const recovery = store.dispatch(loadStoredSession());
-      void recovery
-        .unwrap()
-        .then(() => {
-          sessionRecoveryInFlight = false;
-          clearUnauthorizedFailures();
-        })
-        .catch(() => {
-          sessionRecoveryInFlight = false;
-          persistAccessToken(null);
-          store.dispatch(logout());
-          if (!window.location.pathname.startsWith('/login')) {
-            window.location.assign('/login?reason=session_expired');
-          }
-        });
-    }
-    return;
-  }
-
-  persistAccessToken(null);
-  store.dispatch(logout());
-  dispatchRequestToast(store, {
-    statusCode: 401,
-    method,
-    url,
-    requestBody,
-    responseText,
-    message: '登录状态失效，已自动跳转到登录页',
-    expected: '接口返回 200 且会话有效',
-    result: '接口返回 401，当前会话已失效'
-  });
-  if (unauthorizedRedirecting) {
-    return;
-  }
-  unauthorizedRedirecting = true;
-  const currentPath = window.location.pathname;
-  if (!currentPath.startsWith('/login')) {
-    window.location.assign('/login?reason=session_expired');
-    return;
-  }
-  unauthorizedRedirecting = false;
-};
-
 export const installGlobalFetchGuard = (store: AppStore): void => {
   if (guardInstalled || typeof window === 'undefined') {
     return;
@@ -400,6 +357,21 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
   installConsoleErrorCapture();
   guardInstalled = true;
   const originalFetch = window.fetch.bind(window);
+  let tokenGeneration = browserSession.getGeneration();
+  const sessionTokens = new Set<string>();
+  const initialToken = browserSession.getToken();
+  if (initialToken) sessionTokens.add(initialToken);
+  browserSession.subscribe((event) => {
+    if (event.type === 'ended') {
+      failureMap.clear(); recentConsoleErrors.length = 0; sessionTokens.clear();
+    } else if (event.type === 'session') {
+      if (tokenGeneration !== browserSession.getGeneration()) sessionTokens.clear();
+      tokenGeneration = browserSession.getGeneration();
+      sessionTokens.add(event.token);
+      // Retain only a bounded in-memory history for legacy tokens without sid.
+      if (sessionTokens.size > 8) sessionTokens.delete(sessionTokens.values().next().value as string);
+    }
+  });
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = toMethod(input, init);
@@ -411,7 +383,14 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     }
 
     const key = toRequestKey(input, init);
-    const requestBody = truncate(safeStringify(init?.body ?? ''));
+    const requestBody = isAuthRequest(url) ? '[authentication request redacted]' : truncate(safeStringify(init?.body ?? ''));
+    const generation = browserSession.getGeneration();
+    const originalHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const authorization = originalHeaders.get('Authorization');
+    const suppliedToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const currentToken = tokenGeneration === generation ? browserSession.getToken() : null;
+    const usesBrowserSession = isBrowserSessionApiRequest(url) && (!authorization
+      || Boolean(tokenGeneration === generation && suppliedToken && sessionTokens.has(suppliedToken)));
 
     if (shouldThrottleRequest(key)) {
       const previous = failureMap.get(key);
@@ -430,16 +409,53 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       throw new Error(`Request throttled for repeated failure: ${method} ${url}`);
     }
 
-    const response = await originalFetch(input, init);
+    let requestInit = init;
+    const requestHeaders = new Headers(originalHeaders);
+    if (usesBrowserSession && currentToken) {
+      // Every protected first send needs access Bearer auth: the HttpOnly cookie
+      // is refresh-only. Join any renewal before sending, including for writes.
+      const token = await browserSession.recover();
+      if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+      requestHeaders.set('Authorization', `Bearer ${token}`);
+      requestInit = { ...init, headers: requestHeaders };
+    }
+    const failedToken = requestHeaders.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
+    let response = await originalFetch(input, requestInit);
+    if (!isAuthRequest(url) && generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    if (usesBrowserSession && shouldRecoverSessionFromUnauthorized(response, url)) {
+      try {
+        const token = await browserSession.recover(failedToken);
+        if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+        clearUnauthorizedFailures();
+        // Trading writes can have ambiguous outcomes. Never replay them automatically.
+        if (method === 'GET' || method === 'HEAD') {
+          const headers = new Headers(requestHeaders);
+          headers.set('Authorization', `Bearer ${token}`);
+          response = await originalFetch(input, { ...init, headers });
+          if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+        }
+      } catch (error) {
+        // Preserve network/503 state; the central coordinator classifies only refresh 401 as terminal.
+        if (error instanceof SessionSupersededError) throw error;
+        throw error;
+      }
+    }
     if (response.ok) {
       clearFailure(key);
       return response;
     }
 
+    if (isAuthRequest(url)) return response;
     const rawResponseText = truncate(await response.clone().text());
+    if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
     const responsePayload = parseJsonRecord(rawResponseText);
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
+    if (response.status === 403 && errorCode === 'eula_acceptance_required') {
+      store.dispatch(requireEulaConsent());
+      void store.dispatch(checkCurrentEula());
+      return response;
+    }
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
@@ -489,7 +505,8 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
 
     if (statusCode === 401) {
       if (shouldRecoverSessionFromUnauthorized(response, url)) {
-        handleUnauthorized(store, method, url, requestBody, responseText);
+        // Recovery already ran once above. A second 401 is surfaced without a loop.
+        return response;
       } else if (!isAuthRequest(url)) {
         dispatchRequestToast(store, {
           statusCode,

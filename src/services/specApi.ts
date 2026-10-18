@@ -240,8 +240,9 @@ export interface SpecDeploymentStartResponse {
 
 export interface SpecDeploymentDailyMetrics {
   deploymentId: number;
-  dailyPnl: number;
-  dailyTrades: number;
+  dailyPnl: number | null;
+  dailyTrades: number | null;
+  tradingDate?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -595,9 +596,11 @@ export interface SpecPerformanceSummaryResponse {
   versionCount: number;
   deploymentCount: number;
   activeDeploymentCount: number;
-  totalRealizedPnl: number;
-  totalUnrealizedPnl: number;
+  totalRealizedPnl: number | null;
+  totalUnrealizedPnl: number | null;
   totalTradeCount: number;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecDeploymentPerformanceSummary {
@@ -610,10 +613,10 @@ export interface SpecDeploymentPerformanceSummary {
   status: string;
   symbol?: string | null;
   runId?: string | null;
-  netPnl: number;
-  realizedPnl: number;
-  unrealizedPnl: number;
-  commission: number;
+  netPnl: number | null;
+  realizedPnl: number | null;
+  unrealizedPnl: number | null;
+  commission: number | null;
   tradeCount: number;
   filledOrderCount: number;
   winRate?: number | null;
@@ -623,25 +626,31 @@ export interface SpecDeploymentPerformanceSummary {
   openPositionGroupCount: number;
   closedPositionGroupCount: number;
   lastHeartbeatAt?: string | null;
+  ledgerRevision?: string | null;
+  calculationVersion?: string | null;
+  quality?: { status: string; issues: Array<{ code: string }> };
   updatedAt?: string | null;
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecDeploymentPerformanceRangeSummary {
   deploymentCount: number;
   activeDeploymentCount: number;
-  totalNetPnl: number;
-  totalRealizedPnl: number;
-  totalUnrealizedPnl: number;
-  totalCommission: number;
+  totalNetPnl: number | null;
+  totalRealizedPnl: number | null;
+  totalUnrealizedPnl: number | null;
+  totalCommission: number | null;
   totalTradeCount: number;
   totalFilledOrderCount: number;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 export interface SpecPerformanceDayPoint {
   date: string;
-  realizedPnl: number;
-  unrealizedPnl: number;
-  netPnl: number;
+  realizedPnl: number | null;
+  unrealizedPnl: number | null;
+  netPnl: number | null;
   tradeCount: number;
 }
 
@@ -662,6 +671,9 @@ export interface SpecPerformanceOrderSummary {
   signalNodeId?: string | null;
   correlationId?: string | null;
   executedAt?: string | null;
+  ledgerRevision?: string | null;
+  calculationVersion?: string | null;
+  quality?: { status: string; issues: Array<{ code: string }> };
   updatedAt?: string | null;
   metadata: Record<string, unknown>;
 }
@@ -709,6 +721,8 @@ export interface SpecPerformanceDetailResponse {
   ordersPageSize: number;
   ordersTotal: number;
   updatedAt?: string | null;
+  quality?: { status: string; issues: Array<{ code: string }>; metricStatus?: string };
+  reportingScope?: { policy: string; hasMatchedTrades: boolean; excludedExecutionCount?: number } | null;
 }
 
 interface SpecPackageListResponse {
@@ -967,7 +981,7 @@ const buildHeaders = (token: string, contentType = true): HeadersInit => {
   return headers;
 };
 
-const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}): Promise<T> => {
+const requestJson = async <T>(path: string, token: string, init: RequestInitWithJson = {}, coalesce = true): Promise<T> => {
   const shouldSetContentType = !(init.body instanceof FormData) && (init.body !== undefined || init.method === 'POST' || init.method === 'PUT');
   const url = resolveRequestUrl(path);
   const execute = async (): Promise<T> => {
@@ -1002,7 +1016,7 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitWith
     return (await response.json()) as T;
   };
 
-  if (isCoalescableGetRequest(init)) {
+  if (coalesce && isCoalescableGetRequest(init)) {
     return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
   return execute();
@@ -1164,7 +1178,7 @@ export const fetchSpecDeploymentDailyMetrics = async (
   }
   const params = new URLSearchParams();
   ids.forEach((deploymentId) => params.append('deployment_ids', String(deploymentId)));
-  const payload = await requestJson<{ items?: unknown }>(
+  const payload = await requestJson<{ items?: unknown; tradingDate?: string }>(
     `/orders/spec-daily-metrics?${params.toString()}`,
     token,
     { method: 'GET' }
@@ -1178,10 +1192,11 @@ export const fetchSpecDeploymentDailyMetrics = async (
     }
     const record = item as Record<string, unknown>;
     const deploymentId = Number(record.deploymentId);
-    const dailyPnl = Number(record.dailyPnl);
-    const dailyTrades = Number(record.dailyTrades);
-    return Number.isInteger(deploymentId) && deploymentId > 0 && Number.isFinite(dailyPnl) && Number.isFinite(dailyTrades)
-      ? [{ deploymentId, dailyPnl, dailyTrades: Math.round(dailyTrades) }]
+    const dailyPnl = record.dailyPnl == null ? null : Number(record.dailyPnl);
+    const quality = record.quality as {status?: string} | undefined;
+    const dailyTrades = record.dailyTrades == null || quality?.status === 'INCOMPLETE' ? null : Number(record.dailyTrades);
+    return Number.isInteger(deploymentId) && deploymentId > 0 && (dailyPnl === null || Number.isFinite(dailyPnl)) && (dailyTrades === null || Number.isFinite(dailyTrades))
+      ? [{ deploymentId, dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), ...(payload.tradingDate ? {tradingDate:payload.tradingDate} : {}) }]
       : [];
   });
 };
@@ -1392,13 +1407,14 @@ export const fetchSpecRuntimeSummary = async (token: string): Promise<SpecRuntim
   requestJson<SpecRuntimeSummaryResponse>('/specs/runtime/summary', token, { method: 'GET' });
 
 export const fetchSpecPerformanceSummary = async (token: string): Promise<SpecPerformanceSummaryResponse> =>
-  requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' });
+  requestJson<SpecPerformanceSummaryResponse>('/specs/performance/summary', token, { method: 'GET' }, false);
 
 export const fetchSpecDeploymentPerformanceList = async (
   token: string,
-  options: { startTime?: string | null; endTime?: string | null } = {}
+  options: { startTime?: string | null; endTime?: string | null; scopeKind?: "package" | "deployment" } = {}
 ): Promise<SpecDeploymentPerformanceListResponse> => {
   const params = new URLSearchParams();
+  if (options.scopeKind) params.set("scope_kind", options.scopeKind);
   if (options.startTime) {
     params.set('start_time', options.startTime);
   }
@@ -1408,7 +1424,8 @@ export const fetchSpecDeploymentPerformanceList = async (
   const payload = await requestJson<SpecDeploymentPerformanceListResponse>(
     params.size > 0 ? `/specs/performance/deployments?${params.toString()}` : '/specs/performance/deployments',
     token,
-    { method: 'GET' }
+    { method: 'GET' },
+    false // Account/profile may change while an identical URL is in flight.
   );
   return payload;
 };
@@ -1443,7 +1460,7 @@ export const fetchSpecDeploymentPerformance = async (
         : `/specs/deployments/${deploymentId}/performance`;
     return requestJson<SpecPerformanceDetailResponse>(path, token, {
       method: 'GET'
-    });
+    }, false);
   };
 
 export const fetchSpecPackagePerformance = async (
@@ -1459,7 +1476,8 @@ export const fetchSpecPackagePerformance = async (
   return requestJson<SpecPerformanceDetailResponse>(
     `/specs/packages/${packageId}/performance${suffix}`,
     token,
-    { method: 'GET' }
+    { method: 'GET' },
+    false
   );
 };
 

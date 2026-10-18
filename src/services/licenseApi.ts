@@ -154,6 +154,8 @@ export const resolveLicenseStartupAction = (
 };
 
 export interface EulaPayload {
+  accepted: boolean;
+  accepted_version: string | null;
   version: string;
   document_path: string;
   content: string;
@@ -284,14 +286,14 @@ export const changeBillingInterval = async (
     body: JSON.stringify({ billing_interval: billingInterval })
   });
 
-export const fetchCurrentEula = async (): Promise<EulaPayload> =>
-  requestJson<EulaPayload>('/api/license/eula/current');
+export const fetchCurrentEula = async (token?: string): Promise<EulaPayload> =>
+  requestJson<EulaPayload>('/api/license/eula/current', { headers: authHeaders(token) });
 
-export const acceptCurrentEula = async (token: string): Promise<EulaPayload> =>
+export const acceptCurrentEula = async (token: string, version?: string): Promise<EulaPayload> =>
   requestJson<EulaPayload>('/api/license/eula/accept', {
     method: 'POST',
     headers: authHeaders(token),
-    body: JSON.stringify({ agreed: true })
+    body: JSON.stringify({ agreed: true, ...(version ? { version } : {}) })
   });
 
 export const joinLicenseWaitingList = async (payload: {

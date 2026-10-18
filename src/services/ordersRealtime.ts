@@ -3,6 +3,7 @@ import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
 import {
+  listOrders,
   mapOrderEventToChanges,
   mapOrderRecord,
   type OrderEventPayload
@@ -70,6 +71,9 @@ export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
   private accountRefreshTimer: number | null = null;
   private started = false;
+  private pnlRefreshTimer: number | null = null;
+  private pnlRevision = 0;
+  private pnlRefreshRunning = false;
   private recentOrderNotifications = new Map<string, number>();
   private pendingFailureNotifications = new Map<string, number>();
   private readonly orderNotificationDedupeWindowMs = 4000;
@@ -96,6 +100,9 @@ export class OrdersRealtimeClient {
 
   async disconnect() {
     this.started = false;
+    this.pnlRevision += 1;
+    if (this.pnlRefreshTimer !== null) window.clearTimeout(this.pnlRefreshTimer);
+    this.pnlRefreshTimer = null;
     if (this.accountRefreshTimer) {
       window.clearTimeout(this.accountRefreshTimer);
       this.accountRefreshTimer = null;
@@ -483,6 +490,73 @@ export class OrdersRealtimeClient {
     }
   }
 
+  private canonicalPending(payload: OrderEventPayload): OrderEventPayload {
+    const raw = payload as Record<string, unknown>;
+    if (raw.pnl_source === 'canonical_ledger') return payload;
+    const existing = raw.pnl_invalidated === false
+      ? this.stateProvider?.().orders.items.find((order) => order.id === resolveOrderIdentifier(payload))
+      : undefined;
+    if (existing?.pnlSource === 'canonical_ledger') {
+      return { ...payload, pnl: existing.pnl, realized_pnl: existing.realizedPnl,
+        unrealized_pnl: existing.unrealizedPnl, pnl_source: existing.pnlSource,
+        pnl_quality: existing.pnlQuality, pnl_estimated: false,
+        broker_reported_pnl: raw.pnl ?? raw.realized_pnl, commission_source: 'broker_reported'
+      } as OrderEventPayload;
+    }
+    return {
+      ...payload, broker_reported_pnl: raw.pnl ?? raw.realized_pnl,
+      pnl: null, realized_pnl: null, unrealized_pnl: null, pnl_estimated: false,
+      pnl_source: 'canonical_ledger', pnl_quality: 'UNAVAILABLE', commission_source: 'broker_reported'
+    } as OrderEventPayload;
+  }
+
+  private invalidateCanonicalPnl() {
+    this.pnlRevision += 1;
+    this.scheduleCanonicalRefresh();
+  }
+
+  private scheduleCanonicalRefresh() {
+    if (!this.started || !this.stateProvider || this.pnlRefreshTimer !== null || this.pnlRefreshRunning) return;
+    this.pnlRefreshTimer = window.setTimeout(() => {
+      this.pnlRefreshTimer = null;
+      void this.refreshCanonicalPnl();
+    }, this.refreshDebounceMs);
+  }
+
+  private async refreshCanonicalPnl() {
+    const token = this.tokenProvider();
+    const state = this.stateProvider?.();
+    if (!this.started || !token || !state) return;
+    const revision = this.pnlRevision;
+    const selection = JSON.stringify([state.orders.page, state.orders.pageSize, state.orders.filters]);
+    const { page, pageSize, filters } = state.orders;
+    this.pnlRefreshRunning = true;
+    try {
+      const result = await listOrders(token, {
+        page, pageSize, status: filters.status.length ? filters.status : undefined,
+        symbol: filters.symbol.trim() || undefined, source: filters.source.trim() || undefined,
+        includeDeleted: filters.includeDeleted
+      });
+      const current = this.stateProvider?.();
+      if (!this.started || this.tokenProvider() !== token || revision !== this.pnlRevision || !current
+        || selection !== JSON.stringify([current.orders.page, current.orders.pageSize, current.orders.filters])) return;
+      const visible = new Set(current.orders.items.map((order) => order.id));
+      for (const order of result.items) {
+        if (!visible.has(order.id) || order.pnlSource !== 'canonical_ledger') continue;
+        this.dispatch(updateOrder({ id: order.id, changes: {
+          pnl: order.pnl, realizedPnl: order.realizedPnl, unrealizedPnl: order.unrealizedPnl,
+          pnlEstimated: order.pnlEstimated, pnlSource: order.pnlSource, pnlQuality: order.pnlQuality,
+          brokerReportedPnl: order.brokerReportedPnl, commissionSource: order.commissionSource
+        } }));
+      }
+    } catch {
+      // Retry on the next source event or page load, never poll or substitute broker PnL.
+    } finally {
+      this.pnlRefreshRunning = false;
+      if (revision !== this.pnlRevision) this.scheduleCanonicalRefresh();
+    }
+  }
+
   private handleEvent(envelope: WebSocketEnvelope) {
     if (!envelope.event) {
       return;
@@ -498,7 +572,8 @@ export class OrdersRealtimeClient {
         break;
       case 'orders.status':
         if (payload) {
-          this.dispatch(upsertOrder(mapOrderRecord(payload)));
+          this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
+          if ((payload as Record<string, unknown>).pnl_invalidated !== false) this.invalidateCanonicalPnl();
           const statusText =
             typeof payload.status === 'string' ? payload.status.trim().toLowerCase() : '';
           const normalizedStatus = statusText.replace(/\s+/g, ' ');
@@ -524,8 +599,9 @@ export class OrdersRealtimeClient {
         break;
       case 'orders.fill':
         if (payload) {
-          this.dispatch(upsertOrder(mapOrderRecord(payload)));
-          const update = mapOrderEventToChanges(payload);
+          this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
+          this.invalidateCanonicalPnl();
+          const update = mapOrderEventToChanges(this.canonicalPending(payload));
           if (update) {
             this.dispatch(updateOrder(update));
           }
@@ -550,7 +626,8 @@ export class OrdersRealtimeClient {
     const orderRecords = Array.isArray(snapshot.orders) ? snapshot.orders : [];
     const items = orderRecords
       .filter((item): item is OrderEventPayload => Boolean(item && typeof item === 'object'))
-      .map((item) => mapOrderRecord(item));
+      .map((item) => mapOrderRecord(this.canonicalPending(item)));
+    this.invalidateCanonicalPnl();
     const total =
       typeof snapshot.total === 'number' && Number.isFinite(snapshot.total)
         ? snapshot.total

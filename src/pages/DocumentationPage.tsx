@@ -94,12 +94,7 @@ function DocumentationPage() {
     }
     return window.localStorage.getItem(AUTH_HEADER_NAME_KEY) ?? 'Authorization';
   });
-  const [authHeaderValue, setAuthHeaderValue] = useState<string>(() => {
-    if (typeof window === 'undefined') {
-      return '';
-    }
-    return window.localStorage.getItem(AUTH_HEADER_VALUE_KEY) ?? '';
-  });
+  const [authHeaderValue, setAuthHeaderValue] = useState('');
 
   useEffect(() => {
     if (status === 'idle') {
@@ -118,7 +113,7 @@ function DocumentationPage() {
     if (typeof window === 'undefined') {
       return;
     }
-    window.localStorage.setItem(AUTH_HEADER_VALUE_KEY, authHeaderValue);
+    window.localStorage.removeItem(AUTH_HEADER_VALUE_KEY);
   }, [authHeaderValue]);
 
   const headerActions = useMemo<HeaderAction[]>(() => {

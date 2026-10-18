@@ -1,9 +1,14 @@
-import type { OrderItem } from '@features/dashboard/types';
-import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
+import { registerSessionCache } from './sessionCache';
 import { resolveRequestUrl } from './config.js';
 
 export interface PnLCalendarTrade {
   TransactionID: string;
+  RoundTripID?: string | null;
+  RoundTripOpenDateTime?: string | null;
+  RoundTripCloseDateTime?: string | null;
+  RoundTripCompleted?: boolean;
+  Commission?: number | null;
+  GrossPnlRealized?: number | null;
   EntryTransactionID?: string | null;
   PnlAllocation?: 'entry_price' | 'quantity' | null;
   Symbol: string;
@@ -25,11 +30,12 @@ export interface PnLCalendarTrade {
 }
 
 export interface PnLCalendarGroup {
+  matchedSegmentCount?: number | null;
   key: string;
   date: string;
   symbol: string;
   instrument: string | null;
-  side: 'Long' | 'Short';
+  side: 'Long' | 'Short' | 'Mixed';
   tradeTimes: number;
   netPnl: number;
   netRoi: number | null;
@@ -41,6 +47,7 @@ export interface PnLCalendarGroup {
 }
 
 export interface PnLCalendarDayAggregate {
+  matchedSegmentCount?: number | null;
   date: string;
   netPnl: number;
   tradeCount: number;
@@ -52,6 +59,7 @@ export interface PnLCalendarDayAggregate {
 }
 
 export interface PnLCalendarMonthSummary {
+  matchedSegmentCount?: number | null;
   netPnl: number;
   tradeCount: number;
   symbolCount: number;
@@ -60,6 +68,7 @@ export interface PnLCalendarMonthSummary {
 }
 
 export interface PnLCalendarStats {
+  matchedSegmentCount?: number | null;
   netPnl: number;
   totalTrades: number;
   winRate: number | null;
@@ -119,7 +128,66 @@ export interface PnLCalendarCharts {
   weeklyStats: PnLCalendarWeeklySeriesData;
 }
 
+export interface PnLCalendarQualityIssue {
+  code: string;
+  [key: string]: unknown;
+}
+
+export interface PnLCalendarQuality {
+  status: string;
+  metricStatus?: string;
+  excludedIssues?: PnLCalendarQualityIssue[];
+  issues: PnLCalendarQualityIssue[];
+}
+
+export interface PnLReportingScope {
+  policy: 'paper_matched_only';
+  mode: 'PAPER';
+  hasMatchedTrades: boolean;
+  matchedExecutionCount: number;
+  matchedQuantity: string;
+  excludedExecutionCount: number;
+  excludedQuantity: string;
+  exclusions: Array<{ fillId: string; orderId: string; reason: string; quantity: string; owner?: string | null; at?: string | null }>;
+}
+
+export class PnLCalendarUnavailableError extends Error {
+  readonly quality: PnLCalendarQuality;
+  readonly strategyOptions: string[] | null;
+  readonly baseSymbolOptions: string[] | null;
+  readonly monthAnchor: string | null;
+  readonly ledgerRevision: string | null;
+  readonly calculationVersion: string | null;
+
+  constructor(payload: Record<string, unknown>, quality: PnLCalendarQuality) {
+    const codes = [...new Set(quality.issues.map((issue) => issue.code))];
+    super(`PERFORMANCE_INCOMPLETE${codes.length ? `: ${codes.join(', ')}` : ''}`);
+    this.name = 'PnLCalendarUnavailableError';
+    this.quality = quality;
+    this.strategyOptions = Array.isArray(payload.strategy_options) ? normalizeStringList(payload.strategy_options) : null;
+    this.baseSymbolOptions = Array.isArray(payload.base_symbol_options) ? normalizeStringList(payload.base_symbol_options) : null;
+    this.monthAnchor = typeof payload.month_anchor === 'string' ? payload.month_anchor : null;
+    this.ledgerRevision = typeof payload.ledgerRevision === 'string' ? payload.ledgerRevision : null;
+    this.calculationVersion = typeof payload.calculationVersion === 'string' ? payload.calculationVersion : null;
+  }
+}
+
+// A successful matched-only report with no pairs is an explicit non-numeric
+// result. Keep it out of the numeric adapter, just like unavailable accounting.
+export class PnLCalendarNoMatchesError extends PnLCalendarUnavailableError {
+  constructor(payload: Record<string, unknown>, quality: PnLCalendarQuality, readonly reportingScope: PnLReportingScope) {
+    super(payload, quality);
+    this.name = 'PnLCalendarNoMatchesError';
+    this.message = 'NO_MATCHED_TRADES';
+  }
+}
+
 export interface PnLCalendarOverview {
+  reportingScope?: PnLReportingScope;
+  quality?: PnLCalendarQuality;
+  ledgerRevision?: string | null;
+  calculationVersion?: string | null;
+  weeklyMetrics?: Array<{weekStart: string; tradeCount: number; netPnl: number; winRate: number | null; maxWin: number; maxLoss: number; followsDailyLimit: boolean}>;
   trades: PnLCalendarTrade[];
   monthAnchor: string | null;
   strategyOptions: string[];
@@ -132,6 +200,8 @@ export interface PnLCalendarOverview {
 }
 
 export interface PnLCalendarTradesResponse {
+  quality?: PnLCalendarQuality;
+  reportingScope?: PnLReportingScope;
   date: string;
   symbol: string;
   trades: PnLCalendarTrade[];
@@ -146,16 +216,31 @@ const requestJson = async <T>(path: string, token: string): Promise<T> => {
   });
 
   if (!response.ok) {
-    let detail = '获取盈亏日历失败';
+    let payload: Record<string, unknown> = {};
     try {
-      const payload = await response.json();
-      if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
-        detail = payload.detail;
-      }
+      payload = toRecord(await response.json());
     } catch {
-      // ignore parse errors
+      // Non-JSON gateway errors still produce a visible request failure.
     }
-    throw new Error(detail);
+    const detail = payload.detail;
+    const structuredDetail = toRecord(detail);
+    const quality = normalizeQuality(structuredDetail.quality ?? payload.quality);
+    if (quality && isUnavailableQuality(quality)) {
+      throw new PnLCalendarUnavailableError({ ...payload, ...structuredDetail }, quality);
+    }
+    if (typeof detail === 'string' && detail.startsWith('PERFORMANCE_INCOMPLETE')) {
+      const codes = detail.replace(/^PERFORMANCE_INCOMPLETE\s*:?\s*/, '').split(',').map((code) => code.trim()).filter(Boolean);
+      throw new PnLCalendarUnavailableError(payload, {
+        status: 'INCOMPLETE',
+        metricStatus: 'UNAVAILABLE',
+        issues: codes.map((code) => ({ code }))
+      });
+    }
+    const message = typeof detail === 'string' ? detail
+      : typeof structuredDetail.message === 'string' ? structuredDetail.message
+        : typeof structuredDetail.code === 'string' ? structuredDetail.code
+          : `PnL Calendar request failed (${response.status})`;
+    throw new Error(message);
   }
 
   return (await response.json()) as T;
@@ -168,6 +253,12 @@ const normalizeTrade = (payload: unknown): PnLCalendarTrade | null => {
   const record = payload as Record<string, unknown>;
   return {
     TransactionID: typeof record.TransactionID === 'string' ? record.TransactionID : '',
+    RoundTripID: typeof record.RoundTripID === 'string' && record.RoundTripID.trim() ? record.RoundTripID : null,
+    RoundTripOpenDateTime: typeof record.RoundTripOpenDateTime === 'string' ? record.RoundTripOpenDateTime : null,
+    RoundTripCloseDateTime: typeof record.RoundTripCloseDateTime === 'string' ? record.RoundTripCloseDateTime : null,
+    RoundTripCompleted: record.RoundTripCompleted === true,
+    Commission: normalizeNullableNumber(record.Commission),
+    GrossPnlRealized: normalizeNullableNumber(record.GrossPnlRealized),
     EntryTransactionID: typeof record.EntryTransactionID === 'string' ? record.EntryTransactionID : null,
     PnlAllocation: record.PnlAllocation === 'entry_price' || record.PnlAllocation === 'quantity' ? record.PnlAllocation : null,
     Symbol: typeof record.Symbol === 'string' ? record.Symbol : '',
@@ -226,6 +317,10 @@ const normalizeNullableNumber = (value: unknown): number | null => {
 const normalizeStringList = (payload: unknown): string[] =>
   Array.isArray(payload) ? payload.map((item) => String(item)).filter((item) => item.trim().length > 0) : [];
 
+// Optional additive metadata: absent/null is unknown, never an invented zero.
+const normalizeMatchedSegmentCount = (value: unknown): number | null | undefined =>
+  value === undefined ? undefined : typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+
 const normalizeGroup = (payload: unknown): PnLCalendarGroup | null => {
   if (!payload || typeof payload !== 'object') {
     return null;
@@ -236,8 +331,9 @@ const normalizeGroup = (payload: unknown): PnLCalendarGroup | null => {
     date: typeof record.date === 'string' ? record.date : '',
     symbol: typeof record.symbol === 'string' ? record.symbol : '',
     instrument: typeof record.instrument === 'string' ? record.instrument : null,
-    side: record.side === 'Short' ? 'Short' : 'Long',
+    side: record.side === 'Mixed' ? 'Mixed' : record.side === 'Short' ? 'Short' : 'Long',
     tradeTimes: normalizeNumber(record.tradeTimes),
+    matchedSegmentCount: normalizeMatchedSegmentCount(record.matchedSegmentCount),
     netPnl: normalizeNumber(record.netPnl),
     netRoi: normalizeNullableNumber(record.netRoi),
     winCount: normalizeNumber(record.winCount),
@@ -257,351 +353,13 @@ const normalizeDay = (payload: unknown): PnLCalendarDayAggregate | null => {
     date: typeof record.date === 'string' ? record.date : '',
     netPnl: normalizeNumber(record.netPnl),
     tradeCount: normalizeNumber(record.tradeCount),
+    matchedSegmentCount: normalizeMatchedSegmentCount(record.matchedSegmentCount),
     symbolCount: normalizeNumber(record.symbolCount),
     winRate: normalizeNullableNumber(record.winRate),
     roi: normalizeNullableNumber(record.roi),
     trades: normalizeTradeList(record.trades),
     groups: Array.isArray(record.groups) ? record.groups.map(normalizeGroup).filter(Boolean) as PnLCalendarGroup[] : []
   };
-};
-
-const resolveDateTime = (value?: string | null): string | null => {
-  if (!value) {
-    return null;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.valueOf())) {
-    return null;
-  }
-  return parsed.toISOString();
-};
-
-const marketDateFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: DEFAULT_MARKET_TIMEZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit'
-});
-
-const formatDateInMarketTimezone = (value: Date): string | null => {
-  const parts = marketDateFormatter.formatToParts(value);
-  const year = parts.find((part) => part.type === 'year')?.value;
-  const month = parts.find((part) => part.type === 'month')?.value;
-  const day = parts.find((part) => part.type === 'day')?.value;
-  if (!year || !month || !day) {
-    return null;
-  }
-  return `${year}-${month}-${day}`;
-};
-
-const shiftDateKey = (dateKey: string, offsetDays: number): string => {
-  const [yearRaw, monthRaw, dayRaw] = dateKey.split('-');
-  const year = Number(yearRaw);
-  const month = Number(monthRaw);
-  const day = Number(dayRaw);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
-    return dateKey;
-  }
-  const shifted = new Date(Date.UTC(year, month - 1, day));
-  shifted.setUTCDate(shifted.getUTCDate() + offsetDays);
-  return shifted.toISOString().slice(0, 10);
-};
-
-// Futures sessions can open on Sunday evening; attribute weekend fills to the nearest business day.
-const normalizeBusinessTradeDate = (dateKey: string): string => {
-  const [yearRaw, monthRaw, dayRaw] = dateKey.split('-');
-  const year = Number(yearRaw);
-  const month = Number(monthRaw);
-  const day = Number(dayRaw);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
-    return dateKey;
-  }
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  if (weekday === 0) {
-    return shiftDateKey(dateKey, 1);
-  }
-  if (weekday === 6) {
-    return shiftDateKey(dateKey, -1);
-  }
-  return dateKey;
-};
-
-const resolveOrderDateTime = (order: OrderItem): string | null => {
-  const candidates = [order.executedAt, order.updatedAt, order.createdAt, resolveRawDateTime(order)];
-  for (const candidate of candidates) {
-    const resolved = resolveDateTime(candidate);
-    if (resolved) {
-      return resolved;
-    }
-  }
-  return null;
-};
-
-const resolveTradeDate = (dateTime: string | null): string => {
-  if (!dateTime) {
-    return '';
-  }
-  if (!dateTime.includes('T')) {
-    return normalizeBusinessTradeDate(dateTime);
-  }
-  const parsed = new Date(dateTime);
-  if (!Number.isNaN(parsed.valueOf())) {
-    const dateKey = formatDateInMarketTimezone(parsed);
-    if (dateKey) {
-      return normalizeBusinessTradeDate(dateKey);
-    }
-  }
-  return normalizeBusinessTradeDate(dateTime.split('T')[0]);
-};
-
-const resolveRawOpenDateTime = (order: OrderItem): string | null => {
-  const raw = order.raw;
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-
-  const candidates = [
-    'open_datetime',
-    'openDateTime',
-    'open_date_time',
-    'open_date',
-    'open_time',
-    'open_timestamp',
-    'opened_at',
-    'open_at',
-    'openedAt',
-    'openAt'
-  ];
-
-  for (const key of candidates) {
-    if (!(key in raw)) {
-      continue;
-    }
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === 'string') {
-      const resolved = resolveDateTime(value);
-      if (resolved) {
-        return resolved;
-      }
-      continue;
-    }
-    if (typeof value === 'number') {
-      const date = new Date(value);
-      if (!Number.isNaN(date.valueOf())) {
-        return date.toISOString();
-      }
-    }
-  }
-
-  return null;
-};
-
-const resolveRawDateTime = (order: OrderItem): string | null => {
-  const raw = order.raw;
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-
-  const candidates = [
-    'executed_at',
-    'executedAt',
-    'filled_at',
-    'filledAt',
-    'fill_time',
-    'fillTime',
-    'last_fill_time',
-    'lastFillTime',
-    'trade_time',
-    'tradeTime',
-    'timestamp',
-    'created_at',
-    'createdAt',
-    'updated_at',
-    'updatedAt'
-  ];
-
-  for (const key of candidates) {
-    if (!(key in raw)) {
-      continue;
-    }
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === 'string') {
-      const resolved = resolveDateTime(value);
-      if (resolved) {
-        return resolved;
-      }
-    }
-    if (typeof value === 'number') {
-      const date = new Date(value);
-      if (!Number.isNaN(date.valueOf())) {
-        return date.toISOString();
-      }
-    }
-  }
-
-  return null;
-};
-
-const resolveRawStrategy = (order: OrderItem): { strategy: string | null; strategyName: string | null } => {
-  const raw = order.raw;
-  if (!raw || typeof raw !== 'object') {
-    return { strategy: order.strategy ?? null, strategyName: order.strategyName ?? null };
-  }
-
-  const candidates = ['strategy', 'strategy_name', 'strategyName'];
-  const resolved: { strategy: string | null; strategyName: string | null } = {
-    strategy: order.strategy ?? null,
-    strategyName: order.strategyName ?? null
-  };
-
-  for (const key of candidates) {
-    if (!(key in raw)) {
-      continue;
-    }
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === 'string') {
-      if (key === 'strategy' || key === 'strategy_name') {
-        resolved.strategy = value;
-      } else {
-        resolved.strategyName = value;
-      }
-    }
-  }
-
-  return resolved;
-};
-
-const resolveRawInstrument = (order: OrderItem): string | null => {
-  if (order.secType) {
-    return order.secType;
-  }
-
-  const raw = order.raw;
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-
-  const candidates = [
-    'instrument',
-    'instrument_type',
-    'instrumentType',
-    'secType',
-    'security_type',
-    'securityType',
-    'asset',
-    'asset_class',
-    'assetClass',
-    'product_type',
-    'productType'
-  ];
-
-  for (const key of candidates) {
-    if (!(key in raw)) {
-      continue;
-    }
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value;
-    }
-  }
-
-  return null;
-};
-
-const buildSymbolTimeline = (orders: OrderItem[]): Map<string, OrderItem[]> => {
-  const timeline = new Map<string, OrderItem[]>();
-  for (const order of orders) {
-    if (!timeline.has(order.symbol)) {
-      timeline.set(order.symbol, []);
-    }
-    timeline.get(order.symbol)?.push(order);
-  }
-
-  for (const [, ordersForSymbol] of timeline) {
-    ordersForSymbol.sort((a, b) => {
-      const timeA = resolveOrderDateTime(a);
-      const timeB = resolveOrderDateTime(b);
-      if (!timeA && !timeB) {
-        return 0;
-      }
-      if (!timeA) {
-        return 1;
-      }
-      if (!timeB) {
-        return -1;
-      }
-      return timeA.localeCompare(timeB);
-    });
-  }
-
-  return timeline;
-};
-
-const inferOpenDateTime = (
-  order: OrderItem,
-  dateTime: string | null,
-  timeline: Map<string, OrderItem[]>
-): string | null => {
-  const rawOpen = resolveRawOpenDateTime(order);
-  if (rawOpen) {
-    return rawOpen;
-  }
-  if (!dateTime) {
-    return null;
-  }
-
-  const ordersForSymbol = timeline.get(order.symbol) ?? [];
-  const targetTime = new Date(dateTime).valueOf();
-  const oppositeSide = order.side === 'sell' ? 'buy' : 'sell';
-  let candidate: OrderItem | null = null;
-
-  for (const item of ordersForSymbol) {
-    if (item.side !== oppositeSide) {
-      continue;
-    }
-    const itemTime = resolveOrderDateTime(item);
-    if (!itemTime) {
-      continue;
-    }
-    if (new Date(itemTime).valueOf() <= targetTime) {
-      candidate = item;
-    }
-  }
-
-  return candidate ? resolveOrderDateTime(candidate) : null;
-};
-
-export const mapPnLCalendarTrades = (orders: OrderItem[]): PnLCalendarTrade[] => {
-  const timeline = buildSymbolTimeline(orders);
-
-  return orders
-    .filter((order) => {
-      const realizedPresent = order.realizedPnl !== null && order.realizedPnl !== undefined;
-      const pnlPresent = order.pnl !== null && order.pnl !== undefined;
-      return realizedPresent || pnlPresent;
-    })
-    .map((order) => {
-      const dateTime = resolveOrderDateTime(order);
-      const { strategy, strategyName } = resolveRawStrategy(order);
-      const realized = order.realizedPnl ?? order.pnl ?? 0;
-      return {
-        TransactionID: order.id,
-        Symbol: order.symbol,
-        TradeDate: resolveTradeDate(dateTime),
-        DateTime: dateTime ?? '',
-        Quantity: order.filled || order.quantity,
-        FifoPnlRealized: realized,
-        'Buy/Sell': order.side === 'sell' ? 'Sell' : 'Buy',
-        OpenDateTime: inferOpenDateTime(order, dateTime, timeline),
-        TradeAmount: null,
-        Instrument: resolveRawInstrument(order),
-        Strategy: strategy,
-        StrategyName: strategyName,
-        PositionSide: null,
-        AttributedStrategyIds: [],
-        AttributedStrategyNames: []
-      };
-    });
 };
 
 const toRecord = (value: unknown): Record<string, unknown> =>
@@ -657,14 +415,89 @@ const normalizeSymbolRows = (value: unknown): PnLCalendarSymbolPerformanceRow[] 
       })
     : [];
 
+const normalizeQuality = (value: unknown): PnLCalendarQuality | undefined => {
+  const record = toRecord(value);
+  if (typeof record.status !== 'string') return undefined;
+  return {
+    status: record.status,
+    metricStatus: typeof record.metricStatus === 'string' ? record.metricStatus : undefined,
+    excludedIssues: Array.isArray(record.excludedIssues) ? record.excludedIssues.flatMap((value) => {
+      const issue = toRecord(value);
+      return typeof issue.code === 'string' ? [{ ...issue, code: issue.code }] : [];
+    }) : [],
+    issues: Array.isArray(record.issues) ? record.issues.flatMap((value) => {
+      const issue = toRecord(value);
+      return typeof issue.code === 'string' ? [{ ...issue, code: issue.code }] : [];
+    }) : []
+  };
+};
+
+const isUnavailableQuality = (quality: PnLCalendarQuality): boolean =>
+  quality.status !== 'COMPLETE' || quality.metricStatus === 'UNAVAILABLE' || quality.issues.length > 0;
+
+const normalizeReportingScope = (value: unknown): PnLReportingScope | undefined => {
+  const row = toRecord(value);
+  const quantity = (value: unknown): value is string => typeof value === 'string' && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value));
+  const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  if (row.policy !== 'paper_matched_only' || row.mode !== 'PAPER' || typeof row.hasMatchedTrades !== 'boolean'
+    || !count(row.matchedExecutionCount) || !count(row.excludedExecutionCount)
+    || !quantity(row.matchedQuantity) || !quantity(row.excludedQuantity) || !Array.isArray(row.exclusions)) return undefined;
+  if (row.hasMatchedTrades ? row.matchedExecutionCount === 0 || Number(row.matchedQuantity) <= 0
+    : row.matchedExecutionCount !== 0 || Number(row.matchedQuantity) !== 0) return undefined;
+  if (!row.exclusions.every((value) => {
+    const item = toRecord(value);
+    return typeof item.fillId === 'string' && typeof item.orderId === 'string' && typeof item.reason === 'string'
+      && item.reason.length > 0 && quantity(item.quantity);
+  })) return undefined;
+  return row as unknown as PnLReportingScope;
+};
+
+const validateReportQuality = (record: Record<string, unknown>) => {
+  const quality = normalizeQuality(record.quality);
+  const reportingScope = normalizeReportingScope(record.reportingScope);
+  const rawQuality = toRecord(record.quality);
+  const trustedMatched = Boolean(reportingScope && quality && Array.isArray(rawQuality.issues)
+    && rawQuality.issues.length === 0 && quality.issues.length === 0);
+  if (trustedMatched && reportingScope && quality?.status === 'EMPTY'
+    && quality.metricStatus === 'UNAVAILABLE' && !reportingScope.hasMatchedTrades) {
+    throw new PnLCalendarNoMatchesError(record, quality, reportingScope);
+  }
+  const matchedAvailable = trustedMatched && reportingScope?.hasMatchedTrades && quality?.metricStatus === 'AVAILABLE'
+    && (quality.status === 'PARTIAL' || quality.status === 'COMPLETE');
+  // Only the explicit trusted PAPER report may expose partial realized metrics.
+  // Unknown policies, LIVE and hard errors always retain fail-closed behavior.
+  if ((record.reportingScope != null && !matchedAvailable) || (quality && isUnavailableQuality(quality) && !matchedAvailable)) {
+    throw new PnLCalendarUnavailableError(record, quality ?? { status: 'INCOMPLETE', issues: [] });
+  }
+  return { quality, reportingScope, matchedAvailable };
+};
+
 const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
   const record = toRecord(payload);
+  const { quality, reportingScope, matchedAvailable } = validateReportQuality(record);
   const monthSummary = toRecord(record.month_summary);
   const stats = toRecord(record.stats);
   const charts = toRecord(record.charts);
+  if (matchedAvailable && (![monthSummary.netPnl, stats.netPnl, monthSummary.tradeCount, stats.totalTrades]
+    .every(value => typeof value === 'number' && Number.isFinite(value)))) {
+    throw new PnLCalendarUnavailableError(record, { ...quality!, status: 'INCOMPLETE', metricStatus: 'UNAVAILABLE', issues: [{ code: 'INVALID_MATCHED_METRICS' }] });
+  }
+  if (monthSummary.netPnl == null || stats.netPnl == null) {
+    throw new Error('PnL metrics are unavailable');
+  }
 
   return {
+    quality,
+    reportingScope,
+    ledgerRevision: typeof record.ledgerRevision === 'string' ? record.ledgerRevision : null,
+    calculationVersion: typeof record.calculationVersion === 'string' ? record.calculationVersion : null,
     trades: normalizeTradeList(record.trades),
+    weeklyMetrics: Array.isArray(record.weeklyMetrics) ? record.weeklyMetrics.map(value => {
+      const row=toRecord(value);
+      return {weekStart:String(row.weekStart??''), tradeCount:normalizeNumber(row.tradeCount),
+        netPnl:normalizeNumber(row.netPnl), winRate:normalizeNullableNumber(row.winRate),
+        maxWin:normalizeNumber(row.maxWin), maxLoss:normalizeNumber(row.maxLoss), followsDailyLimit:row.followsDailyLimit===true};
+    }) : [],
     monthAnchor: typeof record.month_anchor === 'string' ? record.month_anchor : null,
     strategyOptions: normalizeStringList(record.strategy_options),
     baseSymbolOptions: normalizeStringList(record.base_symbol_options),
@@ -673,6 +506,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
     monthSummary: {
       netPnl: normalizeNumber(monthSummary.netPnl),
       tradeCount: normalizeNumber(monthSummary.tradeCount),
+      matchedSegmentCount: normalizeMatchedSegmentCount(monthSummary.matchedSegmentCount),
       symbolCount: normalizeNumber(monthSummary.symbolCount),
       winRate: normalizeNullableNumber(monthSummary.winRate),
       roi: normalizeNullableNumber(monthSummary.roi)
@@ -680,6 +514,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
     stats: {
       netPnl: normalizeNumber(stats.netPnl),
       totalTrades: normalizeNumber(stats.totalTrades),
+      matchedSegmentCount: normalizeMatchedSegmentCount(stats.matchedSegmentCount),
       winRate: normalizeNullableNumber(stats.winRate),
       avgTradePnl: normalizeNullableNumber(stats.avgTradePnl),
       profitFactor: normalizeNullableNumber(stats.profitFactor),
@@ -710,6 +545,7 @@ const normalizeOverview = (payload: unknown): PnLCalendarOverview => {
 };
 
 const inFlightOverviewRequests = new Map<string, Promise<PnLCalendarOverview>>();
+registerSessionCache(() => inFlightOverviewRequests.clear());
 
 const buildPnLCalendarSearch = (params: {
   start?: string;
@@ -745,11 +581,12 @@ export const getPnLCalendarOverview = async (
     symbol?: string;
     strategy?: string;
     monthAnchor?: string;
-  } = {}
+  } = {},
+  requestScope = ''
 ): Promise<PnLCalendarOverview> => {
   const search = buildPnLCalendarSearch(params);
   const suffix = search ? `?${search}` : '';
-  const requestKey = `${token}\n${suffix}`;
+  const requestKey = `${token}\n${requestScope}\n${suffix}`;
   const existingRequest = inFlightOverviewRequests.get(requestKey);
   if (existingRequest) {
     return existingRequest;
@@ -782,7 +619,10 @@ export const getPnLCalendarTrades = async (
     search.set('strategy', params.strategy);
   }
   const payload = toRecord(await requestJson<unknown>(`/orders/pnl-calendar/trades?${search.toString()}`, token));
+  const { quality, reportingScope } = validateReportQuality(payload);
   return {
+    quality,
+    reportingScope,
     date: typeof payload.date === 'string' ? payload.date : params.date,
     symbol: typeof payload.symbol === 'string' ? payload.symbol : params.symbol,
     trades: normalizeTradeList(payload.trades)

@@ -167,6 +167,9 @@
   font-size: 1.05rem;
   font-weight: 600;
   color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meta {
@@ -192,6 +195,7 @@
 
 .statusBadge {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   padding: 0.35rem 0.7rem;

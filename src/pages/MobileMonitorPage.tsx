@@ -49,10 +49,12 @@ import {
 } from './dashboardExitTargets';
 import {
   getPnLCalendarOverview,
+  PnLCalendarUnavailableError,
   type PnLCalendarDayAggregate,
   type PnLCalendarOverview
 } from '@services/pnlCalendarApi';
 import { listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
+import PnlAvailabilityNotice from './pnl-calendar/PnlAvailabilityNotice';
 import { generateTradeLogByAi } from '@services/llmApi';
 import { fetchWatchlist } from '@services/watchlistApi';
 import { fetchBrokerAccountEquity, type BrokerAccountEquityRow } from '@services/pnlShareApi';
@@ -700,8 +702,11 @@ function MobileMonitorPage() {
   const [specStatus, setSpecStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overview, setOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
-  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [overviewError, setOverviewError] = useState<Error | null>(null);
+  const [loadedCalendarScope, setLoadedCalendarScope] = useState('');
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
+  const calendarScope = JSON.stringify([token, calendarAnchor]);
+  const calendarAvailable = overviewStatus === 'succeeded' && loadedCalendarScope === calendarScope;
   const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
@@ -954,6 +959,7 @@ function MobileMonitorPage() {
     let cancelled = false;
     const load = async () => {
       setOverviewStatus('loading');
+      setOverviewError(null);
       setTradeLogsStatus('loading');
       setOverview(createEmptyOverview());
       setTradeLogs([]);
@@ -968,14 +974,18 @@ function MobileMonitorPage() {
           return;
         }
         setOverview(calendar);
+        setLoadedCalendarScope(calendarScope);
         setOverviewStatus('succeeded');
         setOverviewError(null);
       } catch (error) {
         if (!cancelled) {
           const message = error instanceof Error ? error.message : l('Failed to load PnL Calendar', '加载 PnL Calendar 失败');
+          setLoadedCalendarScope(calendarScope);
           setOverviewStatus('failed');
-          setOverviewError(message);
-          dispatch(addToast({ message, variant: 'error' }));
+          setOverviewError(error instanceof Error ? error : new Error(message));
+          if (!(error instanceof PnLCalendarUnavailableError)) {
+            dispatch(addToast({ message, variant: 'error' }));
+          }
         }
       }
       try {
@@ -995,14 +1005,14 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [calendarAnchor, chartsLoaded, dispatch, token]);
+  }, [calendarAnchor, calendarScope, chartsLoaded, dispatch, token]);
 
   const currentModuleIndex = MODULES.findIndex((module) => module.key === activeModule);
   const todayKey = formatMarketDate(new Date());
-  const activeDay = overview.days.find((day) => day.date === todayKey) ?? null;
+  const activeDay = calendarAvailable ? overview.days.find((day) => day.date === todayKey) ?? null : null;
   const activeDayTrades = activeDay?.trades ?? [];
   const monthAnchor = calendarAnchor;
-  const monthCells = useMemo(() => buildMonthCells(overview.days, monthAnchor), [monthAnchor, overview.days]);
+  const monthCells = useMemo(() => buildMonthCells(calendarAvailable ? overview.days : [], monthAnchor), [calendarAvailable, monthAnchor, overview.days]);
   const equityPoints = useMemo(
     () => buildEquityPoints(equityRows, account?.equity ?? 0),
     [account?.equity, equityRows]
@@ -1497,18 +1507,21 @@ function MobileMonitorPage() {
                 <h1 className={styles.pageTitle}>PnL Calendar</h1>
                 <div className={styles.pageSub}>{l('Charts tab · New York trading day', '图表标签页 · 纽约交易日')}</div>
               </div>
-              <span className={overview.monthSummary.netPnl >= 0 ? styles.riskPill : styles.dangerPill}>
-                {overviewStatus === 'loading' ? l('Loading', '加载中') : overview.monthSummary.netPnl >= 0 ? l('Profitable This Month', '本月盈利') : l('Loss This Month', '本月亏损')}
-              </span>
+              {calendarAvailable ? <span className={overview.monthSummary.netPnl >= 0 ? styles.riskPill : styles.dangerPill}>
+                {overview.monthSummary.netPnl >= 0 ? l('Profitable This Month', '本月盈利') : l('Loss This Month', '本月亏损')}
+              </span> : null}
             </div>
-            <div className={styles.summaryCard}>
+            {calendarAvailable ? <div className={styles.summaryCard}>
               <div className={styles.metricGrid}>
                 <div><div className={styles.metricLabel}>{l('Monthly PnL', '本月 PnL')}</div><div className={clsx(styles.metricValue, overview.monthSummary.netPnl >= 0 ? styles.positive : styles.negative)}>{formatSignedMoney(overview.monthSummary.netPnl)}</div></div>
                 <div><div className={styles.metricLabel}>{l('Today PnL', '今日 PnL')}</div><div className={clsx(styles.metricValue, (activeDay?.netPnl ?? 0) >= 0 ? styles.positive : styles.negative)}>{formatSignedMoney(activeDay?.netPnl)}</div></div>
                 <div><div className={styles.metricLabel}>{l('Win Rate', '胜率')}</div><div className={styles.metricValue}>{formatPct(overview.monthSummary.winRate)}</div></div>
                 <div><div className={styles.metricLabel}>{l('Trading Days', '交易日')}</div><div className={styles.metricValue}>{overview.days.length}</div></div>
               </div>
-            </div>
+            </div> : <PnlAvailabilityNotice
+              loading={Boolean(token) && (overviewStatus === 'loading' || loadedCalendarScope !== calendarScope)}
+              error={loadedCalendarScope === calendarScope ? overviewError : null}
+            />}
             <div className={styles.sectionHeader}>
               <button type="button" className={styles.monthNavButton} onClick={() => setCalendarAnchor((current) => shiftMonthAnchor(current, -1))} aria-label={l('Previous month', '上个月')}>‹</button>
               <h3>{monthAnchor}</h3>
@@ -1535,7 +1548,6 @@ function MobileMonitorPage() {
               </div>
               <div className={styles.swipeHint}>{l('Swipe to change month', '左右滑动切换月份')}</div>
             </div>
-            {overviewStatus === 'failed' ? <div className={styles.emptyState}>{overviewError ?? l('Failed to load PnL Calendar.', 'PnL Calendar 加载失败。')}</div> : null}
             <div className={styles.sectionHeader}>
               <h3>{l('Trade Logs', '交易日志')}</h3>
               <button type="button" className={styles.primaryButton} onClick={handleGenerateReview} disabled={aiStatus === 'loading' || !activeDay}>
@@ -1963,7 +1975,7 @@ function StrategyDetailSheet({
 
   const dayValues = useMemo(() => {
     const pnlByDate = new Map<string, number>();
-    (specPerformance?.byDay ?? []).forEach((day) => pnlByDate.set(day.date, day.netPnl));
+    (specPerformance?.byDay ?? []).forEach((day) => { if (day.netPnl != null) pnlByDate.set(day.date, day.netPnl); });
     const today = formatMarketDate(new Date());
     return Array.from({ length: 7 }, (_, index) => {
       const date = shiftDateKey(today, index - 6);

@@ -21,11 +21,21 @@ const normalizeKeys = <T extends Record<string, unknown>>(payload: Record<string
 };
 
 export class AuthApiError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'AuthApiError';
   }
 }
+
+const authFetch = async (url: string, init: RequestInit): Promise<Response> => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  const abort = () => controller.abort();
+  if (init.signal?.aborted) controller.abort();
+  init.signal?.addEventListener('abort', abort, { once: true });
+  try { return await fetch(url, { ...init, signal: controller.signal }); }
+  finally { clearTimeout(timeout); init.signal?.removeEventListener('abort', abort); }
+};
 
 const withJson = async <T>(response: Response): Promise<T> => {
   const text = await response.text();
@@ -39,19 +49,34 @@ const withJson = async <T>(response: Response): Promise<T> => {
   }
 };
 
-export const login = async (username: string, password: string): Promise<LoginResponse> => {
+export const login = async (username: string, password: string, signal?: AbortSignal): Promise<LoginResponse> => {
   const url = resolveRequestUrl('/api/login');
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'X-ATI-Client': 'browser',
+      'X-ATI-CSRF': '1'
     },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password }),
+    signal
   });
 
   if (!response.ok) {
-    throw new AuthApiError('登录失败，请检查账号密码');
+    const detail = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const badCredentials = response.status === 401 || (response.status === 403 && detail?.detail === 'Invalid username or password');
+    // Render only known codes, never arbitrary backend/proxy response contents.
+    const code = detail?.detail && typeof detail.detail === 'object' && 'code' in detail.detail
+      ? detail.detail.code : undefined;
+    let message = `登录请求未成功（HTTP ${response.status}），请稍后重试`;
+    if (badCredentials) message = '登录失败，请检查账号密码';
+    else if (response.status === 403 && code === 'secure_transport_required') message = '登录需要 HTTPS 安全连接，请使用已配置的 HTTPS 地址';
+    else if (response.status === 403 && code === 'csrf_rejected') message = '登录来源校验未通过，请检查访问地址与服务器允许的来源配置';
+    else if (response.status === 403) message = '登录请求被拒绝（HTTP 403），请检查服务器或反向代理的访问限制';
+    else if (response.status === 404 || response.status === 405) message = '登录接口不可用，请检查前后端版本与反向代理路由';
+    else if (response.status === 429 || response.status >= 500) message = `登录服务暂时不可用（HTTP ${response.status}），请稍后重试`;
+    throw new AuthApiError(message, response.status);
   }
 
   const data = await withJson<Record<string, unknown>>(response);
@@ -59,7 +84,41 @@ export const login = async (username: string, password: string): Promise<LoginRe
   if (!normalized.accessToken) {
     throw new AuthApiError('登录响应缺少访问令牌');
   }
+  sessionUserFromToken(normalized.accessToken);
   return normalized;
+};
+
+
+export const refreshBrowserSession = async (): Promise<LoginResponse> => {
+  const response = await authFetch(resolveRequestUrl('/api/auth/refresh'), {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-ATI-CSRF': '1', 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  if (!response.ok) {
+    // Render only known codes, never arbitrary backend/proxy response contents.
+    const payload = await response.json().catch(() => null) as { detail?: { code?: string } } | null;
+    const code = payload?.detail?.code;
+    let message = `无法恢复登录会话（HTTP ${response.status}），请重试或重新登录`;
+    if (response.status === 401) message = '登录会话已失效，请重新登录';
+    else if (response.status === 403 && code === 'secure_transport_required') message = '登录会话需要 HTTPS 安全连接，请使用已配置的 HTTPS 地址';
+    else if (response.status === 403 && code === 'csrf_rejected') message = '登录来源校验未通过，请检查访问地址与服务器允许的来源配置';
+    else if (response.status === 404 || response.status === 405) message = '会话恢复接口不可用，请检查前后端版本与反向代理路由';
+    else if (response.status === 429 || response.status >= 500) message = `登录服务暂时不可用（HTTP ${response.status}），会话未被主动注销，请稍后重试`;
+    throw new AuthApiError(message, response.status);
+  }
+  const data = normalizeKeys<{ accessToken: string; expiresIn: number }>(await withJson<Record<string, unknown>>(response));
+  if (!data.accessToken) throw new AuthApiError('认证响应缺少访问令牌');
+  sessionUserFromToken(data.accessToken);
+  return data;
+};
+
+export const logoutBrowserSession = async (): Promise<void> => {
+  const response = await authFetch(resolveRequestUrl('/api/auth/logout'), {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-ATI-CSRF': '1', 'Content-Type': 'application/json' }, body: '{}'
+  });
+  if (!response.ok) throw new AuthApiError('未能在服务器退出会话，请重试', response.status);
 };
 
 export const mapSessionUserPayload = (payload: unknown): SessionUser | null => {

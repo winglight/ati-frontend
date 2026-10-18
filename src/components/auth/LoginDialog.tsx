@@ -1,10 +1,8 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import clsx from 'clsx';
-import { readAutoLoginPreference, readStoredCredentials } from '@store/thunks/auth';
 import styles from './LoginDialog.module.css';
+import actions from './AuthActions.module.css';
+import { fetchCurrentEula, type EulaPayload } from '@services/licenseApi';
 import i18n, { useTranslation } from '@i18n';
-
-const EULA_URL = 'https://ati.broyustudio.com/terms';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -13,22 +11,31 @@ interface LoginDialogProps {
   open: boolean;
   loading?: boolean;
   error?: string;
+  onCancel?: () => void;
   onSubmit: (credentials: {
     username: string;
     password: string;
-    autoLogin: boolean;
-    eulaAccepted: boolean;
+    acceptedEulaVersion?: string;
   }) => void;
 }
 
-function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProps) {
+function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: LoginDialogProps) {
   useTranslation();
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [autoLogin, setAutoLogin] = useState(false);
-  const [eulaAccepted, setEulaAccepted] = useState(false);
+  const [eula, setEula] = useState<EulaPayload | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [consentUsername, setConsentUsername] = useState('');
+  useEffect(() => { setAgreed(false); }, [username]);
+  useEffect(() => {
+    let active = true;
+    setAgreed(false);
+    setEula(null);
+    if (open) void fetchCurrentEula().then((value) => { if (active) setEula(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [open]);
 
   useEffect(() => {
     if (open && usernameRef.current) {
@@ -37,43 +44,13 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
-    setEulaAccepted(false);
-  }, [open]);
-
-  useEffect(() => {
     if (!open) {
-      return;
-    }
-    if (typeof window === 'undefined') {
-      setAutoLogin(false);
-      return;
-    }
-    const autoLoginPreference = readAutoLoginPreference();
-    const storedCredentials = readStoredCredentials();
-    const hasStoredCredentials = Boolean(storedCredentials);
-    const shouldAutoLogin = autoLoginPreference && hasStoredCredentials;
-    setAutoLogin(shouldAutoLogin);
-    if (storedCredentials) {
-      setUsername(storedCredentials.username);
-      if (shouldAutoLogin) {
-        setPassword(storedCredentials.password);
-      } else {
-        setPassword('');
-      }
-    } else {
+      setPassword('');
       setUsername('');
-      if (!shouldAutoLogin) {
-        setPassword('');
-      }
+      if (passwordRef.current) passwordRef.current.value = '';
+      if (usernameRef.current) usernameRef.current.value = '';
     }
   }, [open]);
-
-  useEffect(() => {
-    if (!open && !autoLogin) {
-      setPassword('');
-    }
-  }, [open, autoLogin]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
@@ -102,7 +79,7 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
     event.preventDefault();
     const submittedUsername = (usernameRef.current?.value ?? username).trim();
     const submittedPassword = passwordRef.current?.value ?? password;
-    if (!submittedUsername || !submittedPassword.trim() || !eulaAccepted || loading) {
+    if (!submittedUsername || !submittedPassword.trim() || loading) {
       return;
     }
     setUsername(submittedUsername);
@@ -110,8 +87,7 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
     onSubmit({
       username: submittedUsername,
       password: submittedPassword,
-      autoLogin,
-      eulaAccepted
+      acceptedEulaVersion: agreed && eula && consentUsername === submittedUsername ? eula.version : undefined
     });
   };
 
@@ -126,13 +102,32 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-dialog-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && onCancel && !loading) {
+            event.preventDefault();
+            onCancel();
+          }
+          if (event.key !== 'Tab') return;
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+            'input:not(:disabled), button:not(:disabled), a[href], summary',
+          );
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
       >
         <h2 id="login-dialog-title" className={styles.title}>
           {l('Welcome Back', '欢迎登录')}
         </h2>
         <p className={styles.subtitle}>{l('Enter your username and password to continue.', '请输入您的账号密码以继续使用控制台功能。')}</p>
-        {error ? <div className={styles.error}>{error}</div> : null}
-        <form className={styles.form} onSubmit={handleSubmit}>
+        {error ? <div className={styles.error} role="alert">{error}</div> : null}
+        <form className={styles.form} onSubmit={handleSubmit} autoComplete="off">
           <label className={styles.field}>
             <span className={styles.label}>{l('Username', '用户名')}</span>
             <input
@@ -141,7 +136,7 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               id="login-username"
               name="username"
               type="text"
-              autoComplete="username"
+              autoComplete="off"
               placeholder={l('Enter username', '请输入用户名')}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -156,55 +151,32 @@ function LoginDialog({ open, loading = false, error, onSubmit }: LoginDialogProp
               id="login-password"
               name="password"
               type="password"
-              autoComplete="current-password"
+              autoComplete="off"
               placeholder={l('Enter password', '请输入密码')}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={loading}
             />
           </label>
-          <label className={clsx(styles.optionCard, { [styles.optionCardDisabled]: loading })}>
-            <input
-              className={styles.optionCheckbox}
-              type="checkbox"
-              checked={autoLogin}
-              onChange={(event) => setAutoLogin(event.target.checked)}
-              disabled={loading}
-            />
-            <div className={styles.optionTexts}>
-              <span className={styles.optionTitle}>{l('Auto Sign-in', '自动登录')}</span>
-              <span className={styles.optionDescription}>{l('Remember the username and password and sign in automatically next time.', '记住用户名和密码，下一次自动登录。')}</span>
-            </div>
+          <label className={styles.optionCard}>
+            <input className={styles.optionCheckbox} type="checkbox" checked={agreed}
+              disabled={loading || !eula} onChange={(event) => {
+                setAgreed(event.target.checked);
+                setConsentUsername((usernameRef.current?.value ?? username).trim());
+              }} />
+            <span className={styles.optionTexts}>
+              <span className={styles.optionTitle}>{l('I have read and agree to the current terms', '我已阅读并同意当前用户协议')}</span>
+              <a className={styles.eulaLink} href="https://ati.broyustudio.com/terms" target="_blank" rel="noreferrer">{l('Read terms', '查看用户协议')}{eula ? ` (${eula.version})` : ''}</a>
+            </span>
           </label>
-          <label className={clsx(styles.optionCard, { [styles.optionCardDisabled]: loading })}>
-            <input
-              className={styles.optionCheckbox}
-              type="checkbox"
-              checked={eulaAccepted}
-              onChange={(event) => setEulaAccepted(event.target.checked)}
-              disabled={loading}
-              aria-label={l('I have read and accept the current EULA', '我已阅读并同意当前 EULA')}
-            />
-            <div className={styles.optionTexts}>
-              <span className={styles.optionTitle}>
-                {l('I have read and accept the current ', '我已阅读并同意当前 ')}
-                <a
-                  className={styles.eulaLink}
-                  href={EULA_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  EULA
-                </a>
-              </span>
-            </div>
-          </label>
-          <div className={styles.actions}>
+          {eula ? <details><summary>{l('View this version', '查看此版本全文')}</summary><div style={{ whiteSpace: 'pre-wrap', maxHeight: '25vh', overflow: 'auto' }}>{eula.content}</div></details> : null}
+          <div className={`${actions.actions} ${styles.actions}`}>
+            {onCancel ? <button className={actions.secondary} type="button" disabled={loading} onClick={onCancel}>{l('Back to recovery', '返回会话恢复')}</button> : null}
             <button
               type="submit"
-              className={clsx(styles.submitButton, { [styles.submitButtonLoading]: loading })}
-              disabled={loading || !eulaAccepted}
+              className={actions.primary}
+              aria-busy={loading}
+              disabled={loading}
             >
               {loading ? l('Signing In…', '登录中…') : l('Sign In', '登录')}
             </button>
