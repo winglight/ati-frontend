@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from '@components/modals/Modal';
-import { reportRequest, ReportRequestError, type Combination, type ReportOptions } from './reportsApi';
+import { reportRequest, ReportRequestError, type Combination, type ReportOptions, type InitialBackfillRequest, type InitialBackfillResult } from './reportsApi';
+import { latestHistoricalDate, validateInitialBackfill } from './initialBackfill';
 import { money, tone } from './AccountReport';
 import styles from './Reports.module.css';
 
@@ -13,10 +14,25 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
   const [screenerId,setScreener]=useState(''), [packageId,setPackage]=useState(''), [auto,setAuto]=useState(false);
   const submitting=useRef(false);
   const createDialog=useRef<HTMLDivElement>(null), reportDialog=useRef<HTMLDivElement>(null), errorDialog=useRef<HTMLDivElement>(null);
+  const backfillRequests=useRef(new Map<string,InitialBackfillRequest>());
+  const [backfillDates,setBackfillDates]=useState<Record<string,{startDate:string;endDate:string}>>({});
+  const [operation,setOperation]=useState<'backfill'|'replan'>('replan');
   const replanRequests=useRef(new Map<string,{requestId:string;expectedRevision:number}>());
   const [busy,setBusy]=useState(false), [formError,setFormError]=useState<string|null>(null);
   const [selected,setSelected]=useState<Combination|null>(null), [search,setSearch]=useState('');
   const hasSelected=Boolean(selected);
+  const range=selected?backfillDates[selected.comboId]??{startDate:'',endDate:''}:{startDate:'',endDate:''};
+  const latestDate=latestHistoricalDate();
+  const rangeError=validateInitialBackfill(range.startDate,range.endDate,latestDate);
+  const initialBackfill=selected?.dataState==='NEW'&&!selected.targetDays&&!selected.days?.length;
+  const hasActiveJobs=items.some(item=>item.days?.some(day=>['QUEUED','RUNNING','PENDING'].includes(day.state)));
+  const hasWaitingJobs=items.some(item=>item.days?.some(day=>day.state==='WAITING_DATA'));
+  const pollInterval=hasActiveJobs?5000:hasWaitingJobs?30000:null;
+  useEffect(()=>{
+    if(pollInterval===null)return;
+    const timer=setInterval(()=>setReload(value=>value+1),pollInterval);
+    return ()=>clearInterval(timer);
+  },[pollInterval]);
   const selectedStrategy=options?.strategies.find(strategy=>String(strategy.packageId)===packageId);
   const autoUpdateAvailable=selectedStrategy?.autoUpdateAvailable===true;
   const unavailableReason=replayReason(selectedStrategy?.autoUpdateUnavailableReason);
@@ -49,7 +65,7 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
       error?.removeEventListener('keydown',trapFocus);
       form?.removeAttribute('inert');form?.removeAttribute('aria-hidden');
       if(previous?.isConnected&&form?.contains(previous)&&!previous.matches(':disabled'))previous.focus();
-      else form?.querySelector<HTMLElement>('select:not(:disabled),button:not(:disabled)')?.focus();
+      else form?.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),button:not(:disabled)')?.focus();
     };
   },[creating,formError,hasSelected]);
   const sorted=items.filter(c=>`${c.screenerName} ${c.strategyName}`.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>{
@@ -67,9 +83,30 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
       setCreating(false);setSelected(result.combination);setReload(v=>v+1);
     } catch(err) {setFormError(err instanceof Error?err.message:String(err));}finally{submitting.current=false;setBusy(false);}
   }
+  async function backfill(item:Combination) {
+    if(submitting.current||busy||loading||error||formError||!item.autoUpdateAvailable||item.dataState!=='NEW'||item.targetDays||item.days?.length||rangeError)return;
+    submitting.current=true;setBusy(true);setOperation('backfill');setFormError(null);
+    let request=backfillRequests.current.get(item.comboId);
+    if(!request||request.startDate!==range.startDate||request.endDate!==range.endDate){
+      request={...range,requestId:crypto.randomUUID(),expectedRevision:item.revision};
+      backfillRequests.current.set(item.comboId,request);
+    }
+    try {
+      const result=await reportRequest<InitialBackfillResult>(`/combinations/${encodeURIComponent(item.comboId)}/backfill`,token,undefined,request);
+      const updated={...item,historyStart:result.startDate,targetDate:result.endDate,targetDays:result.jobs.length,dataState:'PENDING',
+        days:result.jobs.map(job=>({date:job.sessionDate,jobId:job.jobId,state:job.state,reason:job.reason??null}))};
+      setItems(current=>current.map(existing=>existing.comboId===item.comboId?updated:existing));
+      setSelected(current=>current?.comboId===item.comboId?updated:current);
+      setLoading(true);setReload(value=>value+1);
+    } catch(err) {
+      if(err instanceof ReportRequestError&&err.status===409){backfillRequests.current.delete(item.comboId);setLoading(true);setReload(value=>value+1);}
+      setFormError(err instanceof Error?err.message:String(err));
+    } finally {submitting.current=false;setBusy(false);}
+  }
   async function replan(item:Combination,day:string) {
     if(submitting.current||busy||loading||error||formError||!item.autoUpdateAvailable)return;
     submitting.current=true;setBusy(true);setFormError(null);
+    setOperation('replan');
     const key=`${item.comboId}:${day}`;
     let request=replanRequests.current.get(key);
     if(!request){request={requestId:crypto.randomUUID(),expectedRevision:item.revision};replanRequests.current.set(key,request);}
@@ -109,10 +146,29 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
       {error&&<div className={styles.notice} role="status">报告刷新失败：{error} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>重试加载报告</button></div>}
       {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">自动回放不可用：{replayReason(selected.autoUpdateUnavailableReason)}</p>}
       <p className={styles.muted}>行情价格口径：{selected.priceView==='provider-unspecified'?'提供方原样返回，未声明复权口径':selected.priceView??'尚无已验证行情口径'}</p>
-      <table className={styles.table}><thead><tr><th>日期</th><th>覆盖状态</th><th>原因</th><th>修订检查</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{states[d.state]??d.state}</td><td>{d.reason??'—'}</td><td><button disabled={busy||loading||Boolean(error)||!selected.autoUpdateAvailable} title={selected.autoUpdateAvailable?'只重新检查该日冻结输入，重复请求不会新增重复任务':replayReason(selected.autoUpdateUnavailableReason)} onClick={()=>void replan(selected,d.date)}>重新检查输入</button></td></tr>)}</tbody></table>
+      {initialBackfill&&<section className={`${styles.panel} ${styles.backfillPanel}`} aria-label="初次历史回填">
+        <h3>初次历史回填</h3>
+        <div className={styles.form}>
+          <div className={styles.backfillDates}>
+            <label>开始日期（纽约）<input type="date" required max={latestDate} value={range.startDate} disabled={busy||loading} onChange={event=>setBackfillDates(current=>({...current,[selected.comboId]:{...range,startDate:event.target.value}}))}/></label>
+            <label>结束日期（纽约）<input type="date" required max={latestDate} value={range.endDate} disabled={busy||loading} onChange={event=>setBackfillDates(current=>({...current,[selected.comboId]:{...range,endDate:event.target.value}}))}/></label>
+          </div>
+          <div className={styles.notice}>
+            冻结策略版本：{selected.versionLabel}；使用创建时冻结的策略与执行配置。<br/>
+            统计区间：{range.startDate||'待选'} 至 {range.endDate||'待选'}（含首尾，最多 366 个日历日）。<br/>
+            按 America/New_York 交易日历，仅为纽约时间昨日及更早的已结束交易日创建任务；周末和休市日跳过。<br/>
+            仅使用历史 Screener 归档与行情证据；缺失归档时等待补数，不使用当前成员替代。<br/>
+            预热数据仅用于指标和状态初始化，不计收益；每个实例从历史入选时刻计分至该交易日收盘。<br/>
+            本次操作只回填所选区间；收市后自动更新仍为{selected.autoUpdate?'开启':'关闭'}。
+          </div>
+          {rangeError&&<p className={styles.muted} role="status">{rangeError}</p>}
+          <button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||Boolean(rangeError)||!selected.autoUpdateAvailable} onClick={()=>void backfill(selected)}>{busy&&operation==='backfill'?'正在提交历史回填…':'回填历史区间'}</button>
+        </div>
+      </section>}
+      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>覆盖状态</th><th>任务 ID</th><th>原因</th><th>修订检查</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{states[d.state]??d.state}</td><td className={styles.jobId}>{d.jobId??'—'}</td><td>{d.reason??'—'}</td><td><button disabled={busy||loading||Boolean(error)||!selected.autoUpdateAvailable} title={selected.autoUpdateAvailable?'只重新检查该日冻结输入，重复请求不会新增重复任务':replayReason(selected.autoUpdateUnavailableReason)} onClick={()=>void replan(selected,d.date)}>重新检查输入</button></td></tr>)}</tbody></table></div>
       {!selected.targetDays&&<div className={styles.empty}>尚无可用回放日结果。</div>}</>}
     </Modal>
-    <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?'创建组合失败':'重新检查失败'} actions={[{label:creating?'返回修改':'返回报告',variant:'secondary',onClick:()=>setFormError(null)}]}>
+    <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?'创建组合失败':operation==='backfill'?'历史回填失败':'重新检查失败'} actions={[{label:creating?'返回修改':'返回报告',variant:'secondary',onClick:()=>setFormError(null)}]}>
       <p role="alert">{formError}</p>
     </Modal>
   </>;
