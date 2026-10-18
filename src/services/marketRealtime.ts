@@ -47,8 +47,7 @@ const isFiniteNumber = (value: unknown): value is number =>
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
-  type WebSocketSubscription,
-  MANAGED_WS_HEARTBEAT_INTERVAL_MS
+  type WebSocketSubscription
 } from './websocketHub';
 
 export {
@@ -168,11 +167,6 @@ const KNOWN_TOPIC_BASES = [
 
 const MARKET_EVENT_TOPIC_BASES = new Set<string>(KNOWN_TOPIC_BASES.map((topic) => topic.toLowerCase()));
 
-const HEARTBEAT_INTERVAL_MS = 10000;
-const HEARTBEAT_TIMEOUT_MARGIN_MS = 10000;
-const HEARTBEAT_TIMEOUT_MS = MANAGED_WS_HEARTBEAT_INTERVAL_MS + HEARTBEAT_TIMEOUT_MARGIN_MS;
-const BAR_STALL_TIMEOUT_FLOOR_MS = HEARTBEAT_TIMEOUT_MS * 2;
-const BAR_STALL_RECONNECT_ATTEMPTS = 2;
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30000;
 const TICKER_DISPATCH_INTERVAL_MS = 500;
@@ -183,7 +177,7 @@ const TICKER_BAR_ROLLOVER_ENABLED = import.meta.env?.VITE_KLINE_TICKER_BAR_ROLLO
 
 type TimerHost = Pick<
   typeof globalThis,
-  'setInterval' | 'clearInterval' | 'setTimeout' | 'clearTimeout'
+  'setTimeout' | 'clearTimeout'
 >;
 
 export class MarketRealtimeClient {
@@ -199,16 +193,11 @@ export class MarketRealtimeClient {
   private lastSubscribedTimeframe: string | null = null;
   private lastRequestedSymbol: string | null = null;
   private lastRequestedTimeframe: string | null = null;
-  private lastActivityAt = Date.now();
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
   private lastSubscribedTopics: string[] = [];
   private lastSubscriptionRequestedAt: number | null = null;
   private lastConnectionOpenedAt: number | null = null;
-  private lastBarActivityAt = Date.now();
-  private lastBarRecoveryAt: number | null = null;
-  private barRecoveryAttempt = 0;
   private lastSubscriptionCapabilities: Record<string, unknown> | null = null;
   private lastCapabilitiesSymbol: string | null = null;
   private pendingTickerSnapshot: MarketTickerSnapshot | null = null;
@@ -245,7 +234,6 @@ export class MarketRealtimeClient {
     this.log('connect requested', { force: options.force === true });
     this.started = true;
     if (options.force) {
-      this.stopHeartbeat();
       this.clearTickerDispatchTimer();
       this.pendingTickerSnapshot = null;
       this.lastTickerVolumeBySymbol.clear();
@@ -264,7 +252,6 @@ export class MarketRealtimeClient {
   async disconnect() {
     this.started = false;
     this.log('disconnect requested');
-    this.stopHeartbeat();
     this.clearReconnectTimer();
     this.clearTickerDispatchTimer();
     this.pendingTickerSnapshot = null;
@@ -289,18 +276,6 @@ export class MarketRealtimeClient {
     this.lastCapabilitiesSymbol = null;
     emitMarketRealtimeMetric({ type: 'market.realtime.socket.closed', reason: 'manual' });
     this.dispatch(resetMarketSubscription());
-  }
-
-  private touchActivity() {
-    this.lastActivityAt = Date.now();
-  }
-
-  private touchBarActivity() {
-    const now = Date.now();
-    this.lastActivityAt = now;
-    this.lastBarActivityAt = now;
-    this.lastBarRecoveryAt = null;
-    this.barRecoveryAttempt = 0;
   }
 
   private getTimerHost(): TimerHost {
@@ -359,7 +334,6 @@ export class MarketRealtimeClient {
       attempt: this.reconnectAttempt,
       delayMs: delay
     });
-    this.stopHeartbeat();
     this.socketHandle?.dispose();
     this.socketHandle = null;
     this.updateConnectionStatus('reconnecting');
@@ -371,117 +345,6 @@ export class MarketRealtimeClient {
       }
       this.openSocket();
     }, delay) as unknown as number;
-  }
-
-  private startHeartbeat() {
-    if (this.heartbeatTimer) {
-      return;
-    }
-    const timerHost = this.getTimerHost();
-    this.heartbeatTimer = timerHost.setInterval(() => {
-      void this.checkHeartbeat();
-    }, HEARTBEAT_INTERVAL_MS);
-  }
-
-  private stopHeartbeat() {
-    if (this.heartbeatTimer) {
-      this.getTimerHost().clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-  }
-
-  private async checkHeartbeat() {
-    if (!this.started) {
-      return;
-    }
-    const now = Date.now();
-    const elapsed = now - this.lastActivityAt;
-    if (elapsed < HEARTBEAT_TIMEOUT_MS) {
-      this.checkBarSubscriptionHealth(now);
-      return;
-    }
-    const symbol = this.lastSubscribedSymbol ?? this.symbolProvider();
-    if (!symbol) {
-      this.lastActivityAt = now;
-      return;
-    }
-    const timeframe = this.lastSubscribedTimeframe ?? this.timeframeProvider();
-    const topics = this.lastSubscribedTopics.length
-      ? this.lastSubscribedTopics
-      : this.getDefaultTopics(symbol);
-    this.log('heartbeat timeout detected, scheduling reconnect', {
-      inactivityMs: elapsed,
-      symbol,
-      timeframe,
-      topics
-    });
-    emitMarketRealtimeMetric({
-      type: 'market.realtime.heartbeat_timeout',
-      inactivityMs: elapsed,
-      symbol,
-      timeframe,
-      topics
-    });
-    this.lastActivityAt = now;
-    this.scheduleReconnect({ reason: 'heartbeat-timeout' });
-  }
-
-  private checkBarSubscriptionHealth(now: number) {
-    if (!this.started || !this.expectsBarUpdates()) {
-      return;
-    }
-    const symbol = this.lastSubscribedSymbol ?? this.symbolProvider();
-    if (!symbol) {
-      return;
-    }
-    const stallTimeoutMs = this.resolveBarStallTimeoutMs();
-    const elapsed = now - this.lastBarActivityAt;
-    if (elapsed < stallTimeoutMs) {
-      return;
-    }
-    if (this.lastBarRecoveryAt !== null && now - this.lastBarRecoveryAt < stallTimeoutMs) {
-      return;
-    }
-    this.lastBarRecoveryAt = now;
-    this.barRecoveryAttempt += 1;
-    const timeframe = this.lastSubscribedTimeframe ?? this.timeframeProvider();
-    this.warn('K line subscription appears stale, attempting recovery', {
-      inactivityMs: elapsed,
-      symbol,
-      timeframe,
-      attempt: this.barRecoveryAttempt
-    });
-    emitMarketRealtimeMetric({
-      type: 'market.realtime.bar_stall',
-      inactivityMs: elapsed,
-      symbol,
-      timeframe,
-      attempt: this.barRecoveryAttempt
-    });
-
-    if (this.barRecoveryAttempt <= BAR_STALL_RECONNECT_ATTEMPTS && this.socketHandle?.isOpen()) {
-      this.subscribeToTopics({ force: true });
-      return;
-    }
-
-    this.scheduleReconnect({ reason: 'bar-stall' });
-  }
-
-  private expectsBarUpdates(): boolean {
-    return this.lastSubscribedTopics.some((topic) => {
-      const descriptor = this.parseTopicDescriptor(topic);
-      return descriptor.normalizedBaseTopic === 'market.bar' || descriptor.normalizedBaseTopic === 'market.kline';
-    });
-  }
-
-  private resolveBarStallTimeoutMs(): number {
-    const timeframe = this.lastSubscribedTimeframe ?? this.timeframeProvider();
-    const window = resolveAggregationWindow(timeframe ?? null);
-    const intervalMs =
-      Number.isFinite(window.intervalSeconds) && window.intervalSeconds > 0
-        ? window.intervalSeconds * 1000
-        : HEARTBEAT_TIMEOUT_MS;
-    return Math.max(BAR_STALL_TIMEOUT_FLOOR_MS, intervalMs * 3 + HEARTBEAT_TIMEOUT_MARGIN_MS);
   }
 
   private resolveSymbolMetadata(symbol: string | null) {
@@ -786,8 +649,6 @@ export class MarketRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.log('WebSocket opened');
-        this.touchActivity();
-        this.startHeartbeat();
         this.clearReconnectTimer();
         const attempt = this.reconnectAttempt;
         const latency = this.lastConnectionOpenedAt != null ? Date.now() - this.lastConnectionOpenedAt : null;
@@ -806,13 +667,11 @@ export class MarketRealtimeClient {
       },
       onError: () => {
         this.warn('WebSocket error encountered');
-        this.stopHeartbeat();
         emitMarketRealtimeMetric({ type: 'market.realtime.socket.error', reason: 'socket-error' });
         this.scheduleReconnect({ reason: 'socket-error' });
       },
       onClose: (event) => {
         this.warn('WebSocket closed', event);
-        this.stopHeartbeat();
         emitMarketRealtimeMetric({
           type: 'market.realtime.socket.closed',
           reason: isAuthenticationFailureCloseEvent(event) ? 'authentication-failure' : 'socket-close',
@@ -841,7 +700,6 @@ export class MarketRealtimeClient {
         hasPayload:
           payload.payload != null || payload.data != null || (payload as SubscriptionAckPayload).snapshots != null
       });
-      this.touchActivity();
       switch (payload.type) {
         case 'event':
           this.handleEvent(payload);
@@ -924,7 +782,6 @@ export class MarketRealtimeClient {
         })
       );
       this.updateConnectionStatus('failed', errorMessage);
-      this.stopHeartbeat();
       this.clearReconnectTimer();
       this.socketHandle?.dispose();
       this.socketHandle = null;
@@ -2025,7 +1882,7 @@ export class MarketRealtimeClient {
     }
     if (normalized.snapshot) {
       this.log('dispatching kline snapshot from bar payload', normalized.snapshot);
-      this.queueKlineSnapshot(normalized.snapshot, baseTopic !== 'market_data.backfill.history');
+      this.queueKlineSnapshot(normalized.snapshot);
     }
     if (normalized.bar) {
       this.log('dispatching incremental bar update', normalized.bar);
@@ -2039,8 +1896,7 @@ export class MarketRealtimeClient {
     }
   }
 
-  private queueKlineSnapshot(snapshot: MarketKlineSnapshot, isLive = true) {
-    if (isLive) this.touchBarActivity();
+  private queueKlineSnapshot(snapshot: MarketKlineSnapshot) {
     const pending = this.pendingKlineSnapshot;
     this.pendingKlineSnapshot = pending && pending.symbol === snapshot.symbol && pending.timeframe === snapshot.timeframe
       ? { ...snapshot, bars: dedupeMarketBars([...pending.bars, ...snapshot.bars]) }
@@ -2055,7 +1911,6 @@ export class MarketRealtimeClient {
     intervalSeconds?: number;
     durationSeconds?: number;
   }) {
-    this.touchBarActivity();
     const key = [
       update.symbol?.trim().toUpperCase() ?? '',
       update.timeframe ?? '',
@@ -2206,7 +2061,6 @@ export class MarketRealtimeClient {
       symbol,
       timeframe
     });
-    this.touchBarActivity();
 
     this.dispatch(
       setMarketKlineSnapshot({
@@ -2313,10 +2167,6 @@ export class MarketRealtimeClient {
     const sent = handle.send(payload);
     if (sent) {
       this.log('subscription request sent', { symbol: normalizedSymbol, timeframe: normalizedTimeframe, topics });
-      if (topics.some((topic) => this.parseTopicDescriptor(topic).normalizedBaseTopic === 'market.bar')) {
-        this.lastBarActivityAt = Date.now();
-        this.lastBarRecoveryAt = null;
-      }
       this.dispatch(
         setMarketSubscriptionPending({
           symbol: normalizedSymbol,
