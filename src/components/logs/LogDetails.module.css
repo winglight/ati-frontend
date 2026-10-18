@@ -1,0 +1,11 @@
+.wrapper { min-width: 0; }
+.toggle { cursor: pointer; padding: .3rem .5rem; font: inherit; border: 1px solid #9ca3af; border-radius: 5px; background: transparent; color: inherit; }
+.toggle:disabled { cursor: default; opacity: .6; }
+.toggle:focus-visible, .details button:focus-visible, .details pre:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.details { margin-top: .5rem; padding: .75rem; border: 1px solid #9ca3af; border-radius: 6px; max-width: min(75vw, 1000px); overflow-wrap: anywhere; }
+.details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; font: .8rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.details h4 { margin: .7rem 0 .3rem; }
+.details p { margin: .4rem 0; }
+.details button { cursor: pointer; padding: .3rem .5rem; margin-right: .5rem; }
+.note { font-size: .8rem; opacity: .8; }
+@media (max-width: 640px) { .details { max-width: calc(100vw - 6rem); padding: .5rem; } }

@@ -737,6 +737,12 @@
         "order_type": {
           "market": "Market"
         },
+        "canonical_pnl_prefix": "Ledger PnL ",
+        "broker_commission_prefix": "Broker fee ",
+        "broker_pnl_evidence": "Broker-reported PnL (diagnostic)",
+        "pnl_quality": "PnL evidence",
+        "pnl_available": "Matched ledger events",
+        "pnl_unavailable": "No complete matched PnL evidence",
         "pnl_prefix": "PnL ",
         "commission_prefix": "Commission ",
         "origin_prefix": "Origin ",
@@ -876,11 +882,11 @@
     "calendar": {
       "title": "Calendar View",
       "summary_net": "Net PnL",
-      "summary_trades_symbols": "Trades / Symbols",
+      "summary_trades_symbols": "Completed trades / symbols",
       "summary_win_rate": "Win rate",
       "summary_roi": "ROI",
       "week_summary": "Week summary",
-      "week_summary_trades": "Trades {{count}}",
+      "week_summary_trades": "{{count}} completed trades",
       "prev_month": "← Previous",
       "next_month": "Next →"
     },
@@ -903,18 +909,19 @@
       "title": "Trade Detail",
       "title_with_date": "{{date}} Trade Detail",
       "summary_title": "Trade Summary",
-      "subtitle": "Net {{pnl}} · {{trades}} trades",
+      "subtitle": "Net PnL {{pnl}} · {{trades}} completed trades",
       "prev_day": "← Previous day",
       "next_day": "Next day →",
       "summary_net": "Net PnL",
-      "summary_trades_symbols": "Trades / Symbols",
+      "summary_trades_symbols": "Completed trades / symbols",
       "summary_win_rate": "Win rate",
       "summary_roi": "ROI",
       "side": {
         "long": "Long",
-        "short": "Short"
+        "short": "Short",
+        "mixed": "Mixed"
       },
-      "merged_subtitle": "Merged {{trades}} trades, Net {{pnl}}",
+      "merged_subtitle": "{{trades}} completed trades, net PnL {{pnl}}",
       "back_to_groups": "Back to groups",
       "group_title": "Merged trades",
       "view_details": "View details",
@@ -931,10 +938,12 @@
         "net_pnl": "Net PnL",
         "net_roi": "Net ROI",
         "symbol": "Symbol",
-        "merged_trades": "Merged trades",
+        "merged_trades": "Completed trades",
         "win_rate": "Win rate",
-        "roi": "ROI"
-      }
+        "roi": "ROI",
+        "matched_segments": "Matched segments"
+      },
+      "matched_segments": "{{count}} matched execution segments"
     },
     "log_modal": {
       "create_title": "New Trade Log",
@@ -995,7 +1004,7 @@
       "title": "Performance Overview",
       "subtitle": "Key metrics update dynamically with filters.",
       "net_pnl": "Net PnL",
-      "total_trades": "Trades",
+      "total_trades": "Completed trades",
       "win_rate": "Win rate",
       "profit_day_rate": "Profitable day rate",
       "avg_trade_pnl": "Avg trade PnL",
@@ -1005,7 +1014,7 @@
       "avg_duration": "Avg holding time",
       "avg_daily_pnl": "Avg daily PnL",
       "footnote_range": "Summary for current range",
-      "footnote_trades": "Total trade count",
+      "footnote_trades": "Completed round trips, not matched execution segments",
       "footnote_win_loss": "Win/Flat/Loss: {{win}}/{{flat}}/{{loss}}",
       "footnote_day_win_loss": "Win/Flat/Loss: {{win}}/{{flat}}/{{loss}}",
       "footnote_avg_trade_pnl": "Average per-trade net PnL",
@@ -1753,7 +1762,7 @@
     },
     "metrics": {
       "daily_pnl": "Daily PnL",
-      "daily_trades": "Daily Trades"
+      "daily_trades": "Trades Today"
     },
     "logs": {
       "risk": "Risk",

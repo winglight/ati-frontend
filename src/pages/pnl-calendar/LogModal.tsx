@@ -7,7 +7,7 @@ import { useTranslation } from '@i18n';
 
 interface LogDefaults {
   date: string;
-  tradesCount: number;
+  tradesCount: number | null;
   overallFeeling: string;
   associatedTrades: string[];
 }

@@ -2,16 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import {
   fetchSpecDeploymentPerformanceList,
-  fetchSpecPackagePerformance,
   type SpecDeploymentPerformanceRangeSummary,
   type SpecDeploymentPerformanceSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
-import { formatDateKey } from '@utils/dateAggregation';
-import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
-import { getBrowserResolvedTimeZone } from '@utils/timezone';
+import PeriodNavigator, { today, performanceRange, type Period } from '@features/reports/PeriodNavigator';
 import { useTranslation } from '@i18n';
 import styles from './SpecPerformanceModal.module.css';
+import { specPerformanceHint } from './specPerformanceHint';
 
 interface SpecPerformanceModalProps {
   open: boolean;
@@ -53,20 +51,20 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = useCallback((english: string, chinese: string) => isEnglish ? english : chinese, [isEnglish]);
   const token = useAppSelector((state) => state.auth.token);
-  const browserTimezone = useMemo(() => getBrowserResolvedTimeZone() ?? 'UTC', []);
+  const brokerScope = useAppSelector((state) => {
+    const runtime = state.brokerRuntime;
+    const profile = runtime.profiles.find((item) => item.profileId === runtime.activeProfileId);
+    return JSON.stringify([runtime.activeProfileId, profile?.brokerAccountId]);
+  });
   const [items, setItems] = useState<SpecDeploymentPerformanceSummary[]>([]);
   const [summary, setSummary] = useState<SpecDeploymentPerformanceRangeSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>(() => formatDateKey(new Date(), browserTimezone));
-  const [endDate, setEndDate] = useState<string>(() => formatDateKey(new Date(), browserTimezone));
+  const [period, setPeriod] = useState<Period>({grain:'day',anchorDate:today()});
   const [sortKey, setSortKey] = useState<SortKey>('netPnl');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const { startTime, endTime } = useMemo(
-    () => buildSpecPerformanceRange(startDate, endDate, browserTimezone),
-    [browserTimezone, endDate, startDate]
-  );
+  const { startTime, endTime } = useMemo(() => performanceRange(period), [period]);
 
   useEffect(() => {
     if (!open || !token) {
@@ -74,50 +72,14 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     }
     let cancelled = false;
     setLoading(true);
-    void fetchSpecDeploymentPerformanceList(token, { startTime, endTime })
+    setItems([]);
+    setSummary(null);
+    void fetchSpecDeploymentPerformanceList(token, { startTime, endTime, scopeKind: "package" })
       .then(async (response) => {
         if (cancelled) {
           return;
         }
-        const deploymentsByPackage = new Map<number, SpecDeploymentPerformanceSummary[]>();
-        response.items.forEach((item) => {
-          const current = deploymentsByPackage.get(item.packageId) ?? [];
-          current.push(item);
-          deploymentsByPackage.set(item.packageId, current);
-        });
-        const strategyItems = await Promise.all(
-          [...deploymentsByPackage.entries()].map(async ([packageId, deployments]) => {
-            const detail = await fetchSpecPackagePerformance(token, packageId, {
-              startTime,
-              endTime
-            });
-            const representative = deployments[0];
-            const symbols = [...new Set(deployments.map((item) => item.symbol).filter(Boolean))];
-            const activeCount = deployments.filter((item) => item.status === 'running').length;
-            return {
-              ...representative,
-              deploymentId: -packageId,
-              versionLabel: `${deployments.length} deployments`,
-              status: `${activeCount}/${deployments.length} running`,
-              symbol: symbols.join(', ') || null,
-              netPnl: detail.netPnl,
-              realizedPnl: detail.realizedPnl,
-              unrealizedPnl: detail.unrealizedPnl,
-              commission: detail.commission,
-              tradeCount: detail.tradeCount,
-              filledOrderCount: detail.filledOrderCount,
-              winRate: detail.winRate,
-              profitFactor: detail.profitFactor,
-              maxDrawdown: detail.maxDrawdown,
-              sharpe: detail.sharpe,
-              openPositionGroupCount: detail.openPositionGroupCount,
-              closedPositionGroupCount: detail.closedPositionGroupCount,
-              updatedAt: detail.updatedAt
-            } satisfies SpecDeploymentPerformanceSummary;
-          })
-        );
-        if (cancelled) return;
-        setItems(strategyItems);
+        setItems(response.items);
         setSummary(response.summary);
         setError(null);
       })
@@ -135,13 +97,15 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     return () => {
       cancelled = true;
     };
-  }, [endTime, l, open, startTime, token]);
+  }, [brokerScope, endTime, l, open, startTime, token]);
 
   const orderedItems = useMemo(
     () =>
       [...items].sort((left, right) => {
-        const leftValue = left[sortKey] ?? 0;
-        const rightValue = right[sortKey] ?? 0;
+        const leftValue = left[sortKey];
+        if (leftValue == null) return right[sortKey] == null ? 0 : 1;
+        const rightValue = right[sortKey];
+        if (rightValue == null) return -1;
         const normalizedLeft = typeof leftValue === 'number' ? leftValue : 0;
         const normalizedRight = typeof rightValue === 'number' ? rightValue : 0;
         return sortDir === 'asc' ? normalizedLeft - normalizedRight : normalizedRight - normalizedLeft;
@@ -177,23 +141,18 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     <Modal open={open} onClose={onClose} title={l('SPEC Strategy Performance', 'SPEC 策略绩效')} size="xl">
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
       <div className={styles.toolbar}>
-        <div className={styles.dateInputs}>
-          <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-          <span>—</span>
-          <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-        </div>
-        <span className={styles.summaryLabel}>{l('Timezone:', '时区：')} {browserTimezone}</span>
+        <PeriodNavigator period={period} onChange={setPeriod}/>
         <button className={styles.sortButton} type="button" onClick={() => setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'))}>
           {sortDir === 'asc' ? l('Ascending', '升序') : l('Descending', '降序')}
         </button>
       </div>
-      <div className={styles.summaryGrid}>
+      <div className={styles.summaryGrid} title={specPerformanceHint(summary, isEnglish)}>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>{l('Total Realized', '累计 Realized')}</span>
+          <span className={styles.summaryLabel}>{l('Total Realized', '已实现毛 PnL')}</span>
           <strong>{formatNumber(summary?.totalRealizedPnl ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>{l('Total Commission', '累计 Commission')}</span>
+          <span className={styles.summaryLabel}>{l('Total Commission', '交易费用')}</span>
           <strong>{formatNumber(summary?.totalCommission ?? null)}</strong>
         </div>
         <div className={styles.summaryCard}>
@@ -227,7 +186,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
             </thead>
             <tbody>
               {orderedItems.map((item) => (
-                <tr key={item.deploymentId}>
+                <tr key={item.deploymentId} title={specPerformanceHint(item, isEnglish)}>
                   <td>{item.packageName || item.packageKey}</td>
                   <td>{item.symbol ?? '—'}</td>
                   <td>{item.status}</td>

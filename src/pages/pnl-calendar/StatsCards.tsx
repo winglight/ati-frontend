@@ -3,8 +3,10 @@ import styles from './PnLCalendarPage.module.css';
 import { useTranslation } from '@i18n';
 
 interface StatsCardsProps {
+  matchedOnly?: boolean;
   netPnl: number;
   totalTrades: number;
+  matchedSegmentCount?: number | null;
   winRate: number | null;
   winCount: number;
   lossCount: number;
@@ -22,8 +24,10 @@ interface StatsCardsProps {
 }
 
 const StatsCards = ({
+  matchedOnly = false,
   netPnl,
   totalTrades,
+  matchedSegmentCount,
   winRate,
   winCount,
   lossCount,
@@ -94,7 +98,8 @@ const StatsCards = ({
     {
       label: t('pnl_calendar.stats.total_trades'),
       value: totalTrades.toLocaleString(locale),
-      footnote: t('pnl_calendar.stats.footnote_trades')
+      footnote: i18n.language === 'en' ? 'Completed round trips' : '已完成的开平仓交易',
+      tooltip: matchedSegmentCount == null ? undefined : t('pnl_calendar.detail.matched_segments', { count: matchedSegmentCount })
     },
     {
       label: t('pnl_calendar.stats.win_rate'),
@@ -134,7 +139,7 @@ const StatsCards = ({
       label: t('pnl_calendar.stats.max_drawdown'),
       value: formatPnlValue(maxDrawdown),
       tone: maxDrawdown && maxDrawdown < 0 ? 'negative' : undefined,
-      footnote: t('pnl_calendar.stats.footnote_drawdown')
+      footnote: matchedOnly ? (i18n.language === 'en' ? 'Peak drawdown of realized PnL' : '已实现盈亏峰值回撤') : t('pnl_calendar.stats.footnote_drawdown')
     },
     {
       label: t('pnl_calendar.stats.avg_duration'),
@@ -154,7 +159,6 @@ const StatsCards = ({
       <div className={styles.sectionHeader}>
         <div>
           <h2 className={styles.sectionTitle}>{t('pnl_calendar.stats.title')}</h2>
-          <p className={styles.sectionSubtitle}>{t('pnl_calendar.stats.subtitle')}</p>
         </div>
       </div>
       <div className={styles.statsGrid}>
@@ -169,7 +173,7 @@ const StatsCards = ({
             >
               {card.value}
             </strong>
-            <span className={styles.statsFootnote}>{card.footnote}</span>
+            <span className={styles.statsFootnote} title={card.tooltip}>{card.footnote}</span>
           </article>
         ))}
       </div>

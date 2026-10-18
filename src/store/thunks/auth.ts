@@ -1,221 +1,115 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import { login, AuthApiError, sessionUserFromToken, SessionUser } from '@services/authApi';
-import { acceptCurrentEula } from '@services/licenseApi';
+import { AuthApiError, sessionUserFromToken, type SessionUser } from '@services/authApi';
+import { browserSession, SessionSupersededError } from '@services/browserSession';
+import { acceptCurrentEula, fetchCurrentEula, LicenseApiError } from '@services/licenseApi';
 import type { RootState } from '@store/index';
-import { isJwtExpired } from '@utils/authToken';
 
-const ACCESS_TOKEN_KEY = 'algoTrader.accessToken';
-const AUTO_LOGIN_PREF_KEY = 'algoTrader.autoLogin';
-const AUTO_LOGIN_CREDENTIALS_KEY = 'algoTrader.credentials';
+interface AuthPayload { token: string; user: SessionUser; generation: number }
+export interface AuthFailure { message: string; terminal: boolean; superseded: boolean }
+const failure = (error: unknown): AuthFailure => ({
+  message: error instanceof Error ? error.message : '认证服务暂时不可用，请重试。',
+  terminal: error instanceof AuthApiError && error.status === 401,
+  superseded: error instanceof SessionSupersededError
+});
 
-interface StoredCredentials {
-  username: string;
-  password: string;
-}
-
-export const persistAccessToken = (token: string | null) => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  if (!token) {
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    document.cookie = 'access_token=; Max-Age=0; path=/; samesite=none; secure';
-    return;
-  }
-  const trimmed = token.trim();
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, trimmed);
-  document.cookie = `access_token=${encodeURIComponent(trimmed)}; path=/; samesite=none; secure`;
-};
-
-export const readPersistedToken = (): string | null => {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
-  if (!token || token.length === 0) {
-    return null;
-  }
-  if (isJwtExpired(token)) {
-    persistAccessToken(null);
-    return null;
-  }
-  return token;
-};
-
-export const persistAutoLoginPreference = (autoLogin: boolean) => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  if (!autoLogin) {
-    window.localStorage.removeItem(AUTO_LOGIN_PREF_KEY);
-    return;
-  }
-  window.localStorage.setItem(AUTO_LOGIN_PREF_KEY, 'true');
-};
-
-export const readAutoLoginPreference = (): boolean => {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  return window.localStorage.getItem(AUTO_LOGIN_PREF_KEY) === 'true';
-};
-
-export const persistStoredCredentials = (credentials: StoredCredentials | null) => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  if (!credentials) {
-    window.localStorage.removeItem(AUTO_LOGIN_CREDENTIALS_KEY);
-    return;
-  }
-  window.localStorage.setItem(AUTO_LOGIN_CREDENTIALS_KEY, JSON.stringify(credentials));
-};
-
-export const readStoredCredentials = (): StoredCredentials | null => {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  const rawValue = window.localStorage.getItem(AUTO_LOGIN_CREDENTIALS_KEY);
-  if (!rawValue) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(rawValue) as Partial<StoredCredentials>;
-    if (!parsed.username || !parsed.password) {
-      return null;
-    }
-    return { username: parsed.username, password: parsed.password };
-  } catch (_error) {
-    void _error;
-    window.localStorage.removeItem(AUTO_LOGIN_CREDENTIALS_KEY);
-    return null;
-  }
-};
-
-export const canRecoverStoredSession = (): boolean =>
-  readAutoLoginPreference() && Boolean(readStoredCredentials());
-
-interface AuthPayload {
-  token: string;
-  user: SessionUser;
-}
-
-export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectValue: string }>(
-  'auth/loadStoredSession',
-  async (_, thunkAPI) => {
-    const token = readPersistedToken();
-    const shouldClearPersistedSession = () => {
-      const latestToken = readPersistedToken();
-      if (token) {
-        return latestToken === token;
-      }
-      return !latestToken;
-    };
-    const clearPersistedSession = () => {
-      if (!shouldClearPersistedSession()) {
-        return;
-      }
-      persistAccessToken(null);
-      persistAutoLoginPreference(false);
-      persistStoredCredentials(null);
-    };
-    if (!token) {
-      const autoLoginEnabled = readAutoLoginPreference();
-      if (!autoLoginEnabled) {
-        return thunkAPI.rejectWithValue('未检测到登录信息，请先登录。');
-      }
-
-      const storedCredentials = readStoredCredentials();
-      if (!storedCredentials) {
-        if (!readPersistedToken()) {
-          persistAutoLoginPreference(false);
-        }
-        return thunkAPI.rejectWithValue('未检测到登录信息，请先登录。');
-      }
-
-      try {
-        const { accessToken } = await login(storedCredentials.username, storedCredentials.password);
-        persistAccessToken(accessToken);
-        const user = sessionUserFromToken(accessToken);
-        return { token: accessToken, user };
-      } catch (_error) {
-        clearPersistedSession();
-        const message =
-          _error instanceof AuthApiError ? _error.message : '读取登录状态失败，请重新登录。';
-        return thunkAPI.rejectWithValue(message);
-      }
-    }
+export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectValue: AuthFailure }>(
+  'auth/loadStoredSession', async (_, thunkAPI) => {
     try {
-      const user = sessionUserFromToken(token);
-      return { token, user };
-    } catch (_error) {
-      const autoLoginEnabled = readAutoLoginPreference();
-      if (autoLoginEnabled) {
-        const storedCredentials = readStoredCredentials();
-        if (storedCredentials) {
-          try {
-            // Attempt to refresh the session by logging in again with the saved credentials.
-            const { accessToken } = await login(
-              storedCredentials.username,
-              storedCredentials.password,
-            );
-            persistAccessToken(accessToken);
-            const user = sessionUserFromToken(accessToken);
-            return { token: accessToken, user };
-          } catch (_retryError) {
-            clearPersistedSession();
-            const retryMessage =
-              _retryError instanceof AuthApiError
-                ? _retryError.message
-                : '读取登录状态失败，请重新登录。';
-            return thunkAPI.rejectWithValue(retryMessage);
-          }
-        }
-      }
+      const token = await browserSession.recover();
+      return { token, user: sessionUserFromToken(token), generation: browserSession.getGeneration() };
+    } catch (error) { return thunkAPI.rejectWithValue(failure(error)); }
+  }
+);
 
-      clearPersistedSession();
-      const message =
-        _error instanceof AuthApiError ? _error.message : '读取登录状态失败，请重新登录。';
-      return thunkAPI.rejectWithValue(message);
+interface LoginCredentials { username: string; password: string; acceptedEulaVersion?: string }
+// Credentials exist only in this short-lived handoff, never in Redux action meta.arg.
+const loginCredentials = new Map<string, LoginCredentials>();
+const loginOperation = createAsyncThunk<AuthPayload, string, { rejectValue: AuthFailure; state: RootState }>(
+  'auth/loginWithCredentials', async (id, thunkAPI) => {
+    const credentials = loginCredentials.get(id);
+    loginCredentials.delete(id);
+    try {
+      if (!credentials) throw new AuthApiError('登录请求已结束，请重试');
+      const { generation } = await browserSession.authenticate(credentials.username, credentials.password, thunkAPI.signal);
+      if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+      if (credentials.acceptedEulaVersion) {
+        // The explicit checkbox authorizes only the exact version displayed at login.
+        await thunkAPI.dispatch(acceptSessionEula(credentials.acceptedEulaVersion));
+        if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+      }
+      const currentToken = browserSession.getToken();
+      if (!currentToken) throw new SessionSupersededError();
+      return { token: currentToken, user: sessionUserFromToken(currentToken), generation };
+    } catch (error) { return thunkAPI.rejectWithValue(failure(error)); }
+  }
+);
+export const loginWithCredentials = Object.assign(
+  (credentials: LoginCredentials) => (dispatch: import('@store/index').AppDispatch) => {
+    const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+    loginCredentials.set(id, credentials);
+    try {
+      const operation = dispatch(loginOperation(id));
+      void operation.finally(() => loginCredentials.delete(id));
+      return operation;
+    } catch (error) {
+      loginCredentials.delete(id);
+      throw error;
     }
   },
-  {
-    condition: (_, { getState }) => {
-      const state = getState() as RootState;
-      return !(state.auth.status === 'loading' && Boolean(state.auth.token));
-    }
+  { pending: loginOperation.pending, fulfilled: loginOperation.fulfilled, rejected: loginOperation.rejected }
+);
+
+export const logoutSession = createAsyncThunk<void, void, { rejectValue: string }>(
+  'auth/logoutSession', async (_, thunkAPI) => {
+    try { await browserSession.logout(); }
+    catch { return thunkAPI.rejectWithValue('本机已退出，但服务器注销尚未完成。请联网后重试退出。'); }
   }
 );
 
-export const loginWithCredentials = createAsyncThunk<
-  AuthPayload,
-  { username: string; password: string; autoLogin: boolean; eulaAccepted: boolean },
-  { rejectValue: string; state: RootState }
->(
-  'auth/loginWithCredentials',
-  async ({ username, password, autoLogin, eulaAccepted }, thunkAPI) => {
-    try {
-      if (!eulaAccepted) {
-        throw new AuthApiError('请先阅读并同意当前 EULA');
-      }
-      const { accessToken } = await login(username, password);
-      persistAccessToken(accessToken);
-      const user = sessionUserFromToken(accessToken);
-      await acceptCurrentEula(accessToken);
-      if (autoLogin) {
-        persistAutoLoginPreference(true);
-        persistStoredCredentials({ username, password });
-      } else {
-        persistAutoLoginPreference(false);
-        persistStoredCredentials(null);
-      }
-      return { token: accessToken, user };
-    } catch (error) {
-      persistAccessToken(null);
-      persistAutoLoginPreference(false);
-      persistStoredCredentials(null);
-      const message = error instanceof AuthApiError ? error.message : '登录失败，请稍后再试。';
-      return thunkAPI.rejectWithValue(message);
+export const checkCurrentEula = createAsyncThunk<
+  { eula: import('@services/licenseApi').EulaPayload; token: string }, void, { rejectValue: string }
+>('auth/checkCurrentEula', async (_, thunkAPI) => {
+  const token = browserSession.getToken();
+  if (!token) return thunkAPI.rejectWithValue('请先登录');
+  try {
+    const eula = await fetchCurrentEula(token);
+    return { eula, token };
+  } catch { return thunkAPI.rejectWithValue('暂时无法确认协议状态，您的会话仍保留。请重试。'); }
+});
+
+export const acceptSessionEula = createAsyncThunk<
+  { eula: import('@services/licenseApi').EulaPayload; token: string }, string | undefined, { rejectValue: string; state: RootState }
+>('auth/acceptSessionEula', async (version, thunkAPI) => {
+  const generation = browserSession.getGeneration();
+  const token = browserSession.getToken();
+  if (!token) return thunkAPI.rejectWithValue('请先登录');
+  try {
+    const expectedVersion = version ?? thunkAPI.getState().auth.eula?.version;
+    if (!expectedVersion) return thunkAPI.rejectWithValue('请先加载当前协议');
+    // Also protect older servers that do not yet enforce the version field.
+    const current = await fetchCurrentEula(token);
+    if (current.version !== expectedVersion) {
+      await thunkAPI.dispatch(checkCurrentEula());
+      return thunkAPI.rejectWithValue('协议版本已更新，请重新阅读并勾选同意。');
     }
+    if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    const activeToken = browserSession.getToken();
+    if (!activeToken) throw new SessionSupersededError();
+    const eula = await acceptCurrentEula(activeToken, expectedVersion);
+    if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
+    // Renewal can start its own read while this explicit acceptance is pending.
+    // Reconcile the server result with the current token instead of leaving an
+    // older unaccepted read as the final UI state.
+    if (thunkAPI.getState().auth.consentRequestId !== thunkAPI.requestId || activeToken !== browserSession.getToken()) {
+      await thunkAPI.dispatch(checkCurrentEula());
+    }
+    return { eula, token: activeToken };
+  } catch (error) {
+    if (error instanceof LicenseApiError && error.status === 409) {
+      await thunkAPI.dispatch(checkCurrentEula());
+    }
+    return thunkAPI.rejectWithValue('协议确认未完成。请重试，或刷新查看最新版本。');
   }
-);
+});
+
+export const __AUTH_TESTING__ = { pendingCredentialHandoffs: (): number => loginCredentials.size };

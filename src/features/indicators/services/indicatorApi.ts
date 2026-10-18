@@ -1,41 +1,49 @@
-import axios from 'axios';
+import { resolveRequestUrl } from '@services/config';
 import type { IndicatorDefinition, IndicatorSummary, IndicatorWriteInput } from '../types';
 
-const headers = (token: string | null | undefined) => token ? ({ Authorization: `Bearer ${token}` }) : {};
+export class IndicatorApiError extends Error {
+  constructor(public readonly response: { status: number; data: unknown }) {
+    super(`Indicator request failed (HTTP ${response.status})`);
+    this.name = 'IndicatorApiError';
+  }
+}
+
+// Use the application's guarded fetch transport so indicator reads participate
+// in the same session renewal and account-change protection as other APIs.
+const request = async <T>(path: string, token: string | null | undefined, init: RequestInit = {}): Promise<T> => {
+  const headers = new Headers(init.headers);
+  headers.set('Accept', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (init.body != null) headers.set('Content-Type', 'application/json');
+  const response = await fetch(resolveRequestUrl(path), { ...init, headers });
+  const data: unknown = response.status === 204 ? undefined : await response.json().catch(() => null);
+  if (!response.ok) throw new IndicatorApiError({ status: response.status, data });
+  return data as T;
+};
 
 export const listIndicators = async (token: string | null | undefined, query = ''): Promise<IndicatorSummary[]> => {
   try {
-    const response = await axios.get<{ items: IndicatorSummary[] }>('/api/indicators', {
-      headers: headers(token), params: { q: query, limit: 10 }
-    });
-    return response.data.items;
+    const params = new URLSearchParams({ q: query, limit: '10' });
+    const data = await request<{ items: IndicatorSummary[] }>(`/api/indicators?${params}`, token);
+    return data.items;
   } catch (error) {
-    // The list endpoint uses 404 as an empty-library compatibility response in
-    // older deployments. Detail routes still preserve their normal 404 error.
-    if (axios.isAxiosError(error) && error.response?.status === 404) return [];
+    // Older deployments use 404 for an empty library; detail errors still fail.
+    if (error instanceof IndicatorApiError && error.response.status === 404) return [];
     throw error;
   }
 };
 
-export const getIndicator = async (token: string | null | undefined, id: string, markLoaded = false): Promise<IndicatorDefinition> => {
-  const response = await axios.get<IndicatorDefinition>(`/api/indicators/${encodeURIComponent(id)}`, {
-    headers: headers(token), params: { markLoaded }
-  });
-  return response.data;
-};
+export const getIndicator = (token: string | null | undefined, id: string, markLoaded = false): Promise<IndicatorDefinition> =>
+  request(`/api/indicators/${encodeURIComponent(id)}?markLoaded=${markLoaded}`, token);
 
-export const createIndicator = async (token: string | null | undefined, value: IndicatorWriteInput): Promise<IndicatorDefinition> => {
-  const response = await axios.post<IndicatorDefinition>('/api/indicators', value, { headers: headers(token) });
-  return response.data;
-};
+export const createIndicator = (token: string | null | undefined, value: IndicatorWriteInput): Promise<IndicatorDefinition> =>
+  request('/api/indicators', token, { method: 'POST', body: JSON.stringify(value) });
 
-export const updateIndicator = async (token: string | null | undefined, id: string, revision: number, value: IndicatorWriteInput): Promise<IndicatorDefinition> => {
-  const response = await axios.put<IndicatorDefinition>(`/api/indicators/${encodeURIComponent(id)}`, value, {
-    headers: { ...headers(token), 'If-Match': String(revision) }
+export const updateIndicator = (token: string | null | undefined, id: string, revision: number, value: IndicatorWriteInput): Promise<IndicatorDefinition> =>
+  request(`/api/indicators/${encodeURIComponent(id)}`, token, {
+    method: 'PUT', headers: { 'If-Match': String(revision) }, body: JSON.stringify(value)
   });
-  return response.data;
-};
 
 export const deleteIndicator = async (token: string | null | undefined, id: string): Promise<void> => {
-  await axios.delete(`/api/indicators/${encodeURIComponent(id)}`, { headers: headers(token) });
+  await request(`/api/indicators/${encodeURIComponent(id)}`, token, { method: 'DELETE' });
 };

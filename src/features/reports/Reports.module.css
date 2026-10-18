@@ -1,0 +1,103 @@
+.page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--color-border-subtle); }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 2px; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
+.tabs button[aria-selected="true"] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.period, .toolbar, .calendarControls { display: flex; align-items: center; gap: 10px; }
+.period button, .toolbar button, .page button, .calendarControls button { border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface, #fff); padding: 7px 12px; font: inherit; color: var(--color-text-primary); cursor: pointer; }
+.period button { display: inline-flex; align-items: center; justify-content: center; }
+.periodLabel { min-width: 214px; text-align: center; font-variant-numeric: tabular-nums; }
+.tags { display: flex; gap: 4px; margin-right: 12px; }
+.tags button[aria-pressed="true"], .calendarGrid button[aria-pressed="true"] { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+.panel, .metric { background: var(--color-surface, #fff); border: 1px solid var(--color-border-subtle); border-radius: 8px; }
+.metric { padding: 20px; display: flex; flex-direction: column; gap: 9px; }
+.metric span, .muted { color: var(--color-text-secondary); font-size: 13px; }
+.metric strong { font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.positive { color: var(--color-primary); }
+.negative { color: var(--color-danger, #dc2626); }
+.columns { display: grid; grid-template-columns: minmax(0,2fr) minmax(300px,1fr); gap: 20px; }
+.panel { padding: 20px; }
+.panel h3 { font-size: 15px; margin: 0 0 18px; }
+.panel dl { display: grid; grid-template-columns: 1fr auto; gap: 18px 10px; font-size: 13px; }
+.panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { padding: 14px 12px; border-bottom: 1px solid var(--color-border-subtle); text-align: left; }
+.table th { font-weight: 500; color: var(--color-text-secondary); background: var(--color-background); }
+.table th:not(:first-child), .table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.table small { display: block; margin-top: 5px; color: var(--color-text-secondary); }
+.notice { padding: 12px 16px; border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface, #fff); color: var(--color-text-secondary); }
+.exclusionDetails { margin-top: 8px; }
+.exclusionDetails summary { cursor: pointer; width: fit-content; }
+.exclusionDetails summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.exclusionList { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.exclusionItem { padding: 14px; border: 1px solid var(--color-border-subtle); border-radius: 6px; min-width: 0; overflow-wrap: anywhere; }
+.exclusionHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; color: var(--color-text-primary); }
+.exclusionReason { color: var(--color-text-secondary); font-size: 13px; }
+.exclusionExplanation { margin: 8px 0 12px; font-size: 13px; line-height: 1.6; }
+.exclusionFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px 20px; margin: 0; font-size: 13px; }
+.exclusionFacts > div { min-width: 0; }
+.exclusionFacts dt { color: var(--color-text-secondary); }
+.exclusionFacts dd { margin: 4px 0 0; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.exclusionTime { grid-column: 1 / -1; }
+.exclusionId { margin-top: 12px; font-size: 12px; overflow-wrap: anywhere; }
+.empty { padding: 60px 24px; text-align: center; color: var(--color-text-secondary); }
+.toolbar { justify-content: space-between; flex-wrap: wrap; }
+.toolbar h2 { margin: 0; font-size: 20px; }
+.page button.primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+.form { display: flex; flex-direction: column; gap: 16px; }
+.form label { display: flex; flex-direction: column; gap: 6px; }
+.form select, .form input { padding: 10px; border: 1px solid var(--color-border-subtle); border-radius: 6px; font: inherit; }
+.calendarControls { justify-content: center; margin-bottom: 16px; }
+.calendarControls label { display: flex; align-items: center; gap: 6px; }
+.calendarControls input { width: 85px; padding: 8px; border: 1px solid var(--color-border-subtle); border-radius: 6px; font: inherit; }
+.calendarControls label:last-of-type input { width: 60px; }
+.calendarGrid { display: grid; grid-template-columns: repeat(7,1fr); gap: 6px; text-align: center; }
+.calendarGrid span { padding: 8px; color: var(--color-text-secondary); }
+.calendarGrid button { padding: 10px; border: 1px solid var(--color-border-subtle); border-radius: 6px; font: inherit; background: var(--color-surface, #fff); cursor: pointer; }
+.chart { width: 100%; height: 240px; }
+.chart text { font-size: 11px; fill: var(--color-text-secondary); }
+
+/* Match the shared trading console fields, including keyboard focus and themes. */
+.searchInput {
+  width: min(100%, 360px);
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+.searchInput::placeholder { color: var(--color-text-tertiary); }
+.searchInput:focus-visible, .form select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.tablePanel { overflow-x: auto; }
+.form select {
+  min-height: 40px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+}
+.form input[type="checkbox"], .table input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+@media (max-width: 720px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+.backfillPanel { margin: 16px 0; }
+.backfillDates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.form input[type="date"] { min-width: 0; background: var(--color-surface-raised); color: var(--color-text-primary); }
+.form input[type="date"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.form button:disabled { cursor: not-allowed; opacity: .55; }
+.jobId { max-width: 240px; overflow-wrap: anywhere; }
+.backfillPanel button.primary { align-self: flex-start; min-height: 40px; border: 1px solid var(--color-primary); border-radius: 6px; background: var(--color-primary); color: #fff; padding: 10px 16px; font: inherit; cursor: pointer; }
+.backfillPanel button.primary:disabled { cursor: not-allowed; opacity: .55; }
+.backfillPanel button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }

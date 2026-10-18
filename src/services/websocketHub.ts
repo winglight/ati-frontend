@@ -1,10 +1,11 @@
+import { browserSession } from './browserSession';
 import { resolveWsUrl } from './config.js';
 import { isJwtExpired } from '@utils/authToken';
 
 export const MANAGED_WS_HEARTBEAT_INTERVAL_MS = 30000;
 const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_WEBSOCKET === 'true';
 
-const AUTH_FAILURE_CLOSE_CODES = new Set([1008, 4401, 4403]);
+const AUTH_FAILURE_CLOSE_CODES = new Set([4401]);
 const AUTH_FAILURE_REASON_PATTERN = /token (?:expired|invalid)|authentication failed/i;
 
 export const isAuthenticationFailureCloseEvent = (event: CloseEvent | null | undefined): boolean => {
@@ -14,7 +15,7 @@ export const isAuthenticationFailureCloseEvent = (event: CloseEvent | null | und
   if (AUTH_FAILURE_CLOSE_CODES.has(event.code)) {
     return true;
   }
-  if (!event.reason) {
+  if (event.code !== 1008 || !event.reason) {
     return false;
   }
   return AUTH_FAILURE_REASON_PATTERN.test(event.reason);
@@ -98,6 +99,8 @@ class ManagedWebSocket {
 
   private shouldReconnect = true;
 
+  private recovering = false;
+
   constructor(name: string, path: string) {
     this.name = name;
     this.path = path;
@@ -152,7 +155,8 @@ class ManagedWebSocket {
     const token = this.resolveToken();
     if (!token) {
       this.log('no token available, scheduling reconnect');
-      this.scheduleReconnect();
+      if (browserSession.getToken()) this.recoverSession();
+      else this.scheduleReconnect();
       return;
     }
 
@@ -170,7 +174,7 @@ class ManagedWebSocket {
       return;
     }
 
-    const resolved = this.resolveSocketUrl(token);
+    const resolved = this.resolveSocketUrl();
     this.log('attempting to open websocket', {
       url: this.redactTokenFromUrl(resolved)
     });
@@ -195,6 +199,9 @@ class ManagedWebSocket {
 
   private handleOpen = (event: Event) => {
     this.log('received open event');
+    const token = this.lastResolvedToken;
+    if (!token || !this.socket) return;
+    this.socket.send(JSON.stringify({ type: 'auth', token }));
     this.hadSuccessfulOpen = true;
     this.consecutiveFailures = 0;
     this.reconnectDelayMs = this.baseReconnectDelay;
@@ -227,6 +234,10 @@ class ManagedWebSocket {
     this.log('received close event', { code: event.code, reason: event.reason, wasClean: event.wasClean });
     this.socket = null;
     this.stopHeartbeat();
+    if (event.code === 4403 && event.reason === 'eula_acceptance_required') {
+      this.shouldReconnect = false;
+      window.dispatchEvent(new Event('ati:eula-required'));
+    }
     const fatal = isAuthenticationFailureCloseEvent(event);
     const closedBeforeOpen = !this.hadSuccessfulOpen;
     this.hadSuccessfulOpen = false;
@@ -240,6 +251,7 @@ class ManagedWebSocket {
       this.consecutiveFailures = 0;
       this.reconnectDelayMs = this.baseReconnectDelay;
     }
+    if (fatal) this.recoverSession();
     this.subscribers.forEach((subscriber) => {
       subscriber.onClose?.(event);
     });
@@ -282,7 +294,7 @@ class ManagedWebSocket {
   private resolveToken(): string | null {
     this.log('resolving token from subscribers');
     for (const subscriber of this.subscribers.values()) {
-      const token = subscriber.tokenProvider();
+      const token = browserSession.getToken() ?? subscriber.tokenProvider();
       if (token && !isJwtExpired(token)) {
         this.log('resolved token for connection');
         return token;
@@ -292,23 +304,25 @@ class ManagedWebSocket {
     return null;
   }
 
-  private resolveSocketUrl(token: string): string {
-    this.log('resolving socket url for token');
-    const baseUrl = resolveWsUrl(this.path);
-    try {
-      const origin =
-        typeof window !== 'undefined' && window.location
-          ? window.location.href
-          : 'ws://localhost/';
-      const url = new URL(baseUrl, origin);
-      url.searchParams.set('token', token);
-      this.log('resolved url via URL constructor', this.redactTokenFromUrl(url.toString()));
-      return url.toString();
-    } catch (error) {
-      this.log('failed to resolve url with URL constructor, falling back', error);
-      const separator = baseUrl.includes('?') ? '&' : '?';
-      return `${baseUrl}${separator}token=${encodeURIComponent(token)}`;
-    }
+  private recoverSession() {
+    if (this.recovering) return;
+    this.recovering = true;
+    void browserSession.recover(this.lastResolvedToken).then(() => {
+      this.shouldReconnect = true;
+      this.reconnectDelayMs = this.baseReconnectDelay;
+    }).catch(() => {
+      // Network/503 is retryable. A definitive refresh 401 clears the in-memory token.
+      this.shouldReconnect = Boolean(browserSession.getToken());
+      this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, this.maxReconnectDelay);
+    }).finally(() => {
+      this.recovering = false;
+      if (this.subscribers.size) this.scheduleReconnect();
+    });
+  }
+
+  private resolveSocketUrl(): string {
+    // Access credentials are sent in the first frame, never in proxy-visible URLs.
+    return resolveWsUrl(this.path);
   }
 
   private redactTokenFromUrl(url: string): string {
@@ -666,6 +680,7 @@ class WebSocketHub {
 }
 
 const hub = new WebSocketHub();
+browserSession.subscribe((event) => { if (event.type === 'ended') hub.disposeAll(); });
 
 export const subscribeWebSocket = (options: SubscribeOptions): WebSocketSubscription => hub.subscribe(options);
 
