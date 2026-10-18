@@ -90,3 +90,14 @@
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .columns { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+.backfillPanel { margin: 16px 0; }
+.backfillDates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.form input[type="date"] { min-width: 0; background: var(--color-surface-raised); color: var(--color-text-primary); }
+.form input[type="date"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.form button:disabled { cursor: not-allowed; opacity: .55; }
+.jobId { max-width: 240px; overflow-wrap: anywhere; }
+.backfillPanel button.primary { align-self: flex-start; min-height: 40px; border: 1px solid var(--color-primary); border-radius: 6px; background: var(--color-primary); color: #fff; padding: 10px 16px; font: inherit; cursor: pointer; }
+.backfillPanel button.primary:disabled { cursor: not-allowed; opacity: .55; }
+.backfillPanel button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }

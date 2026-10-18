@@ -43,7 +43,14 @@ export interface Combination extends Metrics {
   lifetimeBacktestDays: number; completeDays: number; targetDays: number;
   historyStart: string | null; targetDate: string | null; updatedAt: string;
   priceView?: string | null;
-  days?: Array<{ date: string; state: string; reason: string | null }>;
+  days?: Array<{ date: string; state: string; reason: string | null; jobId?: string | null }>;
+}
+export interface InitialBackfillRequest {
+  startDate: string; endDate: string; expectedRevision: number; requestId: string;
+}
+export interface InitialBackfillResult {
+  comboId: string; startDate: string; endDate: string; reused: boolean;
+  jobs: Array<{ jobId: string; sessionDate: string; state: string; reason?: string | null }>;
 }
 export interface ReportOptions {
   screeners: Array<{ screenerId: string; name: string }>;
