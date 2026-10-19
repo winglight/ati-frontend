@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import NotificationSettingsModal from './NotificationSettingsModal';
 import styles from './NotificationCenterModal.module.css';
@@ -15,7 +15,7 @@ import {
   setNotificationUnreadOnly
 } from '@store/slices/notificationsSlice';
 import { addToast } from '@store/slices/toastSlice';
-import { fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
+import { acknowledgeLegacyGlobalHalt, fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
@@ -89,6 +89,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const token = useAppSelector((state) => state.auth.token);
+  const activeProfileId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
   const activeAccountId = useAppSelector((state) =>
     state.brokerRuntime.profiles.find(
       (profile) => profile.profileId === state.brokerRuntime.activeProfileId
@@ -114,6 +115,35 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     null
   );
   const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>(() => l('Global Halt Details', '全局停牌详情'));
+  const [diagnosticsContext, setDiagnosticsContext] = useState<string | null>(null);
+  const [legacyConfirmation, setLegacyConfirmation] = useState<{
+    token: string; accountId: string; scopeHash: string; context: string;
+  } | null>(null);
+  const [legacyRecoveryLoading, setLegacyRecoveryLoading] = useState(false);
+  const [legacyRecoveryMessage, setLegacyRecoveryMessage] = useState<string | null>(null);
+  const diagnosticsRequest = useRef(0);
+  const recoveryInFlight = useRef(false);
+  const context = JSON.stringify([token, activeProfileId, activeAccountId]);
+  const currentContext = useRef({ context, open });
+  currentContext.current = { context, open };
+
+  useEffect(() => {
+    // A confirmation and its diagnostics belong to one authenticated account
+    // selection and one open session. Neither may survive a selection change.
+    diagnosticsRequest.current += 1;
+    setHaltDiagnosticsOpen(false);
+    setHaltDiagnostics(null);
+    setDiagnosticsContext(null);
+    setLegacyConfirmation(null);
+    setLegacyRecoveryMessage(null);
+    return () => { diagnosticsRequest.current += 1; };
+  }, [context, open]);
+
+  const closeHaltDiagnostics = () => {
+    diagnosticsRequest.current += 1;
+    setHaltDiagnosticsOpen(false);
+    setLegacyConfirmation(null);
+  };
 
   useEffect(() => {
     if (!open) {
@@ -197,7 +227,14 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
 
   const handleOpenHaltDiagnostics = useCallback(
     async (title: string) => {
+      const request = ++diagnosticsRequest.current;
+      const isCurrent = () => diagnosticsRequest.current === request &&
+        currentContext.current.context === context && currentContext.current.open;
       setHaltDiagnosticsTitle(title);
+      setHaltDiagnostics(null);
+      setDiagnosticsContext(null);
+      setLegacyConfirmation(null);
+      setLegacyRecoveryMessage(null);
       if (!token || !activeAccountId) {
         setHaltDiagnosticsError(l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息'));
         setHaltDiagnostics(null);
@@ -209,19 +246,85 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       setHaltDiagnosticsOpen(true);
       try {
         const payload = await fetchGlobalHaltDiagnostics(token, activeAccountId);
-        setHaltDiagnostics(payload);
+        if (isCurrent()) { setHaltDiagnostics(payload); setDiagnosticsContext(context); }
       } catch (error) {
+        if (!isCurrent()) return;
         if (error instanceof RiskApiError) {
           setHaltDiagnosticsError(error.message);
         } else {
           setHaltDiagnosticsError(l('Failed to load global halt details', '加载全局停牌详情失败'));
         }
       } finally {
-        setHaltDiagnosticsLoading(false);
+        if (isCurrent()) setHaltDiagnosticsLoading(false);
       }
     },
-    [activeAccountId, token]
+    [activeAccountId, context, token]
   );
+
+  const canAcknowledgeLegacy = diagnosticsContext === context && !demoMode && !!token && !!activeAccountId &&
+    haltDiagnostics?.riskIdentity?.verified === true &&
+    haltDiagnostics.riskIdentity.legacyIdentityUnverified === true &&
+    !!haltDiagnostics.riskIdentity.scopeHash;
+
+  const beginLegacyAcknowledgement = () => {
+    const scopeHash = haltDiagnostics?.riskIdentity?.scopeHash;
+    if (!canAcknowledgeLegacy || !token || !activeAccountId || !scopeHash || recoveryInFlight.current) return;
+    setLegacyConfirmation({ token, accountId: activeAccountId, scopeHash, context });
+  };
+
+  const confirmLegacyAcknowledgement = async () => {
+    const confirmation = legacyConfirmation;
+    if (!confirmation || confirmation.context !== currentContext.current.context ||
+        !currentContext.current.open || demoMode || recoveryInFlight.current) return;
+    recoveryInFlight.current = true;
+    setLegacyRecoveryLoading(true);
+    setLegacyConfirmation(null);
+    setLegacyRecoveryMessage(null);
+    const request = ++diagnosticsRequest.current;
+    const isCurrent = () => diagnosticsRequest.current === request &&
+      currentContext.current.context === confirmation.context && currentContext.current.open;
+    try {
+      const response = await acknowledgeLegacyGlobalHalt(
+        confirmation.token, confirmation.accountId, confirmation.scopeHash
+      );
+      if (!isCurrent()) return;
+      setLegacyRecoveryMessage(response.requiresLegacyAcknowledgement
+        ? l('The risk identity changed. Review refreshed diagnostics and confirm again; no automatic retry was made.',
+          '风控身份已变化，请查看刷新后的诊断并重新确认；未自动重试。')
+        : response.legacyCleared === true && response.currentAccountRiskStillApplies === true
+          ? l('Only the legacy hold was released. Current-account risk controls still apply.',
+            '仅已解除旧阻断，当前账户有效风控仍执行。')
+          : l('Legacy hold release was not confirmed. Review refreshed diagnostics.',
+            '未确认旧阻断已解除，请查看刷新后的诊断。'));
+    } catch (error) {
+      if (isCurrent()) setLegacyRecoveryMessage(error instanceof RiskApiError
+        ? error.status === 404
+          ? l('This backend does not yet support safe legacy-hold recovery. Update the backend before trying again.',
+            '当前后端尚不支持安全解除旧阻断，请升级后端后再试。')
+          : error.message
+        : l('Unable to release the legacy hold. Review refreshed diagnostics before trying again.',
+          '无法解除旧阻断，请查看刷新后的诊断后再试。'));
+    } finally {
+      // Always refresh after an attempted acknowledgement, including a stale
+      // identity (409). Never resubmit with a newly returned scope automatically.
+      if (isCurrent()) {
+        setHaltDiagnosticsLoading(true);
+        setHaltDiagnostics(null);
+        setHaltDiagnosticsError(null);
+        try {
+          const refreshed = await fetchGlobalHaltDiagnostics(confirmation.token, confirmation.accountId);
+          if (isCurrent()) { setHaltDiagnostics(refreshed); setDiagnosticsContext(confirmation.context); }
+        } catch (error) {
+          if (isCurrent()) setHaltDiagnosticsError(error instanceof RiskApiError
+            ? error.message : l('Failed to refresh global halt details', '刷新全局停牌详情失败'));
+        } finally {
+          if (isCurrent()) setHaltDiagnosticsLoading(false);
+        }
+      }
+      recoveryInFlight.current = false;
+      setLegacyRecoveryLoading(false);
+    }
+  };
 
   const snapshotThresholds = haltDiagnostics?.trigger_snapshot?.thresholds ?? null;
   const snapshotMetrics = haltDiagnostics?.trigger_snapshot?.metrics ?? null;
@@ -425,15 +528,26 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       </Modal>
       <NotificationSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <Modal
-        open={haltDiagnosticsOpen}
-        onClose={() => setHaltDiagnosticsOpen(false)}
+        open={open && haltDiagnosticsOpen}
+        onClose={closeHaltDiagnostics}
         title={haltDiagnosticsTitle}
         size="md"
       >
+        {legacyRecoveryMessage ? <div className={styles.detailsStatus} role="status">{legacyRecoveryMessage}</div> : null}
         {haltDiagnosticsLoading ? <div className={styles.detailsStatus}>{l('Loading…', '加载中…')}</div> : null}
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
           <div className={styles.detailsBody}>
+            {canAcknowledgeLegacy ? (
+              <div className={styles.detailsSection}>
+                <p>{l('A legacy hold has an unverified account identity. Current-account risk controls still apply.',
+                  '旧阻断的账户身份不明，当前账户有效风控仍执行。')}</p>
+                <button type="button" className={styles.secondaryButton}
+                  disabled={legacyRecoveryLoading} onClick={beginLegacyAcknowledgement}>
+                  {legacyRecoveryLoading ? l('Working…', '操作中…') : l('Review legacy hold release', '确认解除旧阻断')}
+                </button>
+              </div>
+            ) : null}
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Status', '状态')}</span>
               <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
@@ -618,6 +732,24 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             ) : null}
           </div>
         ) : null}
+      </Modal>
+      <Modal
+        open={open && haltDiagnosticsOpen && legacyConfirmation?.context === context}
+        onClose={() => setLegacyConfirmation(null)}
+        title={l('Confirm legacy hold release', '确认解除旧身份阻断')}
+        size="md"
+      >
+        <p>{l('The old account identity is unknown. Confirm that only this legacy hold will be released; current-account risk controls will remain in force.',
+          '旧账户身份不明；确认仅解除此旧阻断，当前账户有效风控仍执行。')}</p>
+        <div className={styles.rowActions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => setLegacyConfirmation(null)}>
+            {l('Cancel', '取消')}
+          </button>
+          <button type="button" className={styles.secondaryButton} disabled={legacyRecoveryLoading}
+            onClick={() => { void confirmLegacyAcknowledgement(); }}>
+            {l('Confirm: release only the legacy hold', '确认：仅解除旧阻断')}
+          </button>
+        </div>
       </Modal>
     </>
   );
