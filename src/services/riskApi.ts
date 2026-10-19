@@ -93,7 +93,24 @@ export interface RiskRuleEventsResponse {
   items: RiskEventPayload[];
 }
 
+export interface AccountRiskIdentity {
+  verified: boolean;
+  scopeHash?: string | null;
+  legacyIdentityUnverified: boolean;
+  equityBaselineReady?: boolean;
+  tradeLossStreakEvidence?: string;
+}
+
+export interface LegacyHaltAcknowledgementResponse {
+  cleared: boolean;
+  legacyCleared?: boolean;
+  currentAccountRiskStillApplies?: boolean;
+  requiresLegacyAcknowledgement?: boolean;
+  riskIdentity?: AccountRiskIdentity;
+}
+
 export interface GlobalHaltDiagnosticsResponse {
+  riskIdentity?: AccountRiskIdentity;
   daily_halt: boolean;
   halt_active?: boolean | null;
   halt_scope?: string | null;
@@ -168,7 +185,7 @@ export interface RiskMetricsPayload {
 }
 
 export class RiskApiError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'RiskApiError';
   }
@@ -256,7 +273,7 @@ const fetchJson = async <T>(
     const text = await response.text();
     if (!response.ok) {
       const detailMessage = extractErrorMessage(text, response.status);
-      throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`);
+      throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`, response.status);
     }
     if (!text) {
       return JSON.parse('{}') as T;
@@ -373,6 +390,27 @@ export const fetchGlobalHaltDiagnostics = async (
   return fetchJson<GlobalHaltDiagnosticsResponse>(
     `/risk/global-halt/diagnostics?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
     token
+  );
+};
+
+// This client only acknowledges the legacy hold. Never call the unrestricted
+// clear path (old servers ignore unknown query parameters), or omit the
+// expected identity captured by the confirmation UI.
+export const acknowledgeLegacyGlobalHalt = async (
+  token: string,
+  brokerAccountId: string,
+  expectedScopeHash: string
+): Promise<LegacyHaltAcknowledgementResponse> => {
+  if (!brokerAccountId || !expectedScopeHash) {
+    throw new Error('Verified account risk identity is required');
+  }
+  const query = new URLSearchParams({
+    broker_account_id: brokerAccountId,
+    acknowledge_legacy_identity_unverified: 'true',
+    expected_scope_hash: expectedScopeHash
+  });
+  return fetchJson<LegacyHaltAcknowledgementResponse>(
+    `/risk/global-halt/acknowledge-legacy?${query.toString()}`, token, { method: 'POST' }
   );
 };
 
