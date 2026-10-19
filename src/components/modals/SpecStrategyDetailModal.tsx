@@ -59,6 +59,12 @@ type LogGroup = {
 
 type RuntimeLogGroups = Record<LogGroupKey, SpecRuntimeEventSummary[]>;
 
+type DetailLoadState = {
+  selectionKey: string;
+  status: 'loading' | 'loaded' | 'error';
+  error?: string;
+};
+
 type SpecSubscriptionStatusView = {
   subscribedAt: string | null;
   refreshedAt: string | null;
@@ -1035,6 +1041,8 @@ function SpecStrategyDetailModal({
   const token = useAppSelector((state) => state.auth.token);
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const [deploymentDetail, setDeploymentDetail] = useState<SpecDeploymentSummary | null>(null);
+  const [detailLoadState, setDetailLoadState] = useState<DetailLoadState | null>(null);
+  const [detailRetry, setDetailRetry] = useState(0);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
   const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
@@ -1053,8 +1061,13 @@ function SpecStrategyDetailModal({
   const [specConfigsExpanded, setSpecConfigsExpanded] = useState(false);
   const strategyDeploymentId = strategy?.deployment.deploymentId ?? null;
   const strategyVersionId = strategy?.deployment.versionId ?? null;
+  const detailSelectionKey = `${strategyDeploymentId}:${strategyVersionId}`;
   const activeDeploymentDetail =
-    deploymentDetail?.deploymentId === strategyDeploymentId ? deploymentDetail : null;
+    deploymentDetail?.deploymentId === strategyDeploymentId && deploymentDetail?.versionId === strategyVersionId
+      ? deploymentDetail
+      : null;
+  const currentDetailLoadState = detailLoadState?.selectionKey === detailSelectionKey ? detailLoadState : null;
+  const detailLoaded = currentDetailLoadState?.status === 'loaded' && activeDeploymentDetail !== null;
   const deployment = activeDeploymentDetail ?? strategy?.deployment ?? null;
   const deploymentId = strategyDeploymentId;
   const loadedDetailKeyRef = useRef<string | null>(null);
@@ -1085,6 +1098,7 @@ function SpecStrategyDetailModal({
       return;
     }
     setDeploymentDetail(null);
+    setDetailLoadState(null);
     setRuntimeLogGroups(createEmptyRuntimeLogGroups());
     setRiskEESummary(null);
     setPerformance(null);
@@ -1106,6 +1120,7 @@ function SpecStrategyDetailModal({
     }
     const performanceKey = `${strategyDeploymentId}:${selectedRange}:${ordersPage}`;
     let active = true;
+    setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loading' });
     void fetchSpecDeploymentDetail(token, strategyDeploymentId, {
       ...resolveRangeBounds(selectedRange),
       ordersPage,
@@ -1117,6 +1132,12 @@ function SpecStrategyDetailModal({
           return;
         }
         const detail = detailResponse.deployment;
+        if (detail.deploymentId !== strategyDeploymentId || detail.versionId !== strategyVersionId) {
+          throw new Error(l(
+            'The deployment or version changed while details were loading. Retry to load the selected deployment.',
+            '详情加载期间 deployment 或版本发生变化，请重试加载当前选择的 deployment。'
+          ));
+        }
         const mergedRuntimeOverride = resolveRuntimeOverrideDefaults(
           detailResponse.bundle,
           detail.runtimeOverride ?? {}
@@ -1158,18 +1179,23 @@ function SpecStrategyDetailModal({
         );
         loadedDetailKeyRef.current = detailKey;
         loadedPerformanceKeyRef.current = performanceKey;
+        setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loaded' });
         setError(null);
       })
       .catch((nextError) => {
         if (!active) {
           return;
         }
-        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC details', '加载 SPEC 详情失败'));
+        setDetailLoadState({
+          selectionKey: detailSelectionKey,
+          status: 'error',
+          error: nextError instanceof Error ? nextError.message : l('Failed to load SPEC details', '加载 SPEC 详情失败')
+        });
       });
     return () => {
       active = false;
     };
-  }, [isAdmin, open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
+  }, [detailRetry, detailSelectionKey, isAdmin, open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null || !activeDeploymentDetail) {
@@ -1262,6 +1288,9 @@ function SpecStrategyDetailModal({
           return;
         }
         const updatedDeployment = mapSpecDeploymentSummary(payload?.deployment);
+        if (updatedDeployment && updatedDeployment.versionId !== strategyVersionId) {
+          return;
+        }
         if (updatedDeployment) {
           setDeploymentDetail((current) => {
             if (!current || current.deploymentId !== updatedDeployment.deploymentId) {
@@ -1294,7 +1323,7 @@ function SpecStrategyDetailModal({
       }
       subscription.dispose();
     };
-  }, [deploymentId, open, token]);
+  }, [deploymentId, open, strategyVersionId, token]);
 
   useEffect(() => {
     setOrdersPage(1);
@@ -1303,6 +1332,7 @@ function SpecStrategyDetailModal({
   useEffect(() => {
     if (!open) {
       setEditingField(null);
+      setDetailLoadState(null);
       setError(null);
       setBusy(null);
       setRiskEESummary(null);
@@ -1821,6 +1851,21 @@ function SpecStrategyDetailModal({
       }
     >
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
+      {!detailLoaded ? (
+        currentDetailLoadState?.status === 'error' ? (
+          <div className={styles.errorBanner} role="alert">
+            <p>{l('Unable to load deployment details. Subscription and runtime status are unavailable.', '无法加载 deployment 详情，订阅与运行状态暂不可用。')}</p>
+            <p>{currentDetailLoadState.error}</p>
+            <button type="button" className={styles.headerButton} onClick={() => setDetailRetry((current) => current + 1)}>
+              {l('Retry', '重试')}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.empty} role="status" aria-live="polite">
+            {l('Loading deployment details…', '正在加载 deployment 详情…')}
+          </div>
+        )
+      ) : (
       <div className={styles.layout}>
         <section className={styles.primaryColumn}>
           <section className={styles.section}>
@@ -2235,6 +2280,7 @@ function SpecStrategyDetailModal({
           </section>
         </section>
       </div>
+      )}
     </Modal>
   );
 }
