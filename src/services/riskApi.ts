@@ -94,11 +94,12 @@ export interface RiskRuleEventsResponse {
 }
 
 export interface AccountRiskIdentity {
-  verified: boolean;
+  schemaVersion?: string | null;
+  verified?: boolean | null;
   scopeHash?: string | null;
-  legacyIdentityUnverified: boolean;
-  equityBaselineReady?: boolean;
-  tradeLossStreakEvidence?: string;
+  legacyIdentityUnverified?: boolean | null;
+  equityBaselineReady?: boolean | null;
+  tradeLossStreakEvidence?: string | null;
 }
 
 export interface LegacyHaltAcknowledgementResponse {

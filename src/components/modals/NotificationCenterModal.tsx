@@ -1,6 +1,7 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import NotificationSettingsModal from './NotificationSettingsModal';
+import AccountRiskReadiness from './AccountRiskReadiness';
 import styles from './NotificationCenterModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
@@ -236,7 +237,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       setLegacyConfirmation(null);
       setLegacyRecoveryMessage(null);
       if (!token || !activeAccountId) {
-        setHaltDiagnosticsError(l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息'));
+        setHaltDiagnosticsLoading(false);
+        setHaltDiagnosticsError(!token
+          ? l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息')
+          : l('Unable to load details: no broker account is selected', '无法获取详情：未选择券商账户'));
         setHaltDiagnostics(null);
         setHaltDiagnosticsOpen(true);
         return;
@@ -261,14 +265,36 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     [activeAccountId, context, token]
   );
 
-  const canAcknowledgeLegacy = diagnosticsContext === context && !demoMode && !!token && !!activeAccountId &&
-    haltDiagnostics?.riskIdentity?.verified === true &&
-    haltDiagnostics.riskIdentity.legacyIdentityUnverified === true &&
-    !!haltDiagnostics.riskIdentity.scopeHash;
+  const getLegacyRecoveryUnavailableReason = (): string | null => {
+    if (demoMode) return l('Demo mode does not allow legacy hold release.', '演示模式不允许解除旧阻断。');
+    if (!token) return l('Sign in before reviewing a legacy hold release.', '请先登录，再确认解除旧阻断。');
+    if (!activeAccountId) return l('Select a broker account before reviewing a legacy hold release.', '请先选择券商账户，再确认解除旧阻断。');
+    if (haltDiagnosticsLoading) return l('Wait for current-account diagnostics to finish loading.', '请等待当前账户诊断加载完成。');
+    if (haltDiagnosticsError) return l(
+      'Current-account diagnostics could not be loaded. Reopen details to retry before releasing a legacy hold.',
+      '当前账户诊断加载失败。请重新打开详情重试，再确认解除旧阻断。'
+    );
+    if (diagnosticsContext !== context || !haltDiagnostics) return l(
+      'Current-account diagnostics are unavailable. Reopen details to refresh them.', '当前账户诊断不可用，请重新打开详情刷新。'
+    );
+    const scopeHash = haltDiagnostics.riskIdentity?.scopeHash;
+    if (typeof scopeHash !== 'string' || !scopeHash) return l(
+      'The target account scope is unavailable. Reopen details to refresh it before releasing a legacy hold.',
+      '目标账户范围不可用，请重新打开详情刷新后再确认解除旧阻断。'
+    );
+    return null;
+  };
 
   const beginLegacyAcknowledgement = () => {
     const scopeHash = haltDiagnostics?.riskIdentity?.scopeHash;
-    if (!canAcknowledgeLegacy || !token || !activeAccountId || !scopeHash || recoveryInFlight.current) return;
+    if (recoveryInFlight.current) return;
+    const legacyRecoveryUnavailableReason = getLegacyRecoveryUnavailableReason();
+    if (legacyRecoveryUnavailableReason) {
+      setLegacyRecoveryMessage(legacyRecoveryUnavailableReason);
+      return;
+    }
+    if (!token || !activeAccountId || !scopeHash) return;
+    setLegacyRecoveryMessage(null);
     setLegacyConfirmation({ token, accountId: activeAccountId, scopeHash, context });
   };
 
@@ -534,20 +560,19 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         size="md"
       >
         {legacyRecoveryMessage ? <div className={styles.detailsStatus} role="status">{legacyRecoveryMessage}</div> : null}
+        <div className={styles.detailsSection}>
+          <p>{l('This action releases only an unverified legacy hold. Current-account risk controls still apply.',
+            '此操作仅解除身份不明的旧阻断，当前账户有效风控仍执行。')}</p>
+          <button type="button" className={styles.secondaryButton}
+            disabled={legacyRecoveryLoading} onClick={beginLegacyAcknowledgement}>
+            {legacyRecoveryLoading ? l('Working…', '操作中…') : l('Review legacy hold release', '确认解除旧阻断')}
+          </button>
+        </div>
         {haltDiagnosticsLoading ? <div className={styles.detailsStatus}>{l('Loading…', '加载中…')}</div> : null}
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
           <div className={styles.detailsBody}>
-            {canAcknowledgeLegacy ? (
-              <div className={styles.detailsSection}>
-                <p>{l('A legacy hold has an unverified account identity. Current-account risk controls still apply.',
-                  '旧阻断的账户身份不明，当前账户有效风控仍执行。')}</p>
-                <button type="button" className={styles.secondaryButton}
-                  disabled={legacyRecoveryLoading} onClick={beginLegacyAcknowledgement}>
-                  {legacyRecoveryLoading ? l('Working…', '操作中…') : l('Review legacy hold release', '确认解除旧阻断')}
-                </button>
-              </div>
-            ) : null}
+            <AccountRiskReadiness identity={haltDiagnostics.riskIdentity} />
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Status', '状态')}</span>
               <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
@@ -739,8 +764,8 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         title={l('Confirm legacy hold release', '确认解除旧身份阻断')}
         size="md"
       >
-        <p>{l('The old account identity is unknown. Confirm that only this legacy hold will be released; current-account risk controls will remain in force.',
-          '旧账户身份不明；确认仅解除此旧阻断，当前账户有效风控仍执行。')}</p>
+        <p>{l('Confirm release of any legacy hold for the selected account scope. Current-account risk controls will remain in force.',
+          '确认解除所选账户范围内存在的旧阻断。当前账户有效风控仍执行。')}</p>
         <div className={styles.rowActions}>
           <button type="button" className={styles.secondaryButton} onClick={() => setLegacyConfirmation(null)}>
             {l('Cancel', '取消')}
