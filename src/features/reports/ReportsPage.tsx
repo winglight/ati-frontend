@@ -5,13 +5,14 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import PeriodNavigator, { today, bounds, type Grain } from './PeriodNavigator';
 import AccountReport from './AccountReport';
 import CombinationReports from './CombinationReports';
+import OptimizationReports from './OptimizationReports';
 import { accountRequest, type AccountSnapshot } from './reportsApi';
 import styles from './Reports.module.css';
 
 export default function ReportsPage() {
   const token=useAppSelector(state=>state.auth.token);
   const [params,setParams]=useSearchParams();
-  const tab=params.get('tab')==='combinations'?'combinations':'account';
+  const tab=['combinations','optimization'].includes(params.get('tab')??'')?params.get('tab')!:'account';
   const rawGrain=params.get('grain');
   const grain:Grain=rawGrain&&['day','week','month','year'].includes(rawGrain)?rawGrain as Grain:'month';
   const rawAnchor=params.get('anchorDate');
@@ -35,14 +36,14 @@ export default function ReportsPage() {
   },[token]);
   return <div className={styles.page}>
     <div className={styles.tabs} role="tablist" aria-label="报表类型">
-      {[['account','账户总览'],['combinations','组合回测']].map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
+      {[['account','账户总览'],['combinations','组合回测'],['optimization','策略优化']].map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
     </div>
     {tab==='account'?<>
       <PeriodNavigator period={{grain,anchorDate}} onChange={period=>setParams({tab,...period})}/>
       {loading&&<section className={styles.panel} aria-busy="true"><div className={styles.empty}>加载中…</div></section>}
       {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>重试</button></div>}
       {!token&&<div className={styles.empty}>请登录后查看</div>}
-      {snapshot&&snapshot.scope.from===interval.start&&snapshot.scope.toExclusive===interval.end&&!loading&&!error&&<AccountReport snapshot={snapshot}/>}
-    </>:token?<CombinationReports token={token} refreshVersion={reload}/>:<div className={styles.empty}>请登录后查看</div>}
+      {snapshot&&snapshot.scope.from===interval.start&&snapshot.scope.toExclusive===interval.end&&!loading&&!error&&<AccountReport snapshot={snapshot} onAssess={ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
+    </>:token?(tab==='combinations'?<CombinationReports token={token} refreshVersion={reload}/>:<OptimizationReports token={token} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>请登录后查看</div>}
   </div>;
 }
