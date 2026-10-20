@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import NotificationSettingsModal from './NotificationSettingsModal';
 import styles from './NotificationCenterModal.module.css';
@@ -15,7 +15,7 @@ import {
   setNotificationUnreadOnly
 } from '@store/slices/notificationsSlice';
 import { addToast } from '@store/slices/toastSlice';
-import { fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
+import { clearGlobalHalt, fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
@@ -48,22 +48,40 @@ const formatNumber = (value: number | null | undefined, digits = 2): string => {
   return value.toFixed(digits);
 };
 
+// Use persisted halt fields, not diagnostic readiness or currently matched rules.
+const storedHaltState = (
+  diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
+): 'active' | 'clear' | 'unknown' => {
+  if (diagnostics.daily_halt === true) return 'active';
+  const until = diagnostics.halt_until;
+  const untilTime = typeof until === 'string' ? Date.parse(until) : NaN;
+  const serverTime = Date.parse(diagnostics.timestamp);
+  if (Number.isFinite(untilTime) && untilTime > (Number.isFinite(serverTime) ? serverTime : Date.now())) {
+    return 'active';
+  }
+  if (diagnostics.daily_halt === false && (until === null || Number.isFinite(untilTime))) return 'clear';
+  return 'unknown';
+};
+
 const resolveHaltStatusLabel = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
 ): string => {
-  return diagnostics.halt_active ?? diagnostics.daily_halt ? l('Triggered', '已触发') : l('Not Triggered', '未触发');
+  const state = storedHaltState(diagnostics);
+  return state === 'active' ? l('Triggered', '已触发')
+    : state === 'clear' ? l('Not Triggered', '未触发') : l('Unknown', '未知');
 };
 
 const resolveHaltReasonSummary = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
 ): string => {
+  if (storedHaltState(diagnostics) === 'clear') return '—';
   if (diagnostics.halt_reason_summary) {
     return diagnostics.halt_reason_summary;
   }
   if (diagnostics.active_reasons?.length) {
     return diagnostics.active_reasons.join('；');
   }
-  if (diagnostics.halt_active ?? diagnostics.daily_halt) {
+  if (storedHaltState(diagnostics) === 'active') {
     return diagnostics.trigger_snapshot
       ? l('The global trading halt window remains active', '全局停交易窗口仍在生效')
       : l('The global trading halt window remains active (historical trigger snapshot missing)', '全局停交易窗口仍在生效（历史触发快照缺失）');
@@ -89,6 +107,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const dispatch = useAppDispatch();
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const token = useAppSelector((state) => state.auth.token);
+  const activeProfileId = useAppSelector((state) => state.brokerRuntime.activeProfileId);
   const activeAccountId = useAppSelector((state) =>
     state.brokerRuntime.profiles.find(
       (profile) => profile.profileId === state.brokerRuntime.activeProfileId
@@ -114,6 +133,33 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     null
   );
   const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>(() => l('Global Halt Details', '全局停牌详情'));
+  const [haltConfirmation, setHaltConfirmation] = useState<{
+    token: string; accountId: string; context: string;
+  } | null>(null);
+  const [haltReleaseLoading, setHaltReleaseLoading] = useState(false);
+  const [haltReleaseMessage, setHaltReleaseMessage] = useState<string | null>(null);
+  const diagnosticsRequest = useRef(0);
+  const recoveryInFlight = useRef(false);
+  const context = JSON.stringify([token, activeProfileId, activeAccountId]);
+  const currentContext = useRef({ context, open });
+  currentContext.current = { context, open };
+
+  useEffect(() => {
+    // A confirmation and its diagnostics belong to one authenticated account
+    // selection and one open session. Neither may survive a selection change.
+    diagnosticsRequest.current += 1;
+    setHaltDiagnosticsOpen(false);
+    setHaltDiagnostics(null);
+    setHaltConfirmation(null);
+    setHaltReleaseMessage(null);
+    return () => { diagnosticsRequest.current += 1; };
+  }, [context, open]);
+
+  const closeHaltDiagnostics = () => {
+    diagnosticsRequest.current += 1;
+    setHaltDiagnosticsOpen(false);
+    setHaltConfirmation(null);
+  };
 
   useEffect(() => {
     if (!open) {
@@ -197,9 +243,18 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
 
   const handleOpenHaltDiagnostics = useCallback(
     async (title: string) => {
+      const request = ++diagnosticsRequest.current;
+      const isCurrent = () => diagnosticsRequest.current === request &&
+        currentContext.current.context === context && currentContext.current.open;
       setHaltDiagnosticsTitle(title);
+      setHaltDiagnostics(null);
+      setHaltConfirmation(null);
+      setHaltReleaseMessage(null);
       if (!token || !activeAccountId) {
-        setHaltDiagnosticsError(l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息'));
+        setHaltDiagnosticsLoading(false);
+        setHaltDiagnosticsError(!token
+          ? l('Unable to load details: authentication is missing', '无法获取详情：缺少认证信息')
+          : l('Unable to load details: no broker account is selected', '无法获取详情：未选择券商账户'));
         setHaltDiagnostics(null);
         setHaltDiagnosticsOpen(true);
         return;
@@ -209,19 +264,89 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       setHaltDiagnosticsOpen(true);
       try {
         const payload = await fetchGlobalHaltDiagnostics(token, activeAccountId);
-        setHaltDiagnostics(payload);
+        if (isCurrent()) { setHaltDiagnostics(payload); }
       } catch (error) {
+        if (!isCurrent()) return;
         if (error instanceof RiskApiError) {
           setHaltDiagnosticsError(error.message);
         } else {
           setHaltDiagnosticsError(l('Failed to load global halt details', '加载全局停牌详情失败'));
         }
       } finally {
-        setHaltDiagnosticsLoading(false);
+        if (isCurrent()) setHaltDiagnosticsLoading(false);
       }
     },
-    [activeAccountId, token]
+    [activeAccountId, context, token]
   );
+
+  const beginHaltRelease = () => {
+    if (recoveryInFlight.current) return;
+    if (demoMode || !token || !activeAccountId) {
+      setHaltReleaseMessage(demoMode
+        ? l('Demo mode does not allow trading halt release.', '演示模式不允许解除停牌。')
+        : !token ? l('Sign in before releasing a trading halt.', '请先登录，再解除停牌。')
+          : l('Select a broker account before releasing a trading halt.', '请先选择券商账户，再解除停牌。'));
+      return;
+    }
+    setHaltReleaseMessage(null);
+    setHaltConfirmation({ token, accountId: activeAccountId, context });
+  };
+
+  const confirmHaltRelease = async () => {
+    const confirmation = haltConfirmation;
+    if (!confirmation || confirmation.context !== currentContext.current.context ||
+        !currentContext.current.open || demoMode || recoveryInFlight.current) return;
+    recoveryInFlight.current = true;
+    setHaltReleaseLoading(true);
+    setHaltConfirmation(null);
+    setHaltReleaseMessage(null);
+    const request = ++diagnosticsRequest.current;
+    const isCurrent = () => diagnosticsRequest.current === request &&
+      currentContext.current.context === confirmation.context && currentContext.current.open;
+    let cleared = false;
+    let releaseError: string | null = null;
+    try {
+      try {
+        const response = await clearGlobalHalt(confirmation.token, confirmation.accountId);
+        cleared = response.cleared === true;
+      } catch (error) {
+        releaseError = error instanceof RiskApiError ? error.message
+          : l('Unable to release the trading halt.', '无法解除停牌。');
+      }
+      if (!isCurrent()) return;
+      setHaltDiagnosticsLoading(true);
+      setHaltDiagnostics(null);
+      setHaltDiagnosticsError(null);
+      try {
+        // Do not reuse a diagnostics request that started before the clear.
+        const refreshed = await fetchGlobalHaltDiagnostics(confirmation.token, confirmation.accountId, { fresh: true });
+        if (!isCurrent()) return;
+        setHaltDiagnostics(refreshed);
+        const state = storedHaltState(refreshed);
+        setHaltReleaseMessage(releaseError ?? (!cleared
+          ? l('The server did not confirm the trading halt release. Check the current status below.',
+            '服务器未确认已解除停牌，请查看下方当前状态。')
+          : state === 'clear'
+            ? l('Trading halt released for the current account.', '已解除当前账户停牌。')
+            : state === 'active'
+              ? l('The current account is still halted. The refreshed halt state is shown below.',
+                '当前账户仍处于停牌状态，请查看下方刷新后的状态。')
+              : l('Unable to verify the trading halt release: the refreshed halt state is incomplete.',
+                '无法确认停牌已解除：返回的停牌状态不完整。')));
+      } catch (error) {
+        if (!isCurrent()) return;
+        setHaltDiagnosticsError(error instanceof RiskApiError
+          ? error.message : l('Failed to refresh global halt details', '刷新全局停牌详情失败'));
+        setHaltReleaseMessage(releaseError ?? l(
+          'Unable to verify the trading halt release because the status refresh failed.',
+          '停牌状态刷新失败，无法确认已解除停牌。'));
+      }
+    } finally {
+      if (isCurrent()) setHaltDiagnosticsLoading(false);
+      recoveryInFlight.current = false;
+      setHaltReleaseLoading(false);
+    }
+  };
 
   const snapshotThresholds = haltDiagnostics?.trigger_snapshot?.thresholds ?? null;
   const snapshotMetrics = haltDiagnostics?.trigger_snapshot?.metrics ?? null;
@@ -425,11 +550,12 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       </Modal>
       <NotificationSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <Modal
-        open={haltDiagnosticsOpen}
-        onClose={() => setHaltDiagnosticsOpen(false)}
+        open={open && haltDiagnosticsOpen}
+        onClose={closeHaltDiagnostics}
         title={haltDiagnosticsTitle}
         size="md"
       >
+        {haltReleaseMessage ? <div className={styles.detailsStatus} role="status">{haltReleaseMessage}</div> : null}
         {haltDiagnosticsLoading ? <div className={styles.detailsStatus}>{l('Loading…', '加载中…')}</div> : null}
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
@@ -541,24 +667,24 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Max Drawdown', '最大回撤')}</span>
                     <span className={styles.detailsValue}>
-                      {formatNumber(haltDiagnostics.thresholds.max_drawdown_ratio, 4)}
+                      {formatNumber(haltDiagnostics.thresholds?.max_drawdown_ratio, 4)}
                     </span>
                   </div>
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
-                    <span className={styles.detailsValue}>{haltDiagnostics.thresholds.max_loss_streak_trades}</span>
+                    <span className={styles.detailsValue}>{haltDiagnostics.thresholds?.max_loss_streak_trades}</span>
                   </div>
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                     <span className={styles.detailsValue}>
-                      {haltDiagnostics.thresholds.consecutive_loss_days_threshold}
+                      {haltDiagnostics.thresholds?.consecutive_loss_days_threshold}
                     </span>
                   </div>
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Daily Loss', '日内亏损')}</span>
                     <span className={styles.detailsValue}>
-                      {haltDiagnostics.thresholds.daily_max_loss != null
-                        ? formatNumber(haltDiagnostics.thresholds.daily_max_loss, 2)
+                      {haltDiagnostics.thresholds?.daily_max_loss != null
+                        ? formatNumber(haltDiagnostics.thresholds?.daily_max_loss, 2)
                         : '—'}
                     </span>
                   </div>
@@ -571,35 +697,35 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Drawdown Ratio', '回撤比例')}</span>
                   <span className={styles.detailsValue}>
-                    {formatNumber(haltDiagnostics.metrics.drawdown_ratio, 4)}
+                    {formatNumber(haltDiagnostics.metrics?.drawdown_ratio, 4)}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.drawdown ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {haltDiagnostics.triggers?.drawdown ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Daily PnL', '当日盈亏')}</span>
                   <span className={styles.detailsValue}>
-                    {haltDiagnostics.metrics.daily_pnl != null
-                      ? formatNumber(haltDiagnostics.metrics.daily_pnl, 2)
+                    {haltDiagnostics.metrics?.daily_pnl != null
+                      ? formatNumber(haltDiagnostics.metrics?.daily_pnl, 2)
                       : '—'}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.daily_max_loss ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {haltDiagnostics.triggers?.daily_max_loss ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
-                  <span className={styles.detailsValue}>{haltDiagnostics.metrics.loss_streak_trades}</span>
+                  <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_trades}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.loss_streak_trades ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {haltDiagnostics.triggers?.loss_streak_trades ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
-                  <span className={styles.detailsValue}>{haltDiagnostics.metrics.loss_streak_days}</span>
+                  <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_days}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers.loss_streak_days ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {haltDiagnostics.triggers?.loss_streak_days ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
                   </span>
                 </div>
               </div>
@@ -618,6 +744,30 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             ) : null}
           </div>
         ) : null}
+        <div className={styles.haltActions}>
+          <button type="button" className={styles.secondaryButton}
+            disabled={haltReleaseLoading} onClick={beginHaltRelease}>
+            {haltReleaseLoading ? l('Releasing…', '解除中…') : l('Release trading halt', '解除停牌')}
+          </button>
+        </div>
+      </Modal>
+      <Modal
+        open={open && haltDiagnosticsOpen && haltConfirmation?.context === context}
+        onClose={() => setHaltConfirmation(null)}
+        title={l('Release trading halt?', '确认解除停牌？')}
+        size="md"
+      >
+        <p>{l('Release the trading halt for the currently selected account? Risk rules can trigger a new halt later.',
+          '解除当前所选账户的停牌？风控规则之后仍可能重新触发停牌。')}</p>
+        <div className={styles.haltActions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => setHaltConfirmation(null)}>
+            {l('Cancel', '取消')}
+          </button>
+          <button type="button" className={styles.secondaryButton} disabled={haltReleaseLoading}
+            onClick={() => { void confirmHaltRelease(); }}>
+            {l('Confirm release', '确认解除')}
+          </button>
+        </div>
       </Modal>
     </>
   );
