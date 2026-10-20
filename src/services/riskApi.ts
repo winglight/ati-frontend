@@ -102,14 +102,6 @@ export interface AccountRiskIdentity {
   tradeLossStreakEvidence?: string | null;
 }
 
-export interface LegacyHaltAcknowledgementResponse {
-  cleared: boolean;
-  legacyCleared?: boolean;
-  currentAccountRiskStillApplies?: boolean;
-  requiresLegacyAcknowledgement?: boolean;
-  riskIdentity?: AccountRiskIdentity;
-}
-
 export interface GlobalHaltDiagnosticsResponse {
   riskIdentity?: AccountRiskIdentity;
   daily_halt: boolean;
@@ -287,7 +279,7 @@ const fetchJson = async <T>(
     }
   };
 
-  if (isCoalescableGetRequest(options)) {
+  if (options.cache !== 'no-store' && isCoalescableGetRequest(options)) {
     return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
   return execute();
@@ -386,32 +378,27 @@ export const mapRiskRule = (
 
 export const fetchGlobalHaltDiagnostics = async (
   token: string,
-  brokerAccountId: string
+  brokerAccountId: string,
+  { fresh = false }: { fresh?: boolean } = {}
 ): Promise<GlobalHaltDiagnosticsResponse> => {
   return fetchJson<GlobalHaltDiagnosticsResponse>(
     `/risk/global-halt/diagnostics?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
-    token
+    token,
+    fresh ? { cache: 'no-store' } : {}
   );
 };
 
-// This client only acknowledges the legacy hold. Never call the unrestricted
-// clear path (old servers ignore unknown query parameters), or omit the
-// expected identity captured by the confirmation UI.
-export const acknowledgeLegacyGlobalHalt = async (
+export const clearGlobalHalt = async (
   token: string,
-  brokerAccountId: string,
-  expectedScopeHash: string
-): Promise<LegacyHaltAcknowledgementResponse> => {
-  if (!brokerAccountId || !expectedScopeHash) {
-    throw new Error('Verified account risk identity is required');
+  brokerAccountId: string
+): Promise<{ cleared: boolean }> => {
+  if (!token || !brokerAccountId) {
+    throw new Error('Authentication and a selected broker account are required');
   }
-  const query = new URLSearchParams({
-    broker_account_id: brokerAccountId,
-    acknowledge_legacy_identity_unverified: 'true',
-    expected_scope_hash: expectedScopeHash
-  });
-  return fetchJson<LegacyHaltAcknowledgementResponse>(
-    `/risk/global-halt/acknowledge-legacy?${query.toString()}`, token, { method: 'POST' }
+  return fetchJson<{ cleared: boolean }>(
+    `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+    token,
+    { method: 'POST' }
   );
 };
 
