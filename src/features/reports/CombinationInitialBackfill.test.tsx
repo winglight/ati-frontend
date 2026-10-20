@@ -31,7 +31,7 @@ try {
   assert(submit().disabled && pending.length === 0, 'Opening history form cannot execute without explicit dates');
   assert(view.queryByText(/冻结策略版本：v6-frozen/), 'Frozen execution version is disclosed');
   assert(view.queryByText(/America\/New_York/), 'New York exchange calendar is disclosed');
-  assert(view.queryByText(/缺失归档时等待补数，不使用当前成员替代/), 'Historical evidence requirements are disclosed');
+  assert(view.queryByText(/不会重建从未记录的动态扫描名单/), 'Historical evidence requirements are disclosed');
   assert(view.queryByText(/从历史入选时刻计分至该交易日收盘/), 'Causal selection-to-close scoring boundary is disclosed');
   assert(view.queryByText(/预热数据仅用于指标和状态初始化/), 'Warmup is separated from measured performance');
   assert(view.queryByText(/收市后自动更新仍为关闭/), 'Independent one-time action keeps daily automation off');
@@ -79,6 +79,7 @@ try {
   await act(async () => pending[2].finish(response({ comboId: combination.comboId, startDate: '2026-10-16', endDate: '2026-10-16', reused: false, jobs: [{ sessionDate: '2026-10-16', state: 'QUEUED', jobId: 'real-historical-job' }] })));
   await waitFor(() => assert(view.queryByText('real-historical-job'), 'Server job identity is visible in report rows'));
   assert(!view.queryByRole('button', { name: '回填历史区间' }), 'Accepted backfill removes initial-only action');
+  assert(view.getByRole('button', { name: '重新检查输入' }).classList.contains('secondaryButton'), 'Portaled recheck button retains explicit console styling');
   await waitFor(() => assert(view.queryByRole('checkbox'), 'Authoritative report refresh completes'));
   assert(!(view.getByRole('checkbox') as HTMLInputElement).checked, 'Accepted backfill preserves autoUpdate off');
   combination = { ...combination, dataState: 'FAILED', days: [{ date: '2026-10-16', state: 'FAILED', reason: 'MISSING_HISTORY', jobId: 'real-historical-job' }] };

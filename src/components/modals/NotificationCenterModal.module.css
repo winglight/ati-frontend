@@ -397,6 +397,42 @@
   padding: 0.15rem 0.5rem;
 }
 
+.readinessGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.readinessValue {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.readinessValue[data-readiness='unverified'] {
+  color: #b91c1c;
+}
+
+.readinessValue[data-readiness='unknown'] {
+  color: #92400e;
+}
+
+.readinessNote {
+  margin: 0;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.readinessList {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: #0f172a;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 960px) {
   .headerButtons {
     flex-wrap: wrap;
@@ -410,4 +446,12 @@
     flex-direction: row;
     gap: 0.75rem;
   }
+}
+
+.haltActions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

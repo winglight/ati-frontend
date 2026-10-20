@@ -93,7 +93,17 @@ export interface RiskRuleEventsResponse {
   items: RiskEventPayload[];
 }
 
+export interface AccountRiskIdentity {
+  schemaVersion?: string | null;
+  verified?: boolean | null;
+  scopeHash?: string | null;
+  legacyIdentityUnverified?: boolean | null;
+  equityBaselineReady?: boolean | null;
+  tradeLossStreakEvidence?: string | null;
+}
+
 export interface GlobalHaltDiagnosticsResponse {
+  riskIdentity?: AccountRiskIdentity;
   daily_halt: boolean;
   halt_active?: boolean | null;
   halt_scope?: string | null;
@@ -168,7 +178,7 @@ export interface RiskMetricsPayload {
 }
 
 export class RiskApiError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'RiskApiError';
   }
@@ -256,7 +266,7 @@ const fetchJson = async <T>(
     const text = await response.text();
     if (!response.ok) {
       const detailMessage = extractErrorMessage(text, response.status);
-      throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`);
+      throw new RiskApiError(detailMessage ?? `请求风控接口失败 (${response.status})`, response.status);
     }
     if (!text) {
       return JSON.parse('{}') as T;
@@ -269,7 +279,7 @@ const fetchJson = async <T>(
     }
   };
 
-  if (isCoalescableGetRequest(options)) {
+  if (options.cache !== 'no-store' && isCoalescableGetRequest(options)) {
     return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
   }
   return execute();
@@ -368,11 +378,27 @@ export const mapRiskRule = (
 
 export const fetchGlobalHaltDiagnostics = async (
   token: string,
-  brokerAccountId: string
+  brokerAccountId: string,
+  { fresh = false }: { fresh?: boolean } = {}
 ): Promise<GlobalHaltDiagnosticsResponse> => {
   return fetchJson<GlobalHaltDiagnosticsResponse>(
     `/risk/global-halt/diagnostics?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
-    token
+    token,
+    fresh ? { cache: 'no-store' } : {}
+  );
+};
+
+export const clearGlobalHalt = async (
+  token: string,
+  brokerAccountId: string
+): Promise<{ cleared: boolean }> => {
+  if (!token || !brokerAccountId) {
+    throw new Error('Authentication and a selected broker account are required');
+  }
+  return fetchJson<{ cleared: boolean }>(
+    `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+    token,
+    { method: 'POST' }
   );
 };
 

@@ -149,7 +149,8 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
             冻结策略版本：{selected.versionLabel}；使用创建时冻结的策略与执行配置。<br/>
             统计区间：{range.startDate||'待选'} 至 {range.endDate||'待选'}（含首尾，最多 366 个日历日）。<br/>
             按 America/New_York 交易日历，仅为纽约时间昨日及更早的已结束交易日创建任务；周末和休市日跳过。<br/>
-            仅使用历史 Screener 归档与行情证据；缺失归档时等待补数，不使用当前成员替代。<br/>
+            提交前检查冻结 Screener 的历史扫描证据；缺失或不完整时不创建任务，也不冻结历史起点。<br/>
+            “回填”重放已归档的历史，不会重建从未记录的动态扫描名单；可选择已有完整归档的区间。<br/>
             预热数据仅用于指标和状态初始化，不计收益；每个实例从历史入选时刻计分至该交易日收盘。<br/>
             本次操作只回填所选区间；收市后自动更新仍为{selected.autoUpdate?'开启':'关闭'}。
           </div>
@@ -157,7 +158,7 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
           <button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||Boolean(rangeError)||!selected.autoUpdateAvailable} onClick={()=>void backfill(selected)}>{busy&&operation==='backfill'?'正在提交历史回填…':'回填历史区间'}</button>
         </div>
       </section>}
-      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>覆盖状态</th><th>任务 ID</th><th>原因</th><th>修订检查</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{states[d.state]??d.state}</td><td className={styles.jobId}>{d.jobId??'—'}</td><td>{d.reason??'—'}</td><td><button disabled={busy||loading||Boolean(error)||!selected.autoUpdateAvailable} title={selected.autoUpdateAvailable?'只重新检查该日冻结输入，重复请求不会新增重复任务':replayReason(selected.autoUpdateUnavailableReason)} onClick={()=>void replan(selected,d.date)}>重新检查输入</button></td></tr>)}</tbody></table></div>
+      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>覆盖状态</th><th>任务 ID</th><th>原因</th><th>修订检查</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{states[d.state]??d.state}</td><td className={styles.jobId}>{d.jobId??'—'}</td><td>{d.reason??'—'}</td><td><button className={styles.secondaryButton} disabled={busy||loading||Boolean(error)||!selected.autoUpdateAvailable} title={selected.autoUpdateAvailable?'只重新检查该日冻结输入，重复请求不会新增重复任务':replayReason(selected.autoUpdateUnavailableReason)} onClick={()=>void replan(selected,d.date)}>重新检查输入</button></td></tr>)}</tbody></table></div>
       {!selected.targetDays&&<div className={styles.empty}>尚无可用回放日结果。</div>}</>}
     </Modal>
     <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?'创建组合失败':operation==='backfill'?'历史回填失败':'重新检查失败'} actions={[{label:creating?'返回修改':'返回报告',variant:'secondary',onClick:()=>setFormError(null)}]}>
