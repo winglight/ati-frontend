@@ -744,7 +744,8 @@
         "pnl_available": "Matched ledger events",
         "pnl_unavailable": "No complete matched PnL evidence",
         "pnl_prefix": "PnL ",
-        "commission_prefix": "Commission ",
+        "commission_prefix": "Fee ",
+        "time_label": "At",
         "origin_prefix": "Origin ",
         "origin": {
           "manual": "Manual",
