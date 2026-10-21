@@ -743,8 +743,9 @@
         "pnl_quality": "盈亏依据",
         "pnl_available": "已配对账本事件",
         "pnl_unavailable": "暂无完整配对盈亏证据",
-        "pnl_prefix": "PnL ",
-        "commission_prefix": "手续费 ",
+        "pnl_prefix": "盈利 ",
+        "commission_prefix": "费用 ",
+        "time_label": "时间",
         "origin_prefix": "来源 ",
         "origin": {
           "manual": "手动",
