@@ -459,6 +459,14 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const stacktrace = extractErrorStacktrace(responsePayload);
     const responseText = formatResponseText(rawResponseText, responsePayload, stacktrace);
     const statusCode = response.status;
+    // The SPEC panel displays these reporting states with local guidance.
+    // Keep the response available without counting it toward failure throttling.
+    if (method === 'GET' && /\/orders\/spec-daily-metrics(?:\?|$)/.test(url)
+      && ((statusCode === 409 && ['ACCOUNT_SCOPE_UNVERIFIED', 'ACCOUNT_SCOPE_CHANGED', 'DAILY_METRICS_NOT_READY'].includes(errorCode ?? ''))
+        || (statusCode === 503 && errorCode === 'ACCOUNT_SCOPE_UNAVAILABLE'))) {
+      failureMap.delete(key);
+      return response;
+    }
     const membershipDetail = toRecord(responsePayload?.detail);
     const onboardingReason = String(membershipDetail?.onboardingReason || '');
     if (isCloudBindingRequiredFailure(errorCode, onboardingReason)) {

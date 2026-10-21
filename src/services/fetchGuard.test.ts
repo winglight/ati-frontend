@@ -115,6 +115,9 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       ? input.toString()
       : input.url;
   requestedUrls.push(url);
+  if (url.includes('/orders/spec-daily-metrics')) {
+    return new Response(JSON.stringify({ detail: { code: url.includes('unexpected') ? 'UNEXPECTED_ERROR' : 'ACCOUNT_SCOPE_UNVERIFIED', reason: 'ACCOUNT_UNBOUND' } }), { status: 409 });
+  }
   if (url.startsWith('https://www.google.com/')) {
     if (url.includes('reject=true')) throw new TypeError('Failed to fetch');
     return { ok: false, status: 0, type: 'opaque', clone: () => { throw new Error('Opaque response must not be inspected'); } } as unknown as Response;
@@ -189,6 +192,15 @@ for (const [url, status] of [['/api/strategies', 500], ['/api/market/historical'
   assertEqual(toast?.duration, 30000, 'API errors must follow the standard error popup duration');
   assertEqual(window.location.href, before, 'API errors must not navigate away from the page');
 }
+store.dispatch(clearToasts());
+
+for (let attempt = 0; attempt < 8; attempt += 1) {
+  const response = await window.fetch('/api/orders/spec-daily-metrics?deployment_ids=20');
+  assertEqual(response.status, 409, 'Expected metric state remains available to the panel without throttling');
+  assertEqual(store.getState().toast.items.length, 0, 'Panel-handled metric state must not show a generic API popup');
+}
+await window.fetch('/api/orders/spec-daily-metrics?unexpected');
+assertEqual(store.getState().toast.items[0]?.statusCode, 409, 'Unexpected metric failures still show an API popup');
 store.dispatch(clearToasts());
 
 

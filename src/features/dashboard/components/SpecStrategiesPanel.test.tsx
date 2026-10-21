@@ -54,8 +54,12 @@ try {
   fireEvent.click(view.getByRole('button', {name:/^Running$/}));
   await waitFor(() => assert.equal(pending.length, 3));
   assert.deepEqual(pending[2].ids, [1]);
-  await act(async () => pending[2].finish({detail:{code:'ACCOUNT_SCOPE_UNVERIFIED'}}, 409));
-  await waitFor(() => assert(view.queryByText('ACCOUNT_SCOPE_UNVERIFIED')));
+  await act(async () => pending[2].finish({detail:{code:'ACCOUNT_SCOPE_UNVERIFIED',reason:'ACCOUNT_UNBOUND'}}, 409));
+  await waitFor(() => assert(view.queryByText(/the current broker profile has no bound account/)));
+  assert.equal(view.queryByText('222.00'), null, 'unverified account must clear previously displayed totals');
+  await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:333,dailyTrades:1}}));
+  await waitFor(() => assert(view.queryByText('333.00')));
+  assert.equal(view.queryByText(/the current broker profile has no bound account/), null, 'verified metric event clears unavailable guidance');
   await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2,'starting')}}));
   await waitFor(() => assert.equal(pending.length, 4));
   assert.deepEqual(pending[3].ids, [1,2], 'newly visible WS deployment receives metrics');
