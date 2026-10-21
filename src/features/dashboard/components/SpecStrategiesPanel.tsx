@@ -19,6 +19,7 @@ import {
 import { subscribeWebSocket } from '@services/websocketHub';
 import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
+import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { instrumentDisplayLabel } from '@utils/instruments';
 import { today, performanceRange } from '@features/reports/PeriodNavigator';
 
@@ -245,6 +246,8 @@ const summarizeRuntimeEvent = (
   if (!event) {
     return null;
   }
+  const observation = kind === 'signal' ? describeExitSignalObservation(event) : null;
+  if (observation) return {...observation, timestamp: event.occurredAt ?? null, tone: 'info'};
   const payload = asRecord(event.payload) ?? {};
   const decision = asRecord(payload.decision) ?? {};
   const summary = asRecord(payload.summary) ?? {};
