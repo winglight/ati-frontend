@@ -25,7 +25,7 @@ const bodies: Record<string, unknown>[] = [];
 globalThis.fetch = async (input, init) => {
   if (init?.method && init.method !== 'GET') {
     writes += 1; bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
-    if (String(input).endsWith('/replan')) return new Promise<Response>(resolve => { finishReplan = resolve; });
+    if (String(input).endsWith('/calculate')) return new Promise<Response>(resolve => { finishReplan = resolve; });
     if (init.method === 'PATCH') return new Response(JSON.stringify({ ...combination, autoUpdate: false }));
     if (deferPreview && String(input).endsWith('/preview')) return new Promise<Response>(resolve => { finishPreview = resolve; });
     if (deferCreate && !String(input).endsWith('/preview')) return new Promise<Response>(resolve => { finishCreate = resolve; });
@@ -128,22 +128,22 @@ try {
   combination.autoUpdateAvailable = true;
   combination.days = [{ date:'2026-10-16', state:'COMPLETE', reason:null }];
   unavailable.rerender(<CombinationReports token="test-report-token" refreshVersion={2} />);
-  await waitFor(() => assert(unavailable.queryByRole('button', { name:'重新检查输入' }), 'Existing target day exposes explicit recheck'));
-  const recheck = unavailable.getByRole('button', { name:'重新检查输入' });
+  await waitFor(() => assert(unavailable.queryByRole('button', { name:'计算 / 更新历史' }), 'Existing target day exposes explicit recheck'));
+  const recheck = unavailable.getByRole('button', { name:'计算 / 更新历史' });
   const beforeReplan = writes;
   recheck.focus(); fireEvent.click(recheck); fireEvent.click(recheck);
   await waitFor(() => assert(Boolean(finishReplan), 'Single-day replan request starts'));
   assert(writes === beforeReplan + 1, 'Repeated recheck clicks cannot create duplicate requests');
   const firstIntent = bodies[bodies.length - 1];
   await act(async () => finishReplan?.(new Response(JSON.stringify({ detail:'Input source unavailable' }), { status:503 })));
-  assert(unavailable.getByRole('dialog', { name:'重新检查失败' }).textContent?.includes('Input source unavailable'), 'Replan failure opens the system error dialog');
+  assert(unavailable.getByRole('dialog', { name:'历史计算失败' }).textContent?.includes('Input source unavailable'), 'Replan failure opens the system error dialog');
   fireEvent.keyDown(window, { key:'Escape' });
-  assert(!unavailable.queryByRole('dialog', { name:'重新检查失败' }) && unavailable.queryByRole('dialog'), 'Escape closes only replan error and preserves report');
-  fireEvent.click(unavailable.getByRole('button', { name:'重新检查输入' }));
+  assert(!unavailable.queryByRole('dialog', { name:'历史计算失败' }) && unavailable.queryByRole('dialog'), 'Escape closes only replan error and preserves report');
+  fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
   assert(bodies[bodies.length - 1].requestId === firstIntent.requestId, 'Network/server retry reuses the same idempotent intent');
-  await act(async () => finishReplan?.(new Response(JSON.stringify({ jobId:'test-job', state:'QUEUED', reused:true }))));
-  await waitFor(() => assert(!(unavailable.getByRole('button', { name:'重新检查输入' }) as HTMLButtonElement).disabled, 'Successful retry releases replan lock'));
-  fireEvent.click(unavailable.getByRole('button', { name:'重新检查输入' }));
+  await act(async () => finishReplan?.(new Response(JSON.stringify({comboId:combination.comboId,eligibleDays:1,skipped:[],jobs:[],reused:true}))));
+  await waitFor(() => assert(!(unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Successful retry releases replan lock'));
+  fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
   const conflictedIntent = bodies[bodies.length - 1];
   combination.revision = 2; deferList = true;
   await act(async () => finishReplan?.(new Response(JSON.stringify({ detail:'Revision changed' }), { status:409 })));
@@ -151,22 +151,22 @@ try {
   assert(unavailable.getByRole('dialog').contains(document.activeElement), 'Conflict error restores focus inside report even when previous replan button is disabled');
   await waitFor(() => assert(Boolean(finishList), 'Conflict starts authoritative report refresh'));
   const beforeStaleRetry = writes;
-  const pendingRecheck = unavailable.getByRole('button', { name:'重新检查输入' }) as HTMLButtonElement;
+  const pendingRecheck = unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement;
   assert(pendingRecheck.disabled, 'Pending revision refresh blocks stale submission');
   fireEvent.click(pendingRecheck); assert(writes === beforeStaleRetry, 'Pending refresh sends no new intent');
   await act(async () => finishList?.(new Response(JSON.stringify({ detail:'Report reload unavailable' }), { status:503 })));
-  assert((unavailable.getByRole('button', { name:'重新检查输入' }) as HTMLButtonElement).disabled, 'Failed revision refresh remains blocked');
+  assert((unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Failed revision refresh remains blocked');
   assert(unavailable.getByRole('dialog').textContent?.includes('Report reload unavailable'), 'Refresh failure is visible within the report');
   finishList = undefined;
   fireEvent.click(unavailable.getByRole('button', { name:'重试加载报告' }));
   await waitFor(() => assert(Boolean(finishList), 'User can safely retry the report read'));
   deferList = false;
   await act(async () => finishList?.(new Response(JSON.stringify({ items:[combination] }))));
-  await waitFor(() => assert(!(unavailable.getByRole('button', { name:'重新检查输入' }) as HTMLButtonElement).disabled, 'Conflict refreshes authoritative report'));
-  fireEvent.click(unavailable.getByRole('button', { name:'重新检查输入' }));
+  await waitFor(() => assert(!(unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Conflict refreshes authoritative report'));
+  fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
   assert(bodies[bodies.length - 1].requestId !== conflictedIntent.requestId, 'Rejected conflict allows a fresh explicit intent');
   assert(bodies[bodies.length - 1].expectedRevision === 2, 'Fresh intent uses refreshed revision');
-  await act(async () => finishReplan?.(new Response(JSON.stringify({ jobId:'test-job-2', state:'QUEUED', reused:false }))));
+  await act(async () => finishReplan?.(new Response(JSON.stringify({comboId:combination.comboId,eligibleDays:1,skipped:[],jobs:[],reused:false}))));
 
 } finally {
   cleanup(); globalThis.fetch = originalFetch;

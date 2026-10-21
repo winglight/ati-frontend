@@ -106,3 +106,19 @@
 .secondaryButton { border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface, #fff); padding: 7px 12px; font: inherit; color: var(--color-text-primary); cursor: pointer; }
 .secondaryButton:disabled { cursor: not-allowed; opacity: .55; }
 .secondaryButton:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+.optimizationDetail { display: grid; gap: 20px; min-width: 0; }
+.phaseStrip { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; }
+.phaseStrip span { border-bottom: 2px solid var(--color-border-subtle); padding: 10px 2px; color: var(--color-text-secondary); font-size: 13px; }
+.phaseStrip span[aria-current] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.planFields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.form textarea { min-height: 80px; resize: vertical; border: 1px solid var(--color-border-subtle); border-radius: 6px; padding: 10px; font: inherit; background: var(--color-surface); color: var(--color-text-primary); }
+.strategyChoices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.strategyChoices label { flex-direction: row; align-items: center; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 6px; }
+.code { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; font-size: 12px; padding: 14px; background: var(--color-background); border-radius: 6px; }
+.hash { overflow-wrap: anywhere; color: var(--color-text-secondary); }
+.timeline { display: grid; gap: 14px; }
+.timeline small { display: block; color: var(--color-text-secondary); margin-top: 4px; }
+button.primary { background: var(--color-primary); color: #fff; border: 1px solid var(--color-primary); border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
+button.primary:disabled { opacity: .55; cursor: not-allowed; }
+button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }

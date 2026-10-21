@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { setLanguage } from '@i18n';
+import SpecStrategiesPanel from './SpecStrategiesPanel';
+
+class FakeWebSocket extends EventTarget {
+  static OPEN = 1;
+  static CONNECTING = 0;
+  static instances: FakeWebSocket[] = [];
+  readyState = 1;
+  constructor() { super(); FakeWebSocket.instances.push(this); }
+  send() {}
+  close() { this.readyState = 3; }
+  message(payload: unknown) {
+    const event = new Event('message');
+    Object.defineProperty(event, 'data', {value: JSON.stringify(payload)});
+    this.dispatchEvent(event);
+  }
+}
+const originalFetch = globalThis.fetch;
+const originalSocket = globalThis.WebSocket;
+globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+const deployment = (id: number, status = 'stopped') => ({
+  deploymentId: id, packageId: id, versionId: id, packageName: 'Strategy '+id, status
+});
+const deployments = Array.from({length:27}, (_, i) => deployment(i + 1, i === 0 ? 'running' : 'stopped'));
+const pending: Array<{ids:number[]; finish:(body:unknown, status?:number)=>void}> = [];
+globalThis.fetch = async input => {
+  const url = String(input);
+  if (url.includes('/specs/deployments')) return new Response(JSON.stringify({items:deployments}));
+  assert(url.includes('/orders/spec-daily-metrics'), url);
+  return new Promise<Response>(resolve => pending.push({
+    ids: new URL(url, 'http://localhost').searchParams.getAll('deployment_ids').map(Number),
+    finish: (body, status=200) => resolve(new Response(JSON.stringify(body), {status}))
+  }));
+};
+const store = configureStore({reducer: () => ({auth:{token:'test'},license:{snapshot:null}})});
+const result = (value:number) => ({items:[{deploymentId:1,dailyPnl:value,dailyTrades:3}]});
+try {
+  await setLanguage('en');
+  const view = render(<Provider store={store}><MemoryRouter><SpecStrategiesPanel/></MemoryRouter></Provider>);
+  await waitFor(() => assert.equal(pending.length, 1));
+  assert.deepEqual(pending[0].ids, [1], 'one visible running card does not query 26 hidden deployments');
+  fireEvent.click(view.getByRole('button', {name:/^All$/}));
+  await waitFor(() => assert.equal(pending.length, 2));
+  assert.equal(pending[1].ids.length, 27);
+  await act(async () => pending[1].finish(result(222)));
+  await waitFor(() => assert(view.queryByText('222.00')));
+  await act(async () => pending[0].finish(result(111)));
+  assert.equal(view.queryByText('111.00'), null, 'late previous-view response must not overwrite');
+  fireEvent.click(view.getByRole('button', {name:/^Running$/}));
+  await waitFor(() => assert.equal(pending.length, 3));
+  assert.deepEqual(pending[2].ids, [1]);
+  await act(async () => pending[2].finish({detail:{code:'ACCOUNT_SCOPE_UNVERIFIED'}}, 409));
+  await waitFor(() => assert(view.queryByText('ACCOUNT_SCOPE_UNVERIFIED')));
+  await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2,'starting')}}));
+  await waitFor(() => assert.equal(pending.length, 4));
+  assert.deepEqual(pending[3].ids, [1,2], 'newly visible WS deployment receives metrics');
+  await act(async () => {
+    FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(1)}});
+    FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2)}});
+  });
+  await waitFor(() => assert(view.queryByText('No running SPEC strategies.')));
+  assert.equal(pending.length, 4, 'empty visible set makes no metrics request');
+  await act(async () => pending[3].finish({detail:{code:'STALE_ERROR'}},409));
+  assert.equal(view.queryByText('STALE_ERROR'), null, 'old error cannot poison empty current view');
+} finally {
+  cleanup(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket;
+}

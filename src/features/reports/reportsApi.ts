@@ -40,10 +40,16 @@ export interface AccountSnapshot {
 export interface Combination extends Metrics {
   comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
   versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; autoUpdateUnavailableReason?: string; revision: number; dataState: string;
-  lifetimeBacktestDays: number; completeDays: number; targetDays: number;
+  lifetimeBacktestDays: number; completeDays: number; targetDays: number; excludedDays?: number;
   historyStart: string | null; targetDate: string | null; updatedAt: string;
   priceView?: string | null;
   days?: Array<{ date: string; state: string; reason: string | null; jobId?: string | null }>;
+}
+export interface CalculationRequest { expectedRevision: number; requestId: string }
+export interface CalculationResult {
+  comboId: string; reused: boolean; eligibleDays: number; historyStart: string | null;
+  skipped: Array<{sessionDate: string; reason: string}>;
+  jobs: Array<{jobId: string; sessionDate: string; state: string; reason?: string | null}>;
 }
 export interface InitialBackfillRequest {
   startDate: string; endDate: string; expectedRevision: number; requestId: string;
@@ -73,3 +79,24 @@ export async function reportRequest<T>(path: string, token: string, signal?: Abo
   return response.json() as Promise<T>;
 }
 export const accountRequest = (period: Period, token: string, signal?: AbortSignal) => reportRequest<AccountSnapshot>(`/account?${new URLSearchParams({...period})}`, token, signal);
+
+export interface OptimizationTask {
+  id: string; name: string; packageId: number; revision: number; state: string; kind: string;
+  evidenceHash: string; previewHash: string; createdAt: string;
+  evidence: { scope: {from: string; toExclusive: string}; ledger: { metrics: Metrics; quality: AccountSnapshot['quality']; reportingScope?: ReportingScope; ledgerRevision: string }; specHash: string | null; latestVersionId: number | null; configurations: Array<{deploymentId: number; deploymentVersion: number; versionId: number}> };
+  plan?: {objective: string; axis: string; economicTolerance: number; reviewMonths: number; maxCandidates: number | null; stopCondition: string};
+  studyId?: string; nativeStudy?: unknown; nativeReadAt?:string; lastNativeResult?: unknown; pendingNative?: {requestId: string; tool: string};
+  candidate?: {candidateHash:string; deploymentId:number};
+  comparison?: {status:string;economicGate?:string; actualNetPnl:string|null; baselineNetPnl:string; candidateNetPnl:string; executionGap:string|null; candidateIncrement:string; conditions:unknown};
+  forward?: {state:string; protocol:unknown; sessions:Array<{date:string;state:string;observedBars?:number;reason?:string}>;verdict:{status:string;sessions?:number;trades?:number;netPnl?:string;maxDrawdown?:string}};
+  forwardAttempts?: unknown[];
+  loopIntent?: {name:string}; operationError?:{code:string};
+  applyPreview?: {previewHash:string;deploymentVersion:number;rollback:boolean};
+  applicationWaiting?: {openPositionCount:number;pendingOrderCount:number};
+  application?: {id:string;savedAt:string;runtimeAcknowledgedAt:string;activationAt:string|null;reviewDueAt?:string};
+  effect?: {snapshot:{metrics:Metrics}};
+  applicationHistory?:Array<{application:{id:string;versionId:number;activationAt:string|null;savedAt:string};effect?:{snapshot:{metrics:Metrics}}}>;
+  reviews?:Array<{id:string;from:string;toExclusive:string;reviewTaskId:string;decision?:{outcome:string;rationale:string}}>;
+  decision?: {outcome: string; rationale: string}; allowedActions?: string[];
+  timeline?: Array<{event: string; at: string; tool?: string; result?: unknown; details?: unknown}>;
+}
