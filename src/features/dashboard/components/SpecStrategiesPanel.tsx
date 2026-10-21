@@ -684,15 +684,11 @@ function SpecStrategiesPanel() {
       });
     }).catch((nextError) => {
       if (!active) return;
-      // Never retain another account's totals when the current scope cannot be verified.
+      // Never retain another account's totals when the current scope is unavailable.
       setDailyMetricsByDeploymentId({});
       const detail = nextError instanceof SpecApiError ? asRecord(nextError.detail) : null;
       const code = detail?.code;
-      const messageKey = code === 'ACCOUNT_SCOPE_UNVERIFIED'
-        ? detail?.reason === 'ACCOUNT_UNBOUND'
-          ? 'spec_panel.errors.metrics_account_unbound'
-          : 'spec_panel.errors.metrics_account_unverified'
-        : code === 'DAILY_METRICS_NOT_READY' || code === 'ACCOUNT_SCOPE_CHANGED'
+      const messageKey = code === 'DAILY_METRICS_NOT_READY' || code === 'ACCOUNT_SCOPE_CHANGED'
           ? 'spec_panel.errors.metrics_not_ready'
           : code === 'ACCOUNT_SCOPE_UNAVAILABLE'
             ? 'spec_panel.errors.metrics_unavailable'

@@ -329,7 +329,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               }}
             >
               <span>{profile.display_name}</span>
-              <small>{profile.adapter_type} · {profile.broker_account?.masked ?? l('unverified', '未验证')}</small>
+              <small>{profile.adapter_type} · {profile.broker_account?.masked ?? l('awaiting account data', '等待账户数据')}</small>
               <small>{profile.active ? l('Active', '已启用') : profile.configured ? l('Configured', '已配置') : l('Configuration required', '需要配置')}</small>
             </button>
           ))}
@@ -367,7 +367,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               ) : <p className={styles.empty}>{l('Risk settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置风控。')}</p> : <>
               <dl>
                 <div><dt>{l('Adapter', '适配器')}</dt><dd>{selected.adapter_type}</dd></div>
-                <div><dt>{l('Account', '账户')}</dt><dd>{selected.broker_account?.masked ?? l('Unverified', '未验证')}</dd></div>
+                <div><dt>{l('Account', '账户')}</dt><dd>{selected.broker_account?.masked ?? l('Awaiting account data', '等待账户数据')}</dd></div>
                 <div><dt>{l('Management', '管理方式')}</dt><dd>{selected.management_mode === 'deployment_singleton' ? l('Deployment-managed', '由部署管理') : l('API-managed', '由 API 管理')}</dd></div>
                 <div><dt>{l('Equity', '账户净值')}</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
                 <div><dt>{l('Buying power', '购买力')}</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
