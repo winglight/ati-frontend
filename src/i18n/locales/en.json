@@ -1770,7 +1770,11 @@
     },
     "errors": {
       "load": "Failed to load SPEC strategies",
-      "update_status": "Failed to update SPEC runtime status"
+      "update_status": "Failed to update SPEC runtime status",
+      "metrics_account_unbound": "Daily statistics unavailable: the current broker profile has no bound account. Connect and verify an account in broker account management.",
+      "metrics_account_unverified": "Daily statistics unavailable: the current broker account identity is unverified. Check the broker account binding.",
+      "metrics_not_ready": "Daily statistics are being prepared and will update after account verification.",
+      "metrics_unavailable": "Daily statistics unavailable. Check the broker service and account configuration."
     },
     "provider": {
       "title": "Local AI Provider",
