@@ -19,6 +19,7 @@ import {
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { formatTimestamp } from '@utils/formatTimestamp';
 import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
 import { subscribeWebSocket } from '@services/websocketHub';
@@ -572,7 +573,9 @@ export const localizeSubscriptionReason = (payload: Record<string, unknown>): st
   }
 };
 
-const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
+export const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
+  const observation = describeExitSignalObservation(event);
+  if (observation) return `${observation.label} · ${observation.message}`;
   const payload = isRecord(event.payload) ? event.payload : {};
   const summary = isRecord(payload.summary) ? payload.summary : null;
   const decisionPayload = isRecord(payload.decision) ? payload.decision : null;
@@ -965,6 +968,8 @@ export const describeRiskCheckStatus = (item: Record<string, unknown>): string =
 export const buildEventBadge = (
   event: SpecRuntimeEventSummary
 ): { label: string; className: string } => {
+  const observation = describeExitSignalObservation(event);
+  if (observation) return {label: observation.label, className: styles.logBadgeNeutral};
   const payload = isRecord(event.payload) ? event.payload : {};
   if (event.eventType === 'risk') {
     const decisionPayload = isRecord(payload.decision) ? payload.decision : null;
