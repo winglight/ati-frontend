@@ -202,7 +202,7 @@ assert(
 
 const expectedTimestamp = formatLocalDateTime(baseOrder.createdAt, 'zh', true);
 assert(
-  strategyRender.includes(`创建时间 ${expectedTimestamp}`),
+  strategyRender.includes(`时间 ${expectedTimestamp}`),
   'OrderSummaryCard should render created timestamp when not filled'
 );
 
@@ -287,7 +287,56 @@ for (const [order, label] of [
 
 await i18n.changeLanguage('zh');
 const canonicalRender=renderOrder(makeOrder({pnl:406.53,pnlSource:'canonical_ledger',pnlQuality:'AVAILABLE',brokerReportedPnl:813.06,commissionSource:'broker_reported'}));
-assert(canonicalRender.includes('账本盈亏') && canonicalRender.includes('+406.53'),'card labels the canonical ledger value');
-assert(canonicalRender.includes('券商原始手续费') && !canonicalRender.includes('813.06'),'card clearly separates broker fee and does not display broker PnL as canonical');
+assert(canonicalRender.includes('盈利 +406.53'),'card displays the canonical ledger value with the concise PnL label');
+assert(canonicalRender.includes('费用 1.5') && !canonicalRender.includes('813.06'),'card uses the concise fee label and does not display broker PnL as canonical');
 const missingRender=renderOrder(makeOrder({pnl:null,pnlSource:'canonical_ledger',pnlQuality:'UNAVAILABLE',brokerReportedPnl:813.06}));
 assert(!missingRender.includes('813.06'),'missing ledger evidence cannot fall back to raw amount');
+
+// BUG-328: compact card labels must not change the numbers, timestamp selection,
+// or the more descriptive labels retained in the order detail modal.
+for (const language of ['en', 'zh', 'en'] as const) {
+  await i18n.changeLanguage(language);
+  const labels = language === 'en'
+    ? { pnl: 'PnL', fee: 'Fee', time: 'At', ledger: 'Ledger PnL ', brokerFee: 'Broker fee ', executed: 'Executed At', created: 'Created At' }
+    : { pnl: '盈利', fee: '费用', time: '时间', ledger: '账本盈亏 ', brokerFee: '券商原始手续费 ', executed: '执行时间', created: '创建时间' };
+  const timestamp = '2024-06-15T12:34:56Z';
+  const variants: Array<{ order: OrderItem; pnl: string; fee: string; time: string | null | undefined }> = [
+    {
+      order: makeOrder({ status: 'filled', executedAt: timestamp, pnl: 406.53, pnlSource: 'canonical_ledger', brokerReportedPnl: 813.06, commission: -0.61, commissionSource: 'broker_reported' }),
+      pnl: '+406.53', fee: '-0.61', time: timestamp
+    },
+    {
+      order: makeOrder({ status: 'working', pnl: -12.34, pnlEstimated: true, commission: 0.000061 }),
+      pnl: '[-12.34]', fee: '0.000061', time: baseOrder.createdAt
+    },
+    {
+      order: makeOrder({ status: 'filled', executedAt: null, pnl: 0, commission: 0 }),
+      pnl: '0.00', fee: '0', time: baseOrder.createdAt
+    },
+    {
+      order: makeOrder({ status: 'filled', executedAt: timestamp, pnl: null, pnlSource: 'canonical_ledger', pnlQuality: 'UNAVAILABLE', brokerReportedPnl: 813.06, commission: null, commissionSource: 'broker_reported' }),
+      pnl: '—', fee: '—', time: timestamp
+    },
+    {
+      order: makeOrder({ status: 'pending', executedAt: timestamp, createdAt: null, pnl: null, commission: null }),
+      pnl: '—', fee: '—', time: null
+    }
+  ];
+
+  for (const { order, pnl, fee, time } of variants) {
+    const html = renderOrder(order);
+    assert(html.includes(`>${labels.pnl} ${pnl}</span>`), `${language}: compact PnL label preserves its formatted value`);
+    assert(html.includes(`>${labels.fee} ${fee}</span>`), `${language}: compact fee label preserves sign and precision`);
+    assert(html.includes(`>${labels.time} ${formatLocalDateTime(time, language, true)}</span>`), `${language}: compact time label preserves timestamp selection and formatting`);
+    assert(!html.includes(labels.ledger) && !html.includes(labels.brokerFee), `${language}: verbose source labels are absent from the card`);
+    assert(!html.includes(labels.executed) && !html.includes(labels.created), `${language}: verbose timestamp labels are absent from the card`);
+    assert(!html.includes('813.06'), `${language}: broker PnL is never substituted for ledger PnL`);
+  }
+
+  assert(i18n.t('dashboard.orders.card.canonical_pnl_prefix') === labels.ledger, `${language}: detailed ledger label is unchanged`);
+  assert(i18n.t('dashboard.orders.card.broker_commission_prefix') === labels.brokerFee, `${language}: detailed broker fee label is unchanged`);
+  assert(i18n.t('modals.order_detail.summary.executed_at') === labels.executed, `${language}: detailed execution label is unchanged`);
+  assert(i18n.t('modals.order_detail.summary.created_at') === labels.created, `${language}: detailed creation label is unchanged`);
+}
+
+console.log('OrderSummaryCard compact label regressions passed in English and Chinese');
