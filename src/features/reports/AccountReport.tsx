@@ -87,7 +87,7 @@ function ExcludedExecution({ item }: { item: ReportExclusion }) {
 function ScopeNotice({ scope }: { scope?: ReportingScope }) {
   if (!scope) return null;
   return <div className={styles.notice} role="status">
-    <strong>PAPER 配对成交范围</strong>：仅统计已验证配对的成交，不代表完整账户收益。
+    <strong>配对成交范围</strong>：仅统计已验证配对的成交，不代表完整账户收益。
     已配对 {scope.matchedExecutionCount} 笔成交；排除 {scope.excludedExecutionCount} 笔未配对成交（未配对数量 {scope.excludedQuantity}）。
     {!scope.hasMatchedTrades && <span>当前范围暂无配对成交，收益指标不可用。</span>}
     {scope.exclusions.length > 0 && <details className={styles.exclusionDetails}><summary>查看排除原因</summary><ul className={styles.exclusionList}>
@@ -95,8 +95,10 @@ function ScopeNotice({ scope }: { scope?: ReportingScope }) {
     </ul></details>}
   </div>;
 }
-export default function AccountReport({ snapshot }: { snapshot: AccountSnapshot }) {
+export default function AccountReport({ snapshot, onAssess }: { snapshot: AccountSnapshot; onAssess?: (ids:number[])=>void }) {
+  const [chosen,setChosen]=useState<number[]>([]);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const visibleChosen=chosen.filter(id=>snapshot.strategies.some(item=>item.packageId===id));
   const m=snapshot.metrics;
   const selected = strategy ? snapshot.strategies.find(s=>s.strategyId===strategy.strategyId) ?? null : null;
   return <>
@@ -115,9 +117,9 @@ export default function AccountReport({ snapshot }: { snapshot: AccountSnapshot 
         <dt>报表时间</dt><dd>America/New_York</dd>
       </dl></section>
     </div>
-    <section className={styles.panel}><h3>策略贡献</h3><table className={styles.table}>
+    <section className={styles.panel}><div className={styles.toolbar}><h3>策略贡献</h3>{onAssess&&<button disabled={!visibleChosen.length} onClick={()=>onAssess(visibleChosen)}>评估选中策略（{visibleChosen.length}）</button>}</div><table className={styles.table}>
       <thead><tr><th>策略 / 版本</th><th>净 PnL</th><th>完整交易轮次</th><th>胜率</th><th>费用</th><th/></tr></thead>
-      <tbody>{snapshot.strategies.map(s=><tr key={s.strategyId}><td><strong>{s.name}</strong>{s.reportingScope && <small>PAPER 配对范围 · 排除 {s.reportingScope.excludedExecutionCount} 笔</small>}<small>{[...new Set(s.versions.map(v=>v.versionId==null?'—':`版本 ${v.versionId}`))].join(' · ')}</small></td><td className={tone(s.netRealizedPnl)}>{money(s.netRealizedPnl,s.currency)}</td><td>{reportMetricsAvailable(s.quality, s.reportingScope)?s.tradeCount:'—'}</td><td>{percent(s.winRate)}</td><td>{money(s.fees,s.currency)}</td><td><button onClick={()=>setStrategy(s)}>版本明细</button></td></tr>)}</tbody>
+      <tbody>{snapshot.strategies.map(s=><tr key={s.strategyId}><td>{onAssess&&s.packageId!=null&&<input type="checkbox" aria-label={`选择 ${s.name}`} checked={chosen.includes(s.packageId)} onChange={e=>setChosen(current=>e.target.checked?[...current,s.packageId!]:current.filter(id=>id!==s.packageId))}/>}<strong>{s.name}</strong>{s.reportingScope && <small>配对范围 · 排除 {s.reportingScope.excludedExecutionCount} 笔</small>}<small>{[...new Set(s.versions.map(v=>v.versionId==null?'—':`版本 ${v.versionId}`))].join(' · ')}</small></td><td className={tone(s.netRealizedPnl)}>{money(s.netRealizedPnl,s.currency)}</td><td>{reportMetricsAvailable(s.quality, s.reportingScope)?s.tradeCount:'—'}</td><td>{percent(s.winRate)}</td><td>{money(s.fees,s.currency)}</td><td><button onClick={()=>setStrategy(s)}>版本明细</button></td></tr>)}</tbody>
     </table>{!snapshot.strategies.length && <div className={styles.empty}>当前范围暂无策略成交</div>}</section>
     <Modal open={Boolean(selected)} onClose={()=>setStrategy(null)} title={selected?.name ?? '版本明细'} size="lg">
       <ScopeNotice scope={selected?.reportingScope}/>

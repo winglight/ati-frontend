@@ -398,6 +398,8 @@ function SpecStrategiesPanel() {
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [error, setError] = useState<string | null>(null);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
+  const [metricsRevision, setMetricsRevision] = useState(0);
   const [busyDeploymentId, setBusyDeploymentId] = useState<number | null>(null);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -413,22 +415,9 @@ function SpecStrategiesPanel() {
     if (!token) {
       return;
     }
-    const metricUpdatesAtStart = { ...lastMetricUpdate.current };
     const nextDeployments = await fetchSpecDeployments(token);
     setDeployments(nextDeployments);
-    const dailyMetrics = await fetchSpecDeploymentDailyMetrics(
-      token,
-      nextDeployments.map((deployment) => deployment.deploymentId)
-    );
-    setDailyMetricsByDeploymentId((current) => {
-      const next = { ...current };
-      dailyMetrics.forEach((metrics) => {
-        if (metrics.tradingDate && metrics.tradingDate !== today()) return;
-        if (lastMetricUpdate.current[metrics.deploymentId] !== metricUpdatesAtStart[metrics.deploymentId]) return;
-        next[metrics.deploymentId] = { dailyPnl: metrics.dailyPnl, dailyTrades: metrics.dailyTrades };
-      });
-      return next;
-    });
+    setMetricsRevision((revision) => revision + 1);
     setRuntimeLogGroupsByDeploymentId((current) => {
       const next = { ...current };
       nextDeployments.forEach((deployment) => {
@@ -670,6 +659,33 @@ function SpecStrategiesPanel() {
     );
   }, [specStrategies, statusScope]);
 
+  // Request only the cards in the selected view, including runtime status changes.
+  const metricsIdsKey = JSON.stringify(visibleStrategies.map((item) => item.deployment.deploymentId).sort((a, b) => a - b));
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const ids = JSON.parse(metricsIdsKey) as number[];
+    const metricUpdatesAtStart = { ...lastMetricUpdate.current };
+    setMetricsError(null);
+    if (ids.length === 0) return;
+    void fetchSpecDeploymentDailyMetrics(token, ids).then((metrics) => {
+      if (!active) return;
+      setDailyMetricsByDeploymentId((current) => {
+        const next = { ...current };
+        metrics.forEach((item) => {
+          if (!ids.includes(item.deploymentId)) return;
+          if (item.tradingDate && item.tradingDate !== today()) return;
+          if (lastMetricUpdate.current[item.deploymentId] !== metricUpdatesAtStart[item.deploymentId]) return;
+          next[item.deploymentId] = { dailyPnl: item.dailyPnl, dailyTrades: item.dailyTrades };
+        });
+        return next;
+      });
+    }).catch((nextError) => {
+      if (active) setMetricsError(nextError instanceof Error ? nextError.message : String(nextError));
+    });
+    return () => { active = false; };
+  }, [token, metricsIdsKey, metricsRevision]);
+
   return (
     <>
       <PanelCard
@@ -724,7 +740,7 @@ function SpecStrategiesPanel() {
           </div>
         }
       >
-        {error ? <div className={styles.errorBanner}>{error}</div> : null}
+        {(error || metricsError) ? <div className={styles.errorBanner}>{error || metricsError}</div> : null}
         {visibleStrategies.length === 0 ? (
           <div className={styles.empty}>
             {statusScope === 'running' ? t('spec_panel.empty.running') : t('spec_panel.empty.all')}
@@ -936,4 +952,5 @@ function SpecStrategiesPanel() {
 }
 
 export default SpecStrategiesPanel;
+
 

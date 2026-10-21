@@ -1,110 +1,46 @@
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act,cleanup,fireEvent,render,waitFor } from '@testing-library/react';
 import CombinationReports from './CombinationReports';
 import type { Combination } from './reportsApi';
-
-const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
-const originalFetch = globalThis.fetch;
-const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-let combination: Combination = {
-  comboId: 'initial-combo', screenerId: 'screener', screenerName: 'Historical screener', packageId: 1,
-  strategyName: 'Frozen strategy', versionLabel: 'v6-frozen', autoUpdate: false, autoUpdateAvailable: true,
-  revision: 3, dataState: 'NEW', lifetimeBacktestDays: 0, completeDays: 0, targetDays: 0,
-  historyStart: null, targetDate: null, updatedAt: '2026-10-17T00:00:00Z', days: [],
-  netRealizedPnl: null, grossRealizedPnl: null, fees: null, tradeCount: 0, winRate: null,
-  currency: 'USD', profitFactor: null,
+const assert=(value:unknown,message:string):void=>{if(!value)throw new Error(message);};
+const originalFetch=globalThis.fetch;
+const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
+let combination:Combination={comboId:'c',screenerId:'s',screenerName:'Momentum',packageId:1,strategyName:'Frozen',versionLabel:'v6',autoUpdate:false,autoUpdateAvailable:true,revision:3,dataState:'NEW',lifetimeBacktestDays:0,completeDays:0,targetDays:0,historyStart:null,targetDate:null,updatedAt:'2026-10-20T00:00:00Z',days:[],netRealizedPnl:null,grossRealizedPnl:null,fees:null,tradeCount:0,winRate:null,currency:'USD',profitFactor:null};
+const pending:Array<{url:string;body:Record<string,unknown>;finish:(r:Response)=>void}>=[];
+globalThis.fetch=async(input,init)=>{
+  if(init?.method==='POST')return new Promise<Response>(finish=>pending.push({url:String(input),body:JSON.parse(String(init.body)),finish}));
+  return response({items:[combination]});
 };
-const pending: Array<{ url: string; body: Record<string, unknown>; finish: (result: Response) => void }> = [];
-let deferList = false;
-let finishList: ((result: Response) => void) | undefined;
-globalThis.fetch = async (input, init) => {
-  if (init?.method && init.method !== 'GET') return new Promise<Response>(finish => pending.push({ url: String(input), body: JSON.parse(String(init.body)), finish }));
-  if (deferList) return new Promise<Response>(finish => { finishList = finish; });
-  return response({ items: [combination] });
-};
-try {
-  const view = render(<CombinationReports token="test-report-token" />);
-  await waitFor(() => assert(view.queryByText('Historical screener'), 'New combination loads'));
-  fireEvent.click(view.getByRole('button', { name: '查看报告' }));
-  const start = view.getByLabelText('开始日期（纽约）');
-  const end = view.getByLabelText('结束日期（纽约）');
-  const submit = () => view.getByRole('button', { name: '回填历史区间' }) as HTMLButtonElement;
-  assert(submit().disabled && pending.length === 0, 'Opening history form cannot execute without explicit dates');
-  assert(view.queryByText(/冻结策略版本：v6-frozen/), 'Frozen execution version is disclosed');
-  assert(view.queryByText(/America\/New_York/), 'New York exchange calendar is disclosed');
-  assert(view.queryByText(/不会重建从未记录的动态扫描名单/), 'Historical evidence requirements are disclosed');
-  assert(view.queryByText(/从历史入选时刻计分至该交易日收盘/), 'Causal selection-to-close scoring boundary is disclosed');
-  assert(view.queryByText(/预热数据仅用于指标和状态初始化/), 'Warmup is separated from measured performance');
-  assert(view.queryByText(/收市后自动更新仍为关闭/), 'Independent one-time action keeps daily automation off');
-  fireEvent.change(start, { target: { value: '2025-01-01' } });
-  fireEvent.change(end, { target: { value: '2026-01-02' } });
-  assert(submit().disabled, 'Oversized history cannot be submitted');
-  fireEvent.change(start, { target: { value: '2026-10-16' } });
-  fireEvent.change(end, { target: { value: '2026-10-15' } });
-  assert(submit().disabled, 'Reversed history cannot be submitted');
-  fireEvent.change(end, { target: { value: '2026-10-16' } });
-  assert(!submit().disabled, 'One closed historical session can be submitted with autoUpdate off');
-  fireEvent.keyDown(window, { key: 'Escape' });
-  assert(!view.queryByRole('dialog') && pending.length === 0, 'Cancelling before submission issues no historical execution');
-  fireEvent.click(view.getByRole('button', { name: '查看报告' }));
-  assert((view.getByLabelText('开始日期（纽约）') as HTMLInputElement).value === '2026-10-16', 'Reopening the same report preserves the explicit date selection');
-  fireEvent.click(submit());
-  fireEvent.click(view.getByRole('button', { name: '正在提交历史回填…' }));
-  fireEvent.keyDown(window, { key: 'Escape' });
-  assert(pending.length === 1 && view.queryByRole('dialog'), 'Repeated clicks and dismissal do not duplicate or hide pending execution');
-  assert(pending[0].url.endsWith('/combinations/initial-combo/backfill'), 'Explicit backfill uses dedicated endpoint');
-  assert(pending[0].body.startDate === '2026-10-16' && pending[0].body.endDate === '2026-10-16' && pending[0].body.expectedRevision === 3, 'Requested date bounds and frozen revision are sent');
-  assert(!('autoUpdate' in pending[0].body), 'Backfill never changes automatic updates');
-  const firstId = pending[0].body.requestId;
-  await act(async () => pending[0].finish(response({ detail: 'Historical data unavailable' }, 503)));
-  assert(view.getByRole('dialog', { name: '历史回填失败' }).textContent?.includes('Historical data unavailable'), 'Real server error remains visible');
-  fireEvent.keyDown(window, { key: 'Escape' });
-  assert(view.queryByRole('dialog') && (view.getByLabelText('开始日期（纽约）') as HTMLInputElement).value === '2026-10-16', 'Error dismissal retains report and date range');
-  fireEvent.click(submit());
-  assert(pending[1].body.requestId === firstId && pending[1].body.expectedRevision === 3, 'Uncertain request retry preserves exact idempotent intent');
-  deferList = true;
-  combination = { ...combination, revision: 4 };
-  await act(async () => pending[1].finish(response({ detail: 'Revision changed' }, 409)));
-  fireEvent.click(view.getByRole('button', { name: '返回报告' }));
-  assert(submit().disabled, 'Conflict requires authoritative refresh before another submission');
-  await waitFor(() => assert(Boolean(finishList), 'Conflict triggers list refresh'));
-  await act(async () => finishList?.(response({ detail: 'Refresh unavailable' }, 503)));
-  assert(submit().disabled && view.getByRole('dialog').textContent?.includes('Refresh unavailable'), 'Failed refresh does not allow stale execution');
-  fireEvent.click(view.getByRole('button', { name: '重试加载报告' }));
-  deferList = false;
-  await act(async () => finishList?.(response({ items: [combination] })));
-  await waitFor(() => assert(!submit().disabled, 'Successful refresh releases revision guard'));
-  fireEvent.click(submit());
-  assert(pending[2].body.requestId !== firstId && pending[2].body.expectedRevision === 4, 'Fresh explicit intent uses authoritative revision');
-  combination = { ...combination, dataState: 'QUEUED', targetDays: 1, historyStart: '2026-10-16', targetDate: '2026-10-16', days: [{ date: '2026-10-16', state: 'QUEUED', reason: null, jobId: 'real-historical-job' }] };
-  await act(async () => pending[2].finish(response({ comboId: combination.comboId, startDate: '2026-10-16', endDate: '2026-10-16', reused: false, jobs: [{ sessionDate: '2026-10-16', state: 'QUEUED', jobId: 'real-historical-job' }] })));
-  await waitFor(() => assert(view.queryByText('real-historical-job'), 'Server job identity is visible in report rows'));
-  assert(!view.queryByRole('button', { name: '回填历史区间' }), 'Accepted backfill removes initial-only action');
-  assert(view.getByRole('button', { name: '重新检查输入' }).classList.contains('secondaryButton'), 'Portaled recheck button retains explicit console styling');
-  await waitFor(() => assert(view.queryByRole('checkbox'), 'Authoritative report refresh completes'));
-  assert(!(view.getByRole('checkbox') as HTMLInputElement).checked, 'Accepted backfill preserves autoUpdate off');
-  combination = { ...combination, dataState: 'FAILED', days: [{ date: '2026-10-16', state: 'FAILED', reason: 'MISSING_HISTORY', jobId: 'real-historical-job' }] };
-  view.rerender(<CombinationReports token="test-report-token" refreshVersion={1} />);
-  await waitFor(() => assert(view.queryByText('MISSING_HISTORY'), 'Report event refresh reveals actual terminal job error'));
-  assert(view.queryByText('real-historical-job'), 'Real job identity remains visible after event refresh');
-  assert(!view.queryByLabelText('开始日期（纽约）'), 'Existing target days can never re-open initial backfill');
-  combination = { ...combination, dataState: 'RUNNING', days: [{ date: '2026-10-16', state: 'RUNNING', reason: null, jobId: 'real-historical-job' }] };
-  view.rerender(<CombinationReports token="test-report-token" refreshVersion={2} />);
-  await waitFor(() => assert(view.queryAllByText('计算中').length > 0, 'Running job follows pushed report revision'));
-  combination = { ...combination, dataState: 'FAILED', days: [{ date: '2026-10-16', state: 'FAILED', reason: 'POLLED_FAILURE', jobId: 'real-historical-job' }] };
-  view.rerender(<CombinationReports token="test-report-token" refreshVersion={3} />);
-  await waitFor(() => assert(view.queryByText('POLLED_FAILURE'), 'Pushed revision reveals terminal job status'));
-  combination = { ...combination, dataState: 'NEW' };
-  view.rerender(<CombinationReports token="test-report-token" refreshVersion={4} />);
-  await waitFor(() => assert(view.queryByText('尚未回填'), 'Legacy NEW state with existing target refreshes'));
-  assert(!view.queryByRole('button', { name: '回填历史区间' }), 'Legacy NEW state cannot override existing target-day protection');
-  cleanup();
-  combination = { ...combination, dataState: 'NEW', targetDays: 0, days: [], autoUpdateAvailable: false };
-  const unsupported = render(<CombinationReports token="test-report-token" />);
-  await waitFor(() => assert(unsupported.queryByText('Historical screener'), 'Unsupported combination loads'));
-  fireEvent.click(unsupported.getByRole('button', { name: '查看报告' }));
-  fireEvent.change(unsupported.getByLabelText('开始日期（纽约）'), { target: { value: '2026-10-16' } });
-  fireEvent.change(unsupported.getByLabelText('结束日期（纽约）'), { target: { value: '2026-10-16' } });
-  assert((unsupported.getByRole('button', { name: '回填历史区间' }) as HTMLButtonElement).disabled, 'Unsupported replay fails closed independently of date validity');
-  assert(pending.length === 3, 'Only explicit valid historical intents issue writes');
-} finally { cleanup(); globalThis.fetch = originalFetch; }
-console.log('Combination initial backfill lifecycle regression passed');
+const result={comboId:'c',eligibleDays:1,skipped:[{sessionDate:'2026-10-16',reason:'REPORT_SCAN_ARCHIVE_UNAVAILABLE'},{sessionDate:'2026-10-19',reason:'SCAN_PARTIAL'}],jobs:[{jobId:'actual-job',sessionDate:'2026-10-15',state:'QUEUED'}],historyStart:'2026-10-15',reused:false};
+try{
+  const view=render(<CombinationReports token="test"/>);
+  await waitFor(()=>assert(view.queryByText('Momentum'),'Loads'));
+  fireEvent.click(view.getByRole('button',{name:'查看报告'}));
+  assert(!view.container.ownerDocument.querySelector('input[type="date"]'),'No date-range inputs');
+  assert(!view.queryByRole('button',{name:'重新检查输入'}),'No per-day actions');
+  const calculate=view.getByRole('button',{name:'计算 / 更新历史'});
+  fireEvent.click(calculate);fireEvent.click(calculate);
+  assert(pending.length===1,'One intent despite double click');
+  assert(pending[0].url.endsWith('/combinations/c/calculate'),'Unified endpoint');
+  assert(!('startDate' in pending[0].body)&&!('endDate' in pending[0].body),'Backend discovers dates');
+  assert(pending[0].body.expectedRevision===3,'CAS revision included');
+  await act(async()=>pending[0].finish(response({detail:'Temporary failure'},503)));
+  assert(view.queryByRole('dialog',{name:'历史计算失败'}),'Error dialog');
+  fireEvent.click(view.getByRole('button',{name:'返回报告'}));
+  fireEvent.click(view.getByRole('button',{name:'计算 / 更新历史'}));
+  assert(pending[1].body.requestId===pending[0].body.requestId,'Transport retry keeps idempotency identity');
+  combination={...combination,revision:4,dataState:'PENDING',targetDays:1,historyStart:'2026-10-15',targetDate:'2026-10-15',days:[{date:'2026-10-15',state:'QUEUED',reason:null,jobId:'actual-job'}]};
+  await act(async()=>pending[1].finish(response(result)));
+  await waitFor(()=>assert(view.queryByText('actual-job'),'Shows actual authoritative job'));
+  assert(view.queryByText(/本次可计算 1 日，跳过 2 日/),'Coverage feedback');
+  fireEvent.click(view.getByText('查看跳过原因'));
+  assert(view.queryByText(/2026-10-19 · SCAN_PARTIAL/),'Partial evidence reason retained');
+  assert(view.queryByText(/2026-10-16 · REPORT_SCAN_ARCHIVE_UNAVAILABLE/),'Missing evidence reason retained');
+  assert(!(view.getByRole('checkbox') as HTMLInputElement).checked,'Manual calculation preserves auto-update off');
+  const again=view.getByRole('button',{name:'计算 / 更新历史'});
+  await waitFor(()=>assert(!(again as HTMLButtonElement).disabled,'Unified action remains for existing history'));
+  fireEvent.click(again);
+  assert(pending[2].body.requestId!==pending[1].body.requestId,'New intent after accepted calculation');
+  assert(pending[2].body.expectedRevision===4,'Uses refreshed revision');
+  await act(async()=>pending[2].finish(response({...result,reused:true})));
+}finally{cleanup();globalThis.fetch=originalFetch;}
+console.log('Unified automatic history calculation lifecycle passed');
