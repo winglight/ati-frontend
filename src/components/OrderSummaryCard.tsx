@@ -130,7 +130,7 @@ function OrderSummaryCard({
   ]);
 
   // PnL & Commission row
-  const pnlText = `${t(order.pnlSource === 'canonical_ledger' ? 'dashboard.orders.card.canonical_pnl_prefix' : 'dashboard.orders.card.pnl_prefix')}${formatEstimatedSignedNumber(
+  const pnlText = `${t('dashboard.orders.card.pnl_prefix')}${formatEstimatedSignedNumber(
     order.pnl,
     order.pnlEstimated
   )}`;
@@ -143,7 +143,7 @@ function OrderSummaryCard({
       ? styles.textNegative
       : styles.textMuted;
 
-  const commissionText = `${t(order.commissionSource === 'broker_reported' ? 'dashboard.orders.card.broker_commission_prefix' : 'dashboard.orders.card.commission_prefix')}${formatCommission(order.commission)}`;
+  const commissionText = `${t('dashboard.orders.card.commission_prefix')}${formatCommission(order.commission)}`;
 
   const lineStats = buildLineItems([
     { key: 'pnl', text: pnlText, className: pnlClassName },
@@ -156,10 +156,7 @@ function OrderSummaryCard({
     ? (order.executedAt ?? order.createdAt ?? null)
     : (order.createdAt ?? null);
   const displayTimestamp = ensureUtc(rawTimestamp);
-  const timeLabelKey = isFilled && order.executedAt
-    ? 'modals.order_detail.summary.executed_at'
-    : 'modals.order_detail.summary.created_at';
-  const timeLabel = t(timeLabelKey);
+  const timeLabel = t('dashboard.orders.card.time_label');
 
   const relativeLabel = (() => {
     const ts = displayTimestamp ?? null;
