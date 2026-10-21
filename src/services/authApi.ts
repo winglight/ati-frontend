@@ -1,3 +1,4 @@
+import {AuthApiError} from '../utils/auth-session';
 import { resolveRequestUrl } from './config.js';
 import { normalizeLanguage, type Language } from '../i18n';
 import { getJwtPayload, isJwtExpired } from '@utils/authToken';
@@ -20,12 +21,7 @@ const normalizeKeys = <T extends Record<string, unknown>>(payload: Record<string
   return Object.fromEntries(Object.entries(payload).map(([key, value]) => [toCamel(key), value])) as T;
 };
 
-export class AuthApiError extends Error {
-  constructor(message: string, public readonly status?: number) {
-    super(message);
-    this.name = 'AuthApiError';
-  }
-}
+export {AuthApiError} from '../utils/auth-session';
 
 const authFetch = async (url: string, init: RequestInit): Promise<Response> => {
   const controller = new AbortController();
