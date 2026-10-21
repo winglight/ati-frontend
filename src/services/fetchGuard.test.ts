@@ -116,7 +116,7 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       : input.url;
   requestedUrls.push(url);
   if (url.includes('/orders/spec-daily-metrics')) {
-    return new Response(JSON.stringify({ detail: { code: url.includes('unexpected') ? 'UNEXPECTED_ERROR' : 'ACCOUNT_SCOPE_UNVERIFIED', reason: 'ACCOUNT_UNBOUND' } }), { status: 409 });
+    return new Response(JSON.stringify({ detail: { code: url.includes('unexpected') ? 'UNEXPECTED_ERROR' : 'ACCOUNT_SCOPE_UNAVAILABLE', reason: 'ACCOUNT_UNBOUND' } }), { status: 503 });
   }
   if (url.startsWith('https://www.google.com/')) {
     if (url.includes('reject=true')) throw new TypeError('Failed to fetch');
@@ -196,11 +196,11 @@ store.dispatch(clearToasts());
 
 for (let attempt = 0; attempt < 8; attempt += 1) {
   const response = await window.fetch('/api/orders/spec-daily-metrics?deployment_ids=20');
-  assertEqual(response.status, 409, 'Expected metric state remains available to the panel without throttling');
+  assertEqual(response.status, 503, 'Expected metric state remains available to the panel without throttling');
   assertEqual(store.getState().toast.items.length, 0, 'Panel-handled metric state must not show a generic API popup');
 }
 await window.fetch('/api/orders/spec-daily-metrics?unexpected');
-assertEqual(store.getState().toast.items[0]?.statusCode, 409, 'Unexpected metric failures still show an API popup');
+assertEqual(store.getState().toast.items[0]?.statusCode, 503, 'Unexpected metric failures still show an API popup');
 store.dispatch(clearToasts());
 
 

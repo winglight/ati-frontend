@@ -117,15 +117,6 @@ export const createBrokerAccount = (
   body: JSON.stringify(payload)
 });
 
-export const validateBrokerAccount = (
-  token: string,
-  profileId: string
-): Promise<BrokerAccountProfile> => request(
-  `/runtime/broker-accounts/${encodeURIComponent(profileId)}/validate`,
-  token,
-  { method: 'POST' }
-);
-
 export const updateBrokerAccount = (
   token: string,
   profileId: string,

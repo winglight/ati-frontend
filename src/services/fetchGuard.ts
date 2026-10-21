@@ -462,7 +462,7 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     // The SPEC panel displays these reporting states with local guidance.
     // Keep the response available without counting it toward failure throttling.
     if (method === 'GET' && /\/orders\/spec-daily-metrics(?:\?|$)/.test(url)
-      && ((statusCode === 409 && ['ACCOUNT_SCOPE_UNVERIFIED', 'ACCOUNT_SCOPE_CHANGED', 'DAILY_METRICS_NOT_READY'].includes(errorCode ?? ''))
+      && ((statusCode === 409 && ['ACCOUNT_SCOPE_CHANGED', 'DAILY_METRICS_NOT_READY'].includes(errorCode ?? ''))
         || (statusCode === 503 && errorCode === 'ACCOUNT_SCOPE_UNAVAILABLE'))) {
       failureMap.delete(key);
       return response;
