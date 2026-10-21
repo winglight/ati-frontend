@@ -1772,7 +1772,7 @@
     "errors": {
       "load": "Failed to load SPEC strategies",
       "update_status": "Failed to update SPEC runtime status",
-      "metrics_not_ready": "Daily statistics are being prepared and will update after account verification.",
+      "metrics_not_ready": "Daily statistics are being prepared and will update automatically.",
       "metrics_unavailable": "Daily statistics unavailable. Check the broker service and account configuration."
     },
     "provider": {

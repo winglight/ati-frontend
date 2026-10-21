@@ -1772,7 +1772,7 @@
     "errors": {
       "load": "加载 SPEC 策略列表失败",
       "update_status": "更新 SPEC 运行状态失败",
-      "metrics_not_ready": "今日统计正在准备中，账户验证完成后将自动更新。",
+      "metrics_not_ready": "今日统计正在准备中，稍后将自动更新。",
       "metrics_unavailable": "今日统计暂不可用，请检查券商服务和账户配置。"
     },
     "provider": {
