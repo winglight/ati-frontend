@@ -31,6 +31,7 @@ import type { BuiltInIndicatorSnapshot,  } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
+import { useLatestBarRecovery } from '@features/market/history/useLatestBarRecovery';
 import styles from './MarketMonitorPanel.module.css';
 import { extractRootSymbol } from '../utils/priceFormatting';
 
@@ -97,31 +98,40 @@ const parseUtcStoredTimestampMs = (value: string | null | undefined): number | n
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export const hasFilledOrderAfterBarRange = (
+export const latestFilledOrderAfterBarRange = (
   orders: OrderItem[],
   bars: MarketBar[],
   selectedSymbol: string,
   intervalSeconds: number | null | undefined
-): boolean => {
-  if (!orders.length || !bars.length) return false;
+): number | null => {
+  if (!orders.length || !bars.length) return null;
   const latestBarMs = Math.max(
     ...bars
       .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
       .filter((value): value is number => value !== null)
   );
-  if (!Number.isFinite(latestBarMs)) return false;
+  if (!Number.isFinite(latestBarMs)) return null;
   const barEndMs = latestBarMs + Math.max(1, intervalSeconds ?? 1) * 1000;
   const targetSymbol = extractRootSymbol(selectedSymbol);
-  return orders.some((order) => {
-    if (order.status !== 'filled') return false;
+  let latestFill: number | null = null;
+  for (const order of orders) {
+    if (order.status !== 'filled') continue;
     const orderSymbol = extractRootSymbol(order.symbol);
-    if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) return false;
+    if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) continue;
     const timestampMs = parseUtcStoredTimestampMs(
       order.executedAt ?? order.updatedAt ?? order.createdAt ?? null
     );
-    return timestampMs !== null && timestampMs >= barEndMs;
-  });
+    if (timestampMs !== null && timestampMs >= barEndMs) {
+      latestFill = Math.max(latestFill ?? timestampMs, timestampMs);
+    }
+  }
+  return latestFill;
 };
+
+export const hasFilledOrderAfterBarRange = (
+  orders: OrderItem[], bars: MarketBar[], selectedSymbol: string,
+  intervalSeconds: number | null | undefined
+): boolean => latestFilledOrderAfterBarRange(orders, bars, selectedSymbol, intervalSeconds) !== null;
 
 const resolveOrderPositionEffect = (order: OrderItem): 'open' | 'close' | null => {
   const raw = order.raw ?? {};
@@ -477,13 +487,14 @@ export const resolveRiskPrice = (
     () => buildOrderTradeMarkers(orders, renderableBars, selectedSymbol, intervalSeconds),
     [intervalSeconds, orders, renderableBars, selectedSymbol]
   );
-  const needsLatestBars = useMemo(
-    () => hasFilledOrderAfterBarRange(orders, renderableBars, selectedSymbol, intervalSeconds),
+  const latestUncoveredFill = useMemo(
+    () => latestFilledOrderAfterBarRange(orders, renderableBars, selectedSymbol, intervalSeconds),
     [intervalSeconds, orders, renderableBars, selectedSymbol]
   );
-  useEffect(() => {
-    if (needsLatestBars) onLoadLater?.();
-  }, [needsLatestBars, onLoadLater]);
+  useLatestBarRecovery(
+    latestUncoveredFill === null ? null : `${selectedSymbol}|${intervalSeconds}|${latestUncoveredFill}`,
+    onLoadLater
+  );
   const latestBar = renderableBars.length > 0 ? renderableBars[renderableBars.length - 1] : undefined;
   const previousBar = renderableBars.length > 1 ? renderableBars[renderableBars.length - 2] : undefined;
   const referencePrice = ticker?.close ?? previousBar?.close ?? latestBar?.open ?? null;
@@ -739,7 +750,6 @@ export const resolveRiskPrice = (
             loadingMore={loadingEarlier}
             initialLoading={initialHistoryLoading}
             onLoadEarlier={onLoadEarlier}
-            onLoadLater={onLoadLater}
             onViewportWidthChange={onChartViewportWidthChange}
             indicatorLayers={indicatorLayers}
             builtinIndicators={builtinIndicators}
