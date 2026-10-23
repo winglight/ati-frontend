@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import type {
@@ -30,6 +30,7 @@ import AddToWatchlistButton from '@components/AddToWatchlistButton';
 import type { BuiltInIndicatorSnapshot,  } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './MarketMonitorPanel.module.css';
 import { extractRootSymbol } from '../utils/priceFormatting';
 
@@ -437,6 +438,8 @@ export const resolveRiskPrice = (
   const builtinIndicatorSettings = builtinPreference.settings;
 
   const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenPanelRef = useRef<HTMLElement>(null);
+  useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
   const [chartHeight, setChartHeight] = useState(620);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
     setIndicatorLayers(layers);
@@ -611,14 +614,9 @@ export const resolveRiskPrice = (
     document.body.style.overflow = 'hidden';
     resize();
     window.addEventListener('resize', resize);
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFullscreen(false);
-    };
-    document.addEventListener('keydown', closeOnEscape);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('resize', resize);
-      document.removeEventListener('keydown', closeOnEscape);
     };
   }, [fullscreen]);
 
@@ -639,7 +637,7 @@ export const resolveRiskPrice = (
   // 删除 DOM 与信号摘要逻辑
 
   return (
-    <section className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
+    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
       <div className={styles.body}>
         <div className={`${styles.marketWorkspace} ${styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
