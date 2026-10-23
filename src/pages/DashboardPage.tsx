@@ -48,9 +48,7 @@ import {
   updateDepthSnapshot
 } from '@store/slices/marketSlice';
 import { resolveInitialBarLoadPlan } from '@features/market/history/initialBarLoadPolicy';
-import { acknowledgeNotificationById } from '@store/thunks/notifications';
-import { markNotificationRead } from '@store/slices/notificationsSlice';
-import { resolveNotificationContent } from '@utils/notificationLocalization';
+import GlobalHaltBanner from '@features/dashboard/components/GlobalHaltBanner';
 import { refreshAccountPositions } from '@store/thunks/account';
 import { selectAccount } from '@store/slices/accountSlice';
 import {
@@ -1263,27 +1261,12 @@ function DashboardPage() {
 
   return (
     <div className={styles.page}>
-      {(() => {
-        const item = notificationsState.items.find((n) => !n.read && (n.event === 'GLOBAL_TRADING_HALTED'));
-        if (!item) return null;
-        const content = resolveNotificationContent(item);
-        return (
-          <div className={styles.accountWarningBanner} role="alert">
-            {content.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {content.message}
-            <button
-              className={styles.secondaryButton}
-              style={{ marginLeft: '0.75rem' }}
-              onClick={() => {
-                if (item.channel === 'risk.alert' || item.event === 'GLOBAL_TRADING_HALTED') {
-                  dispatch(markNotificationRead(item.id));
-                  return;
-                }
-                void dispatch(acknowledgeNotificationById(item.id));
-              }}
-            >{t('common.acknowledge', 'Acknowledge')}</button>
-          </div>
-        );
-      })()}
+      <GlobalHaltBanner
+        token={token}
+        brokerAccountId={activeBrokerProfile?.brokerAccountId ?? null}
+        revision={notificationsState.items.filter((item) => item.event === 'GLOBAL_TRADING_HALTED')
+          .map((item) => `${item.id}:${item.timestamp}`).sort().join('|')}
+      />
       {accountWarning ? (
         <div className={styles.accountWarningBanner} role="status">
           {t('dashboard.account_warning_prefix')}{accountWarning}

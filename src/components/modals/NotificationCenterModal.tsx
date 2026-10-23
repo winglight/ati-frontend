@@ -19,6 +19,7 @@ import { clearGlobalHalt, fetchGlobalHaltDiagnostics, RiskApiError } from '@serv
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
+import { storedHaltState } from '@utils/globalHalt';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -48,20 +49,8 @@ const formatNumber = (value: number | null | undefined, digits = 2): string => {
   return value.toFixed(digits);
 };
 
-// Use persisted halt fields, not diagnostic readiness or currently matched rules.
-const storedHaltState = (
-  diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
-): 'active' | 'clear' | 'unknown' => {
-  if (diagnostics.daily_halt === true) return 'active';
-  const until = diagnostics.halt_until;
-  const untilTime = typeof until === 'string' ? Date.parse(until) : NaN;
-  const serverTime = Date.parse(diagnostics.timestamp);
-  if (Number.isFinite(untilTime) && untilTime > (Number.isFinite(serverTime) ? serverTime : Date.now())) {
-    return 'active';
-  }
-  if (diagnostics.daily_halt === false && (until === null || Number.isFinite(untilTime))) return 'clear';
-  return 'unknown';
-};
+const triggerLabel = (value: boolean | null | undefined): string => value == null
+  ? l('Not evaluated', '未评估') : value ? l('Triggered', '已触发') : l('Not Triggered', '未触发');
 
 const resolveHaltStatusLabel = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
@@ -560,6 +549,12 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
           <div className={styles.detailsBody}>
+            {haltDiagnostics.settings_status === 'ACCOUNT_RISK_SETTINGS_REQUIRED' ? (
+              <div className={styles.detailsStatus} role="status">
+                {l('Account risk settings are missing or invalid. Save the complete account risk configuration; policy checks are not evaluated.',
+                  '账户风控配置缺失或无效，请保存完整的账户风控配置；依赖配置的检查尚未评估。')}
+              </div>
+            ) : null}
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Status', '状态')}</span>
               <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
@@ -700,7 +695,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                     {formatNumber(haltDiagnostics.metrics?.drawdown_ratio, 4)}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers?.drawdown ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {triggerLabel(haltDiagnostics.triggers?.drawdown)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
@@ -711,21 +706,21 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                       : '—'}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers?.daily_max_loss ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {triggerLabel(haltDiagnostics.triggers?.daily_max_loss)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_trades}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers?.loss_streak_trades ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {triggerLabel(haltDiagnostics.triggers?.loss_streak_trades)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_days}</span>
                   <span className={styles.detailsBadge}>
-                    {haltDiagnostics.triggers?.loss_streak_days ? l('Triggered', '已触发') : l('Not Triggered', '未触发')}
+                    {triggerLabel(haltDiagnostics.triggers?.loss_streak_days)}
                   </span>
                 </div>
               </div>
