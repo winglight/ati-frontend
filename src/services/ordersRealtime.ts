@@ -500,7 +500,10 @@ export class OrdersRealtimeClient {
       return { ...payload, pnl: existing.pnl, realized_pnl: existing.realizedPnl,
         unrealized_pnl: existing.unrealizedPnl, pnl_source: existing.pnlSource,
         pnl_quality: existing.pnlQuality, pnl_estimated: false,
-        broker_reported_pnl: raw.pnl ?? raw.realized_pnl, commission_source: 'broker_reported'
+        broker_reported_pnl: raw.pnl ?? raw.realized_pnl,
+        ...(existing.commissionSource === 'option_fee_ledger'
+          ? { commission: existing.commission, commission_source: existing.commissionSource }
+          : { commission_source: 'broker_reported' })
       } as OrderEventPayload;
     }
     return {
@@ -546,7 +549,7 @@ export class OrdersRealtimeClient {
         this.dispatch(updateOrder({ id: order.id, changes: {
           pnl: order.pnl, realizedPnl: order.realizedPnl, unrealizedPnl: order.unrealizedPnl,
           pnlEstimated: order.pnlEstimated, pnlSource: order.pnlSource, pnlQuality: order.pnlQuality,
-          brokerReportedPnl: order.brokerReportedPnl, commissionSource: order.commissionSource
+          brokerReportedPnl: order.brokerReportedPnl, commission: order.commission, commissionSource: order.commissionSource
         } }));
       }
     } catch {
