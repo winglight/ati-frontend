@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchAccountRiskSettings, saveGlobalRiskSettings, type GlobalRiskSettingsPayload } from '@services/riskApi';
+import { fetchAccountRiskSettings, saveGlobalRiskSettings, RiskApiError, type GlobalRiskSettingsPayload } from '@services/riskApi';
 import { useTranslation } from '@i18n';
 import styles from './BrokerAccountsModal.module.css';
 
@@ -28,6 +28,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
   const [weekend, setWeekend] = useState(false);
   const [defaults, setDefaults] = useState<GlobalRiskSettingsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [configurationRequired, setConfigurationRequired] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -42,17 +43,40 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
     active.current = true;
     setLoaded(false);
     setError(null);
+    setConfigurationRequired(false);
+    setDefaults(null);
+    setValues({});
+    setWeekend(false);
     void fetchAccountRiskSettings(token, accountId).then(response => {
       if (!current) return;
       restore(response.settings);
       setDefaults(response.defaults);
       setLoaded(true);
-    }).catch(reason => { if (current) setError(String(reason instanceof Error ? reason.message : reason)); });
+    }).catch(reason => {
+      if (!current) return;
+      setError(String(reason instanceof Error ? reason.message : reason));
+      if (reason instanceof RiskApiError && reason.status === 409 && reason.message.startsWith('ACCOUNT_RISK_SETTINGS_REQUIRED')) {
+        // Missing policy is not a usable default or a legacy-derived draft.
+        setConfigurationRequired(true);
+        setLoaded(true);
+      }
+    });
     return () => { current = false; active.current = false; };
   }, [accountId, token, retry, restore]);
 
   const save = async () => {
-    const payload = Object.fromEntries(fields.map(field => [field.key, values[field.key] === '' && field.optional ? null : Number(values[field.key]) / (field.factor ?? 1)])) as unknown as GlobalRiskSettingsPayload;
+    const invalid = fields.some(field => {
+      const raw = (values[field.key] ?? '').trim();
+      if (!raw) return !field.optional;
+      const value = Number(raw);
+      return !Number.isFinite(value) || value < field.min || (field.max != null && value > field.max)
+        || (field.step === 1 && !Number.isInteger(value));
+    });
+    if (invalid) {
+      setError(l('Enter valid values for every required account risk field before saving.', '保存前请为所有必填账户风控字段输入有效数值。'));
+      return;
+    }
+    const payload = Object.fromEntries(fields.map(field => [field.key, !(values[field.key] ?? '').trim() && field.optional ? null : Number(values[field.key]) / (field.factor ?? 1)])) as unknown as GlobalRiskSettingsPayload;
     payload.weekend_force_close = weekend;
     setSaving(true);
     setError(null);
@@ -60,6 +84,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
       const saved = await saveGlobalRiskSettings(token, accountId, payload);
       if (!active.current) return;
       restore(saved);
+      setConfigurationRequired(false);
       onDirtyChange(false);
     } catch (reason) {
       if (active.current) setError(String(reason instanceof Error ? reason.message : reason));
@@ -72,6 +97,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
     <p>{l('Settings apply only to this account. Saving does not clear an existing trading halt.', '设置仅作用于当前查看的账户；保存不会解除已有交易暂停。')}</p>
     {error ? <div role="alert" className={styles.error}>{error}{!loaded ? <button type="button" onClick={() => setRetry(value => value + 1)}>{l('Retry', '重试')}</button> : null}</div> : null}
     {!loaded && !error ? <p>{l('Loading account settings…', '正在加载账户设置…')}</p> : null}
+    {configurationRequired ? <p role="status">{l('Account risk settings are missing; checks requiring these settings cannot be evaluated. Any legacy configuration shown is reference only, not effective for this account. Enter and save a complete account policy; no fallback values have been copied. This does not add an entry block or clear an existing halt.', '缺少账户级风控配置，依赖这些配置的检查无法评估。若显示旧配置，其仅供参考，未生效到账户。请完整填写并明确保存；此表单未复制任何回退值。此状态不新增开仓阻断，也不会解除已有风控暂停。')}</p> : null}
     {loaded ? <>
       {fields.map(field => <label key={field.key}>{l(field.en, field.zh)}<input type="number" required={!field.optional} min={field.min} max={field.max} step={field.step} value={values[field.key] ?? ''} placeholder={field.optional ? l('Not enabled', '未启用') : undefined} disabled={readOnly || saving} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); onDirtyChange(true); }} /></label>)}
       <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
