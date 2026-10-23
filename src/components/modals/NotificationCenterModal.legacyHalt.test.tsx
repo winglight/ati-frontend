@@ -432,3 +432,37 @@ it('localizes the compact action, confirmation, and verified success in Chinese'
     assert.equal(view.getByText('状态', { selector: 'span' }).parentElement?.textContent, '状态未触发');
   }, { language: 'zh' });
 });
+
+
+it('marks current checks unevaluated without changing persisted halt or historical thresholds', async () => {
+  await withHarness(async ({ view, openDetails, writes }) => {
+    await openDetails();
+    assert.equal(view.getByText('Status', { selector: 'span' }).parentElement?.textContent, 'StatusTriggered');
+    assert(view.getByText(/Current checks are not evaluated/));
+    assert(view.getByText('Reason: Missing account configuration: max_drawdown_ratio'));
+    assert.equal(view.getAllByText('Not evaluated').length, 4);
+    assert(view.getByText('0.0300'), 'historical threshold remains');
+    assert.equal(writes.length, 0, 'read must not save settings or clear halts');
+  }, { initial: diagnostics({
+    settings_status: 'ACCOUNT_RISK_SETTINGS_REQUIRED', evaluation_status: 'NOT_EVALUATED',
+    settings_problem: { reason: 'missing', fields: ['max_drawdown_ratio'] },
+    thresholds: { max_drawdown_ratio: null, max_loss_streak_trades: null, consecutive_loss_days_threshold: null, daily_max_loss: null, single_trade_max_loss: null },
+    triggers: { drawdown: null, loss_streak_trades: null, daily_max_loss: null, loss_streak_days: null },
+    trigger_snapshot: { thresholds: { max_drawdown_ratio: .03, max_loss_streak_trades: 3, consecutive_loss_days_threshold: 2, daily_max_loss: null, single_trade_max_loss: null }, captured_at: '2026-10-20T11:00:00Z' }
+  }) });
+});
+
+it('renders null current thresholds as unavailable and null triggers as unevaluated, not passed', async () => {
+  await withHarness(async ({ view, openDetails, writes }) => {
+    await openDetails();
+    assert.equal(view.getByText('Max Drawdown', { selector: 'span' }).parentElement?.textContent, 'Max Drawdown—');
+    assert.equal(view.getAllByText('Not evaluated').length, 4);
+    assert.equal(view.getByText('Status', { selector: 'span' }).parentElement?.textContent, 'StatusNot Triggered');
+    assert.equal(writes.length, 0);
+  }, { initial: diagnostics({ daily_halt: false, halt_until: null,
+    settings_status: 'ACCOUNT_RISK_SETTINGS_REQUIRED', evaluation_status: 'NOT_EVALUATED',
+    settings_problem: { reason: 'invalid', fields: ['daily_max_loss'] },
+    thresholds: { max_drawdown_ratio: null, max_loss_streak_trades: null, consecutive_loss_days_threshold: null, daily_max_loss: null, single_trade_max_loss: null },
+    triggers: { drawdown: null, loss_streak_trades: null, daily_max_loss: null, loss_streak_days: null }
+  }) });
+});

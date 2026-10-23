@@ -1,8 +1,8 @@
-import { ReactNode, useEffect, useId, type Ref } from 'react';
+import { ReactNode, useCallback, useEffect, useId, useRef, type Ref } from 'react';
 import { useTranslation } from '@i18n';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
-import { useTopModalDismiss } from '@utils/modalDismiss';
+import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './Modal.module.css';
 
 interface ModalAction {
@@ -61,7 +61,13 @@ function Modal({
   const { t } = useTranslation();
   const titleId = useId();
   const subtitleId = useId();
-  const { handleBackdropClick } = useTopModalDismiss(open, onClose);
+  const localDialogRef = useRef<HTMLDivElement | null>(null);
+  const setDialogRef = useCallback((node: HTMLDivElement | null) => {
+    localDialogRef.current = node;
+    if (typeof dialogRef === 'function') dialogRef(node);
+    else if (dialogRef) (dialogRef as { current: HTMLDivElement | null }).current = node;
+  }, [dialogRef]);
+  const { handleBackdropClick, layer, layerIndex } = useTopModalDismiss(open, onClose, { dialogRef: localDialogRef });
   useEffect(() => {
     if (!modalRoot) {
       return;
@@ -90,9 +96,11 @@ function Modal({
   const describedBy = isFrameless || !subtitle ? undefined : subtitleId;
 
   const content = (
-    <div className={styles.backdrop} role="presentation" onClick={handleBackdropClick}>
+    <ModalDismissContext.Provider value={layer}>
+    <div style={{ zIndex: 1000 + Math.max(0, layerIndex) }} className={styles.backdrop} role="presentation" onClick={handleBackdropClick}>
       <div
-        ref={dialogRef}
+        ref={setDialogRef}
+        tabIndex={-1}
         className={modalClassName}
         role="dialog"
         aria-modal="true"
@@ -161,6 +169,7 @@ function Modal({
         ) : null}
       </div>
     </div>
+    </ModalDismissContext.Provider>
   );
 
   return createPortal(content, modalRoot);

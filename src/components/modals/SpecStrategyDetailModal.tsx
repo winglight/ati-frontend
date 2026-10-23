@@ -1492,6 +1492,7 @@ function SpecStrategyDetailModal({
       void handleSaveField(field, { promptRestart: field === 'symbol' });
     }
     if (event.key === 'Escape') {
+      event.preventDefault();
       setEditingField(null);
     }
   };
