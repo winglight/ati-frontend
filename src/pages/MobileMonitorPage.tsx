@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from 'react';
+import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from 'react';
 import clsx from 'clsx';
 import { useStore } from 'react-redux';
 import type { RootState } from '@store/index';
@@ -39,6 +39,7 @@ import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
+import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 
 import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import type { PriceOverlay } from '@features/dashboard/components/CandlestickChart';
@@ -1683,6 +1684,29 @@ function MobileMonitorPage() {
   );
 }
 
+export function MobileMonitorSheet({
+  title,
+  closeLabel,
+  onClose,
+  children
+}: {
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const { handleBackdropClick, layer } = useTopModalDismiss(true, onClose, { dialogRef });
+  return (
+    <>
+      <button type="button" className={styles.sheetBackdrop} aria-label={closeLabel} onClick={handleBackdropClick} />
+      <aside ref={dialogRef} className={styles.bottomSheet} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <ModalDismissContext.Provider value={layer}>{children}</ModalDismissContext.Provider>
+      </aside>
+    </>
+  );
+}
+
 function SheetView({
   sheet,
   onClose,
@@ -1742,9 +1766,7 @@ function SheetView({
     const executionBarAudit = findExecutionBarAudit(order, klineBars);
     const notesText = [order.notes, executionBarAudit?.note].filter(Boolean).join('\n') || '--';
     return (
-      <>
-        <button type="button" className={styles.sheetBackdrop} aria-label={l('Close details', '关闭详情')} onClick={onClose} />
-        <aside className={styles.bottomSheet}>
+      <MobileMonitorSheet title={l('Order Details', '订单详情')} closeLabel={l('Close details', '关闭详情')} onClose={onClose}>
           <div className={styles.sheetGrabber} />
           <div className={styles.sheetHeader}>
             <h2 className={styles.sheetTitle}>{l('Order Details', '订单详情')}</h2>
@@ -1772,16 +1794,13 @@ function SheetView({
               <button type="button" className={styles.dangerButton} onClick={() => onCancelOrder(order)}>{l('Cancel Order', '撤单')}</button>
             </div>
           ) : null}
-        </aside>
-      </>
+      </MobileMonitorSheet>
     );
   }
 
   if (sheet.type === 'orderFilters') {
     return (
-      <>
-        <button type="button" className={styles.sheetBackdrop} aria-label={l('Close filters', '关闭筛选')} onClick={onClose} />
-        <aside className={styles.bottomSheet}>
+      <MobileMonitorSheet title={l('Order Filters', '订单筛选')} closeLabel={l('Close filters', '关闭筛选')} onClose={onClose}>
           <div className={styles.sheetGrabber} />
           <div className={styles.sheetHeader}>
             <h2 className={styles.sheetTitle}>{l('Order Filters', '订单筛选')}</h2>
@@ -1802,8 +1821,7 @@ function SheetView({
           <div className={styles.sheetActions}>
             <button type="button" className={styles.primaryButton} onClick={applyOrderFilters}>{l('Apply Filters', '应用筛选')}</button>
           </div>
-        </aside>
-      </>
+      </MobileMonitorSheet>
     );
   }
 
@@ -1839,9 +1857,7 @@ function SheetView({
       ].filter((item): item is PriceOverlay => item !== null)
     : [];
   return (
-    <>
-      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close candles', '关闭 K 线')} onClick={onClose} />
-      <aside className={styles.bottomSheet}>
+    <MobileMonitorSheet title={`${sheet.symbol} · ${l('5m Candles', '5m K 线')}`} closeLabel={l('Close candles', '关闭 K 线')} onClose={onClose}>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
           <h2 className={styles.sheetTitle}>{sheet.symbol} · {l('5m Candles', '5m K 线')}</h2>
@@ -1857,8 +1873,7 @@ function SheetView({
         <div className={styles.smallText} style={{ marginTop: 10 }}>
           {l('Triangle direction and color indicate trade side, vertical position indicates fill price, O means entry, C means close, and a yellow ? means the fill price is outside the corresponding candle high/low.', '三角形方向和颜色表示交易方向，垂直高度对应成交价格，O 表示开仓，C 表示平仓，黄色 ? 表示成交价超出对应 K 线 high/low。')}
         </div>
-      </aside>
-    </>
+    </MobileMonitorSheet>
   );
 }
 
@@ -1897,9 +1912,7 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
   const points = useMemo(() => buildEquityPoints(rows, equity), [equity, rows]);
   const change = points.length > 1 ? points[points.length - 1].value - points[0].value : 0;
   return (
-    <>
-      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close equity curve', '关闭权益曲线')} onClick={onClose} />
-      <aside className={styles.bottomSheet}>
+    <MobileMonitorSheet title={l('Equity curve', '权益曲线')} closeLabel={l('Close equity curve', '关闭权益曲线')} onClose={onClose}>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
           <div>
@@ -1926,8 +1939,7 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
           <span>{points[0]?.label || resolveRangeDates(range).start}</span>
           <span>{points[points.length - 1]?.label || resolveRangeDates(range).end}</span>
         </div>
-      </aside>
-    </>
+    </MobileMonitorSheet>
   );
 }
 
@@ -1990,9 +2002,7 @@ function StrategyDetailSheet({
   const detailTrades = specPerformance?.tradeCount ?? resolveStrategyTrades(strategy, performance);
 
   return (
-    <>
-      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close details', '关闭详情')} onClick={onClose} />
-      <aside className={styles.bottomSheet}>
+    <MobileMonitorSheet title={strategy.name} closeLabel={l('Close details', '关闭详情')} onClose={onClose}>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
           <h2 className={styles.sheetTitle}>{strategy.name}</h2>
@@ -2017,8 +2027,7 @@ function StrategyDetailSheet({
           <div className={styles.metricLabel} style={{ marginTop: 10 }}>{l('Processing Logs', '处理日志')}</div>
           <div>{resolveRuntimeLog(rootState, strategy)}</div>
         </div>
-      </aside>
-    </>
+    </MobileMonitorSheet>
   );
 }
 
@@ -2063,9 +2072,7 @@ function StrategyPerformanceSheet({
   }, [range, specIds, token]);
 
   return (
-    <>
-      <button type="button" className={styles.sheetBackdrop} aria-label={l('Close strategy performance', '关闭策略绩效')} onClick={onClose} />
-      <aside className={styles.bottomSheet}>
+    <MobileMonitorSheet title={l('Strategy performance', '策略绩效')} closeLabel={l('Close strategy performance', '关闭策略绩效')} onClose={onClose}>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
           <h2 className={styles.sheetTitle}>Performance</h2>
@@ -2098,8 +2105,7 @@ function StrategyPerformanceSheet({
           })}
           {!rows.length ? <div className={styles.emptyState}>{l('No strategy performance data.', '暂无策略绩效。')}</div> : null}
         </div>
-      </aside>
-    </>
+    </MobileMonitorSheet>
   );
 }
 

@@ -9,6 +9,7 @@ import { subscribeWebSocket, type WebSocketSubscription } from '@services/websoc
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { startLicenseOnboarding } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
 import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
@@ -126,6 +127,11 @@ function OnboardingPage() {
   const [recoveryPhase, setRecoveryPhase] = useState<RecoveryPhase>(
     persistedRecoveryOperationId ? 'running' : 'idle'
   );
+  const [recoveryDialogDismissed, setRecoveryDialogDismissed] = useState(false);
+  const recoveryDialogRef = useRef<HTMLElement>(null);
+  const recoveryActive = recoveryPhase === 'running' || recoveryPhase === 'complete';
+  const recoveryDialogOpen = recoveryActive && !recoveryDialogDismissed;
+  const recoveryDismiss = useTopModalDismiss(recoveryDialogOpen, () => setRecoveryDialogDismissed(true), { dialogRef: recoveryDialogRef });
   const [recoveryProgress, setRecoveryProgress] = useState<LicenseRecoveryProgress | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const bindingWindowRef = useRef<Window | null>(null);
@@ -201,6 +207,7 @@ function OnboardingPage() {
     window.sessionStorage.setItem(RECOVERY_OPERATION_STORAGE_KEY, operationId);
     setHandledCloudCallback(true);
     setRecoveryPhase('running');
+    setRecoveryDialogDismissed(false);
     setRecoveryError(null);
     setRecoveryProgress({
       type: 'progress',
@@ -376,16 +383,26 @@ function OnboardingPage() {
           </button>
         </div>
       </div>
-      {recoveryPhase === 'running' || recoveryPhase === 'complete' ? (
-        <div className={styles.recoveryBackdrop}>
+      {recoveryActive && recoveryDialogDismissed ? (
+        <button type="button" className={styles.secondaryButton} onClick={() => setRecoveryDialogDismissed(false)}>
+          {l('Show startup progress', '查看启动进度')}
+        </button>
+      ) : null}
+      {recoveryDialogOpen ? (
+        <div className={styles.recoveryBackdrop} onClick={recoveryDismiss.handleBackdropClick}>
           <section
             className={styles.recoveryDialog}
+            ref={recoveryDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-busy={recoveryPhase === 'running'}
             aria-labelledby="local-runtime-recovery-title"
             aria-describedby="local-runtime-recovery-message local-runtime-recovery-hint"
           >
+            <button type="button" className={styles.secondaryButton} onClick={() => setRecoveryDialogDismissed(true)}>
+              {l('Hide progress', '隐藏进度')}
+            </button>
             <div className={styles.recoveryStatusIcon} aria-hidden="true">
               <span />
             </div>

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import { createPortal } from 'react-dom';
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
 import styles from './MobileScreenersSection.module.css';
@@ -31,6 +32,8 @@ export default function MobileScreenersSection({ onOpenSymbol }: Props) {
   const state = useScreenersFeed();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = selectedId ? state.itemsById[selectedId] : null;
+  const dialogRef = useRef<HTMLElement>(null);
+  const { handleBackdropClick } = useTopModalDismiss(Boolean(selected), () => setSelectedId(null), { dialogRef });
   return (
     <section className={styles.section} aria-label="Screeners">
       <header><div><h2>Screeners</h2><p>实时筛选摘要</p></div><span>{state.realtime.connected ? '● LIVE' : '○'}</span></header>
@@ -60,8 +63,8 @@ export default function MobileScreenersSection({ onOpenSymbol }: Props) {
       </div>
       {selected && typeof document !== 'undefined' ? createPortal((
         <>
-          <button type="button" className={styles.backdrop} aria-label="关闭 Screener 摘要" onClick={() => setSelectedId(null)} />
-          <aside className={styles.sheet}>
+          <button type="button" className={styles.backdrop} aria-label="关闭 Screener 摘要" onClick={handleBackdropClick} />
+          <aside ref={dialogRef} className={styles.sheet} role="dialog" aria-modal="true" aria-label={selected.definition.name} tabIndex={-1}>
             <div className={styles.grabber} />
             <header><div><h2>{selected.definition.name}</h2><p>{selected.definition.adapterBinding?.provider ?? 'Adapter'} · 只读移动端摘要</p></div><span>{selected.runtime?.state ?? 'STOPPED'}</span></header>
             <div className={styles.metrics}>

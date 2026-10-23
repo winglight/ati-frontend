@@ -20,6 +20,7 @@ import { ResinRuntimeAdapter } from '../adapters/resin/ResinRuntimeAdapter';
 import { PineTsRuntimeAdapter } from '../adapters/pinets/PineTsRuntimeAdapter';
 import type { PineInputDefinition } from '../runtime/PineRuntimeAdapter';
 import { extractPineTitle, extractPineVersion } from '../pineSourceMetadata';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './IndicatorControls.module.css';
 
 interface IndicatorControlsProps {
@@ -107,6 +108,8 @@ export default function IndicatorControls({
   const runtimeRequestIdRef = useRef(0);
   const controlsRef = useRef<HTMLDivElement>(null);
   const indicatorsButtonRef = useRef<HTMLButtonElement>(null);
+  const pickerDialogRef = useRef<HTMLDivElement>(null);
+  const builtinSettingsDialogRef = useRef<HTMLDivElement>(null);
   const libraryDialogRef = useRef<HTMLDivElement>(null);
   const editorDialogRef = useRef<HTMLDivElement>(null);
   const settingsDialogRef = useRef<HTMLDivElement>(null);
@@ -163,70 +166,6 @@ export default function IndicatorControls({
     const timer = window.setTimeout(() => setSuccessMessage(null), 2400);
     return () => window.clearTimeout(timer);
   }, [successMessage]);
-
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && !controlsRef.current?.contains(target)) {
-        setPickerOpen(false);
-      }
-    };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      setPickerOpen(false);
-      window.requestAnimationFrame(() => indicatorsButtonRef.current?.focus());
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOnOutsidePointer);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [pickerOpen]);
-
-  useEffect(() => {
-    const dialog = editorOpen
-      ? editorDialogRef.current
-      : settingsInstanceId
-        ? settingsDialogRef.current
-        : libraryOpen
-          ? libraryDialogRef.current
-          : null;
-    if (!dialog) return;
-    const frame = window.requestAnimationFrame(() => {
-      (dialog.querySelector<HTMLElement>('[data-autofocus]') ??
-        dialog.querySelector<HTMLElement>('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])'))?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [editorOpen, libraryOpen, settingsInstanceId]);
-
-  useEffect(() => {
-    if (!editorOpen && !libraryOpen && !settingsInstanceId) return;
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      if (editorOpen) {
-        if (currentDraftFingerprint !== initialDraftRef.current && !window.confirm('Discard unsaved indicator changes?')) return;
-        setEditorOpen(false);
-        setSelected(null);
-        setDuplicateId(null);
-      } else if (settingsInstanceId) {
-        setSettingsInstanceId(null);
-      } else {
-        setLibraryOpen(false);
-        setLibraryDetail(null);
-      }
-      const remembered = returnFocusRef.current;
-      window.requestAnimationFrame(() => {
-        const target = remembered?.isConnected ? remembered : indicatorsButtonRef.current;
-        target?.focus();
-      });
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [currentDraftFingerprint, editorOpen, libraryOpen, settingsInstanceId]);
 
   const orchestrator = useCallback(() => {
     if (!orchestratorRef.current) {
@@ -695,12 +634,6 @@ export default function IndicatorControls({
   };
 
   const handlePickerKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setPickerOpen(false);
-      indicatorsButtonRef.current?.focus();
-      return;
-    }
     if (!availableLibrary.length) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -715,6 +648,16 @@ export default function IndicatorControls({
   };
 
   const settingsInstance = active.find((item) => item.instanceId === settingsInstanceId) ?? null;
+  useTopModalDismiss(pickerOpen, () => {
+    setPickerOpen(false);
+    window.requestAnimationFrame(() => indicatorsButtonRef.current?.focus());
+  }, { dialogRef: pickerDialogRef, outsideRefs: [controlsRef], returnFocusRef: indicatorsButtonRef, autoFocus: false, trapFocus: false });
+  const libraryDismiss = useTopModalDismiss(libraryOpen, closeLibrary, { dialogRef: libraryDialogRef, returnFocusRef: indicatorsButtonRef });
+  const editorDismiss = useTopModalDismiss(editorOpen, closeEditor, { dialogRef: editorDialogRef, returnFocusRef: indicatorsButtonRef });
+  const closeSettings = () => { setSettingsInstanceId(null); restoreFocus(); };
+  const settingsDismiss = useTopModalDismiss(Boolean(settingsInstance), closeSettings, { dialogRef: settingsDialogRef, returnFocusRef: indicatorsButtonRef });
+  const builtinSettingsDismiss = useTopModalDismiss(Boolean(builtinSettingsId), () => setBuiltinSettingsId(null), { dialogRef: builtinSettingsDialogRef, returnFocusRef: indicatorsButtonRef });
+
   const changeChartRuntime = (runtimeId: string) => {
     if (runtimeId === chartRuntimeId) return;
     try { window.localStorage.setItem('ati.indicatorRuntime', runtimeId); }
@@ -787,7 +730,7 @@ export default function IndicatorControls({
           ) : null}
         </button>
         {pickerOpen ? (
-          <div className={styles.picker} role="dialog" aria-label={t('indicators.picker_label')}>
+          <div ref={pickerDialogRef} tabIndex={-1} className={styles.picker} role="dialog" aria-label={t('indicators.picker_label')}>
             <input
               autoFocus
               role="combobox"
@@ -889,7 +832,7 @@ export default function IndicatorControls({
           </div>
         ) : null}
       </div>
-      {libraryOpen ? <div className={styles.backdrop} role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) closeLibrary(); }}><div ref={libraryDialogRef} className={styles.libraryDialog} role="dialog" aria-modal="true" aria-label="Indicator library" onKeyDown={trapDialogFocus}>
+      {libraryOpen ? <div className={styles.backdrop} role="presentation" onClick={libraryDismiss.handleBackdropClick}><div ref={libraryDialogRef} tabIndex={-1} className={styles.libraryDialog} role="dialog" aria-modal="true" aria-label="Indicator library" onKeyDown={trapDialogFocus}>
         <header><h2>{t('indicators.library')}</h2><button type="button" aria-label="Close indicator library" onClick={closeLibrary}>×</button></header>
         <div className={styles.libraryTools}><input data-autofocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" /><button type="button" onClick={openCreate}>+ Import</button></div>
         {error ? <p className={styles.error}>{error}</p> : null}
@@ -918,7 +861,7 @@ export default function IndicatorControls({
           </aside>
         </div>
       </div></div> : null}
-      {editorOpen ? <div className={styles.backdrop} role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) closeEditor(); }}><div ref={editorDialogRef} className={styles.editorDialog} role="dialog" aria-modal="true" aria-label={selected ? 'Edit indicator' : 'Import indicator'} onKeyDown={trapDialogFocus}>
+      {editorOpen ? <div className={styles.backdrop} role="presentation" onClick={editorDismiss.handleBackdropClick}><div ref={editorDialogRef} tabIndex={-1} className={styles.editorDialog} role="dialog" aria-modal="true" aria-label={selected ? 'Edit indicator' : 'Import indicator'} onKeyDown={trapDialogFocus}>
         <header><h2>{selected ? t('indicators.edit') : t('indicators.import')}</h2><button type="button" aria-label="Close indicator editor" onClick={closeEditor}>×</button></header>
         <label>{t('indicators.name')}<input data-autofocus value={name} onChange={(event) => { nameAutoFilledRef.current = false; setName(event.target.value); }} /></label>
         <label>{t('indicators.description')}<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} /></label>
@@ -931,7 +874,7 @@ export default function IndicatorControls({
         {duplicateId ? <button type="button" onClick={() => void openDuplicateDefinition()}>Open existing indicator</button> : null}
         <footer><button type="button" onClick={closeEditor}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={() => void validate()}>{t('indicators.validate')}</button><button type="button" disabled={busy || !compileResult?.ok || active.length >= MAX_ACTIVE_INDICATORS} onClick={previewOnChart}>{t('indicators.preview')}</button><button type="button" disabled={busy || !compileResult?.ok} onClick={() => void save(false)}>{t('indicators.save')}</button><button type="button" disabled={busy || !compileResult?.ok || active.length >= MAX_ACTIVE_INDICATORS} onClick={() => void save(true)}>{t('indicators.save_add')}</button></footer>
       </div></div> : null}
-      {settingsInstance ? <div className={styles.backdrop} role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) { setSettingsInstanceId(null); restoreFocus(); } }}><div ref={settingsDialogRef} className={styles.settingsDialog} role="dialog" aria-modal="true" aria-label={`Settings for ${settingsInstance.definition.name}`} onKeyDown={trapDialogFocus}>
+      {settingsInstance ? <div className={styles.backdrop} role="presentation" onClick={settingsDismiss.handleBackdropClick}><div ref={settingsDialogRef} tabIndex={-1} className={styles.settingsDialog} role="dialog" aria-modal="true" aria-label={`Settings for ${settingsInstance.definition.name}`} onKeyDown={trapDialogFocus}>
         <header><h2>{settingsInstance.definition.name} settings</h2><button type="button" aria-label="Close indicator settings" onClick={() => { setSettingsInstanceId(null); restoreFocus(); }}>×</button></header>
         <section className={styles.settingsFields} aria-label={t('indicators.inputs')}>
           <h3>{t('indicators.inputs')}</h3>
@@ -942,7 +885,7 @@ export default function IndicatorControls({
         {error ? <p className={styles.error}>{error}</p> : null}
         <footer><button type="button" onClick={() => { setSettingsInstanceId(null); restoreFocus(); }}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={() => void applySettings()}>{t('indicators.apply')}</button></footer>
       </div></div> : null}
-      {builtinSettingsId ? <div className={styles.backdrop} role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setBuiltinSettingsId(null); }}><div className={styles.settingsDialog} role="dialog" aria-modal="true" aria-label={`Settings for ${builtinSettingsId}`} onKeyDown={trapDialogFocus}>
+      {builtinSettingsId ? <div className={styles.backdrop} role="presentation" onClick={builtinSettingsDismiss.handleBackdropClick}><div ref={builtinSettingsDialogRef} tabIndex={-1} className={styles.settingsDialog} role="dialog" aria-modal="true" aria-label={`Settings for ${builtinSettingsId}`} onKeyDown={trapDialogFocus}>
         <header><h2>{builtinSeries.find((item) => item.id === builtinSettingsId)?.title ?? builtinSettingsId} settings</h2><button type="button" aria-label="Close built-in indicator settings" onClick={() => setBuiltinSettingsId(null)}>×</button></header>
         <label>Display title<input data-autofocus type="text" value={builtinSettingsDraft.title ?? ''} placeholder={builtinSeries.find((item) => item.id === builtinSettingsId)?.title} onChange={(event) => setBuiltinSettingsDraft((current) => ({ ...current, title: event.target.value }))} /></label>
         <label>Line color<input type="color" value={builtinSettingsDraft.color ?? builtinSeries.find((item) => item.id === builtinSettingsId)?.color ?? '#2563eb'} onChange={(event) => setBuiltinSettingsDraft((current) => ({ ...current, color: event.target.value }))} /></label>

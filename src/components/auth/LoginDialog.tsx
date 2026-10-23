@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './LoginDialog.module.css';
 import actions from './AuthActions.module.css';
 import { fetchCurrentEula, type EulaPayload } from '@services/licenseApi';
@@ -21,6 +22,8 @@ interface LoginDialogProps {
 
 function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: LoginDialogProps) {
   useTranslation();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const { handleBackdropClick } = useTopModalDismiss(open, () => { if (!loading) onCancel?.(); }, { dialogRef });
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState('');
@@ -96,17 +99,15 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
   }
 
   return (
-    <div className={styles.overlay} role="presentation">
+    <div className={styles.overlay} role="presentation" onClick={handleBackdropClick}>
       <div
         className={styles.dialog}
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-dialog-title"
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && onCancel && !loading) {
-            event.preventDefault();
-            onCancel();
-          }
           if (event.key !== 'Tab') return;
           const controls = event.currentTarget.querySelectorAll<HTMLElement>(
             'input:not(:disabled), button:not(:disabled), a[href], summary',
