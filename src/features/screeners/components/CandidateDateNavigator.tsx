@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { fetchScreenerCandidateCalendar } from '@services/screenersApi';
 import { useTranslation } from '@i18n';
 import type { ScreenerCandidateCalendar } from '../types';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './screeners.module.css';
 
 interface Props {
@@ -63,6 +64,8 @@ export default function CandidateDateNavigator({
   const calendarButtonRef = useRef<HTMLButtonElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const [calendarStyle, setCalendarStyle] = useState<CSSProperties>({ visibility: 'hidden' });
+  useTopModalDismiss(open && calendarStyle.visibility !== 'hidden', () => setOpen(false), { dialogRef: calendarRef, outsideRefs: [calendarRef, calendarButtonRef], returnFocusRef: calendarButtonRef });
+
   const cells = useMemo(() => monthCells(month), [month]);
   const candidateDates = useMemo(() => new Set(calendar?.datesWithCandidates ?? []), [calendar]);
   const tradingDates = useMemo(() => new Set(calendar?.tradingDates ?? []), [calendar]);
@@ -124,7 +127,7 @@ export default function CandidateDateNavigator({
           <span aria-hidden="true">▦</span>
         </button>
         {open ? createPortal(
-          <div ref={calendarRef} className={styles.candidateCalendar} style={calendarStyle} role="dialog" aria-label={t('screeners.detail.candidateCalendar')}>
+          <div ref={calendarRef} tabIndex={-1} className={styles.candidateCalendar} style={calendarStyle} role="dialog" aria-label={t('screeners.detail.candidateCalendar')}>
             <header>
               <button type="button" aria-label={t('screeners.detail.previousMonth')} onClick={() => setMonth((current) => shiftMonth(current, -1))}>‹</button>
               <strong>{formatMonth(month)}</strong>

@@ -848,9 +848,12 @@ function ExitEnginePage() {
     message: string;
   } | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<CloseOrderRow | null>(null);
-  const templateModalDismiss = useTopModalDismiss(templateModalOpen, () => setTemplateModalOpen(false));
-  const assetSettingsModalDismiss = useTopModalDismiss(assetSettingsModalOpen, () => setAssetSettingsModalOpen(false));
-  const selectedOrderModalDismiss = useTopModalDismiss(Boolean(selectedOrder), () => setSelectedOrder(null));
+  const templateDialogRef = useRef<HTMLDivElement>(null);
+  const assetDialogRef = useRef<HTMLDivElement>(null);
+  const orderDialogRef = useRef<HTMLDivElement>(null);
+  const templateModalDismiss = useTopModalDismiss(templateModalOpen, () => setTemplateModalOpen(false), { dialogRef: templateDialogRef });
+  const assetSettingsModalDismiss = useTopModalDismiss(assetSettingsModalOpen, () => setAssetSettingsModalOpen(false), { dialogRef: assetDialogRef });
+  const selectedOrderModalDismiss = useTopModalDismiss(Boolean(selectedOrder), () => setSelectedOrder(null), { dialogRef: orderDialogRef });
   const assetTemplateSeedRef = useRef<string>('');
   const autoOpenSymbolRef = useRef<string | null>(null);
 
@@ -1801,7 +1804,7 @@ function ExitEnginePage() {
 
       {templateModalOpen ? (
         <div className={styles.modalBackdrop} onClick={templateModalDismiss.handleBackdropClick}>
-          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+          <div className={styles.modal} ref={templateDialogRef} role="dialog" aria-modal="true" aria-label={l('Exit template', '退出模板')} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>{templateForm.id ? l('Edit Exit Template', '编辑退出模板') : l('Create Exit Template', '创建退出模板')}</h4>
               <button
@@ -2092,7 +2095,7 @@ function ExitEnginePage() {
 
       {assetSettingsModalOpen ? (
         <div className={styles.modalBackdrop} onClick={assetSettingsModalDismiss.handleBackdropClick}>
-          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+          <div className={styles.modal} ref={assetDialogRef} role="dialog" aria-modal="true" aria-label={l('Asset exit settings', '标的退出设置')} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>{l('Asset Application Settings', '资产应用设置')}</h4>
               <button
@@ -2682,7 +2685,7 @@ function ExitEnginePage() {
 
       {selectedOrder ? (
         <div className={styles.modalBackdrop} onClick={selectedOrderModalDismiss.handleBackdropClick}>
-          <div className={styles.modal} onClick={(event) => event.stopPropagation()}>
+          <div className={styles.modal} ref={orderDialogRef} role="dialog" aria-modal="true" aria-label={l('Exit order details', '退出订单详情')} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h4>{l('Order Details', '订单详情')}</h4>
               <button type="button" className={styles.secondaryButton} onClick={() => setSelectedOrder(null)}>
