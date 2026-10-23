@@ -51,7 +51,6 @@ interface PineEnabledMarketChartProps {
   loadingMore?: boolean;
   initialLoading?: boolean;
   onLoadEarlier?: () => void;
-  onLoadLater?: () => void;
   onViewportWidthChange?: (width: number) => void;
   indicatorLayers?: ResinIndicatorLayer[];
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
@@ -243,7 +242,6 @@ export default function PineEnabledMarketChart({
   loadingMore = false,
   initialLoading = false,
   onLoadEarlier,
-  onLoadLater,
   onViewportWidthChange,
   indicatorLayers = [],
   builtinIndicators = null,
@@ -258,7 +256,7 @@ export default function PineEnabledMarketChart({
   const markerPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const indicatorHandlesRef = useRef<Array<{ remove: () => void }>>([]);
-  const callbacksRef = useRef({ onLoadEarlier, onLoadLater, loadingMore });
+  const callbacksRef = useRef({ onLoadEarlier, loadingMore });
   const dataIdentityRef = useRef<{ first: number | null; last: number | null; length: number } | null>(null);
   const latestRangeRef = useRef<LogicalRange | null>(null);
   const edgeRequestAtRef = useRef(0);
@@ -322,7 +320,7 @@ export default function PineEnabledMarketChart({
     layer.visible ? (layer.renderSpec?.tables ?? []) : []
   ), [indicatorLayers]);
 
-  callbacksRef.current = { onLoadEarlier, onLoadLater, loadingMore };
+  callbacksRef.current = { onLoadEarlier, loadingMore };
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -386,7 +384,8 @@ export default function PineEnabledMarketChart({
         edgeRequestAtRef.current = now;
         callbacksRef.current.onLoadEarlier?.();
       }
-      if (info.barsAfter < 10) callbacksRef.current.onLoadLater?.();
+      // Remaining at the live edge is normal. setData/auto-follow also emit
+      // range changes; fetching here turns every push into a REST refresh loop.
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeChange);
     const handleCrosshairMove = (param: MouseEventParams<Time>) => {
