@@ -103,6 +103,8 @@ export interface AccountRiskIdentity {
 }
 
 export interface GlobalHaltDiagnosticsResponse {
+  settings_status?: string | null;
+  evaluation_status?: string | null;
   riskIdentity?: AccountRiskIdentity;
   daily_halt: boolean;
   halt_active?: boolean | null;
@@ -114,9 +116,9 @@ export interface GlobalHaltDiagnosticsResponse {
   active_reasons?: string[] | null;
   timestamp: string;
   thresholds: {
-    max_drawdown_ratio: number;
-    max_loss_streak_trades: number;
-    consecutive_loss_days_threshold: number;
+    max_drawdown_ratio: number | null;
+    max_loss_streak_trades: number | null;
+    consecutive_loss_days_threshold: number | null;
     daily_max_loss: number | null;
     single_trade_max_loss: number | null;
   };
@@ -127,10 +129,10 @@ export interface GlobalHaltDiagnosticsResponse {
     loss_streak_days: number;
   };
   triggers: {
-    drawdown: boolean;
-    loss_streak_trades: boolean;
+    drawdown: boolean | null;
+    loss_streak_trades: boolean | null;
     daily_max_loss: boolean | null;
-    loss_streak_days: boolean;
+    loss_streak_days: boolean | null;
   };
   trigger_snapshot?: {
     captured_at?: string | null;
@@ -395,11 +397,15 @@ export const clearGlobalHalt = async (
   if (!token || !brokerAccountId) {
     throw new Error('Authentication and a selected broker account are required');
   }
-  return fetchJson<{ cleared: boolean }>(
+  const result = await fetchJson<{ cleared: boolean }>(
     `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
     token,
     { method: 'POST' }
   );
+  if (result.cleared && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('risk-global-halt-changed'));
+  }
+  return result;
 };
 
 export const mapRiskRules = (

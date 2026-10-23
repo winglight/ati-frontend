@@ -791,7 +791,8 @@
       "waiting_subscription": "等待实时行情订阅"
     },
     "risk": {
-      "global_halt": "全局交易暂停"
+      "global_halt": "全局交易暂停",
+      "status_unavailable": "无法刷新当前账户的停牌状态。"
     }
   },
   "documentation": {
