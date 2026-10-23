@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 import clsx from 'clsx';
 import {
   getPnLCalendarOverview,
@@ -423,6 +424,8 @@ function PnLCalendarPage() {
   const [activeLog, setActiveLog] = useState<TradeLogRecord | null>(null);
   const [logDate, setLogDate] = useState<string | null>(null);
   const [showLogSidebar, setShowLogSidebar] = useState(false);
+  const logSidebarRef = useRef<HTMLDivElement>(null);
+  const logSidebarDismiss = useTopModalDismiss(showLogSidebar, () => setShowLogSidebar(false), { dialogRef: logSidebarRef });
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logAiGenerating, setLogAiGenerating] = useState(false);
@@ -1212,10 +1215,6 @@ function PnLCalendarPage() {
     setShowLogSidebar(true);
   };
 
-  const handleHideLogSidebar = () => {
-    setShowLogSidebar(false);
-  };
-
   return (
     <div className={clsx(layoutStyles.page, styles.page)}>
       <section className={styles.filterToolbar}>
@@ -1567,6 +1566,11 @@ function PnLCalendarPage() {
             className={clsx(styles.logSidebarWrapper, {
               [styles.logSidebarHidden]: !showLogSidebar
             })}
+            ref={logSidebarRef}
+            role={showLogSidebar ? 'dialog' : undefined}
+            aria-modal={showLogSidebar ? true : undefined}
+            aria-label={t('pnl_calendar.logs.title')}
+            tabIndex={-1}
             aria-hidden={!showLogSidebar}
           >
             <LogSidebar
@@ -1585,7 +1589,7 @@ function PnLCalendarPage() {
           type="button"
           className={styles.logSidebarBackdrop}
           aria-label={t('pnl_calendar.logs.close_sidebar')}
-          onClick={handleHideLogSidebar}
+          onClick={logSidebarDismiss.handleBackdropClick}
         />
       ) : null}
 
@@ -1842,6 +1846,7 @@ function PnLCalendarPage() {
           <div className={styles.modalEmpty}>{t('pnl_calendar.detail.empty')}</div>
         )}
       </Modal>
+      <ModalDismissContext.Provider value={logSidebarDismiss.layer}>
       <LogModal
         open={logModalOpen}
         mode={logModalMode}
@@ -1865,6 +1870,7 @@ function PnLCalendarPage() {
         aiMessage={logAiMessage}
         aiMessageLevel={logAiMessageLevel}
       />
+      </ModalDismissContext.Provider>
     </div>
   );
 }

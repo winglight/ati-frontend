@@ -237,7 +237,8 @@ function SymbolCombobox({ value, symbols, onChange, placeholder }: SymbolCombobo
       }
       return;
     }
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && open) {
+      event.preventDefault();
       setOpen(false);
       setHighlightIndex(-1);
     }
