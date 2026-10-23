@@ -95,6 +95,11 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (open && event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
     if (!open || !items.length) {
       return;
     }
@@ -107,8 +112,6 @@ export default function CatalogCombobox({ kind, label, value, onChange }: Props)
     } else if (event.key === 'Enter') {
       event.preventDefault();
       select(items[active]);
-    } else if (event.key === 'Escape') {
-      setOpen(false);
     }
   };
 

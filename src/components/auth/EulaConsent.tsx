@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { acceptSessionEula, checkCurrentEula, logoutSession } from '@store/thunks/auth';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
+import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './LoginDialog.module.css';
 import actions from './AuthActions.module.css';
 import i18n, { useTranslation } from '@i18n';
@@ -16,6 +17,9 @@ export default function EulaConsent() {
   const { eula, consentStatus, consentError } = useAppSelector((state) => state.auth);
   const [agreed, setAgreed] = useState(false);
   const checkbox = useRef<HTMLInputElement>(null);
+  // This is a mandatory auth gate, not a dismissible business dialog. Register
+  // it so Escape cannot reach an underlying surface or implicitly accept terms.
+  useTopModalDismiss(Boolean(consentStatus && consentStatus !== 'checking' && consentStatus !== 'accepted'), () => undefined);
   useEffect(() => { setAgreed(false); }, [eula?.version]);
   useEffect(() => { checkbox.current?.focus(); }, [eula?.version, consentStatus]);
   // Both route guards stay closed while consent is unresolved. A background

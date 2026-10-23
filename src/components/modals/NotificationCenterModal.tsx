@@ -49,8 +49,9 @@ const formatNumber = (value: number | null | undefined, digits = 2): string => {
   return value.toFixed(digits);
 };
 
-const triggerLabel = (value: boolean | null | undefined): string => value == null
-  ? l('Not evaluated', '未评估') : value ? l('Triggered', '已触发') : l('Not Triggered', '未触发');
+const liveTriggerLabel = (value: boolean | null | undefined, evaluationStatus?: string | null): string =>
+  evaluationStatus === 'NOT_EVALUATED' || value == null ? l('Not evaluated', '未评估')
+    : value ? l('Triggered', '已触发') : l('Not Triggered', '未触发');
 
 const resolveHaltStatusLabel = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
@@ -549,12 +550,6 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         {haltDiagnosticsError ? <div className={styles.detailsError}>{haltDiagnosticsError}</div> : null}
         {!haltDiagnosticsLoading && !haltDiagnosticsError && haltDiagnostics ? (
           <div className={styles.detailsBody}>
-            {haltDiagnostics.settings_status === 'ACCOUNT_RISK_SETTINGS_REQUIRED' ? (
-              <div className={styles.detailsStatus} role="status">
-                {l('Account risk settings are missing or invalid. Save the complete account risk configuration; policy checks are not evaluated.',
-                  '账户风控配置缺失或无效，请保存完整的账户风控配置；依赖配置的检查尚未评估。')}
-              </div>
-            ) : null}
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Status', '状态')}</span>
               <span className={styles.detailsValue}>{resolveHaltStatusLabel(haltDiagnostics)}</span>
@@ -667,12 +662,12 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   </div>
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
-                    <span className={styles.detailsValue}>{haltDiagnostics.thresholds?.max_loss_streak_trades}</span>
+                    <span className={styles.detailsValue}>{haltDiagnostics.thresholds?.max_loss_streak_trades ?? '—'}</span>
                   </div>
                   <div className={styles.detailsCard}>
                     <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                     <span className={styles.detailsValue}>
-                      {haltDiagnostics.thresholds?.consecutive_loss_days_threshold}
+                      {haltDiagnostics.thresholds?.consecutive_loss_days_threshold ?? '—'}
                     </span>
                   </div>
                   <div className={styles.detailsCard}>
@@ -688,6 +683,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             )}
             <div className={styles.detailsSection}>
               <h4 className={styles.detailsTitle}>{l('Current Live Metrics', '当前实时指标')}</h4>
+              {haltDiagnostics.evaluation_status === 'NOT_EVALUATED' || haltDiagnostics.settings_status === 'ACCOUNT_RISK_SETTINGS_REQUIRED' ? <div role="alert" className={styles.detailsError}>
+                <p>{l('Account risk settings are missing or invalid. Current checks are not evaluated; this is not a passed risk check. No fallback policy is used. Existing halt state and historical trigger evidence remain unchanged.', '账户风控配置缺失或无效，当前检查未评估，不代表风控检查通过。不会使用回退配置；已有暂停状态及历史触发证据保持不变。')}</p>
+                {haltDiagnostics.settings_problem ? <p>{l('Reason: ', '原因：')}{haltDiagnostics.settings_problem.reason === 'missing' ? l('Missing account configuration', '缺少账户配置') : haltDiagnostics.settings_problem.reason === 'unbound' ? l('Account is not bound', '账户未绑定') : l('Invalid account configuration', '账户配置无效')}{haltDiagnostics.settings_problem.fields.length ? `: ${haltDiagnostics.settings_problem.fields.join(', ')}` : ''}</p> : null}
+              </div> : null}
               <div className={styles.detailsGrid}>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Drawdown Ratio', '回撤比例')}</span>
@@ -695,7 +694,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                     {formatNumber(haltDiagnostics.metrics?.drawdown_ratio, 4)}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {triggerLabel(haltDiagnostics.triggers?.drawdown)}
+                    {liveTriggerLabel(haltDiagnostics.triggers?.drawdown, haltDiagnostics.evaluation_status)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
@@ -706,21 +705,21 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                       : '—'}
                   </span>
                   <span className={styles.detailsBadge}>
-                    {triggerLabel(haltDiagnostics.triggers?.daily_max_loss)}
+                    {liveTriggerLabel(haltDiagnostics.triggers?.daily_max_loss, haltDiagnostics.evaluation_status)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Trades', '连亏笔数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_trades}</span>
                   <span className={styles.detailsBadge}>
-                    {triggerLabel(haltDiagnostics.triggers?.loss_streak_trades)}
+                    {liveTriggerLabel(haltDiagnostics.triggers?.loss_streak_trades, haltDiagnostics.evaluation_status)}
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
                   <span className={styles.detailsLabel}>{l('Consecutive Losing Days', '连亏天数')}</span>
                   <span className={styles.detailsValue}>{haltDiagnostics.metrics?.loss_streak_days}</span>
                   <span className={styles.detailsBadge}>
-                    {triggerLabel(haltDiagnostics.triggers?.loss_streak_days)}
+                    {liveTriggerLabel(haltDiagnostics.triggers?.loss_streak_days, haltDiagnostics.evaluation_status)}
                   </span>
                 </div>
               </div>

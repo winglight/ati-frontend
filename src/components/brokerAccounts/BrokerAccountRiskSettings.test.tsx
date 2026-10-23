@@ -31,6 +31,45 @@ try {
   assert.deepEqual(requests[1].body, defaults);
   cleanup();
 
+  requests.length = 0;
+  globalThis.fetch = async (input, options) => {
+    requests.push({ url: String(input), method: options?.method ?? 'GET', body: options?.body ? JSON.parse(String(options.body)) : undefined });
+    return options?.method === 'POST' ? response({ ...defaults, max_drawdown_ratio: .04 }) : new Response(JSON.stringify({ detail: 'ACCOUNT_RISK_SETTINGS_REQUIRED: old adapter reference only, not effective: {"max_drawdown_ratio":0.03}' }), { status: 409 });
+  };
+  const missing = render(<BrokerAccountRiskSettings accountId="unconfigured" token="test" readOnly={false} onDirtyChange={() => {}} />);
+  await waitFor(() => assert(missing.getByRole('status')));
+  const emptyDrawdown = missing.getByLabelText('Maximum intraday equity drawdown (%)') as HTMLInputElement;
+  assert.equal(emptyDrawdown.value, '', 'must not copy defaults or legacy thresholds');
+  assert((missing.getByText('Restore defaults') as HTMLButtonElement).disabled);
+  assert.equal(requests.length, 1, 'must not automatically migrate');
+  fireEvent.submit(missing.container.querySelector('form')!);
+  assert.equal(requests.length, 1, 'blank required fields must not POST');
+  fireEvent.change(emptyDrawdown, { target: { value: '4' } });
+  fireEvent.change(missing.getByLabelText('Consecutive losing trades'), { target: { value: '3.5' } });
+  fireEvent.change(missing.getByLabelText('Consecutive losing days'), { target: { value: '2' } });
+  fireEvent.change(missing.getByLabelText('Trading halt duration (days)'), { target: { value: '1' } });
+  fireEvent.submit(missing.container.querySelector('form')!);
+  assert.equal(requests.length, 1, 'integer fields reject fractions');
+  fireEvent.change(missing.getByLabelText('Consecutive losing trades'), { target: { value: '3' } });
+  fireEvent.submit(missing.container.querySelector('form')!);
+  await waitFor(() => assert(!missing.queryByRole('status')));
+  assert.deepEqual(requests[1].body, { ...defaults, max_drawdown_ratio: .04 });
+  assert(requests[1].url.includes('broker_account_id=unconfigured'));
+  cleanup();
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'ACCOUNT_RISK_SETTINGS_REQUIRED: missing' }), { status: 409 });
+  const readonlyMissing = render(<BrokerAccountRiskSettings accountId="read-only" token="test" readOnly={true} onDirtyChange={() => {}} />);
+  await waitFor(() => assert(readonlyMissing.getByRole('status')));
+  assert((readonlyMissing.getByLabelText('Maximum intraday equity drawdown (%)') as HTMLInputElement).disabled);
+  assert.equal(readonlyMissing.queryByText('Save account risk'), null);
+  cleanup();
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Different conflict' }), { status: 409 });
+  const otherConflict = render(<BrokerAccountRiskSettings accountId="conflict" token="test" readOnly={false} onDirtyChange={() => {}} />);
+  await waitFor(() => assert(otherConflict.getByRole('alert')));
+  assert.equal(otherConflict.queryByText('Save account risk'), null, 'other conflicts must not unlock form');
+  cleanup();
+
   let resolveA: ((value: Response) => void) | undefined;
   globalThis.fetch = async input => String(input).includes('slow-A') ? new Promise<Response>(resolve => { resolveA = resolve; }) : response({ ...defaults, max_drawdown_ratio: .08 });
   const switched = render(<BrokerAccountRiskSettings key="A" accountId="slow-A" token="test" readOnly={false} onDirtyChange={() => {}} />);

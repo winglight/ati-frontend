@@ -106,6 +106,7 @@ export interface GlobalHaltDiagnosticsResponse {
   settings_status?: string | null;
   evaluation_status?: string | null;
   riskIdentity?: AccountRiskIdentity;
+  settings_problem?: { reason: 'missing' | 'invalid' | 'unbound'; fields: string[] } | null;
   daily_halt: boolean;
   halt_active?: boolean | null;
   halt_scope?: string | null;
