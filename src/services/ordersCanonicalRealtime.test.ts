@@ -20,7 +20,7 @@ const responses: ((response: Response) => void)[] = [];
 let requests=0;
 globalThis.fetch = (() => { requests++; return new Promise<Response>((resolve) => responses.push(resolve)); }) as typeof fetch;
 const state = {
-  orders: { items: [mapOrderRecord({id:7,symbol:'QQQ',status:'Filled',pnl:398,pnl_source:'canonical_ledger'})],
+  orders: { items: [mapOrderRecord({id:7,symbol:'QQQ',status:'Filled',pnl:398,pnl_source:'canonical_ledger',commission:0,commission_source:'option_fee_ledger'})],
     page:1,pageSize:25,filters:{status:[],symbol:'',source:'',includeDeleted:false}},
   realtime: { connections: { account: { status:'connected' } } }
 } as unknown as RootState;
@@ -30,7 +30,7 @@ const client = new OrdersRealtimeClient({dispatch,tokenProvider:()=>token,stateP
 const internals = client as unknown as { started: boolean; handleEvent(event:unknown):void };
 internals.started = true;
 const event=(invalidated=true) => internals.handleEvent({event:'orders.status',payload:{id:7,symbol:'QQQ',status:'Filled',status_changed:false,pnl:813.06,realized_pnl:813.06,commission:2.0006,pnl_invalidated:invalidated}});
-const resolve = (pnl=398) => responses.shift()!(new Response(JSON.stringify({items:[{id:7,symbol:'QQQ',status:'Filled',pnl,realized_pnl:pnl,pnl_source:'canonical_ledger',pnl_quality:'AVAILABLE',commission_source:'broker_reported'}]}),{status:200}));
+const resolve = (pnl=398) => responses.shift()!(new Response(JSON.stringify({items:[{id:7,symbol:'QQQ',status:'Filled',pnl,realized_pnl:pnl,pnl_source:'canonical_ledger',pnl_quality:'AVAILABLE',commission:0,commission_source:'option_fee_ledger'}]}),{status:200}));
 const patches=() => actions.filter((action)=>action.type==='orders/updateOrder');
 try {
   for(let i=0;i<100;i++) event();
@@ -48,7 +48,10 @@ try {
   assert(requests===2 && patches().length===1,'two 100-event bursts need at most two reads');
   const patch=patches()[0].payload as {changes:Record<string,unknown>};
   assert(patch.changes.pnl===398 && !('status' in patch.changes),'refresh only patches accounting, never status');
+  assert(patch.changes.commission===0 && patch.changes.commissionSource==='option_fee_ledger','fee refresh must preserve an exact zero commission');
   event(false); flushTimers(); await settle();
+  const preserved=actions.filter(action=>action.type==='orders/upsertOrder').slice(-1)[0]?.payload as {commission:number;commissionSource:string};
+  assert(preserved.commission===0 && preserved.commissionSource==='option_fee_ledger','status-only broker events cannot erase the option fee ledger');
   assert(requests===2,'ordinary status events must not recalculate ledger');
   event(); flushTimers(); await settle(); state.orders.page=2; resolve(999); await settle();
   assert(patches().length===1,'navigation rejects old-page response');
