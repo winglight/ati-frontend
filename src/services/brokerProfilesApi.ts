@@ -7,7 +7,7 @@ export interface BrokerAdapterType {
   release_tier: 'public' | 'controlled';
   available: boolean;
   config_schema_json?: {
-    properties?: Record<string, { type?: string; title?: string; writeOnly?: boolean }>;
+    properties?: Record<string, { type?: string; title?: string; writeOnly?: boolean; enum?: string[]; default?: string }>;
     required?: string[];
     secret_fields?: string[];
     'x-secret-fields'?: string[];
