@@ -122,3 +122,15 @@
 button.primary { background: var(--color-primary); color: #fff; border: 1px solid var(--color-primary); border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
 button.primary:disabled { opacity: .55; cursor: not-allowed; }
 button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+/* The dialog scrolls as one document; overflow tables must not flex-shrink. */
+.combinationDetail { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 0 0 auto; }
+.combinationDetail .metrics { gap: 10px; }
+.combinationDetail .metric { padding: 10px 14px; gap: 4px; }
+.combinationDetail .metric strong { font-size: 22px; }
+.combinationDetail .backfillPanel { margin: 0; padding: 10px 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.combinationDetail .backfillPanel .toolbar { margin-left: auto; order: 1; }
+.combinationDetail .tablePanel { width: 100%; min-width: 0; flex: 0 0 auto; }
+.combinationDetail .table th, .combinationDetail .table td { padding: 10px 12px; }
+.combinationDetail .table th { white-space: nowrap; }
+.combinationDetail .table td { overflow-wrap: anywhere; }

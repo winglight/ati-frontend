@@ -115,7 +115,7 @@ try {
   assert(disableAuto.disabled, 'Unavailable combination cannot be re-enabled');
   fireEvent.click(unavailable.getByRole('button', { name: '查看报告' }));
   assert(unavailable.queryByRole('dialog'), 'Report remains inspectable');
-  combination.versionLabel = 'verified-refresh-version';
+  combination.strategyName = 'verified-refresh-version';
   combination.priceView = 'provider-unspecified';
   combination.lifetimeBacktestDays = 1;
   combination.completeDays = 1;
@@ -124,7 +124,7 @@ try {
   unavailable.rerender(<CombinationReports token="test-report-token" refreshVersion={1} />);
   await waitFor(() => assert(unavailable.getByRole('dialog').textContent?.includes('verified-refresh-version'), 'Report event reload updates the already open report without closing it'));
   assert(unavailable.queryByRole('dialog'), 'Background refresh preserves the open report');
-  assert(unavailable.queryByText(/提供方原样返回，未声明复权口径/), 'Report discloses provider-unspecified view instead of claiming raw or adjusted equivalence');
+  assert(!unavailable.queryByText(/行情价格口径/), 'Requested static price-view text is removed');
   combination.autoUpdateAvailable = true;
   combination.days = [{ date:'2026-10-16', state:'COMPLETE', reason:null }];
   unavailable.rerender(<CombinationReports token="test-report-token" refreshVersion={2} />);
