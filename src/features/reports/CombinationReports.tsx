@@ -106,20 +106,17 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
       </div>
     </Modal>
     <Modal dialogRef={reportDialog} open={Boolean(selected)} onClose={()=>{if(!busy){setSelected(null);setFormError(null);}}} title={selected?`${selected.screenerName} × ${selected.strategyName}`:'组合报表'} size="xl">
-      {selected&&<><div className={styles.metrics}>{[['回测净 PnL',money(selected.netRealizedPnl,selected.currency)],['Sharpe',selected.sharpe??'—'],['完整交易日',selected.lifetimeBacktestDays],['交易轮次',selected.lifetimeBacktestDays?selected.tradeCount:'—']].map(([label,value])=><div className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
-      <p className={styles.muted}>BACKTEST · {selected.versionLabel}</p>
+      {selected&&<div className={styles.combinationDetail}><div className={styles.metrics}>{[['回测净 PnL',money(selected.netRealizedPnl,selected.currency)],['Sharpe',selected.sharpe??'—'],['回放交易日',selected.lifetimeBacktestDays],['交易轮次',selected.lifetimeBacktestDays?selected.tradeCount:'—']].map(([label,value])=><div className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {error&&<div className={styles.notice} role="status">报告刷新失败：{error} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>重试加载报告</button></div>}
       {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">自动回放不可用：{replayReason(selected.autoUpdateUnavailableReason)}</p>}
-      <p className={styles.muted}>行情价格口径：{selected.priceView==='provider-unspecified'?'提供方原样返回，未声明复权口径':selected.priceView??'尚无已验证行情口径'}</p>
       <section className={`${styles.panel} ${styles.backfillPanel}`} aria-label="计算历史数据">
-        <div className={styles.toolbar}><h3>历史数据</h3><button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||!selected.autoUpdateAvailable} onClick={()=>void calculate(selected)}>{busy?'正在检查数据…':'计算 / 更新历史'}</button></div>
-        <p className={styles.muted}>自动发现已有完整扫描归档的交易日，复用未变化的结果。缺失或不完整的日期不计收益。</p>
+        <div className={styles.toolbar}><button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||!selected.autoUpdateAvailable} onClick={()=>void calculate(selected)}>{busy?'正在检查数据…':'计算 / 更新历史'}</button></div>
         {calculationResults[selected.comboId]&&<div role="status">本次可计算 {calculationResults[selected.comboId].eligibleDays} 日，跳过 {calculationResults[selected.comboId].skipped.length} 日。
           {calculationResults[selected.comboId].skipped.length>0&&<details><summary>查看跳过原因</summary><ul>{calculationResults[selected.comboId].skipped.map(day=><li key={day.sessionDate}>{day.sessionDate} · {day.reason}</li>)}</ul></details>}
         </div>}
       </section>
-      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>覆盖状态</th><th>任务 ID</th><th>原因</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{states[d.state]??d.state}</td><td className={styles.jobId}>{d.jobId??'—'}</td><td>{d.reason??'—'}</td></tr>)}</tbody></table></div>
-      {!selected.targetDays&&<div className={styles.empty}>尚无可用回放日结果。</div>}</>}
+      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>选中股票</th><th>交易轮次</th><th>净 PnL</th><th>状态</th><th>数据说明</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{d.selectedCount??'—'}</td><td>{d.tradeCount??'—'}</td><td className={tone(d.netRealizedPnl??null)}>{money(d.netRealizedPnl??null,selected.currency)}</td><td>{states[d.state]??d.state}</td><td>{d.reason??(d.scanCoverage&&!d.scanCoverage.complete?`按历史候选计算；${d.scanCoverage.unknownRows} 条候选的补充字段未齐`:'—')}{d.jobId&&<details><summary>任务</summary><span className={styles.jobId}>{d.jobId}</span></details>}</td></tr>)}</tbody></table></div>
+      </div>}
     </Modal>
     <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?'创建组合失败':'历史计算失败'} actions={[{label:creating?'返回修改':'返回报告',variant:'secondary',onClick:()=>setFormError(null)}]}>
       <p role="alert">{formError}</p>

@@ -43,7 +43,7 @@ export interface Combination extends Metrics {
   lifetimeBacktestDays: number; completeDays: number; targetDays: number; excludedDays?: number;
   historyStart: string | null; targetDate: string | null; updatedAt: string;
   priceView?: string | null;
-  days?: Array<{ date: string; state: string; reason: string | null; jobId?: string | null }>;
+  days?: Array<{ date: string; state: string; reason: string | null; jobId?: string | null; selectedCount?: number | null; tradeCount?: number | null; netRealizedPnl?: string | null; scanCoverage?: { complete: boolean; archivedScans: number; partialScans: number; missingScans: number; unknownRows: number } | null }>;
 }
 export interface CalculationRequest { expectedRevision: number; requestId: string }
 export interface CalculationResult {
