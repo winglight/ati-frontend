@@ -37,7 +37,11 @@ await (async () => {
     JSON.stringify({ username: 'stale-user', password: 'stale-password' }),
   );
 
-  globalThis.fetch = async () => new Response(JSON.stringify({ version: 'fixture-v1', content: 'Fixture terms', accepted: false }), { status: 200 });
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return new Response('Bad Gateway', { status: 502 });
+  };
   const submissions: Array<{
     username: string;
     password: string;
@@ -59,7 +63,9 @@ await (async () => {
   const usernameInput = view.getByLabelText(/^(用户名|Username)$/) as HTMLInputElement;
   const passwordInput = view.getByLabelText(/^(密码|Password)$/) as HTMLInputElement;
   if (usernameInput.autocomplete !== 'off' || passwordInput.autocomplete !== 'off') throw new Error('Credential fields must not request browser saving');
-  if ((view.getByRole('checkbox') as HTMLInputElement).checked) throw new Error('Credential form must never pre-check consent');
+  const termsLink = view.getByRole('link', { name: /查看用户协议|Read terms/ });
+  if (termsLink.getAttribute('href') !== 'https://ati.broyustudio.com/terms') throw new Error('Login must link to the official terms');
+  if (view.queryByRole('checkbox')) throw new Error('Consent must be resolved after authentication');
 
   await waitFor(() => {
     const currentUsername: string = usernameInput.value;
@@ -100,18 +106,17 @@ await (async () => {
   }
   if (view.queryByText(/Auto Sign-in|自动登录|记住用户名和密码/)) throw new Error('不得显示凭据自动登录选项');
 
-  await waitFor(() => { if ((view.getByRole('checkbox') as HTMLInputElement).disabled) throw new Error('Terms not ready'); });
-  fireEvent.click(view.getByRole('checkbox'));
   view.rerender(<LoginDialog open error="Invalid credentials" onSubmit={(credentials) => submissions.push(credentials)} />);
   fireEvent.change(usernameInput, { target: { value: 'other-user' } });
-  if ((view.getByRole('checkbox') as HTMLInputElement).checked) throw new Error('Account change must reset consent after failed login');
   fireEvent.submit(form);
-  if (submissions[1]?.acceptedEulaVersion) throw new Error('New account must not inherit prior consent');
-  fireEvent.click(view.getByRole('checkbox'));
+  if (submissions[1]?.acceptedEulaVersion) throw new Error('Login must not submit pre-login consent');
   // Password managers can replace a DOM value without firing a React change.
   usernameInput.value = 'autofilled-third-user';
   fireEvent.submit(form);
   if (submissions[2]?.acceptedEulaVersion) throw new Error('Autofill account replacement must not inherit consent');
+  view.rerender(<LoginDialog open={false} onSubmit={(credentials) => submissions.push(credentials)} />);
+  view.rerender(<LoginDialog open onSubmit={(credentials) => submissions.push(credentials)} />);
+  if (requests !== 0) throw new Error('Opening or retrying login must not fetch the local EULA API');
   cleanup();
   window.localStorage.clear();
 })();
