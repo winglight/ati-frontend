@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { captureIndicatorPaneLayout, restoreIndicatorPaneLayout } from './indicatorPaneLayout';
 import {
   CandlestickSeries,
   ColorType,
@@ -256,6 +257,8 @@ export default function PineEnabledMarketChart({
   const markerPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const indicatorHandlesRef = useRef<Array<{ remove: () => void }>>([]);
+  const indicatorPaneLayoutRef = useRef(new Map<string, number>());
+  const indicatorPaneKeysRef = useRef<string[]>(['main']);
   const callbacksRef = useRef({ onLoadEarlier, loadingMore });
   const dataIdentityRef = useRef<{ first: number | null; last: number | null; length: number } | null>(null);
   const latestRangeRef = useRef<LogicalRange | null>(null);
@@ -409,6 +412,7 @@ export default function PineEnabledMarketChart({
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeChange);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       markerPlugin.detach();
+      indicatorPaneLayoutRef.current = captureIndicatorPaneLayout(chart.panes(), indicatorPaneKeysRef.current, indicatorPaneLayoutRef.current);
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -460,7 +464,7 @@ export default function PineEnabledMarketChart({
       chart.timeScale().scrollToRealTime();
     }
     dataIdentityRef.current = { first, last, length: normalizedBars.length };
-  }, [indicatorBarColors, normalizedBars]);
+  }, [indicatorBarColors, normalizedBars, height, locale, onViewportWidthChange]);
 
   useEffect(() => {
     const series = candleSeriesRef.current;
@@ -476,7 +480,7 @@ export default function PineEnabledMarketChart({
         title: overlay.label
       })
     );
-  }, [overlays]);
+  }, [overlays, height, locale, onViewportWidthChange]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -490,22 +494,18 @@ export default function PineEnabledMarketChart({
     const builtinPaneCount = builtinSpec
       ? Math.max(0, ...builtinSpec.panes.map((pane) => pane.index))
       : 0;
+    const paneKeys = ['main'];
+    builtinSpec?.panes.filter((pane) => pane.index > 0).forEach((pane) => { paneKeys[pane.index] = `builtin:${pane.id}`; });
     if (builtinSpec?.plots.length || builtinSpec?.horizontalLines.length) {
       const builtinRenderer = new LightweightChartsIndicatorRenderer(
         0,
         candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
       );
       indicatorHandlesRef.current.push(builtinRenderer.apply(chart, builtinSpec));
-      for (let pane = 1; pane <= builtinPaneCount; pane += 1) {
-        chart.panes()[pane]?.setHeight(Math.max(80, Math.round(height * 0.18)));
-      }
     }
     // Imported PineTs/Resin indicators retain their browser runtime and are
     // placed after the two backend-owned panes.
-    const customRenderer = new LightweightChartsIndicatorRenderer(
-      builtinPaneCount,
-      candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
-    );
+    let customPaneOffset = builtinPaneCount;
     indicatorHandlesRef.current.push(...visibleLayers.flatMap((layer) => {
       const spec = layer.renderSpec ?? (layer.viz && layer.data ? resinToIndicatorRenderSpec({
         indicatorId: layer.id,
@@ -515,13 +515,29 @@ export default function PineEnabledMarketChart({
         viz: layer.viz,
         bars: layer.data
       }) : null);
-      return spec ? [customRenderer.apply(chart, spec)] : [];
+      if (!spec) return [];
+      const customRenderer = new LightweightChartsIndicatorRenderer(
+        customPaneOffset,
+        candleSeriesRef.current as unknown as ISeriesApi<SeriesType> | null
+      );
+      spec.panes.filter((pane) => pane.index > 0).forEach((pane) => {
+        paneKeys[customPaneOffset + pane.index] = `custom:${layer.id}:${pane.id}`;
+      });
+      const handle = customRenderer.apply(chart, spec);
+      customPaneOffset += Math.max(0, ...spec.panes.map((pane) => pane.index));
+      return [handle];
     }));
+    restoreIndicatorPaneLayout(chart.panes(), paneKeys, indicatorPaneLayoutRef.current);
+    indicatorPaneKeysRef.current = paneKeys;
     return () => {
+      // The chart's layout-effect cleanup runs before this passive cleanup.
+      // It has already captured proportions and disposed its series on rebuild.
+      if (chartRef.current !== chart) return;
+      indicatorPaneLayoutRef.current = captureIndicatorPaneLayout(chart.panes(), paneKeys, indicatorPaneLayoutRef.current);
       for (const handle of indicatorHandlesRef.current) handle.remove();
       indicatorHandlesRef.current = [];
     };
-  }, [builtinIndicatorSettings, builtinIndicatorVisibility, builtinIndicators, height, indicatorLayers]);
+  }, [builtinIndicatorSettings, builtinIndicatorVisibility, builtinIndicators, height, indicatorLayers, locale, onViewportWidthChange]);
 
   useEffect(() => {
     const plugin = markerPluginRef.current;
@@ -539,7 +555,7 @@ export default function PineEnabledMarketChart({
       };
     }).filter((marker): marker is SeriesMarker<Time> => marker !== null).sort((left, right) => Number(left.time) - Number(right.time));
     plugin.setMarkers(markers);
-  }, [intervalSeconds, normalizedBars, tradeMarkers]);
+  }, [intervalSeconds, normalizedBars, tradeMarkers, height, locale, onViewportWidthChange]);
 
   return (
     <div className={styles.shell} style={{ height }}>

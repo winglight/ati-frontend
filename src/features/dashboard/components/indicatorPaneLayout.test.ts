@@ -1,0 +1,16 @@
+import { captureIndicatorPaneLayout, restoreIndicatorPaneLayout } from './indicatorPaneLayout';
+const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
+const pane = (height: number) => ({height, factor: 0, getHeight() {return this.height;}, setStretchFactor(value: number) {this.factor = value;} });
+const old = [pane(240), pane(100), pane(60)];
+const keys = ['main', 'builtin:rsi', 'custom:wave'];
+const saved = captureIndicatorPaneLayout(old, keys, new Map());
+const rebuilt = [pane(0), pane(0), pane(0)];
+restoreIndicatorPaneLayout(rebuilt, keys, saved);
+assert(rebuilt.map((p) => p.factor).join(',') === '0.6,0.25,0.15', 'data refresh preserves manual ratios');
+const hidden = [pane(0), pane(0)];
+restoreIndicatorPaneLayout(hidden, ['main', 'custom:wave'], saved);
+assert(hidden[1].factor === 0.15, 'hide/reindex must preserve pane by identity, not ordinal');
+const newPanes = [pane(0), pane(0), pane(0), pane(0)];
+restoreIndicatorPaneLayout(newPanes, [...keys, 'custom:new'], saved);
+assert(newPanes[3].factor === 0.18 && newPanes[0].factor === 0.6, 'new pane uses bounded relative sizing without overwriting user main pane');
+console.log('Indicator pane layout regression passed');
