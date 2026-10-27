@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ExecutionSettingsEditor from './ExecutionSettingsEditor';
 import Modal from '@components/modals/Modal';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -25,6 +25,8 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './BrokerAccountsModal.module.css';
 import BrokerAccountRiskSettings from './BrokerAccountRiskSettings';
 import IBFlexSettings from './IBFlexSettings';
+import IBAccountGroup from './IBAccountGroup';
+import type { BrokerLogicalAccount } from '@services/brokerAccountGroupsApi';
 import { useTranslation } from '@i18n';
 
 interface Props {
@@ -114,6 +116,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
   const [equityRange, setEquityRange] = useState<EquityRange>('week');
   const [equityStatus, setEquityStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewedAccount, setViewedAccount] = useState<{ profileId: string; account: BrokerLogicalAccount } | null>(null);
+  const [observedExecutionTarget, setObservedExecutionTarget] = useState<{ profileId: string; accountId: string | null } | null>(null);
+  const executionTargetRef = useRef('');
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -172,7 +177,16 @@ function BrokerAccountsModal({ open, onClose }: Props) {
   }, [dispatch, load, open, token]);
 
   const selected = profiles.find((profile) => profile.profile_id === selectedId) ?? null;
-  const selectedBrokerAccountId = selected?.broker_account?.id?.trim() || null;
+  useEffect(() => {
+    if (selected?.adapter_type === 'ibkr_paper' && selected.broker_account && viewedAccount?.profileId !== selected.profile_id) {
+      setViewedAccount({ profileId: selected.profile_id, account: { ...selected.broker_account, environment: 'UNKNOWN', environment_source: 'UNKNOWN' } });
+    }
+  }, [selected, viewedAccount?.profileId]);
+  const viewingAccount = viewedAccount?.profileId === selectedId ? viewedAccount.account : selected?.broker_account;
+  const selectedBrokerAccountId = viewingAccount?.id?.trim() || null;
+  const viewingExecutionAccount = selectedBrokerAccountId === selected?.broker_account?.id &&
+    (selected?.adapter_type !== 'ibkr_paper' || (observedExecutionTarget?.profileId === selectedId && observedExecutionTarget.accountId === selectedBrokerAccountId));
+  const selectedFunds = viewingExecutionAccount ? selected?.fund_state : null;
 
   useEffect(() => {
     let current = true;
@@ -198,9 +212,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     return () => { current = false; };
   }, [equityRange, open, selectedBrokerAccountId, selected?.fund_state?.broker_observed_at, token, settingsTab, creating]);
 
-  const currentEquity = selected?.fund_state?.equity == null
+  const currentEquity = selectedFunds?.equity == null
     ? null
-    : Number(selected.fund_state.equity);
+    : Number(selectedFunds.equity);
   const equityPoints = buildEquityPoints(
     equityRows,
     currentEquity != null && Number.isFinite(currentEquity) ? currentEquity : null
@@ -356,6 +370,23 @@ function BrokerAccountsModal({ open, onClose }: Props) {
           ) : selected ? (
             <div className={styles.accountDetails}>
               <div><h3>{selected.display_name}</h3><span className={styles.badge}>{selected.active ? l('Active', '已启用') : selected.configured ? l('Configured', '已配置') : l('Configuration required', '需要配置')}</span></div>
+              {selected.adapter_type === 'ibkr_paper' && open ? <IBAccountGroup
+                key={selected.profile_id} profileId={selected.profile_id} token={token}
+                selectedAccountId={selectedBrokerAccountId} readOnly={!isAdmin || demoMode}
+                onExecutionTarget={accountId => {
+                  setObservedExecutionTarget({ profileId: selected.profile_id, accountId });
+                  const targetKey = `${selected.profile_id}:${accountId ?? ''}`;
+                  if (executionTargetRef.current !== targetKey) {
+                    executionTargetRef.current = targetKey;
+                    if (selected.broker_account?.id !== accountId) void load();
+                  }
+                }}
+                onSelect={account => {
+                  if (account.id === selectedBrokerAccountId) return;
+                  if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
+                  setDirty(false); setViewedAccount({ profileId: selected.profile_id, account });
+                }}
+              /> : null}
               <div className={styles.actions} aria-label={l('Account settings', '账户设置')}>
                 {([['basic', l('Basic settings', '基础设置')], ['risk', l('Risk settings', '风控设置')], ['orders', l('Order settings', '订单设置')]] as const).map(([tab, label]) => <button key={tab} type="button" aria-pressed={settingsTab === tab} className={settingsTab === tab ? styles.primaryButton : styles.secondaryButton} onClick={() => {
                   if (tab === settingsTab) return;
@@ -363,18 +394,18 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                   setDirty(false); setSettingsTab(tab);
                 }}>{label}</button>)}
               </div>
-              {settingsTab === 'orders' ? selectedBrokerAccountId ? (
+              {settingsTab === 'orders' ? selectedBrokerAccountId && !viewingExecutionAccount ? <p>{l('This is not the execution target. Viewing an account does not change execution settings for the active target.', '此账户不是执行目标。查看账户不会修改当前执行目标的订单设置。')}</p> : selectedBrokerAccountId ? (
                 open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
               ) : <p className={styles.empty}>{l('Account settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置订单。')}</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
                 open ? <BrokerAccountRiskSettings key={selectedBrokerAccountId} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
               ) : <p className={styles.empty}>{l('Risk settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置风控。')}</p> : <>
               <dl>
                 <div><dt>{l('Adapter', '适配器')}</dt><dd>{selected.adapter_type}</dd></div>
-                <div><dt>{l('Account', '账户')}</dt><dd>{selected.broker_account?.masked ?? l('Awaiting account data', '等待账户数据')}</dd></div>
+                <div><dt>{l('Account', '账户')}</dt><dd>{viewingAccount?.masked ?? l('Awaiting account data', '等待账户数据')}</dd></div>
                 <div><dt>{l('Management', '管理方式')}</dt><dd>{selected.management_mode === 'deployment_singleton' ? l('Deployment-managed', '由部署管理') : l('API-managed', '由 API 管理')}</dd></div>
-                <div><dt>{l('Equity', '账户净值')}</dt><dd>{selected.fund_state?.equity ?? '—'} {selected.fund_state?.currency ?? ''}</dd></div>
-                <div><dt>{l('Buying power', '购买力')}</dt><dd>{selected.fund_state?.buying_power ?? '—'}</dd></div>
-                <div><dt>{l('Source quality / time', '来源质量 / 时点')}</dt><dd>{selected.fund_state?.quality ?? l('unknown', '未知')} · {selected.fund_state?.broker_observed_at ?? '—'}</dd></div>
+                <div><dt>{l('Equity', '账户净值')}</dt><dd>{selectedFunds?.equity ?? '—'} {selectedFunds?.currency ?? ''}</dd></div>
+                <div><dt>{l('Buying power', '购买力')}</dt><dd>{selectedFunds?.buying_power ?? '—'}</dd></div>
+                <div><dt>{l('Source quality / time', '来源质量 / 时点')}</dt><dd>{selectedFunds?.quality ?? l('unknown', '未知')} · {selectedFunds?.broker_observed_at ?? '—'}</dd></div>
               </dl>
               <div className={styles.equityPreview}>
                 <div className={styles.equityHeader}>
@@ -397,7 +428,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
               </div>
               {selected.management_mode === 'deployment_singleton' ? (
-                <div className={styles.deploymentNotice}><strong>{l('Multiple accounts: Not supported', '不支持多账户')}</strong><p>{l('To replace the IB account, run the documented maintenance script on the host.', '如需更换 IB 账户，请在主机上运行文档规定的维护脚本。')}</p>
+                <div className={styles.deploymentNotice}><strong>{l('One connection, separate account histories', '一个连接，独立账户历史')}</strong><p>{l('Actual Paper/Live switching requires the host deployment script. Viewing or registering an account does not switch Gateway or start strategies.', '真实 Paper/Live 切换需要主机部署脚本。查看或登记账户不会切换 Gateway 或启动策略。')}</p>
                   {selected.adapter_type === 'ibkr_paper' && open ? <IBFlexSettings key={selected.profile_id} profile={selected} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} onSaved={load} /> : null}
                 </div>
               ) : isAdmin ? (
@@ -436,3 +467,4 @@ function BrokerAccountsModal({ open, onClose }: Props) {
 }
 
 export default BrokerAccountsModal;
+
