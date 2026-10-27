@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Modal from './Modal';
+import LocalBarsPanel from './LocalBarsPanel';
 import styles from './MarketDataModal.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { SymbolInfo } from '@features/dashboard/types';
@@ -537,7 +538,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
-  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history'>('subscriptions');
+  const [activeTab, setActiveTab] = useState<'cache' | 'subscriptions' | 'history' | 'local'>('subscriptions');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
   const [coverageSelection, setCoverageSelection] = useState<CoverageSelection | null>(null);
@@ -909,11 +910,14 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
       return;
     }
     dispatch(setMarketDataSubscriptionsStreamingEnabled(true));
-    void refreshDirectory();
-  }, [dispatch, open, refreshDirectory]);
+  }, [dispatch, open]);
 
   useEffect(() => {
-    if (!open || !token) {
+    if (open && showCacheTab && activeTab === 'cache') void refreshDirectory();
+  }, [activeTab, open, refreshDirectory, showCacheTab]);
+
+  useEffect(() => {
+    if (!open || !token || !showCacheTab || activeTab !== 'cache') {
       cacheSocketRef.current?.dispose();
       cacheSocketRef.current = null;
       setCacheSocketReady(false);
@@ -978,7 +982,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
         setCacheSocketReady(false);
       }
     };
-  }, [applyBackfillLogEvent, applyCacheCompleteness, applyCacheScanEvent, open, token]);
+  }, [activeTab, applyBackfillLogEvent, applyCacheCompleteness, applyCacheScanEvent, open, showCacheTab, token]);
 
   useEffect(() => {
     if (!open || activeTab !== 'cache' || !cacheSocketReady || !token) {
@@ -2455,6 +2459,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
     >
       <div className={styles.container}>
         <div className={styles.tabs}>
+          <button type="button" className={activeTab === 'local' ? styles.tabButtonActive : styles.tabButton} onClick={() => setActiveTab('local')}>{l('Local Bar Data', '本地 K 线数据')}</button>
           {showCacheTab ? (
             <button
               type="button"
@@ -2479,7 +2484,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             {l('Historical Cache', '历史缓存')}
           </button>
         </div>
-        {showCacheTab && activeTab === 'cache' ? (
+        {activeTab === 'local' ? null : showCacheTab && activeTab === 'cache' ? (
           <div className={styles.controls}>
             <div className={styles.coverageIntro}>
               <div className={styles.coverageIntroTitle}>{l('Cached Data', '缓存数据')}</div>
@@ -2567,7 +2572,7 @@ function MarketDataModal({ open, onClose }: MarketDataModalProps) {
             </div>
           </div>
         )}
-        {showCacheTab && activeTab === 'cache' ? (
+        {activeTab === 'local' ? (open ? <LocalBarsPanel token={token} /> : null) : showCacheTab && activeTab === 'cache' ? (
           <>
             {error ? <div className={styles.errorBanner}>{error}</div> : null}
             <div className={styles.refreshRow}>

@@ -327,6 +327,10 @@ function OnboardingPage() {
         <p className={styles.lead}>
           {onboardingMessage.detail}
         </p>
+        <p className={styles.sectionText} data-testid="local-research-help">{l(
+          'Local Agent and backtesting execution can replace the corresponding cloud compute without consuming its credits. Third-party AI and data costs remain separate. After setup, open LTB → Local Bar Data for read-only coverage and IB / Alpaca / Databento scripts. Run scripts yourself with local credentials; headless backtesting uses the same Markdown guide. Installing components does not download market data or place trades.',
+          '本地 Agent 与回测执行可替代对应云端计算，不消耗其 credits；第三方 AI 和行情费用另计。完成设置后，打开 LTB → 本地 K 线数据，查看只读覆盖状态及 IB / Alpaca / Databento 脚本。由你在本地配置凭据并运行脚本；仅回测无页面安装使用同套 Markdown 说明。安装组件不会下载行情或下单。'
+        )}</p>
         <div className={styles.metaGrid}>
           <div>
             <div className={styles.metaLabel}>License State</div>
