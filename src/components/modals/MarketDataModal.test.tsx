@@ -1177,3 +1177,28 @@ await (async () => {
 })();
 
 console.log('MarketDataModal chunk progress parser test passed');
+
+await (async () => {
+  await i18n.changeLanguage('zh');
+  const calls: FetchCall[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input); calls.push({ url, init });
+    if (url.includes('/data/market/local-bars?')) return createJsonResponse({
+      items: [{ symbol: 'LOCAL_ONLY', timeframe: '1m', start: null, end: null, row_count: 0, file_count: 1, status: 'unreadable', coverage: 'observed_bounds', warnings: ['UNREADABLE_FILE'] }], next_cursor: null, scanned_at: null
+    });
+    return createJsonResponse({ items: [], subscriptions: [], targets: [] });
+  }) as typeof fetch;
+  const store = createStore();
+  const user = userEvent.setup({ document: window.document });
+  const modal = render(<Provider store={store}><MarketDataModal open onClose={() => {}} /></Provider>);
+  if (calls.some(call => call.url.includes('/data/market/local-bars'))) throw new Error('Local coverage must be lazy until tab opens');
+  await user.click(modal.getByText('本地 K 线数据'));
+  await waitFor(() => { if (!modal.queryByText('LOCAL_ONLY')) throw new Error('Local coverage should be shown'); });
+  if (modal.queryByText('Backfill') || modal.queryByText('删除选中')) throw new Error('Local status tab must not expose old mutation controls');
+  if (!modal.queryByText('读取失败')) throw new Error('Unreadable local files must not become empty');
+  if (calls.some(call => (call.init?.method ?? 'GET') !== 'GET')) throw new Error('Opening local data tab must not invoke mutation or scan POST');
+  await user.click(modal.getByText('实时订阅'));
+  if (modal.queryByText('LOCAL_ONLY')) throw new Error('Leaving local tab unmounts its state');
+  modal.unmount(); cleanup();
+})();
+console.log('MarketDataModal local coverage tab integration passed');
