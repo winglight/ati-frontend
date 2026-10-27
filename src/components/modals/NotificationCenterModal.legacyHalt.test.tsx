@@ -67,7 +67,8 @@ const withHarness = async (
     assert.equal(url.pathname, '/risk/global-halt/clear', 'only the current-account clear endpoint may be written');
     assert.equal(init?.method, 'POST');
     assert.equal(init?.body, undefined, 'no settings or baseline changes');
-    assert.deepEqual([...url.searchParams.keys()], ['broker_account_id'], 'no identity or legacy gates');
+    assert.deepEqual([...url.searchParams.keys()].filter(key => key !== 'expected_scope_hash' && key !== 'expected_halt_state_hash'), ['broker_account_id', 'reset_request_id'], 'no identity or legacy gates; hashes only fence a stale confirmation');
+    assert.match(url.searchParams.get('reset_request_id') ?? '', /^[0-9a-f-]{36}$/i);
     return new Promise<Response>((resolve, reject) => writes.push({ url, init,
       respond: (body: unknown, status = 200) => resolve(new Response(JSON.stringify(body), { status })),
       reject: () => reject(new TypeError('Fixture network error')) }));
@@ -465,4 +466,15 @@ it('renders null current thresholds as unavailable and null triggers as unevalua
     thresholds: { max_drawdown_ratio: null, max_loss_streak_trades: null, consecutive_loss_days_threshold: null, daily_max_loss: null, single_trade_max_loss: null },
     triggers: { drawdown: null, loss_streak_trades: null, daily_max_loss: null, loss_streak_days: null }
   }) });
+});
+
+
+it('passes captured scope and halt-state hashes without making diagnostics a prerequisite', async () => {
+  await withHarness(async ({openDetails,confirmRelease,writes}) => {
+    await openDetails();
+    await confirmRelease();
+    assert.equal(writes[0].url.searchParams.get('expected_scope_hash'),'scope-at-confirmation');
+    assert.equal(writes[0].url.searchParams.get('expected_halt_state_hash'),'halt-at-confirmation');
+    writes[0].respond({cleared:false,targetChanged:true});
+  }, {initial:diagnostics({riskIdentity:{scopeHash:'scope-at-confirmation'},haltStateHash:'halt-at-confirmation'})});
 });

@@ -125,6 +125,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>(() => l('Global Halt Details', '全局停牌详情'));
   const [haltConfirmation, setHaltConfirmation] = useState<{
     token: string; accountId: string; context: string;
+    scopeHash?: string; haltStateHash?: string;
   } | null>(null);
   const [haltReleaseLoading, setHaltReleaseLoading] = useState(false);
   const [haltReleaseMessage, setHaltReleaseMessage] = useState<string | null>(null);
@@ -279,7 +280,9 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       return;
     }
     setHaltReleaseMessage(null);
-    setHaltConfirmation({ token, accountId: activeAccountId, context });
+    setHaltConfirmation({ token, accountId: activeAccountId, context,
+      scopeHash: haltDiagnostics?.riskIdentity?.scopeHash || undefined,
+      haltStateHash: haltDiagnostics?.haltStateHash || undefined });
   };
 
   const confirmHaltRelease = async () => {
@@ -297,8 +300,8 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     let releaseError: string | null = null;
     try {
       try {
-        const response = await clearGlobalHalt(confirmation.token, confirmation.accountId);
-        cleared = response.cleared === true;
+        const response = await clearGlobalHalt(confirmation.token, confirmation.accountId, confirmation.scopeHash, confirmation.haltStateHash);
+        cleared = response.cleared === true && response.targetChanged !== true && response.currentAccountRiskStillApplies !== true;
       } catch (error) {
         releaseError = error instanceof RiskApiError ? error.message
           : l('Unable to release the trading halt.', '无法解除停牌。');
@@ -768,3 +771,4 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
 }
 
 export default NotificationCenterModal;
+
