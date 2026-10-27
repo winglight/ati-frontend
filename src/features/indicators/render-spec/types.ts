@@ -98,7 +98,7 @@ export interface IndicatorPlotSpec {
   id: string;
   title: string;
   pane: number;
-  style: 'line' | 'area' | 'histogram';
+  style: 'line' | 'area' | 'histogram' | 'circles';
   color: string;
   lineWidth: number;
   points: Array<{ time: number; value: number | null; color?: string }>;
@@ -132,7 +132,8 @@ export interface IndicatorMarkerSpec {
   id: string;
   pane: number;
   time: number;
-  position: 'aboveBar' | 'belowBar' | 'inBar';
+  position: 'aboveBar' | 'belowBar' | 'inBar' | 'atPriceMiddle';
+  price?: number;
   shape: 'circle' | 'square' | 'arrowUp' | 'arrowDown';
   color: string;
   text?: string;

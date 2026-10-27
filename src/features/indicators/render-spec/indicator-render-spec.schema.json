@@ -47,7 +47,7 @@
       "type": "object", "additionalProperties": false, "required": ["id", "title", "pane", "style", "color", "lineWidth", "points"],
       "properties": {
         "id": { "type": "string" }, "title": { "type": "string" }, "pane": { "type": "integer", "minimum": 0 },
-        "style": { "enum": ["line", "histogram", "area"] },
+        "style": { "enum": ["line", "histogram", "area", "circles"] },
         "lineWidth": { "type": "number" }, "color": { "type": "string" }, "points": { "type": "array", "items": { "$ref": "#/$defs/point" } }
       }
     },
@@ -68,9 +68,10 @@
     },
     "marker": {
       "type": "object", "additionalProperties": false, "required": ["id", "time", "pane", "position", "shape", "color"],
+      "if": { "properties": { "position": { "const": "atPriceMiddle" } } }, "then": { "required": ["price"] }, "else": { "not": { "required": ["price"] } },
       "properties": {
-        "id": { "type": "string" }, "time": { "type": "integer" }, "pane": { "type": "integer", "minimum": 0 }, "position": { "enum": ["aboveBar", "belowBar", "inBar"] },
-        "shape": { "enum": ["circle", "square", "arrowUp", "arrowDown"] }, "text": { "type": "string" }, "color": { "type": "string" }, "size": { "type": "number" }
+        "id": { "type": "string" }, "time": { "type": "integer" }, "pane": { "type": "integer", "minimum": 0 }, "position": { "enum": ["aboveBar", "belowBar", "inBar", "atPriceMiddle"] },
+        "price": { "type": "number" }, "shape": { "enum": ["circle", "square", "arrowUp", "arrowDown"] }, "text": { "type": "string" }, "color": { "type": "string" }, "size": { "type": "number" }
       }
     }
   }
