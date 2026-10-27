@@ -7,14 +7,14 @@ import type {
 
 const FALLBACK_COLOR = '#2563eb';
 
-const plotStyle = (style: string): 'line' | 'area' | 'histogram' =>
+const plotStyle = (style: string): 'line' | 'area' | 'histogram' | 'circles' =>
   style === 'area' || style === 'areabr'
     ? 'area'
     : ['histogram', 'columns'].includes(style)
       ? 'histogram'
-      : 'line';
+      : style === 'circles' ? 'circles' : 'line';
 
-const finite = (value: number | null | undefined): number | null =>
+const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 const paneFor = (overlay: boolean, forceOverlay: boolean): number =>
@@ -29,7 +29,7 @@ const markerShape = (style: string): IndicatorMarkerSpec['shape'] => {
 
 const markerPosition = (location: string): IndicatorMarkerSpec['position'] => {
   if (location === 'belowbar' || location === 'bottom') return 'belowBar';
-  if (location === 'absolute') return 'inBar';
+  if (location === 'absolute') return 'atPriceMiddle';
   return 'aboveBar';
 };
 
@@ -80,12 +80,15 @@ export const resinToIndicatorRenderSpec = (args: {
     shape.condition.forEach((enabled, sourceIndex) => {
       const targetIndex = sourceIndex + shape.offset;
       const time = times[targetIndex];
-      if (!enabled || time === undefined) return;
+      const absolute = shape.location === 'absolute';
+      const price = finite(enabled);
+      if (time === undefined || (absolute ? price == null : !enabled)) return;
       markers.push({
         id: `${args.indicatorId}:shape:${shapeIndex}:${sourceIndex}`,
         pane: paneFor(args.viz.overlay, shape.forceOverlay),
         time,
         position: markerPosition(shape.location),
+        ...(absolute ? { price: price! } : {}),
         shape: markerShape(shape.style),
         color: shape.colors?.[sourceIndex] ?? shape.color ?? FALLBACK_COLOR,
         ...(shape.text ? { text: shape.text } : {}),
@@ -98,12 +101,15 @@ export const resinToIndicatorRenderSpec = (args: {
     char.condition.forEach((enabled, sourceIndex) => {
       const targetIndex = sourceIndex + char.offset;
       const time = times[targetIndex];
-      if (!enabled || time === undefined) return;
+      const absolute = char.location === 'absolute';
+      const price = finite(enabled);
+      if (time === undefined || (absolute ? price == null : !enabled)) return;
       markers.push({
         id: `${args.indicatorId}:char:${charIndex}:${sourceIndex}`,
         pane: paneFor(args.viz.overlay, char.forceOverlay),
         time,
         position: markerPosition(char.location),
+        ...(absolute ? { price: price! } : {}),
         shape: 'circle',
         color: char.colors?.[sourceIndex] ?? char.color ?? FALLBACK_COLOR,
         text: char.text ? `${char.char} ${char.text}` : char.char,
@@ -181,6 +187,7 @@ export const resinToIndicatorRenderSpec = (args: {
     candles.some((candle) => candle.pane > 0) || markers.some((marker) => marker.pane > 0) ||
     (args.viz.hlines.length > 0 && defaultPane > 0);
   const unsupported = [
+    ...([...args.viz.shapes, ...args.viz.chars].some((item) => item.location === 'absolute' && item.condition.some((value) => typeof value === 'boolean')) ? ['Resin absolute shape coordinates (runtime only exposes boolean conditions)'] : []),
     ...(args.viz.bgcolors.length ? ['bgcolor'] : []),
     ...(args.viz.fills.length ? ['fill'] : [])
   ];

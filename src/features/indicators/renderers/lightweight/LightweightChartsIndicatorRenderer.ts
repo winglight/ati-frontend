@@ -39,7 +39,8 @@ export class LightweightChartsIndicatorRenderer {
       const definition = plot.style === 'area' ? AreaSeries : plot.style === 'histogram' ? HistogramSeries : LineSeries;
       const item = chart.addSeries(definition, plot.style === 'area'
         ? { lineColor: plot.color }
-        : { color: plot.color, lineWidth: plot.lineWidth as 1 | 2 | 3 | 4 }, chartPane);
+        : { color: plot.color, lineWidth: plot.lineWidth as 1 | 2 | 3 | 4,
+          ...(plot.style === 'circles' ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: plot.lineWidth + 1 } : {}) }, chartPane);
       item.setData(plot.points.map((point) => point.value == null
         ? { time: point.time as UTCTimestamp }
         : { time: point.time as UTCTimestamp, value: point.value, ...(point.color ? { color: point.color } : {}) }));
@@ -100,18 +101,35 @@ export class LightweightChartsIndicatorRenderer {
       });
     }
 
-    const markersByPane = new Map<number, typeof spec.markers>();
+    const markersByPane = new Map<string, typeof spec.markers>();
     for (const marker of spec.markers) {
       const pane = this.chartPane(marker.pane);
-      const entries = markersByPane.get(pane) ?? [];
+      if (marker.position === 'atPriceMiddle' && !Number.isFinite(marker.price)) continue;
+      const key = `${pane}:${marker.position === 'atPriceMiddle' ? 'absolute' : 'relative'}`;
+      const entries = markersByPane.get(key) ?? [];
       entries.push(marker);
-      markersByPane.set(pane, entries);
+      markersByPane.set(key, entries);
     }
-    for (const [pane, markers] of markersByPane) {
-      const host = ensureHost(pane, markers.map((marker) => marker.time));
-      const plugin = createSeriesMarkers(host, markers.map((marker): SeriesMarker<Time> => ({
+    for (const markers of markersByPane.values()) {
+      const pane = this.chartPane(markers[0].pane);
+      const absolute = markers[0].position === 'atPriceMiddle';
+      // Absolute shapes must not depend on another plot having a non-gap bar
+      // at this time. A real (invisible) value host also preserves zero/negative y.
+      const host = absolute ? chart.addSeries(CandlestickSeries, {
+        upColor: 'transparent', downColor: 'transparent', borderVisible: false, wickVisible: false,
+        priceLineVisible: false, lastValueVisible: false
+      }, pane) : ensureHost(pane, markers.map((marker) => marker.time));
+      if (absolute) {
+        const points = new Map<number, number[]>();
+        markers.forEach((marker) => points.set(marker.time, [...(points.get(marker.time) ?? []), marker.price!]));
+        host.setData([...points].sort(([a], [b]) => a - b).map(([time, values]) => ({
+          time: time as UTCTimestamp, open: values[0], close: values[0], high: Math.max(...values), low: Math.min(...values)
+        })));
+        series.push(host);
+      }
+      const plugin = createSeriesMarkers(host, [...markers].sort((a, b) => a.time - b.time).map((marker): SeriesMarker<Time> => ({
         time: marker.time as UTCTimestamp,
-        position: marker.position,
+        ...(marker.position === 'atPriceMiddle' ? { position: marker.position, price: marker.price! } : { position: marker.position }),
         shape: marker.shape,
         color: marker.color,
         ...(marker.text ? { text: marker.text } : {}),

@@ -21,7 +21,7 @@ const optionsFor = (plot: PineTsPlotOutput, point?: { options?: Record<string, u
 const paneFor = (overlay: boolean, options: Record<string, unknown>): number =>
   overlay || options.overlay === true || options.force_overlay === true ? 0 : 1;
 const plotStyle = (style: string): IndicatorPlotSpec['style'] =>
-  style.includes('histogram') || style.includes('columns') ? 'histogram' : style.includes('area') ? 'area' : 'line';
+  style.includes('histogram') || style.includes('columns') ? 'histogram' : style.includes('area') ? 'area' : style.includes('circles') ? 'circles' : 'line';
 const markerShape = (shape: string): IndicatorMarkerSpec['shape'] => {
   if (shape.includes('arrow_up') || shape.includes('triangle_up') || shape.includes('label_up')) return 'arrowUp';
   if (shape.includes('arrow_down') || shape.includes('triangle_down') || shape.includes('label_down')) return 'arrowDown';
@@ -30,7 +30,7 @@ const markerShape = (shape: string): IndicatorMarkerSpec['shape'] => {
 };
 const markerPosition = (location: string): IndicatorMarkerSpec['position'] => {
   if (location.toLowerCase().includes('below') || location.toLowerCase() === 'bottom') return 'belowBar';
-  if (location.toLowerCase().includes('absolute')) return 'inBar';
+  if (location.toLowerCase().includes('absolute')) return 'atPriceMiddle';
   return 'aboveBar';
 };
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -256,15 +256,17 @@ export const pineTsToIndicatorRenderSpec = (args: {
     if (style === 'shape' || style === 'char') {
       plot.data.forEach((point, pointIndex) => {
         const numeric = asNumber(point.value);
-        if (point.value !== true && (numeric == null || numeric === 0)) return;
         const options = optionsFor(plot, point);
         const shape = String(options.shape ?? (numeric != null && numeric < 0 ? 'shape_arrow_down' : 'shape_arrow_up'));
+        const position = markerPosition(String(options.location ?? (shape.includes('down') ? 'AboveBar' : 'BelowBar')));
+        if (position === 'atPriceMiddle' ? numeric == null : point.value !== true && (numeric == null || numeric === 0)) return;
         const text = asString(options.text) ?? (style === 'char' ? asString(options.char) : null);
         markers.push({
           id: `${args.indicatorId}:marker:${plotIndex}:${pointIndex}`,
           pane: paneFor(args.output.overlay, options),
           time: seconds(point.time),
-          position: markerPosition(String(options.location ?? (shape.includes('down') ? 'AboveBar' : 'BelowBar'))),
+          position,
+          ...(position === 'atPriceMiddle' ? { price: numeric! } : {}),
           shape: markerShape(shape),
           color: asString(options.color) ?? FALLBACK_COLOR,
           ...(text ? { text } : {})
