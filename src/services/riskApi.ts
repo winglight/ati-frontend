@@ -103,6 +103,7 @@ export interface AccountRiskIdentity {
 }
 
 export interface GlobalHaltDiagnosticsResponse {
+  haltStateHash?: string | null;
   settings_status?: string | null;
   evaluation_status?: string | null;
   riskIdentity?: AccountRiskIdentity;
@@ -391,19 +392,31 @@ export const fetchGlobalHaltDiagnostics = async (
   );
 };
 
+export interface GlobalHaltResetResponse {
+  cleared: boolean;
+  currentAccountRiskStillApplies?: boolean;
+  targetChanged?: boolean;
+  resetScopeHash?: string;
+  resetRequestId?: string;
+  replayed?: boolean;
+  haltStateHash?: string;
+}
+
 export const clearGlobalHalt = async (
   token: string,
-  brokerAccountId: string
-): Promise<{ cleared: boolean }> => {
+  brokerAccountId: string,
+  expectedScopeHash?: string,
+  expectedHaltStateHash?: string
+): Promise<GlobalHaltResetResponse> => {
   if (!token || !brokerAccountId) {
     throw new Error('Authentication and a selected broker account are required');
   }
-  const result = await fetchJson<{ cleared: boolean }>(
-    `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+  const result = await fetchJson<GlobalHaltResetResponse>(
+    `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}${expectedScopeHash ? `&expected_scope_hash=${encodeURIComponent(expectedScopeHash)}` : ''}${expectedHaltStateHash ? `&expected_halt_state_hash=${encodeURIComponent(expectedHaltStateHash)}` : ''}&reset_request_id=${encodeURIComponent(crypto.randomUUID())}`,
     token,
     { method: 'POST' }
   );
-  if (result.cleared && typeof window !== 'undefined') {
+  if (result.cleared && !result.targetChanged && !result.currentAccountRiskStillApplies && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('risk-global-halt-changed'));
   }
   return result;
@@ -1297,3 +1310,4 @@ export const publishExitIntent = async (
     body: JSON.stringify(input)
   });
 };
+
