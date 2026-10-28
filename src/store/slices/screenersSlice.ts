@@ -43,6 +43,12 @@ const screenersSlice = createSlice({
   name: 'screeners',
   initialState: initialScreenersState,
   reducers: {
+    screenersRealtimeUnavailable(state) {
+      state.status = 'failed';
+      state.error = 'screeners_service_unavailable';
+      // Do not reconnect the shared socket or turn unavailability into a retry loop.
+      state.realtime.needsSnapshot = false;
+    },
     screenersRealtimeConnectionChanged(state, action: PayloadAction<boolean>) {
       state.realtime.connected = action.payload;
     },
@@ -63,6 +69,10 @@ const screenersSlice = createSlice({
       }
       if (typeof sequence === 'number') {
         state.realtime.lastSequence = sequence;
+      }
+      if (isSnapshot && state.error === 'screeners_service_unavailable') {
+        state.error = null;
+        state.status = 'succeeded';
       }
       if (isSnapshot) {
         state.realtime.needsSnapshot = false;
@@ -194,6 +204,7 @@ const screenersSlice = createSlice({
           return;
         }
         state.status = 'succeeded';
+        state.error = null;
         state.itemsById = Object.fromEntries(
           action.payload.items.map((item) => [item.definition.id, item])
         );
@@ -212,9 +223,11 @@ const screenersSlice = createSlice({
 });
 
 export const {
+  screenersRealtimeUnavailable,
   screenersRealtimeConnectionChanged,
   screenersRealtimeEnvelopeReceived,
   screenersSnapshotRequested
 } = screenersSlice.actions;
 
 export default screenersSlice.reducer;
+
