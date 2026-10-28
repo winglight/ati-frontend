@@ -305,6 +305,7 @@
         "request": "Request ID",
         "search": "Search Text",
         "module_all": "All Modules",
+        "module_options": "Options service",
         "level_all": "All",
         "range_options": {
           "today": "Today",
@@ -1922,3 +1923,4 @@
     }
   }
 }
+

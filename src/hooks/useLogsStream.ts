@@ -36,7 +36,11 @@ export const useLogsStream = (active: boolean) => {
       dispatch(logsStreamStatusChanged({ status: 'connecting' }));
       void subscribeLogs({
         ...params, afterSequence: store.getState().logs.latestSequence ?? undefined
-      }, token, controller.signal, (payload) => dispatch(logsStreamReceived(payload))).catch((error: unknown) => {
+      }, token, controller.signal, (payload) => {
+        if (!controller.signal.aborted && streams.get(store)?.controller === controller) {
+          dispatch(logsStreamReceived(payload));
+        }
+      }).catch((error: unknown) => {
         if (!controller.signal.aborted) dispatch(logsStreamStatusChanged({
           status: 'failed', error: error instanceof Error ? error.message : 'Log stream failed'
         }));
@@ -56,3 +60,4 @@ export const useLogsStream = (active: boolean) => {
     };
   }, [active, token, autoTail, page, pageSize, status, filters, dispatch, store]);
 };
+

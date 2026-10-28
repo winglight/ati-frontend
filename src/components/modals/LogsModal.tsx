@@ -8,6 +8,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { fetchLogs } from '@store/thunks/logs';
 import { useTranslation } from '@i18n';
 import { displayLogLevel } from '@utils/runtimeDisplayLabels';
+import { matchesLogModule } from '@utils/logModules';
 import {
   resetFilters,
   setAutoTail,
@@ -222,9 +223,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
 
     return logsState.entries.filter((entry) => {
       if (moduleTokens.length > 0) {
-        const logger = normalize(entry.logger).toLowerCase();
-        const moduleMatch = moduleTokens.some((token) => logger.includes(token));
-        if (!moduleMatch) {
+        if (!matchesLogModule(entry, moduleTokens)) {
           return false;
         }
       }
@@ -396,7 +395,9 @@ function LogsModal({ open, onClose }: LogsModalProps) {
               >
                 {moduleOptions.map((option) => (
                   <option key={option} value={option}>
-                    {option === 'all' ? t('logs.modal.filters.module_all') : option}
+                    {option === 'all' ? t('logs.modal.filters.module_all')
+                      : ['options_service', 'options-service'].includes(option)
+                        ? t('logs.modal.filters.module_options') : option}
                   </option>
                 ))}
               </select>
@@ -588,3 +589,4 @@ function LogsModal({ open, onClose }: LogsModalProps) {
 }
 
 export default LogsModal;
+
