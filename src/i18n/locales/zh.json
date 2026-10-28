@@ -305,6 +305,7 @@
         "request": "请求标识",
         "search": "搜索文本",
         "module_all": "全部模块",
+        "module_options": "期权服务",
         "level_all": "全部",
         "range_options": {
           "today": "今日",
@@ -1922,3 +1923,4 @@
     }
   }
 }
+
