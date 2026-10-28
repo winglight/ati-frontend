@@ -742,6 +742,7 @@ export const resolveRiskPrice = (
             </div>
           </div>
           <PineEnabledMarketChart
+            dataKey={selectedSymbol + ":" + selectedTimeframe}
             bars={renderableBars}
             height={chartHeight}
             overlays={overlays}
@@ -778,3 +779,4 @@ export const resolveRiskPrice = (
 }
 
 export default MarketMonitorPanel;
+
