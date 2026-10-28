@@ -8,7 +8,7 @@
     "build": "npm run typecheck && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings 0",
-    "test": "rm -rf .tests-dist && tsc -p tsconfig.tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/lifecycle.mjs",
+    "test": "rm -rf .tests-dist && tsc -p tsconfig.tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/lifecycle.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/incremental.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/renderer-incremental.mjs",
     "test:broker-runtime": "rm -rf .broker-tests-dist && tsc -p tsconfig.broker-runtime-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/services/brokerRuntimeApi.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/services/brokerRuntimeEvents.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/store/slices/brokerRuntimeSlice.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/components/layout/BrokerAdapterSelector.test.js",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run build && npm run test",
@@ -52,3 +52,4 @@
     "vite": "^5.4.21"
   }
 }
+

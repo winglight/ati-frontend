@@ -6,6 +6,7 @@ import type {
   ISeriesApi,
   ISeriesPrimitive,
   SeriesType,
+  SeriesAttachedParameter,
   Time,
   UTCTimestamp
 } from 'lightweight-charts';
@@ -24,10 +25,16 @@ class PineDrawingRenderer implements IPrimitivePaneRenderer {
   constructor(
     private readonly chart: IChartApi,
     private readonly series: ISeriesApi<SeriesType>,
-    private readonly lines: IndicatorDrawingLineSpec[],
-    private readonly boxes: IndicatorDrawingBoxSpec[],
-    private readonly labels: IndicatorDrawingLabelSpec[]
+    private lines: IndicatorDrawingLineSpec[],
+    private boxes: IndicatorDrawingBoxSpec[],
+    private labels: IndicatorDrawingLabelSpec[]
   ) {}
+
+  update(lines: IndicatorDrawingLineSpec[], boxes: IndicatorDrawingBoxSpec[], labels: IndicatorDrawingLabelSpec[]): void {
+    this.lines = lines;
+    this.boxes = boxes;
+    this.labels = labels;
+  }
 
   draw(target: DrawingTarget): void {
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
@@ -120,6 +127,9 @@ class PineDrawingRenderer implements IPrimitivePaneRenderer {
 
 export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   private readonly view: IPrimitivePaneView;
+  private readonly renderer: PineDrawingRenderer;
+  private requestUpdate: (() => void) | undefined;
+  private snapshot: string;
 
   constructor(
     chart: IChartApi,
@@ -128,11 +138,29 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
     boxes: IndicatorDrawingBoxSpec[],
     labels: IndicatorDrawingLabelSpec[]
   ) {
-    const renderer = new PineDrawingRenderer(chart, series, lines, boxes, labels);
-    this.view = { zOrder: () => 'top', renderer: () => renderer };
+    this.renderer = new PineDrawingRenderer(chart, series, lines, boxes, labels);
+    this.snapshot = JSON.stringify([lines, boxes, labels]);
+    this.view = { zOrder: () => 'top', renderer: () => this.renderer };
+  }
+
+  attached({ requestUpdate }: SeriesAttachedParameter<Time>): void {
+    this.requestUpdate = requestUpdate;
+  }
+
+  detached(): void {
+    this.requestUpdate = undefined;
+  }
+
+  update(lines: IndicatorDrawingLineSpec[], boxes: IndicatorDrawingBoxSpec[], labels: IndicatorDrawingLabelSpec[]): void {
+    const snapshot = JSON.stringify([lines, boxes, labels]);
+    if (snapshot === this.snapshot) return;
+    this.snapshot = snapshot;
+    this.renderer.update(lines, boxes, labels);
+    this.requestUpdate?.();
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
     return [this.view];
   }
 }
+
