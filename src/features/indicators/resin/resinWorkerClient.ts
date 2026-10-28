@@ -58,6 +58,9 @@ export class ResinWorkerClient {
   }
 
   cancelPending(): void {
+    // Bar updates request cancellation before each run. A completed worker is
+    // reusable; terminating it here downloaded/recreated Resin every tick.
+    if (!this.pending.size) return;
     this.dispose(new Error('Indicator request superseded'));
   }
 
@@ -73,3 +76,4 @@ export class ResinWorkerClient {
     this.worker = null;
   }
 }
+

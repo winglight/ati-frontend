@@ -2081,7 +2081,9 @@ export class MarketRealtimeClient {
 
   private unsubscribeFromTopics(topics: string[]) {
     const normalized = this.normalizeTopics(topics);
-    if (!normalized.length) {
+    // A closed transport has already discarded its subscriptions. Cleanup
+    // must not try to send an unsubscribe and report a spurious failure.
+    if (!normalized.length || !this.socketHandle?.isOpen()) {
       return;
     }
     const sent = this.send({
@@ -2294,3 +2296,4 @@ export class MarketRealtimeClient {
     }
   }
 }
+
