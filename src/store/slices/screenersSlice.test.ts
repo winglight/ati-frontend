@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import reducer, {
   initialScreenersState,
+  screenersRealtimeUnavailable,
   screenersRealtimeEnvelopeReceived,
   screenersSnapshotRequested
 } from './screenersSlice.js';
@@ -218,5 +219,26 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(evaluated[0].price, 10.25);
     assert.equal(evaluated[0].enrichmentStatus, 'LOADING');
     assert.equal(evaluated[0].enrichmentStage, 'MARKET_SNAPSHOT');
+  });
+});
+
+
+describe('Screeners availability', () => {
+  it('retains existing data and shared connection without scheduling retries', () => {
+    const before = { ...initialScreenersState, order: ['existing'],
+      realtime: { ...initialScreenersState.realtime, connected: true, needsSnapshot: true } };
+    const after = reducer(before, screenersRealtimeUnavailable());
+    assert.equal(after.status, 'failed');
+    assert.equal(after.error, 'screeners_service_unavailable');
+    assert.deepEqual(after.order, ['existing']);
+    assert.equal(after.realtime.connected, true);
+    assert.equal(after.realtime.needsSnapshot, false);
+    assert.deepEqual(reducer(after, screenersRealtimeUnavailable()), after);
+  });
+  it('clears the unavailable error after a successful empty REST snapshot', () => {
+    const failed = reducer(initialScreenersState, screenersRealtimeUnavailable());
+    const recovered = reducer(failed, loadScreenerSummaries.fulfilled({ items: [] }, 'recovered'));
+    assert.equal(recovered.status, 'succeeded');
+    assert.equal(recovered.error, null);
   });
 });

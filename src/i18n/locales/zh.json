@@ -1168,6 +1168,7 @@
       "screener_deployment_symbol_already_active": "该股票已有活动中的交易 deployment，请先停止现有 deployment。",
       "screeners_trade_parameters_invalid": "必须指定股票；交易数量必须大于 0；最大成交次数必须是正整数。",
       "screeners_invalid_response": "Screener 服务返回了异常数据，请刷新页面后重试。",
+      "screeners_service_unavailable": "Screeners 服务暂不可用，请检查服务状态与注册信息后刷新。",
       "screeners_request_failed": "Screener 操作失败，请重试。",
       "default": "无法完成 Screener 操作，请刷新页面后重试；如果问题持续，请在“详情”中检查配置。"
     },

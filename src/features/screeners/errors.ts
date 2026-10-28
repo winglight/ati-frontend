@@ -18,6 +18,7 @@ const USER_FACING_ERROR_CODES = new Set([
   'screener_deployment_symbol_already_active',
   'screeners_trade_parameters_invalid',
   'screeners_invalid_response',
+  'screeners_service_unavailable',
   'screeners_request_failed'
 ]);
 
@@ -36,3 +37,4 @@ export const formatScreenerError = (value: unknown, t: Translate): string => {
     ? t(`screeners.errors.${code}`)
     : t('screeners.errors.default');
 };
+
