@@ -30,6 +30,17 @@ assert(chart.items.find(i=>i.kind==='Candlestick').data.length===1,'locale rebui
 view.rerender(React.createElement(Chart,{...props,height:800,indicatorLayers:[layer('two')]}));
 assert.equal(chart.panes().length,2);
 assert(Math.abs(chart.panes()[1].factor-.15)<1e-8,'remaining custom pane retains its identity after reindex');
+const tableSpec=spec('tables');
+tableSpec.tables=[{id:'a',position:'top_right',cells:[[{text:'first'}]]},{id:'b',position:'bottom_right',cells:[[{text:'second'}]]}];
+view.rerender(React.createElement(Chart,{...props,indicatorLayers:[{id:'tables',visible:true,renderSpec:tableSpec}]}));
+const tables=[...view.container.querySelectorAll('[data-source-position]')];
+assert.equal(tables.length,2);
+assert.deepEqual(tables.map(table=>table.dataset.position),['top_left','top_left'],'all visible tables use upper-left presentation');
+assert.deepEqual(tables.map(table=>table.dataset.sourcePosition),['top_right','bottom_right'],'source positions remain inspectable');
+assert.deepEqual(tableSpec.tables.map(table=>table.position),['top_right','bottom_right'],'render does not mutate indicator protocol');
+assert.equal(tables[0].textContent,'first');assert.equal(tables[1].textContent,'second');
+view.rerender(React.createElement(Chart,{...props,indicatorLayers:[{id:'tables',visible:false,renderSpec:tableSpec}]}));
+assert.equal(view.container.querySelectorAll('[data-source-position]').length,0,'hidden indicator tables disappear');
 cleanup();assert(chart.removed,'unmount disposes safely');
 // Pure absolute shapes: no other price host, two different y at the same time.
 const shapeSpec=spec();shapeSpec.plots=[];shapeSpec.markers=[{id:'g',pane:1,time:1,position:'atPriceMiddle',price:-40,shape:'circle',color:'green'},{id:'o',pane:1,time:1,position:'atPriceMiddle',price:40,shape:'circle',color:'orange'},{id:'z',pane:1,time:2,position:'atPriceMiddle',price:0,shape:'circle',color:'green'}];
@@ -41,3 +52,4 @@ assert.deepEqual(markerPlugins.at(-1).markers.map(m=>[m.price,m.color]),[[-40,'g
 handle.remove();assert(markerPlugins.at(-1).detached);assert.equal(rendered.items.length,0);
 console.log('React chart lifecycle, manual resize, locale, marker coordinates/autoscale regressions passed');
 dom.window.close();
+
