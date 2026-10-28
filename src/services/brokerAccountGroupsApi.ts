@@ -2,6 +2,7 @@ import { requestBrokerProfile } from './brokerProfilesApi';
 
 export interface BrokerLogicalAccount {
   id: string;
+  identity_status?: 'AVAILABLE' | 'HISTORY_UNVERIFIED';
   masked?: string | null;
   display_name?: string | null;
   currency?: string | null;
@@ -60,3 +61,4 @@ export function accountSnapshotIdentity(payload: unknown, profileId?: string): s
   if (!native && !logical) return null;
   return JSON.stringify([value.broker_profile_id ?? account.broker_profile_id ?? '', logical, native]);
 }
+

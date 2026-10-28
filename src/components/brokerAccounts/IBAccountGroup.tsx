@@ -101,7 +101,9 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
   }, [profileId, token]);
 
   const selected = group?.accounts.find(account => account.id === selectedAccountId) ?? null;
-  const label = (account: BrokerLogicalAccount) => `${account.environment_source === 'USER_CONFIRMED' ? account.environment : 'UNKNOWN'} · ${account.display_name || account.masked || l('Registered account', '已登记账户')}`;
+  const currentAccounts = group?.accounts.filter(account => account.identity_status !== 'HISTORY_UNVERIFIED') ?? [];
+  const historicalAccounts = group?.accounts.filter(account => account.identity_status === 'HISTORY_UNVERIFIED') ?? [];
+  const label = (account: BrokerLogicalAccount) => `${account.identity_status === 'HISTORY_UNVERIFIED' ? l('Historical record · ', '历史记录 · ') : ''}${account.environment_source === 'USER_CONFIRMED' ? account.environment : 'UNKNOWN'} · ${account.display_name || account.masked || l('Registered account', '已登记账户')}`;
   const verifyReset = async (accountId: string, generation: number) => {
     try {
       const current = await fetchGlobalHaltDiagnostics(token, accountId, { fresh: true });
@@ -180,10 +182,27 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
     {group ? <>
       <p>{l('Gateway observed', 'Gateway 实际观察')}：{group.observed.status === 'UNAVAILABLE' ? l('Unavailable / reconnecting', '暂不可用 / 重连中') : group.observed.environment_source === 'USER_CONFIRMED' ? group.observed.environment : 'UNKNOWN'} · {group.observed.masked || '—'}</p>
       <div className={styles.actions}>
-        {group.accounts.map(account => <button key={account.id} type="button" disabled={busy} aria-pressed={selectedAccountId === account.id} className={selectedAccountId === account.id ? styles.primaryButton : styles.secondaryButton} onClick={() => { setNotice(null); onSelect(account); }}>
+        {currentAccounts.map(account => <button key={account.id} type="button" disabled={busy} aria-pressed={selectedAccountId === account.id} className={selectedAccountId === account.id ? styles.primaryButton : styles.secondaryButton} onClick={() => { setNotice(null); onSelect(account); }}>
           {l('View', '查看')} {label(account)}{account.id === group.observed.account_id ? l(' · Connected', ' · 当前连接') : ''}{account.id === group.execution_account_id ? l(' · Execution target', ' · 执行目标') : ''}{account.status === 'disabled' ? l(' · Retained account', ' · 保留账户') : ''}
         </button>)}
       </div>
+      {historicalAccounts.length ? <details open={selected?.identity_status === 'HISTORY_UNVERIFIED' || undefined}>
+        <summary>{l('Historical records — identity unavailable', '历史记录 — 身份不可验证')} ({historicalAccounts.length})</summary>
+        <p>{l('These retained ledgers are not additional verified IB accounts. Matching masked endings do not prove identity; records and risk histories are never merged.', '这些保留账本不代表额外的已确认 IB 账户。掩码尾号相同不能证明身份，不会合并记录或风控历史。')}</p>
+        <div className={styles.actions}>{historicalAccounts.map(account => <button key={account.id} type="button" disabled={busy} aria-pressed={selectedAccountId === account.id} className={selectedAccountId === account.id ? styles.primaryButton : styles.secondaryButton} onClick={() => { setNotice(null); onSelect(account); }}>
+          {l('View historical record', '查看历史记录')} · {label(account)}{account.id === group.execution_account_id ? l(' · Execution target', ' · 执行目标') : ''}
+        </button>)}</div>
+      </details> : null}
+      <details>
+        <summary>{l('What do these controls do? How do I switch accounts?', '这些按钮有什么用？如何切换账户？')}</summary>
+        <ul>
+          <li>{l('View selects the details and risk ledger shown here; it does not change the trading account.', '查看仅选择此处显示的详情和风控账本，不改变交易账户。')}</li>
+          <li>{l('Refresh observation reloads the connected Gateway identity and registered records; it does not reconnect or switch Gateway.', '刷新观察重新读取 Gateway 连接身份和登记记录，不重连或切换 Gateway。')}</li>
+          <li>{l('Reset selected account halt clears only that account’s risk halt after confirmation. It is not a switch or a data reset.', '重置选中账户暂停在确认后仅解除该账户风控暂停，不切换账户，也不清空数据。')}</li>
+          <li>{l('Confirm account environment label only records your PAPER/LIVE label for the connected account; it does not switch accounts.', '确认账户环境标签仅记录当前连接账户的 PAPER/LIVE 标签，不切换账户。')}</li>
+          <li>{l('To change the actual Paper/Live connection, an authorized operator must run scripts/maintenance/switch_ib_account_mode.sh <paper|live> on the installed host. This recreates broker services and interrupts the connection. Afterward, refresh and verify both Connected and Execution target before trading.', '要切换实际 Paper/Live 连接，需由获授权操作员在安装主机运行 scripts/maintenance/switch_ib_account_mode.sh <paper|live>。此操作会重建券商相关服务并中断连接；完成后刷新，交易前核对“当前连接”和“执行目标”。')}</li>
+        </ul>
+      </details>
       {!group.accounts.length ? <p>{l('No registered accounts yet. Unknown environment is not assumed to be Paper.', '尚无已登记账户；未知环境不会默认视为 Paper。')}</p> : null}
       <div className={styles.actions}>
         <button type="button" className={styles.secondaryButton} onClick={() => reload.current(true)} disabled={busy}>{l('Refresh observation', '刷新观察')}</button>
@@ -217,3 +236,4 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
     </Modal>
   </section>;
 }
+
