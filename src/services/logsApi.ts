@@ -41,6 +41,7 @@ export interface LogEntryPayload {
   level?: string | null;
   message?: string | null;
   logger?: string | null;
+  module?: string | null;
   request_id?: string | null;
   context?: unknown;
   raw?: string | null;
@@ -79,6 +80,7 @@ export interface LogEntry {
   level: string;
   message: string;
   logger: string | null;
+  module?: string | null;
   requestId: string | null;
   context: Record<string, unknown>;
   raw: string | null;
@@ -169,6 +171,7 @@ const mapEntry = (payload: LogEntryPayload): LogEntry => {
     level: normalizeLevel(payload.level),
     message: normalizeString(payload.message, '') ?? '',
     logger: normalizeString(payload.logger),
+    module: normalizeString(payload.module),
     requestId: normalizeString(payload.request_id),
     context,
     raw: normalizeString(payload.raw)
@@ -473,3 +476,4 @@ export const fetchLogDetails = async (logId: string, token: string, signal: Abor
     redacted: payload.redacted === true
   };
 };
+

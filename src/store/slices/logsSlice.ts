@@ -18,6 +18,7 @@ interface LogsFiltersState {
 
 export interface LogsState {
   status: LogsStatus;
+  activeRequestId?: string;
   entries: LogEntry[];
   total: number;
   page: number;
@@ -162,7 +163,8 @@ const logsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchLogs.pending, (state) => {
+      .addCase(fetchLogs.pending, (state, action) => {
+        state.activeRequestId = action.meta.requestId;
         state.status = 'loading';
         state.error = null;
         state.streamStatus = 'idle';
@@ -170,6 +172,8 @@ const logsSlice = createSlice({
         state.sourcePaths = [];
       })
       .addCase(fetchLogs.fulfilled, (state, action) => {
+        if (state.activeRequestId !== action.meta.requestId) return;
+        state.activeRequestId = undefined;
         const previousFilters = state.filters;
         const requestedModule =
           (typeof action.meta.arg?.module === 'string' && action.meta.arg.module.trim()
@@ -200,6 +204,8 @@ const logsSlice = createSlice({
         state.streamError = null;
       })
       .addCase(fetchLogs.rejected, (state, action) => {
+        if (state.activeRequestId !== action.meta.requestId) return;
+        state.activeRequestId = undefined;
         state.status = 'failed';
         state.error = (action.payload as string) ?? action.error.message ?? '加载日志失败';
         state.streamStatus = 'failed';
@@ -226,3 +232,4 @@ export const {
 } = logsSlice.actions;
 
 export default logsSlice.reducer;
+
