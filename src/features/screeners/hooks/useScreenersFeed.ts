@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadScreenerSummaries } from '@store/thunks/screeners';
 import {
+  screenersRealtimeUnavailable,
   screenersRealtimeConnectionChanged,
   screenersRealtimeEnvelopeReceived,
   screenersSnapshotRequested
@@ -27,6 +28,7 @@ export const useScreenersFeed = () => {
     }
     const subscription = subscribeScreenersRealtime({
       tokenProvider: () => token,
+      onUnavailable: () => dispatch(screenersRealtimeUnavailable()),
       onConnectionChange: (connected) => dispatch(screenersRealtimeConnectionChanged(connected)),
       onEnvelope: (envelope) => dispatch(screenersRealtimeEnvelopeReceived(envelope))
     });
@@ -43,3 +45,4 @@ export const useScreenersFeed = () => {
 
   return state;
 };
+

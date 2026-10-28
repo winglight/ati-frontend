@@ -6,6 +6,7 @@ const TOPICS = ['screener.runtime.summary', 'screener.runtime.event', 'screener.
 export interface ScreenersRealtimeHandlers {
   tokenProvider: () => string | null;
   onEnvelope: (envelope: ScreenerRealtimeEnvelope) => void;
+  onUnavailable?: () => void;
   onConnectionChange?: (connected: boolean) => void;
 }
 
@@ -31,6 +32,15 @@ export const subscribeScreenersRealtime = (
       if (!value || typeof value !== 'object') {
         return;
       }
+      const error = value as Record<string, unknown>;
+      if (
+        error.type === 'error' && error.action === 'subscribe'
+        && error.topic === 'screener.runtime.summary'
+        && error.code === 'screeners_service_unavailable'
+      ) {
+        handlers.onUnavailable?.();
+        return;
+      }
       const envelope = value as Partial<ScreenerRealtimeEnvelope>;
       if (!TOPICS.includes(envelope.event as typeof TOPICS[number]) || !envelope.payload) {
         return;
@@ -40,3 +50,4 @@ export const subscribeScreenersRealtime = (
   });
   return subscription;
 };
+

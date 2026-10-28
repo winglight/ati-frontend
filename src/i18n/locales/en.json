@@ -1168,6 +1168,7 @@
       "screener_deployment_symbol_already_active": "This symbol already has an active trading deployment. Stop it before creating another one.",
       "screeners_trade_parameters_invalid": "A symbol is required, trade quantity must be positive, and maximum completed trades must be a positive integer.",
       "screeners_invalid_response": "The Screener service returned an invalid response. Refresh the page and try again.",
+      "screeners_service_unavailable": "Screeners service is unavailable. Check service status and registration, then refresh.",
       "screeners_request_failed": "The Screener operation failed. Please try again.",
       "default": "The Screener operation could not be completed. Refresh the page and try again; if the problem continues, review the configuration in Details."
     },
