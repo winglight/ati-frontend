@@ -123,7 +123,32 @@ try {
   assert.equal(ui.queryByText(/halt cleared. Other accounts/),null);
   ui.rerender(<Harness token="new-login" readOnly/>);
   assert.equal(ui.queryByRole('button',{name:'Reset selected account halt'}),null);
+  cleanup();
+  delayReset=false;
+  group={...group,accounts:[{...paper,masked:'****1234',identity_status:'AVAILABLE'},
+    {...live,masked:'****1234',identity_status:'AVAILABLE'},
+    {...paper,id:'legacy-id',masked:'****1234',identity_status:'HISTORY_UNVERIFIED'}]};
+  const beforeView=writes.length;
+  const historyUi=render(<Harness/>);
+  await historyUi.findByRole('button',{name:/View PAPER/});
+  assert.equal(historyUi.getAllByRole('button',{name:/^View (PAPER|LIVE)/}).length,2);
+  const history=historyUi.getByText(/Historical records — identity unavailable/).closest('details')!;
+  fireEvent.click(historyUi.getByText(/Historical records — identity unavailable/));
+  history.open=true;
+  fireEvent.click(historyUi.getByRole('button',{name:/View historical record/}));
+  assert.equal(historyUi.getByRole('button',{name:/View historical record/}).getAttribute('aria-pressed'),'true');
+  assert.equal(writes.length,beforeView);
+  fireEvent.click(historyUi.getByRole('button',{name:'Reset selected account halt'}));
+  assert(historyUi.getByRole('dialog').textContent?.includes('Historical record · PAPER'));
+  fireEvent.click(historyUi.getByRole('button',{name:'Confirm reset'}));
+  await waitFor(()=>assert.equal(writes.length,beforeView+1));
+  assert(writes[writes.length-1]!.url.includes('broker_account_id=legacy-id'));
+  assert(historyUi.getByText(/Matching masked endings do not prove identity/));
+  assert(historyUi.getByText(/switch_ib_account_mode.sh/));
+  assert(historyUi.getByText(/does not reconnect or switch Gateway/));
+  assert.equal(group.execution_account_id,'paper-id');
 } finally {
   cleanup(); globalThis.fetch=originalFetch; globalThis.WebSocket=originalSocket; window.WebSocket=originalWindowSocket;
 }
 console.log('IB account group: observation, read-only selection, reset isolation, confirmation and WS delta checks passed');
+
