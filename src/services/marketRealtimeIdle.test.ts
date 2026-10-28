@@ -36,6 +36,8 @@ const previousTimeout = globalThis.setTimeout;
 const previousWindowTimeout = window.setTimeout;
 const previousInterval = window.setInterval;
 const previousNow = Date.now;
+const previousWarn = console.warn;
+const warnings: unknown[][] = [];
 const timers: Array<{ callback: () => void; delay: number }> = [];
 let intervals = 0;
 const actions: AnyAction[] = [];
@@ -45,6 +47,7 @@ const client = new MarketRealtimeClient({
 });
 
 try {
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
   globalThis.WebSocket = Socket as unknown as typeof WebSocket;
   window.WebSocket = Socket as unknown as typeof WebSocket;
   const timeout = ((callback: () => void, delay: number) => {
@@ -74,9 +77,21 @@ try {
     'protocol heartbeat should remain active independently of business data');
   assert(!actions.some((action) => action.type === 'market/setMarketConnectionStatus' && action.payload?.status === 'reconnecting'),
     'silence must not produce a reconnecting business status');
-  socket.emit('error');
+  // Healthy disconnect must still explicitly unsubscribe.
+  await client.disconnect();
+  assert(socket.messages.some(message => message.action === 'unsubscribe'), 'open transport sends unsubscribe');
+  await client.connect();
+  const recovered = Socket.instances[Socket.instances.length - 1];
+  recovered.readyState = Socket.OPEN;
+  recovered.emit('open');
+  recovered.readyState = Socket.CLOSED;
+  recovered.emit('close', {code:1006,reason:'fixture',wasClean:false});
   assert(actions.some((action) => action.type === 'market/setMarketConnectionStatus' && action.payload?.status === 'reconnecting'),
     'actual transport errors must still trigger recovery');
+  await client.disconnect();
+  assert(!recovered.messages.some(message => message.action === 'unsubscribe'), 'closed transport does not send unsubscribe');
+  assert(!warnings.some(args => String(args[0]).includes('failed to send unsubscribe')), 'closed cleanup must not log false unsubscribe failure');
+  assert(warnings.some(args => String(args[0]).includes('WebSocket closed')), 'actual unexpected close remains observable');
 } finally {
   await client.disconnect();
   globalThis.WebSocket = previousSocket;
@@ -85,6 +100,8 @@ try {
   window.setTimeout = previousWindowTimeout;
   window.setInterval = previousInterval;
   Date.now = previousNow;
+  console.warn = previousWarn;
 }
 
 console.log('Market silence never polls or resubscribes; native transport recovery remains available');
+

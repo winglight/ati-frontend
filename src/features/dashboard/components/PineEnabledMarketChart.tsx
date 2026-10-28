@@ -588,7 +588,7 @@ export default function PineEnabledMarketChart({
         </div>
       ) : null}
       {indicatorTables.length ? <div className={styles.indicatorTableLayer} aria-label={t('dashboard.kline.chart.indicator_tables')}>
-        {indicatorTables.map((table) => <div key={table.id} className={styles.indicatorTableAnchor} data-position={table.position}>
+        {indicatorTables.map((table) => <div key={table.id} className={styles.indicatorTableAnchor} data-position="top_left" data-source-position={table.position}>
           <table
             className={styles.indicatorTable}
             style={{
@@ -634,4 +634,5 @@ export default function PineEnabledMarketChart({
     </div>
   );
 }
+
 
