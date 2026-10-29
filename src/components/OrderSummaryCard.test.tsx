@@ -87,6 +87,17 @@ assert(
   'Market orders should no longer display the 市价 label before the price'
 );
 
+const filledStop = makeOrder({ type: 'stop', status: 'filled', quantity: 2, filled: 2,
+  stopPrice: 29705.75, price: 29705.75, limitPrice: null, fillPrice: 29691 });
+const filledStopRender = renderOrder(filledStop);
+assert(filledStopRender.includes('@29691.00') && !filledStopRender.includes('@29705.75'),
+  'Filled stop orders must display actual execution average rather than the planned stop threshold');
+const unknownFilledPrice = renderOrder({ ...filledStop, fillPrice: null });
+assert(!unknownFilledPrice.includes('@29705.75'), 'Missing execution evidence must not fall back to the stop threshold');
+const filledLimit = renderOrder(makeOrder({ status: 'filled', filled: 2, fillPrice: 4198.5 }));
+assert(filledLimit.includes('@4198.50') && !filledLimit.includes('@4200.00'),
+  'Filled limit orders must display actual execution average rather than the opening limit');
+
 const riskOrder = makeOrder({ source: 'risk', orderSource: 'risk', ruleId: 'TP' });
 const riskRender = renderOrder(riskOrder);
 assert(

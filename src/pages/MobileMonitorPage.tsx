@@ -1300,7 +1300,9 @@ function MobileMonitorPage() {
                   <div className={styles.heroLabel}>{l('Account Equity (USD)', '账户净值 (USD)')}</div>
                   <div className={styles.heroValue}>{formatMoney(account?.equity)}</div>
                   <div className={styles.heroDelta}>
-                    {formatSignedMoney(account?.pnlRealizedToday ?? ((account?.pnlRealized ?? 0) + (account?.pnlUnrealized ?? 0)))}
+                    {account?.pnlRealizedToday != null ? formatSignedMoney(account.pnlRealizedToday) :
+                      account?.pnlRealized != null && account.pnlUnrealized != null
+                        ? formatSignedMoney(account.pnlRealized + account.pnlUnrealized) : '—'}
                   </div>
                 </div>
                 <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('Open equity curve', '打开权益曲线')}>
@@ -1310,8 +1312,8 @@ function MobileMonitorPage() {
               </div>
               <div className={styles.heroMetrics}>
                 <div><span>{l('Available Funds', '可用资金')}</span><strong>{formatMoney(account?.available)}</strong></div>
-                <div><span>{l('Total PnL', '总盈亏')}</span><strong>{formatSignedMoney((account?.pnlRealized ?? 0) + (account?.pnlUnrealized ?? 0))}</strong></div>
-                <div><span>{l('Daily PnL', '当日盈亏')}</span><strong>{formatSignedMoney(account?.pnlRealizedToday ?? 0)}</strong></div>
+                <div><span>{l('Total PnL', '总盈亏')}</span><strong>{account?.pnlRealized != null && account.pnlUnrealized != null ? formatSignedMoney(account.pnlRealized + account.pnlUnrealized) : '—'}</strong></div>
+                <div><span>{l('Daily PnL', '当日盈亏')}</span><strong>{account?.pnlRealizedToday != null ? formatSignedMoney(account.pnlRealizedToday) : '—'}</strong></div>
               </div>
             </div>
             <div className={styles.sectionHeader}>

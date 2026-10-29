@@ -102,6 +102,22 @@ export interface AccountRiskIdentity {
   tradeLossStreakEvidence?: string | null;
 }
 
+export interface GlobalHaltMetrics {
+  drawdown_ratio: number;
+  daily_pnl: number | null;
+  loss_streak_trades: number;
+  loss_streak_days: number;
+  daily_pnl_basis?: 'EQUITY_CHANGE' | 'BROKER_DAILY_PNL' | 'UNAVAILABLE';
+  opening_equity?: number | null;
+  latest_equity?: number | null;
+  equity_change?: number | null;
+  broker_daily_pnl?: number | null;
+  daily_pnl_date?: string | null;
+  daily_pnl_timezone?: string | null;
+  daily_pnl_first_observed_at?: string | null;
+  daily_pnl_last_observed_at?: string | null;
+}
+
 export interface GlobalHaltDiagnosticsResponse {
   haltStateHash?: string | null;
   settings_status?: string | null;
@@ -124,12 +140,7 @@ export interface GlobalHaltDiagnosticsResponse {
     daily_max_loss: number | null;
     single_trade_max_loss: number | null;
   };
-  metrics: {
-    drawdown_ratio: number;
-    daily_pnl: number | null;
-    loss_streak_trades: number;
-    loss_streak_days: number;
-  };
+  metrics: GlobalHaltMetrics;
   triggers: {
     drawdown: boolean | null;
     loss_streak_trades: boolean | null;
@@ -149,12 +160,7 @@ export interface GlobalHaltDiagnosticsResponse {
       daily_max_loss: number | null;
       single_trade_max_loss: number | null;
     } | null;
-    metrics?: {
-      drawdown_ratio: number;
-      daily_pnl: number | null;
-      loss_streak_trades: number;
-      loss_streak_days: number;
-    } | null;
+    metrics?: GlobalHaltMetrics | null;
     triggers?: {
       drawdown: boolean;
       loss_streak_trades: boolean;

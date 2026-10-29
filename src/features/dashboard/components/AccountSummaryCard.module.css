@@ -133,6 +133,10 @@
 .metricValuePnl {
   font-size: 0.94rem;
   font-weight: 700;
+  color: var(--color-text-tertiary);
+}
+
+.metricValuePnl[data-positive='true'] {
   color: #34d399;
 }
 

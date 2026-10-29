@@ -114,12 +114,13 @@ function OrderSummaryCard({
   const symbolLabel = order.symbol || '—';
   const symbolDisplayLabel = instrumentDisplayLabel(symbolLabel, order.secType, i18n.language);
   const sideText = order.side === 'buy' ? t('dashboard.orders.card.side.buy') : t('dashboard.orders.card.side.sell');
+  const hasExecution = order.status === 'filled';
   const entryPrice =
-    order.type === 'market'
+    hasExecution || order.type === 'market'
       ? order.fillPrice ?? null
       : order.limitPrice ?? order.price ?? order.stopPrice ?? null;
 
-  const priceMarker = order.type === 'market' ? '' : 'M';
+  const priceMarker = hasExecution || order.type === 'market' ? '' : 'M';
   const typeSummary =
     entryPrice === null || entryPrice === undefined
       ? ''
