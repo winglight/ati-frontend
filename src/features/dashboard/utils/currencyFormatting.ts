@@ -30,7 +30,8 @@ function formatNumberWithCurrencyLabel(
   return `${value.toLocaleString('en-US', options)} ${currency}`;
 }
 
-export function formatDashboardCurrency(value: number, currency: string | null | undefined) {
+export function formatDashboardCurrency(value: number | null, currency: string | null | undefined) {
+  if (value === null) return '—';
   const symbol = normalizeCurrencyCode(currency);
   const options: Intl.NumberFormatOptions = {
     style: 'currency',
@@ -45,7 +46,8 @@ export function formatDashboardCurrency(value: number, currency: string | null |
   });
 }
 
-export function formatDashboardCurrencyTitle(value: number, currency: string | null | undefined) {
+export function formatDashboardCurrencyTitle(value: number | null, currency: string | null | undefined) {
+  if (value === null) return '—';
   const symbol = normalizeCurrencyCode(currency);
   const options: Intl.NumberFormatOptions = {
     style: 'currency',

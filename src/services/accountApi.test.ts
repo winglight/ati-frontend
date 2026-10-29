@@ -32,6 +32,11 @@ assert(summary.pnlRealized === 12345.67, 'Realized PnL should parse numeric stri
 assert(summary.pnlUnrealized === -1234.56, 'Unrealized PnL should parse negative values wrapped in parentheses');
 assert(summary.pnlRealizedToday === 845.12, 'Realized today should parse optional field values when metrics are absent');
 assert(summary.assetClass === 'CRYPTO_SPOT', 'Explicit account asset class should be mapped');
+const unknownPnl = mapAccountSummary({ ...payload, metrics: { NetLiquidation: 95928.68 }, fields: {} });
+assert(unknownPnl.pnlRealized === null && unknownPnl.pnlUnrealized === null,
+  'Missing broker PnL must remain unknown rather than display as zero profit/loss');
+const zeroPnl = mapAccountSummary({ ...payload, metrics: { RealizedPnL: 0, UnrealizedPnL: 0 }, fields: {} });
+assert(zeroPnl.pnlRealized === 0 && zeroPnl.pnlUnrealized === 0, 'Explicit broker zero remains zero');
 
 const ccxtSummary = mapAccountSummary({
   account: 'okx-demo',

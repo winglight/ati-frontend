@@ -124,7 +124,7 @@ function AccountSummaryCard({
       value: formatDashboardCurrency(valuation.pnlRealized, valuation.currency),
       title: formatDashboardCurrencyTitle(valuation.pnlRealized, valuation.currency),
       variant: 'pnl',
-      positive: valuation.pnlRealized >= 0
+      positive: valuation.pnlRealized === null ? undefined : valuation.pnlRealized >= 0
     },
     {
       key: 'pnlUnrealized',
@@ -132,7 +132,7 @@ function AccountSummaryCard({
       value: formatDashboardCurrency(valuation.pnlUnrealized, valuation.currency),
       title: formatDashboardCurrencyTitle(valuation.pnlUnrealized, valuation.currency),
       variant: 'pnl',
-      positive: valuation.pnlUnrealized >= 0
+      positive: valuation.pnlUnrealized === null ? undefined : valuation.pnlUnrealized >= 0
     }
   ];
 
@@ -194,7 +194,7 @@ function AccountSummaryCard({
                   [styles.metricValuePnl]: item.variant === 'pnl',
                   [styles.metricValueAccent]: item.variant === 'accent'
                 })}
-                data-positive={item.variant === 'pnl' ? item.positive !== false : undefined}
+                data-positive={item.variant === 'pnl' ? item.positive : undefined}
                 title={item.title}
               >
                 {item.value}

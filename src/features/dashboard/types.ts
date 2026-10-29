@@ -8,8 +8,8 @@ export interface AccountSummary {
   equity: number;
   available: number;
   marginUsed: number;
-  pnlRealized: number;
-  pnlUnrealized: number;
+  pnlRealized: number | null;
+  pnlUnrealized: number | null;
   pnlRealizedToday?: number | null;
   marginRatio: number;
   updatedAt: string;
@@ -24,8 +24,8 @@ export interface AccountValuation {
   equity: number;
   available: number;
   marginUsed: number;
-  pnlRealized: number;
-  pnlUnrealized: number;
+  pnlRealized: number | null;
+  pnlUnrealized: number | null;
 }
 
 export interface AccountAnalyticsPoint {

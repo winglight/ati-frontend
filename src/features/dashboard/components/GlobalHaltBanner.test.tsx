@@ -78,3 +78,29 @@ it('discards stale responses after switching accounts', async () => {
     assert.equal(view.queryByRole('alert'), null);
   } finally { cleanup(); globalThis.fetch = original; }
 });
+
+it('distinguishes an earlier equity-loss trigger from the latest broker zero PnL', async () => {
+  const original = globalThis.fetch;
+  const thresholds = { max_drawdown_ratio: .05, daily_max_loss: 180 };
+  const current = { drawdown_ratio: 0, daily_pnl: 0, daily_pnl_basis: 'EQUITY_CHANGE',
+    opening_equity: 96133.79, latest_equity: 96133.79 };
+  globalThis.fetch = async () => new Response(JSON.stringify({ ...state(true), thresholds,
+    metrics: current, triggers: { daily_max_loss: false }, trigger_snapshot: {
+      captured_at: '2026-10-29T15:33:28Z', thresholds,
+      metrics: { ...current, daily_pnl: -205.11, latest_equity: 95928.68,
+        daily_pnl_date: '2026-10-29', daily_pnl_timezone: 'America/New_York' },
+      triggers: { daily_max_loss: true }
+    } }));
+  try {
+    await setLanguage('en');
+    const view = render(<GlobalHaltBanner token="token" brokerAccountId="a" revision="" />);
+    await waitFor(() => assert(view.queryByRole('alert')));
+    const text = view.getByRole('alert').textContent ?? '';
+    assert.match(text, /Historical trigger/);
+    assert.match(text, /-205\.11/);
+    assert.match(text, /96133\.79 → 95928\.68/);
+    assert.match(text, /account equity change/);
+    assert.match(text, /America\/New_York/);
+    assert.equal(view.container.querySelector('time')?.dateTime, '2026-10-29T15:33:28Z');
+  } finally { cleanup(); globalThis.fetch = original; }
+});

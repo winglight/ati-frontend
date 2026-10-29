@@ -300,7 +300,7 @@ export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummar
       ],
       Math.max(equity - available, 0)
     );
-    const pnlRealized = metric(metrics, fields, [
+    const pnlRealized = optionalMetric(metrics, fields, [
       `RealizedPnL${suffix}`,
       `realized_pnl${suffix}`,
       `RealizedPnl${suffix}`,
@@ -309,7 +309,7 @@ export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummar
       `pnl_realized${suffix}`,
       `PnLRealized${suffix}`
     ]);
-    const pnlUnrealized = metric(metrics, fields, [
+    const pnlUnrealized = optionalMetric(metrics, fields, [
       `UnrealizedPnL${suffix}`,
       `unrealized_pnl${suffix}`,
       `UnrealizedPnl${suffix}`,
