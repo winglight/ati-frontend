@@ -428,7 +428,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 </div>
               </div>
               {selected.management_mode === 'deployment_singleton' ? (
-                <div className={styles.deploymentNotice}><strong>{l('One connection, separate account histories', '一个连接，独立账户历史')}</strong><p>{l('Actual Paper/Live switching requires the host deployment script. Viewing or registering an account does not switch Gateway or start strategies.', '真实 Paper/Live 切换需要主机部署脚本。查看或登记账户不会切换 Gateway 或启动策略。')}</p>
+                <div className={styles.deploymentNotice}><strong>{l('One connection, separate account histories', '一个连接，独立账户历史')}</strong><p>{l('Use the IB connection controls to switch Paper/Live here. Viewing or registering an account does not switch Gateway or start strategies.', '使用此处 IB 连接控制切换 Paper/Live。查看或登记账户不会切换 Gateway 或启动策略。')}</p>
                   {selected.adapter_type === 'ibkr_paper' && open ? <IBFlexSettings key={selected.profile_id} profile={selected} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} onSaved={load} /> : null}
                 </div>
               ) : isAdmin ? (

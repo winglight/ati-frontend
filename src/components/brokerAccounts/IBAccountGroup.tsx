@@ -6,6 +6,7 @@ import { accountSnapshotIdentity, fetchBrokerAccountGroup, registerObservedBroke
   type BrokerAccountGroup, type BrokerLogicalAccount } from '@services/brokerAccountGroupsApi';
 import { useTranslation } from '@i18n';
 import styles from './BrokerAccountsModal.module.css';
+import IBAccountModeSwitch from './IBAccountModeSwitch';
 
 interface Props {
   profileId: string;
@@ -175,7 +176,8 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
   };
 
   return <section aria-label={l('IB account group', 'IB 账户组')}>
-    <p className={styles.deploymentNotice}>{l('Choose an account to view or reset its risk. Actual Paper/Live switching is performed by the host deployment script, not these account buttons.', '选择账户仅用于查看或重置其风控。真实 Paper/Live 切换由主机部署脚本执行，点击账户按钮不会切换环境。')}</p>
+    <IBAccountModeSwitch profileId={profileId} token={token} readOnly={readOnly} onChanged={() => reload.current()} />
+    <p className={styles.deploymentNotice}>{l('Choose an account below to view or reset its risk. Use the connection switch above to change Paper/Live.', '下方账户按钮用于查看或重置其风控；使用上方连接切换按钮切换 Paper/Live。')}</p>
     {error && !resetTarget && !registration ? <p role="alert" className={styles.error}>{error}</p> : null}
     {loadError ? <p role="alert" className={styles.error}>{loadError}</p> : null}
     {notice ? <p role="status">{notice}</p> : null}
@@ -200,7 +202,7 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
           <li>{l('Refresh observation reloads the connected Gateway identity and registered records; it does not reconnect or switch Gateway.', '刷新观察重新读取 Gateway 连接身份和登记记录，不重连或切换 Gateway。')}</li>
           <li>{l('Reset selected account halt clears only that account’s risk halt after confirmation. It is not a switch or a data reset.', '重置选中账户暂停在确认后仅解除该账户风控暂停，不切换账户，也不清空数据。')}</li>
           <li>{l('Confirm account environment label only records your PAPER/LIVE label for the connected account; it does not switch accounts.', '确认账户环境标签仅记录当前连接账户的 PAPER/LIVE 标签，不切换账户。')}</li>
-          <li>{l('To change the actual Paper/Live connection, an authorized operator must run scripts/maintenance/switch_ib_account_mode.sh <paper|live> on the installed host. This recreates broker services and interrupts the connection. Afterward, refresh and verify both Connected and Execution target before trading.', '要切换实际 Paper/Live 连接，需由获授权操作员在安装主机运行 scripts/maintenance/switch_ib_account_mode.sh <paper|live>。此操作会重建券商相关服务并中断连接；完成后刷新，交易前核对“当前连接”和“执行目标”。')}</li>
+          <li>{l('Use Switch to PAPER/LIVE above to change the actual connection. The server checks strategies, orders and positions, switches the Gateway, verifies the account and refreshes services. Failures roll back or keep trading blocked for recovery.', '使用上方“切换到 PAPER/LIVE”改变实际连接。服务器检查策略、订单和仓位，切换 Gateway、核验账户并刷新服务；失败时回滚，或保持交易拦截等待恢复。')}</li>
         </ul>
       </details>
       {!group.accounts.length ? <p>{l('No registered accounts yet. Unknown environment is not assumed to be Paper.', '尚无已登记账户；未知环境不会默认视为 Paper。')}</p> : null}

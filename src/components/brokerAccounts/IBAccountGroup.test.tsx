@@ -57,7 +57,7 @@ try {
   };
   const ui=render(<Harness/>);
   await ui.findByRole('button',{name:/View PAPER/});
-  assert(ui.getByText(/Actual Paper\/Live switching is performed/));
+  assert(ui.getByText(/Use the connection switch above/));
   assert(ui.getByText(/Gateway observed.*UNKNOWN/));
   // Unknown/disconnected observation is never a prerequisite for resetting a known target.
   fireEvent.click(ui.getByRole('button',{name:'Reset selected account halt'}));
@@ -144,7 +144,7 @@ try {
   await waitFor(()=>assert.equal(writes.length,beforeView+1));
   assert(writes[writes.length-1]!.url.includes('broker_account_id=legacy-id'));
   assert(historyUi.getByText(/Matching masked endings do not prove identity/));
-  assert(historyUi.getByText(/switch_ib_account_mode.sh/));
+  assert(historyUi.getByText(/Use Switch to PAPER\/LIVE above/));
   assert(historyUi.getByText(/does not reconnect or switch Gateway/));
   assert.equal(group.execution_account_id,'paper-id');
 } finally {
