@@ -1922,6 +1922,24 @@
       "add_rule": "新增规则",
       "bulk_import": "批量导入"
     }
+  },
+  "fetch_guard": {
+    "title": "接口调用结果",
+    "throttled_response": "请求被客户端节流，等待冷却窗口结束后再重试",
+    "throttled_message": "已拦截重复失败请求：{{method}} {{url}}",
+    "throttled_expected": "请求失败后退避并有限重试",
+    "throttled_result": "短时间内重复失败请求已被节流，避免无限循环",
+    "verified_rejected": "接口拒绝了已验证会话：{{method}} {{url}}",
+    "verified_expected": "业务接口接受已验证的当前会话",
+    "verified_result": "接口返回 401，但登录 token 已验证；未触发自动登录或页面刷新",
+    "error_with_detail": "接口调用异常：{{method}} {{url}} · {{errorMessage}}",
+    "error": "接口调用异常：{{method}} {{url}}",
+    "expected": "接口返回 200",
+    "result": "接口返回 {{statusCode}}，连续失败次数 {{count}}",
+    "result_with_stack": "接口返回 {{statusCode}}，连续失败次数 {{count}}，已附带 stacktrace",
+    "market_unauthorized": "认证已失效，请重新登录",
+    "market_failed": "请求行情服务失败",
+    "market_empty": "行情服务返回空响应",
+    "market_parse": "解析行情服务响应失败"
   }
 }
-

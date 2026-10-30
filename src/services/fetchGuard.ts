@@ -1,3 +1,5 @@
+import i18n from '@i18n';
+import { isOptionalLatestBarCacheMiss, OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
 import { requireEulaConsent } from '@store/slices/authSlice';
 import { checkCurrentEula } from '@store/thunks/auth';
 import { addToast } from '@store/slices/toastSlice';
@@ -332,7 +334,7 @@ const dispatchRequestToast = (
 ): void => {
   store.dispatch(
     addToast({
-      title: '接口调用结果',
+      title: i18n.t('fetch_guard.title'),
       message: payload.message,
       variant: toVariant(payload.statusCode),
       statusCode: payload.statusCode,
@@ -382,10 +384,10 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       return originalFetch(input, init);
     }
 
-    const key = toRequestKey(input, init);
     const requestBody = isAuthRequest(url) ? '[authentication request redacted]' : truncate(safeStringify(init?.body ?? ''));
     const generation = browserSession.getGeneration();
     const originalHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}`;
     const authorization = originalHeaders.get('Authorization');
     const suppliedToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const currentToken = tokenGeneration === generation ? browserSession.getToken() : null;
@@ -400,10 +402,10 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
         method,
         url,
         requestBody,
-        responseText: '请求被客户端节流，等待冷却窗口结束后再重试',
-        message: `已拦截重复失败请求：${method} ${url}`,
-        expected: '请求失败后指数退避并有限重试',
-        result: '短时间内重复失败请求已被节流，避免无限循环',
+        responseText: i18n.t('fetch_guard.throttled_response'),
+        message: i18n.t('fetch_guard.throttled_message', { method, url }),
+        expected: i18n.t('fetch_guard.throttled_expected'),
+        result: i18n.t('fetch_guard.throttled_result'),
         preventDuplicates: true
       });
       throw new Error(`Request throttled for repeated failure: ${method} ${url}`);
@@ -411,6 +413,13 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
 
     let requestInit = init;
     const requestHeaders = new Headers(originalHeaders);
+    // This is client-only presentation metadata, not a backend API header.
+    // Strip it before transport (including auth retries) so cross-origin
+    // deployments do not require a new CORS allow-header or receive UI flags.
+    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER)) {
+      requestHeaders.delete(OPTIONAL_LATEST_BAR_HEADER);
+      requestInit = { ...init, headers: requestHeaders };
+    }
     if (usesBrowserSession && currentToken) {
       // Every protected first send needs access Bearer auth: the HttpOnly cookie
       // is refresh-only. Join any renewal before sending, including for writes.
@@ -451,6 +460,10 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const responsePayload = parseJsonRecord(rawResponseText);
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
+    if (isOptionalLatestBarCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)) {
+      clearFailure(key);
+      return response;
+    }
     if (response.status === 403 && errorCode === 'eula_acceptance_required') {
       store.dispatch(requireEulaConsent());
       void store.dispatch(checkCurrentEula());
@@ -528,9 +541,9 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
             statusCode,
             statusText: response.statusText
           }),
-          message: `接口拒绝了已验证会话：${method} ${url}`,
-          expected: '业务接口接受已验证的当前会话',
-          result: '接口返回 401，但登录 token 已验证；未触发自动登录或页面刷新'
+          message: i18n.t('fetch_guard.verified_rejected', { method, url }),
+          expected: i18n.t('fetch_guard.verified_expected'),
+          result: i18n.t('fetch_guard.verified_result')
         });
       }
       return response;
@@ -548,15 +561,12 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
         statusCode,
         statusText: response.statusText
       }),
-      message: errorMessage
-        ? `接口调用异常：${method} ${url} · ${errorMessage}`
-        : `接口调用异常：${method} ${url}`,
-      expected: '接口返回 200',
+      message: i18n.t(errorMessage ? 'fetch_guard.error_with_detail' : 'fetch_guard.error', { method, url, errorMessage }),
+      expected: i18n.t('fetch_guard.expected'),
       result:
-        statusCode >= 500 && stacktrace
-          ? `接口返回 ${statusCode}，连续失败次数 ${failureState.count}，已附带 stacktrace`
-          : `接口返回 ${statusCode}，连续失败次数 ${failureState.count}`
+        i18n.t(statusCode >= 500 && stacktrace ? 'fetch_guard.result_with_stack' : 'fetch_guard.result', { statusCode, count: failureState.count })
     });
     return response;
   };
 };
+
