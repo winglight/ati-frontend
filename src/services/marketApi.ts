@@ -1,3 +1,5 @@
+import i18n from '@i18n';
+import { OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
 import { registerSessionCache, getCacheGeneration } from './sessionCache';
 import type {
   MarketAvailability,
@@ -195,10 +197,10 @@ const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Pr
     });
 
     if (response.status === 401) {
-      throw new MarketApiError('认证已失效，请重新登录', response.status);
+      throw new MarketApiError(i18n.t('fetch_guard.market_unauthorized'), response.status);
     }
     if (!response.ok) {
-      let detail = '请求行情服务失败';
+      let detail = i18n.t('fetch_guard.market_failed');
       try {
         const payload = await response.json();
         if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
@@ -212,18 +214,19 @@ const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Pr
 
     const text = await response.text();
     if (!text) {
-      throw new MarketApiError('行情服务返回空响应', response.status);
+      throw new MarketApiError(i18n.t('fetch_guard.market_empty'), response.status);
     }
 
     try {
       return JSON.parse(text) as T;
     } catch (_error) {
-      throw new MarketApiError('解析行情服务响应失败', response.status);
+      throw new MarketApiError(i18n.t('fetch_guard.market_parse'), response.status);
     }
   };
 
   if (isCoalescableGetRequest(init)) {
-    return coalesceGetJsonRequest<T>(buildGetRequestCoalesceKey(url, token), execute);
+    const optional = new Headers(init?.headers).get(OPTIONAL_LATEST_BAR_HEADER) === 'true';
+    return coalesceGetJsonRequest<T>(`${buildGetRequestCoalesceKey(url, token)}|optional-latest:${optional}`, execute);
   }
   return execute();
 };
@@ -814,7 +817,8 @@ export const loadMarketSnapshot = async (
       try {
         const latestBar = await fetchLatestBar(token, {
           symbol: params.symbol,
-          timeframe
+          timeframe,
+          optional: true
         });
         if (latestBar) {
           kline = {
@@ -1739,7 +1743,7 @@ export const fetchLatestPrice = async (
 
 export const fetchLatestBar = async (
   token: string,
-  params: { symbol: string; timeframe?: string | null }
+  params: { symbol: string; timeframe?: string | null; optional?: boolean }
 ): Promise<MarketBar | null> => {
   const normalizedSymbol = normalizeTrimmedString(params.symbol);
   if (!normalizedSymbol) {
@@ -1755,7 +1759,7 @@ export const fetchLatestBar = async (
   const raw = await fetchJson<Record<string, unknown>>(
     `/market/bar/latest?${searchParams.toString()}`,
     token,
-    { method: 'GET' }
+    { method: 'GET', ...(params.optional ? { headers: { [OPTIONAL_LATEST_BAR_HEADER]: 'true' } } : {}) }
   );
   if (!raw || typeof raw !== 'object') {
     return null;
@@ -1783,3 +1787,4 @@ export const fetchBuiltInIndicators = async (
   const params = new URLSearchParams({ symbol, timeframe });
   return fetchJson<BuiltInIndicatorSnapshot>(`/market/indicators/snapshot?${params}`, token, { method: 'GET' });
 };
+
