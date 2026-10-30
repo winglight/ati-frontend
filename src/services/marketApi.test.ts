@@ -565,3 +565,29 @@ try {
 } finally {
   globalContext.fetch = originalFetch;
 }
+
+
+// A cold chart uses the optional cache read without changing missing data into a bar.
+const coldHeaders: Headers[] = [];
+globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  if (url.includes('/market/availability?')) return new Response(JSON.stringify({ symbol: 'UUUU', data_type: 'bar_1d', file_count: 0, status: 'missing' }), { status: 200 });
+  if (url.includes('/market/kline?')) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  if (url.includes('/market/price/latest?')) return new Response(JSON.stringify({ symbol: 'UUUU', price: 3.1 }), { status: 200 });
+  if (url.includes('/market/bar/latest?')) {
+    coldHeaders.push(new Headers(init?.headers));
+    return new Response(JSON.stringify({ detail: 'No bar data available for symbol' }), { status: 404 });
+  }
+  throw new Error(`Unexpected cold chart request: ${url}`);
+}) as typeof fetch;
+try {
+  const snapshot = await loadMarketSnapshot('test-token', { symbol: 'UUUU', timeframe: '1d', requireRealtime: true });
+  assert(snapshot.kline === null, 'A cold cache must not manufacture OHLC');
+  assert(snapshot.availability?.status === 'missing', 'Missing history remains visible in chart state');
+  assert(snapshot.ticker?.last === 3.1, 'Independent latest-price result survives absent chart bars');
+  assert(coldHeaders[0]?.get('X-ATI-Optional-Latest-Bar') === 'true', 'Only chart fallback opts into expected cache-miss handling');
+  let required404 = false;
+  try { await fetchLatestBar('test-token', { symbol: 'UUUU', timeframe: '1d' }); } catch { required404 = true; }
+  assert(required404, 'Required latest-bar call still rejects the real 404');
+  assert(coldHeaders[1]?.get('X-ATI-Optional-Latest-Bar') === null, 'Normal latest-bar callers do not suppress errors');
+} finally { globalContext.fetch = originalFetch; }

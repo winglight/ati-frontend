@@ -1922,6 +1922,24 @@
       "add_rule": "Add Rule",
       "bulk_import": "Bulk Import"
     }
+  },
+  "fetch_guard": {
+    "title": "API request result",
+    "throttled_response": "The client throttled this request. Retry after the cooldown.",
+    "throttled_message": "Repeated failing request blocked: {{method}} {{url}}",
+    "throttled_expected": "Bounded retries with backoff after a failed request",
+    "throttled_result": "Repeated failures were throttled to avoid a request loop",
+    "verified_rejected": "API rejected a verified session: {{method}} {{url}}",
+    "verified_expected": "The API accepts the verified current session",
+    "verified_result": "API returned 401 despite a verified token; no automatic login or page refresh was triggered",
+    "error_with_detail": "API request failed: {{method}} {{url}} · {{errorMessage}}",
+    "error": "API request failed: {{method}} {{url}}",
+    "expected": "API returns 200",
+    "result": "API returned {{statusCode}}; consecutive failures: {{count}}",
+    "result_with_stack": "API returned {{statusCode}}; consecutive failures: {{count}}; stacktrace attached",
+    "market_unauthorized": "Your session has expired. Please sign in again.",
+    "market_failed": "Market data request failed",
+    "market_empty": "Market data service returned an empty response",
+    "market_parse": "Failed to parse the market data response"
   }
 }
-
