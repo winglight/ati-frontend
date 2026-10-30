@@ -64,8 +64,8 @@ assert(
   'Order summary should no longer append the symbol after the quantity breakdown'
 );
 assert(
-  manualRender.includes('M@4200.00'),
-  'Fixed-price orders should show M before the displayed price'
+  manualRender.includes('@—') && !manualRender.includes('@4200.00'),
+  'Partially filled orders with unknown execution prices must not show the limit as a fill'
 );
 assert(
   !manualRender.includes('LIMIT@4200.00'),
@@ -351,3 +351,4 @@ for (const language of ['en', 'zh', 'en'] as const) {
 }
 
 console.log('OrderSummaryCard compact label regressions passed in English and Chinese');
+
