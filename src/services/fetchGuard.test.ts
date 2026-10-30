@@ -1,3 +1,5 @@
+import i18n from '@i18n';
+import { OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
 import {
   installGlobalFetchGuard,
   isCloudBindingRequiredFailure,
@@ -115,6 +117,10 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       ? input.toString()
       : input.url;
   requestedUrls.push(url);
+  if (url.includes('/market/bar/latest')) {
+    return new Response(JSON.stringify({ detail: url.includes('unrelated') ? 'Route not found' : url.includes('outage') ? 'Market data streaming service unavailable' : 'No bar data available for symbol' }), { status: url.includes('outage') ? 503 : 404 });
+  }
+
   if (url.includes('/orders/spec-daily-metrics')) {
     return new Response(JSON.stringify({ detail: { code: url.includes('unexpected') ? 'UNEXPECTED_ERROR' : 'ACCOUNT_SCOPE_UNAVAILABLE', reason: 'ACCOUNT_UNBOUND' } }), { status: 503 });
   }
@@ -230,3 +236,39 @@ try { await window.fetch('https://www.google.com/g/collect?reject=true'); }
 catch (error) { externalRejected = error instanceof TypeError; }
 assertEqual(externalRejected, true, 'External network rejections must remain available to the caller');
 assertEqual(store.getState().toast.items.length, 0, 'External rejections must not produce system toasts');
+
+
+// The real global wrapper must distinguish an optional chart miss from an API failure.
+await i18n.changeLanguage('en');
+store.dispatch(clearToasts());
+for (let attempt = 0; attempt < 8; attempt += 1) {
+  const response = await window.fetch('/api/market/bar/latest?symbol=UUUU&timeframe=bar_1d', {
+    headers: { [OPTIONAL_LATEST_BAR_HEADER]: 'true' }
+  });
+  assertEqual(response.status, 404, 'Optional cache miss keeps real HTTP status');
+  assertEqual(store.getState().toast.items.length, 0, 'Known optional cache miss does not pop up or throttle');
+}
+for (const [query, optional, status] of [
+  ['required', false, 404], ['unrelated', true, 404], ['outage', true, 503]
+] as const) {
+  store.dispatch(clearToasts());
+  await window.fetch(`/api/market/bar/latest?symbol=UUUU&${query}`, {
+    headers: optional ? { [OPTIONAL_LATEST_BAR_HEADER]: 'true' } : undefined
+  });
+  const toast = store.getState().toast.items[0];
+  assertEqual(toast?.statusCode, status, 'Required or unexpected failures remain visible');
+  assertEqual(toast?.title, 'API request result', 'English UI uses English toast title');
+  assertEqual(toast?.debug?.expected, 'API returns 200', 'English diagnostic expectation is localized');
+  assertEqual(/[\u4e00-\u9fff]/.test(`${toast?.message} ${toast?.debug?.result}`), false, 'English failure wrappers contain no hardcoded Chinese');
+}
+await i18n.changeLanguage('zh');
+store.dispatch(clearToasts());
+await window.fetch('/api/market/bar/latest?symbol=UUUU&outage=zh');
+assertEqual(store.getState().toast.items[0]?.title, '接口调用结果', 'Runtime language changes are reflected without re-installing guard');
+await i18n.changeLanguage('en');
+store.dispatch(clearToasts());
+for (let i = 0; i < 3; i++) await window.fetch('/api/market/bar/latest?symbol=UUUU&outage=throttle');
+let throttled = false;
+try { await window.fetch('/api/market/bar/latest?symbol=UUUU&outage=throttle'); } catch { throttled = true; }
+assertEqual(throttled, true, 'Real errors still enter bounded client throttling');
+assertEqual(store.getState().toast.items.some(item => item.message.startsWith('Repeated failing request blocked:')), true, 'Throttle toast is localized');
