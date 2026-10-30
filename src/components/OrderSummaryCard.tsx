@@ -114,17 +114,23 @@ function OrderSummaryCard({
   const symbolLabel = order.symbol || '—';
   const symbolDisplayLabel = instrumentDisplayLabel(symbolLabel, order.secType, i18n.language);
   const sideText = order.side === 'buy' ? t('dashboard.orders.card.side.buy') : t('dashboard.orders.card.side.sell');
-  const hasExecution = order.status === 'filled';
-  const entryPrice =
-    hasExecution || order.type === 'market'
-      ? order.fillPrice ?? null
-      : order.limitPrice ?? order.price ?? order.stopPrice ?? null;
-
-  const priceMarker = hasExecution || order.type === 'market' ? '' : 'M';
-  const typeSummary =
-    entryPrice === null || entryPrice === undefined
-      ? ''
-      : `${priceMarker}@${formatNumber(entryPrice, 2)}`;
+  // A partially filled (or subsequently cancelled) order still owns executions.
+  // fillPrice is mapped from the broker's average execution price by ordersApi.
+  const hasExecutedQuantity = Number.isFinite(order.filled) && order.filled > 0;
+  const hasExecution = order.status === 'filled' || hasExecutedQuantity;
+  const executionQuantityDiagnostic = order.status === 'filled' && !hasExecutedQuantity
+    ? (i18n.language.toLowerCase().startsWith('en')
+      ? 'Filled status; executed quantity is missing or inconsistent.'
+      : '订单已成交，但成交数量缺失或不一致。') : undefined;
+  const executionPrice = hasExecution && typeof order.fillPrice === 'number' && Number.isFinite(order.fillPrice)
+    ? order.fillPrice : null;
+  const showExecutionPrice = hasExecution || order.status === 'filled' || order.type === 'market';
+  const referencePrice = order.type === 'stop'
+    ? order.stopPrice ?? order.price ?? order.limitPrice
+    : order.limitPrice ?? order.price ?? order.stopPrice;
+  const entryPrice = showExecutionPrice ? executionPrice : referencePrice;
+  const priceMarker = showExecutionPrice ? '' : 'M';
+  const typeSummary = `${priceMarker}@${formatNumber(entryPrice, 2)}`;
   const lineOne = buildLineItems([
     { key: 'summary', text: `${sideText} ${quantityValue} / ${order.filled} / ${remainingValue}` },
     typeSummary ? { key: 'type', text: typeSummary } : null
@@ -268,7 +274,7 @@ function OrderSummaryCard({
       {lineOne.length ? (
         <div className={styles.line}>
           {lineOne.map(({ key, text, className }) => (
-            <span key={key} className={clsx(styles.item, className)}>
+            <span key={key} className={clsx(styles.item, className)} title={key === 'type' ? executionQuantityDiagnostic : undefined}>
               {text}
             </span>
           ))}
@@ -315,3 +321,4 @@ function OrderSummaryCard({
 }
 
 export default OrderSummaryCard;
+
