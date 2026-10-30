@@ -413,6 +413,13 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
 
     let requestInit = init;
     const requestHeaders = new Headers(originalHeaders);
+    // This is client-only presentation metadata, not a backend API header.
+    // Strip it before transport (including auth retries) so cross-origin
+    // deployments do not require a new CORS allow-header or receive UI flags.
+    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER)) {
+      requestHeaders.delete(OPTIONAL_LATEST_BAR_HEADER);
+      requestInit = { ...init, headers: requestHeaders };
+    }
     if (usesBrowserSession && currentToken) {
       // Every protected first send needs access Bearer auth: the HttpOnly cookie
       // is refresh-only. Join any renewal before sending, including for writes.

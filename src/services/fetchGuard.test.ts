@@ -110,7 +110,7 @@ const recoveredToken = [
   ''
 ].join('.');
 const requestedUrls: string[] = [];
-const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
+const mockedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = typeof input === 'string'
     ? input
     : input instanceof URL
@@ -118,6 +118,7 @@ const mockedFetch = async (input: RequestInfo | URL): Promise<Response> => {
       : input.url;
   requestedUrls.push(url);
   if (url.includes('/market/bar/latest')) {
+    assertEqual(new Headers(init?.headers).has(OPTIONAL_LATEST_BAR_HEADER), false, 'Client-only marker must not reach transport or CORS preflight');
     return new Response(JSON.stringify({ detail: url.includes('unrelated') ? 'Route not found' : url.includes('outage') ? 'Market data streaming service unavailable' : 'No bar data available for symbol' }), { status: url.includes('outage') ? 503 : 404 });
   }
 
