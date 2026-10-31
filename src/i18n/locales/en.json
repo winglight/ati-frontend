@@ -2018,6 +2018,8 @@
         "COMPLETE_NO_TRADES": "Complete (no trades)"
       },
       "reasons": {
+        "REPORT_INSTRUMENT_EVIDENCE_MISSING": "Historical contract specifications (such as minimum price increment) are missing for a selected instrument. Existing candidate records are retained; account switching is not a calculation requirement.",
+        "SCAN_SESSION_BOUNDS_INVALID": "The archived scan window and replay trading session do not align. Recalculate using the recorded candidate times and the correct trading session.",
         "REPORT_SCREENER_REVISION_CHANGED": "Candidates exist for a different screener revision; this combination retains its frozen definition.",
         "REPORT_SCAN_ARCHIVE_UNAVAILABLE": "Historical screener candidates are unavailable.",
         "REPORT_SCAN_SCHEMA_UNAVAILABLE": "Historical candidate storage is not ready.",
