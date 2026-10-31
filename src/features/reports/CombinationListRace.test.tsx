@@ -29,5 +29,10 @@ try{
   await act(async()=>pending[2](response([])));
   await waitFor(()=>assert(view.queryByText('Pushed after request'),'Push after explicit request survives missing old list snapshot'));
   assert(newerCombination(pushed,{...pushed,days:undefined})===pushed,'Equal revision never overwrites existing full detail with partial duplicate');
+  cleanup();
+  const remounted=render(<CombinationReports token="test" updates={[newer]}/>);
+  await act(async()=>pending[3](response([])));
+  await waitFor(()=>assert(remounted.queryByText('尚未创建组合'),'Cached pre-mount push cannot resurrect an absent member after authoritative initial read'));
+
 }finally{cleanup();globalThis.fetch=originalFetch;}
 console.log('Authoritative combination membership and initial/refresh push races passed');

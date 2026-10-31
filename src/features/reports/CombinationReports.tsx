@@ -35,6 +35,10 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     setItems(current=>mergeCombination(current,combination));
     setSelected(current=>current?newerCombination(current,combination):null);
   },[]);
+  // Cached props already present on mount/reconnect precede the new list read.
+  useEffect(()=>{
+    updates?.forEach(acceptCombination);
+  },[updates,acceptCombination]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError(null);
     const requestSequence=snapshotSequence.current;
@@ -46,9 +50,6 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     }).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[reload,token,refreshVersion]);
-  useEffect(()=>{
-    updates?.forEach(acceptCombination);
-  },[updates,acceptCombination]);
   useEffect(()=>{
     if(!creating)return;const controller=new AbortController();setOptions(null);setAuto(false);
     reportRequest<ReportOptions>('/options',token,controller.signal).then(response=>{if(controller.signal.aborted)return;setOptions(response);setScreener(response.screeners[0]?.screenerId??'');setPackage(String(response.strategies[0]?.packageId??''));}).catch(err=>{if(!controller.signal.aborted)setFormError(err.message);});
