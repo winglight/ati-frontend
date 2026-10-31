@@ -1,3 +1,4 @@
+import i18n from '@i18n';
 import { resolveRequestUrl } from '@services/config';
 import type { Period } from './PeriodNavigator';
 
@@ -47,6 +48,7 @@ export interface Combination extends Metrics {
 }
 export interface CalculationRequest { expectedRevision: number; requestId: string }
 export interface CalculationResult {
+  combination?: Combination;
   comboId: string; reused: boolean; eligibleDays: number; historyStart: string | null;
   skipped: Array<{sessionDate: string; reason: string}>;
   jobs: Array<{jobId: string; sessionDate: string; state: string; reason?: string | null}>;
@@ -72,8 +74,9 @@ export async function reportRequest<T>(path: string, token: string, signal?: Abo
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
-    let message = `请求失败 (${response.status})`;
-    try { const error = await response.json(); message = typeof error.detail === 'string' ? error.detail : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
+    let message = i18n.t('reports.requestFailed', { status: response.status });
+    try { const error = await response.json(); message = typeof error.detail === 'string' ? error.detail : (error.detail?.code && i18n.exists(`reports.combinations.reasons.${error.detail.code}`)) ? error.detail.code : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
+    message = i18n.t(`reports.combinations.reasons.${message}`, { defaultValue: /^[A-Z][A-Z0-9_]+$/.test(message) ? i18n.t('reports.combinations.reasonUnavailable') : message });
     throw new ReportRequestError(message,response.status);
   }
   return response.json() as Promise<T>;
@@ -100,3 +103,4 @@ export interface OptimizationTask {
   decision?: {outcome: string; rationale: string}; allowedActions?: string[];
   timeline?: Array<{event: string; at: string; tool?: string; result?: unknown; details?: unknown}>;
 }
+

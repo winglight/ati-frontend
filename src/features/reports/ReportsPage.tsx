@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from '@i18n';
 import { useSearchParams } from 'react-router-dom';
 import { useAppSelector } from '@store/hooks';
 import { subscribeWebSocket } from '@services/websocketHub';
@@ -6,10 +7,14 @@ import PeriodNavigator, { today, bounds, type Grain } from './PeriodNavigator';
 import AccountReport from './AccountReport';
 import CombinationReports from './CombinationReports';
 import OptimizationReports from './OptimizationReports';
-import { accountRequest, type AccountSnapshot } from './reportsApi';
+import { combinationFromEvent, mergeCombination } from './combinationUpdates';
+import { accountRequest, type AccountSnapshot, type Combination } from './reportsApi';
 import styles from './Reports.module.css';
 
 export default function ReportsPage() {
+  const { t } = useTranslation();
+  const [combinationUpdates, setCombinationUpdates] = useState<{token: string | null; items: Combination[]}>({token:null,items:[]});
+  const [connectionVersion, setConnectionVersion] = useState(0);
   const token=useAppSelector(state=>state.auth.token);
   const [params,setParams]=useSearchParams();
   const tab=['combinations','optimization'].includes(params.get('tab')??'')?params.get('tab')!:'account';
@@ -26,24 +31,41 @@ export default function ReportsPage() {
     return ()=>controller.abort();
   },[token,tab,grain,anchorDate,reload]);
   useEffect(()=>{
-    if(!token)return;let pending:ReturnType<typeof setTimeout>|undefined;
+    if(!token)return;let active=true;let pending:ReturnType<typeof setTimeout>|undefined;
     const topics=['strategy_spec.metrics','orders.fill','strategy_spec.reports'];
     const subscription=subscribeWebSocket({name:'report-performance',path:'/ws/events',tokenProvider:()=>token,
-      onOpen:()=>{subscription.send({action:'subscribe',topics});setReload(v=>v+1);},
-      onMessage:raw=>{try {const message=JSON.parse(raw);if(message.type==='event'&&topics.includes(String(message.event??''))){if(pending)clearTimeout(pending);pending=setTimeout(()=>setReload(v=>v+1),250);}}catch{/* Ignore heartbeat/non-JSON frames. */}},
+      onOpen:()=>{if(!active)return;subscription.send({action:'subscribe',topics});setReload(v=>v+1);setConnectionVersion(v=>v+1);},
+      onMessage:raw=>{
+        if(!active)return;
+        try {
+          const message=JSON.parse(raw);
+          const combination=combinationFromEvent(message);
+          if(combination){
+            setCombinationUpdates(current=>({token,items:mergeCombination(current.token===token?current.items:[],combination)}));
+            return;
+          }
+          // Combination jobs publish their snapshots, never a GET per day.
+          // Account/optimization invalidation must not refresh combinations.
+          if(message.type==='event'&&topics.includes(String(message.event??''))&&message.payload?.reportType!=='combination'){
+            if(pending)clearTimeout(pending);
+            pending=setTimeout(()=>setReload(v=>v+1),250);
+          }
+        }catch{/* Ignore heartbeat/non-JSON frames. */}
+      },
     });
-    return ()=>{subscription.send({action:'unsubscribe',topics});subscription.dispose();if(pending)clearTimeout(pending);};
+    return ()=>{active=false;subscription.send({action:'unsubscribe',topics});subscription.dispose();if(pending)clearTimeout(pending);};
   },[token]);
   return <div className={styles.page}>
-    <div className={styles.tabs} role="tablist" aria-label="报表类型">
-      {[['account','账户总览'],['combinations','组合回测'],['optimization','策略优化']].map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
+    <div className={styles.tabs} role="tablist" aria-label={t('reports.tabs.label')}>
+      {['account','combinations','optimization'].map(id=>[id,t(`reports.tabs.${id}`)]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
     </div>
     {tab==='account'?<>
       <PeriodNavigator period={{grain,anchorDate}} onChange={period=>setParams({tab,...period})}/>
-      {loading&&<section className={styles.panel} aria-busy="true"><div className={styles.empty}>加载中…</div></section>}
-      {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>重试</button></div>}
-      {!token&&<div className={styles.empty}>请登录后查看</div>}
+      {loading&&<section className={styles.panel} aria-busy="true"><div className={styles.empty}>{t('reports.combinations.loading')}</div></section>}
+      {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>{t('reports.combinations.retry')}</button></div>}
+      {!token&&<div className={styles.empty}>{t('reports.signIn')}</div>}
       {snapshot&&snapshot.scope.from===interval.start&&snapshot.scope.toExclusive===interval.end&&!loading&&!error&&<AccountReport snapshot={snapshot} onAssess={ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
-    </>:token?(tab==='combinations'?<CombinationReports token={token} refreshVersion={reload}/>:<OptimizationReports token={token} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>请登录后查看</div>}
+    </>:token?(tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>:<OptimizationReports token={token} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>{t('reports.signIn')}</div>}
   </div>;
 }
+
