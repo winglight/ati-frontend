@@ -1,13 +1,25 @@
 import type { Combination } from './reportsApi';
 
-/** All command, result and failure publications advance the durable revision. */
+/** Every backend list, response and push uses the same full get() DTO.
+ * Commands, results and failures advance its durable revision. Equal revisions
+ * cannot replace an already accepted snapshot with a duplicate or partial view. */
 export const newerCombination = (current: Combination, incoming: Combination): Combination =>
-  incoming.comboId === current.comboId && incoming.revision >= current.revision ? incoming : current;
+  incoming.comboId === current.comboId && incoming.revision > current.revision ? incoming : current;
 
 export function mergeCombination(items: Combination[], incoming: Combination): Combination[] {
   return items.some(item => item.comboId === incoming.comboId)
     ? items.map(item => newerCombination(item, incoming))
     : [...items, incoming];
+}
+
+/** A list refresh is authoritative for membership; preserve only newer facts
+ * for its members and snapshots received after the request began. */
+export function reconcileCombinationList(current: Combination[], listed: Combination[], afterRequest: Combination[]): Combination[] {
+  const result = listed.map(item => {
+    const existing = current.find(candidate => candidate.comboId === item.comboId);
+    return existing ? newerCombination(existing, item) : item;
+  });
+  return afterRequest.reduce(mergeCombination, result);
 }
 
 /** Ignore unrelated trading events and old servers' invalidation-only messages. */

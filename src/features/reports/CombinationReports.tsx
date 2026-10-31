@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
 import { reportRequest, ReportRequestError, type Combination, type ReportOptions, type CalculationRequest, type CalculationResult } from './reportsApi';
 import { money, tone } from './AccountReport';
-import { mergeCombination, newerCombination } from './combinationUpdates';
+import { mergeCombination, newerCombination, reconcileCombinationList } from './combinationUpdates';
 import styles from './Reports.module.css';
 
 export default function CombinationReports({ token, refreshVersion=0, updates }: { token: string; refreshVersion?: number; updates?: Combination[] }) {
@@ -17,6 +17,8 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   const [screenerId,setScreener]=useState(''), [packageId,setPackage]=useState(''), [auto,setAuto]=useState(false);
   const submitting=useRef(false);
   const createDialog=useRef<HTMLDivElement>(null), reportDialog=useRef<HTMLDivElement>(null), errorDialog=useRef<HTMLDivElement>(null);
+  const snapshotSequence=useRef(0);
+  const receivedSnapshots=useRef(new Map<string,{sequence:number;combination:Combination}>());
   const calculationRequests=useRef(new Map<string,CalculationRequest>());
   const [calculationResults,setCalculationResults]=useState<Record<string,CalculationResult>>({});
   const [busy,setBusy]=useState(false), [formError,setFormError]=useState<string|null>(null);
@@ -26,20 +28,27 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   const autoUpdateAvailable=selectedStrategy?.autoUpdateAvailable===true;
   const unavailableReason=replayReason(selectedStrategy?.autoUpdateUnavailableReason);
   const [sort,setSort]=useState<'updated'|'days'|'pnl'>('updated'), [ascending,setAscending]=useState(false);
+  const acceptCombination = useCallback((combination: Combination) => {
+    const previous=receivedSnapshots.current.get(combination.comboId);
+    if(previous&&previous.combination.revision>=combination.revision)return;
+    receivedSnapshots.current.set(combination.comboId,{sequence:++snapshotSequence.current,combination});
+    setItems(current=>mergeCombination(current,combination));
+    setSelected(current=>current?newerCombination(current,combination):null);
+  },[]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError(null);
-    reportRequest<{items:Combination[]}>('/combinations',token,controller.signal).then(response=>{if(!controller.signal.aborted){setItems(current=>response.items.reduce(mergeCombination,current));setSelected(current=>current?response.items.reduce(newerCombination,current):null);}}).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    const requestSequence=snapshotSequence.current;
+    reportRequest<{items:Combination[]}>('/combinations',token,controller.signal).then(response=>{
+      if(controller.signal.aborted)return;
+      const afterRequest=Array.from(receivedSnapshots.current.values()).filter(snapshot=>snapshot.sequence>requestSequence).map(snapshot=>snapshot.combination);
+      setItems(current=>reconcileCombinationList(current,response.items,afterRequest));
+      setSelected(current=>current?reconcileCombinationList([current],response.items,afterRequest).find(item=>item.comboId===current.comboId)??null:null);
+    }).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[reload,token,refreshVersion]);
   useEffect(()=>{
-    if (!updates) return;
-    setItems(current=>updates.reduce(mergeCombination,current));
-    setSelected(current=>current?updates.reduce(newerCombination,current):null);
-  },[updates]);
-  const acceptCombination = (combination: Combination) => {
-    setItems(current=>mergeCombination(current,combination));
-    setSelected(current=>current?newerCombination(current,combination):null);
-  };
+    updates?.forEach(acceptCombination);
+  },[updates,acceptCombination]);
   useEffect(()=>{
     if(!creating)return;const controller=new AbortController();setOptions(null);setAuto(false);
     reportRequest<ReportOptions>('/options',token,controller.signal).then(response=>{if(controller.signal.aborted)return;setOptions(response);setScreener(response.screeners[0]?.screenerId??'');setPackage(String(response.strategies[0]?.packageId??''));}).catch(err=>{if(!controller.signal.aborted)setFormError(err.message);});
