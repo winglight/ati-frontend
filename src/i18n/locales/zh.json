@@ -1996,7 +1996,7 @@
       "excludedDays": "未计入 {{count}} 日",
       "autoUpdateLabel": "{{name}} 收市后自动更新",
       "selectionRule": "每20分钟检查 · 当日出现≥3次 · 每日累计最多3个回测实例",
-      "frozenConfig": "策略发布版本和执行默认配置在创建时冻结。",
+      "frozenConfig": "筛选器定义、策略发布版本和执行默认配置在创建时冻结。",
       "afterClose": "收市后自动更新",
       "refreshFailed": "报告刷新失败：{{error}}",
       "autoUnavailable": "自动回放不可用：{{reason}}",
@@ -2018,6 +2018,7 @@
         "COMPLETE_NO_TRADES": "已完成（无交易）"
       },
       "reasons": {
+        "REPORT_SCREENER_REVISION_CHANGED": "候选来自不同的筛选器版本；此组合保留创建时冻结的筛选器定义。",
         "REPORT_SCAN_ARCHIVE_UNAVAILABLE": "历史筛选候选数据不可用。",
         "REPORT_SCAN_SCHEMA_UNAVAILABLE": "历史候选数据存储尚未准备好。",
         "REPORT_SCAN_DISCOVERY_UNAVAILABLE": "暂时无法获取候选历史日期。",

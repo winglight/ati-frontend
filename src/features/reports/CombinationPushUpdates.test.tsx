@@ -46,6 +46,14 @@ try{
   await act(async()=>{await i18n.changeLanguage('zh');});
   assert(view.queryByRole('button',{name:'计算 / 更新历史'}),'Open dialog reacts to language switch');
   assert(view.queryByText(/历史筛选候选数据不可用。/) ,'Reason reacts to language switch');
+  const changedRevision={...updated,revision:105,days:[{date:'2026-10-30',state:'WAITING_DATA',reason:'REPORT_SCREENER_REVISION_CHANGED',netRealizedPnl:null}]};
+  view.rerender(<CombinationReports token="test" updates={[changedRevision]}/>);
+  assert(view.getByRole('dialog').textContent?.includes('候选来自不同的筛选器版本'),'Frozen-definition mismatch explained in Chinese');
+  assert(view.getByRole('dialog').textContent?.includes('数据待补'),'Changed definition is waiting for data, not failed or a zero result');
+  await act(async()=>{await i18n.changeLanguage('en');});
+  assert(view.getByRole('dialog').textContent?.includes('Candidates exist for a different screener revision; this combination retains its frozen definition.'),'Frozen-definition mismatch explained in English');
+  assert(view.getByRole('dialog').textContent?.includes('The screener definition, published strategy version'),'Frozen screener mode is visible in report details');
+  assert(!view.getByRole('dialog').textContent?.includes('REPORT_SCREENER_REVISION_CHANGED'),'No raw revision mismatch key');
   assert(reads===1,'Locale change triggers no request');
   const second={...updated,comboId:'other',revision:2};
   const batched=mergeCombination(mergeCombination([],updated),second);
