@@ -48,11 +48,11 @@ export interface ScreenerDefinition extends Record<string, unknown> {
   name: string;
   adapterBinding: {
     bindingId: string;
-    adapterId: string;
-    provider: string;
-    environment: string;
-    connectionProfileId: string;
-    createdWithCapabilityVersion: string;
+    adapterId?: string;
+    provider?: string;
+    environment?: string;
+    connectionProfileId?: string;
+    createdWithCapabilityVersion?: string;
   };
   discoverySources: Array<Record<string, unknown>>;
   fields: Array<Record<string, unknown>>;

@@ -218,14 +218,7 @@ const fromDefinition = (definition?: ScreenerDefinition | null): Draft => {
 
 const buildDefinition = (draft: Draft, capability: ScreenerCapabilityProfile, current?: ScreenerDefinition | null): ScreenerDefinition => {
   const catalogVersion = capability.catalogVersions.active ?? Object.values(capability.catalogVersions)[0] ?? 'unknown';
-  const binding = current?.adapterBinding ?? {
-    bindingId: `binding-${crypto.randomUUID()}`,
-    adapterId: capability.adapter.id,
-    provider: capability.adapter.provider,
-    environment: capability.adapter.environment,
-    connectionProfileId: capability.adapter.id,
-    createdWithCapabilityVersion: capability.profileId
-  };
+  const binding = { bindingId: 'current' };
   const nativeRules = draft.fieldRules.filter((item) => item.source === 'NATIVE');
   const logicalRules = draft.fieldRules.filter((item) => item.source === 'FIELD');
   const parameters = Object.fromEntries(nativeRules.map((item) => [item.key, item.value]));

@@ -1150,6 +1150,11 @@
     "empty": "暂无 Screener，点击“新增”快速创建。"
   },
   "screeners": {
+    "sourceLoading": "正在加载数据源能力…",
+    "dataSource": "数据源",
+    "sourceFollowsConfiguration": "使用系统当前配置的数据源",
+    "sourceStepUnsupported": "当前数据源不支持此步骤",
+
     "errors": {
       "screener_catalog_item_stale": "该 Screener 使用的筛选目录版本已过期。请打开“详情 → 配置”，检查所选扫描条件并保存配置，然后重新启动。",
       "screener_catalog_stale": "本地筛选目录已过期，请先刷新目录再启动该 Screener。",

@@ -395,7 +395,7 @@ it('closing details during clear discards the late result and requires a new con
   await withHarness(async ({ view, reads, writes, openDetails, confirmRelease }) => {
     await openDetails();
     await confirmRelease();
-    fireEvent.click(within(view.getByRole('dialog', { name: 'Risk Alert · daily' })).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(view.getByRole('dialog', { name: 'Trading Halt Details' })).getByRole('button', { name: 'Close' }));
     await openDetails();
     await act(async () => writes[0].respond({ cleared: true }));
     assert.equal(view.queryByRole('status'), null);
@@ -477,4 +477,16 @@ it('passes captured scope and halt-state hashes without making diagnostics a pre
     assert.equal(writes[0].url.searchParams.get('expected_halt_state_hash'),'halt-at-confirmation');
     writes[0].respond({cleared:false,targetChanged:true});
   }, {initial:diagnostics({riskIdentity:{scopeHash:'scope-at-confirmation'},haltStateHash:'halt-at-confirmation'})});
+});
+
+it('localizes persisted server reasons and remaining duration in English details', async () => {
+  const reasons = ['周末强制平仓后暂停交易'];
+  await withHarness(async ({ view, openDetails }) => {
+    await openDetails();
+    assert(view.getAllByText('Weekend trading pause after scheduled liquidation').length > 0);
+    assert(view.getByText('1d 23h 6m'));
+    assert.doesNotMatch(view.container.textContent ?? '', /周末|1天23小时6分钟/);
+  }, { language: 'en', initial: diagnostics({ remaining_seconds: 169560,
+    remaining_duration: '1天23小时6分钟', halt_reason_summary: reasons[0], active_reasons: reasons,
+    trigger_snapshot: { halt_reason_summary: reasons[0], active_reasons: reasons } }) });
 });
