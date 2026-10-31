@@ -30,15 +30,15 @@ try {
   const view = render(<CombinationReports token="test-report-token" />);
   await waitFor(() => view.getByText('数据待补'));
   assert(pollingTimers.size === 0, 'Waiting input must use report events without a timer');
-  combination = { ...combination, dataState: 'RUNNING', days: [{ date: '2026-10-16', state: 'RUNNING', reason: null, jobId: 'durable-job' }] };
+  combination = { ...combination, revision:combination.revision+1, dataState: 'RUNNING', days: [{ date: '2026-10-16', state: 'RUNNING', reason: null, jobId: 'durable-job' }] };
   view.rerender(<CombinationReports token="test-report-token" refreshVersion={1} />);
   await waitFor(() => view.getByText('计算中'));
   assert(pollingTimers.size === 0, 'Running jobs must update from pushed refresh revisions');
-  combination = { ...combination, dataState: 'COMPLETE', days: [{ date: '2026-10-16', state: 'COMPLETE', reason: null, jobId: 'durable-job' }] };
+  combination = { ...combination, revision:combination.revision+1, dataState: 'COMPLETE', days: [{ date: '2026-10-16', state: 'COMPLETE', reason: null, jobId: 'durable-job' }] };
   view.rerender(<CombinationReports token="test-report-token" refreshVersion={2} />);
   await waitFor(() => view.getByText('已完成'));
   assert(pollingTimers.size === 0, 'Complete jobs install no timers');
-  combination = { ...combination, dataState: 'WAITING_DATA', days: [{ date: '2026-10-16', state: 'WAITING_DATA', reason: 'WAITING', jobId: 'durable-job' }] };
+  combination = { ...combination, revision:combination.revision+1, dataState: 'WAITING_DATA', days: [{ date: '2026-10-16', state: 'WAITING_DATA', reason: 'WAITING', jobId: 'durable-job' }] };
   view.rerender(<CombinationReports token="test-report-token" refreshVersion={3} />);
   await waitFor(() => view.getByText('数据待补'));
   assert(pollingTimers.size === 0, 'Resumed waiting state still waits for pushed changes');
@@ -49,3 +49,4 @@ try {
   globalThis.setInterval = originalSetInterval; globalThis.clearInterval = originalClearInterval;
 }
 console.log('Combination durable jobs follow pushed revisions without polling');
+

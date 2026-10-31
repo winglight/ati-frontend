@@ -26,7 +26,7 @@ globalThis.fetch = async (input, init) => {
   if (init?.method && init.method !== 'GET') {
     writes += 1; bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
     if (String(input).endsWith('/calculate')) return new Promise<Response>(resolve => { finishReplan = resolve; });
-    if (init.method === 'PATCH') return new Response(JSON.stringify({ ...combination, autoUpdate: false }));
+    if (init.method === 'PATCH') return new Response(JSON.stringify({ ...combination, autoUpdate: false, revision:++combination.revision }));
     if (deferPreview && String(input).endsWith('/preview')) return new Promise<Response>(resolve => { finishPreview = resolve; });
     if (deferCreate && !String(input).endsWith('/preview')) return new Promise<Response>(resolve => { finishCreate = resolve; });
     return new Response(JSON.stringify(String(input).endsWith('/preview') ? { snapshotToken: 'frozen-token' } : { combination, created: true }));
@@ -115,6 +115,7 @@ try {
   assert(disableAuto.disabled, 'Unavailable combination cannot be re-enabled');
   fireEvent.click(unavailable.getByRole('button', { name: '查看报告' }));
   assert(unavailable.queryByRole('dialog'), 'Report remains inspectable');
+  combination.revision += 1;
   combination.strategyName = 'verified-refresh-version';
   combination.priceView = 'provider-unspecified';
   combination.lifetimeBacktestDays = 1;
@@ -125,6 +126,7 @@ try {
   await waitFor(() => assert(unavailable.getByRole('dialog').textContent?.includes('verified-refresh-version'), 'Report event reload updates the already open report without closing it'));
   assert(unavailable.queryByRole('dialog'), 'Background refresh preserves the open report');
   assert(!unavailable.queryByText(/行情价格口径/), 'Requested static price-view text is removed');
+  combination.revision += 1;
   combination.autoUpdateAvailable = true;
   combination.days = [{ date:'2026-10-16', state:'COMPLETE', reason:null }];
   unavailable.rerender(<CombinationReports token="test-report-token" refreshVersion={2} />);
@@ -145,7 +147,7 @@ try {
   await waitFor(() => assert(!(unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Successful retry releases replan lock'));
   fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
   const conflictedIntent = bodies[bodies.length - 1];
-  combination.revision = 2; deferList = true;
+  combination.revision += 1; deferList = true;
   await act(async () => finishReplan?.(new Response(JSON.stringify({ detail:'Revision changed' }), { status:409 })));
   fireEvent.click(unavailable.getByRole('button', { name:'返回报告' }));
   assert(unavailable.getByRole('dialog').contains(document.activeElement), 'Conflict error restores focus inside report even when previous replan button is disabled');
@@ -165,10 +167,11 @@ try {
   await waitFor(() => assert(!(unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Conflict refreshes authoritative report'));
   fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
   assert(bodies[bodies.length - 1].requestId !== conflictedIntent.requestId, 'Rejected conflict allows a fresh explicit intent');
-  assert(bodies[bodies.length - 1].expectedRevision === 2, 'Fresh intent uses refreshed revision');
+  assert(bodies[bodies.length - 1].expectedRevision === combination.revision, 'Fresh intent uses refreshed revision');
   await act(async () => finishReplan?.(new Response(JSON.stringify({comboId:combination.comboId,eligibleDays:1,skipped:[],jobs:[],reused:false}))));
 
 } finally {
   cleanup(); globalThis.fetch = originalFetch;
 }
 console.log('Combination Reports styling, filtering and safe capability regressions passed');
+
