@@ -2018,6 +2018,8 @@
         "COMPLETE_NO_TRADES": "已完成（无交易）"
       },
       "reasons": {
+        "REPORT_INSTRUMENT_EVIDENCE_MISSING": "所选标的缺少历史合约规格（如最小价格变动单位）。已有候选记录仍保留，切换账户不是计算前提。",
+        "SCAN_SESSION_BOUNDS_INVALID": "归档扫描时段与回放交易时段不一致，请按已记录的候选时间和正确交易时段重新计算。",
         "REPORT_SCREENER_REVISION_CHANGED": "候选来自不同的筛选器版本；此组合保留创建时冻结的筛选器定义。",
         "REPORT_SCAN_ARCHIVE_UNAVAILABLE": "历史筛选候选数据不可用。",
         "REPORT_SCAN_SCHEMA_UNAVAILABLE": "历史候选数据存储尚未准备好。",
