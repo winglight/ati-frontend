@@ -1996,7 +1996,7 @@
       "excludedDays": "{{count}} days excluded",
       "autoUpdateLabel": "Auto-update {{name}} after market close",
       "selectionRule": "Check every 20 minutes · At least 3 appearances per session · Up to 3 backtest instances per day",
-      "frozenConfig": "The published strategy version and default execution settings are frozen at creation.",
+      "frozenConfig": "The screener definition, published strategy version and default execution settings are frozen at creation.",
       "afterClose": "Auto-update after market close",
       "refreshFailed": "Report refresh failed: {{error}}",
       "autoUnavailable": "Automatic replay unavailable: {{reason}}",
@@ -2018,6 +2018,7 @@
         "COMPLETE_NO_TRADES": "Complete (no trades)"
       },
       "reasons": {
+        "REPORT_SCREENER_REVISION_CHANGED": "Candidates exist for a different screener revision; this combination retains its frozen definition.",
         "REPORT_SCAN_ARCHIVE_UNAVAILABLE": "Historical screener candidates are unavailable.",
         "REPORT_SCAN_SCHEMA_UNAVAILABLE": "Historical candidate storage is not ready.",
         "REPORT_SCAN_DISCOVERY_UNAVAILABLE": "Historical candidate dates could not be loaded.",
