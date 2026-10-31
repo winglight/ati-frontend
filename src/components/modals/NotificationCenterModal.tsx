@@ -18,7 +18,7 @@ import { addToast } from '@store/slices/toastSlice';
 import { clearGlobalHalt, fetchGlobalHaltDiagnostics, RiskApiError } from '@services/riskApi';
 import { buildDemoModeToast } from '@utils/demoMode';
 import i18n, { useTranslation } from '@i18n';
-import { resolveNotificationContent } from '@utils/notificationLocalization';
+import { resolveNotificationContent, localizeHaltReason, formatRemainingDuration } from '@utils/notificationLocalization';
 import { storedHaltState } from '@utils/globalHalt';
 
 const l = (english: string, chinese: string): string =>
@@ -61,15 +61,18 @@ const resolveHaltStatusLabel = (
     : state === 'clear' ? l('Not Triggered', '未触发') : l('Unknown', '未知');
 };
 
+const haltLocale = (): 'en' | 'zh' => (i18n.resolvedLanguage ?? i18n.language).startsWith('en') ? 'en' : 'zh';
+const localizedReason = (reason: string) => localizeHaltReason(reason, haltLocale());
+
 const resolveHaltReasonSummary = (
   diagnostics: Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>>
 ): string => {
   if (storedHaltState(diagnostics) === 'clear') return '—';
   if (diagnostics.halt_reason_summary) {
-    return diagnostics.halt_reason_summary;
+    return localizedReason(diagnostics.halt_reason_summary);
   }
   if (diagnostics.active_reasons?.length) {
-    return diagnostics.active_reasons.join('；');
+    return diagnostics.active_reasons.map(localizedReason).join(haltLocale() === 'en' ? '; ' : '；');
   }
   if (storedHaltState(diagnostics) === 'active') {
     return diagnostics.trigger_snapshot
@@ -84,10 +87,10 @@ const resolveSnapshotReasonSummary = (
 ): string => {
   const snapshot = diagnostics.trigger_snapshot;
   if (snapshot?.halt_reason_summary) {
-    return snapshot.halt_reason_summary;
+    return localizedReason(snapshot.halt_reason_summary);
   }
   if (snapshot?.active_reasons?.length) {
-    return snapshot.active_reasons.join('；');
+    return snapshot.active_reasons.map(localizedReason).join(haltLocale() === 'en' ? '; ' : '；');
   }
   return resolveHaltReasonSummary(diagnostics);
 };
@@ -122,7 +125,6 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   const [haltDiagnostics, setHaltDiagnostics] = useState<Awaited<ReturnType<typeof fetchGlobalHaltDiagnostics>> | null>(
     null
   );
-  const [haltDiagnosticsTitle, setHaltDiagnosticsTitle] = useState<string>(() => l('Global Halt Details', '全局停牌详情'));
   const [haltConfirmation, setHaltConfirmation] = useState<{
     token: string; accountId: string; context: string;
     scopeHash?: string; haltStateHash?: string;
@@ -233,11 +235,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
   }, []);
 
   const handleOpenHaltDiagnostics = useCallback(
-    async (title: string) => {
+    async (_title: string) => {
       const request = ++diagnosticsRequest.current;
       const isCurrent = () => diagnosticsRequest.current === request &&
         currentContext.current.context === context && currentContext.current.open;
-      setHaltDiagnosticsTitle(title);
       setHaltDiagnostics(null);
       setHaltConfirmation(null);
       setHaltReleaseMessage(null);
@@ -545,7 +546,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
       <Modal
         open={open && haltDiagnosticsOpen}
         onClose={closeHaltDiagnostics}
-        title={haltDiagnosticsTitle}
+        title={l('Trading Halt Details', '停交易详情')}
         size="md"
       >
         {haltReleaseMessage ? <div className={styles.detailsStatus} role="status">{haltReleaseMessage}</div> : null}
@@ -563,7 +564,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
             </div>
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Remaining Halt', '剩余中断')}</span>
-              <span className={styles.detailsValue}>{haltDiagnostics.remaining_duration ?? '—'}</span>
+              <span className={styles.detailsValue}>{formatRemainingDuration(haltDiagnostics.remaining_seconds ?? null, haltLocale()) ?? '—'}</span>
             </div>
             <div className={styles.detailsRow}>
               <span className={styles.detailsLabel}>{l('Trigger Summary', '触发摘要')}</span>
@@ -733,7 +734,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                 <div className={styles.detailsGrid}>
                   {haltDiagnostics.active_reasons.map((reason) => (
                     <div key={reason} className={styles.detailsCard}>
-                      <span className={styles.detailsValue}>{reason}</span>
+                      <span className={styles.detailsValue}>{localizedReason(reason)}</span>
                     </div>
                   ))}
                 </div>

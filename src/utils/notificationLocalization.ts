@@ -29,7 +29,7 @@ const metricTriggered = (
 const formatNumber = (value: number | null): string => value == null ? '—' : value.toFixed(2);
 const formatPercent = (value: number | null): string => value == null ? '—' : `${(value * 100).toFixed(2)}%`;
 
-const formatRemainingDuration = (
+export const formatRemainingDuration = (
   secondsValue: number | null,
   locale: 'en' | 'zh'
 ): string | null => {
@@ -50,6 +50,29 @@ const formatRemainingDuration = (
     parts.push(t('notifications.global_halt.duration.second', { count: seconds }));
   }
   return parts.join(locale === 'en' ? ' ' : '') || null;
+};
+
+// Old persisted diagnostics contain server-language strings. Translate only
+// known reason contracts; numeric loss reasons come from structured metrics.
+export const localizeHaltReason = (reason: string, locale: 'en' | 'zh'): string => {
+  const parts = reason.split(/[；;]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1) return parts.map((part) => localizeHaltReason(part, locale)).join(locale === 'en' ? '; ' : '；');
+  if (['账户停交易保护仍在生效', '全局停交易保护仍在生效'].includes(reason)) {
+    return i18n.getFixedT(locale)('notifications.global_halt.fallback_reason');
+  }
+  const weekend = ['周末强制平仓后暂停交易', 'Weekend trading pause after scheduled liquidation'];
+  if (weekend.includes(reason)) return locale === 'en' ? weekend[1] : weekend[0];
+  const patterns: [RegExp, string][] = [
+    [/^回撤率 (.+) ≥ 阈值 (.+)$/, 'drawdown'],
+    [/^连续亏损笔数 (.+) ≥ 阈值 (.+)$/, 'loss_streak_trades'],
+    [/^当日(?:\s*PnL|盈亏) (.+) [≤<] 阈值 (.+)$/, 'daily_max_loss'],
+    [/^连续亏损天数 (.+) ≥ 阈值 (.+)$/, 'loss_streak_days']
+  ];
+  for (const [pattern, key] of patterns) {
+    const match = reason.match(pattern);
+    if (match) return i18n.getFixedT(locale)(`notifications.global_halt.reason.${key}`, { value: match[1], threshold: match[2] });
+  }
+  return reason;
 };
 
 const buildGlobalHaltContentForLocale = (
@@ -84,6 +107,9 @@ const buildGlobalHaltContentForLocale = (
       value: formatNumber(metricNumber(metrics, 'loss_streak_days')),
       threshold: formatNumber(metricNumber(metrics, 'consecutive_loss_days_threshold'))
     }));
+  }
+  if (!reasons.length && typeof metrics.halt_reason_summary === 'string' && metrics.halt_reason_summary.trim()) {
+    reasons.push(localizeHaltReason(metrics.halt_reason_summary, locale));
   }
   if (!reasons.length) reasons.push(t('notifications.global_halt.fallback_reason'));
 

@@ -1150,6 +1150,11 @@
     "empty": "No screeners yet; click Add to create"
   },
   "screeners": {
+    "sourceLoading": "Loading data source capabilities…",
+    "dataSource": "DATA SOURCE",
+    "sourceFollowsConfiguration": "Uses the currently configured data source",
+    "sourceStepUnsupported": "This step is unavailable from the current data source",
+
     "errors": {
       "screener_catalog_item_stale": "This Screener uses an outdated catalog selection. Open Details → Configuration, review the selected scan code and conditions, save the configuration, and then try starting it again.",
       "screener_catalog_stale": "The local screening catalog is out of date. Refresh the catalog before starting this Screener.",

@@ -104,3 +104,19 @@ it('distinguishes an earlier equity-loss trigger from the latest broker zero PnL
     assert.equal(view.container.querySelector('time')?.dateTime, '2026-10-29T15:33:28Z');
   } finally { cleanup(); globalThis.fetch = original; }
 });
+
+it('does not blame broker PnL when the stored halt has no daily loss trigger', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ...state(true),
+    halt_reason_summary: '周末强制平仓后暂停交易', triggers: {}, trigger_snapshot: {
+      captured_at: '2026-10-30T19:30:00Z', halt_reason_summary: '周末强制平仓后暂停交易', metrics: {}, triggers: {}
+    } }));
+  try {
+    await setLanguage('en');
+    const view = render(<GlobalHaltBanner token="token" brokerAccountId="a" revision="" />);
+    await waitFor(() => assert(view.queryByRole('alert')));
+    const text = view.getByRole('alert').textContent ?? '';
+    assert.match(text, /Weekend trading pause/);
+    assert.doesNotMatch(text, /broker PnL|calculation basis|周末/);
+  } finally { cleanup(); globalThis.fetch = original; }
+});
