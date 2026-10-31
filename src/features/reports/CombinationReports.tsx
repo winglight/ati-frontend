@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
 import { reportRequest, ReportRequestError, type Combination, type ReportOptions, type CalculationRequest, type CalculationResult } from './reportsApi';
 import { money, tone } from './AccountReport';
+import { mergeCombination, newerCombination, reconcileCombinationList } from './combinationUpdates';
 import styles from './Reports.module.css';
 
-const states: Record<string,string>={NEW:'尚未计算',PARTIAL:'部分日期可用',NO_REPLAYABLE_DATA:'暂无可计算数据',COMPLETE:'已完成',WAITING_DATA:'数据待补',PENDING:'待计算',UNREPLAYABLE:'不可回放',QUEUED:'排队中',RUNNING:'计算中',FAILED:'计算失败',CANCELLED:'已取消',SUPERSEDED:'已由新版替代',COMPLETE_NO_SELECTION:'已完成（无符合标的）',COMPLETE_NO_TRADES:'已完成（无交易）'};
-const replayReason=(reason?:string|null)=>reason==='REPORT_REQUIRED_PRICE_VIEW_UNPROVEN'?'策略要求的复权/价格口径尚无数据证明，无法启用自动回放':reason??'当前策略尚不支持完整历史回放';
-export default function CombinationReports({ token, refreshVersion=0 }: { token: string; refreshVersion?: number }) {
+export default function CombinationReports({ token, refreshVersion=0, updates }: { token: string; refreshVersion?: number; updates?: Combination[] }) {
+  const { t } = useTranslation();
+  const label = (key: string, values?: Record<string, unknown>) => t(`reports.combinations.${key}`, values);
+  const stateLabel = (state: string) => label(`states.${state}`, { defaultValue: label('unknownState') });
+  const replayReason = (reason?: string | null) => reason ? label(`reasons.${reason}`, { defaultValue: /^[A-Z][A-Z0-9_]+$/.test(reason) ? label('reasonUnavailable') : reason }) : label('replayUnavailable');
   const [items,setItems]=useState<Combination[]>([]), [error,setError]=useState<string|null>(null);
   const [loading,setLoading]=useState(true), [reload,setReload]=useState(0);
   const [options,setOptions]=useState<ReportOptions|null>(null), [creating,setCreating]=useState(false);
   const [screenerId,setScreener]=useState(''), [packageId,setPackage]=useState(''), [auto,setAuto]=useState(false);
   const submitting=useRef(false);
   const createDialog=useRef<HTMLDivElement>(null), reportDialog=useRef<HTMLDivElement>(null), errorDialog=useRef<HTMLDivElement>(null);
+  const snapshotSequence=useRef(0);
+  const receivedSnapshots=useRef(new Map<string,{sequence:number;combination:Combination}>());
   const calculationRequests=useRef(new Map<string,CalculationRequest>());
   const [calculationResults,setCalculationResults]=useState<Record<string,CalculationResult>>({});
   const [busy,setBusy]=useState(false), [formError,setFormError]=useState<string|null>(null);
@@ -22,9 +28,26 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
   const autoUpdateAvailable=selectedStrategy?.autoUpdateAvailable===true;
   const unavailableReason=replayReason(selectedStrategy?.autoUpdateUnavailableReason);
   const [sort,setSort]=useState<'updated'|'days'|'pnl'>('updated'), [ascending,setAscending]=useState(false);
+  const acceptCombination = useCallback((combination: Combination) => {
+    const previous=receivedSnapshots.current.get(combination.comboId);
+    if(previous&&previous.combination.revision>=combination.revision)return;
+    receivedSnapshots.current.set(combination.comboId,{sequence:++snapshotSequence.current,combination});
+    setItems(current=>mergeCombination(current,combination));
+    setSelected(current=>current?newerCombination(current,combination):null);
+  },[]);
+  // Cached props already present on mount/reconnect precede the new list read.
+  useEffect(()=>{
+    updates?.forEach(acceptCombination);
+  },[updates,acceptCombination]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError(null);
-    reportRequest<{items:Combination[]}>('/combinations',token,controller.signal).then(response=>{if(!controller.signal.aborted){setItems(response.items);setSelected(current=>current?response.items.find(item=>item.comboId===current.comboId)??null:null);}}).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    const requestSequence=snapshotSequence.current;
+    reportRequest<{items:Combination[]}>('/combinations',token,controller.signal).then(response=>{
+      if(controller.signal.aborted)return;
+      const afterRequest=Array.from(receivedSnapshots.current.values()).filter(snapshot=>snapshot.sequence>requestSequence).map(snapshot=>snapshot.combination);
+      setItems(current=>reconcileCombinationList(current,response.items,afterRequest));
+      setSelected(current=>current?reconcileCombinationList([current],response.items,afterRequest).find(item=>item.comboId===current.comboId)??null:null);
+    }).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[reload,token,refreshVersion]);
   useEffect(()=>{
@@ -77,7 +100,7 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
       const result=await reportRequest<CalculationResult>(`/combinations/${encodeURIComponent(item.comboId)}/calculate`,token,undefined,request);
       calculationRequests.current.delete(item.comboId);
       setCalculationResults(current=>({...current,[item.comboId]:result}));
-      setLoading(true);setReload(value=>value+1);
+      if(result.combination)acceptCombination(result.combination);
     } catch(err) {
       if(err instanceof ReportRequestError&&err.status===409){calculationRequests.current.delete(item.comboId);setLoading(true);setReload(value=>value+1);}
       setFormError(err instanceof Error?err.message:String(err));
@@ -85,41 +108,43 @@ export default function CombinationReports({ token, refreshVersion=0 }: { token:
   }
   async function toggle(item: Combination) {
     if(busy||(!item.autoUpdateAvailable&&!item.autoUpdate))return;setBusy(true);setError(null);
-    try {const result=await reportRequest<Combination>(`/combinations/${item.comboId}`,token,undefined,{autoUpdate:!item.autoUpdate,expectedRevision:item.revision},'PATCH');setItems(current=>current.map(c=>c.comboId===result.comboId?result:c));}
+    try {const result=await reportRequest<Combination>(`/combinations/${item.comboId}`,token,undefined,{autoUpdate:!item.autoUpdate,expectedRevision:item.revision},'PATCH');acceptCombination(result);}
     catch(err){setError(err instanceof Error?err.message:String(err));setReload(v=>v+1);}finally{setBusy(false);}
   }
   return <>
-    <div className={styles.toolbar}><h2>Screener × 策略</h2><button className={styles.primary} onClick={()=>{setFormError(null);setCreating(true);}}>＋ 新建组合</button></div>
-    <div className={styles.toolbar}><input className={styles.searchInput} aria-label="搜索组合" type="search" placeholder="搜索 Screener、策略" value={search} onChange={e=>setSearch(e.target.value)}/><span className={styles.muted}>BACKTEST · 独立于账户交易</span></div>
-    {error&&<div className={styles.notice} role="alert">{error}<button onClick={()=>setReload(v=>v+1)}>重试</button></div>}
+    <div className={styles.toolbar}><h2>{label('heading')}</h2><button className={styles.primary} onClick={()=>{setFormError(null);setCreating(true);}}>{label('new')}</button></div>
+    <div className={styles.toolbar}><input className={styles.searchInput} aria-label={label('search')} type="search" placeholder={label('searchPlaceholder')} value={search} onChange={e=>setSearch(e.target.value)}/><span className={styles.muted}>{label('independent')}</span></div>
+    {error&&<div className={styles.notice} role="alert">{error}<button onClick={()=>setReload(v=>v+1)}>{label('retry')}</button></div>}
     <section className={`${styles.panel} ${styles.tablePanel}`} aria-busy={loading}>
-      {loading?<div className={styles.empty}>加载中…</div>:<table className={styles.table}><thead><tr><th>组合</th><th><button onClick={()=>{setSort('pnl');setAscending(sort==='pnl'?!ascending:false);}}>净 PnL</button></th><th>Sharpe</th><th><button onClick={()=>{setSort('days');setAscending(sort==='days'?!ascending:false);}}>回测天数</button></th><th>交易轮次</th><th>覆盖 / 目标</th><th>数据状态</th><th>自动更新</th><th/></tr></thead><tbody>{sorted.map(c=><tr key={c.comboId}><td><strong>{c.screenerName}</strong><small>→ {c.strategyName} · {c.versionLabel}</small></td><td className={tone(c.netRealizedPnl)}>{money(c.netRealizedPnl,c.currency)}</td><td>{c.sharpe==null?'—':c.sharpe.toFixed(2)}</td><td>{c.lifetimeBacktestDays} 天</td><td>{c.lifetimeBacktestDays?c.tradeCount:'—'}</td><td>{c.completeDays} / {c.targetDays} 日<small>{c.historyStart??'—'} — {c.targetDate??'—'}</small>{Boolean(c.excludedDays)&&<small>未计入 {c.excludedDays} 日</small>}</td><td>{states[c.dataState]??c.dataState}</td><td><input type="checkbox" checked={c.autoUpdate} disabled={busy||(!c.autoUpdateAvailable&&!c.autoUpdate)} title={c.autoUpdateAvailable?undefined:replayReason(c.autoUpdateUnavailableReason)} aria-label={`${c.screenerName} 收市后自动更新`} onChange={()=>void toggle(c)}/></td><td><button onClick={()=>setSelected(c)}>查看报告</button></td></tr>)}</tbody></table>}
-      {!loading&&!error&&!sorted.length&&<div className={styles.empty}>{items.length?'没有匹配的组合':'尚未创建组合'}</div>}
+      {loading?<div className={styles.empty}>{label('loading')}</div>:<table className={styles.table}><thead><tr><th>{label('combination')}</th><th><button onClick={()=>{setSort('pnl');setAscending(sort==='pnl'?!ascending:false);}}>{label('netPnl')}</button></th><th>Sharpe</th><th><button onClick={()=>{setSort('days');setAscending(sort==='days'?!ascending:false);}}>{label('backtestDays')}</button></th><th>{label('roundTrips')}</th><th>{label('coverageTarget')}</th><th>{label('dataState')}</th><th>{label('autoUpdate')}</th><th/></tr></thead><tbody>{sorted.map(c=><tr key={c.comboId}><td><strong>{c.screenerName}</strong><small>→ {c.strategyName} · {c.versionLabel}</small></td><td className={tone(c.netRealizedPnl)}>{money(c.netRealizedPnl,c.currency)}</td><td>{c.sharpe==null?'—':c.sharpe.toFixed(2)}</td><td>{label('days', { count: c.lifetimeBacktestDays })}</td><td>{c.lifetimeBacktestDays?c.tradeCount:'—'}</td><td>{label('coverageDays', { complete: c.completeDays, target: c.targetDays })}<small>{c.historyStart??'—'} — {c.targetDate??'—'}</small>{Boolean(c.excludedDays)&&<small>{label('excludedDays', { count: c.excludedDays })}</small>}</td><td>{stateLabel(c.dataState)}</td><td><input type="checkbox" checked={c.autoUpdate} disabled={busy||(!c.autoUpdateAvailable&&!c.autoUpdate)} title={c.autoUpdateAvailable?undefined:replayReason(c.autoUpdateUnavailableReason)} aria-label={label('autoUpdateLabel', { name: c.screenerName })} onChange={()=>void toggle(c)}/></td><td><button onClick={()=>setSelected(c)}>{label('viewReport')}</button></td></tr>)}</tbody></table>}
+      {!loading&&!error&&!sorted.length&&<div className={styles.empty}>{items.length?label('noMatches'):label('noCombinations')}</div>}
     </section>
-    <Modal dialogRef={createDialog} open={creating} onClose={()=>{if(!busy)setCreating(false);}} title="新建 Screener × 策略组合" size="lg" actions={[{label:busy?'保存中…':'创建组合',variant:'secondary',onClick:()=>void save()}]}>
+    <Modal dialogRef={createDialog} open={creating} onClose={()=>{if(!busy)setCreating(false);}} title={label('createTitle')} size="lg" actions={[{label:busy?label('saving'):label('create'),variant:'secondary',onClick:()=>void save()}]}>
       <div className={styles.form}>
         <label>Screener<select value={screenerId} disabled={!options||busy} onChange={e=>setScreener(e.target.value)}>{options?.screeners.map(s=><option key={s.screenerId} value={s.screenerId}>{s.name}</option>)}</select></label>
-        <label>策略<select value={packageId} disabled={!options||busy} onChange={e=>{setPackage(e.target.value);setAuto(false);}}>{options?.strategies.map(s=><option key={s.packageId} value={s.packageId}>{s.name} · {s.versionLabel}</option>)}</select></label>
-        <div className={styles.notice}>每20分钟检查 · 当日出现≥3次 · 每日累计最多3个回测实例<br/>策略发布版本和执行默认配置在创建时冻结。</div>
-        <label><span><input type="checkbox" checked={auto} disabled={busy||!autoUpdateAvailable} onChange={e=>setAuto(autoUpdateAvailable&&e.target.checked)}/> 收市后自动更新</span></label>
-        {!autoUpdateAvailable&&<p className={styles.muted} role="status">{options?unavailableReason:'正在检查策略回放能力…'}</p>}
+        <label>{label('strategy')}<select value={packageId} disabled={!options||busy} onChange={e=>{setPackage(e.target.value);setAuto(false);}}>{options?.strategies.map(s=><option key={s.packageId} value={s.packageId}>{s.name} · {s.versionLabel}</option>)}</select></label>
+        <div className={styles.notice}>{label('selectionRule')}<br/>{label('frozenConfig')}</div>
+        <label><span><input type="checkbox" checked={auto} disabled={busy||!autoUpdateAvailable} onChange={e=>setAuto(autoUpdateAvailable&&e.target.checked)}/> {label('afterClose')}</span></label>
+        {!autoUpdateAvailable&&<p className={styles.muted} role="status">{options?unavailableReason:label('checkingReplay')}</p>}
       </div>
     </Modal>
-    <Modal dialogRef={reportDialog} open={Boolean(selected)} onClose={()=>{if(!busy){setSelected(null);setFormError(null);}}} title={selected?`${selected.screenerName} × ${selected.strategyName}`:'组合报表'} size="xl">
-      {selected&&<div className={styles.combinationDetail}><div className={styles.metrics}>{[['回测净 PnL',money(selected.netRealizedPnl,selected.currency)],['Sharpe',selected.sharpe??'—'],['回放交易日',selected.lifetimeBacktestDays],['交易轮次',selected.lifetimeBacktestDays?selected.tradeCount:'—']].map(([label,value])=><div className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
-      {error&&<div className={styles.notice} role="status">报告刷新失败：{error} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>重试加载报告</button></div>}
-      {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">自动回放不可用：{replayReason(selected.autoUpdateUnavailableReason)}</p>}
-      <section className={`${styles.panel} ${styles.backfillPanel}`} aria-label="计算历史数据">
-        <div className={styles.toolbar}><button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||!selected.autoUpdateAvailable} onClick={()=>void calculate(selected)}>{busy?'正在检查数据…':'计算 / 更新历史'}</button></div>
-        {calculationResults[selected.comboId]&&<div role="status">本次可计算 {calculationResults[selected.comboId].eligibleDays} 日，跳过 {calculationResults[selected.comboId].skipped.length} 日。
-          {calculationResults[selected.comboId].skipped.length>0&&<details><summary>查看跳过原因</summary><ul>{calculationResults[selected.comboId].skipped.map(day=><li key={day.sessionDate}>{day.sessionDate} · {day.reason}</li>)}</ul></details>}
+    <Modal dialogRef={reportDialog} open={Boolean(selected)} onClose={()=>{if(!busy){setSelected(null);setFormError(null);}}} title={selected?`${selected.screenerName} × ${selected.strategyName}`:label('reportTitle')} size="xl">
+      {selected&&<div className={styles.combinationDetail}><div className={styles.metrics}>{[[label('backtestNetPnl'),money(selected.netRealizedPnl,selected.currency)],['Sharpe',selected.sharpe??'—'],[label('replayDays'),selected.lifetimeBacktestDays],[label('roundTrips'),selected.lifetimeBacktestDays?selected.tradeCount:'—']].map(([label,value])=><div className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <p className={styles.muted}>{label('frozenConfig')}</p>
+      {error&&<div className={styles.notice} role="status">{label('refreshFailed', { error })} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>{label('retryReport')}</button></div>}
+      {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">{label('autoUnavailable', { reason: replayReason(selected.autoUpdateUnavailableReason) })}</p>}
+      <section className={`${styles.panel} ${styles.backfillPanel}`} aria-label={label('calculateHistory')}>
+        <div className={styles.toolbar}><button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||!selected.autoUpdateAvailable} onClick={()=>void calculate(selected)}>{busy?label('checkingData'):label('calculate')}</button></div>
+        {calculationResults[selected.comboId]&&<div role="status">{label('calculationSummary', { eligible: calculationResults[selected.comboId].eligibleDays, skipped: calculationResults[selected.comboId].skipped.length })}
+          {calculationResults[selected.comboId].skipped.length>0&&<details><summary>{label('skippedReasons')}</summary><ul>{calculationResults[selected.comboId].skipped.map(day=><li key={day.sessionDate}>{day.sessionDate} · {replayReason(day.reason)}</li>)}</ul></details>}
         </div>}
       </section>
-      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>日期</th><th>选中股票</th><th>交易轮次</th><th>净 PnL</th><th>状态</th><th>数据说明</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{d.selectedCount??'—'}</td><td>{d.tradeCount??'—'}</td><td className={tone(d.netRealizedPnl??null)}>{money(d.netRealizedPnl??null,selected.currency)}</td><td>{states[d.state]??d.state}</td><td>{d.reason??(d.scanCoverage&&!d.scanCoverage.complete?`按历史候选计算；${d.scanCoverage.unknownRows} 条候选的补充字段未齐`:'—')}{d.jobId&&<details><summary>任务</summary><span className={styles.jobId}>{d.jobId}</span></details>}</td></tr>)}</tbody></table></div>
+      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>{label('date')}</th><th>{label('selectedStocks')}</th><th>{label('roundTrips')}</th><th>{label('netPnl')}</th><th>{label('state')}</th><th>{label('dataNotes')}</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{d.selectedCount??'—'}</td><td>{d.tradeCount??'—'}</td><td className={tone(d.netRealizedPnl??null)}>{money(d.netRealizedPnl??null,selected.currency)}</td><td>{stateLabel(d.state)}</td><td>{d.reason ? replayReason(d.reason) : '—'}{d.jobId&&<details><summary>{label('job')}</summary><span className={styles.jobId}>{d.jobId}</span></details>}</td></tr>)}</tbody></table></div>
       </div>}
     </Modal>
-    <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?'创建组合失败':'历史计算失败'} actions={[{label:creating?'返回修改':'返回报告',variant:'secondary',onClick:()=>setFormError(null)}]}>
+    <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?label('createFailed'):label('calculateFailed')} actions={[{label:creating?label('backToEdit'):label('backToReport'),variant:'secondary',onClick:()=>setFormError(null)}]}>
       <p role="alert">{formError}</p>
     </Modal>
   </>;
 }
+
