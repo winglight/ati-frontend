@@ -29,18 +29,19 @@ try{
   fireEvent.click(view.getByRole('button',{name:'计算 / 更新历史'}));
   assert(pending[1].body.requestId===pending[0].body.requestId,'Transport retry keeps idempotency identity');
   combination={...combination,revision:4,dataState:'PENDING',targetDays:1,historyStart:'2026-10-15',targetDate:'2026-10-15',days:[{date:'2026-10-15',state:'QUEUED',reason:null,jobId:'actual-job'}]};
-  await act(async()=>pending[1].finish(response(result)));
+  await act(async()=>pending[1].finish(response({...result,combination})));
   await waitFor(()=>assert(view.queryByText('actual-job'),'Shows actual authoritative job'));
   assert(view.queryByText(/本次可计算 1 日，跳过 2 日/),'Coverage feedback');
   fireEvent.click(view.getByText('查看跳过原因'));
-  assert(view.queryByText(/2026-10-19 · SCAN_PARTIAL/),'Partial evidence reason retained');
-  assert(view.queryByText(/2026-10-16 · REPORT_SCAN_ARCHIVE_UNAVAILABLE/),'Missing evidence reason retained');
+  assert(view.queryByText(/2026-10-19 · 历史筛选记录不完整。/),'Partial evidence reason retained');
+  assert(view.queryByText(/2026-10-16 · 历史筛选候选数据不可用。/),'Missing evidence reason retained');
   assert(!(view.getByRole('checkbox') as HTMLInputElement).checked,'Manual calculation preserves auto-update off');
   const again=view.getByRole('button',{name:'计算 / 更新历史'});
   await waitFor(()=>assert(!(again as HTMLButtonElement).disabled,'Unified action remains for existing history'));
   fireEvent.click(again);
   assert(pending[2].body.requestId!==pending[1].body.requestId,'New intent after accepted calculation');
   assert(pending[2].body.expectedRevision===4,'Uses refreshed revision');
-  await act(async()=>pending[2].finish(response({...result,reused:true})));
+  await act(async()=>pending[2].finish(response({...result,reused:true,combination})));
 }finally{cleanup();globalThis.fetch=originalFetch;}
 console.log('Unified automatic history calculation lifecycle passed');
+
