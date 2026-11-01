@@ -4,13 +4,14 @@ import reducer, {
   initialScreenersState,
   screenersRealtimeUnavailable,
   screenersRealtimeEnvelopeReceived,
-  screenersSnapshotRequested
+  screenersSnapshotRequested,
+  screenersScopeReset
 } from './screenersSlice.js';
-import { loadScreenerSummaries } from '@store/thunks/screeners';
+import { loadScreenerSummaries, loadScreenerDashboard } from '@store/thunks/screeners';
 
 describe('screenersSlice realtime ordering', () => {
   it('hydrates the one-request dashboard summary', () => {
-    const state = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({
+    const state = reducer(reducer(initialScreenersState, loadScreenerSummaries.pending('request-1', undefined)), loadScreenerSummaries.fulfilled({
       items: [{
         definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
         runtime: { state: 'RUNNING', summary: { candidateCount: 4 } }
@@ -22,7 +23,7 @@ describe('screenersSlice realtime ordering', () => {
 
   it('fails safely when the summary endpoint returns an invalid payload', () => {
     const state = reducer(
-      initialScreenersState,
+      reducer(initialScreenersState, loadScreenerSummaries.pending('request-invalid', undefined)),
       loadScreenerSummaries.fulfilled(null as never, 'request-invalid')
     );
     assert.equal(state.status, 'failed');
@@ -30,7 +31,7 @@ describe('screenersSlice realtime ordering', () => {
   });
 
   it('keeps live candidates and cycle results under runtime.summary after a REST snapshot', () => {
-    const initial = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({
+    const initial = reducer(reducer(initialScreenersState, loadScreenerSummaries.pending('request-live-summary', undefined)), loadScreenerSummaries.fulfilled({
       items: [{
         definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
         runtime: { state: 'PREPARING', enabled: true, summary: { candidateCount: 0 } }
@@ -58,7 +59,7 @@ describe('screenersSlice realtime ordering', () => {
     assert.equal(runtime?.summary?.eventCount, 2);
     assert.deepEqual(runtime?.summary?.lastCycleResult, cycle);
     assert.equal(state.itemsById['small-cap-hod'].definition.name, 'Small Cap HOD');
-    assert.equal(state.realtime.needsSnapshot, true, 'a changed cycle must refresh persisted results');
+    assert.equal(state.realtime.needsSnapshot, false, 'a changed cycle waits for its persisted dashboard push, not N+1 HTTP');
     const acknowledged = reducer(state, screenersSnapshotRequested());
     const unchanged = reducer(acknowledged, screenersRealtimeEnvelopeReceived({
       event: 'screener.runtime.summary',
@@ -69,7 +70,7 @@ describe('screenersSlice realtime ordering', () => {
 
   it('preserves saved rounds when an empty live cycle or reconnect snapshot arrives', () => {
     const recentCandidates = { items: [{ id: 1, symbol: 'BIYA', cycle_id: 'earlier' }], candidateCount: 15 };
-    let state = reducer(initialScreenersState, loadScreenerSummaries.fulfilled({ items: [{
+    let state = reducer(reducer(initialScreenersState, loadScreenerSummaries.pending('saved-rounds', undefined)), loadScreenerSummaries.fulfilled({ items: [{
       definition: { id: 'small-cap-hod', name: 'Small Cap HOD' },
       runtime: { state: 'RUNNING' }, recentCandidates
     }] }, 'saved-rounds'));
@@ -237,8 +238,118 @@ describe('Screeners availability', () => {
   });
   it('clears the unavailable error after a successful empty REST snapshot', () => {
     const failed = reducer(initialScreenersState, screenersRealtimeUnavailable());
-    const recovered = reducer(failed, loadScreenerSummaries.fulfilled({ items: [] }, 'recovered'));
+    const recovered = reducer(reducer(failed, loadScreenerSummaries.pending('recovered', undefined)), loadScreenerSummaries.fulfilled({ items: [] }, 'recovered'));
     assert.equal(recovered.status, 'succeeded');
     assert.equal(recovered.error, null);
   });
+});
+
+
+const dashboard = (id: string, sequence: number, symbol = 'TEST', streamId = 'epoch-1', streamStartedAt = '2026-11-01T01:00:00Z') => ({
+  schemaVersion: 'screener.dashboard-snapshot.v1', eventType: 'screener.dashboard.snapshot',
+  screenerId: id, streamId, streamStartedAt, sequence, complete: true, snapshot: true,
+  payload: {
+    definition: { id, name: `Name ${id}`, revision: 1 },
+    candidateDefinition: { id, revision: 1, schemaVersion: 'screener.definition.v1', customFields: [] },
+    runtime: { state: 'RUNNING' }, recentCandidates: { items: symbol ? [{ symbol, cycle_id: 'cycle-1' }] : [], limit: 100 }
+  }
+});
+const pushed = (payload: Record<string, unknown>) => screenersRealtimeEnvelopeReceived({ event: 'screener.runtime.event', payload });
+
+describe('BUG514 canonical dashboard push', () => {
+  it('replaces only the changed screener without requesting HTTP or losing saved fields', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 1, 'AAA')));
+    state = reducer(state, pushed(dashboard('b', 1, 'BBB')));
+    state = reducer(state, pushed(dashboard('a', 2, 'NEW')));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'NEW');
+    assert.equal(state.itemsById.b.recentCandidates?.items[0].symbol, 'BBB');
+    assert.equal(state.realtime.needsSnapshot, false);
+    assert.deepEqual(state.dashboardRecovery, {});
+  });
+
+  it('scopes ordering per screener and safely accepts a complete sequence-gap snapshot', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 20)));
+    state = reducer(state, pushed(dashboard('b', 1, 'BBB')));
+    state = reducer(state, pushed(dashboard('a', 23, 'LATEST')));
+    state = reducer(state, pushed(dashboard('a', 22, 'OLD')));
+    state = reducer(state, pushed(dashboard('a', 23, 'DUPLICATE')));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'LATEST');
+    assert.equal(state.itemsById.b.recentCandidates?.items[0].symbol, 'BBB');
+    assert.equal(state.realtime.needsSnapshot, false);
+    assert.equal(state.realtime.ignoredOutOfOrder, 2);
+  });
+
+  it('accepts a restarted producer but rejects its predecessor arriving late', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 100)));
+    state = reducer(state, pushed(dashboard('a', 1, 'NEW', 'epoch-2', '2026-11-01T02:00:00Z')));
+    state = reducer(state, pushed(dashboard('a', 101, 'OLD')));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'NEW');
+  });
+
+  it('does not mistake an empty complete page for truncation', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 1)));
+    state = reducer(state, pushed(dashboard('a', 2, '')));
+    assert.deepEqual(state.itemsById.a.recentCandidates?.items, []);
+    assert.deepEqual(state.dashboardRecovery, {});
+  });
+
+  it('keeps last good data and repairs one screener once on truncation, never N+1', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 1)));
+    state = reducer(state, pushed({ ...dashboard('a', 2), complete: false, payload: undefined, reason: 'snapshot_too_large' }));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'TEST');
+    assert.equal(state.dashboardRecovery.a.status, 'pending');
+    assert.equal(state.realtime.needsSnapshot, false);
+    state = reducer(state, loadScreenerDashboard.pending('repair-1', 'a'));
+    state = reducer(state, loadScreenerDashboard.rejected(new Error('offline'), 'repair-1', 'a'));
+    state = reducer(state, pushed({ ...dashboard('a', 3), complete: false, reason: 'snapshot_too_large' }));
+    assert.equal(state.dashboardRecovery.a.status, 'failed', 'unchanged failure does not form a retry loop');
+    state = reducer(state, pushed(dashboard('a', 4, 'RECOVERED')));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'RECOVERED');
+    assert.deepEqual(state.dashboardRecovery, {});
+  });
+
+  it('rejects malformed/id-mismatched snapshots instead of crossing screener scope', () => {
+    const value = dashboard('a', 1);
+    value.payload.definition.id = 'other';
+    const state = reducer(initialScreenersState, pushed(value));
+    assert.equal(state.itemsById.other, undefined);
+    assert.equal(state.itemsById.a, undefined);
+    assert.equal(state.dashboardRecovery.a.status, 'pending');
+  });
+
+  it('does not let an in-flight bootstrap overwrite a newer push', () => {
+    let state = reducer(initialScreenersState, loadScreenerSummaries.pending('bootstrap', undefined));
+    state = reducer(state, pushed(dashboard('a', 1, 'NEW')));
+    state = reducer(state, loadScreenerSummaries.fulfilled({ items: [{ definition: { id: 'a', name: 'OLD' }, runtime: null }] }, 'bootstrap'));
+    assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'NEW');
+    assert.equal(state.itemsById.a.definition.name, 'Name a');
+  });
+
+  it('clears private snapshots and ignores a late repair after authentication scope reset', () => {
+    let state = reducer(initialScreenersState, pushed(dashboard('a', 1)));
+    state = reducer(state, pushed({ ...dashboard('a', 2), complete: false }));
+    state = reducer(state, loadScreenerDashboard.pending('repair-1', 'a'));
+    state = reducer(state, screenersScopeReset());
+    state = reducer(state, loadScreenerDashboard.fulfilled(dashboard('a', 3), 'repair-1', 'a'));
+    assert.deepEqual(state.itemsById, {});
+    assert.deepEqual(state.dashboardVersions, {});
+  });
+});
+
+it('BUG514 rejects stale bootstrap fulfilled/rejected after logout or a completed newer scope', () => {
+  const oldData = { items: [{ definition: { id: 'old-private', name: 'Old scope' }, runtime: null }] };
+  let state = reducer(initialScreenersState, loadScreenerSummaries.pending('old-request', undefined));
+  state = reducer(state, screenersScopeReset());
+  state = reducer(state, loadScreenerSummaries.fulfilled(oldData, 'old-request'));
+  state = reducer(state, loadScreenerSummaries.rejected(new Error('old failure'), 'old-request', undefined));
+  assert.deepEqual(state.itemsById, {});
+  assert.equal(state.status, 'idle');
+  assert.equal(state.error, null);
+  state = reducer(state, loadScreenerSummaries.pending('new-request', undefined));
+  state = reducer(state, loadScreenerSummaries.fulfilled({ items: [] }, 'new-request'));
+  state = reducer(state, loadScreenerSummaries.fulfilled(oldData, 'old-request'));
+  state = reducer(state, loadScreenerSummaries.rejected(new Error('old failure'), 'old-request', undefined));
+  assert.deepEqual(state.itemsById, {});
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.error, null);
 });
