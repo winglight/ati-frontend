@@ -1,16 +1,22 @@
-import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchGlobalHaltDiagnostics, type GlobalHaltDiagnosticsResponse } from '@services/riskApi';
 import { storedHaltState } from '@utils/globalHalt';
 import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 import styles from '@pages/DashboardPage.module.css';
 
-export default function GlobalHaltBanner({ token, brokerAccountId, revision }: {
+export default function GlobalHaltBanner({ token, brokerAccountId, revision, sessionScope, tokenProvider }: {
   token: string | null; brokerAccountId: string | null; revision: string;
+  sessionScope?: string | null; tokenProvider?: () => string | null;
 }) {
   const { t, i18n } = useTranslation();
-  const { scopeKey, getToken } = useAuthenticatedScope();
+  // Keep standalone consumers props-only. Dashboard supplies its stable scope;
+  // legacy callers retain the original credential-scoped refresh behavior.
+  const scopeKey = sessionScope === undefined ? token : sessionScope;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const fallbackToken = useCallback(() => tokenRef.current, []);
+  const getToken = tokenProvider ?? fallbackToken;
   const context = JSON.stringify([scopeKey, brokerAccountId]);
   const [result, setResult] = useState<{ context: string; diagnostics: GlobalHaltDiagnosticsResponse } | null>(null);
   const [error, setError] = useState<string | null>(null);

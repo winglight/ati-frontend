@@ -126,10 +126,14 @@ async function render(Component){const node=document.createElement('div');docume
  await act(async()=>{resolveOld([{...records[0],deploymentId:99,packageName:'OLD_PRIVATE',name:'OLD_PRIVATE'}]);await Promise.resolve();});
  assert.doesNotMatch(delayed.node.textContent,/OLD_PRIVATE/);await delayed.close();
  await update(state());const Banner=(await load('src/features/dashboard/components/GlobalHaltBanner.tsx')).default;
- function Halt(){const token=require('react-redux').useSelector(s=>s.auth.token);return React.createElement(Banner,{token,brokerAccountId:'example-scope',revision:''});}
+ function Halt(){const token=require('react-redux').useSelector(s=>s.auth.token);const {scopeKey,getToken}=useAuthenticatedScope();return React.createElement(Banner,{token,sessionScope:scopeKey,tokenProvider:getToken,brokerAccountId:'example-scope',revision:''});}
  const halt=await render(Halt);assert.equal(diagnosticReads,1);await update(state('rotated'));assert.equal(diagnosticReads,1);
  await act(async()=>window.dispatchEvent(new window.Event('risk-global-halt-changed')));assert.equal(diagnosticReads,2);
  await halt.close();
+ // Legacy props-only consumers must not require a Redux Provider.
+ const standaloneNode=document.createElement('div');document.body.appendChild(standaloneNode);const standaloneRoot=createRoot(standaloneNode);const beforeStandalone=diagnosticReads;
+ await act(async()=>standaloneRoot.render(React.createElement(Banner,{token:'legacy',brokerAccountId:'example-scope',revision:''})));
+ assert.equal(diagnosticReads,beforeStandalone+1);await act(async()=>{standaloneRoot.unmount();standaloneNode.remove();});
  const Dashboard=(await load('src/pages/DashboardPage.tsx')).default;
  const dashboardState=(token='a',username='alice')=>({...state(token,username),
   system:{info:{}},account:{summary:{},positions:[],summariesByAccount:{},positionsByAccount:{},selectedAccountId:null,status:'succeeded'},
