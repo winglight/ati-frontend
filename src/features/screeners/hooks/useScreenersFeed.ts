@@ -26,13 +26,14 @@ export const useScreenersFeed = () => {
     if (!scopeKey) {
       return;
     }
+    const activeRepairs = repairs.current;
     const task = dispatch(loadScreenerSummaries());
     return () => {
       task.abort();
       gapRequest.current?.abort();
       gapRequest.current = null;
-      repairs.current.forEach((repair) => repair.abort());
-      repairs.current.clear();
+      activeRepairs.forEach((repair) => repair.abort());
+      activeRepairs.clear();
     };
   }, [dispatch, scopeKey]);
 
