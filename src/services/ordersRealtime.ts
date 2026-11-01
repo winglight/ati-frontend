@@ -700,6 +700,10 @@ export class OrdersRealtimeClient {
       // This authoritative list already contains ledger projections. Receiving
       // it is not itself an invalidation. Keep any real fill/status recovery:
       // snapshot time is NOT an atomic ledger revision/acknowledgement.
+      // A credential renewal or failed read can leave a genuine fill/status
+      // invalidation pending without a timer. A new source snapshot may retry
+      // that work once; the snapshot itself never creates an invalidation.
+      if (this.pnlNeedsRefresh) this.scheduleCanonicalRefresh();
     } else {
       this.invalidateCanonicalPnl();
     }
