@@ -22,7 +22,12 @@ interface WatchlistGroupPayload {
   items?: WatchlistItemPayload[] | null;
 }
 
+export interface WatchlistVersion { epoch: string; sequence: number; }
+const versions = new WeakMap<WatchlistGroup[], WatchlistVersion>();
+export const getWatchlistVersion = (groups: WatchlistGroup[]): WatchlistVersion | undefined => versions.get(groups);
+
 interface WatchlistResponsePayload {
+  watchlistVersion?: WatchlistVersion;
   groups?: WatchlistGroupPayload[] | null;
 }
 
@@ -139,13 +144,19 @@ const mapWatchlistGroup = (payload: WatchlistGroupPayload): WatchlistGroup => {
   };
 };
 
-const mapWatchlistGroups = (payload: WatchlistResponsePayload): WatchlistGroup[] => {
+export const mapWatchlistGroups = (payload: WatchlistResponsePayload): WatchlistGroup[] => {
   if (!Array.isArray(payload.groups)) {
     return [];
   }
-  return payload.groups
+  const groups = payload.groups
     .map(mapWatchlistGroup)
     .sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name));
+  const version = payload.watchlistVersion;
+  if (version && typeof version.epoch === "string" && version.epoch
+      && Number.isSafeInteger(version.sequence) && version.sequence >= 0) {
+    versions.set(groups, version);
+  }
+  return groups;
 };
 
 const fetchGroups = async (
