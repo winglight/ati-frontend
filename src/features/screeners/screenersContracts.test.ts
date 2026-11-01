@@ -152,8 +152,12 @@ describe('Screeners frontend architecture contracts', () => {
 
   it('does not cancel summary requests when their Redux status changes', () => {
     const hook = source('src/features/screeners/hooks/useScreenersFeed.ts');
-    assert.match(hook, /return \(\) => task\.abort\(\);\n\s*}, \[dispatch, token\]\);/);
-    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*void dispatch\(loadScreenerSummaries\(\)\);/);
+    assert.match(hook, /task\.abort\(\);/);
+    assert.match(hook, /}, \[dispatch, scopeKey\]\);/);
+    assert.match(hook, /useAuthenticatedScope\(\)/);
+    assert.doesNotMatch(hook, /\[dispatch, token\]/);
+    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*const task = dispatch\(loadScreenerSummaries\(\)\);/);
+    assert.match(hook, /gapRequest\.current\?\.abort\(\)/);
     assert.doesNotMatch(hook, /const task = dispatch\(loadScreenerSummaries\(\)\);\n\s*return \(\) => task\.abort\(\);\n\s*}, \[dispatch, state\./);
   });
 

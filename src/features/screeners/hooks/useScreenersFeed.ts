@@ -1,48 +1,91 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useStore } from 'react-redux';
+import type { RootState } from '@store/index';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { loadScreenerSummaries } from '@store/thunks/screeners';
+import { loadScreenerSummaries, loadScreenerDashboard } from '@store/thunks/screeners';
+import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
 import {
   screenersRealtimeUnavailable,
   screenersRealtimeConnectionChanged,
   screenersRealtimeEnvelopeReceived,
-  screenersSnapshotRequested
+  screenersSnapshotRequested,
+  screenersScopeReset
 } from '@store/slices/screenersSlice';
 import { subscribeScreenersRealtime } from '@services/screenersRealtime';
 
 export const useScreenersFeed = () => {
   const dispatch = useAppDispatch();
-  const token = useAppSelector((state) => state.auth.token);
+  const store = useStore<RootState>();
+  const { scopeKey, getToken } = useAuthenticatedScope();
   const state = useAppSelector((root) => root.screeners);
+  const repairs = useRef(new Map<string, { abort: () => void }>());
+  const gapRequest = useRef<{ abort: () => void } | null>(null);
 
   useEffect(() => {
-    if (!token) {
+    dispatch(screenersScopeReset());
+    if (!scopeKey) {
       return;
     }
+    const activeRepairs = repairs.current;
     const task = dispatch(loadScreenerSummaries());
-    return () => task.abort();
-  }, [dispatch, token]);
+    return () => {
+      task.abort();
+      gapRequest.current?.abort();
+      gapRequest.current = null;
+      activeRepairs.forEach((repair) => repair.abort());
+      activeRepairs.clear();
+    };
+  }, [dispatch, scopeKey]);
 
   useEffect(() => {
-    if (!token) {
+    if (!scopeKey) {
       return;
     }
+    let opened = false;
+    let reconnectTask: { abort: () => void } | null = null;
     const subscription = subscribeScreenersRealtime({
-      tokenProvider: () => token,
-      onUnavailable: () => dispatch(screenersRealtimeUnavailable()),
-      onConnectionChange: (connected) => dispatch(screenersRealtimeConnectionChanged(connected)),
-      onEnvelope: (envelope) => dispatch(screenersRealtimeEnvelopeReceived(envelope))
+      tokenProvider: getToken,
+      onUnavailable: () => { if (getToken()) dispatch(screenersRealtimeUnavailable()); },
+      onConnectionChange: (connected) => {
+        if (!getToken()) return;
+        dispatch(screenersRealtimeConnectionChanged(connected));
+        if (connected && opened) {
+          reconnectTask?.abort();
+          reconnectTask = dispatch(loadScreenerSummaries());
+        }
+        if (connected) opened = true;
+      },
+      onEnvelope: (envelope) => { if (getToken()) dispatch(screenersRealtimeEnvelopeReceived(envelope)); }
     });
-    return () => subscription.dispose();
-  }, [dispatch, token]);
+    return () => { reconnectTask?.abort(); subscription.dispose(); };
+  }, [dispatch, getToken, scopeKey]);
 
   useEffect(() => {
-    if (!token || !state.realtime.needsSnapshot || state.status === 'loading') {
+    // Scope reset runs earlier in this commit. Never act on the previous
+    // render's repair flags with the next user's credentials.
+    const current = store.getState().screeners;
+    if (!scopeKey || !getToken() || !current.realtime.needsSnapshot || current.status === 'loading') {
       return;
     }
     dispatch(screenersSnapshotRequested());
-    void dispatch(loadScreenerSummaries());
-  }, [dispatch, state.realtime.needsSnapshot, state.status, token]);
+    const task = dispatch(loadScreenerSummaries());
+    gapRequest.current = task;
+    void task.finally(() => {
+      if (gapRequest.current === task) gapRequest.current = null;
+    });
+  }, [dispatch, getToken, store, state.realtime.needsSnapshot, state.status, scopeKey]);
+
+  useEffect(() => {
+    if (!scopeKey || !getToken()) return;
+    for (const [id, repair] of Object.entries(store.getState().screeners.dashboardRecovery)) {
+      if (repair.status !== 'pending') continue;
+      const task = dispatch(loadScreenerDashboard(id));
+      repairs.current.set(id, task);
+      void task.finally(() => {
+        if (repairs.current.get(id) === task) repairs.current.delete(id);
+      });
+    }
+  }, [dispatch, getToken, store, scopeKey, state.dashboardRecovery]);
 
   return state;
 };
-

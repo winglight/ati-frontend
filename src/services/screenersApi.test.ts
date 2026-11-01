@@ -6,7 +6,7 @@ it('loads persisted candidates independently of an empty current runtime', async
   const originalFetch = globalThis.fetch;
   const paths: string[] = [];
   globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
+    const url = new URL(String(input), 'http://localhost');
     paths.push(url.pathname);
     const payload = url.pathname === '/screeners/summary'
       ? { items: [{ definition: { id: 's1', name: 'Test' }, runtime: { summary: { candidateCount: 0 } } }] }
