@@ -1,3 +1,4 @@
+import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -398,6 +399,7 @@ function SpecStrategiesPanel() {
     && licenseSnapshot.runtime_lease?.entitlements?.['local_trading.reports.enabled'] !== true
   );
   const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
@@ -411,20 +413,45 @@ function SpecStrategiesPanel() {
   const [providerOpen, setProviderOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
   const lastMetricUpdate = useRef<Record<number,string>>({});
+  const runtimeRevisions = useRef<Record<number, number>>({});
+  const logRevisions = useRef<Record<number, number>>({});
+  const refreshRequest = useRef(0);
   const [dailyMetricsByDeploymentId, setDailyMetricsByDeploymentId] = useState<
     Record<number, SpecDailyMetrics>
   >({});
 
   const refresh = useCallback(async () => {
-    if (!token) {
+    const accessToken = getToken();
+    if (!accessToken) {
       return;
     }
-    const nextDeployments = await fetchSpecDeployments(token);
-    setDeployments(nextDeployments);
+    const request = ++refreshRequest.current;
+    const revisionsAtStart = { ...runtimeRevisions.current };
+    const logsAtStart = { ...logRevisions.current };
+    let nextDeployments: SpecDeploymentSummary[];
+    try {
+      nextDeployments = await fetchSpecDeployments(accessToken);
+    } catch (error) {
+      if (!getToken() || request !== refreshRequest.current) return;
+      throw error;
+    }
+    if (!getToken() || request !== refreshRequest.current) return;
+    setDeployments((current) => {
+      const newer = new Map(current.filter((item) =>
+        runtimeRevisions.current[item.deploymentId] !== revisionsAtStart[item.deploymentId]
+      ).map((item) => [item.deploymentId, item]));
+      const merged = nextDeployments.map((item) => {
+        const pushed = newer.get(item.deploymentId);
+        newer.delete(item.deploymentId);
+        return pushed ?? item;
+      });
+      return [...merged, ...newer.values()];
+    });
     setMetricsRevision((revision) => revision + 1);
     setRuntimeLogGroupsByDeploymentId((current) => {
       const next = { ...current };
       nextDeployments.forEach((deployment) => {
+        if (logRevisions.current[deployment.deploymentId] !== logsAtStart[deployment.deploymentId]) return;
         const runtimeLogGroups = mapRuntimeLogGroups(deployment.runtimeLogGroups);
         if (runtimeLogGroups) {
           next[deployment.deploymentId] = runtimeLogGroups;
@@ -433,19 +460,19 @@ function SpecStrategiesPanel() {
       return next;
     });
     setError(null);
-  }, [token]);
+  }, [getToken]);
 
   useEffect(() => {
-    if (!token) {
+    if (!scopeKey) {
       return;
     }
     void refresh().catch((nextError) => {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.load'));
     });
-  }, [refresh, t, token]);
+  }, [refresh, t, scopeKey]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!scopeKey) return;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     const schedule = () => {
@@ -458,10 +485,10 @@ function SpecStrategiesPanel() {
     };
     schedule();
     return () => { stopped=true; clearTimeout(timer); };
-  }, [refresh, token]);
+  }, [refresh, scopeKey]);
 
   useEffect(() => {
-    if (!token) {
+    if (!scopeKey) {
       return;
     }
     const runtimeTopic = 'strategy_spec.runtime';
@@ -470,12 +497,16 @@ function SpecStrategiesPanel() {
     const topics = [runtimeTopic, subscriptionStatusTopic, dailyMetricsTopic];
     let active = true;
     let subscribed = false;
+    let opened = false;
     const subscription = subscribeWebSocket({
       name: 'spec-strategies-panel',
       path: '/ws/events',
-      tokenProvider: () => token,
+      tokenProvider: getToken,
       onOpen: () => {
+        if (!active) return;
         subscribed = subscription.send({ action: 'subscribe', topics });
+        if (opened) void refresh().catch(() => undefined);
+        opened = true;
       },
       onMessage: (raw) => {
         let parsed: unknown;
@@ -533,6 +564,7 @@ function SpecStrategiesPanel() {
                 : NaN;
           const runtimeLogGroups = mapRuntimeLogGroups(payload.runtimeLogGroups);
           if (Number.isFinite(deploymentId) && runtimeLogGroups) {
+            logRevisions.current[deploymentId] = (logRevisions.current[deploymentId] ?? 0) + 1;
             setRuntimeLogGroupsByDeploymentId((current) => ({
               ...current,
               [deploymentId]: runtimeLogGroups
@@ -545,6 +577,7 @@ function SpecStrategiesPanel() {
           return;
         }
         const runtimeLogGroups = mapRuntimeLogGroups(payload?.runtimeLogGroups);
+        runtimeRevisions.current[updated.deploymentId] = (runtimeRevisions.current[updated.deploymentId] ?? 0) + 1;
         setDeployments((current) => {
           const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
           if (index < 0) {
@@ -555,6 +588,7 @@ function SpecStrategiesPanel() {
           return next;
         });
         if (runtimeLogGroups) {
+          logRevisions.current[updated.deploymentId] = (logRevisions.current[updated.deploymentId] ?? 0) + 1;
           setRuntimeLogGroupsByDeploymentId((current) => ({
             ...current,
             [updated.deploymentId]: runtimeLogGroups
@@ -569,7 +603,7 @@ function SpecStrategiesPanel() {
       }
       subscription.dispose();
     };
-  }, [refresh, token]);
+  }, [refresh, scopeKey, getToken]);
 
   const specStrategies = useMemo<SpecStrategyCardView[]>(() => {
     return deployments.map((deployment) => {
@@ -667,13 +701,14 @@ function SpecStrategiesPanel() {
   // Request only the cards in the selected view, including runtime status changes.
   const metricsIdsKey = JSON.stringify(visibleStrategies.map((item) => item.deployment.deploymentId).sort((a, b) => a - b));
   useEffect(() => {
-    if (!token) return;
+    const accessToken = getToken();
+    if (!accessToken) return;
     let active = true;
     const ids = JSON.parse(metricsIdsKey) as number[];
     const metricUpdatesAtStart = { ...lastMetricUpdate.current };
     setMetricsError(null);
     if (ids.length === 0) return;
-    void fetchSpecDeploymentDailyMetrics(token, ids).then((metrics) => {
+    void fetchSpecDeploymentDailyMetrics(accessToken, ids).then((metrics) => {
       if (!active) return;
       setDailyMetricsByDeploymentId((current) => {
         const next = { ...current };
@@ -699,7 +734,7 @@ function SpecStrategiesPanel() {
       setMetricsError(messageKey ? t(messageKey) : nextError instanceof Error ? nextError.message : String(nextError));
     });
     return () => { active = false; };
-  }, [token, metricsIdsKey, metricsRevision, t]);
+  }, [getToken, metricsIdsKey, metricsRevision, t]);
 
   return (
     <>
@@ -966,6 +1001,12 @@ function SpecStrategiesPanel() {
   );
 }
 
-export default SpecStrategiesPanel;
+function AuthenticatedSpecStrategiesPanel() {
+  const { scopeKey } = useAuthenticatedScope();
+  return <SpecStrategiesPanel key={scopeKey ?? 'signed-out'} />;
+}
+
+export default AuthenticatedSpecStrategiesPanel;
+
 
 

@@ -3,6 +3,7 @@ import { useStore } from 'react-redux';
 import OrdersRealtimeClient from '@services/ordersRealtime';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
+import { useAuthenticatedScope } from './useAuthenticatedScope';
 
 interface UseOrdersRealtimeOptions {
   enabled?: boolean;
@@ -11,11 +12,11 @@ interface UseOrdersRealtimeOptions {
 export default function useOrdersRealtime(options?: UseOrdersRealtimeOptions) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
-  const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey } = useAuthenticatedScope();
   const ordersStatus = useAppSelector((state) => state.orders.status);
   const defaultEnabled = ordersStatus === 'succeeded' || ordersStatus === 'loading';
   const shouldEnable = options?.enabled ?? defaultEnabled;
-  const enabled = Boolean(token && shouldEnable);
+  const enabled = Boolean(scopeKey && shouldEnable);
 
   const clientRef = useRef<OrdersRealtimeClient | null>(null);
 
@@ -47,7 +48,7 @@ export default function useOrdersRealtime(options?: UseOrdersRealtimeOptions) {
         clientRef.current = null;
       }
     };
-  }, [dispatch, enabled, store, token]);
+  }, [dispatch, enabled, store, scopeKey]);
 
   useEffect(() => {
     return () => {
@@ -58,3 +59,4 @@ export default function useOrdersRealtime(options?: UseOrdersRealtimeOptions) {
     };
   }, []);
 }
+

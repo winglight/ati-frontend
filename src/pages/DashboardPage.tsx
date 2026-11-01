@@ -80,6 +80,8 @@ import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monito
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
+import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
+import { useWatchlistRealtime } from '../hooks/useWatchlistRealtime';
 import { useTranslation } from 'react-i18next';
 import { buildDemoModeToast } from '@utils/demoMode';
 import {
@@ -187,6 +189,7 @@ function DashboardPage() {
   const notificationsState = useAppSelector((state) => state.notifications);
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
   const screenersVisible = useAppSelector(
     (state) => state.license.snapshot?.features?.screeners?.visible === true
   );
@@ -206,6 +209,15 @@ function DashboardPage() {
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
   const [watchlistSaving, setWatchlistSaving] = useState(false);
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  const applyWatchlistGroups = useWatchlistRealtime({
+    scopeKey, getToken,
+    onSnapshot: (groups) => {
+      setWatchlistGroups(groups);
+      setWatchlistStatus('succeeded');
+      setWatchlistError(null);
+      setWatchlistLoaded(true);
+    }
+  });
   const [exitOverlayTargets, setExitOverlayTargets] = useState<
     Record<string, { sl: number | null; tp: number | null }>
   >({});
@@ -417,11 +429,12 @@ function DashboardPage() {
 
 
   useEffect(() => {
-    if (!token || !effectiveSymbol || !chartTimeframe) return;
+    const accessToken = getToken();
+    if (!accessToken || !effectiveSymbol || !chartTimeframe) return;
     let active = true;
     setBuiltinIndicatorsError(null);
 
-    void fetchBuiltInIndicators(token, effectiveSymbol, chartTimeframe)
+    void fetchBuiltInIndicators(accessToken, effectiveSymbol, chartTimeframe)
       .then((indicators) => {
         if (active) dispatch(setBuiltinIndicatorSnapshot(indicators));
       })
@@ -430,7 +443,7 @@ function DashboardPage() {
       });
 
     return () => { active = false; };
-  }, [chartTimeframe, dispatch, effectiveSymbol, token]);
+  }, [chartTimeframe, dispatch, effectiveSymbol, getToken]);
 
   useEffect(() => {
     chartTimeframeRef.current = chartTimeframe || null;
@@ -441,19 +454,19 @@ function DashboardPage() {
   }, [chartDurationSeconds]);
 
   useEffect(() => {
-    if (accountStatus === 'idle' && token) {
+    if (accountStatus === 'idle' && scopeKey) {
       void dispatch(initializeDashboard());
     }
-  }, [accountStatus, dispatch, token]);
+  }, [accountStatus, dispatch, scopeKey]);
 
   useEffect(() => {
-    if (accountStatus === 'succeeded' && ordersState.status === 'idle' && token) {
+    if (accountStatus === 'succeeded' && ordersState.status === 'idle' && scopeKey) {
       void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
     }
-  }, [accountStatus, dispatch, ordersState.page, ordersState.status, token]);
+  }, [accountStatus, dispatch, ordersState.page, ordersState.status, scopeKey]);
 
   useEffect(() => {
-    if (accountStatus !== 'succeeded' || !token) {
+    if (accountStatus !== 'succeeded' || !scopeKey) {
       return;
     }
     const realtime = new AccountRealtimeClient({
@@ -464,10 +477,10 @@ function DashboardPage() {
     return () => {
       void realtime.disconnect();
     };
-  }, [accountStatus, dispatch, store, token]);
+  }, [accountStatus, dispatch, store, scopeKey]);
 
   useEffect(() => {
-    if (marketStatus !== 'succeeded' || !token || !monitorActive) {
+    if (marketStatus !== 'succeeded' || !scopeKey || !monitorActive) {
       if (marketRealtimeRef.current) {
         void marketRealtimeRef.current.disconnect();
         marketRealtimeRef.current = null;
@@ -522,7 +535,7 @@ function DashboardPage() {
       }
       void client.disconnect();
     };
-  }, [dispatch, marketStatus, monitorActive, store, token]);
+  }, [dispatch, marketStatus, monitorActive, store, scopeKey]);
 
   useEffect(() => {
     const timeframeForSubscription = chartTimeframe || selectedTimeframe;
@@ -568,7 +581,7 @@ function DashboardPage() {
   ]);
 
   useEffect(() => {
-    if (accountStatus !== 'succeeded' || !token) {
+    if (accountStatus !== 'succeeded' || !scopeKey) {
       return;
     }
     const client = new RiskRealtimeClient({
@@ -581,7 +594,7 @@ function DashboardPage() {
       riskRealtimeRef.current = null;
       void client.disconnect();
     };
-  }, [accountStatus, dispatch, store, token]);
+  }, [accountStatus, dispatch, store, scopeKey]);
 
 
   useEffect(() => {
@@ -602,7 +615,7 @@ function DashboardPage() {
   ]);
 
   useEffect(() => {
-    if (!monitorActive || !effectiveSymbol || !chartTimeframe || !token || !chartViewportMeasured) {
+    if (!monitorActive || !effectiveSymbol || !chartTimeframe || !scopeKey || !chartViewportMeasured) {
       return;
     }
     dispatch(resetMarketHistory({
@@ -631,28 +644,28 @@ function DashboardPage() {
     minimumInitialBars,
     monitorActive,
     effectiveSymbol,
-    token
+    scopeKey
   ]);
 
   const refreshWatchlist = useCallback(async () => {
-    if (!token) {
+    const accessToken = getToken();
+    if (!accessToken) {
       setWatchlistGroups([]);
       setWatchlistStatus('idle');
       setWatchlistError(null);
       setWatchlistLoaded(false);
       return;
     }
-    if (watchlistStatus === 'loading' || watchlistLoaded) {
+    if (watchlistStatus !== 'idle' || watchlistLoaded) {
       return;
     }
     setWatchlistStatus('loading');
     try {
-      const groups = await fetchWatchlist(token);
-      setWatchlistGroups(groups);
-      setWatchlistStatus('succeeded');
-      setWatchlistError(null);
-      setWatchlistLoaded(true);
+      const groups = await fetchWatchlist(accessToken);
+      if (!getToken()) return;
+      applyWatchlistGroups(groups, scopeKey);
     } catch (error) {
+      if (!getToken()) return;
       const message =
         error instanceof WatchlistApiError
           ? error.message
@@ -662,7 +675,7 @@ function DashboardPage() {
       setWatchlistStatus('failed');
       setWatchlistError(message);
     }
-  }, [t, token, watchlistLoaded, watchlistStatus]);
+  }, [t, getToken, scopeKey, applyWatchlistGroups, watchlistLoaded, watchlistStatus]);
 
   useEffect(() => {
     void refreshWatchlist();
@@ -673,20 +686,19 @@ function DashboardPage() {
     setWatchlistStatus('idle');
     setWatchlistError(null);
     setWatchlistLoaded(false);
-  }, [token]);
+  }, [scopeKey]);
 
   const runWatchlistMutation = useCallback(
     async (operation: (accessToken: string) => Promise<WatchlistGroup[]>) => {
-      if (!token) {
+      const accessToken = getToken();
+      if (!accessToken) {
         return;
       }
+      const expectedScope = scopeKey;
       setWatchlistSaving(true);
       try {
-        const groups = await operation(token);
-        setWatchlistGroups(groups);
-        setWatchlistError(null);
-        setWatchlistStatus('succeeded');
-        setWatchlistLoaded(true);
+        const groups = await operation(accessToken);
+        applyWatchlistGroups(groups, expectedScope);
       } catch (error) {
         const message =
           error instanceof WatchlistApiError
@@ -699,7 +711,7 @@ function DashboardPage() {
         setWatchlistSaving(false);
       }
     },
-    [t, token]
+    [t, getToken, scopeKey, applyWatchlistGroups]
   );
 
   const handleCreateWatchlistGroup = useCallback(
@@ -1461,4 +1473,10 @@ function DashboardPage() {
   );
 }
 
-export default DashboardPage;
+function AuthenticatedDashboardPage() {
+  const { scopeKey } = useAuthenticatedScope();
+  return <DashboardPage key={scopeKey ?? 'signed-out'} />;
+}
+
+export default AuthenticatedDashboardPage;
+
