@@ -1,3 +1,4 @@
+import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchGlobalHaltDiagnostics, type GlobalHaltDiagnosticsResponse } from '@services/riskApi';
@@ -9,17 +10,20 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision }: {
   token: string | null; brokerAccountId: string | null; revision: string;
 }) {
   const { t, i18n } = useTranslation();
-  const context = JSON.stringify([token, brokerAccountId]);
+  const { scopeKey, getToken } = useAuthenticatedScope();
+  const context = JSON.stringify([scopeKey, brokerAccountId]);
   const [result, setResult] = useState<{ context: string; diagnostics: GlobalHaltDiagnosticsResponse } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let disposed = false;
     let request = 0;
-    if (!token || !brokerAccountId) return;
+    if (!scopeKey || !brokerAccountId) return;
     const refresh = async () => {
       const current = ++request;
+      const accessToken = getToken();
+      if (!accessToken) return;
       try {
-        const diagnostics = await fetchGlobalHaltDiagnostics(token, brokerAccountId, { fresh: true });
+        const diagnostics = await fetchGlobalHaltDiagnostics(accessToken, brokerAccountId, { fresh: true });
         if (!disposed && current === request) {
           setResult({ context, diagnostics });
           setError(null);
@@ -40,7 +44,7 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision }: {
       window.removeEventListener('risk-global-halt-changed', onRefresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [token, brokerAccountId, context, revision]);
+  }, [scopeKey, getToken, brokerAccountId, context, revision]);
 
   useEffect(() => {
     if (result?.context !== context || storedHaltState(result.diagnostics) !== 'active') return;
@@ -102,3 +106,4 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision }: {
     {legacyTriggerBasis && <div>{l('The original trigger did not retain its calculation basis.', '这条历史触发记录未保存原计算基准。')}</div>}
   </div>;
 }
+
