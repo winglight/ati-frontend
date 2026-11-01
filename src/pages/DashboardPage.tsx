@@ -1275,6 +1275,8 @@ function DashboardPage() {
     <div className={styles.page}>
       <GlobalHaltBanner
         token={token}
+        sessionScope={scopeKey}
+        tokenProvider={getToken}
         brokerAccountId={activeBrokerProfile?.brokerAccountId ?? null}
         revision={notificationsState.items.filter((item) => item.event === 'GLOBAL_TRADING_HALTED')
           .map((item) => `${item.id}:${item.timestamp}`).sort().join('|')}
