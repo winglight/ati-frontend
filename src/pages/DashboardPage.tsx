@@ -1429,6 +1429,8 @@ function DashboardPage() {
           <ExitEngineCompactPanel
             hidden
             token={token}
+            sessionScope={scopeKey}
+            tokenProvider={getToken}
             onOpenDetails={handleOpenExitEngineDetails}
             onSelectSymbol={handleSelectSymbol}
             onItemsChange={handleExitItemsChange}
