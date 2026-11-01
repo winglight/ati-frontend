@@ -15,7 +15,7 @@ const {Provider} = require('react-redux');
 const {configureStore} = require('@reduxjs/toolkit');
 const rootDir = path.resolve(__dirname,'..');
 let generation=0, connections=0, disposals=0, deploymentReads=0, metricReads=0, diagnosticReads=0;
-let sockets=[], pendingDeployments=null;
+let sockets=[], pendingDeployments=null,exitReads=0,exitPending=null;
 let accountConnections=0,riskConnections=0,marketConnections=0,watchlistReads=0,builtInReads=0,visibleGroups=[],brokerReads=0,watchlistFailure=false,watchlistPending=null;
 class ReadClient {connect(){} disconnect(){} refreshSubscription(){}}
 const versions=new WeakMap();
@@ -26,6 +26,8 @@ const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} }
 globalThis.__sessionMock={
+  language:'en',resolvedLanguage:'en',
+  fetchExitEngineSummary:async()=>{exitReads++;return exitPending??{items:[],logs:[],orders:[],intents:[],timestamp:null};},normalizeExitEngineSummary:x=>x,
   isAnonymousAccessAllowed:()=>false,licenseRealtimeRequested:()=>({type:'noop'}),
   BROKER_SWITCH_TOPICS:[],loadBrokerRuntime:()=>{brokerReads++;return {type:'noop'};},
   browserSession:{getGeneration:()=>generation},
@@ -166,5 +168,23 @@ async function render(Component){const node=document.createElement('div');docume
  await update(state('renewed'));assert.equal(sockets.length,startSockets+1);assert.equal(brokerReads,1);
  await act(async()=>bootSocket.options.onOpen());assert.equal(brokerReads,2,'real reconnect preserves adapter recovery');
  await update(state('newuser','bob'));assert.equal(bootSocket.disposed,true);assert.equal(sockets.length,startSockets+2);
- await boot.close();console.log('Session subscription DOM: PASS (rotation, scope isolation, logout, reconnect, pushed metrics, late responses, halt event)');
+ await boot.close();
+ const Exit=(await load('src/features/dashboard/components/ExitEngineCompactPanel.tsx')).default;
+ function ExitProbe(){const {scopeKey,getToken}=useAuthenticatedScope();const token=require('react-redux').useSelector(s=>s.auth.token);return React.createElement(Exit,{token,sessionScope:scopeKey,tokenProvider:getToken,onOpenDetails:noop});}
+ await update(state());const exit=await render(ExitProbe);const exitSocket=sockets[sockets.length-1];assert.equal(exitReads,1);await act(async()=>exitSocket.options.onOpen());
+ await update(state('renewed'));assert.equal(exitReads,1);assert.equal(sockets[sockets.length-1],exitSocket);
+ const pushedExit={items:[{symbol:'TEST',settings:{},runtime:{stop_loss_price:10,take_profit_price:20,atr_value:1},stats:{}}],logs:[],orders:[],intents:[],timestamp:'2026-01-01T12:00:00Z'};
+ await act(async()=>exitSocket.options.onMessage(JSON.stringify({type:'event',event:'risk.exit.summary',payload:pushedExit})));assert.match(exit.node.textContent,/10.00/);assert.equal(exitReads,1);
+ let resolveExit;exitPending=new Promise(resolve=>{resolveExit=resolve;});await act(async()=>exitSocket.options.onOpen());assert.equal(exitReads,2);
+ await act(async()=>exitSocket.options.onMessage(JSON.stringify({type:'event',event:'risk.exit.summary',payload:{...pushedExit,items:[{...pushedExit.items[0],runtime:{...pushedExit.items[0].runtime,stop_loss_price:12}}]}})));
+ await act(async()=>{resolveExit({items:[],logs:[],orders:[],intents:[],timestamp:null});await Promise.resolve();});assert.match(exit.node.textContent,/12.00/);
+ exitPending=null;await update(state('other','bob'));assert.equal(exitSocket.disposed,true);assert.equal(exitReads,3);
+ const clickRefresh=async()=>act(async()=>{[...exit.node.querySelectorAll('button')].find(b=>b.textContent==='Refresh').dispatchEvent(new window.MouseEvent('click',{bubbles:true}));await Promise.resolve();});
+ await clickRefresh();assert.equal(exitReads,4,'manual refresh remains one authorized read');
+ let resolveOldExit;exitPending=new Promise(resolve=>{resolveOldExit=resolve;});await clickRefresh();exitPending=null;
+ await update(state('next','charlie'));await act(async()=>{resolveOldExit({...pushedExit,items:[{...pushedExit.items[0],runtime:{...pushedExit.items[0].runtime,stop_loss_price:99}}]});await Promise.resolve();});assert.doesNotMatch(exit.node.textContent,/99.00/);
+ let rejectOldExit;exitPending=new Promise((_,reject)=>{rejectOldExit=reject;});await clickRefresh();exitPending=null;
+ await update(state('next-again','dana'));await act(async()=>{rejectOldExit(Error('STALE_EXIT_ERROR'));await Promise.resolve();});assert.doesNotMatch(exit.node.textContent,/STALE_EXIT_ERROR/);await exit.close();
+ const exitNode=document.createElement('div');document.body.appendChild(exitNode);const exitRoot=createRoot(exitNode);await act(async()=>exitRoot.render(React.createElement(Exit,{token:'legacy',onOpenDetails:noop})));await act(async()=>{exitRoot.unmount();exitNode.remove();});
+ console.log('Session subscription DOM: PASS (rotation, scope isolation, logout, reconnect, pushed metrics, late responses, halt event)');
 })().catch(error=>{console.error(error);process.exitCode=1;setTimeout(()=>process.exit(1),100).unref();}).finally(()=>dom.window.close());

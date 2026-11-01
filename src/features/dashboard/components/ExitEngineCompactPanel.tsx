@@ -17,6 +17,8 @@ const l = (english: string, chinese: string): string =>
 
 interface ExitEngineCompactPanelProps {
   token: string | null;
+  sessionScope?: string | null;
+  tokenProvider?: () => string | null;
   onOpenDetails: () => void;
   onSelectSymbol?: (symbol: string) => void;
   onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => void;
@@ -110,17 +112,36 @@ function toNumberOrNull(value: unknown): number | null {
 
 function ExitEngineCompactPanel({
   token,
+  sessionScope,
+  tokenProvider,
   onOpenDetails,
   onSelectSymbol,
   onItemsChange,
   hidden = false
 }: ExitEngineCompactPanelProps) {
   useTranslation();
+  const scopeKey = sessionScope === undefined ? token : sessionScope;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const fallbackToken = useCallback(() => tokenRef.current, []);
+  const getToken = tokenProvider ?? fallbackToken;
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
+  const activeRef = useRef(true);
+  const requestRevision = useRef(0);
+  const pushRevision = useRef(0);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
+
+  useEffect(() => {
+    activeRef.current = true;
+    refreshInFlightRef.current = false;
+    setSummary(EMPTY_SUMMARY);
+    return () => { activeRef.current = false; requestRevision.current += 1; };
+  }, [scopeKey]);
 
   const aggregate = useMemo(() => {
     const base = summary.items.reduce(
@@ -197,47 +218,59 @@ function ExitEngineCompactPanel({
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!token) {
+    const accessToken = getToken();
+    if (!accessToken || !scopeKey) {
       return;
     }
     if (refreshInFlightRef.current) {
       return;
     }
     refreshInFlightRef.current = true;
+    const request = ++requestRevision.current;
+    const pushedAtStart = pushRevision.current;
+    const current = () => activeRef.current && request === requestRevision.current && scopeRef.current === scopeKey && Boolean(getToken());
     setLoading(true);
     setError(null);
     try {
-      const summaryPayload = await fetchExitEngineSummary(token, { limit: 80 });
-      applySummary(summaryPayload);
+      const summaryPayload = await fetchExitEngineSummary(accessToken, { limit: 80 });
+      if (current() && pushedAtStart === pushRevision.current) applySummary(summaryPayload);
     } catch (err) {
+      if (!current() || pushedAtStart !== pushRevision.current) return;
       setError(err instanceof Error ? err.message : l('Failed to load Exit Engine status', '加载 Exit Engine 状态失败'));
     } finally {
-      refreshInFlightRef.current = false;
-      setLoading(false);
+      if (current()) { refreshInFlightRef.current = false; setLoading(false); }
     }
-  }, [applySummary, token]);
+  }, [applySummary, getToken, scopeKey]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   useEffect(() => {
-    if (!token) {
+    if (!scopeKey) {
       setWsConnected(false);
       return;
     }
+    let active = true;
+    let opened = false;
     let handle: WebSocketSubscription | null = null;
     handle = subscribeWebSocket({
       name: 'ws',
-      tokenProvider: () => token,
+      tokenProvider: getToken,
       onOpen: () => {
+        if (!active || !getToken()) return;
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+        if (opened) void refresh();
+        opened = true;
       },
       onMessage: (raw) => {
+        if (!active || !getToken()) return;
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
+            pushRevision.current += 1;
+            setError(null);
             applySummary(envelope.payload);
           }
         } catch (_error) {
@@ -256,10 +289,11 @@ function ExitEngineCompactPanel({
     });
 
     return () => {
+      active = false;
       handle?.send({ action: 'unsubscribe', topics: ['risk.exit.summary'] });
       handle?.dispose();
     };
-  }, [applySummary, token]);
+  }, [applySummary, getToken, scopeKey, refresh]);
 
   if (hidden) {
     return null;
@@ -332,4 +366,5 @@ function ExitEngineCompactPanel({
 }
 
 export default ExitEngineCompactPanel;
+
 
