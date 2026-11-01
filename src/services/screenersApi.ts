@@ -71,6 +71,12 @@ export const fetchScreenerSummaries = async (
 export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal): Promise<ScreenerDefinition> =>
   unwrapDefinition(await request(`/screeners/definitions/${encodeURIComponent(id)}`, { signal }));
 
+export const fetchScreenerDashboardSnapshot = (
+  id: string, signal?: AbortSignal
+): Promise<Record<string, unknown>> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}/runtime/dashboard`, { signal }
+);
+
 export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerCapabilityProfile> =>
   request('/screeners/adapters/current/capability', { signal });
 

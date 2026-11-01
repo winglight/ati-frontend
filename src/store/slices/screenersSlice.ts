@@ -4,7 +4,11 @@ import type {
   ScreenerRuntimeSummary,
   ScreenerSummaryItem
 } from '@features/screeners/types';
-import { loadScreenerSummaries } from '@store/thunks/screeners';
+import { loadScreenerSummaries, loadScreenerDashboard } from '@store/thunks/screeners';
+import {
+  parseDashboardSnapshot, newerDashboardSnapshot, dashboardVersionKey,
+  type DashboardVersion
+} from '@features/screeners/dashboardSnapshot';
 
 export interface ScreenersState {
   itemsById: Record<string, ScreenerSummaryItem>;
@@ -19,6 +23,10 @@ export interface ScreenersState {
   };
   recentEventsById: Record<string, Record<string, unknown>[]>;
   previewByRunId: Record<string, Record<string, unknown>>;
+  dashboardVersions: Record<string, DashboardVersion>;
+  dashboardRecovery: Record<string, { key: string; status: 'pending' | 'loading' | 'failed'; requestId?: string }>;
+  snapshotDashboardVersions: Record<string, string>;
+  snapshotRequestId: string | null;
 }
 
 export const initialScreenersState: ScreenersState = {
@@ -33,16 +41,49 @@ export const initialScreenersState: ScreenersState = {
     ignoredOutOfOrder: 0
   },
   recentEventsById: {},
-  previewByRunId: {}
+  previewByRunId: {},
+  dashboardVersions: {},
+  dashboardRecovery: {},
+  snapshotDashboardVersions: {},
+  snapshotRequestId: null
 };
 
 const readId = (payload: Record<string, unknown>): string =>
   String(payload.screenerId ?? payload.screener_id ?? '').trim();
 
+const applyDashboardSnapshot = (state: ScreenersState, payload: Record<string, unknown>): boolean => {
+  const id = readId(payload);
+  if (!id) return false;
+  const snapshot = parseDashboardSnapshot(payload);
+  if (!snapshot) {
+    // One bounded, targeted repair per producer/error, not one GET per event.
+    const key = `${String(payload.streamId ?? '')}:${String(payload.reason ?? 'invalid_snapshot')}`;
+    if (state.dashboardRecovery[id]?.key !== key) {
+      state.dashboardRecovery[id] = { key, status: 'pending' };
+    }
+    if (state.itemsById[id]) state.itemsById[id].recentCandidatesError = 'screeners_snapshot_incomplete';
+    return false;
+  }
+  if (!newerDashboardSnapshot(snapshot, state.dashboardVersions[id])) {
+    state.realtime.ignoredOutOfOrder += 1;
+    return false;
+  }
+  state.dashboardVersions[id] = {
+    streamId: snapshot.streamId, streamStartedAt: snapshot.streamStartedAt, sequence: snapshot.sequence
+  };
+  // This is a full, scoped replacement. A sequence gap needs no HTTP replay;
+  // it does not describe a partial delta or all historical candidate pages.
+  state.itemsById[id] = snapshot.item;
+  delete state.dashboardRecovery[id];
+  if (!state.order.includes(id)) state.order.push(id);
+  return true;
+};
+
 const screenersSlice = createSlice({
   name: 'screeners',
   initialState: initialScreenersState,
   reducers: {
+    screenersScopeReset: () => initialScreenersState,
     screenersRealtimeUnavailable(state) {
       state.status = 'failed';
       state.error = 'screeners_service_unavailable';
@@ -54,6 +95,11 @@ const screenersSlice = createSlice({
     },
     screenersRealtimeEnvelopeReceived(state, action: PayloadAction<ScreenerRealtimeEnvelope>) {
       const envelope = action.payload;
+      if (envelope.event === 'screener.runtime.event'
+        && envelope.payload.eventType === 'screener.dashboard.snapshot') {
+        applyDashboardSnapshot(state, envelope.payload);
+        return;
+      }
       const sequence = envelope.sequence ?? (
         typeof envelope.payload.sequence === 'number' ? envelope.payload.sequence : undefined
       );
@@ -168,12 +214,8 @@ const screenersSlice = createSlice({
               state: typeof incoming.state === 'string' ? incoming.state : current?.runtime?.state,
               summary: incoming
             };
-        const previousCycle = current?.runtime?.summary?.lastCycleResult;
-        const nextCycle = runtime.summary?.lastCycleResult;
-        if (nextCycle && JSON.stringify(nextCycle) !== JSON.stringify(previousCycle)) {
-          // Refresh persisted candidates after a cycle/enrichment update, without a polling timer.
-          state.realtime.needsSnapshot = true;
-        }
+        // Candidate/definition changes arrive as a canonical dashboard snapshot.
+        // Do not fan a summary/enrichment event out into every screener's REST reads.
         state.itemsById[id] = {
           ...current,
           definition: current?.definition ?? { id, name: id },
@@ -193,11 +235,16 @@ const screenersSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(loadScreenerSummaries.pending, (state) => {
+      .addCase(loadScreenerSummaries.pending, (state, action) => {
         state.status = 'loading';
         state.error = null;
+        state.snapshotRequestId = action.meta.requestId;
+        state.snapshotDashboardVersions = Object.fromEntries(
+          Object.entries(state.dashboardVersions).map(([id, version]) => [id, dashboardVersionKey(version)])
+        );
       })
       .addCase(loadScreenerSummaries.fulfilled, (state, action) => {
+        if (state.snapshotRequestId !== action.meta.requestId) return;
         if (!action.payload || !Array.isArray(action.payload.items)) {
           state.status = 'failed';
           state.error = 'screeners_invalid_response';
@@ -205,24 +252,57 @@ const screenersSlice = createSlice({
         }
         state.status = 'succeeded';
         state.error = null;
-        state.itemsById = Object.fromEntries(
+        const itemsById = Object.fromEntries(
           action.payload.items.map((item) => [item.definition.id, item])
         );
-        state.order = action.payload.items.map((item) => item.definition.id);
+        // A slow bootstrap/reconnect response may predate a pushed change.
+        // Retain only entries changed after that request began.
+        for (const [id, version] of Object.entries(state.dashboardVersions)) {
+          if (dashboardVersionKey(version) !== (state.snapshotDashboardVersions[id] ?? '')) {
+            itemsById[id] = state.itemsById[id];
+          }
+        }
+        state.itemsById = itemsById;
+        state.order = Object.keys(itemsById);
+        state.snapshotRequestId = null;
         state.realtime.needsSnapshot = false;
       })
       .addCase(loadScreenerSummaries.rejected, (state, action) => {
+        if (state.snapshotRequestId !== action.meta.requestId) return;
+        state.snapshotRequestId = null;
         if (action.meta.aborted) {
           state.status = state.order.length ? 'succeeded' : 'idle';
           return;
         }
         state.status = 'failed';
         state.error = action.payload ?? 'screeners_request_failed';
+      })
+      .addCase(loadScreenerDashboard.pending, (state, action) => {
+        const pending = state.dashboardRecovery[action.meta.arg];
+        if (pending) {
+          pending.status = 'loading';
+          pending.requestId = action.meta.requestId;
+        }
+      })
+      .addCase(loadScreenerDashboard.fulfilled, (state, action) => {
+        const id = action.meta.arg;
+        const pending = state.dashboardRecovery[id];
+        if (!pending || pending.requestId !== action.meta.requestId) return;
+        if (readId(action.payload) !== id || !applyDashboardSnapshot(state, action.payload)) {
+          const current = state.dashboardRecovery[id];
+          if (current) current.status = 'failed';
+        }
+      })
+      .addCase(loadScreenerDashboard.rejected, (state, action) => {
+        const pending = state.dashboardRecovery[action.meta.arg];
+        if (pending?.requestId !== action.meta.requestId) return;
+        pending.status = 'failed';
       });
   }
 });
 
 export const {
+  screenersScopeReset,
   screenersRealtimeUnavailable,
   screenersRealtimeConnectionChanged,
   screenersRealtimeEnvelopeReceived,
@@ -230,4 +310,3 @@ export const {
 } = screenersSlice.actions;
 
 export default screenersSlice.reducer;
-
