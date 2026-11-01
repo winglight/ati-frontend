@@ -43,6 +43,7 @@ interface OrdersSnapshotPayload {
   hasNext?: unknown;
   metadata?: {
     timestamp?: unknown;
+    query?: { filters?: Record<string, unknown> };
   } | null;
 }
 
@@ -73,6 +74,8 @@ export class OrdersRealtimeClient {
   private started = false;
   private pnlRefreshTimer: number | null = null;
   private pnlRevision = 0;
+  private snapshotAt = 0;
+  private pnlNeedsRefresh = false;
   private pnlRefreshRunning = false;
   private recentOrderNotifications = new Map<string, number>();
   private pendingFailureNotifications = new Map<string, number>();
@@ -514,6 +517,7 @@ export class OrdersRealtimeClient {
   }
 
   private invalidateCanonicalPnl() {
+    this.pnlNeedsRefresh = true;
     this.pnlRevision += 1;
     this.scheduleCanonicalRefresh();
   }
@@ -543,6 +547,7 @@ export class OrdersRealtimeClient {
       const current = this.stateProvider?.();
       if (!this.started || this.tokenProvider() !== token || revision !== this.pnlRevision || !current
         || selection !== JSON.stringify([current.orders.page, current.orders.pageSize, current.orders.filters])) return;
+      this.pnlNeedsRefresh = false;
       const visible = new Set(current.orders.items.map((order) => order.id));
       for (const order of result.items) {
         if (!visible.has(order.id) || order.pnlSource !== 'canonical_ledger') continue;
@@ -556,7 +561,7 @@ export class OrdersRealtimeClient {
       // Retry on the next source event or page load, never poll or substitute broker PnL.
     } finally {
       this.pnlRefreshRunning = false;
-      if (revision !== this.pnlRevision) this.scheduleCanonicalRefresh();
+      if (revision !== this.pnlRevision && this.pnlNeedsRefresh) this.scheduleCanonicalRefresh();
     }
   }
 
@@ -626,16 +631,19 @@ export class OrdersRealtimeClient {
       return;
     }
     const snapshot = payload as OrdersSnapshotPayload;
-    const orderRecords = Array.isArray(snapshot.orders) ? snapshot.orders : [];
-    const items = orderRecords
+    if (!Array.isArray(snapshot.orders)) {
+      this.invalidateCanonicalPnl();
+      return;
+    }
+    const orderRecords = snapshot.orders;
+    let items = orderRecords
       .filter((item): item is OrderEventPayload => Boolean(item && typeof item === 'object'))
       .map((item) => mapOrderRecord(this.canonicalPending(item)));
-    this.invalidateCanonicalPnl();
     const total =
       typeof snapshot.total === 'number' && Number.isFinite(snapshot.total)
         ? snapshot.total
         : items.length;
-    const page =
+    let page =
       typeof snapshot.page === 'number' && Number.isFinite(snapshot.page) && snapshot.page > 0
         ? snapshot.page
         : 1;
@@ -645,13 +653,56 @@ export class OrdersRealtimeClient {
         : typeof snapshot.pageSize === 'number' && Number.isFinite(snapshot.pageSize)
           ? snapshot.pageSize
           : items.length;
-    const pageSize = pageSizeCandidate > 0 ? pageSizeCandidate : items.length;
+    let pageSize = pageSizeCandidate > 0 ? pageSizeCandidate : items.length;
     const hasNextRaw = snapshot.has_next ?? snapshot.hasNext;
-    const hasNext = typeof hasNextRaw === 'boolean' ? hasNextRaw : total > page * pageSize;
+    let hasNext = typeof hasNextRaw === 'boolean' ? hasNextRaw : total > page * pageSize;
     const metadataTimestamp =
       snapshot.metadata && typeof snapshot.metadata.timestamp === 'string'
         ? snapshot.metadata.timestamp
         : undefined;
+
+    // The broadcaster sends a bounded, unfiltered first page, not necessarily
+    // the page selected by this client. Never replace a different query with it.
+    const state = this.stateProvider?.();
+    const sourceAt = Date.parse(metadataTimestamp ?? '');
+    if (Number.isFinite(sourceAt) && sourceAt < this.snapshotAt) return;
+    if (state) {
+      const filters = snapshot.metadata?.query?.filters;
+      const selected = state.orders;
+      const sameFilters = filters !== undefined && filters !== null && !Array.isArray(filters)
+        && !selected.filters.status.length && !selected.filters.symbol.trim()
+        && !selected.filters.source.trim()
+        && selected.filters.includeDeleted === Boolean(filters.include_deleted)
+        && Object.entries(filters).every(([key, value]) =>
+          key === 'include_deleted' || value === undefined || value === null || value === '');
+      const first = (page - 1) * pageSize;
+      const wanted = (selected.page - 1) * selected.pageSize;
+      const end = Math.min(total, wanted + selected.pageSize);
+      const covered = sameFilters && wanted >= first && end <= first + items.length;
+      if (!covered) {
+        // Missing page/filter coverage is a real recovery read, not polling.
+        this.invalidateCanonicalPnl();
+        return;
+      }
+      items = items.slice(wanted - first, end - first);
+      page = selected.page;
+      pageSize = selected.pageSize;
+      hasNext = total > page * pageSize;
+    }
+    const canonical = orderRecords.every((item) => item && typeof item === 'object'
+      && (item as Record<string, unknown>).pnl_source === 'canonical_ledger'
+      && typeof (item as Record<string, unknown>).pnl_quality === 'string'
+      && ['pnl', 'realized_pnl', 'unrealized_pnl', 'commission'].every((key) =>
+        Object.prototype.hasOwnProperty.call(item, key)));
+    if (canonical && Number.isFinite(sourceAt)) {
+      this.snapshotAt = sourceAt;
+      this.pnlRevision += 1; // reject older in-flight GET results
+      // This authoritative list already contains ledger projections. Receiving
+      // it is not itself an invalidation. Keep any real fill/status recovery:
+      // snapshot time is NOT an atomic ledger revision/acknowledgement.
+    } else {
+      this.invalidateCanonicalPnl();
+    }
 
     this.dispatch(
       setOrdersSnapshot({
@@ -685,3 +736,4 @@ export class OrdersRealtimeClient {
 }
 
 export default OrdersRealtimeClient;
+
