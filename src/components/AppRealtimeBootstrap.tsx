@@ -1,3 +1,4 @@
+import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { useEffect, useRef } from 'react';
 import type { ManagedServiceStatusListResponse, SystemInfoResponse } from '@services/systemApi';
 import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
@@ -41,6 +42,7 @@ const BROKER_SWITCH_UI_ENABLED = (() => {
 function AppRealtimeBootstrap() {
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey } = useAuthenticatedScope();
   const tokenRef = useRef<string | null>(token);
   const brokerToastKeysRef = useRef<Set<string>>(new Set());
   const allowAnonymous = isAnonymousAccessAllowed();
@@ -62,6 +64,7 @@ function AppRealtimeBootstrap() {
       return;
     }
 
+    brokerToastKeysRef.current.clear();
     let disposed = false;
     let handle: WebSocketSubscription | null = null;
 
@@ -176,9 +179,10 @@ function AppRealtimeBootstrap() {
       disposed = true;
       handle?.dispose();
     };
-  }, [allowAnonymous, canConnect, dispatch]);
+  }, [allowAnonymous, canConnect, dispatch, scopeKey]);
 
   return null;
 }
 
 export default AppRealtimeBootstrap;
+
