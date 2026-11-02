@@ -2,7 +2,7 @@
 
 **A local workspace for strategies, execution, risk and performance.**
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Product](https://ati.broyustudio.com/) · [Studio](https://ati-studio.broyustudio.com/) · [Install Runtime](https://ati.broyustudio.com/local-runtime)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Product](https://ati.broyustudio.com/) · [Studio](https://ati-studio.broyustudio.com/) · [One-line install](https://github.com/winglight/algo-trader-ib)
 
 The React / TypeScript console for ATI Local Runtime. This is an **independent repository** checked out at `algo-trader/frontend` as a Git submodule. The parent runtime builds the files in that directory; it does not maintain a second frontend copy.
 
@@ -50,7 +50,13 @@ The local console focuses on running and reviewing exact strategy versions. Stud
 
 ## Installation and development
 
-For normal use, follow the [Runtime installation page](https://ati.broyustudio.com/local-runtime) and [installer repository](https://github.com/winglight/algo-trader-ib), which cover macOS, Linux and Windows / WSL. The installer can still have binding requirements while source-publication work continues.
+Install the complete ATI trading system, including this console, with the one-line installer from [winglight/algo-trader-ib](https://github.com/winglight/algo-trader-ib):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/winglight/algo-trader-ib/main/scripts/install.sh)"
+```
+
+Run it in a macOS or Linux terminal, or a WSL Linux terminal on Windows. See the installer repository for setup details. The installer can still have binding requirements while source-publication work continues.
 
 For frontend development, from this checkout:
 

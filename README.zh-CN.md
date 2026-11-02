@@ -2,7 +2,7 @@
 
 **在本地查看策略、执行、风控与绩效。**
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [产品网站](https://ati.broyustudio.com/) · [进入 Studio](https://ati-studio.broyustudio.com/) · [安装 Runtime](https://ati.broyustudio.com/local-runtime)
+[English](README.md) · [简体中文](README.zh-CN.md) · [产品网站](https://ati.broyustudio.com/) · [进入 Studio](https://ati-studio.broyustudio.com/) · [一键安装](https://github.com/winglight/algo-trader-ib)
 
 本仓库提供 ATI Local Runtime 的 React / TypeScript 控制台。它是**独立 Git 仓库**，以子模块形式位于 `algo-trader/frontend`；主仓库直接构建这个目录中的代码，不维护另一份前端。
 
@@ -50,7 +50,13 @@ flowchart LR
 
 ## 安装与开发
 
-普通用户请查看[Runtime 安装页](https://ati.broyustudio.com/local-runtime)及[安装器仓库](https://github.com/winglight/algo-trader-ib)，支持说明覆盖 macOS、Linux 和 Windows / WSL。源码公开改造期间，已发布安装器仍可能要求绑定。
+普通用户通过 [winglight/algo-trader-ib](https://github.com/winglight/algo-trader-ib) 一键安装完整 ATI 交易系统及本控制台：
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/winglight/algo-trader-ib/main/scripts/install.sh)"
+```
+
+macOS、Linux 用户在系统终端执行；Windows 用户在 WSL 的 Linux 终端执行。具体配置见安装器仓库说明。源码公开改造期间，已发布安装器仍可能要求绑定。
 
 在本仓库中进行前端开发：
 
