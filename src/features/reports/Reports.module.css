@@ -134,3 +134,10 @@ button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-
 .combinationDetail .table th, .combinationDetail .table td { padding: 10px 12px; }
 .combinationDetail .table th { white-space: nowrap; }
 .combinationDetail .table td { overflow-wrap: anywhere; }
+
+/* Compact frozen facts and right-aligned assessment actions. */
+.optimizationFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.optimizationFacts > div { min-width: 0; }
+.optimizationFacts dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.optimizationActions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) { .optimizationFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
