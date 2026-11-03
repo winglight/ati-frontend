@@ -1950,6 +1950,15 @@
   "reports": {
     "combinations": {
       "noMatches": "No matching combinations",
+      "historyDays": "Historical sessions",
+      "newestFirst": "Newest first · 10 sessions per page",
+      "refreshDays": "Refresh history",
+      "daysFailed": "History could not be loaded: {{error}}",
+      "noHistoryDays": "No historical sessions yet",
+      "historyPagination": "History pagination",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "historyPage": "Page {{page}} of {{pages}} · {{total}} sessions · {{pageSize}} per page",
       "noCombinations": "No combinations yet",
       "createTitle": "New Screener × Strategy Combination",
       "saving": "Saving…",

@@ -7,6 +7,7 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 let combination:Combination={comboId:'c',screenerId:'s',screenerName:'Momentum',packageId:1,strategyName:'Frozen',versionLabel:'v6',autoUpdate:false,autoUpdateAvailable:true,revision:3,dataState:'NEW',lifetimeBacktestDays:0,completeDays:0,targetDays:0,historyStart:null,targetDate:null,updatedAt:'2026-10-20T00:00:00Z',days:[],netRealizedPnl:null,grossRealizedPnl:null,fees:null,tradeCount:0,winRate:null,currency:'USD',profitFactor:null};
 const pending:Array<{url:string;body:Record<string,unknown>;finish:(r:Response)=>void}>=[];
 globalThis.fetch=async(input,init)=>{
+  if (String(input).includes('/days?')) return new Response(JSON.stringify({items:combination.days??[],page:1,pageSize:10,total:combination.days?.length??0}));
   if(init?.method==='POST')return new Promise<Response>(finish=>pending.push({url:String(input),body:JSON.parse(String(init.body)),finish}));
   return response({items:[combination]});
 };

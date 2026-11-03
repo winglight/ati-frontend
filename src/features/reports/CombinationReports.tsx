@@ -5,6 +5,7 @@ import { reportRequest, ReportRequestError, type Combination, type ReportOptions
 import { money, tone } from './AccountReport';
 import { mergeCombination, newerCombination, reconcileCombinationList } from './combinationUpdates';
 import styles from './Reports.module.css';
+import CombinationDaysTable from './CombinationDaysTable';
 
 export default function CombinationReports({ token, refreshVersion=0, updates }: { token: string; refreshVersion?: number; updates?: Combination[] }) {
   const { t } = useTranslation();
@@ -21,6 +22,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   const receivedSnapshots=useRef(new Map<string,{sequence:number;combination:Combination}>());
   const calculationRequests=useRef(new Map<string,CalculationRequest>());
   const [calculationResults,setCalculationResults]=useState<Record<string,CalculationResult>>({});
+  const [calculationVersion,setCalculationVersion]=useState(0);
   const [busy,setBusy]=useState(false), [formError,setFormError]=useState<string|null>(null);
   const [selected,setSelected]=useState<Combination|null>(null), [search,setSearch]=useState('');
   const hasSelected=Boolean(selected);
@@ -101,6 +103,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
       calculationRequests.current.delete(item.comboId);
       setCalculationResults(current=>({...current,[item.comboId]:result}));
       if(result.combination)acceptCombination(result.combination);
+      setCalculationVersion(value=>value+1);
     } catch(err) {
       if(err instanceof ReportRequestError&&err.status===409){calculationRequests.current.delete(item.comboId);setLoading(true);setReload(value=>value+1);}
       setFormError(err instanceof Error?err.message:String(err));
@@ -139,7 +142,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
           {calculationResults[selected.comboId].skipped.length>0&&<details><summary>{label('skippedReasons')}</summary><ul>{calculationResults[selected.comboId].skipped.map(day=><li key={day.sessionDate}>{day.sessionDate} · {replayReason(day.reason)}</li>)}</ul></details>}
         </div>}
       </section>
-      <div className={styles.tablePanel}><table className={styles.table}><thead><tr><th>{label('date')}</th><th>{label('selectedStocks')}</th><th>{label('roundTrips')}</th><th>{label('netPnl')}</th><th>{label('state')}</th><th>{label('dataNotes')}</th></tr></thead><tbody>{selected.days?.map(d=><tr key={d.date}><td>{d.date}</td><td>{d.selectedCount??'—'}</td><td>{d.tradeCount??'—'}</td><td className={tone(d.netRealizedPnl??null)}>{money(d.netRealizedPnl??null,selected.currency)}</td><td>{stateLabel(d.state)}</td><td>{d.reason ? replayReason(d.reason) : '—'}{d.jobId&&<details><summary>{label('job')}</summary><span className={styles.jobId}>{d.jobId}</span></details>}</td></tr>)}</tbody></table></div>
+      <CombinationDaysTable key={selected.comboId} combination={selected} token={token} refreshVersion={refreshVersion+reload} calculationVersion={calculationVersion}/>
       </div>}
     </Modal>
     <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?label('createFailed'):label('calculateFailed')} actions={[{label:creating?label('backToEdit'):label('backToReport'),variant:'secondary',onClick:()=>setFormError(null)}]}>
