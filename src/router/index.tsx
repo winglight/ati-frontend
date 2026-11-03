@@ -13,6 +13,7 @@ const OnboardingPage = lazy(() => import('@pages/OnboardingPage'));
 const OrdersPage = lazy(() => import('@pages/OrdersPage'));
 const RiskRulesPage = lazy(() => import('@pages/RiskRulesPage'));
 const ExitEnginePage = lazy(() => import('@pages/ExitEnginePage'));
+const AutomationPage = lazy(() => import('@pages/AutomationPage'));
 const SettingsPage = lazy(() => import('@pages/SettingsPage'));
 const LogsPage = lazy(() => import('@pages/LogsPage'));
 const DocumentationPage = lazy(() => import('@pages/DocumentationPage'));
@@ -130,6 +131,11 @@ const baseRoutes: RouteObject[] = [
   {
     path: '/reports',
     element: <SpecReportsPage />,
+    errorElement: <RouteError />
+  },
+  {
+    path: '/automation',
+    element: <AutomationPage />,
     errorElement: <RouteError />
   },
   {

@@ -156,7 +156,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      size="md"
+      size="lg"
       title={t('spec_panel.provider.title')}
       subtitle={t('spec_panel.provider.subtitle')}
     >
@@ -193,7 +193,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
           />
         </label>
 
-        <label className={`${styles.field} ${styles.wide}`}>
+        <label className={styles.field}>
           <span>{t('spec_panel.provider.base_url')}</span>
           <input
             value={draft.baseUrl}
@@ -224,7 +224,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
           />
         </label>
 
-        <label className={`${styles.field} ${styles.wide}`}>
+        <label className={styles.field}>
           <span>{t('spec_panel.provider.api_key')}</span>
           <input
             type="password"
