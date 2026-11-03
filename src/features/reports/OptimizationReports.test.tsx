@@ -32,7 +32,7 @@ try{
   fireEvent.change(view.getByLabelText('停止条件'),{target:{value:'Stop without meaningful improvement'}});
   await waitFor(()=>assert(!(view.getByRole('button',{name:'保存计划，等待 Agent'}) as HTMLButtonElement).disabled,'Valid plan enables commit'));
   fireEvent.click(view.getByRole('button',{name:'保存计划，等待 Agent'}));
-  await waitFor(()=>assert(view.queryAllByText('待 Agent 研究').length>0,'Agent handoff state'));
+  await waitFor(()=>assert(view.queryAllByText('等待后续研究').length>0,'Awaiting further research state'));
   const submitted=bodies[bodies.length-1];
   assert(submitted.body.maxCandidates===null,'No hidden candidate limit');
   assert(submitted.body.expectedRevision===2,'Uses current revision');

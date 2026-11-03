@@ -75,7 +75,7 @@ export interface ReportOptions {
   strategies: Array<{ packageId: number; name: string; versionLabel: string; autoUpdateAvailable?: boolean; autoUpdateUnavailableReason?: string }>;
 }
 export class ReportRequestError extends Error {
-  constructor(message:string,public readonly status:number){super(message);this.name="ReportRequestError";}
+  constructor(message:string,public readonly status:number,public readonly code?:string){super(message);this.name="ReportRequestError";}
 }
 export async function reportRequest<T>(path: string, token: string, signal?: AbortSignal, body?: unknown, method?: string): Promise<T> {
   const response = await fetch(resolveRequestUrl(`/spec/reports/v2${path}`), {
@@ -85,9 +85,10 @@ export async function reportRequest<T>(path: string, token: string, signal?: Abo
   });
   if (!response.ok) {
     let message = i18n.t('reports.requestFailed', { status: response.status });
-    try { const error = await response.json(); message = typeof error.detail === 'string' ? error.detail : (error.detail?.code && i18n.exists(`reports.combinations.reasons.${error.detail.code}`)) ? error.detail.code : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
+    let code:string|undefined;
+    try { const error = await response.json(); const detail=error.detail; const candidate=typeof detail==='string'?detail:detail?.code; if(typeof candidate==='string'&&(/^[A-Z][A-Z0-9_]{1,127}$/.test(candidate)||['cloud_binding_required','cloud_membership_expired','cloud_subscription_upgrade_required'].includes(candidate)))code=candidate; message = typeof error.detail === 'string' ? error.detail : (error.detail?.code && i18n.exists(`reports.combinations.reasons.${error.detail.code}`)) ? error.detail.code : error.detail?.message ?? error.detail?.code ?? message; } catch { /* non-JSON gateway error */ }
     message = i18n.t(`reports.combinations.reasons.${message}`, { defaultValue: /^[A-Z][A-Z0-9_]+$/.test(message) ? i18n.t('reports.combinations.reasonUnavailable') : message });
-    throw new ReportRequestError(message,response.status);
+    throw new ReportRequestError(message,response.status,code);
   }
   return response.json() as Promise<T>;
 }
