@@ -1,10 +1,14 @@
 import {useState} from 'react';
+import {useTranslation} from '@i18n';
+import {optimizationReason} from './optimizationPresentation';
 import type {OptimizationTask} from './reportsApi';
 import styles from './Reports.module.css';
 
 type Command=(task:OptimizationTask,name:string,body?:Record<string,unknown>)=>Promise<OptimizationTask>;
 const labels:Record<string,string>={PASSED:'通过',FAILED:'未通过',INSUFFICIENT:'证据不足',RUNNING:'运行中',WAITING_SESSION:'等待下个交易时段',COMPLETED:'已完成',STOPPED:'已停止',GAP:'行情缺口',MISSED_BEFORE_PREPARATION:'准备前已开市'};
 export default function OptimizationLifecycle({task,busy,command,run,onReview}:{task:OptimizationTask;busy:boolean;command:Command;run:(a:()=>Promise<void>)=>Promise<void>;onReview:(id:string)=>void}) {
+  const {i18n}=useTranslation();
+  const zh=(i18n.resolvedLanguage??i18n.language).toLowerCase().startsWith('zh');
   const [baselinePolicy,setBaselinePolicy]=useState('STUDY_C0');
   const [hash,setHash]=useState(''),[deployment,setDeployment]=useState(String(task.evidence.configurations[0]?.deploymentId??''));
   const [sessions,setSessions]=useState(''),[trades,setTrades]=useState(''),[pnl,setPnl]=useState(''),[drawdown,setDrawdown]=useState(''),[authorization,setAuthorization]=useState(''),[reviewReason,setReviewReason]=useState('');
@@ -13,7 +17,7 @@ export default function OptimizationLifecycle({task,busy,command,run,onReview}:{
   const validForward=Number.isInteger(Number(sessions))&&Number(sessions)>0&&Number(sessions)<=252&&Number.isInteger(Number(trades))&&Number(trades)>0&&pnl.trim()!==''&&Number.isFinite(Number(pnl))&&drawdown.trim()!==''&&Number.isFinite(Number(drawdown))&&Number(drawdown)>=0;
   const c=task.comparison, f=task.forward, a=task.application;
   return <>
-    {task.operationError&&<div role="alert" className={styles.notice}>{task.operationError.code}</div>}
+    {task.operationError&&<div role="alert" className={styles.notice}>{optimizationReason(task.operationError.code,zh)}</div>}
     {task.loopIntent&&<div className={styles.notice}><strong>后台操作：{task.loopIntent.name}</strong><p>任务已持久保存，可关闭页面。失败记录会保留，结果未知时请沿用原请求。</p><button disabled={busy} onClick={()=>invoke('abort_operation')}>取消待处理操作</button></div>}
     {task.studyId&&!task.candidate&&<section className={`${styles.panel} ${styles.form}`}><h3>冻结候选</h3><p className={styles.muted}>从原生 Study 读取已通过独立验收的候选，核对当前部署与 C0。</p><label>候选配置哈希<input value={hash} onChange={e=>setHash(e.target.value.trim())}/></label><label>对照原版<select value={baselinePolicy} onChange={e=>setBaselinePolicy(e.target.value)}><option value="STUDY_C0">Study C0 与当前部署一致</option><option value="FROZEN_DEPLOYMENT">使用冻结部署原版（参数或结构改进）</option></select></label><label>目标部署<select value={deployment} onChange={e=>setDeployment(e.target.value)}><option value="">选择部署</option>{task.evidence.configurations.map(d=><option key={d.deploymentId} value={d.deploymentId}>部署 {d.deploymentId} · 版本 {d.versionId}</option>)}</select></label><button disabled={locked||!/^[a-f0-9]{64}$/.test(hash)||!deployment} onClick={()=>invoke('adopt_candidate',{configurationHash:hash,deploymentId:Number(deployment),baselinePolicy})}>核验并冻结候选</button></section>}
     {task.candidate&&<section className={styles.panel}><h3>同条件对照</h3><p className={styles.hash}>{task.candidate.candidateHash}</p>{!c?<button disabled={locked} onClick={()=>invoke('compare')}>计算原版与候选对照</button>:<><table className={styles.table}><thead><tr><th>实际 A</th><th>原版重放 B</th><th>候选重放 C</th><th>执行偏差 A−B</th><th>候选增量 C−B</th></tr></thead><tbody><tr><td>{c.actualNetPnl??'—'}</td><td>{c.baselineNetPnl}</td><td>{c.candidateNetPnl}</td><td>{c.executionGap??'—'}</td><td>{c.candidateIncrement}</td></tr></tbody></table><p className={styles.muted}>使用同一行情、时窗、费用、数量和引擎完整重放。差值为描述性证据。</p><details><summary>对照条件与来源</summary><pre className={styles.code}>{JSON.stringify(c.conditions,null,2)}</pre></details></>}</section>}
