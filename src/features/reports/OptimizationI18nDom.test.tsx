@@ -261,7 +261,7 @@ try {
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(taskId))).length === 2, 'Initial detail reads completed'));
   fireEvent.change(within(conflictDetail).getByLabelText('优化目标'), { target: { value: '  Improve outcomes  ' } });
   fireEvent.change(within(conflictDetail).getByLabelText('停止条件'), { target: { value: '  Stop on drawdown  ' } });
-  const save = within(conflictDetail).getByRole('button', { name: '保存计划，等待 Agent' }) as HTMLButtonElement;
+  const save = within(conflictDetail).getByRole('button', { name: '保存研究计划' }) as HTMLButtonElement;
   assert(!save.disabled, 'A valid plan enables save');
   const observedConflictText: string[] = [];
   const conflictObserver = new MutationObserver(() => observedConflictText.push(bodyText()));

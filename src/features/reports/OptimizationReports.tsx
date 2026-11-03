@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
 import { reportRequest, ReportRequestError, type OptimizationTask } from './reportsApi';
@@ -20,6 +20,13 @@ function studyView(value:unknown):Record<string,unknown> {
   return {};
 }
 const axisLabels:Record<string,[string,string]>={EE:['退出与风控','Exit and risk'],PARAMETERS:['参数','Parameters'],STRUCTURE:['策略结构','Strategy structure']};
+// Editable plan examples only. These words are not an automated stop rule.
+const planPresets=[
+  {axis:'EE',label:['退出与风控','Exit and risk'],objective:['审视退出规则与风险控制，寻找有证据支持的改进方向。','Review exit rules and risk controls for evidence-supported improvements.'],stop:['当数据或证据不足以判断风险时，停止研究并记录原因。','Stop the research and record the reason when data or evidence is insufficient to assess risk.']},
+  {axis:'PARAMETERS',label:['参数','Parameters'],objective:['审视现有参数，寻找有证据支持的改进方向。','Review existing parameters for evidence-supported improvements.'],stop:['当数据或证据不足以支持参数比较时，停止研究并记录原因。','Stop the research and record the reason when data or evidence is insufficient to compare parameters.']},
+  {axis:'STRUCTURE',label:['策略结构','Strategy structure'],objective:['审视策略结构，寻找有证据支持的改进方向。','Review the strategy structure for evidence-supported improvements.'],stop:['当数据或证据不足以评估结构变化时，停止研究并记录原因。','Stop the research and record the reason when data or evidence is insufficient to assess structural changes.']},
+] as const;
+
 export default function OptimizationReports({token,period,packageIds=[],refreshVersion=0}:{token:string;period:Period;packageIds?:number[];refreshVersion?:number}) {
   const {i18n}=useTranslation();
   const zh=(i18n.resolvedLanguage??i18n.language).toLowerCase().startsWith('zh');
@@ -46,6 +53,12 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   const [creating,setCreating]=useState(false),[chosen,setChosen]=useState<number[]>(packageIds);
   const [error,setError]=useState<{value:unknown}|null>(null),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const [objective,setObjective]=useState(''),[axis,setAxis]=useState('EE'),[tolerance,setTolerance]=useState('0'),[months,setMonths]=useState('1'),[limit,setLimit]=useState(''),[stop,setStop]=useState(''),[reason,setReason]=useState('');
+  const [objectivePreset,setObjectivePreset]=useState<number|null>(0),[stopPreset,setStopPreset]=useState<number|null>(0);
+  const effectiveObjective=objectivePreset===null?objective:planPresets[objectivePreset].objective[zh?0:1];
+  const effectiveStop=stopPreset===null?stop:planPresets[stopPreset].stop[zh?0:1];
+  const [planAttempted,setPlanAttempted]=useState(false),[planValidationOpen,setPlanValidationOpen]=useState(false);
+  const planErrorId=useId();
+  const objectiveRef=useRef<HTMLTextAreaElement>(null),stopRef=useRef<HTMLTextAreaElement>(null),toleranceRef=useRef<HTMLInputElement>(null),monthsRef=useRef<HTMLInputElement>(null),limitRef=useRef<HTMLInputElement>(null);
   const [mcp,setMcp]=useState(false);
   const pending=useRef(new Map<string,{requestId:string;expectedRevision:number}>());
   const locked=useRef(false);
@@ -68,7 +81,7 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   },[selectedId,token,reload]);
   const presetKey=packageIds.join(',');
   useEffect(()=>{if(presetKey){setChosen(presetKey.split(',').map(Number));setCreating(true);}},[presetKey]);
-  function resetPlanForm(){setObjective('');setAxis('EE');setTolerance('0');setMonths('1');setLimit('');setStop('');setReason('');}
+  function resetPlanForm(){setObjective('');setObjectivePreset(0);setAxis('EE');setTolerance('0');setMonths('1');setLimit('');setStop('');setStopPreset(0);setReason('');setPlanAttempted(false);setPlanValidationOpen(false);}
   function publish(task:OptimizationTask){if(selected?.id!==task.id)resetPlanForm();setItems(current=>[task,...current.filter(t=>t.id!==task.id)]);setSelected(task);}
   async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError(null);try{await action();}catch(err){setError({value:err});}finally{setBusy(false);locked.current=false;}}
   async function command(task:OptimizationTask,name:string,body:Record<string,unknown>={}) {
@@ -92,7 +105,19 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   });}
   const native=studyView(selected?.nativeStudy);
   const nativeStudy=native.study&&typeof native.study==='object'?native.study as Record<string,unknown>:{};
-  const validPlan=objective.trim()&&stop.trim()&&tolerance.trim()!==''&&Number.isFinite(Number(tolerance))&&Number(tolerance)>=0&&Number.isInteger(Number(months))&&Number(months)>=1&&Number(months)<=120&&(!limit||(Number.isInteger(Number(limit))&&Number(limit)>0));
+  const objectiveLength=Array.from(effectiveObjective.trim()).length;
+  const objectiveValid=objectiveLength>0&&objectiveLength<=4000;
+  const stopLength=Array.from(effectiveStop.trim()).length;
+  const stopValid=stopLength>0&&stopLength<=4000;
+  const toleranceValid=tolerance.trim()!==''&&Number.isFinite(Number(tolerance))&&Number(tolerance)>=0;
+  const monthsValid=Number.isInteger(Number(months))&&Number(months)>=1&&Number(months)<=120;
+  const limitValid=!limit||(Number.isInteger(Number(limit))&&Number(limit)>0);
+  const validPlan=objectiveValid&&stopValid&&toleranceValid&&monthsValid&&limitValid;
+  function submitPlan(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();if(locked.current)return;setPlanAttempted(true);
+    if(!validPlan){(objectiveValid?(stopValid?(toleranceValid?(monthsValid?limitRef:monthsRef):toleranceRef):stopRef):objectiveRef).current?.focus();setPlanValidationOpen(true);return;}
+    if(selected)void run(async()=>{await command(selected,'commit_plan',{objective:effectiveObjective.trim(),axis,economicTolerance:Number(tolerance),reviewMonths:Number(months),maxCandidates:limit?Number(limit):null,stopCondition:effectiveStop.trim()});});
+  }
   return <>
     <div className={styles.toolbar}><h2>{L('策略优化','Strategy optimization')}</h2><div className={styles.toolbar}><button onClick={()=>setMcp(true)}>{L('MCP 操作','MCP actions')}</button><button className={styles.primary} onClick={()=>{setChosen([]);setPreviews([]);setCreating(true);}}>{L('评估策略','Assess strategies')}</button></div></div>
     {error!==null&&<div className={styles.notice} role="alert">{errorLabel(error.value)} <button onClick={()=>setReload(v=>v+1)}>{L('刷新','Refresh')}</button></div>}
@@ -108,14 +133,19 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
         <div className={styles.toolbar}><strong>{stateLabel(selected.state,selected.forward?.state,selected.forward?.verdict?.status)}</strong><span className={styles.muted}>{L('修订','Revision')} {selected.revision}</span></div>
         <div className={styles.phaseStrip}>{[L('成交评估','Trade assessment'),L('研究计划','Research plan'),L('原生 Study','Native Study'),L('独立验证','Independent validation'),L('前向验证','Forward validation'),L('决策与效果','Decision and effects')].map((label,i)=><span key={label} aria-current={i===(!selected.plan?0:selected.application?5:selected.forward?4:selected.candidate?3:selected.studyId?2:1)?'step':undefined}>{label}</span>)}</div>
         <section className={styles.panel}><h3>{L('冻结的成交事实','Frozen trade facts')}</h3><dl className={styles.optimizationFacts}><div><dt>{L('已实现净 PnL','Realized net PnL')}</dt><dd>{money(selected.evidence.ledger.metrics.netRealizedPnl,selected.evidence.ledger.metrics.currency)}</dd></div><div><dt>{L('完整交易轮次','Complete trades')}</dt><dd>{selected.evidence.ledger.metrics.tradeCount}</dd></div><div><dt>{L('数据质量','Data quality')}</dt><dd>{optimizationQuality(selected.evidence.ledger.quality.status,zh)}</dd></div><div><dt>{L('部署配置数','Deployments')}</dt><dd>{selected.evidence.configurations.length}</dd></div></dl></section>
-        {!selected.plan&&selected.state==='ASSESSMENT_READY'&&<section className={`${styles.panel} ${styles.form}`}><h3>{L('制定研究计划','Create research plan')}</h3>
-          <label>{L('优化目标','Research objective')}<textarea value={objective} onChange={e=>setObjective(e.target.value)}/></label>
-          <label>{L('研究方向','Research direction')}<select value={axis} onChange={e=>setAxis(e.target.value)}>{Object.entries(axisLabels).map(([value,label])=><option key={value} value={value}>{label[zh?0:1]}</option>)}</select></label>
-          <div className={styles.planFields}><label>{L('净经济性容忍值','Economic tolerance')}<input type="number" min="0" step="any" value={tolerance} onChange={e=>setTolerance(e.target.value)}/></label><label>{L('复评间隔（月）','Review interval (months)')}<input type="number" min="1" max="120" value={months} onChange={e=>setMonths(e.target.value)}/></label><label>{L('候选上限（留空不限）','Candidate limit (leave blank for no limit)')}<input type="number" min="1" value={limit} onChange={e=>setLimit(e.target.value)}/></label></div>
-          <label>{L('停止条件','Stop condition')}<textarea value={stop} onChange={e=>setStop(e.target.value)}/></label>
-          <button className={styles.primary} disabled={busy||!validPlan} onClick={()=>void run(async()=>{await command(selected,'commit_plan',{objective:objective.trim(),axis,economicTolerance:Number(tolerance),reviewMonths:Number(months),maxCandidates:limit?Number(limit):null,stopCondition:stop.trim()});})}>{L('保存计划，等待 Agent','Save plan and await agent')}</button>
-        </section>}
-        {selected.plan&&<section className={styles.panel}><h3>{selected.plan.objective}</h3><dl><dt>{L('方向','Direction')}</dt><dd>{axisLabel(selected.plan.axis)}</dd><dt>{L('净经济性容忍值','Economic tolerance')}</dt><dd>{selected.plan.economicTolerance}</dd><dt>{L('候选上限','Candidate limit')}</dt><dd>{selected.plan.maxCandidates??L('不限','Unlimited')}</dd><dt>{L('复评间隔','Review interval')}</dt><dd>{selected.plan.reviewMonths} {L('个月','months')}</dd><dt>{L('停止条件','Stop condition')}</dt><dd>{selected.plan.stopCondition}</dd></dl><p className={styles.muted}>{L('Agent 通过 MCP 读取原生合同、执行研究并关联 Study。组合回测独立运行。','The agent reads the native contract through MCP, performs research and links a Study. Combination backtests run separately.')}</p></section>}
+        {!selected.plan&&selected.state==='ASSESSMENT_READY'&&<section className={styles.panel}><form className={styles.form} noValidate onSubmit={submitPlan}><h3>{L('制定研究计划','Create research plan')}</h3>
+          <p className={styles.muted}>{L('目标与停止条件是供后续研究参考的文字，不会自动监控或执行。保存后计划不可修改，请先核对并按实际策略编辑。','The objective and stop condition are notes for future research; they are not automatically monitored or executed. The plan cannot be edited after saving, so review and adapt it to your strategy first.')}</p>
+          <fieldset className={styles.planPresets}><legend>{L('计划预设','Plan presets')}</legend><p className={styles.muted}>{L('选择预设仅替换目标和停止条件，不会更改研究方向或数值；选择后仍可编辑。','Choosing a preset replaces only the objective and stop condition. It does not change the research direction or numeric values. You can edit the text afterward.')}</p><div className={styles.planPresetButtons}>{planPresets.map((preset,index)=><button type="button" className={styles.secondaryButton} key={preset.axis} disabled={busy} aria-label={L(`${preset.label[0]}预设`,`${preset.label[1]} preset`)} onClick={()=>{setObjectivePreset(index);setStopPreset(index);setPlanAttempted(false);}}>{preset.label[zh?0:1]}</button>)}</div></fieldset>
+          <label><span>{L('优化目标','Research objective')} <span aria-hidden="true" className={styles.requiredMark}>*</span></span><textarea ref={objectiveRef} disabled={busy} aria-label={L('优化目标','Research objective')} aria-required="true" aria-invalid={planAttempted&&!objectiveValid} aria-describedby={planAttempted&&!objectiveValid?planErrorId:undefined} value={effectiveObjective} onChange={e=>{setObjective(e.target.value);setObjectivePreset(null);}}/></label>
+          <label>{L('研究方向','Research direction')}<select disabled={busy} value={axis} onChange={e=>setAxis(e.target.value)}>{Object.entries(axisLabels).map(([value,label])=><option key={value} value={value}>{label[zh?0:1]}</option>)}</select></label>
+          <p className={styles.muted}>{L('以下原有默认值可修改：容忍值 0 表示候选净增量不得低于零；复评间隔为 1 个月；候选上限留空表示不限。这些值会保存到计划中，请结合策略核对。','The existing defaults can be changed: tolerance 0 means the candidate net increment must not be below zero; the review interval is one month; a blank candidate limit means no limit. These values are saved with the plan, so review them for your strategy.')}</p>
+          <div className={styles.planFields}><label>{L('净经济性容忍值','Economic tolerance')}<input ref={toleranceRef} disabled={busy} aria-invalid={planAttempted&&!toleranceValid} aria-describedby={planAttempted&&!toleranceValid?planErrorId:undefined} type="number" min="0" step="any" value={tolerance} onChange={e=>setTolerance(e.target.value)}/></label><label>{L('复评间隔（月）','Review interval (months)')}<input ref={monthsRef} disabled={busy} aria-invalid={planAttempted&&!monthsValid} aria-describedby={planAttempted&&!monthsValid?planErrorId:undefined} type="number" min="1" max="120" value={months} onChange={e=>setMonths(e.target.value)}/></label><label>{L('候选上限（留空不限）','Candidate limit (leave blank for no limit)')}<input ref={limitRef} disabled={busy} aria-invalid={planAttempted&&!limitValid} aria-describedby={planAttempted&&!limitValid?planErrorId:undefined} type="number" min="1" value={limit} onChange={e=>setLimit(e.target.value)}/></label></div>
+          <label><span>{L('停止条件','Stop condition')} <span aria-hidden="true" className={styles.requiredMark}>*</span></span><textarea ref={stopRef} disabled={busy} aria-label={L('停止条件','Stop condition')} aria-required="true" aria-invalid={planAttempted&&!stopValid} aria-describedby={planAttempted&&!stopValid?planErrorId:undefined} value={effectiveStop} onChange={e=>{setStop(e.target.value);setStopPreset(null);}}/></label>
+          {planAttempted&&!validPlan&&!planValidationOpen&&<div id={planErrorId} className={styles.notice}>{(!objectiveValid||!stopValid)&&<p>{L('请填写目标和停止条件，各不超过 4000 字。','Enter an objective and stop condition, each no more than 4,000 characters.')}</p>}{(!toleranceValid||!monthsValid||!limitValid)&&<p>{L('请检查数值：容忍值不得小于 0，复评间隔为 1–120 个月，候选上限为空或正整数。','Check the values: tolerance must be nonnegative, review interval must be 1–120 months, and the candidate limit must be blank or a positive integer.')}</p>}</div>}
+          <Modal open={planValidationOpen} onClose={()=>setPlanValidationOpen(false)} title={L('检查研究计划','Check research plan')} size="md"><div id={planErrorId} role="alert">{(!objectiveValid||!stopValid)&&<p>{L('请填写目标和停止条件，各不超过 4000 字。','Enter an objective and stop condition, each no more than 4,000 characters.')}</p>}{(!toleranceValid||!monthsValid||!limitValid)&&<p>{L('请检查数值：容忍值不得小于 0，复评间隔为 1–120 个月，候选上限为空或正整数。','Check the values: tolerance must be nonnegative, review interval must be 1–120 months, and the candidate limit must be blank or a positive integer.')}</p>}</div><div className={styles.optimizationActions}><button type="button" className={styles.primary} onClick={()=>setPlanValidationOpen(false)}>{L('返回修改','Return to edit')}</button></div></Modal>
+          <div className={styles.optimizationActions}><button type="submit" className={styles.primary} disabled={busy}>{L('保存研究计划','Save research plan')}</button></div>
+        </form></section>}
+        {selected.plan&&<section className={styles.panel}><h3>{selected.plan.objective}</h3><dl><dt>{L('方向','Direction')}</dt><dd>{axisLabel(selected.plan.axis)}</dd><dt>{L('净经济性容忍值','Economic tolerance')}</dt><dd>{selected.plan.economicTolerance}</dd><dt>{L('候选上限','Candidate limit')}</dt><dd>{selected.plan.maxCandidates??L('不限','Unlimited')}</dd><dt>{L('复评间隔','Review interval')}</dt><dd>{selected.plan.reviewMonths} {L('个月','months')}</dd><dt>{L('停止条件','Stop condition')}</dt><dd>{selected.plan.stopCondition}</dd></dl><p className={styles.muted}>{L('计划已保存，不会自动开始研究。','The plan is saved and will not automatically start research.')}</p></section>}
         {selected.pendingNative&&<div className={styles.notice}>{L('一项后台操作的结果待核对，原有记录已保留。','A background action awaits reconciliation. Existing records are retained.')}</div>}
         {selected.studyId&&<section className={styles.panel}><div className={styles.toolbar}><h3>{L('研究状态','Research status')}</h3><button disabled={busy} onClick={()=>void run(async()=>publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(selected.id)}?reconcile=true`,token)))}>{L('同步研究状态','Refresh research status')}</button></div><dl><dt>{L('研究状态','Research status')}</dt><dd>{optimizationNativeState(nativeStudy.state,zh)}</dd><dt>{L('执行就绪','Execution readiness')}</dt><dd>{native.executionReady===true?L('已就绪','Ready'):native.executionReady===false?L('尚未就绪','Not ready'):L('状态待核对','Status unavailable')}</dd></dl>{native.blockedReason&&native.executionReady!==true?<p className={styles.muted}>{optimizationReason(native.blockedReason,zh)}</p>:null}</section>}
         <OptimizationLifecycle key={selected.id} task={selected} busy={busy} command={command} run={run} onReview={id=>void run(async()=>publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(id)}`,token)))}/>
