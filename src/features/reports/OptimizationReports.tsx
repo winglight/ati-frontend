@@ -6,9 +6,9 @@ import { money } from './AccountReport';
 import type { Period } from './PeriodNavigator';
 import styles from './Reports.module.css';
 import OptimizationLifecycle from './OptimizationLifecycle';
-import { optimizationEvent, optimizationEventReason, optimizationNativeState, optimizationQuality, optimizationReason } from './optimizationPresentation';
+import { optimizationEvent, optimizationEventReason, optimizationNativeState, optimizationQuality, optimizationReason, optimizationRequestReason } from './optimizationPresentation';
 
-const stateLabels:Record<string,string>={ASSESSMENT_READY:'评估已就绪',WAITING_AGENT:'待 Agent 研究',NATIVE_PENDING:'原生命令待对账',STUDY_BOUND:'已关联 Study',KEEP:'保持配置',REJECT:'不采纳',CANCELLED:'已停止跟进',CANDIDATE_FROZEN:'候选已冻结',COMPARISON_PENDING:'对照计算中',COMPARISON_READY:'对照已就绪',FORWARD_RUNNING:'前向验证中',FORWARD_COMPLETED:'前向验证通过',FORWARD_FAILED:'前向证据未通过',FORWARD_STOPPED:'前向已停止',APPLICATION_PENDING:'配置等待应用',APPLIED_WAITING_ACTIVATION:'等待新交易生效',EFFECT_TRACKING:'效果跟踪中',REVIEW_DUE:'待复评',REVIEWED:'已复评'};
+const stateLabels:Record<string,[string,string]>={ASSESSMENT_READY:['评估已就绪','Assessment ready'],WAITING_AGENT:['等待后续研究','Awaiting further research'],NATIVE_PENDING:['原生命令待对账','Native action awaiting reconciliation'],STUDY_BOUND:['已关联 Study','Study linked'],KEEP:['保持配置','Keep configuration'],REJECT:['不采纳','Reject'],CANCELLED:['已停止跟进','Follow-up stopped'],CANDIDATE_FROZEN:['候选已冻结','Candidate frozen'],COMPARISON_PENDING:['对照待处理','Comparison pending'],COMPARISON_READY:['对照已就绪','Comparison ready'],FORWARD_RUNNING:['前向验证已启动','Forward validation started'],FORWARD_WAITING_SESSION:['等待下个交易时段','Waiting for the next trading session'],FORWARD_COMPLETED:['前向验证通过','Forward validation passed'],FORWARD_FAILED:['前向验证已终止，原因待核对','Forward validation ended; reason unavailable'],FORWARD_STOPPED:['前向已停止','Forward validation stopped'],APPLICATION_PENDING:['配置等待应用','Configuration awaiting application'],APPLIED_WAITING_ACTIVATION:['等待新交易生效','Awaiting activation on new trades'],EFFECT_TRACKING:['效果跟踪中','Tracking effects'],EFFECT_CONFIGURATION_CHANGED:['配置已变更，效果待核对','Configuration changed; effects need review'],REVIEW_PENDING:['复评待处理','Review pending'],REVIEW_DUE:['待复评','Review due'],REVIEWED:['已复评','Reviewed']};
 function studyView(value:unknown):Record<string,unknown> {
   let result=value;
   for(let i=0;i<5;i++){
@@ -19,15 +19,32 @@ function studyView(value:unknown):Record<string,unknown> {
   }
   return {};
 }
-const axisLabels:Record<string,string>={EE:'退出与风控',PARAMETERS:'参数',STRUCTURE:'策略结构'};
+const axisLabels:Record<string,[string,string]>={EE:['退出与风控','Exit and risk'],PARAMETERS:['参数','Parameters'],STRUCTURE:['策略结构','Strategy structure']};
 export default function OptimizationReports({token,period,packageIds=[],refreshVersion=0}:{token:string;period:Period;packageIds?:number[];refreshVersion?:number}) {
   const {i18n}=useTranslation();
   const zh=(i18n.resolvedLanguage??i18n.language).toLowerCase().startsWith('zh');
   const L=(z:string,e:string)=>zh?z:e;
+  const stateLabel=(value:string,forwardState?:string,verdict?:string)=>{
+    if(value==='FORWARD_RUNNING'&&forwardState==='WAITING_SESSION')return L('等待下个交易时段','Waiting for the next trading session');
+    if(value==='FORWARD_FAILED'&&verdict==='FAILED')return L('前向验收未通过','Forward validation did not meet acceptance criteria');
+    if(value==='FORWARD_FAILED'&&verdict==='INSUFFICIENT')return L('前向验证已终止，证据不足','Forward validation ended; insufficient evidence');
+    return stateLabels[value]?.[zh?0:1]??L('状态待核对','Status unavailable');
+  };
+  const axisLabel=(value:string)=>axisLabels[value]?.[zh?0:1]??L('方向待核对','Direction unavailable');
+  function errorLabel(value:unknown):string {
+    if(value instanceof ReportRequestError){
+      const reason=optimizationRequestReason(value.code,zh);
+      if(reason)return reason;
+      if(value.status===401)return L('需要登录，详情暂不可用。','Sign-in required. Details unavailable.');
+      if(value.status===403)return L('访问被拒绝，详情暂不可用。','Access denied. Details unavailable.');
+      return L(`请求失败（HTTP ${value.status}），详情暂不可用。`,`Request failed (HTTP ${value.status}). Details unavailable.`);
+    }
+    return L('请求失败，请重试。','Request failed. Try again.');
+  }
   const [items,setItems]=useState<OptimizationTask[]>([]),[strategies,setStrategies]=useState<Array<{packageId:number;name:string}>>([]);
   const [selected,setSelected]=useState<OptimizationTask|null>(null),[previews,setPreviews]=useState<OptimizationTask[]>([]);
   const [creating,setCreating]=useState(false),[chosen,setChosen]=useState<number[]>(packageIds);
-  const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+  const [error,setError]=useState<{value:unknown}|null>(null),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const [objective,setObjective]=useState(''),[axis,setAxis]=useState('EE'),[tolerance,setTolerance]=useState('0'),[months,setMonths]=useState('1'),[limit,setLimit]=useState(''),[stop,setStop]=useState(''),[reason,setReason]=useState('');
   const [mcp,setMcp]=useState(false);
   const pending=useRef(new Map<string,{requestId:string;expectedRevision:number}>());
@@ -38,7 +55,7 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
     const abort=new AbortController();setError(null);
     Promise.all([reportRequest<{items:OptimizationTask[]}>('/optimization',token,abort.signal),reportRequest<{items:Array<{packageId:number;name:string}>}>('/optimization/strategies',token,abort.signal)])
       .then(([tasks,options])=>{if(abort.signal.aborted)return;setItems(tasks.items);setStrategies(options.items);})
-      .catch(err=>{if(!abort.signal.aborted)setError(err.message);});
+      .catch(err=>{if(!abort.signal.aborted)setError({value:err});});
     return()=>abort.abort();
   },[token,reload,refreshVersion]);
   const selectedId=selected?.id;
@@ -46,14 +63,14 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
     if(selectedId===undefined)return;
     const abort=new AbortController();
     reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(selectedId)}`,token,abort.signal)
-      .then(task=>{if(!abort.signal.aborted)setSelected(current=>current?.id===task.id?{...task,...(current.nativeReadAt&&current.studyId===task.studyId?{nativeStudy:current.nativeStudy,nativeReadAt:current.nativeReadAt}:{})}:current);}).catch(err=>{if(!abort.signal.aborted)setError(err.message);});
+      .then(task=>{if(!abort.signal.aborted)setSelected(current=>current?.id===task.id?{...task,...(current.nativeReadAt&&current.studyId===task.studyId?{nativeStudy:current.nativeStudy,nativeReadAt:current.nativeReadAt}:{})}:current);}).catch(err=>{if(!abort.signal.aborted)setError({value:err});});
     return()=>abort.abort();
   },[selectedId,token,reload]);
   const presetKey=packageIds.join(',');
   useEffect(()=>{if(presetKey){setChosen(presetKey.split(',').map(Number));setCreating(true);}},[presetKey]);
   function resetPlanForm(){setObjective('');setAxis('EE');setTolerance('0');setMonths('1');setLimit('');setStop('');setReason('');}
   function publish(task:OptimizationTask){if(selected?.id!==task.id)resetPlanForm();setItems(current=>[task,...current.filter(t=>t.id!==task.id)]);setSelected(task);}
-  async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError(null);try{await action();}catch(err){setError(err instanceof Error?err.message:String(err));}finally{setBusy(false);locked.current=false;}}
+  async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError(null);try{await action();}catch(err){setError({value:err});}finally{setBusy(false);locked.current=false;}}
   async function command(task:OptimizationTask,name:string,body:Record<string,unknown>={}) {
     const key=`${task.id}:${name}:${JSON.stringify(body)}`;
     let receipt=pending.current.get(key);
@@ -77,38 +94,38 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   const nativeStudy=native.study&&typeof native.study==='object'?native.study as Record<string,unknown>:{};
   const validPlan=objective.trim()&&stop.trim()&&tolerance.trim()!==''&&Number.isFinite(Number(tolerance))&&Number(tolerance)>=0&&Number.isInteger(Number(months))&&Number(months)>=1&&Number(months)<=120&&(!limit||(Number.isInteger(Number(limit))&&Number(limit)>0));
   return <>
-    <div className={styles.toolbar}><h2>策略优化</h2><div className={styles.toolbar}><button onClick={()=>setMcp(true)}>MCP 操作</button><button className={styles.primary} onClick={()=>{setChosen([]);setPreviews([]);setCreating(true);}}>评估策略</button></div></div>
-    {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>刷新</button></div>}
-    <section className={`${styles.panel} ${styles.tablePanel}`}><table className={styles.table}><thead><tr><th>策略</th><th>评估范围</th><th>实际净 PnL</th><th>研究目标</th><th>状态</th><th/></tr></thead><tbody>{items.map(task=><tr key={task.id}><td><strong>{task.name}</strong></td><td>{task.evidence.scope.from.slice(0,10)} — {task.evidence.scope.toExclusive.slice(0,10)}<small>结束日期不含当日</small></td><td>{money(task.evidence.ledger.metrics.netRealizedPnl,task.evidence.ledger.metrics.currency)}</td><td>{task.plan?.objective??'待制定'}<small>{task.plan?axisLabels[task.plan.axis]:''}</small></td><td>{stateLabels[task.state]??task.state}</td><td><button onClick={()=>void run(async()=>{resetPlanForm();publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(task.id)}`,token));})}>查看任务</button></td></tr>)}</tbody></table>{!items.length&&<div className={styles.empty}>尚无优化任务</div>}</section>
-    <Modal open={creating} onClose={()=>{if(!busy){setCreating(false);setPreviews([]);}}} title="评估策略" size="lg">
+    <div className={styles.toolbar}><h2>{L('策略优化','Strategy optimization')}</h2><div className={styles.toolbar}><button onClick={()=>setMcp(true)}>{L('MCP 操作','MCP actions')}</button><button className={styles.primary} onClick={()=>{setChosen([]);setPreviews([]);setCreating(true);}}>{L('评估策略','Assess strategies')}</button></div></div>
+    {error!==null&&<div className={styles.notice} role="alert">{errorLabel(error.value)} <button onClick={()=>setReload(v=>v+1)}>{L('刷新','Refresh')}</button></div>}
+    <section className={`${styles.panel} ${styles.tablePanel}`}><table className={styles.table}><thead><tr><th>{L('策略','Strategy')}</th><th>{L('评估范围','Assessment period')}</th><th>{L('实际净 PnL','Actual net PnL')}</th><th>{L('研究目标','Research objective')}</th><th>{L('状态','Status')}</th><th/></tr></thead><tbody>{items.map(task=><tr key={task.id}><td><strong>{task.name}</strong></td><td>{task.evidence.scope.from.slice(0,10)} — {task.evidence.scope.toExclusive.slice(0,10)}<small>{L('结束日期不含当日','End date exclusive')}</small></td><td>{money(task.evidence.ledger.metrics.netRealizedPnl,task.evidence.ledger.metrics.currency)}</td><td>{task.plan?.objective??L('待制定','Not planned')}<small>{task.plan?axisLabel(task.plan.axis):''}</small></td><td>{stateLabel(task.state,task.forward?.state,task.forward?.verdict?.status)}</td><td><button onClick={()=>void run(async()=>{resetPlanForm();publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(task.id)}`,token));})}>{L('查看任务','View task')}</button></td></tr>)}</tbody></table>{!items.length&&<div className={styles.empty}>{L('尚无优化任务','No optimization tasks')}</div>}</section>
+    <Modal open={creating} onClose={()=>{if(!busy){setCreating(false);setPreviews([]);}}} title={L('评估策略','Assess strategies')} size="lg">
       <div className={styles.form}>
-        {!previews.length?<><p className={styles.muted}>基于当前报表周期冻结成交与配置证据。</p><div className={styles.strategyChoices}>{strategies.map(s=><label key={s.packageId}><input type="checkbox" checked={chosen.includes(s.packageId)} disabled={busy} onChange={e=>setChosen(current=>e.target.checked?[...current,s.packageId]:current.filter(id=>id!==s.packageId))}/>{s.name}</label>)}</div><div className={styles.optimizationActions}><button disabled={busy||!chosen.length} className={styles.primary} onClick={preview}>{busy?'读取证据…':'预览评估'}</button></div></>:<>{previews.map(p=><section key={p.id} className={styles.panel}><h3>{p.name}</h3><dl><dt>{L('净 PnL','Net PnL')}</dt><dd>{money(p.evidence.ledger.metrics.netRealizedPnl,p.evidence.ledger.metrics.currency)}</dd><dt>{L('完整交易轮次','Complete trades')}</dt><dd>{p.evidence.ledger.metrics.tradeCount}</dd><dt>{L('数据质量','Data quality')}</dt><dd>{optimizationQuality(p.evidence.ledger.quality.status,zh)}</dd></dl></section>)}<div className={styles.optimizationActions}><button disabled={busy} className={styles.primary} onClick={commitAssessment}>{busy?'保存中…':'创建评估任务'}</button></div></>}
-        {error&&<p role="alert">{error}</p>}
+        {!previews.length?<><p className={styles.muted}>{L('基于当前报表周期冻结成交与配置证据。','Freeze trade and configuration evidence for the current report period.')}</p><div className={styles.strategyChoices}>{strategies.map(s=><label key={s.packageId}><input type="checkbox" checked={chosen.includes(s.packageId)} disabled={busy} onChange={e=>setChosen(current=>e.target.checked?[...current,s.packageId]:current.filter(id=>id!==s.packageId))}/>{s.name}</label>)}</div><div className={styles.optimizationActions}><button disabled={busy||!chosen.length} className={styles.primary} onClick={preview}>{busy?L('读取证据…','Reading evidence…'):L('预览评估','Preview assessment')}</button></div></>:<>{previews.map(p=><section key={p.id} className={styles.panel}><h3>{p.name}</h3><dl><dt>{L('净 PnL','Net PnL')}</dt><dd>{money(p.evidence.ledger.metrics.netRealizedPnl,p.evidence.ledger.metrics.currency)}</dd><dt>{L('完整交易轮次','Complete trades')}</dt><dd>{p.evidence.ledger.metrics.tradeCount}</dd><dt>{L('数据质量','Data quality')}</dt><dd>{optimizationQuality(p.evidence.ledger.quality.status,zh)}</dd></dl></section>)}<div className={styles.optimizationActions}><button disabled={busy} className={styles.primary} onClick={commitAssessment}>{busy?L('保存中…','Saving…'):L('创建评估任务','Create assessment task')}</button></div></>}
+        {error!==null&&<p role="alert">{errorLabel(error.value)}</p>}
       </div>
     </Modal>
-    <Modal open={Boolean(selected)&&!creating} onClose={()=>{if(!busy)setSelected(null);}} title={selected?.name??'优化任务'} size="xl">
+    <Modal open={Boolean(selected)&&!creating} onClose={()=>{if(!busy)setSelected(null);}} title={selected?.name??L('优化任务','Optimization task')} size="xl">
       {selected&&<div className={styles.optimizationDetail}>
-        <div className={styles.toolbar}><strong>{stateLabels[selected.state]??selected.state}</strong><span className={styles.muted}>修订 {selected.revision}</span></div>
-        <div className={styles.phaseStrip}>{['成交评估','研究计划','原生 Study','独立验证','前向验证','决策与效果'].map((label,i)=><span key={label} aria-current={i===(!selected.plan?0:selected.application?5:selected.forward?4:selected.candidate?3:selected.studyId?2:1)?'step':undefined}>{label}</span>)}</div>
+        <div className={styles.toolbar}><strong>{stateLabel(selected.state,selected.forward?.state,selected.forward?.verdict?.status)}</strong><span className={styles.muted}>{L('修订','Revision')} {selected.revision}</span></div>
+        <div className={styles.phaseStrip}>{[L('成交评估','Trade assessment'),L('研究计划','Research plan'),L('原生 Study','Native Study'),L('独立验证','Independent validation'),L('前向验证','Forward validation'),L('决策与效果','Decision and effects')].map((label,i)=><span key={label} aria-current={i===(!selected.plan?0:selected.application?5:selected.forward?4:selected.candidate?3:selected.studyId?2:1)?'step':undefined}>{label}</span>)}</div>
         <section className={styles.panel}><h3>{L('冻结的成交事实','Frozen trade facts')}</h3><dl className={styles.optimizationFacts}><div><dt>{L('已实现净 PnL','Realized net PnL')}</dt><dd>{money(selected.evidence.ledger.metrics.netRealizedPnl,selected.evidence.ledger.metrics.currency)}</dd></div><div><dt>{L('完整交易轮次','Complete trades')}</dt><dd>{selected.evidence.ledger.metrics.tradeCount}</dd></div><div><dt>{L('数据质量','Data quality')}</dt><dd>{optimizationQuality(selected.evidence.ledger.quality.status,zh)}</dd></div><div><dt>{L('部署配置数','Deployments')}</dt><dd>{selected.evidence.configurations.length}</dd></div></dl></section>
-        {!selected.plan&&selected.state==='ASSESSMENT_READY'&&<section className={`${styles.panel} ${styles.form}`}><h3>制定研究计划</h3>
-          <label>优化目标<textarea value={objective} onChange={e=>setObjective(e.target.value)}/></label>
-          <label>研究方向<select value={axis} onChange={e=>setAxis(e.target.value)}>{Object.entries(axisLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-          <div className={styles.planFields}><label>净经济性容忍值<input type="number" min="0" step="any" value={tolerance} onChange={e=>setTolerance(e.target.value)}/></label><label>复评间隔（月）<input type="number" min="1" max="120" value={months} onChange={e=>setMonths(e.target.value)}/></label><label>候选上限（留空不限）<input type="number" min="1" value={limit} onChange={e=>setLimit(e.target.value)}/></label></div>
-          <label>停止条件<textarea value={stop} onChange={e=>setStop(e.target.value)}/></label>
-          <button className={styles.primary} disabled={busy||!validPlan} onClick={()=>void run(async()=>{await command(selected,'commit_plan',{objective:objective.trim(),axis,economicTolerance:Number(tolerance),reviewMonths:Number(months),maxCandidates:limit?Number(limit):null,stopCondition:stop.trim()});})}>保存计划，等待 Agent</button>
+        {!selected.plan&&selected.state==='ASSESSMENT_READY'&&<section className={`${styles.panel} ${styles.form}`}><h3>{L('制定研究计划','Create research plan')}</h3>
+          <label>{L('优化目标','Research objective')}<textarea value={objective} onChange={e=>setObjective(e.target.value)}/></label>
+          <label>{L('研究方向','Research direction')}<select value={axis} onChange={e=>setAxis(e.target.value)}>{Object.entries(axisLabels).map(([value,label])=><option key={value} value={value}>{label[zh?0:1]}</option>)}</select></label>
+          <div className={styles.planFields}><label>{L('净经济性容忍值','Economic tolerance')}<input type="number" min="0" step="any" value={tolerance} onChange={e=>setTolerance(e.target.value)}/></label><label>{L('复评间隔（月）','Review interval (months)')}<input type="number" min="1" max="120" value={months} onChange={e=>setMonths(e.target.value)}/></label><label>{L('候选上限（留空不限）','Candidate limit (leave blank for no limit)')}<input type="number" min="1" value={limit} onChange={e=>setLimit(e.target.value)}/></label></div>
+          <label>{L('停止条件','Stop condition')}<textarea value={stop} onChange={e=>setStop(e.target.value)}/></label>
+          <button className={styles.primary} disabled={busy||!validPlan} onClick={()=>void run(async()=>{await command(selected,'commit_plan',{objective:objective.trim(),axis,economicTolerance:Number(tolerance),reviewMonths:Number(months),maxCandidates:limit?Number(limit):null,stopCondition:stop.trim()});})}>{L('保存计划，等待 Agent','Save plan and await agent')}</button>
         </section>}
-        {selected.plan&&<section className={styles.panel}><h3>{selected.plan.objective}</h3><dl><dt>方向</dt><dd>{axisLabels[selected.plan.axis]}</dd><dt>净经济性容忍值</dt><dd>{selected.plan.economicTolerance}</dd><dt>候选上限</dt><dd>{selected.plan.maxCandidates??'不限'}</dd><dt>复评间隔</dt><dd>{selected.plan.reviewMonths} 个月</dd><dt>停止条件</dt><dd>{selected.plan.stopCondition}</dd></dl><p className={styles.muted}>Agent 通过 MCP 读取原生合同、执行研究并关联 Study。组合回测独立运行。</p></section>}
+        {selected.plan&&<section className={styles.panel}><h3>{selected.plan.objective}</h3><dl><dt>{L('方向','Direction')}</dt><dd>{axisLabel(selected.plan.axis)}</dd><dt>{L('净经济性容忍值','Economic tolerance')}</dt><dd>{selected.plan.economicTolerance}</dd><dt>{L('候选上限','Candidate limit')}</dt><dd>{selected.plan.maxCandidates??L('不限','Unlimited')}</dd><dt>{L('复评间隔','Review interval')}</dt><dd>{selected.plan.reviewMonths} {L('个月','months')}</dd><dt>{L('停止条件','Stop condition')}</dt><dd>{selected.plan.stopCondition}</dd></dl><p className={styles.muted}>{L('Agent 通过 MCP 读取原生合同、执行研究并关联 Study。组合回测独立运行。','The agent reads the native contract through MCP, performs research and links a Study. Combination backtests run separately.')}</p></section>}
         {selected.pendingNative&&<div className={styles.notice}>{L('一项后台操作的结果待核对，原有记录已保留。','A background action awaits reconciliation. Existing records are retained.')}</div>}
         {selected.studyId&&<section className={styles.panel}><div className={styles.toolbar}><h3>{L('研究状态','Research status')}</h3><button disabled={busy} onClick={()=>void run(async()=>publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(selected.id)}?reconcile=true`,token)))}>{L('同步研究状态','Refresh research status')}</button></div><dl><dt>{L('研究状态','Research status')}</dt><dd>{optimizationNativeState(nativeStudy.state,zh)}</dd><dt>{L('执行就绪','Execution readiness')}</dt><dd>{native.executionReady===true?L('已就绪','Ready'):native.executionReady===false?L('尚未就绪','Not ready'):L('状态待核对','Status unavailable')}</dd></dl>{native.blockedReason&&native.executionReady!==true?<p className={styles.muted}>{optimizationReason(native.blockedReason,zh)}</p>:null}</section>}
         <OptimizationLifecycle key={selected.id} task={selected} busy={busy} command={command} run={run} onReview={id=>void run(async()=>publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(id)}`,token)))}/>
         {Boolean(selected.timeline?.length)&&<details><summary>{L('研究记录','Research history')}（{selected.timeline?.length}）</summary><ol className={styles.timeline}>{[...(selected.timeline??[])].reverse().map((e,i)=><li key={i}><strong>{optimizationEvent(e.event,zh)}</strong>{typeof e.at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(e.at)&&Number.isFinite(Date.parse(e.at))&&<small>{e.at}</small>}{e.event==='operation_failed'&&<small>{optimizationEventReason(e.result,e.details,zh)}</small>}</li>)}</ol></details>}
-        {selected.decision&&<section className={styles.notice}><strong>{selected.decision.outcome==='KEEP'?'保持配置':selected.decision.outcome==='REJECT'?'不采纳':'需要更多证据'}</strong><p>{selected.decision.rationale}</p></section>}
-        {!selected.application&&!['KEEP','REJECT','CANCELLED'].includes(selected.state)&&!selected.pendingNative&&!selected.loopIntent&&<section className={styles.form}><label>决策说明<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className={styles.toolbar}>{[['KEEP','保持配置'],['REJECT','不采纳'],['NEEDS_MORE_EVIDENCE','补充证据']].map(([outcome,label])=><button disabled={busy||!reason.trim()} key={outcome} onClick={()=>void run(async()=>{await command(selected,'decision',{outcome,rationale:reason.trim()});setReason('');})}>{label}</button>)}</div></section>}
-        <div className={styles.toolbar}><button onClick={()=>setMcp(true)}>MCP 操作</button>{!['KEEP','REJECT'].includes(selected.state)&&<button disabled={busy||Boolean(selected.pendingNative)} onClick={()=>void run(async()=>{await command(selected,selected.state==='CANCELLED'?'resume':'cancel');})}>{selected.state==='CANCELLED'?'恢复跟进':'停止跟进'}</button>}</div>
-        {error&&<div role="alert" className={styles.notice}>{error}</div>}
+        {selected.decision&&<section className={styles.notice}><strong>{selected.decision.outcome==='KEEP'?L('保持配置','Keep configuration'):selected.decision.outcome==='REJECT'?L('不采纳','Reject'):selected.decision.outcome==='NEEDS_MORE_EVIDENCE'?L('需要更多证据','More evidence needed'):L('状态待核对','Status unavailable')}</strong><p>{selected.decision.rationale}</p></section>}
+        {!selected.application&&!['KEEP','REJECT','CANCELLED'].includes(selected.state)&&!selected.pendingNative&&!selected.loopIntent&&<section className={styles.form}><label>{L('决策说明','Decision rationale')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className={styles.toolbar}>{[['KEEP',L('保持配置','Keep configuration')],['REJECT',L('不采纳','Reject')],['NEEDS_MORE_EVIDENCE',L('补充证据','Gather more evidence')]].map(([outcome,label])=><button disabled={busy||!reason.trim()} key={outcome} onClick={()=>void run(async()=>{await command(selected,'decision',{outcome,rationale:reason.trim()});setReason('');})}>{label}</button>)}</div></section>}
+        <div className={styles.toolbar}><button onClick={()=>setMcp(true)}>{L('MCP 操作','MCP actions')}</button>{!['KEEP','REJECT'].includes(selected.state)&&<button disabled={busy||Boolean(selected.pendingNative)} onClick={()=>void run(async()=>{await command(selected,selected.state==='CANCELLED'?'resume':'cancel');})}>{selected.state==='CANCELLED'?L('恢复跟进','Resume follow-up'):L('停止跟进','Stop follow-up')}</button>}</div>
+        {error!==null&&<div role="alert" className={styles.notice}>{errorLabel(error.value)}</div>}
       </div>}
     </Modal>
-    <Modal open={mcp} onClose={()=>setMcp(false)} title="MCP 操作" size="lg"><p>连接当前系统的 <code>/spec/reports/v2/mcp</code>，使用当前用户凭据。</p><p>Agent 从 reports_get_context 读取报表合同，通过已连接的 Strategy Studio MCP 执行原生研究，再关联 Study，完成对照、前向验证、应用和复评。每次变更带 expectedRevision 与 requestId；原生变更保留其 idempotencyKey。</p><pre className={styles.code}>{JSON.stringify({tool:'reports_get_optimization',arguments:{taskId:selected?.id??'任务 ID',reconcile:true}},null,2)}</pre></Modal>
+    <Modal open={mcp} onClose={()=>setMcp(false)} title={L('MCP 操作','MCP actions')} size="lg"><p>{L('连接当前系统的','Connect to the current system at')} <code>/spec/reports/v2/mcp</code>{L('，使用当前用户凭据。',' using the current user credentials.')}</p><p>{L('Agent 从 reports_get_context 读取报表合同，通过已连接的 Strategy Studio MCP 执行原生研究，再关联 Study，完成对照、前向验证、应用和复评。每次变更带 expectedRevision 与 requestId；原生变更保留其 idempotencyKey。','The agent reads the reports contract with reports_get_context, performs native research through the connected Strategy Studio MCP, then links a Study for comparison, forward validation, application and review. Each change carries expectedRevision and requestId; native changes retain their idempotencyKey.')}</p><pre className={styles.code}>{JSON.stringify({tool:'reports_get_optimization',arguments:{taskId:selected?.id??L('任务 ID','Task ID'),reconcile:true}},null,2)}</pre></Modal>
   </>;
 }
