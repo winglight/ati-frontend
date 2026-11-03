@@ -30,8 +30,8 @@ try{
   assert(bodies[1].body.previewHash==='preview-hash','Exact evidence preview');
   fireEvent.change(view.getByLabelText('优化目标'),{target:{value:'Improve exits'}});
   fireEvent.change(view.getByLabelText('停止条件'),{target:{value:'Stop without meaningful improvement'}});
-  await waitFor(()=>assert(!(view.getByRole('button',{name:'保存计划，等待 Agent'}) as HTMLButtonElement).disabled,'Valid plan enables commit'));
-  fireEvent.click(view.getByRole('button',{name:'保存计划，等待 Agent'}));
+  await waitFor(()=>assert(!(view.getByRole('button',{name:'保存研究计划'}) as HTMLButtonElement).disabled,'Valid plan enables commit'));
+  fireEvent.click(view.getByRole('button',{name:'保存研究计划'}));
   await waitFor(()=>assert(view.queryAllByText('等待后续研究').length>0,'Awaiting further research state'));
   const submitted=bodies[bodies.length-1];
   assert(submitted.body.maxCandidates===null,'No hidden candidate limit');
