@@ -1950,6 +1950,15 @@
   "reports": {
     "combinations": {
       "noMatches": "没有匹配的组合",
+      "historyDays": "历史交易日",
+      "newestFirst": "日期倒序 · 每页 10 条",
+      "refreshDays": "刷新历史明细",
+      "daysFailed": "历史明细加载失败：{{error}}",
+      "noHistoryDays": "暂无历史交易日",
+      "historyPagination": "历史明细分页",
+      "previousPage": "上一页",
+      "nextPage": "下一页",
+      "historyPage": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条 · 每页 {{pageSize}} 条",
       "noCombinations": "尚未创建组合",
       "createTitle": "新建 Screener × 策略组合",
       "saving": "保存中…",

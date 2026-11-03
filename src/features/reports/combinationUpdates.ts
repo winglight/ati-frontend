@@ -1,6 +1,7 @@
 import type { Combination } from './reportsApi';
 
-/** Every backend list, response and push uses the same full get() DTO.
+/** Every backend list, response and push uses the same summary DTO.
+ * Historical detail is read separately through the paginated /days endpoint.
  * Commands, results and failures advance its durable revision. Equal revisions
  * cannot replace an already accepted snapshot with a duplicate or partial view. */
 export const newerCombination = (current: Combination, incoming: Combination): Combination =>

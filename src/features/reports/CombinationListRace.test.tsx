@@ -7,7 +7,7 @@ const originalFetch=globalThis.fetch;
 const pending:Array<(response:Response)=>void>=[];
 const row:Combination={comboId:'c',screenerId:'s',screenerName:'Listed',packageId:1,strategyName:'Frozen',versionLabel:'v6',autoUpdate:false,autoUpdateAvailable:true,revision:3,dataState:'COMPLETE',lifetimeBacktestDays:1,completeDays:1,targetDays:1,historyStart:null,targetDate:null,updatedAt:'2026-10-20T00:00:00Z',days:[],netRealizedPnl:'3',grossRealizedPnl:'3',fees:'0',tradeCount:0,winRate:null,currency:'USD',profitFactor:null};
 const response=(items:Combination[])=>new Response(JSON.stringify({items}));
-globalThis.fetch=async()=>new Promise<Response>(resolve=>pending.push(resolve));
+globalThis.fetch=async(input)=>String(input).includes('/days?')?new Response(JSON.stringify({items:[],page:1,pageSize:10,total:0})):new Promise<Response>(resolve=>pending.push(resolve));
 try{
   const view=render(<CombinationReports token="test"/>);
   const pushed={...row,revision:4,netRealizedPnl:'4'};
