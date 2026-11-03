@@ -26,7 +26,12 @@ const planPresets=[
   {axis:'PARAMETERS',label:['参数','Parameters'],objective:['审视现有参数，寻找有证据支持的改进方向。','Review existing parameters for evidence-supported improvements.'],stop:['当数据或证据不足以支持参数比较时，停止研究并记录原因。','Stop the research and record the reason when data or evidence is insufficient to compare parameters.']},
   {axis:'STRUCTURE',label:['策略结构','Strategy structure'],objective:['审视策略结构，寻找有证据支持的改进方向。','Review the strategy structure for evidence-supported improvements.'],stop:['当数据或证据不足以评估结构变化时，停止研究并记录原因。','Stop the research and record the reason when data or evidence is insufficient to assess structural changes.']},
 ] as const;
-
+// Neutral, editable examples do not select an outcome or assert a research result.
+const rationalePresets=[
+  {label:['一般说明','General rationale'],text:['根据当前可用的信息和策略目标，作出所选决定。','The selected decision is based on currently available information and the strategy goals.']},
+  {label:['风险考量','Risk considerations'],text:['综合现阶段可用信息与风险考量，作出所选决定。','The selected decision reflects currently available information and risk considerations.']},
+  {label:['后续核对','Future review'],text:['根据当前可用信息作出所选决定；如出现新信息，应重新核对。','The selected decision is based on currently available information; check again if new information emerges.']},
+] as const;
 export default function OptimizationReports({token,period,packageIds=[],refreshVersion=0}:{token:string;period:Period;packageIds?:number[];refreshVersion?:number}) {
   const {i18n}=useTranslation();
   const zh=(i18n.resolvedLanguage??i18n.language).toLowerCase().startsWith('zh');
@@ -54,6 +59,10 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   const [error,setError]=useState<{value:unknown}|null>(null),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const [objective,setObjective]=useState(''),[axis,setAxis]=useState('EE'),[tolerance,setTolerance]=useState('0'),[months,setMonths]=useState('1'),[limit,setLimit]=useState(''),[stop,setStop]=useState(''),[reason,setReason]=useState('');
   const [objectivePreset,setObjectivePreset]=useState<number|null>(0),[stopPreset,setStopPreset]=useState<number|null>(0);
+  const [reasonPreset,setReasonPreset]=useState<number|null>(0),[decisionOutcome,setDecisionOutcome]=useState('');
+  const [decisionAttempted,setDecisionAttempted]=useState(false),[decisionValidationOpen,setDecisionValidationOpen]=useState(false);
+  const decisionErrorId=useId(),reasonRef=useRef<HTMLTextAreaElement>(null),firstDecisionRef=useRef<HTMLInputElement>(null);
+  const effectiveReason=reasonPreset===null?reason:rationalePresets[reasonPreset].text[zh?0:1];
   const effectiveObjective=objectivePreset===null?objective:planPresets[objectivePreset].objective[zh?0:1];
   const effectiveStop=stopPreset===null?stop:planPresets[stopPreset].stop[zh?0:1];
   const [planAttempted,setPlanAttempted]=useState(false),[planValidationOpen,setPlanValidationOpen]=useState(false);
@@ -81,7 +90,8 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   },[selectedId,token,reload]);
   const presetKey=packageIds.join(',');
   useEffect(()=>{if(presetKey){setChosen(presetKey.split(',').map(Number));setCreating(true);}},[presetKey]);
-  function resetPlanForm(){setObjective('');setObjectivePreset(0);setAxis('EE');setTolerance('0');setMonths('1');setLimit('');setStop('');setStopPreset(0);setReason('');setPlanAttempted(false);setPlanValidationOpen(false);}
+  function resetDecisionForm(){setReason('');setReasonPreset(0);setDecisionOutcome('');setDecisionAttempted(false);setDecisionValidationOpen(false);}
+  function resetPlanForm(){setObjective('');setObjectivePreset(0);setAxis('EE');setTolerance('0');setMonths('1');setLimit('');setStop('');setStopPreset(0);resetDecisionForm();setPlanAttempted(false);setPlanValidationOpen(false);}
   function publish(task:OptimizationTask){if(selected?.id!==task.id)resetPlanForm();setItems(current=>[task,...current.filter(t=>t.id!==task.id)]);setSelected(task);}
   async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError(null);try{await action();}catch(err){setError({value:err});}finally{setBusy(false);locked.current=false;}}
   async function command(task:OptimizationTask,name:string,body:Record<string,unknown>={}) {
@@ -103,6 +113,16 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
     while(remaining.length){const task=remaining[0];await command(task,'commit_assessment',{previewHash:task.previewHash});remaining.shift();setPreviews([...remaining]);}
     setCreating(false);setReload(v=>v+1);
   });}
+  const decisionAllowed=Boolean(selected&&!selected.application&&!['KEEP','REJECT','CANCELLED'].includes(selected.state)&&!selected.pendingNative&&!selected.loopIntent&&(selected.allowedActions===undefined||(Array.isArray(selected.allowedActions)&&selected.allowedActions.includes('decision'))));
+  const decisionSelected=['KEEP','REJECT','NEEDS_MORE_EVIDENCE'].includes(decisionOutcome);
+  const reasonLength=Array.from(effectiveReason.trim()).length;
+  const reasonValid=reasonLength>0&&reasonLength<=4000;
+  const decisionValid=decisionSelected&&reasonValid;
+  function submitDecision(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();if(locked.current||!decisionAllowed)return;setDecisionAttempted(true);
+    if(!decisionValid){(decisionSelected?reasonRef:firstDecisionRef).current?.focus();setDecisionValidationOpen(true);return;}
+    if(selected)void run(async()=>{await command(selected,'decision',{outcome:decisionOutcome,rationale:effectiveReason.trim()});resetDecisionForm();});
+  }
   const native=studyView(selected?.nativeStudy);
   const nativeStudy=native.study&&typeof native.study==='object'?native.study as Record<string,unknown>:{};
   const objectiveLength=Array.from(effectiveObjective.trim()).length;
@@ -151,7 +171,15 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
         <OptimizationLifecycle key={selected.id} task={selected} busy={busy} command={command} run={run} onReview={id=>void run(async()=>publish(await reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(id)}`,token)))}/>
         {Boolean(selected.timeline?.length)&&<details><summary>{L('研究记录','Research history')}（{selected.timeline?.length}）</summary><ol className={styles.timeline}>{[...(selected.timeline??[])].reverse().map((e,i)=><li key={i}><strong>{optimizationEvent(e.event,zh)}</strong>{typeof e.at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(e.at)&&Number.isFinite(Date.parse(e.at))&&<small>{e.at}</small>}{e.event==='operation_failed'&&<small>{optimizationEventReason(e.result,e.details,zh)}</small>}</li>)}</ol></details>}
         {selected.decision&&<section className={styles.notice}><strong>{selected.decision.outcome==='KEEP'?L('保持配置','Keep configuration'):selected.decision.outcome==='REJECT'?L('不采纳','Reject'):selected.decision.outcome==='NEEDS_MORE_EVIDENCE'?L('需要更多证据','More evidence needed'):L('状态待核对','Status unavailable')}</strong><p>{selected.decision.rationale}</p></section>}
-        {!selected.application&&!['KEEP','REJECT','CANCELLED'].includes(selected.state)&&!selected.pendingNative&&!selected.loopIntent&&<section className={styles.form}><label>{L('决策说明','Decision rationale')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className={styles.toolbar}>{[['KEEP',L('保持配置','Keep configuration')],['REJECT',L('不采纳','Reject')],['NEEDS_MORE_EVIDENCE',L('补充证据','Gather more evidence')]].map(([outcome,label])=><button disabled={busy||!reason.trim()} key={outcome} onClick={()=>void run(async()=>{await command(selected,'decision',{outcome,rationale:reason.trim()});setReason('');})}>{label}</button>)}</div></section>}
+        {decisionAllowed&&<section className={styles.panel}><form className={styles.form} noValidate onSubmit={submitDecision}><h3>{L('记录决策','Record decision')}</h3>
+          <p className={styles.muted}>{L('保持配置或不采纳会结束此任务跟进；若有前向验证，其记录会被标记为停止。已接纳的原生任务不保证停止。这些决定不会自动应用或回滚配置。补充证据只记录决策，不会自动启动研究。','Keep configuration or Reject ends follow-up for this task; any forward validation record is marked stopped. Previously accepted native tasks are not guaranteed to stop. These decisions do not automatically apply or roll back a configuration. Gather more evidence only records the decision; it does not start research automatically.')}</p>
+          <fieldset role="radiogroup" aria-required="true" className={styles.decisionChoices} aria-invalid={decisionAttempted&&!decisionSelected} aria-describedby={decisionAttempted&&!decisionSelected?decisionErrorId:undefined}><legend>{L('选择决策','Choose a decision')} <span aria-hidden="true" className={styles.requiredMark}>*</span></legend>{[['KEEP',L('保持配置','Keep configuration')],['REJECT',L('不采纳','Reject')],['NEEDS_MORE_EVIDENCE',L('补充证据','Gather more evidence')]].map(([outcome,label],index)=><label key={outcome}><input ref={index===0?firstDecisionRef:undefined} type="radio" name="optimization-decision" value={outcome} checked={decisionOutcome===outcome} disabled={busy} onChange={()=>setDecisionOutcome(outcome)}/>{label}</label>)}</fieldset>
+          <fieldset className={styles.planPresets}><legend>{L('说明模板','Rationale templates')}</legend><p className={styles.muted}>{L('选择模板会替换当前说明；模板仅提供通用文字，不选择决策或核实事实。请按实际情况编辑。','Choosing a template replaces the current rationale. Templates provide general wording only; they do not choose a decision or verify facts. Edit the text to fit your situation.')}</p><div className={styles.planPresetButtons}>{rationalePresets.map((preset,index)=><button type="button" className={styles.secondaryButton} key={preset.label[1]} disabled={busy} onClick={()=>{setReasonPreset(index);setDecisionAttempted(false);}}>{preset.label[zh?0:1]}</button>)}</div></fieldset>
+          <label><span>{L('决策说明','Decision rationale')} <span aria-hidden="true" className={styles.requiredMark}>*</span></span><textarea ref={reasonRef} disabled={busy} aria-label={L('决策说明','Decision rationale')} aria-required="true" aria-invalid={decisionAttempted&&!reasonValid} aria-describedby={decisionAttempted&&!reasonValid?decisionErrorId:undefined} value={effectiveReason} onChange={e=>{setReason(e.target.value);setReasonPreset(null);}}/></label>
+          {decisionAttempted&&!decisionValid&&!decisionValidationOpen&&<div id={decisionErrorId} className={styles.notice}>{!decisionSelected&&<p>{L('请选择一项决策。','Choose a decision.')}</p>}{!reasonValid&&<p>{L('请填写决策说明，不超过 4000 字。','Enter a decision rationale of no more than 4,000 characters.')}</p>}</div>}
+          <Modal open={decisionValidationOpen} onClose={()=>setDecisionValidationOpen(false)} title={L('检查决策','Check decision')} size="md"><div id={decisionErrorId} role="alert">{!decisionSelected&&<p>{L('请选择一项决策。','Choose a decision.')}</p>}{!reasonValid&&<p>{L('请填写决策说明，不超过 4000 字。','Enter a decision rationale of no more than 4,000 characters.')}</p>}</div><div className={styles.optimizationActions}><button type="button" className={styles.primary} onClick={()=>setDecisionValidationOpen(false)}>{L('返回修改','Return to edit')}</button></div></Modal>
+          <div className={styles.optimizationActions}><button type="submit" className={styles.primary} disabled={busy}>{L('记录决策','Record decision')}</button></div>
+        </form></section>}
         <div className={styles.toolbar}><button onClick={()=>setMcp(true)}>{L('MCP 操作','MCP actions')}</button>{!['KEEP','REJECT'].includes(selected.state)&&<button disabled={busy||Boolean(selected.pendingNative)} onClick={()=>void run(async()=>{await command(selected,selected.state==='CANCELLED'?'resume':'cancel');})}>{selected.state==='CANCELLED'?L('恢复跟进','Resume follow-up'):L('停止跟进','Stop follow-up')}</button>}</div>
         {error!==null&&<div role="alert" className={styles.notice}>{errorLabel(error.value)}</div>}
       </div>}
