@@ -296,4 +296,32 @@ assert(afterRealtimeInsert.items[0].id === 'incoming-order', 'Realtime inserts s
 assert(afterRealtimeInsert.items[1].id === 'existing-1', 'Realtime inserts should evict the oldest visible order');
 assert(afterRealtimeInsert.total === 3, 'Realtime inserts should increment the visible total count');
 
+// A corrected canonical projection must remove the native child's PnL from
+// entry 534 on both refresh and realtime updates, without retaining the old sum.
+const misattributedEntry = {
+  ...baseOrder, id: '534', pnl: -83.72, realizedPnl: -83.72,
+  pnlSource: 'canonical_ledger', pnlQuality: 'AVAILABLE'
+};
+const wrongEntryState = reducer(createBaseState(), upsertOrder(misattributedEntry));
+for (const correctedPnl of [null, 0]) {
+  const canonical = {
+    ...misattributedEntry, pnl: correctedPnl, realizedPnl: correctedPnl, unrealizedPnl: null,
+    pnlQuality: correctedPnl === null ? 'UNAVAILABLE' : 'AVAILABLE'
+  };
+  const results = [
+    reducer(wrongEntryState, upsertOrder(canonical)),
+    reducer(wrongEntryState, updateOrder({ id: '534', changes: canonical })),
+    reducer(wrongEntryState, setOrdersSnapshot({
+      items: [canonical], total: 1, page: 1, pageSize: 50, hasNext: false,
+      receivedAt: '2026-11-03T00:00:00Z'
+    }))
+  ];
+  for (const result of results) {
+    assert(result.items[0].pnl === correctedPnl, 'Canonical null/zero replaces the old child PnL on entry 534');
+    assert(result.items[0].realizedPnl === correctedPnl, 'Canonical realized PnL uses the same ownership');
+    assert(result.items[0].unrealizedPnl === null, 'Canonical null is authoritative');
+    assert(result.items[0].commission === 1.5, 'Broker fee remains independently reported');
+  }
+}
+
 console.log('ordersSlice reducer tests passed');
