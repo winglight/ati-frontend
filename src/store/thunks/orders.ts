@@ -35,6 +35,13 @@ export interface FetchOrdersResult extends OrderListResult {
   receivedAt: string;
   page: number;
   pageSize: number;
+  authoritativeQuery?: boolean;
+}
+
+export interface OrderPanelFilters {
+  scope: 'active' | 'pnl' | 'all';
+  symbol: string;
+  strategy: string;
 }
 
 export interface CreateOrderArgs extends CreateOrderRequest {}
@@ -68,7 +75,9 @@ export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs |
         status: ordersState.filters.status.length ? ordersState.filters.status : undefined,
         symbol: ordersState.filters.symbol.trim() ? ordersState.filters.symbol.trim() : undefined,
         source: ordersState.filters.source.trim() ? ordersState.filters.source.trim() : undefined,
-        includeDeleted: ordersState.filters.includeDeleted
+        includeDeleted: ordersState.filters.includeDeleted,
+        scope: ordersState.filters.scope,
+        strategy: ordersState.filters.strategy || undefined
       });
 
       return {

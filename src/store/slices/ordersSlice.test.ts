@@ -4,7 +4,8 @@ const assert = (condition: unknown, message: string): void => {
   }
 };
 
-import reducer, { setOrdersSnapshot, upsertOrder, updateOrder } from './ordersSlice.js';
+import reducer, { setOrdersSnapshot, setOrderPanelFilters, upsertOrder, updateOrder } from './ordersSlice.js';
+import { fetchOrders } from '../thunks/orders.js';
 
 const createBaseState = () => reducer(undefined, { type: '@@INIT' });
 
@@ -323,5 +324,16 @@ for (const correctedPnl of [null, 0]) {
     assert(result.items[0].commission === 1.5, 'Broker fee remains independently reported');
   }
 }
+
+let selectedQueryState = reducer(stateWithFilledOrder, fetchOrders.pending('old-all', undefined));
+selectedQueryState = reducer(selectedQueryState, setOrderPanelFilters({ scope: 'active', symbol: 'QQQ', strategy: '' }));
+selectedQueryState = reducer(selectedQueryState, fetchOrders.pending('new-qqq', undefined));
+const responseForQuery = { items: [snapshotOrder], total: 1, page: 1, pageSize: 50, hasNext: false, receivedAt: '2026-11-03T00:00:00Z' };
+selectedQueryState = reducer(selectedQueryState, fetchOrders.fulfilled(responseForQuery, 'old-all', undefined));
+assert(selectedQueryState.items.length === 0, 'Late unfiltered request cannot replace selected QQQ query');
+selectedQueryState = reducer(selectedQueryState, fetchOrders.fulfilled(responseForQuery, 'new-qqq', undefined));
+assert(selectedQueryState.items.length === 1, 'Newest QQQ query is accepted');
+selectedQueryState = reducer(selectedQueryState, setOrdersSnapshot({ ...responseForQuery, items: [], total: 0, authoritativeQuery: true }));
+assert(selectedQueryState.items.length === 0 && selectedQueryState.total === 0, 'Authoritative empty filtered result clears old rows');
 
 console.log('ordersSlice reducer tests passed');

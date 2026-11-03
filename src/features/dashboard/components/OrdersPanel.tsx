@@ -1,6 +1,7 @@
 import PanelCard from './PanelCard';
 import { useTranslation } from '@i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { OrderPanelFilters } from '@store/thunks/orders';
 import styles from './OrdersPanel.module.css';
 import OrderSummaryCard from '@components/OrderSummaryCard';
 import type { OrderItem } from '../types';
@@ -14,6 +15,7 @@ interface OrdersPanelProps {
   onSync?: () => void;
   syncInProgress?: boolean;
   onCreateOrder: () => void;
+  onFilterChange?: (filters: OrderPanelFilters) => void;
 }
 
 type ScopeFilter = 'active' | 'pnl' | 'all';
@@ -57,12 +59,29 @@ function OrdersPanel({
   onRefresh,
   onSync,
   syncInProgress,
-  onCreateOrder
+  onCreateOrder,
+  onFilterChange
 }: OrdersPanelProps) {
   const { t } = useTranslation();
   const [selectedSymbol, setSelectedSymbol] = useState<string>('__ALL__');
   const [selectedStrategy, setSelectedStrategy] = useState<string>('__ALL__');
   const [scope, setScope] = useState<ScopeFilter>('active');
+  const [optionOrders, setOptionOrders] = useState(() => orders.map(({ symbol, strategy, strategyName }) => ({ symbol, strategy, strategyName })));
+  useEffect(() => {
+    // Preserve the tag catalog when a filtered page contains only one symbol.
+    setOptionOrders((previous) => {
+      const options = new Map(previous.map((item) => [JSON.stringify(item), item]));
+      for (const { symbol, strategy, strategyName } of orders) {
+        const item = { symbol, strategy, strategyName };
+        options.set(JSON.stringify(item), item);
+      }
+      return options.size === previous.length ? previous : [...options.values()];
+    });
+  }, [orders]);
+  useEffect(() => {
+    onFilterChange?.({ scope, symbol: selectedSymbol === '__ALL__' ? '' : selectedSymbol,
+      strategy: selectedStrategy === '__ALL__' ? '' : selectedStrategy });
+  }, [onFilterChange, scope, selectedSymbol, selectedStrategy]);
   const scopeOptions: Array<{ key: ScopeFilter; label: string }> = [
     { key: 'active', label: t('dashboard.orders.filter_active') },
     { key: 'pnl', label: t('dashboard.orders.filter_pnl') },
@@ -87,13 +106,13 @@ function OrdersPanel({
 
 
   const symbols = useMemo(() => {
-    const uniq = Array.from(new Set(orders.map((o) => o.symbol)));
+    const uniq = Array.from(new Set(optionOrders.map((o) => o.symbol)));
     return uniq.sort((a, b) => a.localeCompare(b));
-  }, [orders]);
+  }, [optionOrders]);
 
   const strategyOptions = useMemo(() => {
     const map = new Map<string, Array<{ priority: number; label: string }>>();
-    for (const o of orders) {
+    for (const o of optionOrders) {
       const strategy = normalizeStrategyValue(o.strategy);
       const strategyName = normalizeStrategyValue(o.strategyName);
       const id = strategy ?? strategyName;
@@ -117,24 +136,9 @@ function OrdersPanel({
           a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) ||
           a.id.localeCompare(b.id, undefined, { sensitivity: 'base' })
       );
-  }, [orders]);
+  }, [optionOrders]);
 
   const visibleOrders = useMemo(() => {
-    const bySymbol = selectedSymbol === '__ALL__'
-      ? orders
-      : orders.filter((o) => o.symbol === selectedSymbol);
-
-    const filtered = selectedStrategy === '__ALL__'
-      ? bySymbol
-      : bySymbol.filter((o) => o.strategy === selectedStrategy || o.strategyName === selectedStrategy);
-
-    const scoped =
-      scope === 'active'
-        ? filtered.filter((o) => o.status !== 'cancelled' && o.status !== 'inactive' && o.status !== 'rejected')
-        : scope === 'pnl'
-          ? filtered.filter((o) => o.pnl !== null && o.pnl !== undefined)
-          : filtered;
-
     const parseOrderTime = (o: OrderItem): number => {
       const candidates = [o.executedAt ?? null, o.createdAt ?? null];
       for (const ts of candidates) {
@@ -147,8 +151,8 @@ function OrdersPanel({
       return 0;
     };
 
-    return scoped.slice().sort((a, b) => parseOrderTime(b) - parseOrderTime(a));
-  }, [orders, selectedSymbol, selectedStrategy, scope]);
+    return orders.slice().sort((a, b) => parseOrderTime(b) - parseOrderTime(a));
+  }, [orders]);
 
   const pnlScopeTotalText = useMemo(() => {
     const total = visibleOrders.reduce((sum, order) => {

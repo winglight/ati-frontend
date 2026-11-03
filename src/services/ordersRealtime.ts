@@ -530,6 +530,12 @@ export class OrdersRealtimeClient {
     }, this.refreshDebounceMs);
   }
 
+  private hasQueryFilters(): boolean {
+    const filters = this.stateProvider?.().orders.filters;
+    return Boolean(filters && (filters.status.length || filters.symbol.trim() || filters.source.trim()
+      || filters.strategy?.trim() || (filters.scope && filters.scope !== 'all')));
+  }
+
   private async refreshCanonicalPnl() {
     const token = this.tokenProvider();
     const state = this.stateProvider?.();
@@ -542,12 +548,17 @@ export class OrdersRealtimeClient {
       const result = await listOrders(token, {
         page, pageSize, status: filters.status.length ? filters.status : undefined,
         symbol: filters.symbol.trim() || undefined, source: filters.source.trim() || undefined,
-        includeDeleted: filters.includeDeleted
+        includeDeleted: filters.includeDeleted, scope: filters.scope, strategy: filters.strategy || undefined
       });
       const current = this.stateProvider?.();
       if (!this.started || this.tokenProvider() !== token || revision !== this.pnlRevision || !current
         || selection !== JSON.stringify([current.orders.page, current.orders.pageSize, current.orders.filters])) return;
       this.pnlNeedsRefresh = false;
+      if (this.hasQueryFilters()) {
+        this.dispatch(setOrdersSnapshot({ ...result, page, pageSize,
+          receivedAt: new Date().toISOString(), authoritativeQuery: true }));
+        return;
+      }
       const visible = new Set(current.orders.items.map((order) => order.id));
       for (const order of result.items) {
         if (!visible.has(order.id) || order.pnlSource !== 'canonical_ledger') continue;
@@ -580,8 +591,8 @@ export class OrdersRealtimeClient {
         break;
       case 'orders.status':
         if (payload) {
-          this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
-          if ((payload as Record<string, unknown>).pnl_invalidated !== false) this.invalidateCanonicalPnl();
+          if (!this.hasQueryFilters()) this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
+          if (this.hasQueryFilters() || (payload as Record<string, unknown>).pnl_invalidated !== false) this.invalidateCanonicalPnl();
           const statusText =
             typeof payload.status === 'string' ? payload.status.trim().toLowerCase() : '';
           const normalizedStatus = statusText.replace(/\s+/g, ' ');
@@ -607,10 +618,10 @@ export class OrdersRealtimeClient {
         break;
       case 'orders.fill':
         if (payload) {
-          this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
+          if (!this.hasQueryFilters()) this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
           this.invalidateCanonicalPnl();
           const update = mapOrderEventToChanges(this.canonicalPending(payload));
-          if (update) {
+          if (update && !this.hasQueryFilters()) {
             this.dispatch(updateOrder(update));
           }
           this.triggerAccountRefresh();
@@ -672,6 +683,8 @@ export class OrdersRealtimeClient {
       const sameFilters = filters !== undefined && filters !== null && !Array.isArray(filters)
         && !selected.filters.status.length && !selected.filters.symbol.trim()
         && !selected.filters.source.trim()
+        && !selected.filters.strategy?.trim()
+        && (!selected.filters.scope || selected.filters.scope === 'all')
         && selected.filters.includeDeleted === Boolean(filters.include_deleted)
         && Object.entries(filters).every(([key, value]) =>
           key === 'include_deleted' || value === undefined || value === null || value === '');

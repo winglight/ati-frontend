@@ -72,7 +72,8 @@ import {
 } from '@store/thunks/riskRules';
 
 import styles from './DashboardPage.module.css';
-import { resetOrderCreation } from '@store/slices/ordersSlice';
+import { resetOrderCreation, setOrderPanelFilters } from '@store/slices/ordersSlice';
+import type { OrderPanelFilters } from '@store/thunks/orders';
 import { resetRiskRuleSave } from '@store/slices/riskSlice';
 
 import { addToast } from '@store/slices/toastSlice';
@@ -458,12 +459,6 @@ function DashboardPage() {
       void dispatch(initializeDashboard());
     }
   }, [accountStatus, dispatch, scopeKey]);
-
-  useEffect(() => {
-    if (accountStatus === 'succeeded' && ordersState.status === 'idle' && scopeKey) {
-      void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
-    }
-  }, [accountStatus, dispatch, ordersState.page, ordersState.status, scopeKey]);
 
   useEffect(() => {
     if (accountStatus !== 'succeeded' || !scopeKey) {
@@ -1057,6 +1052,11 @@ function DashboardPage() {
   const handleRefreshOrders = useCallback(() => {
     void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
   }, [dispatch, ordersState.page]);
+  const handleOrderFiltersChange = useCallback((filters: OrderPanelFilters) => {
+    if (accountStatus !== 'succeeded' || !scopeKey) return;
+    dispatch(setOrderPanelFilters(filters));
+    void dispatch(fetchOrders({ page: 1, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
+  }, [accountStatus, dispatch, scopeKey]);
 
   const handleSyncOrders = useCallback(() => {
     void dispatch(syncOrdersWithBroker());
@@ -1395,6 +1395,7 @@ function DashboardPage() {
           <div className={styles.panelSlot}>
             <OrdersPanel
               orders={orders}
+              onFilterChange={handleOrderFiltersChange}
               onSelectSymbol={handleSelectSymbol}
               onViewDetail={handleViewOrderDetail}
               onCancel={handleCancelOrder}

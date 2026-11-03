@@ -11,7 +11,7 @@ import {
   submitOrder,
   syncOrdersWithBroker
 } from '@store/thunks/orders';
-import type { FetchOrdersResult } from '@store/thunks/orders';
+import type { FetchOrdersResult, OrderPanelFilters } from '@store/thunks/orders';
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
@@ -20,11 +20,14 @@ interface OrdersFilters {
   symbol: string;
   source: string;
   includeDeleted: boolean;
+  scope: OrderPanelFilters['scope'];
+  strategy: string;
 }
 
 interface OrdersState {
   items: OrderItem[];
   status: RequestStatus;
+  activeFetchRequestId?: string;
   error?: string;
   total: number;
   page: number;
@@ -51,7 +54,9 @@ const createInitialFilters = (): OrdersFilters => ({
   status: [],
   symbol: '',
   source: '',
-  includeDeleted: false
+  includeDeleted: false,
+  scope: 'all',
+  strategy: ''
 });
 
 const initialState: OrdersState = {
@@ -262,7 +267,7 @@ const ordersSlice = createSlice({
       const { items, total, page, pageSize, hasNext, receivedAt } = action.payload;
 
       // 如果推送过来的订单列表为空，但本地已有数据，则保留本地数据（避免实时推送覆盖历史分页数据）
-      if (items.length === 0 && state.items.length > 0) {
+      if (!action.payload.authoritativeQuery && items.length === 0 && state.items.length > 0) {
         if (receivedAt) {
           state.lastUpdated = receivedAt;
         }
@@ -281,6 +286,12 @@ const ordersSlice = createSlice({
     setStatusFilter(state, action: PayloadAction<OrderItem['status'][]>) {
       state.filters.status = action.payload;
       state.page = 1;
+    },
+    setOrderPanelFilters(state, action: PayloadAction<OrderPanelFilters>) {
+      state.filters = { ...state.filters, ...action.payload };
+      state.page = 1;
+      state.activeFetchRequestId = undefined;
+      state.items = [];
     },
     setSymbolFilter(state, action: PayloadAction<string>) {
       state.filters.symbol = action.payload;
@@ -335,11 +346,14 @@ const ordersSlice = createSlice({
         state.hasNext = orders.length >= state.pageSize;
         state.lastUpdated = new Date().toISOString();
       })
-      .addCase(fetchOrders.pending, (state) => {
+      .addCase(fetchOrders.pending, (state, action) => {
+        state.activeFetchRequestId = action.meta.requestId;
         state.status = 'loading';
         state.error = undefined;
       })
       .addCase(fetchOrders.fulfilled, (state, action) => {
+        if (state.activeFetchRequestId !== action.meta.requestId) return;
+        state.activeFetchRequestId = undefined;
         state.status = 'succeeded';
         state.items = mergeSnapshotItems(state.items, action.payload.items);
         state.total = action.payload.total;
@@ -349,6 +363,8 @@ const ordersSlice = createSlice({
         state.lastUpdated = action.payload.receivedAt;
       })
       .addCase(fetchOrders.rejected, (state, action) => {
+        if (state.activeFetchRequestId !== action.meta.requestId) return;
+        state.activeFetchRequestId = undefined;
         state.status = 'failed';
         state.error = action.error.message ?? '订单列表加载失败';
       })
@@ -441,6 +457,7 @@ export const {
   updateOrder,
   removeOrder,
   setOrdersSnapshot,
+  setOrderPanelFilters,
   setStatusFilter,
   setSymbolFilter,
   setSourceFilter,

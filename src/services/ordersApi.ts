@@ -74,7 +74,10 @@ export interface OrderListResponsePayload {
   has_next?: boolean | null;
 }
 
+export type OrderListScope = 'active' | 'pnl' | 'all';
+
 export interface OrderListParams {
+  scope?: OrderListScope;
   page?: number;
   pageSize?: number;
   symbol?: string;
@@ -919,6 +922,7 @@ export const listOrders = async (
   params: OrderListParams = {}
 ): Promise<OrderListResult> => {
   const searchParams = new URLSearchParams();
+  if (params.scope) searchParams.set('scope', params.scope);
   if (params.page) {
     searchParams.set('page', params.page.toString());
   }

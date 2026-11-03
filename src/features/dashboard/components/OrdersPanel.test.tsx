@@ -22,18 +22,10 @@ const sampleOrder: OrderItem = {
   updatedAt: '2024-06-15T12:34:56Z'
 };
 
-// Verify that cancelled orders are hidden when scope is default "active"
-const cancelledOrder: OrderItem = {
-  ...sampleOrder,
-  id: 'order-2',
-  symbol: 'CANCEL1',
-  status: 'cancelled',
-  updatedAt: '2024-06-15T12:35:00Z'
-};
-
+// The backend's active query returns no rows for a cancelled-only history.
 const renderedCancelledOnly = renderToString(
   <OrdersPanel
-    orders={[cancelledOrder]}
+    orders={[]}
     onSelectSymbol={() => undefined}
     onViewDetail={() => undefined}
     onCreateOrder={() => undefined}
