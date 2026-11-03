@@ -38,13 +38,23 @@ export interface AccountSnapshot {
   quality: { status: string; metricStatus?: string; issues: Array<{ code: string; fillId: string }> };
   reconciliation: { manualAndUnattributed: string | null; status: string; brokerDelta: string | null };
 }
+export interface CombinationDay {
+  date: string; state: string; reason: string | null; jobId?: string | null;
+  selectedCount?: number | null; tradeCount?: number | null; netRealizedPnl?: string | null;
+  scanCoverage?: { complete: boolean; archivedScans: number; partialScans: number; missingScans: number; unknownRows: number } | null;
+}
+export const COMBINATION_DAYS_PAGE_SIZE = 10;
+export interface CombinationDaysPage {
+  items: CombinationDay[]; page: number; pageSize: number; total: number;
+}
 export interface Combination extends Metrics {
   comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
   versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; autoUpdateUnavailableReason?: string; revision: number; dataState: string;
   lifetimeBacktestDays: number; completeDays: number; targetDays: number; excludedDays?: number;
   historyStart: string | null; targetDate: string | null; updatedAt: string;
   priceView?: string | null;
-  days?: Array<{ date: string; state: string; reason: string | null; jobId?: string | null; selectedCount?: number | null; tradeCount?: number | null; netRealizedPnl?: string | null; scanCoverage?: { complete: boolean; archivedScans: number; partialScans: number; missingScans: number; unknownRows: number } | null }>;
+  /** Summary snapshots include only the first page; read /days for report detail. */
+  days?: CombinationDay[];
 }
 export interface CalculationRequest { expectedRevision: number; requestId: string }
 export interface CalculationResult {
@@ -82,6 +92,8 @@ export async function reportRequest<T>(path: string, token: string, signal?: Abo
   return response.json() as Promise<T>;
 }
 export const accountRequest = (period: Period, token: string, signal?: AbortSignal) => reportRequest<AccountSnapshot>(`/account?${new URLSearchParams({...period})}`, token, signal);
+export const combinationDaysRequest = (comboId: string, page: number, token: string, signal?: AbortSignal) =>
+  reportRequest<CombinationDaysPage>(`/combinations/${encodeURIComponent(comboId)}/days?${new URLSearchParams({page:String(page),page_size:String(COMBINATION_DAYS_PAGE_SIZE)})}`, token, signal);
 
 export interface OptimizationTask {
   id: string; name: string; packageId: number; revision: number; state: string; kind: string;

@@ -23,6 +23,7 @@ let finishCreate: ((response: Response) => void) | undefined;
 let finishPreview: ((response: Response) => void) | undefined;
 const bodies: Record<string, unknown>[] = [];
 globalThis.fetch = async (input, init) => {
+  if (String(input).includes('/days?')) return new Response(JSON.stringify({items:combination.days??[],page:1,pageSize:10,total:combination.days?.length??0}));
   if (init?.method && init.method !== 'GET') {
     writes += 1; bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
     if (String(input).endsWith('/calculate')) return new Promise<Response>(resolve => { finishReplan = resolve; });

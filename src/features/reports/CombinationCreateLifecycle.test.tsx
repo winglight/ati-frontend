@@ -10,6 +10,7 @@ const combination = { comboId: 'combo', screenerName: 'Screener one', strategyNa
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 globalThis.fetch = async (input, init) => {
   const url = String(input);
+  if (url.includes('/days?')) return response({items:[],page:1,pageSize:10,total:0});
   if (url.endsWith('/options')) return new Promise<Response>(finish => optionRequests.push(finish));
   if (init?.method === 'POST') return new Promise<Response>(finish => pending.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown>, finish }));
   return response({ items: [] });
