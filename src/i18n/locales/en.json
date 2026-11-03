@@ -240,16 +240,16 @@
       "remaining_credits": "Credits left",
       "plan": "Plan",
       "valid_until": "Valid until",
-      "grace_expired": "The binding grace period has ended. Core features and backend services are disabled; only cloud binding remains available.",
-      "grace_deadline": "Bind this new environment by {{time}}.",
       "binding": "Binding...",
       "bind_user": "Bind cloud user",
       "runtime_credential_missing": "This local environment is bound to a cloud account, but the dedicated cloud runtime credential is missing. Confirm binding in Cloud Platform once to acquire it.",
       "acquire_runtime_credential": "Get credential",
       "open_studio": "Open Cloud Studio",
       "open_member_page": "Open Member Center",
-      "syncing_authorization": "Syncing cloud authorization and restoring broker runner. Please wait...",
-      "binding_window_open": "Cloud binding window opened. Confirm in the popup."
+      "syncing_authorization": "Connecting to Studio…",
+      "binding_window_open": "Cloud binding window opened. Confirm in the popup.",
+      "optional_trial": "Use Trader independently without binding. Link Studio to claim a 14-day free membership trial (once per account). Credits are not included; platform AI and cloud compute are billed separately.",
+      "bind_trial": "Link Studio · 14-day free trial"
     },
     "feedback": {
       "topic_label": "Topic",
@@ -266,10 +266,10 @@
       "title": "Submit Feedback"
     },
     "binding_required": {
-      "title": "Cloud Binding Required",
-      "subtitle": "This local environment has been unbound for over 24 hours. Trading services stay disabled until binding is complete.",
-      "body": "Only cloud binding remains available. Open the cloud binding window, confirm in the cloud, then wait for local sync.",
-      "later": "Later"
+      "title": "Optional: link Studio",
+      "subtitle": "14-day free membership trial",
+      "body": "Use Trader independently without binding. Link Studio to claim a 14-day free membership trial (once per account). Credits are not included; platform AI and cloud compute are billed separately.",
+      "later": "Continue locally"
     },
     "toast": {
       "logged_out": "Logged out",
@@ -1154,7 +1154,6 @@
     "dataSource": "DATA SOURCE",
     "sourceFollowsConfiguration": "Uses the currently configured data source",
     "sourceStepUnsupported": "This step is unavailable from the current data source",
-
     "errors": {
       "screener_catalog_item_stale": "This Screener uses an outdated catalog selection. Open Details → Configuration, review the selected scan code and conditions, save the configuration, and then try starting it again.",
       "screener_catalog_stale": "The local screening catalog is out of date. Refresh the catalog before starting this Screener.",
@@ -2045,4 +2044,3 @@
     "signIn": "Sign in to view reports"
   }
 }
-

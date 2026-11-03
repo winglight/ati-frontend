@@ -1097,7 +1097,7 @@ export const createSpecPackageFromSpec = async (
 export const importSpecBundle = async (
   token: string,
   bundle: SpecBundle,
-  source: 'manual_upload' | 'cloud_release' | 'inline_json' = 'inline_json',
+  source: 'manual_upload' | 'cloud_release' | 'inline_json' | 'local_user' = 'inline_json',
   overwriteExisting = false
 ): Promise<SpecImportResponse> =>
   requestJson<SpecImportResponse>(
@@ -1117,7 +1117,7 @@ export const importSpecBundleFile = async (
   token: string,
   file: File,
   overwriteExisting = false,
-  source: 'manual_upload' | 'cloud_release' | 'inline_json' = 'manual_upload'
+  source: 'manual_upload' | 'cloud_release' | 'inline_json' | 'local_user' = 'manual_upload'
 ): Promise<SpecImportResponse> => {
   const formData = new FormData();
   formData.append('file', file);

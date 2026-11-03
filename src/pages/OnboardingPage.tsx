@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  resolveLicenseStartupAction,
   syncCloudLicense,
   type LicenseRecoveryProgress
 } from '@services/licenseApi';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { startLicenseOnboarding } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './OnboardingPage.module.css';
 import i18n, { useTranslation } from '@i18n';
-import { CLOUD_PLATFORM_URL } from '../config/cloudEndpoints';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -71,54 +68,13 @@ function OnboardingPage() {
   const onboardingStatus = useAppSelector((state) => state.license.onboardingStatus);
   const error = useAppSelector((state) => state.license.error);
   const canBindLocalEnvironment = Boolean(authToken);
-  const onboardingReason = license?.onboarding_reason ?? null;
-  const startupAction = resolveLicenseStartupAction(license);
-
-  const onboardingMessage = useMemo(() => {
-    if (startupAction === 'binding') {
-      return {
-        title: l('Cloud Membership Not Linked', '没有绑定云平台会员'),
-        detail: l(
-          'This local environment is not linked to a Cloud Platform membership. Link a Cloud account before checking membership validity.',
-          '当前本地环境尚未绑定云平台会员。请先绑定云平台账号，再检查会员是否有效。'
-        )
-      };
-    }
-    switch (onboardingReason) {
-      case 'membership_expired':
-        return {
-          title: l('Cloud Membership Expired', '会员已过期'),
-          detail: l(
-            'The membership currently linked to this local environment is no longer valid.',
-            '当前本地环境绑定的云平台会员已失效。'
-          )
-        };
-      case 'cloud_membership_unbound':
-        return {
-          title: l('Cloud Membership Not Linked', '没有绑定云平台会员'),
-          detail: l(
-            'This local environment is not linked to an active Cloud Platform membership. Subscribe first or link another eligible Cloud Platform account.',
-            '当前本地环境尚未绑定有效的云平台会员。你可以先重新订阅，或绑定其他具备有效会员的云平台账号。'
-          )
-        };
-      case 'trial_ended':
-        return {
-          title: l('Trial Ended', '试用期已结束'),
-          detail: l(
-            'The local trial has ended. Trading services remain stopped until an active Cloud Platform membership is linked.',
-            '本地试用期已结束。绑定有效的云平台会员前，交易及业务服务将继续保持停止。'
-          )
-        };
-      default:
-        return {
-          title: l('Checking Membership Status', '正在检查会员状态'),
-          detail: l(
-            'The local application is loading the current authorization state.',
-            '本地主程序正在读取当前授权状态。'
-          )
-        };
-    }
-  }, [onboardingReason, startupAction]);
+  const onboardingMessage = {
+    title: l('Optional: connect Studio', '可选：连接 Studio'),
+    detail: l(
+      'Trader works independently without a Cloud account. Link Studio to claim a 14-day free membership trial, once per account. No credits included; platform AI and cloud compute are billed separately.',
+      '交易系统无需云账号即可独立使用。绑定 Studio 可领取 14 天免费会员试用，每个账号限一次；不含 credits，平台 AI 与云端计算另计。'
+    )
+  };
 
   const [handledCloudCallback, setHandledCloudCallback] = useState(false);
   const persistedRecoveryOperationId = typeof window !== 'undefined'
@@ -136,16 +92,6 @@ function OnboardingPage() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const bindingWindowRef = useRef<Window | null>(null);
   const recoveryOperationIdRef = useRef<string | null>(persistedRecoveryOperationId);
-
-  useEffect(() => {
-    if (
-      recoveryPhase === 'idle' &&
-      license?.activation_required === false &&
-      license.license_state !== 'unbound'
-    ) {
-      navigate('/', { replace: true });
-    }
-  }, [license, navigate, recoveryPhase]);
 
   useEffect(() => {
     if (recoveryPhase !== 'complete') return;
@@ -229,11 +175,14 @@ function OnboardingPage() {
         window.history.replaceState(null, '', `${location.pathname}${location.hash ?? ''}`);
         setRecoveryProgress({
           type: 'progress',
-          phase: 'license_ready',
+          phase: 'complete',
           operation_id: operationId,
-          progress: 10,
+          progress: 100,
           snapshot
         });
+        window.sessionStorage.removeItem(RECOVERY_OPERATION_STORAGE_KEY);
+        recoveryOperationIdRef.current = null;
+        setRecoveryPhase('complete');
       })
       .catch((syncError: unknown) => {
         window.sessionStorage.removeItem(RECOVERY_OPERATION_STORAGE_KEY);
@@ -280,22 +229,9 @@ function OnboardingPage() {
     return () => window.removeEventListener('message', handleCloudBinding);
   }, [recoverCloudLicense]);
 
-  const productUrl = `${CLOUD_PLATFORM_URL}/#pricing`;
   const openCloudBinding = async () => {
     if (authStatus !== 'authenticated' || !authToken) {
       navigate('/login', { state: { from: `${location.pathname}${location.search}` } });
-      return;
-    }
-    const returnUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${location.pathname}`
-        : '/onboarding';
-    const onboardingAction = await dispatch(
-      startLicenseOnboarding({
-        returnUrl
-      })
-    );
-    if (!startLicenseOnboarding.fulfilled.match(onboardingAction)) {
       return;
     }
     try {
@@ -322,7 +258,7 @@ function OnboardingPage() {
   return (
     <div className={styles.page}>
       <div className={styles.panel}>
-        <div className={styles.eyebrow}>ATI Local License</div>
+        <div className={styles.eyebrow}>ATI Studio</div>
         <h1 className={styles.title}>{onboardingMessage.title}</h1>
         <p className={styles.lead}>
           {onboardingMessage.detail}
@@ -346,21 +282,12 @@ function OnboardingPage() {
           </div>
         </div>
 
-        {startupAction === 'membership' ? (
-          <div className={styles.cloudActionPanel}>
-            <div>
-              <div className={styles.sectionTitle}>{l('Renew Membership', '重新订阅会员')}</div>
-              <p className={styles.sectionText}>{l('Open the Cloud Platform membership page to choose a plan and renew access.', '前往云平台会员页面选择方案并重新订阅。')}</p>
-            </div>
-            <a className={styles.primaryButton} href={productUrl} target="_blank" rel="noreferrer">
-              {l('Go to Membership Platform', '去会员平台重新订阅')}
-            </a>
-          </div>
-        ) : null}
-
         {recoveryError || error ? <div className={styles.error}>{recoveryError || error}</div> : null}
 
         <div className={styles.actions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => navigate('/')}>
+            {l('Continue locally', '继续本地使用')}
+          </button>
           {!canBindLocalEnvironment ? (
             <button
               type="button"
@@ -381,9 +308,7 @@ function OnboardingPage() {
             }
             onClick={() => void openCloudBinding()}
           >
-            {startupAction === 'binding'
-              ? l('Link Cloud Membership', '绑定云平台会员')
-              : l('Link Another Cloud Membership', '重新绑定其他云平台会员')}
+            {l('Link Studio · 14-day free trial', '绑定 Studio · 14 天免费试用')}
           </button>
         </div>
       </div>
@@ -414,7 +339,7 @@ function OnboardingPage() {
               <h2 id="local-runtime-recovery-title" className={styles.recoveryTitle}>
                 {recoveryPhase === 'complete'
                   ? l('Local services are ready', '本地服务已准备就绪')
-                  : l('Restarting local containers', '系统正在重启本地容器')}
+                  : l('Connecting Studio', '正在连接 Studio')}
               </h2>
               <p
                 id="local-runtime-recovery-message"
@@ -447,8 +372,8 @@ function OnboardingPage() {
             </div>
             <p id="local-runtime-recovery-hint" className={styles.progressHint}>
               {l(
-                'This usually takes 1–2 minutes. Keep this page open; ATI will continue automatically when the containers are ready.',
-                '这通常需要 1–2 分钟。请保持此页面打开，容器就绪后 ATI 将自动进入主页面。'
+                'Pairing changes the Studio connection only. Local strategies continue running.',
+                '绑定仅更新 Studio 连接，本地策略继续运行。'
               )}
             </p>
           </section>

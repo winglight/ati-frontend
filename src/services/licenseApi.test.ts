@@ -36,7 +36,7 @@ const snapshot = (overrides: Partial<LicenseSnapshot>): LicenseSnapshot => ({
 
 const unbound = snapshot({});
 assertEqual(hasCloudEnvironmentBinding(unbound), false, 'A first-run environment is unbound');
-assertEqual(resolveLicenseStartupAction(unbound), 'binding', 'Binding must be the first-run action');
+assertEqual(resolveLicenseStartupAction(unbound), null, 'Unbound users can continue locally');
 
 const expiredBound = snapshot({
   license_state: 'expired_hard',
@@ -50,8 +50,8 @@ const expiredBound = snapshot({
 assertEqual(hasCloudEnvironmentBinding(expiredBound), true, 'An expired lease remains bound');
 assertEqual(
   resolveLicenseStartupAction(expiredBound),
-  'membership',
-  'A bound but expired environment must request membership activation'
+  null,
+  'Expired Studio membership must not gate local startup'
 );
 
 assertEqual(

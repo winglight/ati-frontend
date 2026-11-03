@@ -6,7 +6,16 @@
 
 The React / TypeScript console for ATI Local Runtime. This is an **independent repository** checked out at `algo-trader/frontend` as a Git submodule. The parent runtime builds the files in that directory; it does not maintain a second frontend copy.
 
-Source publication and licensing are being prepared. Current release authorization and feature availability still apply; this documentation does not announce completion of the independent-use transition.
+P1 source supports local login and independent features without Studio binding or membership. Studio connection is optional. Existing images require a new reviewed release to receive these changes; source publication and licensing remain in preparation.
+
+## Independent local use (P1 source)
+
+Local login, user permissions and trading controls remain required. Studio expiry, disconnection or unbinding does not disable local services. The console offers an optional **14-day free Studio membership trial**, once for an eligible account; existing membership/trial dates are preserved. No credits are included. Platform AI and cloud compute remain separately metered; local replay does not consume ATI credits.
+
+In SPEC Runtime, choose **User-created strategy** to import a locally authored rule or Agent package. Structural, content-hash and execution-capability checks remain enforced; the package is marked `LOCAL_USER`, and import never deploys or starts trading. Signed releases retain signature verification. Independent ML import is outside this initial path. Designer / Canvas remains in Studio.
+
+Historical backtest and simulation use the same shared replay kernel. In the installer repository, use `bash scripts/run_local_backtest.sh ...` or `bash scripts/run_local_simulation.sh ...` with the [explicit offline replay contract](https://github.com/winglight/algo-trader-ib/blob/main/docs/local-user-replay.md). Simulation here means historical bar replay, with the same supported single-asset/timeframe limitations; it is not live paper trading or a Studio-certified research result.
+
 
 ## Related repositories
 
@@ -94,7 +103,7 @@ For commercial licensing or support, use [official support](https://ati.broyustu
 
 ## Roadmap
 
-- [ ] Complete the source-publication and personal independent-use transition with clear connection states.
+- [x] Implement independent local use and optional Studio connection (P1 source; rollout pending).
 - [ ] Improve basic strategy import, validation feedback and runtime compatibility messages.
 - [ ] Unify AI / MCP connections, scopes and task recovery in the console.
 - [ ] Expand ML strategy observability and complete options end-to-end UI / execution verification.

@@ -149,8 +149,9 @@ export const hasCloudEnvironmentBinding = (
 export const resolveLicenseStartupAction = (
   snapshot: LicenseSnapshot | null | undefined
 ): LicenseStartupAction => {
-  if (!snapshot?.activation_required) return null;
-  return hasCloudEnvironmentBinding(snapshot) ? 'membership' : 'binding';
+  // Studio connection is optional, including when a previously bound plan ends.
+  void snapshot;
+  return null;
 };
 
 export interface EulaPayload {

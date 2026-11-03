@@ -1,4 +1,5 @@
 import { buildStudioMembershipPurchaseUrl } from './membershipPurchase.js';
+import { CLOUD_STUDIO_URL } from '../config/cloudEndpoints';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -8,14 +9,14 @@ const assertEqual = (actual: unknown, expected: unknown, message: string): void 
 
 const capabilityUrl = new URL(buildStudioMembershipPurchaseUrl({
   reason: 'capability_required',
-  feature: 'Runtime simulation',
+  feature: 'Studio research MCP',
   requiredPlan: 'pro',
-  message: 'Runtime simulation requires ATI Pro.'
+  message: 'Studio research MCP requires ATI Pro.'
 }));
 
 assertEqual(
   capabilityUrl.origin,
-  'https://ati-studio.broyustudio.com',
+  new URL(CLOUD_STUDIO_URL).origin,
   'local purchase confirmation should open Cloud Studio'
 );
 assertEqual(
@@ -30,7 +31,7 @@ assertEqual(
 );
 assertEqual(
   capabilityUrl.searchParams.get('feature'),
-  'Runtime simulation',
+  'Studio research MCP',
   'Studio should receive the blocked feature'
 );
 

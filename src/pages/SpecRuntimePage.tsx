@@ -330,6 +330,7 @@ function SpecRuntimePage() {
   const [deleteAllTargets, setDeleteAllTargets] = useState<SpecDeploymentSummary[]>([]);
   const [deleteAllProgress, setDeleteAllProgress] = useState<string | null>(null);
   const [importOverwriteExisting, setImportOverwriteExisting] = useState(false);
+  const [importSource, setImportSource] = useState<'manual_upload' | 'local_user'>('local_user');
   const [importBundleFile, setImportBundleFile] = useState<File | null>(null);
   const [importBundleText, setImportBundleText] = useState('{\n  "manifest": {},\n  "normalizedSpec": {},\n  "compiledSpec": {},\n  "uiLayout": {},\n  "compileDiagnostics": {},\n  "simulationSummary": {},\n  "releaseMetadata": {},\n  "compatibilityReports": []\n}');
   const [createForm, setCreateForm] = useState(() => {
@@ -1012,8 +1013,8 @@ function SpecRuntimePage() {
     setFeedback(null);
     try {
       const response = importBundleFile
-        ? await importSpecBundleFile(token, importBundleFile, importOverwriteExisting)
-        : await importSpecBundle(token, JSON.parse(importBundleText) as SpecBundle, 'inline_json', importOverwriteExisting);
+        ? await importSpecBundleFile(token, importBundleFile, importOverwriteExisting, importSource)
+        : await importSpecBundle(token, JSON.parse(importBundleText) as SpecBundle, importSource, importOverwriteExisting);
       setImportResult(response);
       setFeedback(l(`Imported ${response.summary.packageKey} / ${response.summary.versionLabel}.`, `已导入 ${response.summary.packageKey} / ${response.summary.versionLabel}。`));
       await refreshOverview(token);
@@ -1987,10 +1988,22 @@ function SpecRuntimePage() {
         open={activeModal === 'import'}
         onClose={closeModal}
         title="Import SPEC Bundle"
-        subtitle={l('Import an external bundle JSON.', '导入外部 bundle JSON。')}
+        subtitle={l('Import a user-created strategy or verify a signed release. Import does not start trading.', '导入自建策略或验证签名发布包。导入不会启动交易。')}
         size="lg"
       >
         <div className={styles.stack}>
+          <label className={styles.fieldRow}>
+            <span>{l('Package source', '策略包来源')}</span>
+            <select className={styles.input} value={importSource} aria-describedby="import-source-help"
+              onChange={(event) => setImportSource(event.target.value as 'manual_upload' | 'local_user')}>
+              <option value="local_user">{l('User-created strategy', '用户自建策略')}</option>
+              <option value="manual_upload">{l('Signed release package', '签名发布包')}</option>
+            </select>
+          </label>
+          <p id="import-source-help" className={styles.fieldHint}>{l(
+            'User-created packages keep structural, hash and runtime checks and are marked LOCAL_USER. Signed releases retain signature verification. Neither path deploys a strategy automatically.',
+            '自建包仍校验结构、哈希和运行能力，并标记为 LOCAL_USER；签名发布包继续验证签名。两种导入均不会自动部署策略。'
+          )}</p>
           <label className={styles.checkboxLabel}>
             <input type="checkbox" checked={importOverwriteExisting} onChange={(event) => setImportOverwriteExisting(event.target.checked)} />
             overwrite existing version

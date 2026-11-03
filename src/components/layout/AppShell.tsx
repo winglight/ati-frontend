@@ -27,7 +27,6 @@ function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
-  const activationRequired = useAppSelector((state) => Boolean(state.license.snapshot?.activation_required));
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
@@ -41,7 +40,7 @@ function AppShell({ children }: AppShellProps) {
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
-    if (canUseBusiness && !activationRequired) {
+    if (canUseBusiness) {
       return;
     }
     setNotificationsOpen(false);
@@ -49,10 +48,10 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
-  }, [activationRequired, canUseBusiness]);
+  }, [canUseBusiness]);
 
   useEffect(() => {
-    if (!canUseBusiness || activationRequired) {
+    if (!canUseBusiness) {
       if (notificationsRealtimeRef.current) {
         void notificationsRealtimeRef.current.disconnect();
         notificationsRealtimeRef.current = null;
@@ -77,7 +76,7 @@ function AppShell({ children }: AppShellProps) {
         notificationsRealtimeRef.current = null;
       }
     };
-  }, [activationRequired, allowAnonymous, dispatch, canUseBusiness, store]);
+  }, [allowAnonymous, dispatch, canUseBusiness, store]);
 
   const closeModalLayer = () => {
     setNotificationsOpen(false);
@@ -132,7 +131,7 @@ function AppShell({ children }: AppShellProps) {
         </AppErrorBoundary>
       </div>
       <ToastCenter position="top-right" />
-      {!activationRequired ? <NotificationWatcher /> : null}
+      <NotificationWatcher />
     </div>
   );
 }

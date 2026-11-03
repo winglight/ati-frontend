@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
-import { resolveLicenseStartupAction } from '@services/licenseApi';
 import {
   buildStudioMembershipPurchaseUrl,
   LOCAL_MEMBERSHIP_PURCHASE_EVENT,
   type MembershipPurchaseRequest
 } from '@services/membershipPurchase';
-import { useAppSelector } from '@store/hooks';
 
 const reasonText = (
   request: MembershipPurchaseRequest,
@@ -33,8 +31,8 @@ const reasonText = (
     return {
       title: chinese ? '需要有效会员' : 'Active membership required',
       message: chinese
-        ? '此本地环境需要绑定有效会员。请前往 Studio 会员中心选择套餐。'
-        : 'This local environment needs an active membership. Open the Studio Member Center to choose a plan.'
+        ? '此 Studio 云端服务需要有效会员。请前往 Studio 会员中心选择套餐；本地交易功能可继续使用。'
+        : 'This Studio cloud service needs an active membership. Local trading remains available. Open the Studio Member Center to choose a plan.'
     };
   }
   const plan = request.requiredPlan === 'pro' ? 'ATI Pro' : 'ATI Research';
@@ -49,8 +47,6 @@ const reasonText = (
 export default function MembershipPurchasePrompt() {
   const { i18n } = useTranslation();
   const [request, setRequest] = useState<MembershipPurchaseRequest | null>(null);
-  const license = useAppSelector((state) => state.license.snapshot);
-  const automaticPromptKeyRef = useRef<string | null>(null);
   const chinese = i18n.language.toLowerCase().startsWith('zh');
 
   useEffect(() => {
@@ -63,20 +59,6 @@ export default function MembershipPurchasePrompt() {
     window.addEventListener(LOCAL_MEMBERSHIP_PURCHASE_EVENT, handleRequest);
     return () => window.removeEventListener(LOCAL_MEMBERSHIP_PURCHASE_EVENT, handleRequest);
   }, []);
-
-  useEffect(() => {
-    if (resolveLicenseStartupAction(license) !== 'membership') {
-      automaticPromptKeyRef.current = null;
-      return;
-    }
-    const promptKey = license?.environment_id || license?.install_id || 'bound-membership-invalid';
-    if (automaticPromptKeyRef.current === promptKey) return;
-    automaticPromptKeyRef.current = promptKey;
-    setRequest({
-      reason: 'membership_expired',
-      feature: 'Local trading system'
-    });
-  }, [license]);
 
   if (!request) return null;
   const copy = reasonText(request, chinese);

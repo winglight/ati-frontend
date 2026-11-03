@@ -6,7 +6,16 @@
 
 本仓库提供 ATI Local Runtime 的 React / TypeScript 控制台。它是**独立 Git 仓库**，以子模块形式位于 `algo-trader/frontend`；主仓库直接构建这个目录中的代码，不维护另一份前端。
 
-源码公开及许可正在准备。当前发行版的授权和能力限制仍然适用，本文不代表本地独立使用改造已经完成。
+P1 源码已支持本地登录后独立使用，Studio 绑定及会员不再是本地功能前置。现有镜像需要新版本交付这些改动；源码公开及许可仍在准备中。
+
+## 本地独立使用（P1 源码）
+
+本地登录、用户权限和交易控制继续生效。Studio 过期、断连或解绑不会禁用本地服务。控制台提示可选的 **14 天 Studio 免费会员试用**：符合条件的账号限一次，已有会员／试用保留原期限。不赠送 credits；平台 AI 与云端计算另计，本地回放不消耗 ATI credits。
+
+在 SPEC Runtime 选择“用户自建策略”，即可导入自行编写或由自有 Agent 生成的规则／Agent 策略包。仍校验结构、内容哈希及执行能力，标记 `LOCAL_USER`；导入不会部署或启动交易。签名发布包继续验证签名。独立 ML 包导入不属于此初始路径，Designer／Canvas 保留在 Studio。
+
+历史回测与模拟共用原生回放核心。在安装器仓库使用 `bash scripts/run_local_backtest.sh ...` 或 `bash scripts/run_local_simulation.sh ...`，参数见[离线回放合同](https://github.com/winglight/algo-trader-ib/blob/main/docs/local-user-replay.md)。此处模拟指历史 K 线回放，仍受单资产／单周期等支持范围限制，不代表实时 Paper 交易或 Studio 认证研究结论。
+
 
 ## 关联仓库
 

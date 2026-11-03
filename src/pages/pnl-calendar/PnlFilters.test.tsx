@@ -8,6 +8,14 @@ import fixture from './fixtures/matched-report.json';
 
 const assert = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
 const originalFetch = globalThis.fetch;
+// Calendar fixtures are October data; keep this test independent of today's month.
+const OriginalDate = Date;
+const fixtureTime = OriginalDate.parse('2026-10-15T12:00:00Z');
+const FixtureDate = new Proxy(OriginalDate, {
+  construct: (target, args) => Reflect.construct(target, args.length ? args : [fixtureTime]),
+  get: (target, key, receiver) => key === 'now' ? () => fixtureTime : Reflect.get(target, key, receiver)
+});
+globalThis.Date = FixtureDate;
 const originalContext = window.HTMLCanvasElement.prototype.getContext;
 window.HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
   return new Proxy({ canvas: this, measureText: () => ({ width: 10 }), getLineDash: () => [] }, { get: (target, key) => key in target ? target[key as keyof typeof target] : () => undefined });
@@ -116,4 +124,4 @@ try {
   assert(fallbackView.container.querySelector('.statsGrid')?.textContent?.includes('606.00'), 'Metadata failure never blocks PnL');
   fallbackView.unmount();
   console.log('PnL filters, metadata labels, account/profile and late-response regressions passed');
-} finally { cleanup(); globalThis.fetch = originalFetch; window.HTMLCanvasElement.prototype.getContext = originalContext; }
+} finally { cleanup(); globalThis.Date = OriginalDate; globalThis.fetch = originalFetch; window.HTMLCanvasElement.prototype.getContext = originalContext; }

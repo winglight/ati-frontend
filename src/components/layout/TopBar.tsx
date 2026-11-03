@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeLanguage } from '../../i18n';
 import { useLanguagePreference } from '../../i18n/useLanguagePreference';
 import { resolvePublicAccessToken } from '@store/publicSession';
-import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, isCloudAdminRuntimeLease, revalidateCloudBinding, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
+import { LicenseApiError, fetchCloudAccountSummary, hasCloudEnvironmentBinding, revalidateCloudBinding, type CloudAccountSummary, type LicenseSnapshot } from '@services/licenseApi';
 import { submitCloudIssue } from '@services/cloudIssuesApi';
 import { syncCloudLicenseFromCallback } from '@store/thunks/license';
 import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
@@ -123,11 +123,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const systemInfo = useAppSelector((state) => state.system.info);
   const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
   const licenseError = useAppSelector((state) => state.license.error);
-  const runtimeEntitlements = licenseSnapshot?.runtime_lease?.entitlements ?? {};
-  const isCloudAdmin = isCloudAdminRuntimeLease(licenseSnapshot?.runtime_lease);
-  const pnlLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.pnl_calendar.enabled'] !== true);
-  const auditLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.audit.enabled'] !== true);
-  const logsLocked = Boolean(!isCloudAdmin && licenseSnapshot && runtimeEntitlements['local_trading.logs.enabled'] !== true);
+  const pnlLocked = false;
+  const auditLocked = false;
+  const logsLocked = false;
   const { t, i18n } = useTranslation();
   const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
@@ -192,8 +190,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     subscription?.trial_ends_at ||
     runtimeLease?.offline_hard_deadline_at ||
     null;
-  const bindingGraceExpiresAt = licenseSnapshot?.binding_grace_expires_at ?? null;
-  const bindingRequired = Boolean(licenseSnapshot?.activation_required && !cloudBound);
+  const bindingRequired = false;
   const bindingOnlyMode = bindingRequired;
   const cloudBindBusy = cloudBindStatus !== 'idle';
   const cloudBindMessage =
@@ -595,6 +592,10 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       </div>
       <div className={styles.rightGroup}>
         {!bindingOnlyMode ? <BrokerAdapterSelector fallback={brokerAdapter} onManageAccounts={onOpenBrokerAccounts} /> : null}
+        {!cloudBound ? <button type="button" className={styles.iconButton}
+          onClick={() => setBindingRequiredModalOpen(true)} title={t('topbar.cloud.optional_trial')}>
+          {t('topbar.cloud.bind_trial')}
+        </button> : null}
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
@@ -809,9 +810,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 ) : (
                   <div className={styles.subscriptionUnbound}>
                     <p>
-                      {bindingRequired
-                        ? t('topbar.cloud.grace_expired')
-                        : t('topbar.cloud.grace_deadline', { time: formatDateTime(bindingGraceExpiresAt) })}
+                      {t('topbar.cloud.optional_trial')}
                     </p>
                     <button
                       type="button"
@@ -931,7 +930,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </Modal>
       <Modal
-        open={bindingRequiredModalOpen && bindingRequired}
+        open={bindingRequiredModalOpen && !cloudBound}
         onClose={() => setBindingRequiredModalOpen(false)}
         title={t('topbar.binding_required.title')}
         subtitle={t('topbar.binding_required.subtitle')}

@@ -15,7 +15,7 @@ const store = configureStore({ reducer: () => ({
 }) });
 try {
   const view = render(<Provider store={store}><MemoryRouter><OnboardingPage /></MemoryRouter></Provider>);
-  const dialog = view.getByRole('dialog', { name: 'Restarting local containers' });
+  const dialog = view.getByRole('dialog', { name: 'Connecting Studio' });
   fireEvent.click(dialog);
   assert(view.queryByRole('dialog'));
   fireEvent.keyDown(document, { key: 'Escape' });
