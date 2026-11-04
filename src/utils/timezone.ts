@@ -81,7 +81,7 @@ const sanitizeCommonTimestampInput = (value: string): string => {
   return sanitized;
 };
 
-const buildCandidates = (value: string): string[] => {
+const buildCandidates = (value: string, assumeUtc = false): string[] => {
   const normalizedInput = sanitizeCommonTimestampInput(value);
   if (!normalizedInput) {
     return [];
@@ -100,13 +100,13 @@ const buildCandidates = (value: string): string[] => {
   const hadTimeSeparator = normalizedInput.includes('T') || normalizedInput.includes(' ');
   const hadExplicitT = normalizedInput.includes('T');
   const preferUtcWhenNoZone = hadTimeSeparator && !hadExplicitT && !hadSlashDelimiter;
-  if (preferUtcWhenNoZone) {
+  if (assumeUtc || preferUtcWhenNoZone) {
     return [`${base}Z`, base];
   }
   return [base, `${base}Z`];
 };
 
-export const normalizeTimestampToUtc = (value: string | null | undefined): string | null => {
+export const normalizeTimestampToUtc = (value: string | null | undefined, assumeUtc = false): string | null => {
   if (typeof value !== 'string') {
     return null;
   }
@@ -114,7 +114,7 @@ export const normalizeTimestampToUtc = (value: string | null | undefined): strin
   if (!trimmed) {
     return null;
   }
-  const candidates = buildCandidates(trimmed);
+  const candidates = buildCandidates(trimmed, assumeUtc);
   for (const candidate of candidates) {
     const parsed = new Date(sanitizeFractionalSeconds(candidate));
     if (!Number.isNaN(parsed.getTime())) {
@@ -123,6 +123,11 @@ export const normalizeTimestampToUtc = (value: string | null | undefined): strin
   }
   return null;
 };
+
+// API timestamps are UTC, including legacy database values without Z/offset.
+// Keep local-input parsing separate so datetime-local controls retain their semantics.
+export const normalizeServerTimestampToUtc = (value: string | null | undefined): string | null =>
+  normalizeTimestampToUtc(value, true);
 
 export const formatWithTimezone = (
   value: string | number | Date | null | undefined,

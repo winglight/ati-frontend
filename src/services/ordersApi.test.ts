@@ -44,6 +44,13 @@ const record = {
 
 const normalized = mapOrderRecord(record);
 
+for (const status of ['PendingCancel', 'PendingCxl', 'CancelSubmitted', 'unrecognized', '', null]) {
+  const pending = mapOrderRecord({ ...record, filled_quantity: '0', remaining_quantity: '10', status });
+  assert(pending.status === 'pending', `Unconfirmed state ${status} must remain pending`);
+}
+assert(mapOrderRecord({ ...record, order_type: 'STP LMT' }).type === 'stop',
+  'Native stop-limit orders must retain their stop type');
+
 assert(normalized.id === '42', 'mapOrderRecord should expose normalized id');
 assert(normalized.symbol === 'ESM4', 'mapOrderRecord should preserve symbol');
 assert(normalized.side === 'buy', 'mapOrderRecord should normalize order side');

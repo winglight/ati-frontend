@@ -181,7 +181,7 @@ const setupFakeTimers = () => {
       fillUpdateAction?.payload?.changes?.filled === 1,
       'Fill event should update filled quantity incrementally'
     );
-    assert(timers.timers.size === 1, 'Fill event should only schedule account refresh fallback when needed');
+    assert(timers.timers.size === 0, 'Fill pushes must not schedule background account queries');
 
     const heartbeatAction = actions.find(
       (action) => action.type === 'realtime/setHeartbeat' && action.payload?.channel === 'orders'

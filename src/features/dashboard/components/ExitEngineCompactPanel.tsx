@@ -10,6 +10,7 @@ import {
   type WebSocketSubscription
 } from '@services/websocketHub';
 import styles from './ExitEngineCompactPanel.module.css';
+import { normalizeServerTimestampToUtc } from '@utils/timezone';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -60,7 +61,7 @@ function formatLocalHourMinute(value: string | null | undefined): string {
   if (!text) {
     return '—';
   }
-  const date = new Date(text);
+  const date = new Date(normalizeServerTimestampToUtc(text) ?? text);
   if (Number.isNaN(date.getTime())) {
     return '—';
   }

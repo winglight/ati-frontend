@@ -40,29 +40,12 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision, ses
     };
     void refresh();
     const onRefresh = () => { void refresh(); };
-    const onVisible = () => { if (document.visibilityState === 'visible') onRefresh(); };
-    window.addEventListener('focus', onRefresh);
     window.addEventListener('risk-global-halt-changed', onRefresh);
-    document.addEventListener('visibilitychange', onVisible);
     return () => {
       disposed = true;
-      window.removeEventListener('focus', onRefresh);
       window.removeEventListener('risk-global-halt-changed', onRefresh);
-      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [scopeKey, getToken, brokerAccountId, context, revision]);
-
-  useEffect(() => {
-    if (result?.context !== context || storedHaltState(result.diagnostics) !== 'active') return;
-    const until = result.diagnostics.halt_until ?? result.diagnostics.trigger_snapshot?.halt_until;
-    const deadline = until ? Date.parse(until) : NaN;
-    const delay = deadline - Date.now();
-    if (!Number.isFinite(delay) || delay <= 0) return;
-    const timer = window.setTimeout(() => {
-      window.dispatchEvent(new Event('risk-global-halt-changed'));
-    }, Math.min(delay + 250, 2_147_483_647));
-    return () => window.clearTimeout(timer);
-  }, [context, result]);
 
   if (!token || !brokerAccountId) return null;
   if (error === context) return <div className={styles.accountWarningBanner} role="status">

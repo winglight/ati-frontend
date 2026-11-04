@@ -1,62 +1,48 @@
-import type { AnyAction } from '@reduxjs/toolkit';
+import assert from 'node:assert/strict';
+import { configureStore } from '@reduxjs/toolkit';
 import type { AppDispatch, RootState } from '@store/index';
-import reducer, { setOrderPanelFilters, setOrdersSnapshot } from '@store/slices/ordersSlice';
-import { mapOrderRecord } from './ordersApi.js';
-import { OrdersRealtimeClient } from './ordersRealtime.js';
+import ordersReducer, { setOrderPanelFilters } from '@store/slices/ordersSlice';
+import { OrdersRealtimeClient } from './ordersRealtime';
 
-const assert = (value: unknown, message: string) => { if (!value) throw new Error(message); };
-const originalFetch = globalThis.fetch;
-const originalSet = window.setTimeout;
-const originalClear = window.clearTimeout;
-const timers = new Map<number, () => void>();
-let timerId = 0;
-window.setTimeout = ((callback: () => void) => { timers.set(++timerId, callback); return timerId; }) as typeof window.setTimeout;
-window.clearTimeout = ((id: number) => { timers.delete(id); }) as typeof window.clearTimeout;
-const urls: URL[] = [];
-const pending: Array<(response: Response) => void> = [];
-globalThis.fetch = ((input: RequestInfo | URL) => {
-  urls.push(new URL(String(input), 'http://localhost'));
-  return new Promise<Response>(resolve => pending.push(resolve));
-}) as typeof fetch;
-const row = (id: number) => ({ id, symbol: 'QQQ', status: 'Filled', pnl: null,
-  pnl_source: 'canonical_ledger', pnl_quality: 'UNAVAILABLE' });
-let orders = reducer(undefined, { type: '@@INIT' });
-orders = reducer(orders, setOrderPanelFilters({ scope: 'active', symbol: 'QQQ', strategy: 'spec-deployment:43' }));
-orders = reducer(orders, setOrdersSnapshot({ items: [mapOrderRecord(row(535))], total: 1,
-  page: 1, pageSize: 50, hasNext: false, receivedAt: '', authoritativeQuery: true }));
-const actions: AnyAction[] = [];
-const dispatch = ((action: AnyAction) => { actions.push(action); orders = reducer(orders, action); return action; }) as AppDispatch;
-const client = new OrdersRealtimeClient({ dispatch, tokenProvider: () => 'fixture',
-  stateProvider: () => ({ orders, realtime: { connections: { account: { status: 'connected' } } } } as unknown as RootState) });
-const active = client as unknown as { started: boolean; handleEvent(value: unknown): void };
+const original = globalThis.fetch;
+let requests = 0;
+globalThis.fetch = (async () => { requests++; throw new Error('Realtime must never query HTTP'); }) as typeof fetch;
+const store = configureStore({ reducer: { orders: ordersReducer } });
+const messages: Array<Record<string, unknown>> = [];
+const client = new OrdersRealtimeClient({ dispatch: store.dispatch as AppDispatch,
+  tokenProvider: () => 'session', stateProvider: () => store.getState() as RootState });
+const active = client as unknown as { started: boolean; socketHandle: unknown; handleEvent(e: unknown): void };
 active.started = true;
-const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
-const flush = async () => { const current = [...timers.values()]; timers.clear(); current.forEach(callback => callback()); await settle(); };
-const status = () => active.handleEvent({ event: 'orders.status', payload: {
-  id: 800, symbol: 'MNQ', status: 'Rejected', status_changed: false, pnl_invalidated: false } });
+active.socketHandle = { send: (message: Record<string, unknown>) => { messages.push(message); return true; }, dispose() {} };
+const snapshot = (rows: number[], query = JSON.stringify([store.getState().orders.page,
+  store.getState().orders.pageSize, store.getState().orders.filters])) => active.handleEvent({
+  event: 'orders.snapshot', payload: { orders: rows.map(id => ({ id, symbol: 'QQQ', status: 'Filled',
+    pnl: 0, realized_pnl: 0, unrealized_pnl: 0, commission: 0, pnl_source: 'canonical_ledger', pnl_quality: 'AVAILABLE' })),
+    total: rows.length, page: store.getState().orders.page, page_size: store.getState().orders.pageSize,
+    metadata: { client_query: query, timestamp: new Date().toISOString() } }
+});
 try {
-  status();
-  assert(!actions.some(action => action.type === 'orders/upsertOrder'), 'Unrelated realtime row is not inserted into a filtered page');
-  await flush();
-  assert(urls[0].searchParams.get('symbol') === 'QQQ' && urls[0].searchParams.get('scope') === 'active', 'Recovery uses backend filter scope');
-  assert(urls[0].searchParams.get('strategy') === 'spec-deployment:43', 'Recovery preserves strategy');
-  pending.shift()!(new Response(JSON.stringify({ items: [row(583), row(535), row(533)], total: 3, page: 1, page_size: 50, has_next: false }), { status: 200 }));
-  await settle();
-  assert(orders.items.some(order => order.id === '533'), 'Filtered refresh replaces membership, including previously truncated entry 533');
-  status(); await flush();
-  pending.shift()!(new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 50, has_next: false }), { status: 200 }));
-  await settle();
-  assert(orders.items.length === 0 && orders.total === 0, 'Empty authoritative result clears the selected page');
-  status(); await flush();
-  orders = reducer(orders, setOrderPanelFilters({ scope: 'active', symbol: 'MNQ', strategy: '' }));
-  const before = actions.length;
-  pending.shift()!(new Response(JSON.stringify({ items: [row(533)], total: 1, page: 1, page_size: 50, has_next: false }), { status: 200 }));
-  await settle();
-  assert(actions.length === before && orders.items.length === 0, 'Old query response is discarded after changing symbols');
-  console.log('Backend-filtered realtime membership/race/empty-result tests passed');
-} finally {
-  await client.disconnect();
-  globalThis.fetch = originalFetch;
-  window.setTimeout = originalSet;
-  window.clearTimeout = originalClear;
-}
+  store.dispatch(setOrderPanelFilters({ scope: 'active', symbol: 'QQQ', strategy: 'spec-deployment:43' }));
+  client.updateQuery();
+  assert.equal(messages.length, 1);
+  const query = messages[0].orders_query as Record<string, unknown>;
+  assert.equal(query.scope, 'active'); assert.equal(query.symbol, 'QQQ');
+  assert.equal(query.strategy, 'spec-deployment:43');
+  snapshot([533, 535]);
+  assert.deepEqual(store.getState().orders.items.map(row => row.id), ['533', '535']);
+  for (let i = 0; i < 100; i++) {
+    active.handleEvent({ event: 'orders.status', payload: { id: 800, symbol: 'MNQ', status: 'Rejected',
+      status_changed: false, pnl_invalidated: true } });
+    snapshot([533, 535]); client.updateQuery();
+  }
+  assert.equal(requests, 0); assert.equal(messages.length, 1);
+  const oldQuery = query.query_id as string;
+  store.dispatch(setOrderPanelFilters({ scope: 'pnl', symbol: 'MNQ', strategy: '' }));
+  client.updateQuery(); assert.equal(messages.length, 2);
+  snapshot([999], oldQuery);
+  assert(!store.getState().orders.items.some(row => row.id === '999'));
+  snapshot([]); assert.equal(store.getState().orders.total, 0);
+  assert.equal(store.getState().orders.items.length, 0);
+  assert.equal(requests, 0);
+  console.log('Filtered order membership, empty pages and stale query isolation use push only');
+} finally { await client.disconnect(); globalThis.fetch = original; }

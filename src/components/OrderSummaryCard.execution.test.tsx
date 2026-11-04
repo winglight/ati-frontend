@@ -13,6 +13,21 @@ const order = (overrides: Partial<OrderItem> = {}): OrderItem => ({
   commission: -0.61, ...overrides
 });
 
+it('distinguishes the screenshot stop from market orders and pending cancellation', async () => {
+  await setLanguage('en');
+  const view = render(<OrderSummaryCard order={order({ type: 'stop', filled: 0, remaining: 1,
+    quantity: 1, stopPrice: 28290.75, rawStatus: 'PreSubmitted' })} onCancel={() => undefined} />);
+  try {
+    assert(view.container.textContent!.includes('STP@28290.75'));
+    assert(view.container.textContent!.includes('Awaiting trigger'));
+    assert(!view.container.textContent!.includes('M@'));
+    view.rerender(<OrderSummaryCard order={order({ status: 'pending', rawStatus: 'PendingCancel' })}
+      onCancel={() => undefined} />);
+    assert(view.container.textContent!.includes('Cancel pending'));
+    assert((view.getByRole('button', { name: /^Cancel$/ }) as HTMLButtonElement).disabled);
+  } finally { cleanup(); }
+});
+
 it('uses executed average for partial/full fills across order types and terminal states', async () => {
   await setLanguage('en');
   for (const type of ['limit', 'stop', 'market'] as const) {
@@ -55,7 +70,7 @@ it('does not invent execution for zero quantity and keeps unfilled reference pri
         const text = view.container.textContent!;
         assert(!text.includes('@4198.50'));
         assert(text.includes('Buy 4 / 0 / 4'));
-        assert(text.includes(type === 'market' ? '@—' : type === 'stop' ? 'M@4210.00' : 'M@4200.00'));
+        assert(text.includes(type === 'market' ? 'MKT@—' : type === 'stop' ? 'STP@4210.00' : 'LMT@4200.00'));
       } finally { cleanup(); }
     }
   }
@@ -65,10 +80,10 @@ it('rerenders pending to partial to cancelled without stale reference price or l
   await setLanguage('en');
   const view = render(<OrderSummaryCard order={order({ filled: 0, remaining: 4, status: 'pending' })} />);
   try {
-    assert(view.container.textContent!.includes('M@4200.00'));
+    assert(view.container.textContent!.includes('LMT@4200.00'));
     view.rerender(<OrderSummaryCard order={order()} />);
     assert(view.container.textContent!.includes('@4198.50'));
-    assert(!view.container.textContent!.includes('M@4200.00'));
+    assert(!view.container.textContent!.includes('LMT@4200.00'));
     view.rerender(<OrderSummaryCard order={order({ status: 'cancelled', fillPrice: null })} />);
     assert(view.container.textContent!.includes('@—'));
     assert(view.container.textContent!.includes('Buy 4 / 1 / 3'));

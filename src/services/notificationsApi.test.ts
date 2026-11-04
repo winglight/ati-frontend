@@ -33,6 +33,8 @@ const fallback = resolveNotificationContent(
   'en'
 );
 assert(fallback.title === 'Original' && fallback.message === 'Original message', 'Legacy notifications should remain readable');
+assert(mapNotificationRecord({ id: 'utc-naive', created_at: '2026-11-04T00:25:10' }).timestamp === '2026-11-04T00:25:10.000Z',
+  'Notifications must preserve UTC server timestamps before browser formatting');
 
 const globalHaltLocalizedContent = buildGlobalHaltLocalizedContent('daily', {
   event: 'GLOBAL_TRADING_HALTED',

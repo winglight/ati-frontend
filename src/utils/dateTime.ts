@@ -1,4 +1,4 @@
-import { normalizeTimestampToUtc } from './timezone';
+import { normalizeServerTimestampToUtc } from './timezone';
 
 const DATE_PART_OPTIONS: Intl.DateTimeFormatOptions = {
   year: 'numeric',
@@ -51,7 +51,7 @@ export const formatLocalDateTime = (
   const stringValue = typeof value === 'string' ? value.trim() : value;
 
   const normalized =
-    typeof stringValue === 'string' ? normalizeTimestampToUtc(stringValue) : null;
+    typeof stringValue === 'string' ? normalizeServerTimestampToUtc(stringValue) : null;
 
   const dateInput =
     normalized ?? (stringValue instanceof Date ? stringValue : new Date(stringValue));

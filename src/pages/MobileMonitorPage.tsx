@@ -17,6 +17,8 @@ import {
 import { fetchNotifications } from '@store/thunks/notifications';
 import {
   resetFilters,
+  setOrderPanelFilters,
+  setPage,
   setIncludeDeleted,
   setSourceFilter,
   setStatusFilter,
@@ -36,6 +38,7 @@ import {
 } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
+import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
@@ -61,7 +64,7 @@ import { fetchWatchlist } from '@services/watchlistApi';
 import { fetchBrokerAccountEquity, type BrokerAccountEquityRow } from '@services/pnlShareApi';
 import { resolveOrderActionStatus, resolveOrderOriginLabel } from '@utils/orderLabels';
 import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
-import { formatWithTimezone, normalizeTimestampToUtc } from '@utils/timezone';
+import { formatWithTimezone, normalizeServerTimestampToUtc } from '@utils/timezone';
 import type {
   MarketBar,
   OrderItem,
@@ -145,6 +148,7 @@ const marketDateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 const KLINE_INTERVAL_MS = 5 * 60 * 1000;
+const MOBILE_ORDERS_PAGE_SIZE = 40;
 
 const formatMoney = (value?: number | null): string => currency.format(value ?? 0);
 const formatNumber = (value?: number | null): string => numberFormatter.format(value ?? 0);
@@ -158,7 +162,7 @@ const formatTime = (value?: string | null): string => {
   if (!value) {
     return '--';
   }
-  const normalized = normalizeTimestampToUtc(value);
+  const normalized = normalizeServerTimestampToUtc(value);
   if (!normalized) {
     return value;
   }
@@ -248,7 +252,7 @@ const resolvePositionOpenedAt = (position: PositionItem, orders: OrderItem[]): s
     .filter((order) => order.symbol.trim().toUpperCase() === symbol && order.side === side && isEntryOrder(order))
     .map(resolveOrderTimestamp)
     .filter((value): value is string => Boolean(value))
-    .map((value) => ({ value, timestamp: new Date(normalizeTimestampToUtc(value) ?? value).getTime() }))
+    .map((value) => ({ value, timestamp: new Date(normalizeServerTimestampToUtc(value) ?? value).getTime() }))
     .filter((item) => Number.isFinite(item.timestamp))
     .sort((left, right) => left.timestamp - right.timestamp);
   return timestamps[0]?.value ?? null;
@@ -257,7 +261,7 @@ const resolvePositionOpenedAt = (position: PositionItem, orders: OrderItem[]): s
 const formatHoldingDuration = (position: PositionItem, orders: OrderItem[], now: number): string => {
   const openedAt = resolvePositionOpenedAt(position, orders);
   if (!openedAt) return '--';
-  const timestamp = new Date(normalizeTimestampToUtc(openedAt) ?? openedAt).getTime();
+  const timestamp = new Date(normalizeServerTimestampToUtc(openedAt) ?? openedAt).getTime();
   if (!Number.isFinite(timestamp)) return '--';
   return `${Math.max(0, Math.floor((now - timestamp) / 60000))}m`;
 };
@@ -340,7 +344,9 @@ const resolveCurrentMonthAnchorKey = (): string => {
 };
 
 const resolveOrderTime = (order: OrderItem): string | null =>
-  order.executedAt ?? order.updatedAt ?? order.createdAt ?? null;
+  order.status === 'filled'
+    ? order.executedAt ?? order.createdAt ?? order.updatedAt ?? null
+    : order.createdAt ?? order.updatedAt ?? null;
 
 const resolveOrderPrice = (order: OrderItem): number | null =>
   order.fillPrice ?? order.limitPrice ?? order.price ?? order.stopPrice ?? null;
@@ -352,7 +358,7 @@ const parseTimestampMs = (value?: string | number | null): number | null => {
   if (value === null || value === undefined || value === '') {
     return null;
   }
-  const parsed = new Date(value).getTime();
+  const parsed = new Date(typeof value === 'string' ? normalizeServerTimestampToUtc(value) ?? value : value).getTime();
   return Number.isFinite(parsed) ? parsed : null;
 };
 
@@ -473,7 +479,7 @@ const resolveStrategyTrades = (
   0;
 
 const resolveStaleness = (_state: RootState, strategy: StrategyItem): string => {
- const parsed = strategy.lastUpdatedAt ? new Date(strategy.lastUpdatedAt).valueOf() : NaN;
+ const parsed = parseTimestampMs(strategy.lastUpdatedAt) ?? NaN;
  if (!Number.isFinite(parsed)) return '--';
  return Math.round(Math.max(0, Date.now() - parsed) / 1000) + 's';
 };
@@ -668,6 +674,7 @@ function MobileMonitorPage() {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
   const screenersVisible = useAppSelector(
     (state) => state.license.snapshot?.features?.screeners?.visible === true
   );
@@ -697,7 +704,8 @@ function MobileMonitorPage() {
     source: ordersState.filters.source,
     includeDeleted: ordersState.filters.includeDeleted
   }));
-  const [orderScope, setOrderScope] = useState<OrderScope>('active');
+  const orderScope: OrderScope = ordersState.filters.scope;
+  const orderQueryRef = useRef('');
   const [strategyScope, setStrategyScope] = useState<StrategyScope>('running');
   const [specDeployments, setSpecDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [specStatus, setSpecStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
@@ -706,7 +714,7 @@ function MobileMonitorPage() {
   const [overviewError, setOverviewError] = useState<Error | null>(null);
   const [loadedCalendarScope, setLoadedCalendarScope] = useState('');
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
-  const calendarScope = JSON.stringify([token, calendarAnchor]);
+  const calendarScope = JSON.stringify([scopeKey, calendarAnchor]);
   const calendarAvailable = overviewStatus === 'succeeded' && loadedCalendarScope === calendarScope;
   const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
@@ -754,28 +762,29 @@ function MobileMonitorPage() {
     });
   }, [activeModule]);
 
+  const accountBootstrapScope = useRef<string | null>(null);
+
   useOrdersRealtime({ enabled: Boolean(token) && ordersLoaded && (ordersState.status === 'succeeded' || ordersState.status === 'loading') });
 
   useEffect(() => {
-    if (!token || !accountLoaded) {
+    const token = getToken();
+    if (!token || !accountLoaded || accountBootstrapScope.current === scopeKey) {
       return;
     }
+    accountBootstrapScope.current = scopeKey;
     if (!account && accountStatus !== 'loading') {
       void dispatch(refreshAccountSummary());
     }
     if (!positions.length && accountStatus !== 'loading') {
       void dispatch(refreshAccountPositions());
     }
-  }, [account, accountLoaded, accountStatus, dispatch, positions.length, token]);
+  }, [account, accountLoaded, accountStatus, dispatch, positions.length, scopeKey, getToken]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token) {
       return;
     }
-    if (ordersLoaded && ordersState.status === 'idle') {
-      void dispatch(fetchOrders({ page: 1, pageSize: 40 }));
-    }
-
     if (moreLoaded && notificationsState.status === 'idle') {
       void dispatch(fetchNotifications({ limit: 30 }));
     }
@@ -787,14 +796,32 @@ function MobileMonitorPage() {
     ordersLoaded,
     ordersState.status,
 
-    token
+    scopeKey, getToken
   ]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !ordersLoaded) return;
+    // The mobile and desktop panels share the same server-side query. Always
+    // initialize it, even when navigating from a page with cached order data.
+    const query = JSON.stringify([scopeKey, ordersState.page, ordersState.filters]);
+    if (orderQueryRef.current === query) return;
+    if (!orderQueryRef.current) {
+      orderQueryRef.current = JSON.stringify([scopeKey, 1, { ...ordersState.filters, scope: 'active' }]);
+      dispatch(setOrderPanelFilters({ scope: 'active', symbol: ordersState.filters.symbol, strategy: ordersState.filters.strategy }));
+      void dispatch(fetchOrders({ page: 1, pageSize: MOBILE_ORDERS_PAGE_SIZE }));
+      return;
+    }
+    orderQueryRef.current = query;
+    void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }));
+  }, [dispatch, ordersLoaded, ordersState.filters, ordersState.page, scopeKey, getToken]);
 
   useEffect(() => {
     specStatusRef.current = specStatus;
   }, [specStatus]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !strategiesLoaded || specStatusRef.current !== 'idle') {
       return;
     }
@@ -822,9 +849,10 @@ function MobileMonitorPage() {
         specLoadRequestRef.current += 1;
       }
     };
-  }, [dispatch, strategiesLoaded, token]);
+  }, [dispatch, strategiesLoaded, scopeKey, getToken]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !strategiesLoaded) {
       return;
     }
@@ -834,7 +862,7 @@ function MobileMonitorPage() {
     const subscription = subscribeWebSocket({
       name: 'mobile-spec-runtime',
       path: '/ws/events',
-      tokenProvider: () => token,
+      tokenProvider: getToken,
       onOpen: () => {
         subscribed = subscription.send({ action: 'subscribe', topics: [topic] });
       },
@@ -879,9 +907,10 @@ function MobileMonitorPage() {
       }
       subscription.dispose();
     };
-  }, [strategiesLoaded, token]);
+  }, [strategiesLoaded, scopeKey, getToken]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !accountLoaded) {
       return;
     }
@@ -892,9 +921,10 @@ function MobileMonitorPage() {
       accountRealtimeRef.current = null;
       void accountClient.disconnect();
     };
-  }, [accountLoaded, dispatch, store, token]);
+  }, [accountLoaded, dispatch, store, scopeKey, getToken]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !moreLoaded || notificationsState.status === 'idle') {
       return;
     }
@@ -905,10 +935,11 @@ function MobileMonitorPage() {
       notificationsRealtimeRef.current = null;
       void notificationsClient.disconnect();
     };
-  }, [dispatch, moreLoaded, notificationsState.status, store, token]);
+  }, [dispatch, moreLoaded, notificationsState.status, store, scopeKey, getToken]);
 
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !accountLoaded || !brokerAccountId) {
       return;
     }
@@ -924,9 +955,10 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [accountLoaded, brokerAccountId, token]);
+  }, [accountLoaded, brokerAccountId, scopeKey, getToken]);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !accountLoaded) {
       return;
     }
@@ -946,7 +978,7 @@ function MobileMonitorPage() {
         }
       });
     return () => { cancelled = true; };
-  }, [accountLoaded, token]);
+  }, [accountLoaded, scopeKey, getToken]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockMs(Date.now()), 60_000);
@@ -954,6 +986,7 @@ function MobileMonitorPage() {
   }, []);
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !chartsLoaded) {
       return;
     }
@@ -1006,7 +1039,7 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [calendarAnchor, calendarScope, chartsLoaded, dispatch, token]);
+  }, [calendarAnchor, calendarScope, chartsLoaded, dispatch, scopeKey, getToken]);
 
   const currentModuleIndex = MODULES.findIndex((module) => module.key === activeModule);
   const todayKey = formatMarketDate(new Date());
@@ -1022,13 +1055,7 @@ function MobileMonitorPage() {
   const severeNotifications = notificationsState.items.filter((item) => item.severity === 'error');
   const activeOrders = orders.filter((order) => order.status === 'working' || order.status === 'pending');
   const rejectedOrders = orders.filter((order) => order.status === 'rejected' || order.status === 'inactive');
-  const scopedOrders =
-    orderScope === 'active'
-      ? orders.filter((order) => order.status !== 'cancelled' && order.status !== 'inactive' && order.status !== 'rejected')
-      : orderScope === 'pnl'
-        ? orders.filter((order) => order.pnl !== null && order.pnl !== undefined)
-        : orders;
-  const displayedOrders = scopedOrders.slice(0, 12);
+  const displayedOrders = orders;
 
 
   const specStrategyRows = useMemo(() => buildSpecStrategyRows(specDeployments, store.getState()), [specDeployments, store]);
@@ -1074,6 +1101,7 @@ function MobileMonitorPage() {
     (ordersState.filters.includeDeleted ? 1 : 0);
 
   useEffect(() => {
+    const token = getToken();
     if (sheet?.type !== 'kline' || !token) {
       return;
     }
@@ -1102,7 +1130,7 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [dispatch, sheet, token]);
+  }, [dispatch, sheet, scopeKey, getToken]);
 
   const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     const touch = event.touches[0];
@@ -1217,15 +1245,20 @@ function MobileMonitorPage() {
     dispatch(setSymbolFilter(orderFilterDraft.symbol.trim()));
     dispatch(setSourceFilter(orderFilterDraft.source.trim()));
     dispatch(setIncludeDeleted(orderFilterDraft.includeDeleted));
-    void dispatch(fetchOrders({ page: 1, pageSize: ordersState.pageSize }));
     setSheet(null);
   };
 
   const clearOrderFilters = () => {
+    orderQueryRef.current = 'reload';
     dispatch(resetFilters());
+    dispatch(setOrderPanelFilters({ scope: orderScope, symbol: '', strategy: '' }));
     setOrderFilterDraft({ symbol: '', source: '', includeDeleted: false });
-    void dispatch(fetchOrders({ page: 1, pageSize: ordersState.pageSize }));
     setSheet(null);
+  };
+
+  const setOrderScope = (scope: OrderScope) => {
+    if (scope === orderScope) return;
+    dispatch(setOrderPanelFilters({ scope, symbol: ordersState.filters.symbol, strategy: ordersState.filters.strategy }));
   };
 
   const handleGenerateReview = async () => {
@@ -1382,7 +1415,7 @@ function MobileMonitorPage() {
             <div className={styles.pageHeader}>
               <div>
                 <h1 className={styles.pageTitle}>{l('Orders', '订单')}</h1>
-                <div className={styles.pageSub}>{l('Issues first; details retain notes and trace', '异常优先，详情保留 notes 与 trace')}</div>
+                <div className={styles.pageSub}>{l('Active includes filled orders; All includes cancelled and rejected orders', '有效包含已成交订单；全部包含已取消与拒绝订单')}</div>
               </div>
               <div className={styles.headerActions}>
                 <button type="button" className={styles.ghostButton} onClick={openFilterSheet}>
@@ -1399,12 +1432,13 @@ function MobileMonitorPage() {
               <button type="button" className={clsx(styles.tabButton, orderScope === 'all' && styles.tabButtonActive)} onClick={() => setOrderScope('all')}>{l('All', '全部')}</button>
             </div>
             <div className={clsx(styles.card, styles.compactStats)}>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Orders', '订单')}</span><strong>{ordersState.total || orders.length}</strong></div>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Rejected', '拒单')}</span><strong className={styles.negative}>{rejectedOrders.length}</strong></div>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Working', '待成交')}</span><strong>{activeOrders.length}</strong></div>
+              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Matching orders', '符合筛选的订单')}</span><strong>{ordersState.total}</strong></div>
+              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Rejected (page)', '本页拒单')}</span><strong className={styles.negative}>{rejectedOrders.length}</strong></div>
+              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Working (page)', '本页待成交')}</span><strong>{activeOrders.length}</strong></div>
               <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Sync', '同步')}</span><strong className={styles.positive}>{ordersState.syncStatus === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</strong></div>
             </div>
             <div className={styles.listStack}>
+              {ordersState.error ? <div role="alert" className={styles.negative}>{ordersState.error}<button type="button" className={styles.ghostButton} onClick={() => void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }))}>{l('Retry', '重试')}</button></div> : null}
               {displayedOrders.length ? displayedOrders.map((order) => (
                 <article key={order.id} className={styles.orderCard} role="button" tabIndex={0} onClick={() => openOrderSheet(order)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') openOrderSheet(order); }}>
                   <div className={styles.orderCardTop}>
@@ -1413,7 +1447,7 @@ function MobileMonitorPage() {
                       <span className={order.side === 'sell' ? styles.sidePillSell : styles.sidePill}>{order.side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入')}</span>
                       <span>{order.filled} / {order.quantity}</span>
                     </div>
-                    <span className={styles.orderId}>#{order.id}</span>
+                    <span className={styles.orderId}>#{order.id} · {normalizeStatusLabel(order.status)}</span>
                   </div>
                   <div className={styles.orderCardMiddle}>
                     <div className={styles.listSub}>@{resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} · {formatTime(resolveOrderTime(order))}</div>
@@ -1425,13 +1459,18 @@ function MobileMonitorPage() {
                     <span>{resolveOrderOriginLabel(order) ?? '--'}</span>
                     <div className={styles.orderFooterRight}>
                       {(order.status === 'working' || order.status === 'pending') ? (
-                        <button type="button" className={styles.textActionDanger} onClick={(event) => { event.stopPropagation(); handleCancelOrder(order); }}>{l('Cancel', '撤单')}</button>
+                        <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, `撤销订单 #${order.id}`)} disabled={ordersState.cancellingIds.includes(order.id)} onClick={(event) => { event.stopPropagation(); handleCancelOrder(order); }}>{l('Cancel Order', '撤单')}</button>
                       ) : null}
                       <strong>{resolveOrderActionStatus(order)}</strong>
                     </div>
                   </div>
                 </article>
-              )) : <div className={styles.emptyState}>{l('No order records.', '暂无订单记录。')}</div>}
+              )) : <div className={styles.emptyState}>{ordersState.status === 'loading' ? l('Loading orders…', '正在加载订单…') : l('No order records.', '暂无订单记录。')}</div>}
+            </div>
+            <div className={styles.headerActions} aria-label={l('Order pagination', '订单分页')}>
+              <button type="button" className={styles.ghostButton} disabled={ordersState.page <= 1 || ordersState.status === 'loading'} onClick={() => dispatch(setPage(ordersState.page - 1))}>{l('Previous', '上一页')}</button>
+              <span>{l('Page', '第')} {ordersState.page} / {Math.max(1, Math.ceil(ordersState.total / ordersState.pageSize))}</span>
+              <button type="button" className={styles.ghostButton} disabled={!ordersState.hasNext || ordersState.status === 'loading'} onClick={() => dispatch(setPage(ordersState.page + 1))}>{l('Next', '下一页')}</button>
             </div>
           </section>
 
@@ -1676,6 +1715,8 @@ function MobileMonitorPage() {
             <ExitEngineCompactPanel
               hidden
               token={token}
+              sessionScope={scopeKey}
+              tokenProvider={getToken}
               onOpenDetails={() => window.location.assign('/exit-engine')}
               onItemsChange={handleExitItemsChange}
             />
@@ -1880,13 +1921,14 @@ function SheetView({
 }
 
 function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; brokerAccountId: string | null }) {
-  const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
   const equity = useAppSelector((state) => state.account.summary?.equity ?? 0);
   const [range, setRange] = useState<EquityRange>('week');
   const [rows, setRows] = useState<BrokerAccountEquityRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'succeeded' | 'failed'>('loading');
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !brokerAccountId) {
       setStatus('failed');
       return;
@@ -1909,7 +1951,7 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
     return () => {
       active = false;
     };
-  }, [brokerAccountId, range, token]);
+  }, [brokerAccountId, range, scopeKey, getToken]);
 
   const points = useMemo(() => buildEquityPoints(rows, equity), [equity, rows]);
   const change = points.length > 1 ? points[points.length - 1].value - points[0].value : 0;
@@ -1955,7 +1997,7 @@ function StrategyDetailSheet({
   onClose: () => void;
 }) {
 
-  const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
 
   const isLegacy = !strategy.id.startsWith('spec-');
   const performance = strategy.performanceSnapshot ?? null;
@@ -1964,6 +2006,7 @@ function StrategyDetailSheet({
 
 
   useEffect(() => {
+    const token = getToken();
     if (isLegacy || !token || strategy.specDeploymentId == null) {
       return;
     }
@@ -1985,7 +2028,7 @@ function StrategyDetailSheet({
     return () => {
       active = false;
     };
-  }, [isLegacy, strategy.specDeploymentId, token]);
+  }, [isLegacy, strategy.specDeploymentId, scopeKey, getToken]);
 
   const dayValues = useMemo(() => {
     const pnlByDate = new Map<string, number>();
@@ -2041,7 +2084,7 @@ function StrategyPerformanceSheet({
   onClose: () => void;
 }) {
 
-  const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey, getToken } = useAuthenticatedScope();
 
   const [range, setRange] = useState<StrategyPerformanceRange>('day');
   const [specPerformanceMap, setSpecPerformanceMap] = useState<Record<number, SpecDeploymentPerformanceSummary>>({});
@@ -2053,6 +2096,7 @@ function StrategyPerformanceSheet({
 
 
   useEffect(() => {
+    const token = getToken();
     if (!token || !specIds) {
       return;
     }
@@ -2071,7 +2115,7 @@ function StrategyPerformanceSheet({
     return () => {
       active = false;
     };
-  }, [range, specIds, token]);
+  }, [range, specIds, scopeKey, getToken]);
 
   return (
     <MobileMonitorSheet title={l('Strategy performance', '策略绩效')} closeLabel={l('Close strategy performance', '关闭策略绩效')} onClose={onClose}>
@@ -2123,7 +2167,7 @@ function Field({ label, value, tone }: { label: string; value: string; tone?: 'p
 const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string, bars: MarketBar[]): TradeMarker[] =>
   orders
     .map((order): TradeMarker | null => {
-      const timestamp = resolveOrderTime(order);
+      const timestamp = normalizeServerTimestampToUtc(resolveOrderTime(order));
       if (!timestamp) {
         return null;
       }

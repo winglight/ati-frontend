@@ -30,6 +30,10 @@ assert(
   withoutTimezoneActual === withoutTimezoneExpected,
   'formatLocalDateTime should normalize UTC strings without timezone information'
 );
+assert(
+  formatLocalDateTime('2024-06-15T12:34:56') === withoutTimezoneExpected,
+  'ISO API timestamps without a timezone must use the same UTC convention as database timestamps'
+);
 
 const withTimezoneInput = '2024-06-15T12:34:56+08:00';
 const withTimezoneExpected = buildExpectedOutput(withTimezoneInput);

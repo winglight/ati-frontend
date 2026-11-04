@@ -10,6 +10,34 @@ const state = (daily_halt: boolean) => ({ daily_halt, halt_until: null,
   thresholds: { max_drawdown_ratio: .03 }, metrics: { drawdown_ratio: .0333 },
   triggers: { drawdown: true } });
 
+it('does not query on window focus, visibility, credential renewal or halt expiry timers', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalTimeout = window.setTimeout;
+  const timers: Array<() => void> = [];
+  let reads = 0;
+  let token = 'first';
+  const provider = () => token;
+  globalThis.fetch = async () => {
+    reads++;
+    return new Response(JSON.stringify({ ...state(true), halt_until: new Date(Date.now() + 1000).toISOString() }));
+  };
+  window.setTimeout = ((callback: () => void) => { timers.push(callback); return timers.length; }) as typeof window.setTimeout;
+  try {
+    const banner = () => <GlobalHaltBanner token={token} tokenProvider={provider}
+      sessionScope="same-user-session" brokerAccountId="a" revision="same-source" />;
+    const view = render(banner());
+    await waitFor(() => assert.equal(reads, 1));
+    for (let i = 0; i < 20; i++) {
+      token = `renewed-${i}`;
+      view.rerender(banner());
+      act(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+    }
+    await act(async () => { for (const callback of timers) callback(); });
+    assert.equal(reads, 1);
+    assert.equal(timers.length, 0);
+  } finally { cleanup(); globalThis.fetch = originalFetch; window.setTimeout = originalTimeout; }
+});
+
 it('uses current persisted state despite old unread alerts, and refreshes after clear and a new alert', async () => {
   const original = globalThis.fetch;
   let halted = false;
@@ -57,7 +85,7 @@ it('shows an active halt even without any unread alert, and keeps failed refresh
     const view = render(<GlobalHaltBanner token="token" brokerAccountId="a" revision="" />);
     await waitFor(() => assert(view.queryByRole('alert')));
     fail = true;
-    act(() => { window.dispatchEvent(new Event('focus')); });
+    act(() => { window.dispatchEvent(new Event('risk-global-halt-changed')); });
     await waitFor(() => assert(view.queryByRole('status')?.textContent?.includes('Unable to refresh')));
   } finally { cleanup(); globalThis.fetch = original; }
 });

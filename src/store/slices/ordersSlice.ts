@@ -118,6 +118,13 @@ const resolveMergedStatus = (
   if (existing.status === 'filled') {
     return 'filled';
   }
+  const cancelPending = /pendingcancel|pendingcxl|cancelsubmitted/.test(
+    (incoming.rawStatus ?? '').replace(/[\s_-]/g, '').toLowerCase()
+  );
+  if (incomingStatus === 'pending' && cancelPending &&
+      (existing.status === 'working' || existing.status === 'pending')) {
+    return 'pending';
+  }
   const existingFilled =
     typeof existing.filled === 'number' && Number.isFinite(existing.filled) ? existing.filled : 0;
   const incomingFilled =

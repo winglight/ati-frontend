@@ -28,6 +28,20 @@ const baseOrder = {
 
 const stateWithFilledOrder = reducer(createBaseState(), upsertOrder(baseOrder));
 
+const cancelPendingState = reducer(
+  reducer(createBaseState(), upsertOrder({ ...baseOrder, status: 'working', filled: 0 })),
+  updateOrder({ id: baseOrder.id, changes: { status: 'pending', rawStatus: 'PendingCancel' } })
+);
+assert(cancelPendingState.items[0].status === 'pending' &&
+  cancelPendingState.items[0].rawStatus === 'PendingCancel',
+  'A working order must enter cancellation-pending without being marked cancelled');
+const cancelledState = reducer(cancelPendingState,
+  updateOrder({ id: baseOrder.id, changes: { status: 'cancelled', rawStatus: 'Cancelled' } }));
+const staleCancelPendingState = reducer(cancelledState,
+  updateOrder({ id: baseOrder.id, changes: { status: 'pending', rawStatus: 'PendingCancel' } }));
+assert(staleCancelPendingState.items[0].status === 'cancelled',
+  'A stale pending cancellation must not resurrect a terminal order');
+
 const statusOnlyUpdate = {
   id: 'order-1',
   adapterId: 'ibkr_paper',

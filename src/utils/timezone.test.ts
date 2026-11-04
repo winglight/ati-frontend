@@ -15,7 +15,14 @@ const buildFormatter = (
   return new Intl.DateTimeFormat(locale, options);
 };
 
-const { formatWithTimezone, normalizeTimestampToUtc } = await import('./timezone.js');
+const { formatWithTimezone, normalizeTimestampToUtc, normalizeServerTimestampToUtc } = await import('./timezone.js');
+
+for (const input of ['2026-11-04T00:25:10', '2026-11-04 00:25:10', '2026-11-04T00:25:10Z', '2026-11-04T08:25:10+08:00']) {
+  assert(normalizeServerTimestampToUtc(input) === '2026-11-04T00:25:10.000Z',
+    `Server timestamp ${input} must identify the same UTC instant`);
+  assert(formatWithTimezone(normalizeServerTimestampToUtc(input), { hour: '2-digit', minute: '2-digit', hour12: false }, 'en-GB', 'Asia/Shanghai') === '08:25',
+    'Browser timezone conversion applies exactly once');
+}
 
 const SAMPLE_ISO = '2024-06-15T12:34:56Z';
 const OPTIONS: Intl.DateTimeFormatOptions = {

@@ -117,7 +117,7 @@ const BACKEND_STATUS_VALUES = new Set([
   'Unknown'
 ]);
 
-const mapStatusFilterToBackend = (status: string): string[] => {
+export const mapStatusFilterToBackend = (status: string): string[] => {
   if (BACKEND_STATUS_VALUES.has(status)) {
     return [status];
   }
@@ -283,7 +283,7 @@ const normalizeType = (value: string | null | undefined): OrderItem['type'] => {
   if (normalized === 'mkt' || normalized.includes('market')) {
     return 'market';
   }
-  if (normalized === 'stp' || normalized.includes('stop')) {
+  if (normalized.startsWith('stp') || normalized.includes('stop')) {
     return 'stop';
   }
   if (normalized === 'lmt' || normalized.includes('limit')) {
@@ -309,9 +309,9 @@ const STATUS_LOOKUP: Record<string, OrderItem['status']> = {
   cancelledpartial: 'cancelled',
   canceledpartial: 'cancelled',
   apicancelled: 'cancelled',
-  pendingcancel: 'cancelled',
-  pendingcxl: 'cancelled',
-  cancelsubmitted: 'cancelled',
+  pendingcancel: 'pending',
+  pendingcxl: 'pending',
+  cancelsubmitted: 'pending',
   rejected: 'rejected',
   decline: 'rejected',
   declined: 'rejected',
@@ -328,7 +328,8 @@ const STATUS_LOOKUP: Record<string, OrderItem['status']> = {
 
 const STATUS_PATTERNS: Array<[RegExp, OrderItem['status']]> = [
   [/inactive/, 'inactive'],
-  [/pendingcancel|cancelsubmit|apicancel/, 'cancelled'],
+  [/pendingcancel|pendingcxl|cancelsubmit/, 'pending'],
+  [/apicancel/, 'cancelled'],
   [/(cancel|cxl)/, 'cancelled'],
   [/(reject|declin)/, 'rejected'],
   [/(filled|execut|done|complete)/, 'filled'],
@@ -368,11 +369,11 @@ const normalizeStatus = (
   }
 ): OrderItem['status'] => {
   if (value === null || value === undefined) {
-    return resolveEffectiveFilledState(context) ? 'filled' : 'working';
+    return resolveEffectiveFilledState(context) ? 'filled' : 'pending';
   }
   const text = value.toString().trim();
   if (!text) {
-    return resolveEffectiveFilledState(context) ? 'filled' : 'working';
+    return resolveEffectiveFilledState(context) ? 'filled' : 'pending';
   }
 
   const canonical = normalizeStatusKey(text);
@@ -390,7 +391,7 @@ const normalizeStatus = (
     }
   }
 
-  return effectivelyFilled ? 'filled' : 'working';
+  return effectivelyFilled ? 'filled' : 'pending';
 };
 
 const extractRawStatus = (value: unknown): string | null => {

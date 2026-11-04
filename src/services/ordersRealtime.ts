@@ -3,12 +3,11 @@ import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
 import {
-  listOrders,
+  mapStatusFilterToBackend,
   mapOrderEventToChanges,
   mapOrderRecord,
   type OrderEventPayload
 } from './ordersApi';
-import { refreshAccountPositions, refreshAccountSummary } from '@store/thunks/account';
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
@@ -43,11 +42,11 @@ interface OrdersSnapshotPayload {
   hasNext?: unknown;
   metadata?: {
     timestamp?: unknown;
+    client_query?: string;
     query?: { filters?: Record<string, unknown> };
   } | null;
 }
 
-const DEFAULT_REFRESH_DEBOUNCE = 1200;
 const FAILURE_NOTIFICATION_DELAY_MS = 2500;
 
 const ORDER_STATUS_EVENTS = new Set(['filled', 'cancelled', 'canceled', 'apicancelled', 'rejected', 'inactive']);
@@ -70,13 +69,9 @@ const FAILURE_NOTIFICATION_STATUSES = new Set(['inactive', 'cancelled', 'cancele
 
 export class OrdersRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
-  private accountRefreshTimer: number | null = null;
   private started = false;
-  private pnlRefreshTimer: number | null = null;
-  private pnlRevision = 0;
   private snapshotAt = 0;
-  private pnlNeedsRefresh = false;
-  private pnlRefreshRunning = false;
+  private queryKey: string | null = null;
   private recentOrderNotifications = new Map<string, number>();
   private pendingFailureNotifications = new Map<string, number>();
   private readonly orderNotificationDedupeWindowMs = 4000;
@@ -84,13 +79,11 @@ export class OrdersRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
   private readonly stateProvider?: () => RootState;
-  private readonly refreshDebounceMs: number;
 
   constructor(options: OrdersRealtimeClientOptions) {
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
     this.stateProvider = options.stateProvider;
-    this.refreshDebounceMs = options.refreshDebounceMs ?? DEFAULT_REFRESH_DEBOUNCE;
   }
 
   async connect() {
@@ -103,13 +96,7 @@ export class OrdersRealtimeClient {
 
   async disconnect() {
     this.started = false;
-    this.pnlRevision += 1;
-    if (this.pnlRefreshTimer !== null) window.clearTimeout(this.pnlRefreshTimer);
-    this.pnlRefreshTimer = null;
-    if (this.accountRefreshTimer) {
-      window.clearTimeout(this.accountRefreshTimer);
-      this.accountRefreshTimer = null;
-    }
+    this.queryKey = null;
     this.clearPendingFailureNotifications();
     this.socketHandle?.dispose();
     this.socketHandle = null;
@@ -128,10 +115,7 @@ export class OrdersRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connected' }));
-        this.send({
-          action: 'subscribe',
-          topics: ['orders.status', 'orders.fill', 'orders.sync', 'orders.snapshot']
-        });
+        this.updateQuery(true);
       },
       onMessage: (data) => {
         this.handleMessage(data);
@@ -149,31 +133,34 @@ export class OrdersRealtimeClient {
     });
   }
 
-  private send(message: Record<string, unknown>) {
-    this.socketHandle?.send(message);
+  private selectedQueryKey(): string | null {
+    const selected = this.stateProvider?.().orders;
+    return selected ? JSON.stringify([selected.page, selected.pageSize, selected.filters]) : null;
   }
 
-  private shouldUseAccountRefreshFallback() {
-    if (!this.stateProvider) {
-      return true;
+  updateQuery(force = false) {
+    if (!this.started) return;
+    const selected = this.stateProvider?.().orders;
+    const key = this.selectedQueryKey();
+    if (!force && key === this.queryKey) return;
+    const filters = selected?.filters;
+    const sent = this.socketHandle?.send({
+      action: 'subscribe',
+      topics: ['orders.status', 'orders.fill', 'orders.sync', 'orders.snapshot'],
+      orders_query: {
+        page: selected?.page ?? 1, page_size: selected?.pageSize ?? 50,
+        scope: filters?.scope ?? 'all',
+        status: [...new Set((filters?.status ?? []).flatMap(mapStatusFilterToBackend))],
+        symbol: filters?.symbol.trim() || undefined, source: filters?.source.trim() || undefined,
+        strategy: filters?.strategy?.trim() || undefined,
+        include_deleted: filters?.includeDeleted ?? false,
+        query_id: key ?? ''
+      }
+    });
+    if (sent) {
+      this.queryKey = key;
+      this.snapshotAt = 0;
     }
-    const state = this.stateProvider();
-    const accountConnectionStatus = state.realtime.connections.account?.status;
-    return accountConnectionStatus !== 'connected';
-  }
-
-  private triggerAccountRefresh() {
-    if (!this.shouldUseAccountRefreshFallback()) {
-      return;
-    }
-    if (this.accountRefreshTimer) {
-      return;
-    }
-    this.accountRefreshTimer = window.setTimeout(() => {
-      this.accountRefreshTimer = null;
-      void this.dispatch(refreshAccountPositions());
-      void this.dispatch(refreshAccountSummary());
-    }, this.refreshDebounceMs);
   }
 
   private emitOrderNotification(payload: OrderEventPayload, timestamp?: string) {
@@ -468,6 +455,7 @@ export class OrdersRealtimeClient {
   }
 
   private handleMessage(raw: string) {
+    if (!this.started) return;
     let envelope: WebSocketEnvelope;
     try {
       envelope = JSON.parse(raw) as WebSocketEnvelope;
@@ -516,64 +504,10 @@ export class OrdersRealtimeClient {
     } as OrderEventPayload;
   }
 
-  private invalidateCanonicalPnl() {
-    this.pnlNeedsRefresh = true;
-    this.pnlRevision += 1;
-    this.scheduleCanonicalRefresh();
-  }
-
-  private scheduleCanonicalRefresh() {
-    if (!this.started || !this.stateProvider || this.pnlRefreshTimer !== null || this.pnlRefreshRunning) return;
-    this.pnlRefreshTimer = window.setTimeout(() => {
-      this.pnlRefreshTimer = null;
-      void this.refreshCanonicalPnl();
-    }, this.refreshDebounceMs);
-  }
-
   private hasQueryFilters(): boolean {
     const filters = this.stateProvider?.().orders.filters;
     return Boolean(filters && (filters.status.length || filters.symbol.trim() || filters.source.trim()
       || filters.strategy?.trim() || (filters.scope && filters.scope !== 'all')));
-  }
-
-  private async refreshCanonicalPnl() {
-    const token = this.tokenProvider();
-    const state = this.stateProvider?.();
-    if (!this.started || !token || !state) return;
-    const revision = this.pnlRevision;
-    const selection = JSON.stringify([state.orders.page, state.orders.pageSize, state.orders.filters]);
-    const { page, pageSize, filters } = state.orders;
-    this.pnlRefreshRunning = true;
-    try {
-      const result = await listOrders(token, {
-        page, pageSize, status: filters.status.length ? filters.status : undefined,
-        symbol: filters.symbol.trim() || undefined, source: filters.source.trim() || undefined,
-        includeDeleted: filters.includeDeleted, scope: filters.scope, strategy: filters.strategy || undefined
-      });
-      const current = this.stateProvider?.();
-      if (!this.started || this.tokenProvider() !== token || revision !== this.pnlRevision || !current
-        || selection !== JSON.stringify([current.orders.page, current.orders.pageSize, current.orders.filters])) return;
-      this.pnlNeedsRefresh = false;
-      if (this.hasQueryFilters()) {
-        this.dispatch(setOrdersSnapshot({ ...result, page, pageSize,
-          receivedAt: new Date().toISOString(), authoritativeQuery: true }));
-        return;
-      }
-      const visible = new Set(current.orders.items.map((order) => order.id));
-      for (const order of result.items) {
-        if (!visible.has(order.id) || order.pnlSource !== 'canonical_ledger') continue;
-        this.dispatch(updateOrder({ id: order.id, changes: {
-          pnl: order.pnl, realizedPnl: order.realizedPnl, unrealizedPnl: order.unrealizedPnl,
-          pnlEstimated: order.pnlEstimated, pnlSource: order.pnlSource, pnlQuality: order.pnlQuality,
-          brokerReportedPnl: order.brokerReportedPnl, commission: order.commission, commissionSource: order.commissionSource
-        } }));
-      }
-    } catch {
-      // Retry on the next source event or page load, never poll or substitute broker PnL.
-    } finally {
-      this.pnlRefreshRunning = false;
-      if (revision !== this.pnlRevision && this.pnlNeedsRefresh) this.scheduleCanonicalRefresh();
-    }
   }
 
   private handleEvent(envelope: WebSocketEnvelope) {
@@ -592,25 +526,6 @@ export class OrdersRealtimeClient {
       case 'orders.status':
         if (payload) {
           if (!this.hasQueryFilters()) this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
-          if (this.hasQueryFilters() || (payload as Record<string, unknown>).pnl_invalidated !== false) this.invalidateCanonicalPnl();
-          const statusText =
-            typeof payload.status === 'string' ? payload.status.trim().toLowerCase() : '';
-          const normalizedStatus = statusText.replace(/\s+/g, ' ');
-          if (payload.status_changed !== false) {
-            if (
-              [
-                'filled',
-                'cancelled',
-                'canceled',
-                'api cancelled',
-                'apicancelled',
-                'rejected',
-                'inactive'
-              ].some((token) => normalizedStatus.includes(token))
-            ) {
-              this.triggerAccountRefresh();
-            }
-          }
           if (payload.status_changed !== false) {
             this.emitOrderNotification(payload, envelope.timestamp);
           }
@@ -619,12 +534,10 @@ export class OrdersRealtimeClient {
       case 'orders.fill':
         if (payload) {
           if (!this.hasQueryFilters()) this.dispatch(upsertOrder(mapOrderRecord(this.canonicalPending(payload))));
-          this.invalidateCanonicalPnl();
           const update = mapOrderEventToChanges(this.canonicalPending(payload));
           if (update && !this.hasQueryFilters()) {
             this.dispatch(updateOrder(update));
           }
-          this.triggerAccountRefresh();
         }
         break;
       case 'orders.sync':
@@ -643,7 +556,6 @@ export class OrdersRealtimeClient {
     }
     const snapshot = payload as OrdersSnapshotPayload;
     if (!Array.isArray(snapshot.orders)) {
-      this.invalidateCanonicalPnl();
       return;
     }
     const orderRecords = snapshot.orders;
@@ -677,7 +589,12 @@ export class OrdersRealtimeClient {
     const state = this.stateProvider?.();
     const sourceAt = Date.parse(metadataTimestamp ?? '');
     if (Number.isFinite(sourceAt) && sourceAt < this.snapshotAt) return;
-    if (state) {
+    const scoped = snapshot.metadata?.client_query;
+    if (scoped !== undefined && scoped !== (this.selectedQueryKey() ?? '')) return;
+    if (scoped !== undefined && state &&
+      (page !== state.orders.page || pageSize !== state.orders.pageSize)) return;
+    if (scoped === undefined && this.queryKey !== null) return;
+    if (state && scoped === undefined) {
       const filters = snapshot.metadata?.query?.filters;
       const selected = state.orders;
       const sameFilters = filters !== undefined && filters !== null && !Array.isArray(filters)
@@ -692,34 +609,13 @@ export class OrdersRealtimeClient {
       const wanted = (selected.page - 1) * selected.pageSize;
       const end = Math.min(total, wanted + selected.pageSize);
       const covered = sameFilters && wanted >= first && end <= first + items.length;
-      if (!covered) {
-        // Missing page/filter coverage is a real recovery read, not polling.
-        this.invalidateCanonicalPnl();
-        return;
-      }
+      if (!covered) return;
       items = items.slice(wanted - first, end - first);
       page = selected.page;
       pageSize = selected.pageSize;
       hasNext = total > page * pageSize;
     }
-    const canonical = orderRecords.every((item) => item && typeof item === 'object'
-      && (item as Record<string, unknown>).pnl_source === 'canonical_ledger'
-      && typeof (item as Record<string, unknown>).pnl_quality === 'string'
-      && ['pnl', 'realized_pnl', 'unrealized_pnl', 'commission'].every((key) =>
-        Object.prototype.hasOwnProperty.call(item, key)));
-    if (canonical && Number.isFinite(sourceAt)) {
-      this.snapshotAt = sourceAt;
-      this.pnlRevision += 1; // reject older in-flight GET results
-      // This authoritative list already contains ledger projections. Receiving
-      // it is not itself an invalidation. Keep any real fill/status recovery:
-      // snapshot time is NOT an atomic ledger revision/acknowledgement.
-      // A credential renewal or failed read can leave a genuine fill/status
-      // invalidation pending without a timer. A new source snapshot may retry
-      // that work once; the snapshot itself never creates an invalidation.
-      if (this.pnlNeedsRefresh) this.scheduleCanonicalRefresh();
-    } else {
-      this.invalidateCanonicalPnl();
-    }
+    if (Number.isFinite(sourceAt)) this.snapshotAt = sourceAt;
 
     this.dispatch(
       setOrdersSnapshot({
@@ -728,6 +624,7 @@ export class OrdersRealtimeClient {
         page,
         pageSize,
         hasNext,
+        authoritativeQuery: scoped !== undefined,
         receivedAt: timestamp ?? metadataTimestamp ?? new Date().toISOString()
       })
     );

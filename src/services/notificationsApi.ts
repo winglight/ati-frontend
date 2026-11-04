@@ -1,5 +1,5 @@
 import type { NotificationItem } from '@features/dashboard/types';
-import { normalizeTimestampToUtc } from '../utils/timezone.js';
+import { normalizeServerTimestampToUtc } from '../utils/timezone.js';
 import { resolveRequestUrl } from './config.js';
 
 export interface NotificationRecordPayload {
@@ -150,8 +150,8 @@ const extractLocalizedContent = (
 
 export const mapNotificationRecord = (payload: NotificationRecordPayload): NotificationItem => {
   const metadata = (payload.metadata ?? {}) as Record<string, unknown>;
-  const timestamp = normalizeTimestampToUtc(payload.created_at) ?? payload.created_at ?? new Date().toISOString();
-  const acknowledgedAt = payload.read_at ? normalizeTimestampToUtc(payload.read_at) ?? payload.read_at : null;
+  const timestamp = normalizeServerTimestampToUtc(payload.created_at) ?? payload.created_at ?? new Date().toISOString();
+  const acknowledgedAt = payload.read_at ? normalizeServerTimestampToUtc(payload.read_at) ?? payload.read_at : null;
   const channel =
     extractString(metadata.channel) ??
     extractString(metadata.transport) ??

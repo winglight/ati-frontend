@@ -717,6 +717,8 @@
         "order_id_title": "Order ID {{id}}",
         "status": {
           "working": "Working",
+          "awaiting_trigger": "Awaiting trigger",
+          "cancel_pending": "Cancel pending",
           "pending": "Pending",
           "filled": "Filled",
           "cancelled": "Cancelled",

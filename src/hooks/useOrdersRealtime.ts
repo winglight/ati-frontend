@@ -41,8 +41,10 @@ export default function useOrdersRealtime(options?: UseOrdersRealtimeOptions) {
 
     clientRef.current = client;
     void client.connect();
+    const unsubscribeQuery = store.subscribe(() => client.updateQuery());
 
     return () => {
+      unsubscribeQuery();
       void client.disconnect();
       if (clientRef.current === client) {
         clientRef.current = null;

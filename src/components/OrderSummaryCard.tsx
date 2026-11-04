@@ -25,7 +25,8 @@ const statusClassMap: Record<OrderItem['status'], keyof typeof styles> = {
 };
 
 const isCancellable = (order: OrderItem): boolean =>
-  order.status === 'working' || order.status === 'pending';
+  (order.status === 'working' || order.status === 'pending') &&
+  !/pendingcancel|pendingcxl|cancelsubmitted/.test((order.rawStatus ?? '').replace(/[\s_-]/g, '').toLowerCase());
 
 const formatNumber = (value: number | null | undefined, fractionDigits = 2): string => {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -96,7 +97,12 @@ function OrderSummaryCard({
 }: OrderSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const statusClass = statusClassMap[order.status] ?? statusClassMap.working;
-  const statusLabel = t(`dashboard.orders.card.status.${order.status}`);
+  const rawStatus = (order.rawStatus ?? '').replace(/[\s_-]/g, '').toLowerCase();
+  const statusLabel = /pendingcancel|pendingcxl|cancelsubmitted/.test(rawStatus)
+    ? t('dashboard.orders.card.status.cancel_pending')
+    : rawStatus === 'presubmitted' && order.type === 'stop' && order.status === 'working'
+      ? t('dashboard.orders.card.status.awaiting_trigger')
+      : t(`dashboard.orders.card.status.${order.status}`);
   const cancellable = onCancel ? isCancellable(order) : false;
 
   const cardClass = clsx(styles.card, {
@@ -129,7 +135,7 @@ function OrderSummaryCard({
     ? order.stopPrice ?? order.price ?? order.limitPrice
     : order.limitPrice ?? order.price ?? order.stopPrice;
   const entryPrice = showExecutionPrice ? executionPrice : referencePrice;
-  const priceMarker = showExecutionPrice ? '' : 'M';
+  const priceMarker = { market: 'MKT', limit: 'LMT', stop: 'STP' }[order.type];
   const typeSummary = `${priceMarker}@${formatNumber(entryPrice, 2)}`;
   const lineOne = buildLineItems([
     { key: 'summary', text: `${sideText} ${quantityValue} / ${order.filled} / ${remainingValue}` },

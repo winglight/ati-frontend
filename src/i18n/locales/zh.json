@@ -717,6 +717,8 @@
         "order_id_title": "订单ID {{id}}",
         "status": {
           "working": "挂单",
+          "awaiting_trigger": "待触发",
+          "cancel_pending": "撤单中",
           "pending": "待触发",
           "filled": "已成交",
           "cancelled": "已撤销",
