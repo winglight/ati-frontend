@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
+import { hasCloudEnvironmentBinding, type LicenseSnapshot } from '@services/licenseApi';
 import { reportRequest, ReportRequestError, type OptimizationTask } from './reportsApi';
 import { money } from './AccountReport';
 import type { Period } from './PeriodNavigator';
@@ -35,7 +36,7 @@ const rationalePresets=[
   {label:['风险考量','Risk considerations'],text:['综合现阶段可用信息与风险考量，作出所选决定。','The selected decision reflects currently available information and risk considerations.']},
   {label:['后续核对','Future review'],text:['根据当前可用信息作出所选决定；如出现新信息，应重新核对。','The selected decision is based on currently available information; check again if new information emerges.']},
 ] as const;
-export default function OptimizationReports({token,period,packageIds=[],refreshVersion=0}:{token:string;period:Period;packageIds?:number[];refreshVersion?:number}) {
+export default function OptimizationReports({token,period,packageIds=[],refreshVersion=0,licenseSnapshot}:{token:string;period:Period;packageIds?:number[];refreshVersion?:number;licenseSnapshot?:LicenseSnapshot|null}) {
   const {i18n}=useTranslation();
   const zh=(i18n.resolvedLanguage??i18n.language).toLowerCase().startsWith('zh');
   const L=(z:string,e:string)=>zh?z:e;
@@ -152,6 +153,12 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
       <button aria-pressed={route==='local'} onClick={()=>setRoute('local')}><strong>{L('本地手动选择','Local manual selection')}</strong><span>{L('选择方案 → 确认实际变更 → 应用与效果','Select solution → Review effective changes → Application and effects')}</span><small>{L('无需云研究资格 · 当前应用能力尚未就绪','No cloud research qualification required · Application not yet available')}</small></button>
       <button aria-pressed={route==='cloud'} onClick={()=>setRoute('cloud')}><strong>{L('Cloud Studio 研究','Cloud Studio research')}</strong><span>{L('成交评估、计划、研究、独立验证、前向验证与决策','Assessment, planning, research, independent validation, forward validation and decisions')}</span><small>{L('可选云路线 · 仅显示已保存记录与真实状态','Optional cloud route · Saved records and actual states only')}</small></button>
     </div>}
+    {route==='cloud'&&<section className={styles.panel} aria-label={L('Cloud 绑定缓存','Cached Cloud binding')}>
+      <h3>{L('Cloud 绑定缓存','Cached Cloud binding')}</h3>
+      <p role="status">{licenseSnapshot==null?L('绑定记录未知：尚无缓存快照。','Binding record unknown: no cached snapshot is available.'):hasCloudEnvironmentBinding(licenseSnapshot)?L('缓存中有 Cloud 绑定记录。','The cache contains a Cloud binding record.'):L('缓存中未发现 Cloud 绑定记录。','No Cloud binding record was found in the cache.')}</p>
+      <p className={styles.muted}>{L('仅显示已有缓存，未经实时验证；不代表当前连接有效、会员有效或具备研究资格。本地手动路线不受此状态限制。','Existing cache only, not verified in real time. This does not prove an active connection, valid membership, or research eligibility. Local manual selection is not restricted by this status.')}</p>
+      <a href="/onboarding">{L('前往 Cloud 连接设置（手动操作）','Open Cloud connection setup (manual action)')}</a>
+    </section>}
     {route==='local'&&!selected&&<section className={styles.optimizationWorkspace} aria-label={L('本地手动选择','Local manual selection')}>
       <nav className={styles.optimizationSteps} aria-label={L('本地步骤','Local steps')}>{[['select','选择方案','Select solution'],['review','确认实际变更','Review effective changes'],['effect','应用与效果','Application and effects']].map(([key,z,e],index)=><button key={key} aria-current={localStep===key?'step':undefined} onClick={()=>setLocalStep(key)}><span>{index+1}</span>{L(z,e)}</button>)}</nav>
       <div className={styles.optimizationMain}><section className={styles.panel}><h3>{localStep==='select'?L('选择已有本地方案','Select an existing local solution'):localStep==='review'?L('核对最终有效配置','Review the effective configuration'):L('应用与效果','Application and effects')}</h3><p>{localStep==='select'?L('本地手选不要求绑定 Cloud Studio、云会员或研究绩效资格。当前尚未接入完整方案目录，不能把已知版本元数据当成可应用方案。','Local manual selection does not require Cloud Studio binding, cloud membership, or research qualification. The complete solution catalog is not connected; known version metadata is not an applicable solution.'):localStep==='review'?L('尚无可核验的完整当前值与最终值对照。需要同时说明策略逻辑、Risk、EE、数量和部署覆盖项，并绑定同一份预览内容。','A verifiable, complete current-versus-target comparison is not available. It must include strategy logic, Risk, EE, quantity and deployment overrides bound to the same preview.'):L('当前无法安全确认应用或回滚，未执行任何配置变更。完整差异、并发检查、持仓与挂单边界以及运行时确认尚未接通。','Application and rollback cannot currently be confirmed safely. No configuration was changed. Complete differences, concurrency checks, position/order boundaries and runtime acknowledgement are not connected.')}</p><div className={styles.notice}>{L('此步骤暂不可用。无需通过研究或更换会员来解锁；等待产品能力接入。','This step is unavailable. Research or a different membership will not unlock it; product integration is required.')}</div><div className={styles.optimizationActions}><button onClick={()=>setRoute('cloud')}>{L('查看云研究记录','View cloud research records')}</button></div></section></div>
