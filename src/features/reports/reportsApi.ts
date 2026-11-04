@@ -4,7 +4,7 @@ import type { Period } from './PeriodNavigator';
 
 export interface Metrics {
   netRealizedPnl: string | null; grossRealizedPnl: string | null; fees: string | null;
-  tradeCount: number; winRate: number | null; currency: string | null;
+  tradeCount: number; realizedTradeCount?: number; completedTradeCount?: number; fillCount?: number; filledOrderCount?: number; winRate: number | null; currency: string | null;
   profitFactor: number | null; maxDrawdown?: string | null; sharpe?: number | null;
 }
 export interface ReportExclusion {
@@ -99,6 +99,7 @@ export const combinationDaysRequest = (comboId: string, page: number, token: str
   reportRequest<CombinationDaysPage>(`/combinations/${encodeURIComponent(comboId)}/days?${new URLSearchParams({page:String(page),page_size:String(COMBINATION_DAYS_PAGE_SIZE)})}`, token, signal);
 
 export interface OptimizationTask {
+  tradeCounts?: {realized:number|null;completed:number|null};
   id: string; name: string; packageId: number; revision: number; state: string; kind: string;
   evidenceHash: string; previewHash: string; createdAt: string;
   evidence: { scope: {from: string; toExclusive: string}; ledger: { metrics: Metrics; quality: AccountSnapshot['quality']; reportingScope?: ReportingScope; ledgerRevision: string }; specHash: string | null; latestVersionId: number | null; configurations: Array<{deploymentId: number; deploymentVersion: number; versionId: number}> };

@@ -38,17 +38,19 @@ async function openDetail(): Promise<HTMLElement> {
   const dialog = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(id))).length === before + 2, 'Detail reads completed'));
   fireEvent.click(within(dialog).getByRole('button', { name: /^2\s*研究计划$/ }));
-  return dialog;
+  fireEvent.click(within(dialog).getByRole('button', {name:'编辑研究计划'}));
+  return document.body;
 }
 const zhFields = (dialog: HTMLElement) => ({
   objective: within(dialog).getByLabelText('优化目标') as HTMLTextAreaElement,
   stop: within(dialog).getByLabelText('停止条件') as HTMLTextAreaElement,
-  axis: within(dialog).getByLabelText('研究方向') as HTMLSelectElement,
+  axis: within(dialog).getByRole('radiogroup', {name:'研究方向'}) as HTMLFieldSetElement,
   tolerance: within(dialog).getByLabelText('净经济性容忍值') as HTMLInputElement,
   months: within(dialog).getByLabelText('复评间隔（月）') as HTMLInputElement,
   limit: within(dialog).getByLabelText('候选上限（留空不限）') as HTMLInputElement
 });
-const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
+const change = (element: HTMLElement, value: string) => element.getAttribute('role') === 'radiogroup' ? fireEvent.click(element.querySelector(`button[value="${value}"]`)!) : fireEvent.change(element, { target: { value } });
+const axisValue = (group:HTMLElement) => group.querySelector('[aria-checked=true]')?.getAttribute('value');
 const expectRequired = (field: HTMLTextAreaElement) => {
   assert(field.getAttribute('aria-required') === 'true', 'Required field exposes aria-required');
   const label = field.closest('label');
@@ -60,7 +62,7 @@ const expectValidation = async (dialog: HTMLElement, firstInvalid: HTMLElement, 
   const before = calls.length;
   fireEvent.click(within(dialog).getByRole('button', { name: '保存研究计划' }));
   const prompt = await screen.findByRole('dialog', { name: '检查研究计划' });
-  assert(screen.getAllByRole('dialog').length === 1, 'The workspace opens only one validation dialog');
+  assert(screen.getAllByRole('dialog').length === 2, 'The workspace opens only one validation dialog');
   assert(prompt.contains(document.activeElement), 'Validation dialog owns focus while open');
   const expected = kind === 'text' ? '请填写目标和停止条件，各不超过 4000 字。' : '请检查数值：容忍值不得小于 0，复评间隔为 1–120 个月，候选上限为空或正整数。';
   assert((prompt.textContent ?? '').includes(expected), 'Validation dialog explains the specific problem');
@@ -81,7 +83,7 @@ try {
   let fields = zhFields(dialog);
   assert(fields.objective.value.trim() && fields.stop.value.trim(), 'A useful default plan has editable objective and stop condition');
   const defaultObjective = fields.objective.value, defaultStop = fields.stop.value;
-  assert(fields.axis.value === 'EE', 'Default direction is exit and risk');
+  assert(axisValue(fields.axis) === 'EE', 'Default direction is exit and risk');
   assert(fields.tolerance.value === '0' && fields.months.value === '1' && fields.limit.value === '', 'Numeric defaults remain zero, one month and unlimited');
   assert(within(dialog).getByText(/不会自动监控或执行.*保存后计划不可修改/), 'The form explains that these notes are not automated and a saved plan cannot be edited');
   expectRequired(fields.objective);
@@ -98,7 +100,7 @@ try {
   let translatedObjective = (within(dialog).getByLabelText('Research objective') as HTMLTextAreaElement).value;
   let translatedStop = (within(dialog).getByLabelText('Stop condition') as HTMLTextAreaElement).value;
   assert(translatedObjective.trim() && translatedStop.trim() && translatedObjective !== zhDefault[0] && translatedStop !== zhDefault[1], 'Both default examples follow the language');
-  assert((within(dialog).getByLabelText('Research direction') as HTMLSelectElement).value === 'PARAMETERS', 'Changing language preserves selected direction');
+  assert(axisValue(within(dialog).getByRole('radiogroup',{name:'Research direction'})) === 'PARAMETERS', 'Changing language preserves selected direction');
   assert((within(dialog).getByLabelText('Economic tolerance') as HTMLInputElement).value === '1.5' && (within(dialog).getByLabelText('Review interval (months)') as HTMLInputElement).value === '6' && (within(dialog).getByLabelText('Candidate limit (leave blank for no limit)') as HTMLInputElement).value === '4', 'Changing language preserves numbers');
   await noRequests(beforeLocal);
   await switchLanguage('zh');
@@ -110,7 +112,7 @@ try {
     fields = zhFields(dialog);
     assert(fields.objective.value.trim() && fields.stop.value.trim(), 'Each preset fills both editable text fields');
     assert(`${fields.objective.value}|${fields.stop.value}` !== previous, 'Each preset changes the example plan');
-    assert(fields.axis.value === 'PARAMETERS', 'Preset preserves the selected research direction');
+    assert(axisValue(fields.axis) === 'PARAMETERS', 'Preset preserves the selected research direction');
     assert(fields.tolerance.value === '1.5' && fields.months.value === '6' && fields.limit.value === '4', 'Preset does not change numeric fields');
     previous = `${fields.objective.value}|${fields.stop.value}`;
     await noRequests(beforeLocal);
@@ -153,7 +155,7 @@ try {
   change(fields.stop, `${presetStop}!`); change(fields.stop, presetStop);
   await switchLanguage('en');
   assert((within(dialog).getByLabelText('Research objective') as HTMLTextAreaElement).value === presetObjective && (within(dialog).getByLabelText('Stop condition') as HTMLTextAreaElement).value === presetStop, 'User edits identical to preset text remain user-owned');
-  assert((within(dialog).getByLabelText('Research direction') as HTMLSelectElement).value === 'PARAMETERS' && (within(dialog).getByLabelText('Economic tolerance') as HTMLInputElement).value === '1.5' && (within(dialog).getByLabelText('Review interval (months)') as HTMLInputElement).value === '6' && (within(dialog).getByLabelText('Candidate limit (leave blank for no limit)') as HTMLInputElement).value === '4', 'Direction and numeric values survive all language changes');
+  assert(axisValue(within(dialog).getByRole('radiogroup',{name:'Research direction'})) === 'PARAMETERS' && (within(dialog).getByLabelText('Economic tolerance') as HTMLInputElement).value === '1.5' && (within(dialog).getByLabelText('Review interval (months)') as HTMLInputElement).value === '6' && (within(dialog).getByLabelText('Candidate limit (leave blank for no limit)') as HTMLInputElement).value === '4', 'Direction and numeric values survive all language changes');
   await noRequests(beforeLocal);
   await switchLanguage('zh');
   fields = zhFields(dialog);
@@ -163,7 +165,7 @@ try {
   await switchLanguage('en');
   assert((within(dialog).getByLabelText('Research objective') as HTMLTextAreaElement).value === 'My own research objective', 'Language switch preserves user objective');
   assert((within(dialog).getByLabelText('Stop condition') as HTMLTextAreaElement).value === 'My own stop condition', 'Language switch preserves user stop condition');
-  assert((within(dialog).getByLabelText('Research direction') as HTMLSelectElement).value === 'PARAMETERS', 'Language switch preserves direction');
+  assert(axisValue(within(dialog).getByRole('radiogroup',{name:'Research direction'})) === 'PARAMETERS', 'Language switch preserves direction');
   assert(within(dialog).getByRole('group', { name: 'Plan presets' }), 'Preset group is localized');
   assert(within(dialog).getByText(/not automatically monitored or executed.*cannot be edited after saving/i), 'English explains the non-automatic and immutable nature of the plan');
   for (const name of [/Balanced improvement.*preset/i, /Reduce drawdown.*preset/i, /Check robustness.*preset/i]) assert(within(dialog).getByRole('button', { name }), 'Preset button is localized');
@@ -178,18 +180,18 @@ try {
   change(fields.objective, '  User goal  '); change(fields.stop, '  \n  ');
   await expectValidation(dialog, fields.stop);
   change(fields.stop, '  User stop  ');
-  const unchangedValues = [fields.axis.value, fields.tolerance.value, fields.months.value, fields.limit.value];
+  const unchangedValues = [axisValue(fields.axis), fields.tolerance.value, fields.months.value, fields.limit.value];
   const overlongObjective = `  ${'🦋'.repeat(4001)}  `;
   change(fields.objective, overlongObjective);
   await expectValidation(dialog, fields.objective);
   assert(fields.objective.value === overlongObjective && fields.stop.value === '  User stop  ', 'Objective validation does not replace the user text');
-  assert(JSON.stringify([fields.axis.value, fields.tolerance.value, fields.months.value, fields.limit.value]) === JSON.stringify(unchangedValues), 'Objective validation leaves direction and numeric fields unchanged');
+  assert(JSON.stringify([axisValue(fields.axis), fields.tolerance.value, fields.months.value, fields.limit.value]) === JSON.stringify(unchangedValues), 'Objective validation leaves direction and numeric fields unchanged');
   change(fields.objective, '  User goal  ');
   const overlongStop = `  ${'🚀'.repeat(4001)}  `;
   change(fields.stop, overlongStop);
   await expectValidation(dialog, fields.stop);
   assert(fields.objective.value === '  User goal  ' && fields.stop.value === overlongStop, 'Stop validation does not replace the user text');
-  assert(JSON.stringify([fields.axis.value, fields.tolerance.value, fields.months.value, fields.limit.value]) === JSON.stringify(unchangedValues), 'Stop validation leaves direction and numeric fields unchanged');
+  assert(JSON.stringify([axisValue(fields.axis), fields.tolerance.value, fields.months.value, fields.limit.value]) === JSON.stringify(unchangedValues), 'Stop validation leaves direction and numeric fields unchanged');
   change(fields.stop, '  User stop  ');
   for (const [field, value] of [[fields.tolerance, '-1'], [fields.months, '0'], [fields.months, '121'], [fields.limit, '0']] as const) {
     const old = field.value;
@@ -208,9 +210,10 @@ try {
   assert(postCalls().length === 0, 'Closing a draft does not submit it');
   dialog = await openDetail();
   fields = zhFields(dialog);
-  assert(fields.objective.value === defaultObjective && fields.stop.value === defaultStop && fields.axis.value === 'EE', 'Reopening restores the default plan');
+  assert(fields.objective.value === defaultObjective && fields.stop.value === defaultStop && axisValue(fields.axis) === 'EE', 'Reopening restores the default plan');
   assert(fields.tolerance.value === '0' && fields.months.value === '1' && fields.limit.value === '', 'Reopening restores numeric defaults');
   const beforeCloseButton = calls.length;
+  fireEvent.keyDown(window, { key:'Escape' });
   fireEvent.click(within(dialog).getByRole('button', { name: '← 返回优化任务' }));
   await waitFor(() => assert(!screen.queryByRole('region', { name: 'Momentum' }), 'Back button closes idle workspace'));
   await noRequests(beforeCloseButton);
@@ -230,10 +233,10 @@ try {
   for (const control of Object.values(fields)) assert(control.disabled, 'Every plan field is disabled while saving');
   const presetButtons = [/控制回撤.*预设/, /检查稳健性.*预设/, /平衡改进.*预设/].map(name => within(dialog).getByRole('button', { name }) as HTMLButtonElement);
   assert(presetButtons.every(button => button.disabled), 'All preset buttons are disabled while saving');
-  const busyValues = Object.values(fields).map(control => control.value);
+  const busyValues = Object.values(fields).map(control => 'value' in control ? control.value : axisValue(control));
   await user.click(fields.objective); await user.keyboard('unexpected');
   await user.click(presetButtons[0]);
-  assert(JSON.stringify(Object.values(fields).map(control => control.value)) === JSON.stringify(busyValues), 'Disabled fields and presets do not respond while saving');
+  assert(JSON.stringify(Object.values(fields).map(control => 'value' in control ? control.value : axisValue(control))) === JSON.stringify(busyValues), 'Disabled fields and presets do not respond while saving');
   fireEvent.click(pendingSave); fireEvent.click(pendingSave);
   assert(postCalls().length === 1, 'Double click while busy does not duplicate the command');
   const body = postCalls()[0].body as Record<string, unknown>;

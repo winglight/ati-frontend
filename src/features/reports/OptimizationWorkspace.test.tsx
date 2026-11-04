@@ -58,7 +58,7 @@ const openTask = async (task: OptimizationTask): Promise<HTMLElement> => {
 try {
   await switchLanguage('en');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
-  await waitFor(() => assert(calls.length === 2, 'Only the initial task and strategy reads occur'));
+  await noRequests(0, 'Hidden cloud route does not fetch task or strategy data');
   const localRoute = screen.getByRole('button', { name: /^Local manual selection/ });
   const cloudRoute = screen.getByRole('button', { name: /^Cloud Studio research/ });
   assert(localRoute.getAttribute('aria-pressed') === 'true' && cloudRoute.getAttribute('aria-pressed') === 'false', 'Local manual selection is the initial route');
@@ -76,7 +76,7 @@ try {
     assert(within(local).getByRole('heading', { name: localHeadings[index] }), 'Each local step displays its own explanation');
     assert(within(local).getByText(/This step is unavailable\. Research or a different membership will not unlock it/), 'Local capability gaps are not presented as research or membership gates');
     assert(!within(local).queryByRole('textbox') && !within(local).queryByRole('combobox') && !within(local).queryByRole('button', { name: /Confirm|Apply|Rollback/ }), 'Unavailable local steps offer no fabricated solution or write control');
-    await noRequests(2, 'Local navigation neither writes nor fetches new data');
+    await noRequests(0, 'Local navigation neither writes nor fetches cloud data');
   }
 
   fireEvent.click(cloudRoute);
@@ -110,20 +110,23 @@ try {
   assert(within(nav).getAllByRole('button').length === 6, 'Cloud workspace has exactly six stages');
   const count = calls.length;
   selectStage(detail, 1);
-  const objective = within(detail).getByRole('textbox', { name: 'Research objective' }) as HTMLTextAreaElement;
-  const stop = within(detail).getByRole('textbox', { name: 'Stop condition' }) as HTMLTextAreaElement;
+  fireEvent.click(within(detail).getByRole('button',{name:'Edit research plan'}));
+  const planDialog=screen.getByRole('dialog',{name:'Edit research plan'});
+  const objective = within(planDialog).getByRole('textbox', { name: 'Research objective' }) as HTMLTextAreaElement;
+  const stop = within(planDialog).getByRole('textbox', { name: 'Stop condition' }) as HTMLTextAreaElement;
   const planForm = objective.closest('form');
   assert(planForm, 'Plan has an explicit submit form');
   change(objective, 'Keep my edited objective'); change(stop, 'Keep my edited stop condition');
+  fireEvent.keyDown(document,{key:'Escape'});
   for (let index = 0; index < stageNames.length; index++) {
     selectStage(detail, index);
     if (index === 0) assert(within(detail).getByRole('heading', { name: 'Frozen trade facts' }), 'Assessment shows frozen evidence');
-    if (index === 1) assert(within(detail).getByRole('button', { name: 'Save research plan' }), 'Plan exposes its own save action');
+    if (index === 1) assert(within(detail).getByRole('button', { name: 'Edit research plan' }), 'Plan exposes its own save action');
     if (index === 2) assert(within(detail).getByRole('heading', { name: 'Research has not started' }), 'Research shows the actual missing-study state');
     if (index === 3) assert(within(detail).getByRole('heading', { name: 'No candidate is ready for verification' }), 'Independent validation explains the missing candidate catalog');
     if (index === 4) assert(within(detail).getByRole('heading', { name: 'Forward validation has not started' }), 'Forward validation shows unmet prerequisites');
     if (index === 5) assert(within(detail).getByRole('heading', { name: 'Configuration application is unavailable' }), 'Decision explains the application capability gap');
-    assert(Boolean(within(detail).queryByRole('button', { name: 'Save research plan' })) === (index === 1), 'Plan submission is visible only in the plan stage');
+    assert(Boolean(within(detail).queryByRole('button', { name: 'Edit research plan' })) === (index === 1), 'Plan submission is visible only in the plan stage');
     assert(Boolean(within(detail).queryByRole('button', { name: 'Record decision' })) === (index === 5), 'Decision submission is visible only in the decision stage');
     assert(!within(detail).queryByRole('button', { name: /Confirm application|Preview rollback|Verify and freeze candidate/ }), 'Unavailable candidate and application actions are never exposed');
     await noRequests(count, 'Stage navigation does not trigger research, commands or reconciliation');
@@ -143,8 +146,11 @@ try {
   assert(within(detail).getByRole('button', { name: /^3\s*研究进度$/ }).getAttribute('aria-current') === 'step', 'Language changes preserve the active stage');
   await switchLanguage('en');
   selectStage(detail, 1);
-  assert((within(detail).getByRole('textbox', { name: 'Research objective' }) as HTMLTextAreaElement).value === 'Keep my edited objective', 'Draft objective survives stage and language changes');
-  assert((within(detail).getByRole('textbox', { name: 'Stop condition' }) as HTMLTextAreaElement).value === 'Keep my edited stop condition', 'Draft stop condition survives stage and language changes');
+  fireEvent.click(within(detail).getByRole('button',{name:'Edit research plan'}));
+  const reopenedPlan=screen.getByRole('dialog',{name:'Edit research plan'});
+  assert((within(reopenedPlan).getByRole('textbox', { name: 'Research objective' }) as HTMLTextAreaElement).value === 'Keep my edited objective', 'Draft objective survives stage and language changes');
+  assert((within(reopenedPlan).getByRole('textbox', { name: 'Stop condition' }) as HTMLTextAreaElement).value === 'Keep my edited stop condition', 'Draft stop condition survives stage and language changes');
+  fireEvent.keyDown(document,{key:'Escape'});
   selectStage(detail, 5);
   assert((within(detail).getByRole('textbox', { name: 'Decision rationale' }) as HTMLTextAreaElement).value === 'Keep my decision explanation', 'Draft decision explanation survives navigation and language changes');
   assert((within(detail).getByRole('radio', { name: 'Gather more evidence' }) as HTMLInputElement).checked, 'Explicit decision choice survives navigation and language changes');

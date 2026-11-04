@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import OptimizationReports from './OptimizationReports';
+import type { OptimizationTask } from './reportsApi';
+import type { LicenseSnapshot } from '@services/licenseApi';
+const originalFetch=globalThis.fetch;
+const task:OptimizationTask={id:'counts-fixture',name:'Partial realization fixture',packageId:1,revision:1,state:'ASSESSMENT_READY',kind:'TASK',evidenceHash:'fixture',previewHash:'fixture',createdAt:'2026-11-04T00:00:00Z',tradeCounts:{realized:1,completed:0},evidence:{scope:{from:'2026-11-01T00:00:00Z',toExclusive:'2026-12-01T00:00:00Z'},ledger:{metrics:{netRealizedPnl:'12.50',grossRealizedPnl:'13',fees:'.5',tradeCount:0,winRate:null,currency:'USD',profitFactor:null},quality:{status:'PARTIAL',issues:[]},ledgerRevision:'fixture'},specHash:null,latestVersionId:null,configurations:[]}};
+const calls:Array<{url:string;body:unknown}>=[];
+globalThis.fetch=async (input,init)=>{const url=String(input),body=init?.body?JSON.parse(String(init.body)):undefined;calls.push({url,body});
+ if(url.endsWith('/commit_plan'))return new Response(JSON.stringify({...task,state:'WAITING_AGENT',revision:2,plan:body}));
+ if(url.endsWith('/strategies'))return new Response(JSON.stringify({items:[]}));
+ if(url.endsWith('/optimization'))return new Response(JSON.stringify({items:[task]}));
+ return new Response(JSON.stringify(task));};
+try {
+ const view=render(<OptimizationReports token="fixture" period={{grain:'month',anchorDate:'2026-11-04'}} licenseSnapshot={{environment_id:'test-environment'} as LicenseSnapshot}/>);
+ assert.equal(view.getByRole('button',{name:/Cloud Studio 研究/}).getAttribute('aria-pressed'),'true');
+ await waitFor(()=>assert(view.getByText(task.name)));
+ fireEvent.click(view.getByRole('button',{name:'查看任务'}));
+ const region=await view.findByRole('region',{name:task.name});
+ const count=within(region).getByText('已实现交易次数');assert.equal(count.nextElementSibling?.textContent,'1');
+ assert.equal(within(region).getByText('完整平仓轮次').nextElementSibling?.textContent,'0');
+ assert(within(region).getByText('部分匹配（已匹配部分可用）'));
+ assert.equal(view.queryByLabelText('优化目标'),null,'Main page has no inline creation form');
+ fireEvent.click(within(region).getByRole('button',{name:'编辑研究计划'}));
+ const dialog=view.getByRole('dialog',{name:'编辑研究计划'});
+ fireEvent.click(within(dialog).getByRole('radio',{name:'参数'}));
+ assert.equal(within(dialog).getByRole('radio',{name:'参数'}).getAttribute('aria-checked'),'true');
+ fireEvent.click(within(dialog).getByRole('button',{name:'保存研究计划'}));
+ await waitFor(()=>assert(view.getByText(/研究未启动。计划已保存成功/)));
+ assert.equal(calls.filter(c=>c.body).length,1,'Saving a plan sends no start/research invocation');
+ assert.equal((calls.find(c=>c.body)?.body as {axis:string}).axis,'PARAMETERS');
+} finally {cleanup();globalThis.fetch=originalFetch;}

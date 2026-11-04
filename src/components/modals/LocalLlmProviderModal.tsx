@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
@@ -19,19 +19,19 @@ interface LocalLlmProviderModalProps {
 }
 
 const emptyDraft = (): LocalLlmProviderWrite => ({
-  providerType: 'web_ai',
-  name: 'Web-to-AI',
-  baseUrl: '',
-  model: 'gpt-4o-mini',
+  providerType: 'local_agent',
+  name: 'Local Agent',
+  baseUrl: 'http://host.docker.internal:9010',
+  model: 'codex',
   enabled: true,
   timeoutSeconds: 120
 });
 
 const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
-  providerType: value.providerType,
-  name: value.name,
-  baseUrl: value.baseUrl,
-  model: value.model,
+  providerType: value.providerType === 'web_ai' ? 'local_agent' : value.providerType,
+  name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
+  baseUrl: value.providerType === 'web_ai' || (value.providerType === 'local_agent' && !value.baseUrl) ? emptyDraft().baseUrl : value.baseUrl,
+  model: value.providerType === 'web_ai' ? 'codex' : value.model,
   enabled: value.enabled,
   timeoutSeconds: value.timeoutSeconds
 });
@@ -39,6 +39,10 @@ const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
 function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const { t } = useTranslation();
   const token = useAppSelector((state) => state.auth.token);
+  const inFlight = useRef(false);
+  const loadErrorText = useRef('');
+  loadErrorText.current = t('spec_panel.provider.errors.load');
+  const [showHelp, setShowHelp] = useState(false);
   const [status, setStatus] = useState<LocalLlmProviderStatus | null>(null);
   const [draft, setDraft] = useState<LocalLlmProviderWrite>(emptyDraft);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
@@ -47,7 +51,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    if (!open || !token) return;
+    if (!open || !token || inFlight.current) return;
     let active = true;
     setBusy('load');
     setError(null);
@@ -60,7 +64,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
         setApiKeyDraft('');
       })
       .catch((nextError) => {
-        if (active) setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.load'));
+        if (active) setError(nextError instanceof Error ? nextError.message : loadErrorText.current);
       })
       .finally(() => {
         if (active) setBusy(null);
@@ -68,7 +72,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     return () => {
       active = false;
     };
-  }, [open, t, token]);
+  }, [open, token]);
 
   const payload = useMemo<LocalLlmProviderWrite>(
     () => ({
@@ -83,22 +87,17 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     setDraft((current) => ({
       ...current,
       providerType,
-      name:
-        providerType === 'web_ai'
-          ? 'Web-to-AI'
-          : providerType === 'openai'
-            ? 'OpenAI'
-            : 'OpenAI Compatible',
-      baseUrl:
-        providerType === 'openai' && !current.baseUrl.trim()
-          ? 'https://api.openai.com'
-          : current.baseUrl
+      name: providerType === 'local_agent' ? 'Local Agent' : providerType === 'openai' ? 'OpenAI' : 'OpenAI Compatible',
+      model: providerType === 'local_agent' ? 'codex' : current.providerType === 'local_agent' ? 'gpt-4o-mini' : current.model,
+      baseUrl: providerType === 'local_agent' ? 'http://host.docker.internal:9010' : providerType === 'openai' ? 'https://api.openai.com' : current.providerType === 'local_agent' ? '' : current.baseUrl
     }));
+    setApiKeyDraft('');
     setTestResult(null);
   };
 
   const handleSave = async () => {
-    if (!token) return;
+    if (!token || inFlight.current) return;
+    inFlight.current = true;
     setBusy('save');
     setError(null);
     setTestResult(null);
@@ -111,12 +110,14 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.save'));
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   };
 
   const handleTest = async () => {
-    if (!token) return;
+    if (!token || inFlight.current) return;
+    inFlight.current = true;
     setBusy('test');
     setError(null);
     setTestResult(null);
@@ -131,12 +132,14 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.test'));
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   };
 
   const handleClear = async () => {
-    if (!token || !window.confirm(t('spec_panel.provider.clear_confirm'))) return;
+    if (!token || inFlight.current || !window.confirm(t('spec_panel.provider.clear_confirm'))) return;
+    inFlight.current = true;
     setBusy('clear');
     setError(null);
     setTestResult(null);
@@ -148,6 +151,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.clear'));
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   };
@@ -178,7 +182,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
             onChange={(event) => updateType(event.target.value as LocalLlmProviderType)}
             disabled={Boolean(busy)}
           >
-            <option value="web_ai">Web-to-AI</option>
+            <option value="local_agent">{t('spec_panel.provider.local_agent')}</option>
             <option value="openai">OpenAI</option>
             <option value="openai_compatible">{t('spec_panel.provider.openai_compatible')}</option>
           </select>
@@ -197,7 +201,8 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
           <span>{t('spec_panel.provider.base_url')}</span>
           <input
             value={draft.baseUrl}
-            placeholder={draft.providerType === 'web_ai' ? 'http://127.0.0.1:9000' : 'https://api.openai.com'}
+            placeholder={draft.providerType === 'local_agent' ? 'http://host.docker.internal:9010' : 'https://api.openai.com'}
+            aria-describedby={draft.providerType === 'local_agent' ? 'local-agent-hint' : undefined}
             onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
             disabled={Boolean(busy)}
           />
@@ -205,11 +210,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
 
         <label className={styles.field}>
           <span>{t('spec_panel.provider.model')}</span>
-          <input
-            value={draft.model}
-            onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
-            disabled={Boolean(busy)}
-          />
+          {draft.providerType === 'local_agent' ? <select aria-describedby="local-agent-hint" value={draft.model} disabled={Boolean(busy)} onChange={event => {setDraft(current => ({...current,model:event.target.value}));setTestResult(null);}}><option value="codex">Codex</option><option value="claude">Claude</option></select> : <input value={draft.model} onChange={event => setDraft(current => ({...current,model:event.target.value}))} disabled={Boolean(busy)} />}
         </label>
 
         <label className={styles.field}>
@@ -225,12 +226,12 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
         </label>
 
         <label className={styles.field}>
-          <span>{t('spec_panel.provider.api_key')}</span>
+          <span>{t(draft.providerType === 'local_agent' ? 'spec_panel.provider.bridge_token' : 'spec_panel.provider.api_key')}</span>
           <input
             type="password"
             autoComplete="new-password"
             value={apiKeyDraft}
-            placeholder={status?.apiKeyConfigured ? t('spec_panel.provider.key_saved') : t('spec_panel.provider.key_optional')}
+            placeholder={status?.apiKeyConfigured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl ? t('spec_panel.provider.key_saved') : t(draft.providerType === 'local_agent' ? 'spec_panel.provider.bridge_token_placeholder' : 'spec_panel.provider.key_optional')}
             onChange={(event) => setApiKeyDraft(event.target.value)}
             disabled={Boolean(busy)}
           />
@@ -247,6 +248,8 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
         </label>
       </div>
 
+      {draft.providerType === 'local_agent' && <section id="local-agent-hint" className={styles.privacy}><p>{t('spec_panel.provider.local_agent_hint')}</p><button type="button" className={styles.secondaryButton} aria-expanded={showHelp} onClick={() => setShowHelp(value => !value)}>{t('spec_panel.provider.howto')}</button>{showHelp && <div><p>{t('spec_panel.provider.local_agent_setup')}</p><code>python -m strategy_spec_service.local_agent_bridge --host 0.0.0.0 --port 9010</code><p>{t('spec_panel.provider.local_agent_token_hint')}</p></div>}</section>}
+      {status?.providerType === 'web_ai' && <p role="status">{t('spec_panel.provider.legacy_hint')}</p>}
       <p className={styles.privacy}>{t('spec_panel.provider.privacy')}</p>
       {testResult ? (
         <div className={testResult.ok ? styles.success : styles.error} role="status">

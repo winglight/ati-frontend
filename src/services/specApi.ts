@@ -86,10 +86,10 @@ export interface SpecBundle {
   compatibilityReports: Array<Record<string, unknown>>;
 }
 
-export type LocalLlmProviderType = 'web_ai' | 'openai' | 'openai_compatible';
+export type LocalLlmProviderType = 'local_agent' | 'openai' | 'openai_compatible';
 
 export interface LocalLlmProviderStatus {
-  providerType: LocalLlmProviderType;
+  providerType: LocalLlmProviderType | 'web_ai';
   name: string;
   baseUrl: string;
   model: string;

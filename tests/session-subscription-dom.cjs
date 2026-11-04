@@ -24,7 +24,7 @@ const t=(key)=>key;
 const translation={t,i18n:{language:'en'}};
 const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
-class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} }
+class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
   language:'en',resolvedLanguage:'en',
   fetchExitEngineSummary:async()=>{exitReads++;return exitPending??{items:[],logs:[],orders:[],intents:[],timestamp:null};},normalizeExitEngineSummary:x=>x,
@@ -63,6 +63,7 @@ async function load(entry){
    build.onResolve({filter:/.*/},args=>{
     if(['react','react/jsx-runtime','react-redux','clsx'].includes(args.path))return {path:args.path,external:true};
     if(args.kind==='entry-point')return;
+    if(args.path==='@utils/timezone')return {path:path.join(rootDir,'src/utils/timezone.ts')};
     if(args.path.includes('useAuthenticatedScope'))return {path:path.join(rootDir,'src/hooks/useAuthenticatedScope.ts')};
     if(args.path.endsWith('/useWatchlistRealtime'))return {path:path.join(rootDir,'src/hooks/useWatchlistRealtime.ts')};
     if(args.path==='@services/watchlistRealtime')return {path:path.join(rootDir,'src/services/watchlistRealtime.ts')};

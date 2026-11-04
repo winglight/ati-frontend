@@ -207,8 +207,9 @@ export interface PnLCalendarTradesResponse {
   trades: PnLCalendarTrade[];
 }
 
-const requestJson = async <T>(path: string, token: string): Promise<T> => {
+const requestJson = async <T>(path: string, token: string, signal?: AbortSignal): Promise<T> => {
   const response = await fetch(resolveRequestUrl(path), {
+    signal,
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`
@@ -610,7 +611,8 @@ export const getPnLCalendarTrades = async (
     date: string;
     symbol: string;
     strategy?: string;
-  }
+  },
+  signal?: AbortSignal
 ): Promise<PnLCalendarTradesResponse> => {
   const search = new URLSearchParams();
   search.set('date', params.date);
@@ -618,7 +620,7 @@ export const getPnLCalendarTrades = async (
   if (params.strategy && params.strategy !== 'all') {
     search.set('strategy', params.strategy);
   }
-  const payload = toRecord(await requestJson<unknown>(`/orders/pnl-calendar/trades?${search.toString()}`, token));
+  const payload = toRecord(await requestJson<unknown>(`/orders/pnl-calendar/trades?${search.toString()}`, token, signal));
   const { quality, reportingScope } = validateReportQuality(payload);
   return {
     quality,

@@ -989,7 +989,7 @@ function SpecStrategiesPanel() {
           </AppErrorBoundary>
         ) : null}
         {performanceOpen ? <SpecPerformanceModal open={performanceOpen} onClose={() => setPerformanceOpen(false)} /> : null}
-        {providerOpen ? <LocalLlmProviderModal open={providerOpen} onClose={() => setProviderOpen(false)} /> : null}
+        <LocalLlmProviderModal open={providerOpen} onClose={() => setProviderOpen(false)} />
       </Suspense>
     </>
   );

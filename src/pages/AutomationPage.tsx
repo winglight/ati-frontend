@@ -117,7 +117,7 @@ export default function AutomationPage() {
       </>}
       {((tab === 'audit' && cursor !== null) || (tab === 'clients' && grantOffset !== null)) && <button type="button" disabled={busy} className={styles.secondaryButton} onClick={() => void more()}>{text('加载更多','Load more')}</button>}
     </section>
-    {providerOpen && <LocalLlmProviderModal open onClose={() => setProviderOpen(false)} />}
+    <LocalLlmProviderModal open={providerOpen} onClose={() => setProviderOpen(false)} />
     <Modal open={connectOpen} onClose={() => setConnectOpen(false)} title={text('连接本地 Agent','Connect a local Agent')}>
       <p>{text('在支持 OAuth 的 MCP 客户端中添加以下 HTTP 地址，然后使用本地账户登录并选择权限。默认建议仅选择连接、读取和研究。', 'Add this HTTP address to an OAuth-capable MCP client, sign in with your local account, and select permissions. Start with connect, read and research only.')}</p>
       <pre className={own.code}>{catalog?.endpoint}</pre><p>{catalog?.defaultScopes.join(' · ')}</p>

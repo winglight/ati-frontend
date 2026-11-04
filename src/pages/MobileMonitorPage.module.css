@@ -814,7 +814,7 @@
 
 .calendarGrid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -829,7 +829,7 @@
 
 .calendarWeekdays {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 6px;
   color: #64748b;
@@ -1411,3 +1411,11 @@
     box-shadow: 0 20px 70px rgba(15, 23, 42, 0.12);
   }
 }
+
+.calendarDay:enabled { cursor: pointer; }
+.calendarDay:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.calendarDay:disabled { cursor:default; }
+.dailyTradesTable { overflow-x:auto; }
+.dailyTradesTable table { width:100%; border-collapse:collapse; font-size:13px; }
+.dailyTradesTable th,.dailyTradesTable td { padding:10px 8px; border-bottom:1px solid #e2e8f0; text-align:left; overflow-wrap:anywhere; }
+.dailyTradesTable small { display:block; color:#64748b; font-size:11px; }

@@ -28,10 +28,12 @@ globalThis.fetch = async (input, init) => {
 try {
   await act(async () => { await i18n.changeLanguage('en'); });
   const view = render(<OptimizationReports token="test" period={period} />);
-  await waitFor(() => assert(calls.length === 2, 'Only the two existing report requests run'));
+  await act(async () => { await Promise.resolve(); });
+  assert(calls.length === 0, 'Hidden cloud route does not load cloud reports');
   assert(!view.queryByRole('region', { name: 'Cached Cloud binding' }), 'Default local route does not show binding prompts');
   assert(view.getByRole('button', { name: /^Local manual selection/ }).getAttribute('aria-pressed') === 'true', 'Local route remains default and ungated');
   fireEvent.click(view.getByRole('button', { name: /^Cloud Studio research/ }));
+  await waitFor(() => assert(calls.length === 2, 'Selecting cloud loads the two report resources'));
   const panel = () => within(view.getByRole('region', { name: 'Cached Cloud binding' }));
   const status = () => panel().getByRole('status').textContent;
   assert(status()?.includes('unknown'), 'Omitted snapshot means unknown, not unbound');
@@ -70,7 +72,8 @@ try {
   assert(chinese.getByRole('status').textContent?.includes('未知'), 'Unknown status is localized');
   assert(chinese.getByText(/未经实时验证/), 'Localized cache warning stays explicit');
   await act(async () => { await Promise.resolve(); });
-  assert(calls.length === 2 && calls.every(call => call.method === 'GET'), 'Snapshot updates, route switching, and language changes trigger no new requests or automatic binding');
+  await waitFor(() => assert(calls.length === 4, 'Returning to cloud refreshes its two report resources'));
+  assert(calls.every(call => call.method === 'GET'), 'Cached status and navigation never bind or mutate automatically');
 } finally {
   cleanup();
   globalThis.fetch = originalFetch;

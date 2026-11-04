@@ -27,7 +27,8 @@ try{
   assert(bodies.length===1&&!bodies[0].url.includes('studio'),'Preview starts no research');
   assert(view.queryByText('USD')===null,'No fabricated separate trading mode');
   fireEvent.click(view.getByRole('button',{name:'创建评估任务'}));
-  await waitFor(()=>assert(view.queryByLabelText('优化目标'),'Task committed'));
+  await waitFor(()=>assert(view.queryByRole('button',{name:'编辑研究计划'}),'Task committed'));
+  fireEvent.click(view.getByRole('button',{name:'编辑研究计划'}));
   assert(bodies[1].body.previewHash==='preview-hash','Exact evidence preview');
   fireEvent.change(view.getByLabelText('优化目标'),{target:{value:'Improve exits'}});
   fireEvent.change(view.getByLabelText('停止条件'),{target:{value:'Stop without meaningful improvement'}});

@@ -1814,7 +1814,15 @@
         "save": "保存 Provider 配置失败",
         "test": "Provider 测试失败",
         "clear": "清除 Provider 配置失败"
-      }
+      },
+      "local_agent": "本地 Agent · Codex / Claude",
+      "bridge_token": "Agent 桥接访问令牌",
+      "bridge_token_placeholder": "必填：本地桥接服务设置的令牌",
+      "howto": "如何连接",
+      "local_agent_hint": "通过本地桥接调用本机已安装并登录的 Codex 或 Claude CLI。桥接地址必须能从 ATI 服务访问；CLI 与模型费用按对应服务计费，不扣平台 AI credits。",
+      "local_agent_setup": "在安装 CLI 的机器上，使用 ATI 的 Python 环境启动下方桥接服务；确保该环境的 PATH 可找到 CLI 且已登录。未安装或登录失效会在测试连接时明确报错。",
+      "local_agent_token_hint": "启动前设置 ATI_LOCAL_AGENT_BRIDGE_TOKEN，使用至少 24 字符的私有令牌，并在上方填写相同令牌。Docker 需填写容器可访问的宿主机地址，桥接仅向本地可信网络开放。保存设置不会启动 Agent 或交易。",
+      "legacy_hint": "Web-to-AI 已停止支持。请重新选择并配置可用 Provider 后再测试或保存。"
     }
   },
   "system_error": {

@@ -41,6 +41,8 @@ export function optimizationNativeState(value:unknown,zh:boolean):string {
 }
 
 export function optimizationQuality(value:unknown,zh:boolean):string {
+  if(value==='PARTIAL')return zh?'部分匹配（已匹配部分可用）':'Matched subset (available)';
+  if(value==='EMPTY')return zh?'没有已匹配成交':'No matched trades';
   if(value==='COMPLETE')return zh?'完整':'Complete';
   if(value==='INCOMPLETE')return zh?'不完整':'Incomplete';
   if(value==='NOT_REQUESTED')return zh?'未请求':'Not requested';
@@ -62,6 +64,12 @@ const requestReasons:Record<string,[string,string]>={
   OPTIMIZATION_NOT_FOUND:['优化任务不存在或已不可用。','The optimization task was not found or is unavailable.'],
   STRATEGY_NOT_FOUND:['策略不存在或已不可用。','The strategy was not found or is unavailable.'],
   DEPLOYMENT_NOT_FOUND:['目标部署不存在或已不可用。','The target deployment was not found or is unavailable.'],
+  OPTIMIZATION_PLAN_FROZEN:['计划已保存且不可修改，请刷新查看已保存计划。','The plan is already saved and immutable. Refresh to view it.'],
+  OPTIMIZATION_PLAN_REQUIRED:['研究尚未启动：请先保存研究计划。','Research has not started: save a research plan first.'],
+  ASSESSMENT_COMMIT_REQUIRED:['请先确认并保存成交评估，再保存研究计划。','Confirm and save the trade assessment before saving a research plan.'],
+  STUDIO_STUDY_NOT_VERIFIED:['所选研究记录尚未通过访问与身份核验，未完成关联。','The research record did not pass access and identity verification; linking did not complete.'],
+  NATIVE_STUDIO_TOOL_NOT_AVAILABLE:['云端尚未提供所需研究接口，操作未启动。','The required Studio research interface is unavailable; the operation did not start.'],
+  NATIVE_COMMAND_RECONCILIATION_REQUIRED:['已有研究请求尚未确认结果，请先同步原请求状态，避免重复启动。','An existing research request has an unconfirmed outcome. Synchronize it before starting another request.'],
   REPORT_OPTIMIZATION_UNAVAILABLE:['策略优化服务暂不可用。','The optimization service is unavailable.'],
   BROKER_METADATA_UNAVAILABLE:reasons.BROKER_METADATA_UNAVAILABLE,
   FORWARD_WARMUP_UNAVAILABLE:reasons.FORWARD_WARMUP_UNAVAILABLE,

@@ -1814,7 +1814,15 @@
         "save": "Failed to save Provider configuration",
         "test": "Provider test failed",
         "clear": "Failed to clear Provider configuration"
-      }
+      },
+      "local_agent": "Local Agent · Codex / Claude",
+      "bridge_token": "Agent bridge access token",
+      "bridge_token_placeholder": "Required: token set on the local bridge",
+      "howto": "How to connect",
+      "local_agent_hint": "Calls the Codex or Claude CLI installed and signed in on your machine through the local bridge. The bridge must be reachable from the ATI service. CLI/model usage is billed by its provider, with no platform AI credits.",
+      "local_agent_setup": "On the machine running your CLI, use the ATI Python environment to start the bridge below. Ensure the CLI is on that environment’s PATH and already signed in. A missing CLI or expired login is reported by Test connection.",
+      "local_agent_token_hint": "Set ATI_LOCAL_AGENT_BRIDGE_TOKEN to a private token of at least 24 characters before starting. Enter the same token above. For Docker, use the host address reachable by the container; expose the bridge only to the local trusted network. Saving settings does not start an agent or trading.",
+      "legacy_hint": "Web-to-AI is no longer supported. Select and configure a supported provider before testing or saving."
     }
   },
   "system_error": {

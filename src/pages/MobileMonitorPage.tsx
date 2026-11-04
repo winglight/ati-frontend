@@ -54,11 +54,12 @@ import {
 import {
   getPnLCalendarOverview,
   PnLCalendarUnavailableError,
-  type PnLCalendarDayAggregate,
   type PnLCalendarOverview
 } from '@services/pnlCalendarApi';
 import { listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
 import PnlAvailabilityNotice from './pnl-calendar/PnlAvailabilityNotice';
+import MobileCalendarTradesDialog from './MobileCalendarTradesDialog';
+import { buildMobileMonthCells } from './mobileCalendar';
 import { generateTradeLogByAi } from '@services/llmApi';
 import { fetchWatchlist } from '@services/watchlistApi';
 import { fetchBrokerAccountEquity, type BrokerAccountEquityRow } from '@services/pnlShareApi';
@@ -578,28 +579,6 @@ const createEmptyOverview = (): PnLCalendarOverview => ({
   }
 });
 
-const buildMonthCells = (days: PnLCalendarDayAggregate[], anchor: string): Array<{ date: string; day: number; aggregate?: PnLCalendarDayAggregate }> => {
-  const [year, month] = anchor.split('-').map(Number);
-  if (!Number.isFinite(year) || !Number.isFinite(month)) {
-    return [];
-  }
-  const first = new Date(Date.UTC(year, month - 1, 1));
-  const totalDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const leading = (first.getUTCDay() + 6) % 7;
-  const byDate = new Map(days.map((day) => [day.date, day] as const));
-  const cells: Array<{ date: string; day: number; aggregate?: PnLCalendarDayAggregate }> = [];
-  for (let index = 0; index < leading; index += 1) {
-    cells.push({ date: '', day: 0 });
-  }
-  for (let day = 1; day <= totalDays; day += 1) {
-    const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    cells.push({ date, day, aggregate: byDate.get(date) });
-  }
-  while (cells.length % 7 !== 0) {
-    cells.push({ date: '', day: 0 });
-  }
-  return cells;
-};
 
 const resolveSpecSymbol = (deployment: SpecDeploymentSummary): string => {
   const validation = deployment.deploymentValidation;
@@ -713,6 +692,7 @@ function MobileMonitorPage() {
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overviewError, setOverviewError] = useState<Error | null>(null);
   const [loadedCalendarScope, setLoadedCalendarScope] = useState('');
+  const [calendarDay, setCalendarDay] = useState<{date:string;scope:string} | null>(null);
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
   const calendarScope = JSON.stringify([scopeKey, calendarAnchor]);
   const calendarAvailable = overviewStatus === 'succeeded' && loadedCalendarScope === calendarScope;
@@ -1046,7 +1026,7 @@ function MobileMonitorPage() {
   const activeDay = calendarAvailable ? overview.days.find((day) => day.date === todayKey) ?? null : null;
   const activeDayTrades = activeDay?.trades ?? [];
   const monthAnchor = calendarAnchor;
-  const monthCells = useMemo(() => buildMonthCells(calendarAvailable ? overview.days : [], monthAnchor), [calendarAvailable, monthAnchor, overview.days]);
+  const monthCells = useMemo(() => buildMobileMonthCells(calendarAvailable ? overview.days : [], monthAnchor), [calendarAvailable, monthAnchor, overview.days]);
   const equityPoints = useMemo(
     () => buildEquityPoints(equityRows, account?.equity ?? 0),
     [account?.equity, equityRows]
@@ -1571,11 +1551,15 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.calendarSwipeArea} onTouchStart={handleCalendarTouchStart} onTouchEnd={handleCalendarTouchEnd}>
               <div className={styles.calendarWeekdays} aria-hidden="true">
-                {l('Mon Tue Wed Thu Fri Sat Sun', '一 二 三 四 五 六 日').split(' ').map((day) => <span key={day}>{day}</span>)}
+                {l('Mon Tue Wed Thu Fri', '一 二 三 四 五').split(' ').map((day) => <span key={day}>{day}</span>)}
               </div>
               <div className={styles.calendarGrid}>
               {monthCells.map((cell, index) => (
-                <div
+                <button
+                  type="button"
+                  disabled={!cell.date || !calendarAvailable}
+                  aria-label={cell.date || undefined}
+                  onClick={() => { if (cell.date && calendarAvailable) setCalendarDay({date:cell.date,scope:calendarScope}); }}
                   key={`${cell.date || 'empty'}-${index}`}
                   className={clsx(styles.calendarDay, {
                     [styles.calendarDayPositive]: (cell.aggregate?.netPnl ?? 0) > 0,
@@ -1585,11 +1569,12 @@ function MobileMonitorPage() {
                 >
               {cell.day || ''}
               {cell.aggregate ? <span className={styles.dayPnl}>{cell.aggregate.netPnl >= 0 ? '+' : ''}{compactNumber.format(cell.aggregate.netPnl)}</span> : null}
-                </div>
+                </button>
               ))}
               </div>
               <div className={styles.swipeHint}>{l('Swipe to change month', '左右滑动切换月份')}</div>
             </div>
+            {calendarDay && calendarDay.scope === calendarScope && activeModule === 'charts' && calendarAvailable && token ? <MobileCalendarTradesDialog key={`${calendarScope}:${calendarDay.date}`} date={calendarDay.date} day={overview.days.find(day => day.date === calendarDay.date)} token={token} onClose={() => setCalendarDay(null)} /> : null}
             <div className={styles.sectionHeader}>
               <h3>{l('Trade Logs', '交易日志')}</h3>
               <button type="button" className={styles.primaryButton} onClick={handleGenerateReview} disabled={aiStatus === 'loading' || !activeDay}>
