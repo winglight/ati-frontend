@@ -18,6 +18,7 @@ globalThis.fetch=async(input,init)=>{
 };
 try{
   const view=render(<OptimizationReports token="test" period={{grain:'month',anchorDate:'2026-10-16'}}/>);
+  fireEvent.click(view.getByRole('button',{name:/Cloud Studio 研究/}));
   fireEvent.click(view.getByRole('button',{name:'评估策略'}));
   await waitFor(()=>assert(view.queryByLabelText('Momentum'),'Strategy choices loaded'));
   fireEvent.click(view.getByLabelText('Momentum'));

@@ -1,0 +1,124 @@
+import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import i18n from '@i18n';
+import OptimizationLifecycle, {type OptimizationPhase} from './OptimizationLifecycle';
+import type {OptimizationTask} from './reportsApi';
+
+const assert=(value:unknown,message:string):void=>{if(!value)throw new Error(message);};
+const equal=(actual:unknown,expected:unknown,message:string):void=>assert(JSON.stringify(actual)===JSON.stringify(expected),message);
+const evidence:OptimizationTask['evidence']={scope:{from:'2026-10-01',toExclusive:'2026-11-01'},ledger:{metrics:{netRealizedPnl:'7',grossRealizedPnl:'8',fees:'1',tradeCount:2,winRate:1,currency:'USD',profitFactor:null},quality:{status:'COMPLETE',issues:[]},ledgerRevision:'r'},specHash:null,latestVersionId:1,configurations:[{deploymentId:42,deploymentVersion:3,versionId:7}]};
+const base:OptimizationTask={id:'task',name:'Strategy',packageId:1,revision:1,state:'STUDY_BOUND',kind:'TASK',evidenceHash:'e',previewHash:'p',createdAt:'2026-10-01',evidence,studyId:'study'};
+const secretHash='a'.repeat(64);
+const privateDetail='PRIVATE_DETAIL_MUST_NOT_RENDER';
+const comparison:NonNullable<OptimizationTask['comparison']>={status:'COMPLETED',economicGate:'PASSED',actualNetPnl:'1',baselineNetPnl:'2',candidateNetPnl:'3',executionGap:'-1',candidateIncrement:'1',conditions:{instrument:{symbol:'QQQ',account:privateDetail},scope:{from:'2026-10-01',toExclusive:'2026-11-01'},sourceOrigin:'2026-09-01T00:00:00Z',sourceEndExclusive:'2026-11-01T00:00:00Z',execution:{defaultQuantity:2,currency:'USD',commissionModel:'IBKR_DEFAULT',secret:privateDetail},engineDigest:secretHash,unknown:privateDetail}};
+const ready:OptimizationTask={...base,candidate:{candidateHash:secretHash,deploymentId:42},comparison};
+const forward:NonNullable<OptimizationTask['forward']>={state:'WAITING_SESSION',protocol:{minimumSessions:2,minimumTrades:4,minimumNetPnl:0,maximumDrawdown:10,privateDetail},sessions:[],verdict:{status:'INSUFFICIENT'}};
+const calls:Array<{name:string;body?:Record<string,unknown>}>=[];
+const props={busy:false,command:async(task:OptimizationTask,name:string,body?:Record<string,unknown>)=>{calls.push({name,body});return task;},run:async(action:()=>Promise<void>)=>action(),onReview:()=>{}};
+const change=async(lang:string)=>act(async()=>{await i18n.changeLanguage(lang);});
+const click=async(name:string)=>act(async()=>{fireEvent.click(screen.getByRole('button',{name}));});
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async()=>{throw new Error('Unexpected network request');};
+try {
+  await change('en');
+  const view=render(<OptimizationLifecycle {...props} task={base} phase="comparison"/>);
+  assert(screen.getByRole('heading',{name:'No candidate is ready for verification'}),'Candidate catalog empty state');
+  assert(screen.queryByLabelText('Candidate configuration hash')===null,'Phased UI has no hash entry');
+  assert(screen.queryByRole('combobox')===null,'Missing catalog must not create selectable options');
+  assert(screen.queryByRole('button',{name:'Verify and freeze candidate'})===null,'No fabricated candidate action');
+  view.rerender(<OptimizationLifecycle {...props} task={base} phase="forward"/>);
+  assert(screen.getByRole('heading',{name:'Forward validation has not started'}),'Forward empty state');
+  assert(screen.queryByRole('button',{name:'Start forward validation'})===null,'No forward start without comparison');
+  view.rerender(<OptimizationLifecycle {...props} task={ready} phase="comparison"/>);
+  assert(screen.getByRole('heading',{name:'Like-for-like comparison'}),'Comparison phase visible');
+  const details=screen.getByText('Comparison conditions and sources').closest('details')!;
+  fireEvent.click(within(details).getByText('Comparison conditions and sources'));
+  assert(within(details).getByText('QQQ'),'Known symbol is readable');
+  assert(within(details).getByText('Fixed trade quantity'),'Known quantity has a business label');
+  assert(within(details).getByText('IBKR default commission model'),'Known commission model is localized');
+  assert(!document.body.textContent?.includes(secretHash),'No candidate or engine hash anywhere in the phased DOM');
+  assert(!document.body.textContent?.includes(privateDetail),'Unknown comparison fields are never rendered');
+  assert(document.querySelector('pre')===null,'Phased UI has no raw JSON details');
+  assert(screen.queryByRole('button',{name:'Start forward validation'})===null,'Other-phase actions are not accessible');
+  view.rerender(<OptimizationLifecycle {...props} task={ready} phase="forward"/>);
+  const sessions=screen.getByRole('spinbutton',{name:'Minimum trading sessions'}) as HTMLInputElement;
+  assert(!(screen.getByRole('button',{name:'Start forward validation'}) as HTMLButtonElement).disabled,'Incomplete thresholds keep Start clickable for explanation');
+  for(const input of screen.getAllByRole('spinbutton')){
+    assert((input as HTMLInputElement).value==='','No numeric default is invented');
+    assert(input.getAttribute('aria-required')==='true','Required thresholds are accessible');
+    assert(input.getAttribute('aria-invalid')===null,'Do not mark untouched fields invalid');
+    assert(input.closest('label')?.querySelector('[aria-hidden="true"]')?.textContent?.includes('*'),'Required fields have an accessible-name-hidden star');
+  }
+  await click('Start forward validation');
+  assert(calls.length===0,'Empty threshold submission sends no command');
+  assert(screen.getByRole('alert').textContent?.includes('Validation has not started'),'Invalid submission gives a clear explanation');
+  for(const input of screen.getAllByRole('spinbutton')){
+    assert(input.getAttribute('aria-invalid')==='true','Invalid fields are marked after submission');
+    const description=input.getAttribute('aria-describedby');
+    assert(description&&document.getElementById(description)?.textContent?.includes('required'),'Each invalid field references its specific error');
+  }
+  fireEvent.change(sessions,{target:{value:'253'}});
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Minimum complete trades'}),{target:{value:'1.5'}});
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Minimum net PnL'}),{target:{value:'-2'}});
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Maximum drawdown (amount)'}),{target:{value:'-1'}});
+  await click('Start forward validation');
+  assert(calls.length===0,'Out-of-range thresholds send no command');
+  assert(screen.getByRole('alert').textContent?.includes('integer from 1 to 252'),'Session range is explained');
+  assert(screen.getByRole('alert').textContent?.includes('positive integer'),'Trade integer requirement is explained');
+  assert(screen.getByRole('alert').textContent?.includes('greater than or equal to 0'),'Drawdown range is explained');
+  assert(screen.getByRole('spinbutton',{name:'Minimum net PnL'}).getAttribute('aria-invalid')===null,'A finite negative net-PnL threshold is allowed');
+  const values:[string,string][]=[['Minimum trading sessions','3'],['Minimum complete trades','5'],['Minimum net PnL','0'],['Maximum drawdown (amount)','10']];
+  for(const [name,value] of values)fireEvent.change(screen.getByRole('spinbutton',{name}),{target:{value}});
+  assert(screen.queryByRole('alert')===null,'Errors clear when all thresholds are valid');
+  const startButton=screen.getByRole('button',{name:'Start forward validation'});
+  view.rerender(<OptimizationLifecycle {...props} task={ready} phase="comparison"/>);
+  await act(async()=>{fireEvent.click(startButton);});
+  assert(calls.length===0,'Mounted hidden forward buttons cannot dispatch writes');
+  assert(document.body.contains(sessions),'Hidden forward input remains mounted');
+  assert(screen.queryByRole('spinbutton',{name:'Minimum trading sessions'})===null,'Hidden input cannot be accessed as active phase');
+  await change('zh');
+  view.rerender(<OptimizationLifecycle {...props} task={ready} phase="forward"/>);
+  assert(screen.getByRole('spinbutton',{name:'最少交易时段'})===sessions,'The same input is restored after tab and language changes');
+  assert(sessions.value==='3','Threshold input value is preserved');
+  assert(calls.length===0,'Navigation and language changes never issue commands');
+  await click('启动前向验证');
+  equal(calls.splice(0),[{name:'start_forward',body:{protocol:{minimumSessions:3,minimumTrades:5,minimumNetPnl:0,maximumDrawdown:10}}}],'Forward command payload unchanged');
+  await change('en');
+  for(const lock of [{busy:true},{pendingNative:{requestId:'pending',tool:'native'}},{loopIntent:{name:'compare'}}]){
+    const {busy=false,...taskLock}=lock;
+    view.rerender(<OptimizationLifecycle {...props} busy={busy} task={{...ready,...taskLock}} phase="forward"/>);
+    assert((screen.getByRole('button',{name:'Start forward validation'}) as HTMLButtonElement).disabled,'Existing busy/native/operation lock retained');
+  }
+  view.rerender(<OptimizationLifecycle {...props} task={{...ready,comparison:{...comparison,economicGate:'FAILED'}}} phase="forward"/>);
+  assert(screen.queryByRole('button',{name:'Start forward validation'})===null,'Failed economic gate remains blocked');
+  view.rerender(<OptimizationLifecycle {...props} task={{...ready,forward}} phase="forward"/>);
+  assert(screen.getByText(/No trading-session records are available/),'Empty forward sessions explained');
+  assert(!document.body.textContent?.includes(privateDetail),'Protocol unknown fields not displayed');
+  assert(document.querySelector('pre')===null,'Phased protocol has no raw JSON');
+  await click('Stop validation');equal(calls.splice(0),[{name:'stop_forward',body:{}}],'Stop payload unchanged');
+  view.rerender(<OptimizationLifecycle {...props} task={{...ready,forward:{...forward,state:'STOPPED'}}} phase="forward"/>);
+  await click('Retain records and restart validation');equal(calls.splice(0),[{name:'restart_forward',body:{}}],'Restart payload unchanged');
+  const passed:OptimizationTask={...ready,forward:{...forward,state:'COMPLETED',verdict:{status:'PASSED'}},applyPreview:{previewHash:secretHash,deploymentVersion:9,rollback:false},reviews:[{id:'review',from:'2026-10-01',toExclusive:'2026-11-01',reviewTaskId:'review-task'}]};
+  view.rerender(<OptimizationLifecycle {...props} task={passed} phase="decision"/>);
+  assert(screen.getByRole('heading',{name:'Configuration application is unavailable'}),'Incomplete application contract is explicit');
+  assert(screen.queryByRole('button',{name:'Confirm application of this configuration',hidden:true})===null,'Application is unavailable even when forward passed and a partial preview exists');
+  assert(screen.queryByRole('button',{name:'Preview candidate configuration',hidden:true})===null,'No new application route');
+  assert(screen.queryByLabelText('Application authorization')===null,'No false application authorization form');
+  const reason=screen.getByRole('textbox',{name:'Review rationale'}) as HTMLTextAreaElement;
+  fireEvent.change(reason,{target:{value:'Keep the evidence'}});
+  const keepButton=screen.getByRole('button',{name:'Keep configuration'});
+  for(const phase of ['assessment','plan','research','comparison','forward'] as OptimizationPhase[]){
+    view.rerender(<OptimizationLifecycle {...props} task={passed} phase={phase}/>);
+    assert(screen.queryByRole('textbox',{name:'Review rationale'})===null,'Review is scoped to decision phase');
+    assert(document.body.contains(reason),'Review input stays mounted');
+    await act(async()=>{fireEvent.click(keepButton);});
+    assert(calls.length===0,'Hidden review buttons cannot dispatch writes');
+    if(['assessment','plan','research'].includes(phase))assert(screen.queryAllByRole('heading').length===0,'Parent phases do not show lifecycle sections');
+  }
+  view.rerender(<OptimizationLifecycle {...props} task={passed} phase="decision"/>);
+  assert(reason.value==='Keep the evidence','Review input survives all phase switches');
+  await click('Keep configuration');equal(calls.splice(0),[{name:'review_decision',body:{reviewId:'review',outcome:'KEEP',rationale:'Keep the evidence'}}],'Review decision payload unchanged');
+  view.rerender(<OptimizationLifecycle {...props} task={{...passed,applicationWaiting:{openPositionCount:1,pendingOrderCount:2}}} phase="decision"/>);
+  assert(screen.getByText(/An existing application request is waiting for 1 existing positions and 2 pending orders/),'Existing pending work is not misrepresented as inactive');
+  assert(calls.length===0,'Only explicit supported commands executed');
+} finally {cleanup();globalThis.fetch=originalFetch;}
+console.log('Optimization lifecycle phase visibility, input persistence, safe display, command gates and empty states passed');
