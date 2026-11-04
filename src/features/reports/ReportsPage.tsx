@@ -16,6 +16,7 @@ export default function ReportsPage() {
   const [combinationUpdates, setCombinationUpdates] = useState<{token: string | null; items: Combination[]}>({token:null,items:[]});
   const [connectionVersion, setConnectionVersion] = useState(0);
   const token=useAppSelector(state=>state.auth.token);
+  const licenseSnapshot=useAppSelector(state=>state.license.snapshot);
   const [params,setParams]=useSearchParams();
   const tab=['combinations','optimization'].includes(params.get('tab')??'')?params.get('tab')!:'account';
   const rawGrain=params.get('grain');
@@ -65,7 +66,7 @@ export default function ReportsPage() {
       {error&&<div className={styles.notice} role="alert">{error} <button onClick={()=>setReload(v=>v+1)}>{t('reports.combinations.retry')}</button></div>}
       {!token&&<div className={styles.empty}>{t('reports.signIn')}</div>}
       {snapshot&&snapshot.scope.from===interval.start&&snapshot.scope.toExclusive===interval.end&&!loading&&!error&&<AccountReport snapshot={snapshot} onAssess={ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
-    </>:token?(tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>:<OptimizationReports token={token} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>{t('reports.signIn')}</div>}
+    </>:token?(tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>:<OptimizationReports token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>{t('reports.signIn')}</div>}
   </div>;
 }
 
