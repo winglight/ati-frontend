@@ -561,7 +561,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       <div className={styles.leftGroup}>
         <button type="button" className={styles.brandingButton} onClick={() => navigate('/')}>
           <img
-            src="/brand/ATI_primary_horizontal_mono_white.svg"
+            src={activeLanguage === 'zh' ? '/brand/ATI_primary_horizontal_mono_white.zh.svg' : '/brand/ATI_primary_horizontal_mono_white.svg'}
             alt={t('topbar.brand.title')}
             className={styles.brandLockup}
           />

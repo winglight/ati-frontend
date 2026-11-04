@@ -50,7 +50,7 @@
   },
   "topbar": {
     "brand": {
-      "title": "ALGO Trader"
+      "title": "ATI交易系统"
     },
     "status": {
       "connected": "WebSocket 已连接",

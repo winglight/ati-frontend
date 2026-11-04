@@ -1,4 +1,6 @@
-# ATI Local Runtime Console
+# ATI Algotrading System · Local Console
+
+Product names: **ATI Algotrading System** (English) / **ATI交易系统** (Chinese). Studio, Cloud, Local Runtime and SDK identify features or components of this system.
 
 **A local workspace for strategies, execution, risk and performance.**
 

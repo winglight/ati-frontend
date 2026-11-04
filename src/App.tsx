@@ -25,33 +25,33 @@ function App() {
 
     switch (pathname) {
       case '/':
-        return 'Algo Trader - Dashboard';
+        return `${t('topbar.brand.title')} · Dashboard`;
       case '/orders':
-        return 'Algo Trader - Orders';
+        return `${t('topbar.brand.title')} · Orders`;
       case '/mobile':
-        return 'Algo Trader - Mobile Monitor';
+        return `${t('topbar.brand.title')} · Mobile Monitor`;
       case '/risk-rules':
-        return 'Algo Trader - Risk Rules';
+        return `${t('topbar.brand.title')} · Risk Rules`;
       case '/exit-engine':
-        return 'Algo Trader - Exit Engine';
+        return `${t('topbar.brand.title')} · Exit Engine`;
       case '/pnl-calendar':
-        return 'Algo Trader - PnL Calendar';
+        return `${t('topbar.brand.title')} · PnL Calendar`;
       case '/audit':
-        return 'Algo Trader - Audit';
+        return `${t('topbar.brand.title')} · Audit`;
       case '/settings':
-        return 'Algo Trader - Settings';
+        return `${t('topbar.brand.title')} · Settings`;
       case '/logs':
-        return 'Algo Trader - Logs';
+        return `${t('topbar.brand.title')} · Logs`;
       case '/docs':
-        return 'Algo Trader - Documentation';
+        return `${t('topbar.brand.title')} · Documentation`;
       case '/login':
-        return 'Algo Trader - Login';
+        return `${t('topbar.brand.title')} · Login`;
       case '/onboarding':
-        return 'Algo Trader - Onboarding';
+        return `${t('topbar.brand.title')} · Onboarding`;
       default:
-        return 'Algo Trader';
+        return t('topbar.brand.title');
     }
-  }, [location.pathname]);
+  }, [location.pathname, t]);
 
   useEffect(() => {
     initGA();

@@ -50,7 +50,7 @@
   },
   "topbar": {
     "brand": {
-      "title": "ALGO Trader"
+      "title": "ATI Algotrading System"
     },
     "status": {
       "connected": "WebSocket Connected",
