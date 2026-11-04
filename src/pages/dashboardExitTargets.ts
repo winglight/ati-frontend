@@ -1,6 +1,9 @@
+import type { StrategyPositionExitSummary } from '@services/riskApi';
+
 export interface ExitOverlayTarget {
   sl: number | null;
   tp: number | null;
+  strategyPositions?: StrategyPositionExitSummary[];
 }
 
 export interface ExitOverlayItem extends ExitOverlayTarget {
@@ -13,12 +16,9 @@ export interface ExitOverlayMergeResult {
   atrValues: Record<string, number | null>;
 }
 
-const hasTargetPrice = (target: ExitOverlayTarget | null | undefined): boolean =>
-  target?.sl != null || target?.tp != null;
-
 export const mergeExitOverlayItems = (
-  currentTargets: Record<string, ExitOverlayTarget>,
-  currentAtrValues: Record<string, number | null>,
+  _currentTargets: Record<string, ExitOverlayTarget>,
+  _currentAtrValues: Record<string, number | null>,
   items: ExitOverlayItem[]
 ): ExitOverlayMergeResult => {
   const targets: Record<string, ExitOverlayTarget> = {};
@@ -29,15 +29,8 @@ export const mergeExitOverlayItems = (
     if (!key) {
       continue;
     }
-    const currentTarget = currentTargets[key] ?? null;
-    const incomingTarget = { sl: item.sl, tp: item.tp };
-    targets[key] =
-      !hasTargetPrice(incomingTarget) && hasTargetPrice(currentTarget)
-        ? currentTarget
-        : incomingTarget;
-
-    const currentAtr = currentAtrValues[key];
-    atrValues[key] = item.atr == null && currentAtr != null ? currentAtr : item.atr;
+    targets[key] = { sl: item.sl, tp: item.tp, strategyPositions: item.strategyPositions };
+    atrValues[key] = item.atr;
   }
 
   return { targets, atrValues };
@@ -51,7 +44,8 @@ export const sameExitOverlayTargets = (
   const rightKeys = Object.keys(right);
   return (
     leftKeys.length === rightKeys.length &&
-    rightKeys.every((key) => left[key]?.sl === right[key]?.sl && left[key]?.tp === right[key]?.tp)
+    rightKeys.every((key) => left[key]?.sl === right[key]?.sl && left[key]?.tp === right[key]?.tp &&
+      JSON.stringify(left[key]?.strategyPositions) === JSON.stringify(right[key]?.strategyPositions))
   );
 };
 

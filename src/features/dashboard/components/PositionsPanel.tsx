@@ -18,6 +18,9 @@ import type {
   WatchlistGroup
 } from '../types';
 import { formatPriceWithTick } from '../utils/priceFormatting';
+import type { StrategyPositionExitSummary } from '@services/riskApi';
+
+type PositionExitTarget = { sl: number | null; tp: number | null; strategyPositions?: StrategyPositionExitSummary[] };
 
 type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
@@ -182,7 +185,7 @@ interface PositionsPanelProps {
   selectedPositionAccountId?: string | null;
   onSelectPositionAccount?: (accountId: string) => void;
   symbols?: SymbolInfo[];
-  exitTargets?: Record<string, { sl: number | null; tp: number | null }>;
+  exitTargets?: Record<string, PositionExitTarget>;
   exitAtrValues?: Record<string, number | null>;
   onSelectSymbol: (symbol: string) => void;
   onConfigureRiskRule: (position: PositionItem) => void;
@@ -306,7 +309,7 @@ interface PositionCardProps {
   position: PositionItem;
   index: number;
   symbols?: SymbolInfo[];
-  target: { sl: number | null; tp: number | null } | null;
+  target: PositionExitTarget | null;
   atrValue: number | null;
   onSelectSymbol: (symbol: string) => void;
   onConfigureRiskRule: (position: PositionItem) => void;
@@ -436,6 +439,25 @@ const PositionCard = memo(function PositionCard({
           </>
         ) : null}
       </div>
+      {target?.strategyPositions?.length ? (
+        <div className={styles.strategyPositions}>
+          {target.strategyPositions.map((row) => (
+            <div key={row.position_id} className={styles.strategyPosition}>
+              <span className={styles.detailLabel}>{row.strategy_name} · #{row.deployment_id} · {row.position_qty}</span>
+              <div className={styles.positionDetails}>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>ATR {row.atr_timeframe ?? ''}</span>
+                  <span className={styles.detailValue}>{row.atr_value == null ? '—' : row.atr_value.toFixed(2)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{avgPriceLabel}</span>
+                  <span className={styles.detailValue}>{formatPriceWithTick(row.avg_cost, position.symbol)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.sl_price')}</span>
+                  <span className={`${styles.detailValue} ${styles.slPriceValue}`}>{formatPriceWithTick(row.stop_loss_price, position.symbol)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_price')}</span>
+                  <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>{formatPriceWithTick(row.take_profit_price, position.symbol)}</span></div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.cardFooter}>
         {(onQuickClosePosition || onQuickReversePosition) && (
           <div className={styles.quickActions}>

@@ -754,3 +754,13 @@
     --watchlist-columns: minmax(68px, 1.3fr) repeat(4, minmax(38px, 0.8fr)) 22px;
   }
 }
+.strategyPositions {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.strategyPosition {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 0.5rem;
+}

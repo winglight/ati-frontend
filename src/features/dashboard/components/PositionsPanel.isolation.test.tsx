@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import PositionsPanel from './PositionsPanel';
+import type { PositionItem } from '../types';
+import type { StrategyPositionExitSummary } from '@services/riskApi';
+import { mergeExitOverlayItems } from '@pages/dashboardExitTargets';
+
+const position: PositionItem = {
+  id: 'fixture-position', symbol: 'MNQ', localSymbol: 'MNQZ6', contractId: 815824267,
+  direction: 'long', quantity: 3, avgPrice: 28000, markPrice: 28100, pnl: 600
+};
+const allocations: StrategyPositionExitSummary[] = [
+  { position_id: 'fixture-a', owner_id: 'spec-deployment:6', deployment_id: 6,
+    strategy_name: 'ATR Strategy A', position_qty: 1, avg_cost: 27900,
+    position_opened_at: '2026-11-04T05:00:00Z', atr_value: 35.75, atr_timeframe: '3m',
+    stop_loss_price: 27828.5, take_profit_price: 28329 },
+  { position_id: 'fixture-b', owner_id: 'spec-deployment:44', deployment_id: 44,
+    strategy_name: 'Fixed Strategy B', position_qty: 2, avg_cost: 28050,
+    position_opened_at: '2026-11-04T06:00:00Z', atr_value: null, atr_timeframe: null,
+    stop_loss_price: 28010, take_profit_price: 28130 }
+];
+const render = (positions: PositionItem[], strategyPositions: StrategyPositionExitSummary[]) =>
+  renderToStaticMarkup(<PositionsPanel positions={positions}
+    exitTargets={{ 'CONTRACT:815824267': { sl: null, tp: null, strategyPositions } }}
+    onSelectSymbol={() => {}} onConfigureRiskRule={() => {}} />);
+
+test('same-contract strategies render their own quantity, ATR and targets', () => {
+  const html = render([position], allocations);
+  assert.match(html, /ATR Strategy A · #6 · 1/);
+  assert.match(html, /Fixed Strategy B · #44 · 2/);
+  for (const value of ['35.75', '27,828.50', '28,329.00', '28,010.00', '28,130.00']) {
+    assert.ok(html.includes(value), `Missing allocation value ${value}`);
+  }
+  assert.doesNotMatch(render([{ ...position, contractId: 999, localSymbol: 'MNQH7' }], allocations),
+    /ATR Strategy A|Fixed Strategy B/);
+});
+
+test('authoritative missing/reopened protection removes prior lifecycle targets', () => {
+  const old = { sl: 27828.5, tp: 28329, strategyPositions: allocations };
+  const next = mergeExitOverlayItems({ MNQ: old }, { MNQ: 35.75 }, [
+    { symbol: 'MNQ', sl: null, tp: null, atr: null, strategyPositions: [] }
+  ]);
+  const html = render([position], next.targets.MNQ.strategyPositions ?? []);
+  assert.doesNotMatch(html, /ATR Strategy A|Fixed Strategy B|27,828.50|28,329.00/);
+  assert.equal(next.targets.MNQ.sl, null);
+  assert.equal(next.atrValues.MNQ, null);
+});

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchExitEngineSummary,
   normalizeExitEngineSummary,
-  type ExitEngineSummaryResponse
+  type ExitEngineSummaryResponse,
+  type StrategyPositionExitSummary
 } from '@services/riskApi';
 import {
   isAuthenticationFailureCloseEvent,
@@ -22,7 +23,8 @@ interface ExitEngineCompactPanelProps {
   tokenProvider?: () => string | null;
   onOpenDetails: () => void;
   onSelectSymbol?: (symbol: string) => void;
-  onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => void;
+  onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null;
+    strategyPositions?: StrategyPositionExitSummary[] }>) => void;
   hidden?: boolean;
 }
 
@@ -87,6 +89,7 @@ function hasSameSummarySignature(left: ExitEngineSummaryResponse, right: ExitEng
         item.runtime.stop_loss_price === other.runtime.stop_loss_price &&
         item.runtime.take_profit_price === other.runtime.take_profit_price &&
         item.runtime.atr_value === other.runtime.atr_value &&
+        JSON.stringify(item.runtime.strategy_positions) === JSON.stringify(other.runtime.strategy_positions) &&
         item.runtime.daily_atr === other.runtime.daily_atr &&
         item.stats.strategy_signals_processed === other.stats.strategy_signals_processed &&
         item.stats.exit_price_updates === other.stats.exit_price_updates &&
@@ -198,6 +201,7 @@ function ExitEngineCompactPanel({
         activeRuleId,
         templateId,
         exitMode: item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit',
+        strategyPositions: item.runtime.strategy_positions,
         sl,
         tp,
         atr
@@ -207,9 +211,25 @@ function ExitEngineCompactPanel({
 
   useEffect(() => {
     onItemsChange?.(
-      items.flatMap((item) =>
-        item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp, atr: item.atr }))
-      )
+      items.flatMap((item) => {
+        if (!item.strategyPositions?.length) {
+          return item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp, atr: item.atr,
+            strategyPositions: item.strategyPositions }));
+        }
+        const groups = new Map<string, StrategyPositionExitSummary[]>();
+        for (const row of item.strategyPositions) {
+          const key = row.contract_id != null ? `CONTRACT:${row.contract_id}` : row.local_symbol || item.symbol;
+          groups.set(key, [...(groups.get(key) ?? []), row]);
+        }
+        return Array.from(groups.entries()).flatMap(([key, rows]) => {
+          const only = rows.length === 1 ? rows[0] : null;
+          const aliases = new Set([key, rows[0].local_symbol, ...(groups.size === 1 ? [item.symbol] : [])]);
+          return Array.from(aliases).filter((value): value is string => Boolean(value)).map((symbol) => ({
+            symbol, sl: only?.stop_loss_price ?? null, tp: only?.take_profit_price ?? null,
+            atr: only?.atr_value ?? null, strategyPositions: rows
+          }));
+        });
+      })
     );
   }, [items, onItemsChange]);
 

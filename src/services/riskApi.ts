@@ -894,6 +894,22 @@ export interface ExitIntentItem {
   order?: Record<string, unknown> | null;
 }
 
+export interface StrategyPositionExitSummary {
+  position_id: string;
+  owner_id: string;
+  deployment_id: number;
+  strategy_name: string;
+  position_qty: number;
+  avg_cost: number;
+  position_opened_at: string;
+  local_symbol?: string | null;
+  contract_id?: number | null;
+  atr_value: number | null;
+  atr_timeframe?: string | null;
+  stop_loss_price: number | null;
+  take_profit_price: number | null;
+}
+
 export interface ExitSymbolSummaryItem {
   symbol: string;
   settings: {
@@ -979,6 +995,8 @@ export interface ExitSymbolSummaryItem {
   };
   runtime: {
     position_qty?: number | null;
+    strategy_positions?: StrategyPositionExitSummary[];
+    ownership_status?: string;
     aggregated_target_position?: number | null;
     target_gap?: number | null;
     avg_cost?: number | null;
