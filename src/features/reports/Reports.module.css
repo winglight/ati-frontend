@@ -148,3 +148,53 @@ button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-
 
 .decisionChoices { display: flex; flex-wrap: wrap; gap: 12px; border: 1px solid var(--color-border-subtle); border-radius: 6px; padding: 12px; min-width: 0; }
 .form .decisionChoices label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+
+/* Optimization uses a page workspace, not a modal containing every stage. */
+.optimizationPage { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.optimizationPage > p, .optimizationDetail > p { margin: 0; }
+.optimizationRoutes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.optimizationRoutes button { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; text-align: left; padding: 20px; background: var(--color-surface,#fff); border: 1px solid var(--color-border-subtle); border-radius: 10px; color: var(--color-text-primary); cursor: pointer; }
+.optimizationRoutes button[aria-pressed="true"] { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.optimizationRoutes strong { font-size: 16px; }
+.optimizationRoutes span, .optimizationRoutes small { color: var(--color-text-secondary); line-height: 1.6; }
+.optimizationWorkspace { display: grid; grid-template-columns: 200px minmax(0,1fr); align-items: start; gap: 24px; }
+.optimizationSteps { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 6px; }
+.optimizationSteps button { display: flex; align-items: center; gap: 12px; min-height: 50px; text-align: left; border: 0; border-radius: 8px; padding: 10px 12px; background: transparent; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
+.optimizationSteps button[aria-current="step"] { background: color-mix(in srgb,var(--color-primary) 12%,transparent); color: var(--color-primary); font-weight: 600; }
+.optimizationSteps button > span { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border: 1px solid var(--color-border-subtle); border-radius: 50%; font-size: 12px; }
+.optimizationSteps button[aria-current="step"] > span { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+.optimizationSteps p { padding: 18px 12px; border-top: 1px solid var(--color-border-subtle); line-height: 1.6; }
+.optimizationMain { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.optimizationMain > div:not([hidden]) { display: flex; flex-direction: column; gap: 18px; }
+.optimizationMain [hidden] { display: none !important; }
+.optimizationMain .panel { border-radius: 10px; padding: 24px; }
+.optimizationMain .panel h3 { padding-bottom: 16px; border-bottom: 1px solid var(--color-border-subtle); }
+.optimizationFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding: 0 0 18px; }
+.optimizationFilters label { display: flex; flex-direction: column; gap: 8px; color: var(--color-text-secondary); font-size: 13px; }
+.optimizationFilters select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-border-subtle); border-radius: 6px; color: var(--color-text-primary); background: var(--color-surface,#fff); }
+.optimizationTable { width: 100%; overflow-x: auto; }
+.optimizationPage button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.optimizationMain .optimizationActions { padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
+@media(max-width:760px) {
+ .optimizationRoutes { grid-template-columns: 1fr; }
+ .optimizationWorkspace { grid-template-columns: minmax(0,1fr); gap: 16px; }
+ .optimizationSteps { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 6px; }
+ .optimizationSteps button { flex-shrink: 0; white-space: nowrap; }
+ .optimizationSteps p { display: none; }
+ .optimizationMain .panel { padding: 16px; }
+ .optimizationFilters label, .optimizationFilters input { width: 100%; }
+}
+.optimizationMain > .optimizationPlanLayout:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr) 250px; align-items: start; gap: 18px; }
+.optimizationPlanLayout > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.optimizationPlanLayout aside p, .optimizationPlanLayout aside li { line-height: 1.7; }
+.optimizationPlanLayout aside ul { padding-left: 18px; }
+.optimizationMain .planPresetButtons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.optimizationMain .planPresetButtons button { text-align: left; padding: 15px 12px; }
+.optimizationMain .optimizationFacts { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; }
+.optimizationMain .optimizationFacts dt { color: var(--color-text-secondary); }
+.optimizationMain .optimizationFacts dd { text-align: left; font-size: 18px; }
+@media(max-width:1100px) { .optimizationMain > .optimizationPlanLayout:not([hidden]) { grid-template-columns: minmax(0,1fr); } }
+@media(max-width:760px) { .optimizationMain .optimizationFacts { grid-template-columns: repeat(2,minmax(0,1fr)); } .optimizationMain .planPresetButtons { grid-template-columns: minmax(0,1fr); } }
+.optimizationMain .planPresetButtons button[aria-pressed="true"] { border-color: var(--color-primary); background: color-mix(in srgb,var(--color-primary) 10%,var(--color-surface,#fff)); }
+.optimizationMain .panel > button { display: block; margin-left: auto; }
+.optimizationMain .form > button { align-self: flex-end; }

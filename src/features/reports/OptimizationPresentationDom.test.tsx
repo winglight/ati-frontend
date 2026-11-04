@@ -13,16 +13,18 @@ const noSecrets=(text:string):void=>{for(const value of [id,studyId,pendingId,ha
 try{
   await i18n.changeLanguage('zh');
   render(<OptimizationReports token="fake" period={{grain:'month',anchorDate:'2026-10-16'}}/>);
+  fireEvent.click(screen.getByRole('button',{name:/Cloud Studio 研究/}));
   await screen.findByText('Momentum');noSecrets(document.body.textContent??'');
   fireEvent.click(screen.getByRole('button',{name:'评估策略'}));fireEvent.click(await screen.findByLabelText('Momentum'));fireEvent.click(screen.getByRole('button',{name:'预览评估'}));
   const preview=await screen.findByRole('dialog',{name:'评估策略'});await within(preview).findByRole('button',{name:'创建评估任务'});noSecrets(preview.textContent??'');
   const posts=calls.filter(call=>call.method==='POST');assert(posts.length===1,'Preview must make one request');assert(JSON.stringify(posts[0].body)===JSON.stringify({packageId:1,grain:'month',anchorDate:'2026-10-16'}),'Preview request must remain unchanged');
   fireEvent.keyDown(window,{key:'Escape'});fireEvent.click(screen.getByRole('button',{name:'查看任务'}));
-  const detail=await screen.findByRole('dialog',{name:'Momentum'});const facts=within(detail).getByRole('heading',{name:'冻结的成交事实'}).closest('section');assert(facts,'Facts section exists');assert(within(facts!).getAllByRole('term').length===4,'Four facts shown');assert(!facts!.querySelector('pre'),'No raw fact JSON');
+  const detail=await screen.findByRole('region',{name:'Momentum'});fireEvent.click(within(detail).getByRole('button',{name:/^1\s*成交评估$/}));const facts=within(detail).getByRole('heading',{name:'冻结的成交事实'}).closest('section');assert(facts,'Facts section exists');assert(within(facts!).getAllByRole('term').length===4,'Four summary facts shown');assert(!facts!.querySelector('pre'),'No raw fact JSON');const quality=within(detail).getByRole('heading',{name:'评估范围与质量'}).closest('section');assert(quality&&within(quality).getAllByRole('term').length===4,'Assessment adds four range and quality facts');
+  fireEvent.click(within(detail).getByRole('button',{name:/^3\s*研究进度$/}));
   assert(within(detail).queryByText('行情数据暂不可用。'),'Known blocked reason retained');assert(within(detail).queryByText('经纪商配置资料暂不可用。'),'Known operation reason retained');
   const history=within(detail).getByText(/研究记录（1）/).closest('details');assert(history,'History is available');assert(within(history!).queryByText('前向验证的行情数据源暂不可用。'),'Known second-source failure reason retained');assert(!history!.querySelector('pre'),'No raw history JSON');noSecrets(detail.textContent??'');
   await act(async()=>{await i18n.changeLanguage('en');});await waitFor(()=>assert(within(detail).queryByText('Market data is unavailable.'),'English reason shown'));assert(within(detail).queryByText('Broker configuration data is unavailable.'),'English operation reason shown');assert(within(history!).queryByText('The market data feed for forward validation is unavailable.'),'English history reason shown');noSecrets(detail.textContent??'');
   const expectedRequests=['GET /spec/reports/v2/optimization','GET /spec/reports/v2/optimization/strategies','POST /spec/reports/v2/optimization/assessment/preview',`GET /spec/reports/v2/optimization/${encodeURIComponent(id)}`,`GET /spec/reports/v2/optimization/${encodeURIComponent(id)}`].sort();
   await waitFor(()=>assert(calls.length===expectedRequests.length,'Expected detail synchronization requests'));assert(JSON.stringify(calls.map(call=>`${call.method} ${call.url}`).sort())===JSON.stringify(expectedRequests),'No implicit reconcile, command, or other request');
 }finally{cleanup();globalThis.fetch=originalFetch;}
-console.log('Optimization presentation: real Modal, mocked requests, safe bilingual history passed');
+console.log('Optimization presentation: page workspace and assessment Modal, mocked requests, safe bilingual history passed');

@@ -37,11 +37,13 @@ async function openTask(task: OptimizationTask): Promise<HTMLElement> {
   cleanup(); currentTask = task; resolveCommand = undefined; calls.length = 0;
   await switchLanguage('zh');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
   fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Momentum' });
+  const dialog = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(id))).length === 2, 'Detail reads completed'));
   assert(calls.length === 4, 'Only initial list, strategies and two detail reads occur');
+  fireEvent.click(within(dialog).getByRole('button', { name: /^6\s*决策与效果$/ }));
   return dialog;
 }
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
@@ -130,19 +132,19 @@ try {
   await noRequests(localCount);
   await switchLanguage('zh');
 
-  // Missing outcome and invalid rationale each open one real nested validation modal.
+  // Missing outcome and invalid rationale each open one real validation modal.
   const fresh = await openTask({ ...base, allowedActions: ['decision'] });
   const freshReason = rationaleField(fresh), freshRadios = decisionRadios(fresh);
   const expectValidation = async (message: string, focus: HTMLElement, confirm: boolean) => {
     const count = calls.length;
     fireEvent.click(within(fresh).getByRole('button', { name: '记录决策' }));
     const prompt = await screen.findByRole('dialog', { name: '检查决策' });
-    assert(screen.getAllByRole('dialog').length === 2 && prompt.contains(document.activeElement), 'One topmost validation modal owns focus');
+    assert(screen.getAllByRole('dialog').length === 1 && prompt.contains(document.activeElement), 'One topmost validation modal owns focus');
     assert((prompt.textContent ?? '').includes(message), 'Validation identifies the missing or invalid field');
     if (confirm) fireEvent.click(within(prompt).getByRole('button', { name: '返回修改' }));
     else fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => assert(!screen.queryByRole('dialog', { name: '检查决策' }), 'Validation modal closes'));
-    assert(fresh.isConnected && screen.queryByRole('dialog', { name: 'Momentum' }), 'Outer detail remains open');
+    assert(fresh.isConnected && screen.queryByRole('region', { name: 'Momentum' }), 'Outer detail remains open');
     await waitFor(() => assert(document.activeElement === focus, 'Focus returns to the first invalid field'));
     assert(postCalls().length === 0, 'Invalid decision never sends a command');
     await noRequests(count);
@@ -187,8 +189,11 @@ try {
     assert(typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId), 'Decision command includes a UUID requestId');
     assert(JSON.stringify({ ...body, requestId: '<uuid>' }) === JSON.stringify({ outcome: variant.outcome, rationale, requestId: '<uuid>', expectedRevision: 8 }), 'Decision command preserves the exact outcome, trimmed 4000-code-point rationale and CAS receipt');
     const pendingCount = calls.length;
+    const back = within(outcomeDialog).getByRole('button', { name: '← 返回优化任务' }) as HTMLButtonElement;
+    assert(back.disabled, 'Back is disabled while recording a decision');
+    fireEvent.click(back);
     fireEvent.keyDown(window, { key: 'Escape' });
-    assert(screen.queryByRole('dialog', { name: 'Momentum' }), 'Busy detail cannot be dismissed');
+    assert(screen.queryByRole('region', { name: 'Momentum' }), 'Busy workspace cannot be dismissed');
     await noRequests(pendingCount);
     assert(resolveCommand, 'Decision mock is holding the response');
     await act(async () => { resolveCommand!(json({ ...selectedTask, allowedActions: [], revision: 9, decision: { outcome: variant.outcome, rationale } })); });
@@ -199,4 +204,4 @@ try {
   cleanup();
   globalThis.fetch = originalFetch;
 }
-console.log('Optimization decision form: real Modal, guarded mock requests and CAS passed');
+console.log('Optimization decision form: page workspace and validation Modal, guarded mock requests and CAS passed');
