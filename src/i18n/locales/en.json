@@ -2042,8 +2042,19 @@
         "REPORT_HISTORICAL_ENGINE_UNAVAILABLE": "The historical replay engine is unavailable.",
         "REPORT_HISTORY_UNAVAILABLE": "Historical market data is unavailable.",
         "HISTORICAL_ARCHIVE_PENDING": "Waiting for historical data.",
-        "OPERATION_CONFLICT": "The report changed. Reload it and try again."
-      }
+        "OPERATION_CONFLICT": "The report changed. Reload it and try again.",
+        "REPORT_INSTRUMENT_REFERENCE_UNAVAILABLE": "The bound broker could not supply reference specifications. Retry when this read is available.",
+        "REPORT_INSTRUMENT_REFERENCE_INVALID": "The broker reference did not establish an exact instrument and positive minimum increment.",
+        "REPORT_INSTRUMENT_POLICY_INVALID": "The contract specification policy is invalid."
+      },
+      "instrumentPolicySettings": "Contract specification settings",
+      "instrumentPolicyLabel": "Specification source",
+      "instrumentPolicyHistorical": "Historical evidence only",
+      "instrumentPolicyCurrent": "Verified broker references when missing",
+      "instrumentPolicyHelp": "Missing historical specifications may be queried from the currently bound broker. The report records the actual query time, minimum price increment and source; historical validity is not attested. Historical candidates, selection times and market data remain unchanged.",
+      "instrumentPolicySaveHelp": "Saving applies to future calculations and does not start one. Existing results retain their own specification evidence.",
+      "saveInstrumentPolicy": "Save settings",
+      "instrumentReferenceEvidence": "{{symbol}} · replay-time broker reference · minimum increment {{tick}} · queried {{at}}; historical validity not attested."
     },
     "tabs": {
       "label": "Report type",

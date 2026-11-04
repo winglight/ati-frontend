@@ -74,7 +74,9 @@ export default function CombinationDaysTable({ combination, token, refreshVersio
         <td>{day.date}</td><td>{day.selectedCount ?? '—'}</td><td>{day.tradeCount ?? '—'}</td>
         <td className={tone(day.netRealizedPnl ?? null)}>{money(day.netRealizedPnl ?? null, currency)}</td>
         <td>{label(`states.${day.state}`, { defaultValue: label('unknownState') })}</td>
-        <td>{day.reason ? reasonLabel(day.reason) : '—'}{day.jobId && <details><summary>{label('job')}</summary><span className={styles.jobId}>{day.jobId}</span></details>}</td>
+        <td>{day.reason ? reasonLabel(day.reason) : day.instrumentReferences?.length ? null : '—'}
+          {day.instrumentReferences?.map(spec=><div key={spec.instrumentId}>{label('instrumentReferenceEvidence', {symbol:spec.symbol,tick:spec.tickSize,at:spec.observedAt})}</div>)}
+          {day.jobId && <details><summary>{label('job')}</summary><span className={styles.jobId}>{day.jobId}</span></details>}</td>
       </tr>)}</tbody>
     </table></div>
     {!loading && !error && current?.total === 0 && <p className={styles.muted}>{label('noHistoryDays')}</p>}

@@ -42,12 +42,14 @@ export interface CombinationDay {
   date: string; state: string; reason: string | null; jobId?: string | null;
   selectedCount?: number | null; tradeCount?: number | null; netRealizedPnl?: string | null;
   scanCoverage?: { complete: boolean; archivedScans: number; partialScans: number; missingScans: number; unknownRows: number } | null;
+  instrumentReferences?: Array<{instrumentId: string; symbol: string; tickSize: number; observedAt: string; source: string; historicalValidity: string}>;
 }
 export const COMBINATION_DAYS_PAGE_SIZE = 10;
 export interface CombinationDaysPage {
   items: CombinationDay[]; page: number; pageSize: number; total: number;
 }
 export interface Combination extends Metrics {
+  instrumentSpecPolicy?: 'historical-only' | 'verified-current-fallback';
   comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
   versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; autoUpdateUnavailableReason?: string; revision: number; dataState: string;
   lifetimeBacktestDays: number; completeDays: number; targetDays: number; excludedDays?: number;

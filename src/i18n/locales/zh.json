@@ -2042,8 +2042,19 @@
         "REPORT_HISTORICAL_ENGINE_UNAVAILABLE": "历史回放引擎暂不可用。",
         "REPORT_HISTORY_UNAVAILABLE": "历史行情暂不可用。",
         "HISTORICAL_ARCHIVE_PENDING": "正在等待历史数据。",
-        "OPERATION_CONFLICT": "报告已更新，请重新加载后重试。"
-      }
+        "OPERATION_CONFLICT": "报告已更新，请重新加载后重试。",
+        "REPORT_INSTRUMENT_REFERENCE_UNAVAILABLE": "当前绑定券商暂未返回参考规格，读取恢复后可重试。",
+        "REPORT_INSTRUMENT_REFERENCE_INVALID": "券商参考规格未能确认所选合约身份及有效的最小报价单位。",
+        "REPORT_INSTRUMENT_POLICY_INVALID": "合约规格策略无效。"
+      },
+      "instrumentPolicySettings": "合约规格设置",
+      "instrumentPolicyLabel": "规格来源",
+      "instrumentPolicyHistorical": "仅使用历史规格证据",
+      "instrumentPolicyCurrent": "缺失时使用券商核验参考规格",
+      "instrumentPolicyHelp": "缺少历史规格时，可向当前绑定券商查询。报告会记录实际查询时间、最小报价单位和来源，并标记历史适用性未经证明。历史候选名单、选入时点和行情保持原始记录。",
+      "instrumentPolicySaveHelp": "保存仅影响后续计算，不会启动计算；既有结果保留自身的规格证据。",
+      "saveInstrumentPolicy": "保存设置",
+      "instrumentReferenceEvidence": "{{symbol}} · 计算时券商参考规格 · 最小报价单位 {{tick}} · 查询时间 {{at}}；历史适用性未经证明。"
     },
     "tabs": {
       "label": "报表类型",

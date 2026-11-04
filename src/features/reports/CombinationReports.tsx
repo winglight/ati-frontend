@@ -18,6 +18,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   const [screenerId,setScreener]=useState(''), [packageId,setPackage]=useState(''), [auto,setAuto]=useState(false);
   const submitting=useRef(false);
   const createDialog=useRef<HTMLDivElement>(null), reportDialog=useRef<HTMLDivElement>(null), errorDialog=useRef<HTMLDivElement>(null);
+  const policyDialog=useRef<HTMLDivElement>(null);
   const snapshotSequence=useRef(0);
   const receivedSnapshots=useRef(new Map<string,{sequence:number;combination:Combination}>());
   const calculationRequests=useRef(new Map<string,CalculationRequest>());
@@ -25,6 +26,8 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   const [calculationVersion,setCalculationVersion]=useState(0);
   const [busy,setBusy]=useState(false), [formError,setFormError]=useState<string|null>(null);
   const [selected,setSelected]=useState<Combination|null>(null), [search,setSearch]=useState('');
+  const [policyOpen,setPolicyOpen]=useState(false);
+  const [policyDraft,setPolicyDraft]=useState<'historical-only'|'verified-current-fallback'>('historical-only');
   const hasSelected=Boolean(selected);
   const selectedStrategy=options?.strategies.find(strategy=>String(strategy.packageId)===packageId);
   const autoUpdateAvailable=selectedStrategy?.autoUpdateAvailable===true;
@@ -59,7 +62,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   },[creating,token]);
   useEffect(()=>{
     if((!creating&&!hasSelected)||!formError)return;
-    const form=creating?createDialog.current:reportDialog.current, error=errorDialog.current;
+    const form=creating?createDialog.current:policyOpen?policyDialog.current:reportDialog.current, error=errorDialog.current;
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
     form?.setAttribute('inert','');form?.setAttribute('aria-hidden','true');
     error?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -77,7 +80,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
       if(previous?.isConnected&&form?.contains(previous)&&!previous.matches(':disabled'))previous.focus();
       else form?.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),button:not(:disabled)')?.focus();
     };
-  },[creating,formError,hasSelected]);
+  },[creating,formError,hasSelected,policyOpen]);
   const sorted=items.filter(c=>`${c.screenerName} ${c.strategyName}`.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>{
     const av=sort==='days'?a.lifetimeBacktestDays:sort==='pnl'?a.netRealizedPnl==null?null:Number(a.netRealizedPnl):Date.parse(a.updatedAt);
     const bv=sort==='days'?b.lifetimeBacktestDays:sort==='pnl'?b.netRealizedPnl==null?null:Number(b.netRealizedPnl):Date.parse(b.updatedAt);
@@ -114,6 +117,16 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     try {const result=await reportRequest<Combination>(`/combinations/${item.comboId}`,token,undefined,{autoUpdate:!item.autoUpdate,expectedRevision:item.revision},'PATCH');acceptCombination(result);}
     catch(err){setError(err instanceof Error?err.message:String(err));setReload(v=>v+1);}finally{setBusy(false);}
   }
+  async function savePolicy(item: Combination) {
+    if(busy||submitting.current)return;
+    submitting.current=true;setBusy(true);setFormError(null);
+    try {
+      const result=await reportRequest<Combination>(`/combinations/${encodeURIComponent(item.comboId)}/instrument-policy`,token,undefined,
+        {instrumentSpecPolicy:policyDraft,expectedRevision:item.revision},'PATCH');
+      acceptCombination(result);setPolicyOpen(false);
+    } catch(err){setFormError(err instanceof Error?err.message:String(err));}
+    finally{submitting.current=false;setBusy(false);}
+  }
   return <>
     <div className={styles.toolbar}><h2>{label('heading')}</h2><button className={styles.primary} onClick={()=>{setFormError(null);setCreating(true);}}>{label('new')}</button></div>
     <div className={styles.toolbar}><input className={styles.searchInput} aria-label={label('search')} type="search" placeholder={label('searchPlaceholder')} value={search} onChange={e=>setSearch(e.target.value)}/><span className={styles.muted}>{label('independent')}</span></div>
@@ -137,6 +150,9 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
       {error&&<div className={styles.notice} role="status">{label('refreshFailed', { error })} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>{label('retryReport')}</button></div>}
       {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">{label('autoUnavailable', { reason: replayReason(selected.autoUpdateUnavailableReason) })}</p>}
       <section className={`${styles.panel} ${styles.backfillPanel}`} aria-label={label('calculateHistory')}>
+        <div className={styles.toolbar}><span>{label(selected.instrumentSpecPolicy==='verified-current-fallback'?'instrumentPolicyCurrent':'instrumentPolicyHistorical')}</span>
+          <button className={styles.secondaryButton} disabled={busy} onClick={()=>{setPolicyDraft(selected.instrumentSpecPolicy??'historical-only');setPolicyOpen(true);}}>{label('instrumentPolicySettings')}</button></div>
+        {selected.instrumentSpecPolicy==='verified-current-fallback'&&<p className={styles.muted}>{label('instrumentPolicyHelp')}</p>}
         <div className={styles.toolbar}><button className={styles.primary} disabled={busy||loading||Boolean(error)||Boolean(formError)||!selected.autoUpdateAvailable} onClick={()=>void calculate(selected)}>{busy?label('checkingData'):label('calculate')}</button></div>
         {calculationResults[selected.comboId]&&<div role="status">{label('calculationSummary', { eligible: calculationResults[selected.comboId].eligibleDays, skipped: calculationResults[selected.comboId].skipped.length })}
           {calculationResults[selected.comboId].skipped.length>0&&<details><summary>{label('skippedReasons')}</summary><ul>{calculationResults[selected.comboId].skipped.map(day=><li key={day.sessionDate}>{day.sessionDate} · {replayReason(day.reason)}</li>)}</ul></details>}
@@ -144,6 +160,17 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
       </section>
       <CombinationDaysTable key={selected.comboId} combination={selected} token={token} refreshVersion={refreshVersion+reload} calculationVersion={calculationVersion}/>
       </div>}
+    </Modal>
+    <Modal dialogRef={policyDialog} open={policyOpen&&Boolean(selected)} onClose={()=>setPolicyOpen(false)} title={label('instrumentPolicySettings')} size="lg"
+      actions={[{label:busy?label('saving'):label('saveInstrumentPolicy'),variant:'secondary',onClick:()=>{if(selected)void savePolicy(selected);}}]}>
+      <div className={`${styles.form} ${styles.instrumentPolicyForm}`}>
+        <label>{label('instrumentPolicyLabel')}<select aria-describedby="instrument-policy-help" value={policyDraft} disabled={busy}
+          onChange={event=>setPolicyDraft(event.target.value as typeof policyDraft)}>
+          <option value="historical-only">{label('instrumentPolicyHistorical')}</option>
+          <option value="verified-current-fallback">{label('instrumentPolicyCurrent')}</option>
+        </select></label>
+        <p id="instrument-policy-help" className={styles.instrumentPolicyHelp}>{label('instrumentPolicyHelp')} {label('instrumentPolicySaveHelp')}</p>
+      </div>
     </Modal>
     <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?label('createFailed'):label('calculateFailed')} actions={[{label:creating?label('backToEdit'):label('backToReport'),variant:'secondary',onClick:()=>setFormError(null)}]}>
       <p role="alert">{formError}</p>
