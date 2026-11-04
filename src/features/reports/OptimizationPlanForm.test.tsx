@@ -35,8 +35,9 @@ const postCalls = () => calls.filter(call => call.method === 'POST');
 async function openDetail(): Promise<HTMLElement> {
   const before = calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(id))).length;
   fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Momentum' });
+  const dialog = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(id))).length === before + 2, 'Detail reads completed'));
+  fireEvent.click(within(dialog).getByRole('button', { name: /^2\s*研究计划$/ }));
   return dialog;
 }
 const zhFields = (dialog: HTMLElement) => ({
@@ -59,7 +60,7 @@ const expectValidation = async (dialog: HTMLElement, firstInvalid: HTMLElement, 
   const before = calls.length;
   fireEvent.click(within(dialog).getByRole('button', { name: '保存研究计划' }));
   const prompt = await screen.findByRole('dialog', { name: '检查研究计划' });
-  assert(screen.getAllByRole('dialog').length === 2, 'Only one validation dialog is stacked over the outer detail');
+  assert(screen.getAllByRole('dialog').length === 1, 'The workspace opens only one validation dialog');
   assert(prompt.contains(document.activeElement), 'Validation dialog owns focus while open');
   const expected = kind === 'text' ? '请填写目标和停止条件，各不超过 4000 字。' : '请检查数值：容忍值不得小于 0，复评间隔为 1–120 个月，候选上限为空或正整数。';
   assert((prompt.textContent ?? '').includes(expected), 'Validation dialog explains the specific problem');
@@ -67,13 +68,14 @@ const expectValidation = async (dialog: HTMLElement, firstInvalid: HTMLElement, 
   if (validationCount++ % 2 === 0) fireEvent.keyDown(window, { key: 'Escape' });
   else fireEvent.click(within(prompt).getByRole('button', { name: '返回修改' }));
   await waitFor(() => assert(!screen.queryByRole('dialog', { name: '检查研究计划' }), 'Validation dialog closes'));
-  assert(dialog.isConnected && screen.queryByRole('dialog', { name: 'Momentum' }), 'Closing validation leaves the outer detail open');
+  assert(dialog.isConnected && screen.queryByRole('region', { name: 'Momentum' }), 'Closing validation leaves the workspace open');
   await waitFor(() => assert(document.activeElement === firstInvalid, 'Closing validation focuses the first invalid field'));
   await noRequests(before);
 };
 try {
   await switchLanguage('zh');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
   let dialog = await openDetail();
   let fields = zhFields(dialog);
@@ -103,7 +105,7 @@ try {
   fields = zhFields(dialog);
   assert(fields.objective.value === zhDefault[0] && fields.stop.value === zhDefault[1], 'Default examples translate back');
   let previous = `${fields.objective.value}|${fields.stop.value}`;
-  for (const pattern of [/参数.*预设/, /策略结构.*预设/, /退出与风控.*预设/]) {
+  for (const pattern of [/控制回撤.*预设/, /检查稳健性.*预设/, /平衡改进.*预设/]) {
     fireEvent.click(within(dialog).getByRole('button', { name: pattern }));
     fields = zhFields(dialog);
     assert(fields.objective.value.trim() && fields.stop.value.trim(), 'Each preset fills both editable text fields');
@@ -114,7 +116,7 @@ try {
     await noRequests(beforeLocal);
   }
   // Each field independently stops following translations once the user edits it.
-  fireEvent.click(within(dialog).getByRole('button', { name: /参数.*预设/ }));
+  fireEvent.click(within(dialog).getByRole('button', { name: /控制回撤.*预设/ }));
   fields = zhFields(dialog);
   const presetObjective = fields.objective.value, presetStop = fields.stop.value;
   change(fields.objective, 'Only objective edited');
@@ -130,7 +132,7 @@ try {
   assert((within(dialog).getByLabelText('Research objective') as HTMLTextAreaElement).value === '', 'Cleared objective is not restored by language switch');
   await noRequests(beforeLocal);
   await switchLanguage('zh');
-  fireEvent.click(within(dialog).getByRole('button', { name: /参数.*预设/ }));
+  fireEvent.click(within(dialog).getByRole('button', { name: /控制回撤.*预设/ }));
   fields = zhFields(dialog);
   change(fields.stop, 'Only stop edited');
   await switchLanguage('en');
@@ -145,7 +147,7 @@ try {
   assert((within(dialog).getByLabelText('Stop condition') as HTMLTextAreaElement).value === '', 'Cleared stop condition is not restored by language switch');
   await noRequests(beforeLocal);
   await switchLanguage('zh');
-  fireEvent.click(within(dialog).getByRole('button', { name: /参数.*预设/ }));
+  fireEvent.click(within(dialog).getByRole('button', { name: /控制回撤.*预设/ }));
   fields = zhFields(dialog);
   change(fields.objective, `${presetObjective}!`); change(fields.objective, presetObjective);
   change(fields.stop, `${presetStop}!`); change(fields.stop, presetStop);
@@ -164,7 +166,7 @@ try {
   assert((within(dialog).getByLabelText('Research direction') as HTMLSelectElement).value === 'PARAMETERS', 'Language switch preserves direction');
   assert(within(dialog).getByRole('group', { name: 'Plan presets' }), 'Preset group is localized');
   assert(within(dialog).getByText(/not automatically monitored or executed.*cannot be edited after saving/i), 'English explains the non-automatic and immutable nature of the plan');
-  for (const name of [/Exit and risk.*preset/i, /Parameters.*preset/i, /Strategy structure.*preset/i]) assert(within(dialog).getByRole('button', { name }), 'Preset button is localized');
+  for (const name of [/Balanced improvement.*preset/i, /Reduce drawdown.*preset/i, /Check robustness.*preset/i]) assert(within(dialog).getByRole('button', { name }), 'Preset button is localized');
   await noRequests(beforeLocal);
   await switchLanguage('zh');
   fields = zhFields(dialog);
@@ -199,7 +201,9 @@ try {
   // Dismissing an unsaved form never creates a plan. Reopening starts a fresh form.
   const beforeClose = calls.length;
   fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => assert(!screen.queryByRole('dialog'), 'Escape closes idle detail'));
+  assert(screen.queryByRole('region', { name: 'Momentum' }), 'Escape does not dismiss the page workspace');
+  fireEvent.click(within(dialog).getByRole('button', { name: '← 返回优化任务' }));
+  await waitFor(() => assert(!screen.queryByRole('region', { name: 'Momentum' }), 'Back returns to the task list'));
   await noRequests(beforeClose);
   assert(postCalls().length === 0, 'Closing a draft does not submit it');
   dialog = await openDetail();
@@ -207,10 +211,10 @@ try {
   assert(fields.objective.value === defaultObjective && fields.stop.value === defaultStop && fields.axis.value === 'EE', 'Reopening restores the default plan');
   assert(fields.tolerance.value === '0' && fields.months.value === '1' && fields.limit.value === '', 'Reopening restores numeric defaults');
   const beforeCloseButton = calls.length;
-  fireEvent.click(within(dialog).getByRole('button', { name: /关闭|close/i }));
-  await waitFor(() => assert(!screen.queryByRole('dialog'), 'Close button closes idle detail'));
+  fireEvent.click(within(dialog).getByRole('button', { name: '← 返回优化任务' }));
+  await waitFor(() => assert(!screen.queryByRole('region', { name: 'Momentum' }), 'Back button closes idle workspace'));
   await noRequests(beforeCloseButton);
-  assert(postCalls().length === 0, 'Close button does not submit');
+  assert(postCalls().length === 0, 'Back button does not submit');
   dialog = await openDetail();
   fields = zhFields(dialog);
 
@@ -224,7 +228,7 @@ try {
   const pendingSave = within(dialog).getByRole('button', { name: /保存研究计划|保存中/ }) as HTMLButtonElement;
   assert(pendingSave.disabled, 'Save is disabled while command is pending');
   for (const control of Object.values(fields)) assert(control.disabled, 'Every plan field is disabled while saving');
-  const presetButtons = [/参数.*预设/, /策略结构.*预设/, /退出与风控.*预设/].map(name => within(dialog).getByRole('button', { name }) as HTMLButtonElement);
+  const presetButtons = [/控制回撤.*预设/, /检查稳健性.*预设/, /平衡改进.*预设/].map(name => within(dialog).getByRole('button', { name }) as HTMLButtonElement);
   assert(presetButtons.every(button => button.disabled), 'All preset buttons are disabled while saving');
   const busyValues = Object.values(fields).map(control => control.value);
   await user.click(fields.objective); await user.keyboard('unexpected');
@@ -237,16 +241,21 @@ try {
   assert(typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId), 'Command includes a UUID requestId');
   assert(JSON.stringify({ ...body, requestId: '<uuid>' }) === JSON.stringify({ objective: validObjective, axis: 'PARAMETERS', economicTolerance: 2.5, reviewMonths: 3, maxCandidates: 7, stopCondition: validStop, requestId: '<uuid>', expectedRevision: 4 }), 'Command sends the exact trimmed plan and concurrency receipt');
   const pendingCount = calls.length;
+  const back = within(dialog).getByRole('button', { name: '← 返回优化任务' }) as HTMLButtonElement;
+  assert(back.disabled, 'Back is disabled while saving');
+  fireEvent.click(back);
   fireEvent.keyDown(window, { key: 'Escape' });
-  assert(screen.queryByRole('dialog', { name: 'Momentum' }), 'Busy dialog cannot be dismissed while saving');
+  assert(screen.queryByRole('region', { name: 'Momentum' }), 'Busy workspace cannot be dismissed while saving');
   await noRequests(pendingCount);
   assert(resolveCommand, 'Pending command is held by the mock');
   await act(async () => { resolveCommand!(json({ ...task, state: 'WAITING_AGENT', revision: 5, plan: { objective: validObjective, axis: 'PARAMETERS', economicTolerance: 2.5, reviewMonths: 3, maxCandidates: 7, stopCondition: validStop } })); });
-  await waitFor(() => assert(within(dialog).queryByText(validObjective), 'Saved plan is shown'));
+  await waitFor(() => assert(within(dialog).getByRole('button', { name: /^3\s*研究进度$/ }).getAttribute('aria-current') === 'step', 'Saving a plan opens the waiting research stage'));
+  fireEvent.click(within(dialog).getByRole('button', { name: /^2\s*研究计划$/ }));
+  assert(within(dialog).getByRole('heading', { name: validObjective }), 'Saved plan is shown in its stage');
   assert(!within(dialog).queryByLabelText('优化目标') && !within(dialog).queryByLabelText('停止条件'), 'Saved plan is no longer editable');
   assert(postCalls().length === 1, 'Successful response does not duplicate submission');
 } finally {
   cleanup();
   globalThis.fetch = originalFetch;
 }
-console.log('Optimization plan form: real Modal, local presets, validation and single mock submission passed');
+console.log('Optimization plan form: page workspace and validation Modal, local presets, validation and single mock submission passed');

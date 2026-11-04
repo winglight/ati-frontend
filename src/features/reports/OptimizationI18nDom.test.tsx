@@ -89,8 +89,9 @@ const expectNoExtraRequests = async (count: number): Promise<void> => {
 try {
   await switchLanguage('zh');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
-  const table = screen.getByRole('table');
+  let table = screen.getByRole('table');
   for (const label of ['策略', '评估范围', '实际净 PnL', '研究目标', '状态']) expectText(table, label);
   for (const [index, [, zh]] of states.entries()) {
     const name = index === 0 ? 'Momentum' : `State fixture ${index - 1}`;
@@ -126,8 +127,9 @@ try {
   await expectNoExtraRequests(initialRequests);
 
   fireEvent.click(screen.getAllByRole('button', { name: 'View task' })[0]);
-  const detail = await screen.findByRole('dialog', { name: 'Momentum' });
+  const detail = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.url.endsWith(encodeURIComponent(taskId))).length === 2, 'Detail synchronization completed'));
+  fireEvent.click(within(detail).getByRole('button', { name: /^2\s*Research plan$/ }));
   const objective = within(detail).getByLabelText('Research objective') as HTMLTextAreaElement;
   const stop = within(detail).getByLabelText('Stop condition') as HTMLTextAreaElement;
   fireEvent.change(objective, { target: { value: 'Protect the downside' } });
@@ -142,14 +144,16 @@ try {
   assert((within(detail).getByLabelText('Stop condition') as HTMLTextAreaElement).value === 'Stop at limit', 'Stop condition must survive switching back');
   await expectNoExtraRequests(countBeforePlanSwitch);
   noSecrets(detail.textContent ?? '');
-  fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => assert(!screen.queryByRole('dialog'), 'Escape closes the actual Modal'));
+  fireEvent.click(within(detail).getByRole('button', { name: '← Back to optimization tasks' }));
+  await waitFor(() => assert(!detail.isConnected, 'Back returns to the task list'));
+  table = screen.getByRole('table');
 
   const unknownRow = within(table).getByText('Unknown strategy').closest('tr');
   assert(unknownRow, 'Unknown-state row exists');
   fireEvent.click(within(unknownRow!).getByRole('button', { name: 'View task' }));
-  const unknownDetail = await screen.findByRole('dialog', { name: 'Unknown strategy' });
+  const unknownDetail = await screen.findByRole('region', { name: 'Unknown strategy' });
   await waitFor(() => assert(calls.filter(call => call.url.endsWith(encodeURIComponent(unknown.id))).length === 2, 'Unknown detail synchronization completed'));
+  fireEvent.click(within(unknownDetail).getByRole('button', { name: /^2\s*Research plan$/ }));
   expectText(unknownDetail, 'Status unavailable');
   expectText(unknownDetail, 'Direction unavailable');
   const unknownRequests = calls.length;
@@ -160,15 +164,16 @@ try {
   noSecrets(unknownDetail.textContent ?? '');
   await switchLanguage('en');
   await expectNoExtraRequests(unknownRequests);
-  fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => assert(!screen.queryByRole('dialog'), 'Unknown detail closes'));
+  fireEvent.click(within(unknownDetail).getByRole('button', { name: '← Back to optimization tasks' }));
+  await waitFor(() => assert(!unknownDetail.isConnected, 'Back returns to the task list'));
+  table = screen.getByRole('table');
 
   // The summary does not carry forward.state; the detail refines RUNNING to WAITING_SESSION.
   const forwardRow = within(table).getByText(forwardSummary.name).closest('tr');
   assert(forwardRow, 'Forward summary row exists');
   expectText(forwardRow!, 'Forward validation started');
   fireEvent.click(within(forwardRow!).getByRole('button', { name: 'View task' }));
-  const forwardDialog = await screen.findByRole('dialog', { name: forwardSummary.name });
+  const forwardDialog = await screen.findByRole('region', { name: forwardSummary.name });
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(forwardSummary.id))).length === 2, 'Forward detail synchronization completed'));
   expectText(forwardDialog, 'Waiting for the next trading session');
   const forwardRequests = calls.length;
@@ -177,14 +182,15 @@ try {
   await expectNoExtraRequests(forwardRequests);
   await switchLanguage('en');
   await expectNoExtraRequests(forwardRequests);
-  fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => assert(!screen.queryByRole('dialog'), 'Forward detail closes'));
+  fireEvent.click(within(forwardDialog).getByRole('button', { name: '← Back to optimization tasks' }));
+  await waitFor(() => assert(!forwardDialog.isConnected, 'Back returns to the task list'));
+  table = screen.getByRole('table');
 
   for (const scenario of failedVerdicts) {
     const failedRow = within(table).getByText(scenario.task.name).closest('tr');
     assert(failedRow, 'Failed verdict row exists');
     fireEvent.click(within(failedRow!).getByRole('button', { name: 'View task' }));
-    const failedDialog = await screen.findByRole('dialog', { name: scenario.task.name });
+    const failedDialog = await screen.findByRole('region', { name: scenario.task.name });
     await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(scenario.task.id))).length === 2, 'Failed verdict detail synchronization completed'));
     expectText(failedDialog, scenario.en);
     const failedRequests = calls.length;
@@ -194,8 +200,9 @@ try {
     noSecrets(failedDialog.textContent ?? '');
     await switchLanguage('en');
     await expectNoExtraRequests(failedRequests);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => assert(!screen.queryByRole('dialog'), 'Failed verdict detail closes'));
+    fireEvent.click(within(failedDialog).getByRole('button', { name: '← Back to optimization tasks' }));
+    await waitFor(() => assert(!failedDialog.isConnected, 'Back returns to the task list'));
+    table = screen.getByRole('table');
   }
 
   fireEvent.click(screen.getByRole('button', { name: 'Assess strategies' }));
@@ -216,10 +223,12 @@ try {
   mode = 'planned';
   calls.length = 0;
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
   fireEvent.click(screen.getAllByRole('button', { name: '查看任务' })[0]);
-  const planDetail = await screen.findByRole('dialog', { name: 'Momentum' });
+  const planDetail = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.url.endsWith(encodeURIComponent(taskId))).length === 2, 'Planned detail synchronization completed'));
+  fireEvent.click(within(planDetail).getByRole('button', { name: /^2\s*研究计划$/ }));
   for (const label of ['方向', '净经济性容忍值', '候选上限', '复评间隔', '停止条件']) expectText(planDetail, label);
   const plannedRequests = calls.length;
   await switchLanguage('en');
@@ -234,6 +243,7 @@ try {
   calls.length = 0;
   await switchLanguage('zh');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
   fireEvent.click(screen.getByRole('button', { name: '评估策略' }));
   const errorDialog = await screen.findByRole('dialog', { name: '评估策略' });
@@ -255,10 +265,12 @@ try {
   calls.length = 0;
   await switchLanguage('zh');
   render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
   await screen.findByText('Momentum');
   fireEvent.click(screen.getAllByRole('button', { name: '查看任务' })[0]);
-  const conflictDetail = await screen.findByRole('dialog', { name: 'Momentum' });
+  const conflictDetail = await screen.findByRole('region', { name: 'Momentum' });
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(taskId))).length === 2, 'Initial detail reads completed'));
+  fireEvent.click(within(conflictDetail).getByRole('button', { name: /^2\s*研究计划$/ }));
   fireEvent.change(within(conflictDetail).getByLabelText('优化目标'), { target: { value: '  Improve outcomes  ' } });
   fireEvent.change(within(conflictDetail).getByLabelText('停止条件'), { target: { value: '  Stop on drawdown  ' } });
   const save = within(conflictDetail).getByRole('button', { name: '保存研究计划' }) as HTMLButtonElement;
@@ -331,6 +343,7 @@ try {
     calls.length = 0;
     await switchLanguage('zh');
     render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Cloud Studio 研究/ }));
     await screen.findByText('Momentum');
     fireEvent.click(screen.getByRole('button', { name: '评估策略' }));
     const contractDialog = await screen.findByRole('dialog', { name: '评估策略' });
@@ -354,4 +367,4 @@ try {
   cleanup();
   globalThis.fetch = originalFetch;
 }
-console.log('Optimization i18n: actual Modal, mocked requests, state and safe bilingual errors passed');
+console.log('Optimization i18n: page workspace and assessment Modal, mocked requests, state and safe bilingual errors passed');
