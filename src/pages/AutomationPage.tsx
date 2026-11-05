@@ -104,7 +104,7 @@ export default function AutomationPage() {
     {busy && <p role="status">{text('加载中…','Loading…')}</p>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <section className={own.panel} role="tabpanel">
-      {tab === 'tools' && catalog && !catalog.endpoint && <p role="status">{text('尚未配置 MCP 公开地址，请管理员配置本地服务地址后再连接 Agent。', 'The public MCP address is not configured. Ask the administrator to configure the local service address before connecting an Agent.')}</p>}
+      {tab === 'tools' && catalog && !catalog.endpoint && <p role="status">{text('无法识别可信的 MCP 访问地址。请使用本机地址访问，或请管理员检查反向代理与允许的访问地址。', 'A trusted MCP address could not be determined. Open this service through its local address, or ask the administrator to check the reverse proxy and allowed origins.')}</p>}
       {tab === 'tools' && catalog?.tools.map(tool => <article key={tool.name} className={own.row}><strong>{tool.name}</strong><p>{tool.description}</p><code>{tool.requiredScopes.join(' · ')}</code></article>)}
       {tab === 'clients' && <>
         {!busy && !grants.length && <p>{text('尚无客户端授权。','No authorized clients.')}</p>}

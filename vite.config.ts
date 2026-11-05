@@ -9,7 +9,8 @@ const createFrontendProxy = (devProxyTarget: string) => ({
     changeOrigin: true,
     ws: true
   },
-  '/options-api': {target: devProxyTarget, changeOrigin: true},
+  '/options-api': {target: devProxyTarget, changeOrigin: false},
+  '/api/automation': {target: devProxyTarget, changeOrigin: false},
   '^/automation/(?:mcp|catalog|audit)(?:/|$)': {target: devProxyTarget, changeOrigin: false},
   '/.well-known': {target: devProxyTarget, changeOrigin: false},
   '/api/auth/mcp': {target: devProxyTarget, changeOrigin: false},
