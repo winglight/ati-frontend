@@ -735,7 +735,8 @@
           "exit": "Exit",
           "take_profit": "Take Profit",
           "stop_loss": "Stop Loss",
-          "timeout": "Timeout"
+          "timeout": "Timeout",
+          "session_close": "Session Risk Exit"
         },
         "order_type": {
           "market": "Market"

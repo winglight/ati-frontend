@@ -105,6 +105,17 @@ assert(
   'Risk orders should display 风控 origin label derived from rule ID'
 );
 
+const sessionExit = makeOrder({ source: 'risk', orderSource: 'risk',
+  ruleId: 'spec-ee:strategy:no_overnight_positions', positionEffect: 'CLOSE',
+  exitReasonSemantic: 'session_close', status: 'filled', filled: 2 });
+const sessionRender = renderOrder(sessionExit);
+assert(sessionRender.includes('交易时段风控平仓') && !sessionRender.includes('止损'),
+  'No-overnight liquidation must display its session reason rather than a default stop loss');
+await i18n.changeLanguage('en');
+assert(resolveOrderStrategyLabel(sessionExit) === 'Risk-Session Risk Exit',
+  'Session risk origin should be localized in English');
+await i18n.changeLanguage('zh');
+
 const strategyIntentExitOrder = makeOrder({
   source: 'risk',
   orderSource: 'risk',

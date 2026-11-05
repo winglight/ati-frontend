@@ -735,7 +735,8 @@
           "exit": "退出",
           "take_profit": "止盈",
           "stop_loss": "止损",
-          "timeout": "超时"
+          "timeout": "超时",
+          "session_close": "交易时段风控平仓"
         },
         "order_type": {
           "market": "市价"
