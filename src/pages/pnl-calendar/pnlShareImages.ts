@@ -87,7 +87,7 @@ const header = (
   if (logo.complete && logo.naturalWidth) ctx.drawImage(logo, 64, 42, 42, 47);
   ctx.fillStyle = TEXT;
   ctx.font = '700 24px system-ui, sans-serif';
-  ctx.fillText('ATI Algotrading System', 122, 70);
+  ctx.fillText('ATI Trading System', 122, 70);
   ctx.fillStyle = MUTED;
   ctx.font = '500 13px system-ui, sans-serif';
   ctx.fillText('ACCOUNT PERFORMANCE', 123, 91);
@@ -106,7 +106,7 @@ const footer = (ctx: CanvasRenderingContext2D, width: number, height: number) =>
   ctx.stroke();
   ctx.fillStyle = MUTED;
   ctx.font = '500 15px system-ui, sans-serif';
-  ctx.fillText('ATI Algotrading System', 64, height - 30);
+  ctx.fillText('ATI Trading System', 64, height - 30);
   ctx.textAlign = 'right';
   ctx.fillStyle = GOLD;
   ctx.fillText('ati.broyustudio.com', width - 64, height - 30);

@@ -1,6 +1,6 @@
-# ATI Algotrading System · Local Console
+# ATI Trading System · Local Console
 
-Product names: **ATI Algotrading System** (English) / **ATI交易系统** (Chinese). Studio, Cloud, Local Runtime and SDK identify features or components of this system.
+Product names: **ATI Trading System** (English) / **ATI交易系统** (Chinese). Cloud Studio is a separate product: ATI Strategy Studio / ATI策略研究. Local Runtime and SDK identify components.
 
 **A local workspace for strategies, execution, risk and performance.**
 

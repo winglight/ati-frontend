@@ -139,9 +139,9 @@ const mapBrokerAdapterInfo = (payload: BrokerAdapterInfoResponse | null | undefi
 };
 
 export const mapSystemInfo = (payload: SystemInfoResponse): SystemInfo => {
-  const configuredName = normalizeString(payload.name, 'ATI Algotrading System') ?? 'ATI Algotrading System';
+  const configuredName = normalizeString(payload.name, 'ATI Trading System') ?? 'ATI Trading System';
   const name = /^algo (?:trader(?: backend| intelligence)?|trading (?:intelligence|platform))$/i.test(configuredName)
-    ? 'ATI Algotrading System'
+    ? 'ATI Trading System'
     : configuredName;
   const version = normalizeString(payload.version, 'unknown') ?? 'unknown';
   const appEnv = normalizeString(payload.app_env);
