@@ -82,8 +82,6 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   const pending=useRef(new Map<string,{requestId:string;expectedRevision:number}>());
   const locked=useRef(false);
   const loadCloud=route==='cloud'||selected!==null;
-  const hasActive=loadCloud&&items.some(t=>!['KEEP','REJECT','CANCELLED'].includes(t.state));
-  useEffect(()=>{if(!hasActive)return;const timer=setInterval(()=>setReload(v=>v+1),15000);return()=>clearInterval(timer);},[hasActive]);
   useEffect(()=>{
     if(!loadCloud)return;
     const abort=new AbortController();setError(null);
@@ -99,7 +97,7 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
     reportRequest<OptimizationTask>(`/optimization/${encodeURIComponent(selectedId)}`,token,abort.signal)
       .then(task=>{if(!abort.signal.aborted)setSelected(current=>current?.id===task.id?{...task,...(current.nativeReadAt&&current.studyId===task.studyId?{nativeStudy:current.nativeStudy,nativeReadAt:current.nativeReadAt}:{})}:current);}).catch(err=>{if(!abort.signal.aborted)setError({value:err});});
     return()=>abort.abort();
-  },[selectedId,token,reload]);
+  },[selectedId,token,reload,refreshVersion]);
   const presetKey=packageIds.join(',');
   useEffect(()=>{if(presetKey){setChosen(presetKey.split(',').map(Number));setCreating(true);}},[presetKey]);
   function resetDecisionForm(){setReason('');setReasonPreset(0);setDecisionOutcome('');setDecisionAttempted(false);setDecisionValidationOpen(false);}

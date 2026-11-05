@@ -1,6 +1,7 @@
 import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
 import { MarketRealtimeClient } from './marketRealtime.js';
+import { subscribeWebSocket } from './websocketHub.js';
 
 const assert = (value: unknown, message: string) => {
   if (!value) throw new Error(message);
@@ -34,11 +35,14 @@ const previousSocket = globalThis.WebSocket;
 const previousWindowSocket = window.WebSocket;
 const previousTimeout = globalThis.setTimeout;
 const previousWindowTimeout = window.setTimeout;
+const previousClearTimeout = globalThis.clearTimeout;
+const previousWindowClearTimeout = window.clearTimeout;
 const previousInterval = window.setInterval;
 const previousNow = Date.now;
 const previousWarn = console.warn;
 const warnings: unknown[][] = [];
-const timers: Array<{ callback: () => void; delay: number }> = [];
+const timers = new Map<number, { callback: () => void; delay: number }>();
+let nextTimer = 0;
 let intervals = 0;
 const actions: AnyAction[] = [];
 const client = new MarketRealtimeClient({
@@ -51,11 +55,15 @@ try {
   globalThis.WebSocket = Socket as unknown as typeof WebSocket;
   window.WebSocket = Socket as unknown as typeof WebSocket;
   const timeout = ((callback: () => void, delay: number) => {
-    timers.push({ callback, delay });
-    return timers.length;
+    const id = ++nextTimer;
+    timers.set(id, { callback, delay });
+    return id;
   }) as unknown as typeof setTimeout;
+  const clearTimeout = ((id: number) => { timers.delete(id); }) as unknown as typeof globalThis.clearTimeout;
   globalThis.setTimeout = timeout;
   window.setTimeout = timeout as unknown as typeof window.setTimeout;
+  globalThis.clearTimeout = clearTimeout;
+  window.clearTimeout = clearTimeout as typeof window.clearTimeout;
   window.setInterval = (() => { intervals += 1; return 1; }) as unknown as typeof window.setInterval;
   await client.connect();
   const socket = Socket.instances[0];
@@ -69,7 +77,8 @@ try {
   Date.now = () => now + 24 * 60 * 60 * 1000;
   // Exercise timers registered by the connection while all business sources
   // stay quiet; only the managed transport's protocol ping may be sent.
-  const quietTimers = timers.splice(0);
+  const quietTimers = [...timers.values()];
+  timers.clear();
   for (const timer of quietTimers) timer.callback();
   assert(subscriptions().length === 1, 'a day without bars must not trigger another subscription');
   assert(Socket.instances.length === 1, 'quiet markets must not reopen the socket');
@@ -84,11 +93,30 @@ try {
   const recovered = Socket.instances[Socket.instances.length - 1];
   recovered.readyState = Socket.OPEN;
   recovered.emit('open');
+  recovered.emit('error');
+  assert(recovered.readyState === Socket.OPEN, 'error must leave transport recovery to the close handler');
   recovered.readyState = Socket.CLOSED;
-  recovered.emit('close', {code:1006,reason:'fixture',wasClean:false});
+  recovered.emit('close', { code: 1011, reason: 'keepalive ping timeout', wasClean: true });
   assert(actions.some((action) => action.type === 'market/setMarketConnectionStatus' && action.payload?.status === 'reconnecting'),
     'actual transport errors must still trigger recovery');
-  await client.disconnect();
+  const retries = [...timers.values()];
+  assert(retries.length === 1 && retries[0].delay === 5000, 'one shared reconnect follows the 1011 close');
+  const countBeforeRetry = Socket.instances.length;
+  const other = subscribeWebSocket({ name: 'account', tokenProvider: () => 'synthetic-token' });
+  try {
+    assert(Socket.instances.length === countBeforeRetry, 'new subscribers cannot bypass the scheduled retry');
+    timers.clear();
+    retries[0].callback();
+    assert(Socket.instances.length === countBeforeRetry + 1, 'the shared retry opens one replacement socket');
+    const replacement = Socket.instances[Socket.instances.length - 1];
+    replacement.readyState = Socket.OPEN;
+    replacement.emit('open');
+    assert(replacement.messages.filter((message) => message.action === 'subscribe').length === 1,
+      'market subscription is restored once on the shared socket');
+    await client.disconnect();
+  } finally {
+    other.dispose();
+  }
   assert(!recovered.messages.some(message => message.action === 'unsubscribe'), 'closed transport does not send unsubscribe');
   assert(!warnings.some(args => String(args[0]).includes('failed to send unsubscribe')), 'closed cleanup must not log false unsubscribe failure');
   assert(warnings.some(args => String(args[0]).includes('WebSocket closed')), 'actual unexpected close remains observable');
@@ -98,6 +126,8 @@ try {
   window.WebSocket = previousWindowSocket;
   globalThis.setTimeout = previousTimeout;
   window.setTimeout = previousWindowTimeout;
+  globalThis.clearTimeout = previousClearTimeout;
+  window.clearTimeout = previousWindowClearTimeout;
   window.setInterval = previousInterval;
   Date.now = previousNow;
   console.warn = previousWarn;

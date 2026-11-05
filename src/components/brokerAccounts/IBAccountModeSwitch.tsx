@@ -4,6 +4,7 @@ import { useTranslation } from '@i18n';
 import { fetchIBAccountMode, switchIBAccountMode, recoverIBAccountMode, ibModeTerminal,
   type IBAccountMode, type IBModeSnapshot } from '@services/ibAccountModeApi';
 import styles from './BrokerAccountsModal.module.css';
+import { subscribeWebSocket } from '@services/websocketHub';
 
 interface Props { profileId: string; token: string; readOnly: boolean; onChanged?: () => void }
 export default function IBAccountModeSwitch({ profileId, token, readOnly, onChanged }: Props) {
@@ -23,25 +24,46 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
   useEffect(() => {
     const context = ++generation.current;
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let previousId = '';
+    let notifiedId = '', reading = false, dirty = false;
     setState(null); setTarget(null); setError(null); setUncertain(false); setBusy(false); pending.current = false;
     const load = async () => {
       if (readOnly) return;
-      try {
-        const next = await fetchIBAccountMode(token, profileId);
-        if (!active || generation.current !== context) return;
-        setState(next); setError(null); setUncertain(false);
-        if (next.operation && ibModeTerminal(next.operation) && previousId === next.operation.operation_id) callback.current?.();
-        previousId = next.operation?.operation_id ?? '';
-        if ((!ibModeTerminal(next.operation) || next.gate_active) && !next.recovery_required) timer = setTimeout(() => void load(), 2000);
-      } catch (reason) {
-        if (active && generation.current === context) setError(reason instanceof Error ? reason.message : l('Connection status unavailable', '无法读取连接状态'));
+      dirty = true;
+      if (reading) return;
+      reading = true;
+      while (dirty && active) {
+        dirty = false;
+        try {
+          const next = await fetchIBAccountMode(token, profileId);
+          if (!active || generation.current !== context) return;
+          setState(next); setError(null); setUncertain(false);
+          if (next.operation && ibModeTerminal(next.operation) && !next.gate_active && notifiedId !== next.operation.operation_id) {
+            if (notifiedId || pending.current) callback.current?.();
+            notifiedId = next.operation.operation_id;
+          } else if (next.operation && !ibModeTerminal(next.operation)) {
+            notifiedId = 'pending';
+          }
+        } catch (reason) {
+          if (active && generation.current === context) setError(reason instanceof Error ? reason.message : l('Connection status unavailable', '无法读取连接状态'));
+        }
       }
+      reading = false;
     };
-    refresh.current = async () => { if (timer) clearTimeout(timer); await load(); };
+    refresh.current = load;
+    if (readOnly) return () => { active = false; generation.current++; };
+    const topic = 'broker.profile.operation';
+    const subscription = subscribeWebSocket({name:'ib-account-mode',path:'/ws/events',tokenProvider:()=>token,
+      onOpen:()=>{if(active){subscription.send({action:'subscribe',topics:[topic]});void load();}},
+      onMessage:raw=>{
+        try{
+          const event=JSON.parse(raw);
+          if(active&&event.type==='event'&&event.event===topic&&event.payload?.profile_id===profileId
+            &&event.payload?.operation_type==='ib_account_mode')void load();
+        }catch{/* Ignore non-JSON frames. */}
+      },
+    });
     void load();
-    return () => { active = false; generation.current++; if (timer) clearTimeout(timer); };
+    return () => { active = false; generation.current++; subscription.dispose(); };
   }, [profileId, token, readOnly]);
   const submit = async (recover = false) => {
     if (pending.current || readOnly || (!recover && (!state || !target))) return;

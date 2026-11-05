@@ -31,10 +31,11 @@ type TokenProvider = () => string | null;
 
 interface SubscriberHandlers {
   tokenProvider: TokenProvider;
-  onOpen?: EventHandler;
+  onOpen?: (event: Event, latencyMs?: number) => void;
   onMessage?: MessageHandler;
   onError?: EventHandler;
   onClose?: CloseHandler;
+  onReconnectScheduled?: (delayMs: number) => void;
 }
 
 interface SubscribeOptions extends Omit<SubscriberHandlers, 'tokenProvider'> {
@@ -87,6 +88,8 @@ class ManagedWebSocket {
 
   private hadSuccessfulOpen = false;
 
+  private connectionStartedAt = 0;
+
   private failureCooldownTimer: number | null = null;
 
   private lastResolvedToken: string | null = null;
@@ -137,6 +140,9 @@ class ManagedWebSocket {
 
   private ensureConnection() {
     this.log('ensureConnection invoked with socket state', this.socket?.readyState);
+    if (this.reconnectTimer !== null || this.recovering) {
+      return;
+    }
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
       this.log('socket already open or connecting, skipping new connection');
       return;
@@ -180,6 +186,7 @@ class ManagedWebSocket {
     });
     let socket: WebSocket;
     try {
+      this.connectionStartedAt = Date.now();
       socket = new WebSocket(resolved);
     } catch (error) {
       this.log('failed to synchronously construct WebSocket', error);
@@ -206,8 +213,9 @@ class ManagedWebSocket {
     this.consecutiveFailures = 0;
     this.reconnectDelayMs = this.baseReconnectDelay;
     this.clearFailureCooldown();
+    const latencyMs = Date.now() - this.connectionStartedAt;
     this.subscribers.forEach((subscriber) => {
-      subscriber.onOpen?.(event);
+      subscriber.onOpen?.(event, latencyMs);
     });
     this.startHeartbeat();
   };
@@ -289,6 +297,7 @@ class ManagedWebSocket {
         this.open();
       }
     }, delay);
+    this.notifyReconnectScheduled(delay);
   }
 
   private resolveToken(): string | null {
@@ -587,6 +596,11 @@ class ManagedWebSocket {
         this.ensureConnection();
       }
     }, this.failureCooldownMs);
+    this.notifyReconnectScheduled(this.failureCooldownMs);
+  }
+
+  private notifyReconnectScheduled(delayMs: number) {
+    this.subscribers.forEach((subscriber) => subscriber.onReconnectScheduled?.(delayMs));
   }
 
   private clearFailureCooldown() {
@@ -640,6 +654,7 @@ class WebSocketHub {
       onOpen: options.onOpen,
       onMessage: options.onMessage,
       onError: options.onError,
+      onReconnectScheduled: options.onReconnectScheduled,
       onClose: (event) => {
         if (DEBUG_LOGGING_ENABLED) {
           console.info('[WebSocketHub] received close callback for', name, event);

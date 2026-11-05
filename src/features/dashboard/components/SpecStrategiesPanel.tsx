@@ -473,13 +473,12 @@ function SpecStrategiesPanel() {
       const end = performanceRange({grain:'day',anchorDate:today()}).endTime;
       timer = setTimeout(() => {
         setDailyMetricsByDeploymentId({}); lastMetricUpdate.current = {};
-        void refresh().catch(() => undefined);
         if (!stopped) schedule();
       }, Math.max(1000, Date.parse(end)-Date.now()+500));
     };
     schedule();
     return () => { stopped=true; clearTimeout(timer); };
-  }, [refresh, scopeKey]);
+  }, [scopeKey]);
 
   useEffect(() => {
     if (!scopeKey) {

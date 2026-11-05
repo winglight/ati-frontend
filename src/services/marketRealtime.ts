@@ -167,8 +167,6 @@ const KNOWN_TOPIC_BASES = [
 
 const MARKET_EVENT_TOPIC_BASES = new Set<string>(KNOWN_TOPIC_BASES.map((topic) => topic.toLowerCase()));
 
-const RECONNECT_BASE_DELAY_MS = 1000;
-const RECONNECT_MAX_DELAY_MS = 30000;
 const TICKER_DISPATCH_INTERVAL_MS = 500;
 const BAR_DISPATCH_INTERVAL_MS = 500;
 const LOG_PREFIX = '[MarketRealtime]';
@@ -193,11 +191,10 @@ export class MarketRealtimeClient {
   private lastSubscribedTimeframe: string | null = null;
   private lastRequestedSymbol: string | null = null;
   private lastRequestedTimeframe: string | null = null;
-  private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
   private lastSubscribedTopics: string[] = [];
   private lastSubscriptionRequestedAt: number | null = null;
-  private lastConnectionOpenedAt: number | null = null;
+  private reconnectReason = 'socket-close';
   private lastSubscriptionCapabilities: Record<string, unknown> | null = null;
   private lastCapabilitiesSymbol: string | null = null;
   private pendingTickerSnapshot: MarketTickerSnapshot | null = null;
@@ -243,16 +240,14 @@ export class MarketRealtimeClient {
       this.socketHandle?.dispose();
       this.socketHandle = null;
     }
-    this.clearReconnectTimer();
     this.reconnectAttempt = 0;
-    this.updateConnectionStatus('connecting');
+    this.reconnectReason = 'socket-close';
     this.openSocket();
   }
 
   async disconnect() {
     this.started = false;
     this.log('disconnect requested');
-    this.clearReconnectTimer();
     this.clearTickerDispatchTimer();
     this.pendingTickerSnapshot = null;
     this.lastTickerVolumeBySymbol.clear();
@@ -271,7 +266,6 @@ export class MarketRealtimeClient {
     this.lastRequestedTimeframe = null;
     this.lastSubscribedTopics = [];
     this.lastSubscriptionRequestedAt = null;
-    this.lastConnectionOpenedAt = null;
     this.lastSubscriptionCapabilities = null;
     this.lastCapabilitiesSymbol = null;
     emitMarketRealtimeMetric({ type: 'market.realtime.socket.closed', reason: 'manual' });
@@ -280,13 +274,6 @@ export class MarketRealtimeClient {
 
   private getTimerHost(): TimerHost {
     return (typeof window !== 'undefined' ? window : globalThis) as TimerHost;
-  }
-
-  private clearReconnectTimer() {
-    if (this.reconnectTimer) {
-      this.getTimerHost().clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
   }
 
   private clearTickerDispatchTimer() {
@@ -311,40 +298,6 @@ export class MarketRealtimeClient {
       })
     );
     emitMarketRealtimeMetric({ type: 'market.realtime.connection_status', status, error: error ?? null });
-  }
-
-  private scheduleReconnect({ reason, immediate }: { reason: string; immediate?: boolean }) {
-    if (!this.started) {
-      return;
-    }
-    if (this.reconnectTimer) {
-      return;
-    }
-    this.reconnectAttempt += 1;
-    const delay = immediate
-      ? 0
-      : Math.min(
-          RECONNECT_MAX_DELAY_MS,
-          RECONNECT_BASE_DELAY_MS * Math.pow(2, Math.max(0, this.reconnectAttempt - 1))
-        );
-    this.log('scheduling WebSocket reconnect', { reason, attempt: this.reconnectAttempt, delay });
-    emitMarketRealtimeMetric({
-      type: 'market.realtime.reconnect_scheduled',
-      reason,
-      attempt: this.reconnectAttempt,
-      delayMs: delay
-    });
-    this.socketHandle?.dispose();
-    this.socketHandle = null;
-    this.updateConnectionStatus('reconnecting');
-    const timerHost = this.getTimerHost();
-    this.reconnectTimer = timerHost.setTimeout(() => {
-      this.reconnectTimer = null;
-      if (!this.started) {
-        return;
-      }
-      this.openSocket();
-    }, delay) as unknown as number;
   }
 
   private resolveSymbolMetadata(symbol: string | null) {
@@ -641,23 +594,20 @@ export class MarketRealtimeClient {
     const connectionName = symbolName && symbolName.trim() ? symbolName.trim() : 'ws';
     this.socketHandle?.dispose();
     this.log('opening WebSocket connection', { connectionName, symbolName });
-    this.clearReconnectTimer();
     this.updateConnectionStatus('connecting');
-    this.lastConnectionOpenedAt = Date.now();
     this.socketHandle = subscribeWebSocket({
       name: connectionName,
       tokenProvider: this.tokenProvider,
-      onOpen: () => {
+      onOpen: (_event, latencyMs) => {
         this.log('WebSocket opened');
-        this.clearReconnectTimer();
         const attempt = this.reconnectAttempt;
-        const latency = this.lastConnectionOpenedAt != null ? Date.now() - this.lastConnectionOpenedAt : null;
         this.reconnectAttempt = 0;
+        this.reconnectReason = 'socket-close';
         this.updateConnectionStatus('connected');
         emitMarketRealtimeMetric({
           type: 'market.realtime.socket.opened',
           attempt,
-          latencyMs: latency
+          latencyMs: latencyMs ?? null
         });
         this.subscribeToTopics({ force: true });
       },
@@ -666,9 +616,18 @@ export class MarketRealtimeClient {
         this.handleMessage(data);
       },
       onError: () => {
-        this.warn('WebSocket error encountered');
+        this.reconnectReason = 'socket-error';
         emitMarketRealtimeMetric({ type: 'market.realtime.socket.error', reason: 'socket-error' });
-        this.scheduleReconnect({ reason: 'socket-error' });
+      },
+      onReconnectScheduled: (delayMs) => {
+        this.reconnectAttempt += 1;
+        this.updateConnectionStatus('reconnecting');
+        emitMarketRealtimeMetric({
+          type: 'market.realtime.reconnect_scheduled',
+          reason: this.reconnectReason,
+          attempt: this.reconnectAttempt,
+          delayMs
+        });
       },
       onClose: (event) => {
         this.warn('WebSocket closed', event);
@@ -679,9 +638,7 @@ export class MarketRealtimeClient {
         });
         if (isAuthenticationFailureCloseEvent(event)) {
           recoverStoredSessionOrLogout(this.dispatch);
-          return;
         }
-        this.scheduleReconnect({ reason: 'socket-close' });
       }
     });
   }
@@ -782,7 +739,6 @@ export class MarketRealtimeClient {
         })
       );
       this.updateConnectionStatus('failed', errorMessage);
-      this.clearReconnectTimer();
       this.socketHandle?.dispose();
       this.socketHandle = null;
       this.started = false;
