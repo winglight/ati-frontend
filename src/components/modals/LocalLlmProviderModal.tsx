@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
@@ -21,7 +21,7 @@ interface LocalLlmProviderModalProps {
 const emptyDraft = (): LocalLlmProviderWrite => ({
   providerType: 'local_agent',
   name: 'Local Agent',
-  baseUrl: 'http://host.docker.internal:9010',
+  baseUrl: 'local-agent://installed',
   model: 'codex',
   enabled: true,
   timeoutSeconds: 120
@@ -30,11 +30,18 @@ const emptyDraft = (): LocalLlmProviderWrite => ({
 const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
   providerType: value.providerType === 'web_ai' ? 'local_agent' : value.providerType,
   name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
-  baseUrl: value.providerType === 'web_ai' || (value.providerType === 'local_agent' && !value.baseUrl) ? emptyDraft().baseUrl : value.baseUrl,
+  baseUrl: value.providerType === 'web_ai' || value.providerType === 'local_agent' ? emptyDraft().baseUrl : value.baseUrl,
   model: value.providerType === 'web_ai' ? 'codex' : value.model,
   enabled: value.enabled,
   timeoutSeconds: value.timeoutSeconds
 });
+
+const installedErrors: Record<string, string> = {
+  LOCAL_AGENT_SOCKET_UNAVAILABLE: 'installed_unavailable',
+  LOCAL_AGENT_MODEL_MISMATCH: 'installed_model_mismatch',
+  LOCAL_AGENT_BUSY: 'installed_busy',
+  LOCAL_AGENT_TIMEOUT: 'installed_timeout'
+};
 
 function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const { t } = useTranslation();
@@ -43,6 +50,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const loadErrorText = useRef('');
   loadErrorText.current = t('spec_panel.provider.errors.load');
   const [showHelp, setShowHelp] = useState(false);
+  const helpId = useId();
   const [status, setStatus] = useState<LocalLlmProviderStatus | null>(null);
   const [draft, setDraft] = useState<LocalLlmProviderWrite>(emptyDraft);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
@@ -77,7 +85,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const payload = useMemo<LocalLlmProviderWrite>(
     () => ({
       ...draft,
-      apiKey: apiKeyDraft.trim() ? apiKeyDraft : undefined,
+      apiKey: draft.providerType !== 'local_agent' && apiKeyDraft.trim() ? apiKeyDraft : undefined,
       timeoutSeconds: Math.max(1, Math.min(300, Number(draft.timeoutSeconds) || 120))
     }),
     [apiKeyDraft, draft]
@@ -89,7 +97,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
       providerType,
       name: providerType === 'local_agent' ? 'Local Agent' : providerType === 'openai' ? 'OpenAI' : 'OpenAI Compatible',
       model: providerType === 'local_agent' ? 'codex' : current.providerType === 'local_agent' ? 'gpt-4o-mini' : current.model,
-      baseUrl: providerType === 'local_agent' ? 'http://host.docker.internal:9010' : providerType === 'openai' ? 'https://api.openai.com' : current.providerType === 'local_agent' ? '' : current.baseUrl
+      baseUrl: providerType === 'local_agent' ? emptyDraft().baseUrl : providerType === 'openai' ? 'https://api.openai.com' : current.providerType === 'local_agent' ? '' : current.baseUrl
     }));
     setApiKeyDraft('');
     setTestResult(null);
@@ -123,11 +131,12 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     setTestResult(null);
     try {
       const result = await testLocalLlmProvider(token, payload);
+      const errorKey = result.error && installedErrors[result.error];
       setTestResult({
         ok: result.ok,
         text: result.ok
           ? t('spec_panel.provider.test_ok', { model: result.model, duration: Math.round(result.durationMs) })
-          : result.error || t('spec_panel.provider.errors.test')
+          : errorKey ? t(`spec_panel.provider.${errorKey}`) : result.error || t('spec_panel.provider.errors.test')
       });
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.test'));
@@ -156,117 +165,131 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     }
   };
 
+  const isLocalAgent = draft.providerType === 'local_agent';
+  const helpVisible = isLocalAgent && showHelp;
+  const configured = status?.configured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl;
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { setShowHelp(false); onClose(); }}
       size="lg"
+      compactHeader
       title={t('spec_panel.provider.title')}
-      subtitle={t('spec_panel.provider.subtitle')}
+      headerActions={isLocalAgent ? <button type="button" className={styles.secondaryButton}
+        aria-expanded={helpVisible} aria-controls={helpId} onClick={() => setShowHelp(value => !value)}>
+        {t('spec_panel.provider.howto')}
+      </button> : null}
     >
-      {error ? <div className={styles.error} role="alert">{error}</div> : null}
-      <div className={styles.statusRow}>
-        <span
-          className={`${styles.statusTag} ${status?.configured ? styles.statusReady : styles.statusMissing}`}
-        >
-          {status?.configured ? t('spec_panel.provider.ready') : t('spec_panel.provider.not_configured')}
-        </span>
-        <span>{t('spec_panel.provider.single_hint')}</span>
-      </div>
+      <div className={helpVisible ? styles.withHelp : undefined}>
+        <div className={styles.editor}>
+          {error ? <div className={styles.error} role="alert">{error}</div> : null}
+          <div className={styles.statusRow}>
+            <span
+              className={`${styles.statusTag} ${configured ? styles.statusReady : styles.statusMissing}`}
+            >
+              {configured ? t('spec_panel.provider.ready') : t('spec_panel.provider.not_configured')}
+            </span>
+            <span>{t('spec_panel.provider.single_hint')}</span>
+          </div>
 
-      <div className={styles.formGrid} aria-busy={busy === 'load'}>
-        <label className={styles.field}>
-          <span>{t('spec_panel.provider.type')}</span>
-          <select
-            value={draft.providerType}
-            onChange={(event) => updateType(event.target.value as LocalLlmProviderType)}
-            disabled={Boolean(busy)}
-          >
-            <option value="local_agent">{t('spec_panel.provider.local_agent')}</option>
-            <option value="openai">OpenAI</option>
-            <option value="openai_compatible">{t('spec_panel.provider.openai_compatible')}</option>
-          </select>
-        </label>
+          <div className={styles.formGrid} aria-busy={busy === 'load'}>
+            <label className={styles.field}>
+              <span>{t('spec_panel.provider.type')}</span>
+              <select
+                value={draft.providerType}
+                onChange={(event) => updateType(event.target.value as LocalLlmProviderType)}
+                disabled={Boolean(busy)}
+              >
+                <option value="local_agent">{t('spec_panel.provider.local_agent')}</option>
+                <option value="openai">OpenAI</option>
+                <option value="openai_compatible">{t('spec_panel.provider.openai_compatible')}</option>
+              </select>
+            </label>
 
-        <label className={styles.field}>
-          <span>{t('spec_panel.provider.name')}</span>
-          <input
-            value={draft.name}
-            onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-            disabled={Boolean(busy)}
-          />
-        </label>
+            <label className={styles.field}>
+              <span>{t('spec_panel.provider.name')}</span>
+              <input
+                value={draft.name}
+                onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                disabled={Boolean(busy)}
+              />
+            </label>
 
-        <label className={styles.field}>
-          <span>{t('spec_panel.provider.base_url')}</span>
-          <input
-            value={draft.baseUrl}
-            placeholder={draft.providerType === 'local_agent' ? 'http://host.docker.internal:9010' : 'https://api.openai.com'}
-            aria-describedby={draft.providerType === 'local_agent' ? 'local-agent-hint' : undefined}
-            onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
-            disabled={Boolean(busy)}
-          />
-        </label>
+            {!isLocalAgent && <label className={styles.field}>
+              <span>{t('spec_panel.provider.base_url')}</span>
+              <input
+                value={draft.baseUrl}
+                placeholder="https://api.openai.com"
+                onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
+                disabled={Boolean(busy)}
+              />
+            </label>}
 
-        <label className={styles.field}>
-          <span>{t('spec_panel.provider.model')}</span>
-          {draft.providerType === 'local_agent' ? <select aria-describedby="local-agent-hint" value={draft.model} disabled={Boolean(busy)} onChange={event => {setDraft(current => ({...current,model:event.target.value}));setTestResult(null);}}><option value="codex">Codex</option><option value="claude">Claude</option></select> : <input value={draft.model} onChange={event => setDraft(current => ({...current,model:event.target.value}))} disabled={Boolean(busy)} />}
-        </label>
+            <label className={styles.field}>
+              <span>{t('spec_panel.provider.model')}</span>
+              {isLocalAgent ? <select title={t('spec_panel.provider.installed_model_hint')} value={draft.model} disabled={Boolean(busy)} onChange={event => {setDraft(current => ({...current,model:event.target.value}));setTestResult(null);}}><option value="codex">Codex</option><option value="claude">Claude</option></select> : <input value={draft.model} onChange={event => setDraft(current => ({...current,model:event.target.value}))} disabled={Boolean(busy)} />}
+            </label>
 
-        <label className={styles.field}>
-          <span>{t('spec_panel.provider.timeout')}</span>
-          <input
-            type="number"
-            min="1"
-            max="300"
-            value={draft.timeoutSeconds}
-            onChange={(event) => setDraft((current) => ({ ...current, timeoutSeconds: Number(event.target.value) }))}
-            disabled={Boolean(busy)}
-          />
-        </label>
+            <label className={styles.field}>
+              <span>{t('spec_panel.provider.timeout')}</span>
+              <input
+                type="number"
+                min="1"
+                max="300"
+                value={draft.timeoutSeconds}
+                onChange={(event) => setDraft((current) => ({ ...current, timeoutSeconds: Number(event.target.value) }))}
+                disabled={Boolean(busy)}
+              />
+            </label>
 
-        <label className={styles.field}>
-          <span>{t(draft.providerType === 'local_agent' ? 'spec_panel.provider.bridge_token' : 'spec_panel.provider.api_key')}</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={apiKeyDraft}
-            placeholder={status?.apiKeyConfigured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl ? t('spec_panel.provider.key_saved') : t(draft.providerType === 'local_agent' ? 'spec_panel.provider.bridge_token_placeholder' : 'spec_panel.provider.key_optional')}
-            onChange={(event) => setApiKeyDraft(event.target.value)}
-            disabled={Boolean(busy)}
-          />
-        </label>
+            {!isLocalAgent && <label className={styles.field}>
+              <span>{t('spec_panel.provider.api_key')}</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={apiKeyDraft}
+                placeholder={status?.apiKeyConfigured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl ? t('spec_panel.provider.key_saved') : t('spec_panel.provider.key_optional')}
+                onChange={(event) => setApiKeyDraft(event.target.value)}
+                disabled={Boolean(busy)}
+              />
+            </label>}
 
-        <label className={`${styles.toggle} ${styles.wide}`}>
-          <input
-            type="checkbox"
-            checked={draft.enabled}
-            onChange={(event) => setDraft((current) => ({ ...current, enabled: event.target.checked }))}
-            disabled={Boolean(busy)}
-          />
-          <span>{t('spec_panel.provider.enabled')}</span>
-        </label>
-      </div>
+            <label className={`${styles.toggle} ${styles.wide}`}>
+              <input
+                type="checkbox"
+                checked={draft.enabled}
+                onChange={(event) => setDraft((current) => ({ ...current, enabled: event.target.checked }))}
+                disabled={Boolean(busy)}
+              />
+              <span>{t('spec_panel.provider.enabled')}</span>
+            </label>
+          </div>
 
-      {draft.providerType === 'local_agent' && <section id="local-agent-hint" className={styles.privacy}><p>{t('spec_panel.provider.local_agent_hint')}</p><button type="button" className={styles.secondaryButton} aria-expanded={showHelp} onClick={() => setShowHelp(value => !value)}>{t('spec_panel.provider.howto')}</button>{showHelp && <div><p>{t('spec_panel.provider.local_agent_setup')}</p><code>python -m strategy_spec_service.local_agent_bridge --host 0.0.0.0 --port 9010</code><p>{t('spec_panel.provider.local_agent_token_hint')}</p></div>}</section>}
-      {status?.providerType === 'web_ai' && <p role="status">{t('spec_panel.provider.legacy_hint')}</p>}
-      <p className={styles.privacy}>{t('spec_panel.provider.privacy')}</p>
-      {testResult ? (
-        <div className={testResult.ok ? styles.success : styles.error} role="status">
-          {testResult.text}
+          {testResult ? (
+            <div className={testResult.ok ? styles.success : styles.error} role="status">
+              {testResult.text}
+            </div>
+          ) : null}
+          <div className={styles.actions}>
+            <button type="button" className={styles.dangerButton} onClick={() => void handleClear()} disabled={Boolean(busy)}>
+              {t('spec_panel.provider.clear')}
+            </button>
+            <span className={styles.actionSpacer} />
+            <button type="button" className={styles.secondaryButton} onClick={() => void handleTest()} disabled={Boolean(busy)}>
+              {busy === 'test' ? t('spec_panel.provider.testing') : t('spec_panel.provider.test')}
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={Boolean(busy)}>
+              {busy === 'save' ? t('spec_panel.provider.saving') : t('spec_panel.provider.save')}
+            </button>
+          </div>
         </div>
-      ) : null}
-      <div className={styles.actions}>
-        <button type="button" className={styles.dangerButton} onClick={() => void handleClear()} disabled={Boolean(busy)}>
-          {t('spec_panel.provider.clear')}
-        </button>
-        <span className={styles.actionSpacer} />
-        <button type="button" className={styles.secondaryButton} onClick={() => void handleTest()} disabled={Boolean(busy)}>
-          {busy === 'test' ? t('spec_panel.provider.testing') : t('spec_panel.provider.test')}
-        </button>
-        <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={Boolean(busy)}>
-          {busy === 'save' ? t('spec_panel.provider.saving') : t('spec_panel.provider.save')}
-        </button>
+        <aside id={helpId} hidden={!helpVisible} className={styles.help} aria-label={t('spec_panel.provider.howto')}>
+          <p>{t('spec_panel.provider.install_agent')}</p>
+          <p>{t('spec_panel.provider.use_agent_trading')}</p>
+          <p>{t('spec_panel.provider.use_agent_studio')}</p>
+          <a href="https://ati.broyustudio.com/local-runtime#local-agent-setup" target="_blank" rel="noreferrer">{t('spec_panel.provider.install_guide')}</a>
+        </aside>
       </div>
     </Modal>
   );

@@ -1790,8 +1790,7 @@
     },
     "provider": {
       "title": "本地 AI Provider",
-      "subtitle": "Agent 策略及其他本地 AI 调用共用一个系统级 Provider。",
-      "ready": "可用",
+      "ready": "已配置",
       "not_configured": "未配置",
       "single_hint": "只启用一个 Provider，不轮换，也不回退到云端。",
       "type": "Provider 类型",
@@ -1804,7 +1803,6 @@
       "key_optional": "Provider 不要求密钥时可留空",
       "enabled": "启用这个 Provider",
       "openai_compatible": "OpenAI 兼容服务",
-      "privacy": "凭证加密保存在本地数据库中。本 Provider 服务不持久化提示词、响应、调用日志或会话历史。",
       "test": "测试连接",
       "testing": "测试中...",
       "save": "保存",
@@ -1819,14 +1817,17 @@
         "test": "Provider 测试失败",
         "clear": "清除 Provider 配置失败"
       },
-      "local_agent": "本地 Agent · Codex / Claude",
-      "bridge_token": "Agent 桥接访问令牌",
-      "bridge_token_placeholder": "必填：本地桥接服务设置的令牌",
+      "local_agent": "本地 Agent",
       "howto": "如何连接",
-      "local_agent_hint": "通过本地桥接调用本机已安装并登录的 Codex 或 Claude CLI。桥接地址必须能从 ATI 服务访问；CLI 与模型费用按对应服务计费，不扣平台 AI credits。",
-      "local_agent_setup": "在安装 CLI 的机器上，使用 ATI 的 Python 环境启动下方桥接服务；确保该环境的 PATH 可找到 CLI 且已登录。未安装或登录失效会在测试连接时明确报错。",
-      "local_agent_token_hint": "启动前设置 ATI_LOCAL_AGENT_BRIDGE_TOKEN，使用至少 24 字符的私有令牌，并在上方填写相同令牌。Docker 需填写容器可访问的宿主机地址，桥接仅向本地可信网络开放。保存设置不会启动 Agent 或交易。",
-      "legacy_hint": "Web-to-AI 已停止支持。请重新选择并配置可用 Provider 后再测试或保存。"
+      "install_agent": "运行一键安装器，选择本地 Agent（Codex 或 Claude Code），按提示登录并等待 Agent 上线。",
+      "use_agent_trading": "在 ATI交易系统中，在此选择已安装的模型，测试连接后保存，即可用于本地 AI 和 Agent 策略。保存不会启动交易。",
+      "use_agent_studio": "在 ATI策略研究中，打开「执行设置」，选择「本地 AI」和在线 Agent 设备，即可用它代替平台 AI。模型费用由所选服务商收取。",
+      "install_guide": "打开一键安装指南",
+      "installed_model_hint": "选择你在一键安装器中选定的模型。",
+      "installed_unavailable": "无法连接到已安装的 Agent。请查看安装指南，或通过安装器启动 Agent。",
+      "installed_model_mismatch": "所选模型与已安装的 Agent 不一致，请选择安装器中选定的模型。",
+      "installed_busy": "本地 Agent 正在处理另一条请求，请等它完成后重试。",
+      "installed_timeout": "本地 Agent 未在设定的时间内响应。"
     }
   },
   "system_error": {

@@ -1790,8 +1790,7 @@
     },
     "provider": {
       "title": "Local AI Provider",
-      "subtitle": "One system-level provider for Agent strategies and other local AI calls.",
-      "ready": "READY",
+      "ready": "CONFIGURED",
       "not_configured": "NOT CONFIGURED",
       "single_hint": "Only one provider is active; there is no rotation or Cloud fallback.",
       "type": "Provider type",
@@ -1804,7 +1803,6 @@
       "key_optional": "Optional for providers that do not require a key",
       "enabled": "Enable this provider",
       "openai_compatible": "OpenAI compatible",
-      "privacy": "Credentials stay encrypted in the local database. Prompts, responses, logs, and conversation history are not persisted by this provider service.",
       "test": "Test connection",
       "testing": "Testing...",
       "save": "Save",
@@ -1819,14 +1817,17 @@
         "test": "Provider test failed",
         "clear": "Failed to clear Provider configuration"
       },
-      "local_agent": "Local Agent · Codex / Claude",
-      "bridge_token": "Agent bridge access token",
-      "bridge_token_placeholder": "Required: token set on the local bridge",
+      "local_agent": "Local Agent",
       "howto": "How to connect",
-      "local_agent_hint": "Calls the Codex or Claude CLI installed and signed in on your machine through the local bridge. The bridge must be reachable from the ATI service. CLI/model usage is billed by its provider, with no platform AI credits.",
-      "local_agent_setup": "On the machine running your CLI, use the ATI Python environment to start the bridge below. Ensure the CLI is on that environment’s PATH and already signed in. A missing CLI or expired login is reported by Test connection.",
-      "local_agent_token_hint": "Set ATI_LOCAL_AGENT_BRIDGE_TOKEN to a private token of at least 24 characters before starting. Enter the same token above. For Docker, use the host address reachable by the container; expose the bridge only to the local trusted network. Saving settings does not start an agent or trading.",
-      "legacy_hint": "Web-to-AI is no longer supported. Select and configure a supported provider before testing or saving."
+      "install_agent": "Run the one-click installer and select Local Agent (Codex or Claude Code). Follow the sign-in prompts and wait for the Agent to come online.",
+      "use_agent_trading": "In ATI Trading System, select the installed model here, test the connection, then save to use it for local AI and Agent strategies. Saving does not start trading.",
+      "use_agent_studio": "In ATI Strategy Studio, open Execution Settings, select Local AI, and choose the online Agent device to run AI tasks in place of Platform AI. Model charges, if any, come from your provider.",
+      "install_guide": "Open the one-click installation guide",
+      "installed_model_hint": "Choose the model you selected in the one-click installer.",
+      "installed_unavailable": "No installed Agent is reachable. Open the installation guide or start the Agent from the installer.",
+      "installed_model_mismatch": "This model does not match the installed Agent. Select the model used by the installer.",
+      "installed_busy": "The local Agent is handling another request. Try again when it finishes.",
+      "installed_timeout": "The local Agent did not respond within the request timeout."
     }
   },
   "system_error": {

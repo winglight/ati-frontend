@@ -54,6 +54,10 @@
   gap: 0.75rem;
 }
 
+.compactHeader {
+  padding-block: 0.35rem;
+}
+
 .framelessHeader {
   padding: 0;
   border-bottom: none;
