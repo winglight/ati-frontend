@@ -1454,15 +1454,25 @@ function PnLCalendarPage() {
                 const logType: TradeLogRecord['type'] = isSaturday ? 'weekly' : 'daily';
                 const showLogButton = isSaturday || hasTrades;
                 const dayLog = tradeLogs.find((log) => log.type === logType && log.date === date) ?? null;
-                const cellContent = (
+                const cellContent = isSunday && performanceAvailable ? (
+                  <div className={styles.dayWeekSummary} aria-label={t('pnl_calendar.calendar.week_summary')}>
+                    <strong className={clsx(styles.weekSummaryValue, {
+                      [styles.positive]: weekNetPnl > 0,
+                      [styles.negative]: weekNetPnl < 0,
+                    })}>{formatPnlValue(weekNetPnl)}</strong>
+                    <span className={styles.weekSummaryMetaPrimary} title={t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}>
+                      {t('pnl_calendar.calendar.cell_trades', { count: weekTradeCount })}
+                    </span>
+                  </div>
+                ) : (
                   <>
                     <div className={styles.dayHeader}>
                       <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
                       {showLogButton ? (
                         <div className={styles.dayHeaderActions}>
                           {hasTrades ? (
-                            <span className={styles.dayBadge}>
-                              {t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}
+                            <span className={styles.dayBadge} title={t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}>
+                              {t('pnl_calendar.calendar.cell_trades', { count: dayData?.tradeCount ?? 0 })}
                             </span>
                           ) : null}
                           <button
@@ -1500,27 +1510,10 @@ function PnLCalendarPage() {
                     {hasTrades ? (
                       <div className={styles.dayMeta} title={dayData?.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount }) : undefined}>
                         <span className={styles.dayMetaPrimary}>
-                          {t('pnl_calendar.calendar.summary_trades_symbols')}: {dayData?.tradeCount ?? 0} /{' '}
-                          {dayData?.symbolCount ?? 0}
+                          {t('pnl_calendar.calendar.cell_symbols', { count: dayData?.symbolCount ?? 0 })}
                         </span>
                         <span className={styles.dayMetaSecondary}>
-                          {t('pnl_calendar.calendar.summary_win_rate')}: {formatPercent(dayData?.winRate ?? null)}
-                        </span>
-                      </div>
-                    ) : null}
-                    {isSunday && performanceAvailable ? (
-                      <div className={styles.dayWeekSummary}>
-                        <span className={styles.weekSummaryTitle}>{t('pnl_calendar.calendar.week_summary')}</span>
-                        <strong
-                          className={clsx(styles.weekSummaryValue, {
-                            [styles.positive]: weekNetPnl > 0,
-                            [styles.negative]: weekNetPnl < 0
-                          })}
-                        >
-                          {formatPnlValue(weekNetPnl)}
-                        </strong>
-                        <span className={styles.weekSummaryMetaPrimary}>
-                          {t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}
+                          {t('pnl_calendar.calendar.cell_win_rate', { value: formatPercent(dayData?.winRate ?? null) })}
                         </span>
                       </div>
                     ) : null}

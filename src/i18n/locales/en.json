@@ -892,6 +892,9 @@
       "summary_roi": "ROI",
       "week_summary": "Week summary",
       "week_summary_trades": "{{count}} completed trades",
+      "cell_trades": "{{count}} trades",
+      "cell_symbols": "{{count}} symbols",
+      "cell_win_rate": "WR {{value}}",
       "prev_month": "← Previous",
       "next_month": "Next →"
     },

@@ -84,7 +84,15 @@ try {
 
   setLanguage('en'); payload = mixed; view = mount();
   await waitFor(() => assert(view.queryByText('Completed trades'), 'English completed count is explicit'));
-  fireEvent.click(view.getByTitle(mixed.days[0].date));
+  const dayCell = view.getByTitle(mixed.days[0].date);
+  assert(dayCell.querySelector('.dayBadge')?.textContent === '3 trades', 'Daily badge uses the requested compact completed trade count');
+  assert(dayCell.querySelector('.dayMetaPrimary')?.textContent === '1 symbols', 'Daily metadata only repeats the symbol count');
+  assert(dayCell.querySelector('.dayMetaSecondary')?.textContent?.startsWith('WR '), 'Daily win rate uses WR');
+  assert(!dayCell.textContent?.includes('Completed trades / symbols'), 'Daily cell no longer duplicates completed trade text');
+  const summary = view.container.querySelector('.dayWeekSummary');
+  assert(summary?.children.length === 2 && !summary.textContent?.includes('Week summary'), 'Sunday only displays weekly PnL and trade count');
+  assert(summary?.querySelector('.weekSummaryMetaPrimary')?.textContent?.endsWith(' trades'), 'Sunday count uses compact wording');
+  fireEvent.click(dayCell);
   fireEvent.click(view.getByRole('button', { name: 'View details' }));
   assert(view.getByRole('heading', { name: /Mixed/ }) && view.getAllByText('4 matched execution segments').length > 0, 'English mixed side and segment labels render');
   view.unmount();

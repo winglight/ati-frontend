@@ -892,6 +892,9 @@
       "summary_roi": "收益率",
       "week_summary": "周汇总",
       "week_summary_trades": "完成交易 {{count}} 笔",
+      "cell_trades": "{{count}} 笔交易",
+      "cell_symbols": "{{count}} 个标的",
+      "cell_win_rate": "胜率 {{value}}",
       "prev_month": "← 上个月",
       "next_month": "下个月 →"
     },
