@@ -54,8 +54,8 @@ assert(
   'SELL signal badges must use the red danger style'
 );
 assert(
-  buildEventBadge(signalEvent('HOLD')).className === 'logBadgeWarning',
-  'HOLD signal badges must use the yellow warning style'
+  buildEventBadge(signalEvent('HOLD')).className === 'logBadgeNeutral',
+  'HOLD represents routine waiting and must use a neutral badge'
 );
 
 assert(

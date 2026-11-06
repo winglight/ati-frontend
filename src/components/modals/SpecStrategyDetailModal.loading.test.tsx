@@ -104,9 +104,11 @@ it('shows loading rather than false-empty subscriptions/logs, then renders loade
     assert(view.getByRole('status').textContent?.includes('Loading deployment details'));
     assertNoFalseEmpty(view);
     await act(async () => pending[0].respond(detail(44, 'MNQ|bar_5m')));
-    await waitFor(() => assert(view.queryByText('MNQ|bar_5m')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Overview' })));
+    assert(view.getByText('Healthy'));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('MNQ|bar_5m'));
     assert.equal(view.queryByText('This deployment has no subscription bindings.'), null);
-    assert(view.getByText('subscription.active'));
     assert.equal(view.queryByRole('status'), null);
   });
 });
@@ -129,7 +131,7 @@ it('keeps errors distinct from empty data and supports read-only retry', async (
     assertNoFalseEmpty(view);
     await act(async () => pending[1].respond(detail(44, null)));
     await waitFor(() => assert(view.queryByText('This deployment has no subscription bindings.')));
-    assert(view.getByText('No subscription logs'));
+    assert(view.getByText('No key events recorded.'));
     assert.equal(view.queryByRole('alert'), null);
   });
 });
@@ -142,7 +144,9 @@ it('ignores late success and failure after switching deployments', async () => {
     await waitFor(() => assert.equal(pending.length, 3));
     assertNoFalseEmpty(view);
     await act(async () => pending[2].respond(detail(46, 'CURRENT')));
-    await waitFor(() => assert(view.queryByText('CURRENT')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('CURRENT'));
     await act(async () => {
       pending[0].respond(detail(44, 'STALE'));
       pending[1].respond({ detail: 'Old request failed' }, 503);
@@ -156,14 +160,18 @@ it('ignores late success and failure after switching deployments', async () => {
 it('does not display loaded data from another deployment version', async () => {
   await withHarness(async ({ pending, view, show }) => {
     await act(async () => pending[0].respond(detail(44, 'OLD-VERSION')));
-    await waitFor(() => assert(view.queryByText('OLD-VERSION')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('OLD-VERSION'));
     show(44, true, 4);
     await waitFor(() => assert.equal(pending.length, 2));
     assert.equal(view.queryByText('OLD-VERSION'), null);
     assert(view.getByRole('status'));
     assertNoFalseEmpty(view);
     await act(async () => pending[1].respond(detail(44, 'NEW-VERSION', 4)));
-    await waitFor(() => assert(view.queryByText('NEW-VERSION')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('NEW-VERSION'));
     await act(async () => {
       TestWebSocket.instances[TestWebSocket.instances.length - 1]?.dispatchEvent(Object.assign(new Event('message'), {
         data: JSON.stringify({ type: 'event', event: 'strategy_spec.runtime', payload: { deploymentId: 44, deployment: summary(44, 3) } })
@@ -177,7 +185,9 @@ it('does not display loaded data from another deployment version', async () => {
 it('clears the loaded view on close and safely reloads when reopened', async () => {
   await withHarness(async ({ pending, view, show }) => {
     await act(async () => pending[0].respond(detail(44, 'OLD-OPEN')));
-    await waitFor(() => assert(view.queryByText('OLD-OPEN')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('OLD-OPEN'));
     show(44, false);
     assert.equal(view.queryByRole('dialog'), null);
     show(44);
@@ -185,7 +195,9 @@ it('clears the loaded view on close and safely reloads when reopened', async () 
     assert.equal(view.queryByText('OLD-OPEN'), null);
     assertNoFalseEmpty(view);
     await act(async () => pending[1].respond(detail(44, 'REOPENED')));
-    await waitFor(() => assert(view.queryByText('REOPENED')));
+    await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('REOPENED'));
   });
 });
 
@@ -203,8 +215,38 @@ for (const mismatch of [
       fireEvent.click(view.getByRole('button', { name: 'Retry' }));
       await waitFor(() => assert.equal(pending.length, 2));
       await act(async () => pending[1].respond(detail(44, 'RECOVERED')));
-      await waitFor(() => assert(view.queryByText('RECOVERED')));
+      await waitFor(() => assert(view.queryByRole('tab', { name: 'Configuration' })));
+    fireEvent.click(view.getByRole('tab', { name: 'Configuration' }));
+    assert(view.getByText('RECOVERED'));
       assert.equal(view.queryByRole('alert'), null);
     });
   });
 }
+
+it('takes a pushed data alert to its subscription and clears it when the source recovers', async () => {
+  await withHarness(async ({ pending, view }) => {
+    const response = detail(44, 'MNQ|bar_5m');
+    const subscription = response.runtimeLogGroups.subscription[0];
+    await act(async () => pending[0].respond(response));
+    await waitFor(() => assert(view.getByText('Healthy')));
+    const push = async (status: string, severity: string) => {
+      await act(async () => TestWebSocket.instances[0].dispatchEvent(Object.assign(new Event('message'), {
+        data: JSON.stringify({ type: 'event', event: 'strategy_spec.subscription_status', payload: {
+          deploymentId: 44,
+          runtimeLogGroups: { ...response.runtimeLogGroups, subscription: [{
+            ...subscription, traceType: 'subscription_state', severity, eventName: `subscription.${status}`,
+            payload: { ...subscription.payload, status, reasonCode: status === 'stale' ? 'history_cache_stale' : 'market_closed' }
+          }] }
+        } })
+      })));
+    };
+    await push('stale', 'warning');
+    assert(view.getAllByText('5m market data delayed · waiting for recovery').length > 0);
+    fireEvent.click(view.getAllByRole('button', { name: 'View data sources' })[0]);
+    assert.equal(view.getByRole('tab', { name: 'Configuration' }).getAttribute('aria-selected'), 'true');
+    assert(view.getByText('Delayed'));
+    await push('idle', 'info');
+    assert.equal(view.queryByText('5m market data delayed · waiting for recovery'), null);
+    assert(view.getByText('Idle'));
+  });
+});

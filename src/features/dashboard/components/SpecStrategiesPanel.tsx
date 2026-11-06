@@ -4,13 +4,13 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useNavigate } from 'react-router-dom';
 import PanelCard from './PanelCard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
-import { useAppSelector } from '@store/hooks';
 import {
   fetchSpecDeployments,
   fetchSpecDeploymentDailyMetrics,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
+  updateSpecDeployment,
   SpecApiError,
   type SpecRuntimeEventSummary,
   type SpecRuntimeLogGroupsResponse,
@@ -20,6 +20,8 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
 import { describeExitSignalObservation } from '@utils/exitSignalObservation';
+import { resolveSpecStrategyAlert, specSubscriptionHealth } from '@utils/specStrategyHealth';
+import { StrategyAlertIcon } from '@components/modals/SpecStrategyAlert';
 import { instrumentDisplayLabel } from '@utils/instruments';
 import { today, performanceRange } from '@features/reports/PeriodNavigator';
 
@@ -45,11 +47,6 @@ type CardLogSummary = {
   message?: string | null;
   timestamp?: string | null;
   tone: CardLogTone;
-};
-
-type SubscriptionStalenessSummary = {
-  text: string | null;
-  healthy: boolean | null;
 };
 
 type SpecDailyMetrics = {
@@ -168,63 +165,12 @@ const formatDurationCompact = (value: number | null | undefined): string | null 
   return remainderMinutes > 0 ? `${hours}h ${remainderMinutes}m` : `${hours}h`;
 };
 
-const calcStalenessSeconds = (value: string | null): number | null => {
-  if (!value) {
-    return null;
-  }
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  return Math.max(0, Math.round((Date.now() - parsed) / 1000));
-};
-
-const timeframeSeconds = (value: string | null | undefined): number | null => {
-  const token = String(value ?? '').trim().toLowerCase().replace(/^bar_/, '');
-  const match = token.match(/^(\d+)([smhdw])$/);
-  if (!match) {
-    return null;
-  }
-  const amount = Number.parseInt(match[1], 10);
-  const factor = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[match[2] as 's' | 'm' | 'h' | 'd' | 'w'];
-  return Number.isFinite(amount) && amount > 0 ? amount * factor : null;
-};
-
-const isSubscriptionStale = (
-  stream: string | null | undefined,
-  timeframe: string | null | undefined,
-  stalenessSeconds: number | null | undefined
-): boolean => {
-  if (typeof stalenessSeconds !== 'number' || !Number.isFinite(stalenessSeconds)) {
-    return false;
-  }
-  if (stream === 'bars') {
-    const expectedSeconds = timeframeSeconds(timeframe);
-    return expectedSeconds != null ? stalenessSeconds > expectedSeconds : stalenessSeconds > 120;
-  }
-  return stalenessSeconds > 120;
-};
-
-const normalizeTimeframe = (value: unknown): string | null => {
-  const text = asString(value)?.toLowerCase().replace(/^bar_/, '') ?? null;
-  if (!text) {
-    return null;
-  }
-  const match = text.match(/^(\d+)\s*([smhdw])$/);
-  return match ? `${Number(match[1])}${match[2]}` : text;
-};
-
-const pickLatestTimestamp = (...values: Array<string | null | undefined>): string | null => {
-  return values
-    .filter((value): value is string => Boolean(value))
-    .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
-};
-
 const eventToneForLabel = (label: string | null | undefined): CardLogTone => {
   const normalized = (label ?? '').trim().toLowerCase();
   if (!normalized) return 'neutral';
   if (/(blocked|reject|denied|fail|error|stop)/.test(normalized)) return 'error';
-  if (/(hold|warn|guard|skip|pending)/.test(normalized)) return 'warning';
+  if (/^(hold|skip|skipped|no_signal)$/.test(normalized)) return 'neutral';
+  if (/(warn|guard|pending)/.test(normalized)) return 'warning';
   if (/(permit|allow|pass|buy|sell|long|short|ok|success)/.test(normalized)) return 'success';
   return 'info';
 };
@@ -252,7 +198,8 @@ const summarizeRuntimeEvent = (
   const summary = asRecord(payload.summary) ?? {};
   const label =
     asString(
-      payload.status ??
+      (kind === 'risk' ? payload.riskDecision : null) ??
+        payload.status ??
         payload.result ??
         payload.action ??
         payload.signalAction ??
@@ -283,122 +230,18 @@ const summarizeRuntimeEvent = (
   };
 };
 
-const resolveSubscriptionStalenessText = (
-  deployment: SpecDeploymentSummary,
-  groups: SpecRuntimeLogGroups | null | undefined
-): SubscriptionStalenessSummary => {
-  const bindings = Array.isArray(deployment.subscriptionBindings) ? deployment.subscriptionBindings : [];
-  const primaryBinding =
-    bindings.find((binding) => asString(binding.stream)?.toLowerCase() === 'bars') ??
-    bindings[0] ??
-    null;
-  const primaryTimeframe = normalizeTimeframe(
-    primaryBinding?.timeframe ?? primaryBinding?.interval ?? primaryBinding?.barTimeframe
-  );
-  const primaryStream = asString(primaryBinding?.stream)?.toLowerCase() ?? null;
-  const events = groups?.subscription ?? [];
-  const subscriptionStateEvents = events.filter((event) => {
-    const traceType = asString(event.traceType)?.toLowerCase();
-    const eventName = asString(event.eventName)?.toLowerCase();
-    const payload = asRecord(event.payload) ?? {};
-    return (
-      traceType === 'subscription_state' ||
-      eventName?.startsWith('subscription.') ||
-      Boolean(payload.subscriptionId ?? payload.subscription_id)
-    );
-  });
-  const matchingEvent =
-    subscriptionStateEvents.find((event) => {
-      const payload = asRecord(event.payload) ?? {};
-      const eventTimeframe = normalizeTimeframe(payload.timeframe ?? payload.interval);
-      const eventStream = asString(payload.stream)?.toLowerCase() ?? null;
-      if (primaryTimeframe && eventTimeframe && eventTimeframe !== primaryTimeframe) {
-        return false;
-      }
-      if (primaryStream && eventStream && eventStream !== primaryStream) {
-        return false;
-      }
-      return (
-        (!primaryTimeframe || Boolean(eventTimeframe)) &&
-        (!primaryStream || Boolean(eventStream))
-      );
-    }) ??
-    subscriptionStateEvents[0] ??
-    null;
-  if (!matchingEvent) {
-    return { text: null, healthy: null };
-  }
-  const payload = asRecord(matchingEvent.payload) ?? {};
-  const timeframe = normalizeTimeframe(payload.timeframe ?? payload.interval) ?? primaryTimeframe;
-  const stream = asString(payload.stream)?.toLowerCase() ?? primaryStream;
-  const status = asString(payload.status)?.toLowerCase() ?? null;
-  const processedUpdateDue = payload.processedUpdateDue ?? payload.processed_update_due;
-  const historyUpdateDue = payload.historyUpdateDue ?? payload.history_update_due;
-  const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
-  const explicitStaleness =
-    typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
-      ? Number(stalenessValue)
-      : null;
-  const processingLagValue = payload.processingLagSeconds ?? payload.processing_lag_seconds;
-  const explicitProcessingLag =
-    typeof processingLagValue === 'number' || typeof processingLagValue === 'string'
-      ? Number(processingLagValue)
-      : null;
-  let stalenessSeconds: number | null = null;
-  if (typeof explicitStaleness === 'number' && Number.isFinite(explicitStaleness)) {
-    stalenessSeconds = explicitStaleness;
-  } else {
-    const latestPush = pickLatestTimestamp(
-      asString(payload.lastProcessedBarAt),
-      asString(payload.last_processed_bar_at),
-      asString(payload.lastPushedAt),
-      asString(payload.last_pushed_at),
-      asString(payload.pushedAt),
-      asString(payload.pushed_at),
-      asString(payload.refreshedAt),
-      asString(payload.refreshed_at),
-      asString(payload.subscribedAt),
-      asString(payload.subscribed_at)
-    );
-    stalenessSeconds = calcStalenessSeconds(latestPush);
-  }
-  const processingLagSeconds =
-    typeof explicitProcessingLag === 'number' && Number.isFinite(explicitProcessingLag)
-      ? explicitProcessingLag
-      : null;
-  const explicitlyCurrent =
-    status === 'active' ||
-    (processedUpdateDue === false && historyUpdateDue === false);
-  const displayStalenessSeconds =
-    processingLagSeconds != null || stalenessSeconds != null
-      ? Math.max(stalenessSeconds ?? 0, processingLagSeconds ?? 0)
-      : explicitlyCurrent
-        ? 0
-        : null;
-  const staleness = formatDurationCompact(displayStalenessSeconds);
-  return {
-    text: timeframe && staleness ? `${timeframe} ${staleness}` : null,
-    healthy:
-      typeof displayStalenessSeconds === 'number' && Number.isFinite(displayStalenessSeconds)
-        ? !isSubscriptionStale(stream, timeframe, displayStalenessSeconds)
-        : explicitlyCurrent
-          ? true
-          : null
-  };
-};
-
 function SpecStrategiesPanel() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const reportsLocked = false;
-  const token = useAppSelector((state) => state.auth.token);
   const { scopeKey, getToken } = useAuthenticatedScope();
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
   const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
   const [error, setError] = useState<string | null>(null);
   const [metricsError, setMetricsError] = useState<string | null>(null);
   const [metricsRevision, setMetricsRevision] = useState(0);
-  const [busyDeploymentId, setBusyDeploymentId] = useState<number | null>(null);
+  const [busyDeploymentIds, setBusyDeploymentIds] = useState<ReadonlySet<number>>(new Set());
+  const inFlightOperations = useRef(new Set<number>());
   const [selectedDeploymentId, setSelectedDeploymentId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
@@ -656,28 +499,39 @@ function SpecStrategiesPanel() {
     setModalOpen(true);
   }, []);
 
-  const handleToggle = useCallback(
-    async (deployment: SpecDeploymentSummary) => {
-      if (!token) {
-        return;
-      }
-      setBusyDeploymentId(deployment.deploymentId);
-      try {
-        const updated =
-          deployment.status === 'running'
-            ? await stopSpecDeployment(token, deployment.deploymentId)
-            : await startSpecDeployment(token, deployment.deploymentId);
-        setDeployments((current) =>
-          current.map((item) => (item.deploymentId === updated.deploymentId ? updated : item))
-        );
-      } catch (nextError) {
-        setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.update_status'));
-      } finally {
-        setBusyDeploymentId(null);
-      }
-    },
-    [t, token]
-  );
+  const runDeploymentOperation = useCallback(async (
+    id: number,
+    operation: (accessToken: string) => Promise<SpecDeploymentSummary>
+  ) => {
+    const accessToken = getToken();
+    if (!accessToken || inFlightOperations.current.has(id)) return;
+    inFlightOperations.current.add(id);
+    setBusyDeploymentIds(new Set(inFlightOperations.current));
+    setError(null);
+    try {
+      const updated = await operation(accessToken);
+      if (!getToken()) return;
+      setDeployments((current) => current.map((item) => item.deploymentId === id ? updated : item));
+      return updated;
+    } catch (nextError) {
+      if (getToken()) setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.update_status'));
+      throw nextError;
+    } finally {
+      inFlightOperations.current.delete(id);
+      setBusyDeploymentIds(new Set(inFlightOperations.current));
+    }
+  }, [getToken, t]);
+
+  const handleToggle = useCallback((deployment: SpecDeploymentSummary) =>
+    runDeploymentOperation(deployment.deploymentId, (accessToken) => deployment.status === 'running'
+      ? stopSpecDeployment(accessToken, deployment.deploymentId)
+      : startSpecDeployment(accessToken, deployment.deploymentId)), [runDeploymentOperation]);
+
+  const handleSave = useCallback(async (id: number, changes: Parameters<typeof updateSpecDeployment>[2]) => {
+    const updated = await runDeploymentOperation(id, (accessToken) => updateSpecDeployment(accessToken, id, changes));
+    if (!updated) throw new Error(t('spec_panel.errors.update_status'));
+    return updated;
+  }, [runDeploymentOperation, t]);
 
   const visibleStrategies = useMemo(() => {
     if (statusScope === 'all') {
@@ -784,7 +638,7 @@ function SpecStrategiesPanel() {
                 dailyPnl: null,
                 dailyTrades: null
               };
-              const isBusy = busyDeploymentId === deployment.deploymentId;
+              const isBusy = busyDeploymentIds.has(deployment.deploymentId);
               const pnlClass =
                 stats.dailyPnl === null
                   ? ''
@@ -810,7 +664,15 @@ function SpecStrategiesPanel() {
                     ? String(subscriptionBindings[0]?.stream ?? 'Data')
                     : 'Data';
               const runtimeLogGroups = runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? null;
-              const subscriptionStaleness = resolveSubscriptionStalenessText(deployment, runtimeLogGroups);
+              const alert = resolveSpecStrategyAlert(deployment, runtimeLogGroups);
+              const subscriptions = specSubscriptionHealth(deployment, runtimeLogGroups);
+              const primarySubscription = subscriptions.find((row) => row.binding.stream === 'bars') ?? subscriptions[0];
+              const subscriptionAge = formatDurationCompact(primarySubscription?.ageSeconds);
+              const subscriptionStaleness = {
+                text: primarySubscription && subscriptionAge ? `${primarySubscription.label} ${subscriptionAge}` : null,
+                healthy: subscriptions.some((row) => row.warning) ? false
+                  : subscriptions.some((row) => row.status === 'active' || row.status === 'idle') ? true : null
+              };
               const receivingStatus =
                 deployment.status !== 'running'
                   ? 'Off'
@@ -850,7 +712,7 @@ function SpecStrategiesPanel() {
                   : undefined;
 
               const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                   event.preventDefault();
                   handleOpenDetail(deployment.deploymentId);
                 }
@@ -858,14 +720,17 @@ function SpecStrategiesPanel() {
 
               const handleToggleClick = (event: MouseEvent<HTMLButtonElement>) => {
                 event.stopPropagation();
-                void handleToggle(deployment);
+                void handleToggle(deployment).catch(() => undefined);
               };
 
               return (
                 <div
                   key={deployment.deploymentId}
                   className={styles.card}
-                  onClick={() => handleOpenDetail(deployment.deploymentId)}
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    handleOpenDetail(deployment.deploymentId);
+                  }}
                   onKeyDown={handleCardKeyDown}
                   role="button"
                   tabIndex={0}
@@ -880,6 +745,12 @@ function SpecStrategiesPanel() {
                     </div>
                     <span className={`${styles.statusBadge} ${statusClass}`}>{statusLabel}</span>
                   </div>
+                  {alert ? (
+                    <div className={styles.cardAlert} data-tone={alert.tone} title={[alert.title, alert.detail].filter(Boolean).join(' — ')}>
+                      <StrategyAlertIcon />
+                      <span>{alert.title}</span>
+                    </div>
+                  ) : null}
                   <div className={styles.metrics}>
                     <div className={styles.metricItem}>
                       <span className={styles.metricLabel}>{t('spec_panel.metrics.daily_pnl')}</span>
@@ -940,7 +811,7 @@ function SpecStrategiesPanel() {
                       type="button"
                       className={`${styles.actionButton} ${styles.primaryButton}`}
                       onClick={handleToggleClick}
-                      disabled={isBusy}
+                      disabled={isBusy || deployment.status === 'starting'}
                     >
                       {isBusy ? t('spec_panel.actions.processing') : deployment.status === 'running' ? t('spec_panel.actions.stop') : t('spec_panel.actions.start')}
                     </button>
@@ -959,12 +830,18 @@ function SpecStrategiesPanel() {
                 open={modalOpen}
                 strategy={selectedStrategy}
                 onClose={() => setModalOpen(false)}
+                dashboardAlert={selectedStrategy ? resolveSpecStrategyAlert(selectedStrategy.deployment,
+                  runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId]) : null}
               />
             ) : (
               <SpecStrategyDetailModal
                 open={modalOpen}
                 strategy={selectedStrategy}
                 onClose={() => setModalOpen(false)}
+                dashboardLogGroups={selectedStrategy ? runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId] ?? null : null}
+                toggleBusy={selectedStrategy ? busyDeploymentIds.has(selectedStrategy.deployment.deploymentId) : false}
+                onToggle={handleToggle}
+                onSave={handleSave}
                 onRefresh={refresh}
                 onDeploymentUpdated={(updated) => {
                   setDeployments((current) =>

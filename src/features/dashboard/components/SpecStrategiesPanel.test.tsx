@@ -32,7 +32,8 @@ const legacyExit = {
   payload: {action: 'EXIT_SHORT', symbol: 'MNQ', reason: 'action_not_supported_by_entry_order_path', orderSubmitted: false}
 };
 const deployments = Array.from({length:27}, (_, i) => deployment(i + 1, i === 0 ? 'running' : 'stopped'));
-Object.assign(deployments[0], {runtimeLogGroups: {subscription: [], processing: [], signal: [legacyExit], risk: [], order: []}});
+const binding = {subscriptionId:'MNQ|bar_5m', symbol:'MNQ', stream:'bars', timeframe:'5m'};
+Object.assign(deployments[0], {subscriptionBindings:[binding],runtimeLogGroups: {subscription: [], processing: [], signal: [legacyExit], risk: [], order: []}});
 const pending: Array<{ids:number[]; finish:(body:unknown, status?:number)=>void}> = [];
 globalThis.fetch = async input => {
   const url = String(input);
@@ -52,6 +53,23 @@ try {
   assert(view.queryByText(/Exit observed only; no entry order submitted. Exit execution is not verified./), 'historical EXIT must be explained as an observation, not a current entry error');
   assert.equal(view.queryByText(/action_not_supported_by_entry_order_path/), null);
   assert.deepEqual(pending[0].ids, [1], 'one visible running card does not query 26 hidden deployments');
+  const subscriptionUpdate = async (status: string, reason?: string) => {
+    await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.subscription_status',payload:{
+      deploymentId:1, runtimeLogGroups:{subscription:[{
+        id:100, eventType:'subscription', traceType:'subscription_state', eventName:`subscription.${status}`,
+        severity:status === 'stale' ? 'warning' : 'info', payload:{...binding, status, reason}
+      }], processing:[], signal:[legacyExit], risk:[], order:[]}
+    }}));
+  };
+  await subscriptionUpdate('stale', 'Waiting for the next valid bar from the market data provider.');
+  const alertTitle = '5m market data delayed · waiting for recovery';
+  const alert = view.getByText(alertTitle);
+  assert.equal(alert.parentElement?.getAttribute('title'),
+    `${alertTitle} — Waiting for the next valid bar from the market data provider.`);
+  assert.equal(view.queryByText('Waiting for the next valid bar from the market data provider.'), null);
+  await subscriptionUpdate('active');
+  assert.equal(view.queryByText(alertTitle), null);
+
   fireEvent.click(view.getByRole('button', {name:/^All$/}));
   await waitFor(() => assert.equal(pending.length, 2));
   assert.equal(pending[1].ids.length, 27);

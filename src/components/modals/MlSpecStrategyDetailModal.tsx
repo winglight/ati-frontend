@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
+import { SpecStrategyAlert } from './SpecStrategyAlert';
+import type { SpecStrategyAlert as DashboardAlert } from '@utils/specStrategyHealth';
 import {
   fetchMlSpecDeploymentOverview,
   fetchSpecDeploymentPerformance,
@@ -34,6 +36,7 @@ interface Props {
   open: boolean;
   strategy: MlStrategySelection | null;
   onClose: () => void;
+  dashboardAlert?: DashboardAlert | null;
 }
 
 const TABS: Array<{ id: MlDetailTab; en: string; zh: string }> = [
@@ -59,7 +62,7 @@ const formatTime = (value: string | null | undefined): string => {
 const shortHash = (value: string | null | undefined): string =>
   value ? `${value.slice(0, 12)}…${value.slice(-8)}` : '—';
 
-function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
+function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert }: Props) {
   const token = useAppSelector((state) => state.auth.token);
   const deploymentId = strategy?.deployment.deploymentId ?? null;
   const [tab, setTab] = useState<MlDetailTab>('overview');
@@ -327,6 +330,9 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose }: Props) {
         </div>
       }
     >
+      {dashboardAlert ? <SpecStrategyAlert alert={dashboardAlert}
+        action={dashboardAlert.target === 'events' ? l('View logs', '查看日志') : l('View runtime status', '查看运行状态')}
+        onAction={() => setTab(dashboardAlert.target === 'events' ? 'logs' : 'runtime')} /> : null}
       <div className={styles.tabs} role="tablist" aria-label={l('ML strategy detail sections', 'ML 策略详情栏目')}>
         {TABS.map((item) => (
           <button

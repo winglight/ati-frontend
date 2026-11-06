@@ -1,5 +1,4 @@
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
   fetchSpecDeploymentDetail,
@@ -16,6 +15,7 @@ import {
   type LocalLlmProviderStatus,
   type SpecPerformanceDetailResponse,
   type SpecRiskEESummaryResponse,
+  type SpecRuntimeLogGroupsResponse,
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
@@ -26,7 +26,14 @@ import { subscribeWebSocket } from '@services/websocketHub';
 import styles from './SpecStrategyDetailModal.module.css';
 import i18n, { useTranslation } from '@i18n';
 import { instrumentDisplayLabel, resolveInstrumentTypeHint } from '@utils/instruments';
-import { resolveSpecRuntimeBlockingError } from '@utils/specRuntimeError';
+import { newestRuntimeEventFirst, resolveSpecStrategyAlert,
+  runtimeDecisionKey, runtimeRiskOutcome, specSubscriptionHealth } from '@utils/specStrategyHealth';
+import { SpecStrategyAlert } from './SpecStrategyAlert';
+import SpecStrategyWorkingOrders from './SpecStrategyWorkingOrders';
+import { CategoryScale, Chart as ChartJS, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
+import { Line } from 'react-chartjs-2';
+
+ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip);
 import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 
 const l = (english: string, chinese: string): string =>
@@ -44,19 +51,29 @@ interface SpecStrategyDetailModalProps {
   open: boolean;
   strategy: SpecStrategySelection | null;
   onClose: () => void;
+  dashboardLogGroups?: SpecRuntimeLogGroupsResponse | null;
+  toggleBusy?: boolean;
+  onToggle?: (deployment: SpecDeploymentSummary) => Promise<SpecDeploymentSummary | undefined>;
+  onSave?: (deploymentId: number, changes: Parameters<typeof updateSpecDeployment>[2]) => Promise<SpecDeploymentSummary>;
   onRefresh: () => Promise<void>;
   onDeploymentUpdated: (deployment: SpecDeploymentSummary) => void;
 }
 
-type EditableField = 'symbol' | 'runtimeProfile' | 'quantity' | 'takeProfit' | 'stopLoss';
-type LogGroupKey = 'subscription' | 'processing' | 'signal' | 'risk' | 'order';
+type EditableField = 'symbol' | 'quantity';
 
-type LogGroup = {
-  key: LogGroupKey;
-  title: string;
-  empty: string;
-  events: SpecRuntimeEventSummary[];
+const mergeRuntimeLogGroups = (current: RuntimeLogGroups, incoming: RuntimeLogGroups): RuntimeLogGroups => {
+  const merge = (group: LogGroupKey) => {
+    const byId = new Map(current[group].map((event) => [event.id, event]));
+    for (const event of incoming[group]) {
+      const previous = byId.get(event.id);
+      byId.set(event.id, previous ? { ...previous, ...event, payload: { ...previous.payload, ...event.payload } } : event);
+    }
+    return [...byId.values()].sort(newestRuntimeEventFirst).slice(0, LOG_GROUP_LIMIT);
+  };
+  return { subscription: incoming.subscription, processing: merge('processing'), signal: merge('signal'),
+    risk: merge('risk'), order: merge('order') };
 };
+type LogGroupKey = 'subscription' | 'processing' | 'signal' | 'risk' | 'order';
 
 type RuntimeLogGroups = Record<LogGroupKey, SpecRuntimeEventSummary[]>;
 
@@ -66,42 +83,31 @@ type DetailLoadState = {
   error?: string;
 };
 
-type SpecSubscriptionStatusView = {
-  subscribedAt: string | null;
-  refreshedAt: string | null;
-  processedAt: string | null;
-  stalenessSeconds: number | null;
-  processingLagSeconds: number | null;
-  processedUpdateDue: boolean | null;
-  historyUpdateDue: boolean | null;
-  missingLabel: string | null;
-  failureReason: string | null;
-  status: string;
-  eventScore: number;
-};
-
-type OverviewRow = {
-  label: string;
-  value: string;
-  field?: EditableField;
-};
-
 type EventDetailRow = {
   key: string;
   label: string;
   value: string;
 };
 
-const LOG_GROUP_LIMIT = 4;
+const LOG_GROUP_LIMIT = 20;
 const ORDER_ROW_LIMIT = 10;
 const RANGE_OPTIONS = [
-  { value: 'day', label: l('Today', '今日') },
-  { value: 'week', label: l('Last 7 Days', '近 7 天') },
-  { value: 'month', label: l('Last 30 Days', '近 30 天') },
-  { value: 'all', label: l('All', '全部') }
+  { value: 'all', en: 'Strategy history', zh: '策略历史' },
+  { value: 'run', en: 'Current / last run', zh: '本次运行' },
+  { value: 'day', en: 'Today', zh: '今日' },
+  { value: 'week', en: 'Last 7 days', zh: '近 7 天' },
+  { value: 'month', en: 'Last 30 days', zh: '近 30 天' }
 ] as const;
-
 type PerformanceRange = (typeof RANGE_OPTIONS)[number]['value'];
+
+const DETAIL_TABS = [
+  { id: 'overview', en: 'Overview', zh: '总览' },
+  { id: 'trades', en: 'Positions & orders', zh: '持仓与订单' },
+  { id: 'performance', en: 'Performance', zh: '绩效分析' },
+  { id: 'events', en: 'Runtime events', zh: '运行事件' },
+  { id: 'configuration', en: 'Configuration', zh: '运行配置' }
+] as const;
+type DetailTab = (typeof DETAIL_TABS)[number]['id'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -144,13 +150,15 @@ const formatSignedNumber = (value?: number | null, digits = 2): string => {
 };
 
 const resolveRangeBounds = (
-  range: PerformanceRange
+  range: PerformanceRange, deployment?: Pick<SpecDeploymentSummary, 'startedAt' | 'stoppedAt' | 'status'> | null
 ): { startTime?: string; endTime?: string } => {
-  if (range === 'all') {
+  if (range === 'run' && deployment?.startedAt) {
+    return { startTime: deployment.startedAt, endTime: deployment.status !== 'running' ? deployment.stoppedAt ?? undefined : undefined };
+  }
+  if (range === 'all' || range === 'run') {
     return {};
   }
   const now = new Date();
-  const endTime = now.toISOString();
   const start = new Date(now);
   if (range === 'day') {
     start.setHours(0, 0, 0, 0);
@@ -161,7 +169,7 @@ const resolveRangeBounds = (
     start.setDate(start.getDate() - 29);
     start.setHours(0, 0, 0, 0);
   }
-  return { startTime: start.toISOString(), endTime };
+  return { startTime: start.toISOString() };
 };
 
 const compactJson = (value: unknown): string => {
@@ -345,233 +353,7 @@ const readString = (value: unknown): string | null => {
   return trimmed ? trimmed : null;
 };
 
-const readTimestampString = (value: unknown): string | null => {
-  const text = readString(value);
-  if (text) {
-    return text;
-  }
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const milliseconds = value > 1_000_000_000_000 ? value : value * 1000;
-    return new Date(milliseconds).toISOString();
-  }
-  return null;
-};
-
-const pickLatestTimestamp = (...values: Array<string | null | undefined>): string | null => {
-  let latest: string | null = null;
-  let latestTime = Number.NEGATIVE_INFINITY;
-  values.forEach((value) => {
-    if (!value) {
-      return;
-    }
-    const parsed = Date.parse(value);
-    if (!Number.isFinite(parsed)) {
-      return;
-    }
-    if (parsed > latestTime) {
-      latest = value;
-      latestTime = parsed;
-    }
-  });
-  return latest;
-};
-
-const subscriptionSubscriberKeys = (stream: string): string[] => {
-  if (stream === 'bars') {
-    return ['barSubscribers', 'bar_subscribers', 'subscribers'];
-  }
-  if (stream === 'ticker') {
-    return ['tickerSubscribers', 'ticker_subscribers', 'subscribers'];
-  }
-  if (stream === 'latest_price') {
-    return ['latestPriceSubscribers', 'latest_price_subscribers', 'subscribers'];
-  }
-  if (stream === 'dom') {
-    return ['domSubscribers', 'dom_subscribers', 'subscribers'];
-  }
-  return ['subscribers'];
-};
-
-const readSubscriberTimestamps = (
-  payload: Record<string, unknown>,
-  stream: string
-): { subscribedAt: string | null; pushedAt: string | null } => {
-  const subscribedValues: string[] = [];
-  const pushedValues: string[] = [];
-  subscriptionSubscriberKeys(stream).forEach((key) => {
-    asArray(payload[key]).forEach((subscriber) => {
-      const subscribedAt = readTimestampString(subscriber.subscribedAt ?? subscriber.subscribed_at);
-      const pushedAt = readTimestampString(
-        subscriber.pushedAt ?? subscriber.pushed_at ?? subscriber.lastPushedAt ?? subscriber.last_pushed_at
-      );
-      if (subscribedAt) {
-        subscribedValues.push(subscribedAt);
-      }
-      if (pushedAt) {
-        pushedValues.push(pushedAt);
-      }
-      asArray(subscriber.attachments).forEach((attachment) => {
-        const attachmentSubscribedAt = readTimestampString(attachment.subscribedAt ?? attachment.subscribed_at);
-        const attachmentPushedAt = readTimestampString(
-          attachment.pushedAt ?? attachment.pushed_at ?? attachment.lastPushedAt ?? attachment.last_pushed_at
-        );
-        if (attachmentSubscribedAt) {
-          subscribedValues.push(attachmentSubscribedAt);
-        }
-        if (attachmentPushedAt) {
-          pushedValues.push(attachmentPushedAt);
-        }
-      });
-    });
-  });
-  return {
-    subscribedAt: pickLatestTimestamp(...subscribedValues),
-    pushedAt: pickLatestTimestamp(...pushedValues)
-  };
-};
-
-const calcStalenessSeconds = (value: string | null): number | null => {
-  if (!value) {
-    return null;
-  }
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  return Math.max(0, Math.round((Date.now() - parsed) / 1000));
-};
-
-const timeframeSeconds = (value: string | null | undefined): number | null => {
-  const token = String(value ?? '').trim().toLowerCase().replace(/^bar_/, '');
-  const match = token.match(/^(\d+)([smhdw])$/);
-  if (!match) {
-    return null;
-  }
-  const amount = Number.parseInt(match[1], 10);
-  const factor = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[match[2] as 's' | 'm' | 'h' | 'd' | 'w'];
-  return Number.isFinite(amount) && amount > 0 ? amount * factor : null;
-};
-
-const isSubscriptionStale = (
-  stream: string,
-  timeframe: string,
-  stalenessSeconds: number | null | undefined
-): boolean => {
-  if (typeof stalenessSeconds !== 'number' || !Number.isFinite(stalenessSeconds)) {
-    return false;
-  }
-  if (stream === 'bars') {
-    const expectedSeconds = timeframeSeconds(timeframe);
-    return expectedSeconds != null ? stalenessSeconds > expectedSeconds : stalenessSeconds > 120;
-  }
-  return stalenessSeconds > 120;
-};
-
-const subscriptionStatusRank = (status: string | null | undefined): number => {
-  switch (String(status ?? '').trim().toLowerCase()) {
-    case 'active':
-      return 4;
-    case 'idle':
-      return 3;
-    case 'unknown':
-      return 2;
-    case 'stale':
-      return 1;
-    case 'missing':
-      return 0;
-    default:
-      return 2;
-  }
-};
-
-const timestampScore = (...values: Array<string | null | undefined>): number => {
-  let score = 0;
-  values.forEach((value) => {
-    if (!value) {
-      return;
-    }
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed) && parsed > score) {
-      score = parsed;
-    }
-  });
-  return score;
-};
-
-const formatStaleness = (value: number | null): string => {
-  if (value == null) {
-    return '—';
-  }
-  const seconds = Math.max(0, Math.round(value));
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  if (seconds < 3600) {
-    return `${Math.round(seconds / 60)}m`;
-  }
-  if (seconds < 86400) {
-    return `${Math.round(seconds / 3600)}h`;
-  }
-  return `${Math.round(seconds / 86400)}d`;
-};
-
-export const localizeSubscriptionReason = (payload: Record<string, unknown>): string | null => {
-  const reasonCode = readString(payload.reasonCode ?? payload.reason_code)?.toLowerCase();
-  const timeframe = readString(payload.timeframe) ?? 'bars';
-  const subscriptionId = readString(
-    payload.subscriptionId ?? payload.subscription_id
-  ) ?? 'subscription';
-  const recoveryStatus = readString(
-    payload.recoveryStatus ?? payload.recovery_status
-  ) ?? 'none';
-  switch (reasonCode) {
-    case 'live_push_unprocessed':
-      return l(
-        `${timeframe} received a real-time market-data push, but the deployment has not processed the latest closed bar yet. The runtime will be woken to catch up.`,
-        `${timeframe} 已收到 market-data 实时 push，但 deployment 尚未处理到最新已闭合 bar；系统会唤醒运行循环补跑。`
-      );
-    case 'history_cache_stale':
-      return l(
-        `${timeframe} historical bars are stale. The runtime will request fresh bars from market-data; check the live bar stream if this persists.`,
-        `${timeframe} 历史 K 线已过期；策略运行会向 market-data 请求新数据。若持续如此，请检查实时 K 线流。`
-      );
-    case 'history_unavailable_no_push':
-      return l(
-        `${timeframe} historical bars are unavailable and no real-time bar push has arrived. Recovery status: ${recoveryStatus}.`,
-        `${timeframe} 未加载到历史 bars，且尚未收到实时 bar push。自动恢复状态：${recoveryStatus}。`
-      );
-    case 'history_loaded_no_push':
-      return l(
-        `${timeframe} historical bars are loaded, but no new real-time push has arrived.`,
-        `${timeframe} 已加载历史 bars，但还没有新的实时 push。`
-      );
-    case 'snapshot_unavailable':
-      return l(
-        `The market-data subscription snapshot is temporarily unavailable. The system is rechecking ${subscriptionId}.`,
-        `market-data 订阅快照暂时不可用，系统正在重新确认 ${subscriptionId}。`
-      );
-    case 'subscription_missing':
-      return l(
-        `${subscriptionId} is missing from market-data. Recovery status: ${recoveryStatus}.`,
-        `market-data 中未找到当前订阅 ${subscriptionId}，自动恢复状态：${recoveryStatus}。`
-      );
-    case 'market_closed': {
-      const nextOpen = readString(payload.nextMarketOpenAt ?? payload.next_market_open_at);
-      return l(
-        `${timeframe} market is closed, so subscription delay checks are paused${nextOpen ? ` until ${formatTimestamp(nextOpen)}` : ''}.`,
-        `${timeframe} 市场当前关闭，订阅延迟检查已暂停${nextOpen ? `；将在 ${formatTimestamp(nextOpen)} 开市后恢复` : ''}。`
-      );
-    }
-    default: {
-      const rawReason = readString(payload.reason) ?? readString(payload.message);
-      const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
-      if (english && rawReason && /[\u3400-\u9fff]/u.test(rawReason)) {
-        return 'The subscription requires attention. Refresh the runtime status for current recovery details.';
-      }
-      return rawReason;
-    }
-  }
-};
+export { localizeSubscriptionReason } from '@utils/specStrategyHealth';
 
 export const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
   const observation = describeExitSignalObservation(event);
@@ -598,7 +380,7 @@ export const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     return [action || event.eventName, symbol, timeframe, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'risk') {
-    const skipped = isRiskEventSkipped(event, payload);
+    const skipped = runtimeRiskOutcome(event) === 'waiting' || (runtimeRiskOutcome(event) === null && isRiskEventSkipped(event, payload));
     const preEntryDirection = readString(preEntryRisk?.direction)?.toLowerCase();
     const preEntryAction =
       preEntryDirection === 'long' ? 'BUY' : preEntryDirection === 'short' ? 'SELL' : null;
@@ -631,11 +413,12 @@ export const buildEventSummary = (event: SpecRuntimeEventSummary): string => {
     return [decision, symbol, side, reason].filter(Boolean).join(' · ');
   }
   if (event.eventType === 'order') {
-    const symbol = describePayloadValue(payload.symbol) || '—';
+    const symbol = describePayloadValue(payload.symbol);
     const side = describePayloadValue(payload.side);
-    const status = describePayloadValue(payload.status);
+    const status = describePayloadValue(payload.status ?? payload.orderStatus);
     const intentType = describePayloadValue(payload.intentType);
-    return [symbol, side, status, intentType].filter(Boolean).join(' · ');
+    const reason = describePayloadValue(payload.reason ?? payload.message);
+    return [symbol, side, status, intentType, reason].filter(Boolean).join(' · ') || event.eventName;
   }
   const status = describePayloadValue(payload.status);
   const reason = describePayloadValue(payload.validationSummary ?? payload.reason);
@@ -978,46 +761,44 @@ export const buildEventBadge = (
     const decision = String(
       payload.riskDecision ?? payload.status ?? preEntryRisk?.decision ?? decisionPayload?.action ?? ''
     ).trim().toLowerCase();
-    if (isRiskEventSkipped(event, payload)) {
-      return { label: 'Skipped', className: styles.logBadgeWarning };
+    if (runtimeRiskOutcome(event) === 'waiting' || (runtimeRiskOutcome(event) === null && isRiskEventSkipped(event, payload))) {
+      return { label: 'Skipped', className: styles.logBadgeNeutral };
     }
     if (decision === 'allow' || decision === 'passed' || decision === 'pass') {
       return { label: 'Passed', className: styles.logBadgeSuccess };
     }
-    if (decision === 'block' || decision === 'blocked' || decision === 'fail') {
-      return { label: 'Blocked', className: styles.logBadgeDanger };
+    if (runtimeRiskOutcome(event) === 'blocked' || runtimeRiskOutcome(event) === 'error') {
+      return { label: runtimeRiskOutcome(event) === 'error' ? 'Error' : 'Blocked', className: styles.logBadgeDanger };
     }
     if (decision === 'degrade' || decision === 'degraded') {
       return { label: 'Degraded', className: styles.logBadgeNeutral };
     }
-    if (decision === 'hold') {
-      return { label: 'HOLD', className: styles.logBadgeWarning };
-    }
   }
   if (event.eventType === 'order') {
-    const status = String(payload.status ?? '').trim().toLowerCase();
-    if (event.eventName.includes('failed') || event.eventName.includes('blocked') || status.includes('reject')) {
+    const status = String(payload.status ?? payload.orderStatus ?? '').trim().toLowerCase();
+    if (event.severity === 'error' || event.eventName.includes('failed') || event.eventName.includes('blocked') || status.includes('reject')) {
       return { label: 'Failed', className: styles.logBadgeDanger };
     }
-    return { label: 'Success', className: styles.logBadgeSuccess };
+    if (event.eventName.endsWith('_skipped') || status === 'skipped') return { label: 'Skipped', className: styles.logBadgeNeutral };
+    return { label: status || l('Order', '订单'), className: styles.logBadgeSuccess };
   }
   if (event.eventType === 'signal') {
-    const action = String(payload.action ?? payload.side ?? '').trim().toUpperCase();
+    const summary = isRecord(payload.summary) ? payload.summary : {};
+    const decision = isRecord(payload.decision) ? payload.decision : {};
+    const action = String(payload.action ?? payload.latestSignalAction ?? payload.signalAction ?? decision.action ?? summary.action ?? payload.side ?? '').trim().toUpperCase();
     if (action) {
       return {
         label: action,
         className:
-          action === 'SELL'
-            ? styles.logBadgeDanger
-            : action === 'HOLD'
-              ? styles.logBadgeWarning
-              : styles.logBadgeSuccess
+          /^(HOLD|SKIP|SKIPPED|NO_SIGNAL)$/.test(action) ? styles.logBadgeNeutral
+            : action === 'SELL' ? styles.logBadgeDanger : styles.logBadgeSuccess
       };
     }
   }
-  if (event.severity === 'error' || event.severity === 'warning') {
+  if (event.severity === 'error' || event.severity === 'critical') {
     return { label: event.severity, className: styles.logBadgeDanger };
   }
+  if (event.severity === 'warning') return { label: event.severity, className: styles.logBadgeWarning };
   return { label: event.severity || 'info', className: styles.logBadgeNeutral };
 };
 
@@ -1039,6 +820,10 @@ function SpecStrategyDetailModal({
   open,
   strategy,
   onClose,
+  dashboardLogGroups,
+  toggleBusy,
+  onToggle,
+  onSave,
   onRefresh,
   onDeploymentUpdated
 }: SpecStrategyDetailModalProps) {
@@ -1050,20 +835,23 @@ function SpecStrategyDetailModal({
   const [detailRetry, setDetailRetry] = useState(0);
   const [runtimeLogGroups, setRuntimeLogGroups] = useState<RuntimeLogGroups>(createEmptyRuntimeLogGroups);
   const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
-  const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
+  const [performance, setPerformance] = useState<{ selectionKey: string; data: SpecPerformanceDetailResponse } | null>(null);
   const [localLlmProvider, setLocalLlmProvider] = useState<LocalLlmProviderStatus | null>(null);
-  const [byDayPerformance, setByDayPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [symbolDraft, setSymbolDraft] = useState('');
-  const [runtimeProfileDraft, setRuntimeProfileDraft] = useState('');
   const [amountDraft, setAmountDraft] = useState('');
-  const [takeProfitDraft, setTakeProfitDraft] = useState('');
-  const [stopLossDraft, setStopLossDraft] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selectedRange, setSelectedRange] = useState<PerformanceRange>('day');
+  const [selectedRange, setSelectedRange] = useState<PerformanceRange>('all');
+  const [tab, setTab] = useState<DetailTab>('overview');
+  const [eventTarget, setEventTarget] = useState<number | null>(null);
+  const [performanceRevision, setPerformanceRevision] = useState(0);
+  const [performanceRefreshing, setPerformanceRefreshing] = useState(false);
+  const [performanceError, setPerformanceError] = useState<string | null>(null);
+  const tabId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const mutationRef = useRef(false);
   const [ordersPage, setOrdersPage] = useState(1);
-  const [specConfigsExpanded, setSpecConfigsExpanded] = useState(false);
   const strategyDeploymentId = strategy?.deployment.deploymentId ?? null;
   const strategyVersionId = strategy?.deployment.versionId ?? null;
   const detailSelectionKey = `${strategyDeploymentId}:${strategyVersionId}`;
@@ -1074,29 +862,19 @@ function SpecStrategyDetailModal({
   const currentDetailLoadState = detailLoadState?.selectionKey === detailSelectionKey ? detailLoadState : null;
   const detailLoaded = currentDetailLoadState?.status === 'loaded' && activeDeploymentDetail !== null;
   const deployment = activeDeploymentDetail ?? strategy?.deployment ?? null;
+  const runtimeDeployment = strategy?.deployment ?? deployment;
   const deploymentId = strategyDeploymentId;
   const loadedDetailKeyRef = useRef<string | null>(null);
   const loadedPerformanceKeyRef = useRef<string | null>(null);
-  const performanceQuery = useMemo(
-    () => resolveRangeBounds(selectedRange),
-    [selectedRange]
-  );
-  const byDayPerformanceQuery = useMemo(
-    () => resolveRangeBounds('week'),
-    []
-  );
-  const runtimeLogLimit = useMemo(
-    () =>
-      Math.min(
-        20,
-        Math.max(
-          LOG_GROUP_LIMIT,
-          strategy?.deployment.subscriptionBindings?.length ?? 0,
-          activeDeploymentDetail?.subscriptionBindings?.length ?? 0
-        )
-      ),
-    [activeDeploymentDetail?.subscriptionBindings?.length, strategy?.deployment.subscriptionBindings?.length]
-  );
+  const runtimeLogLimit = LOG_GROUP_LIMIT;
+  const runStartedAt = selectedRange === 'run' ? runtimeDeployment?.startedAt : undefined;
+  const runStoppedAt = selectedRange === 'run' && runtimeDeployment?.status !== 'running' ? runtimeDeployment?.stoppedAt : undefined;
+  const performanceQuery = useMemo(() => resolveRangeBounds(selectedRange, {
+    startedAt: runStartedAt, stoppedAt: runStoppedAt, status: runStoppedAt ? 'stopped' : 'running'
+  }), [runStartedAt, runStoppedAt, selectedRange]);
+  const performanceSelectionKey = `${detailSelectionKey}:${selectedRange}:${ordersPage}:${runStartedAt ?? ''}:${runStoppedAt ?? ''}`;
+  const performanceKey = `${performanceSelectionKey}:${performanceRevision}`;
+  const runtimePushRevision = useRef(0);
 
   useEffect(() => {
     if (!open) {
@@ -1107,27 +885,30 @@ function SpecStrategyDetailModal({
     setRuntimeLogGroups(createEmptyRuntimeLogGroups());
     setRiskEESummary(null);
     setPerformance(null);
-    setByDayPerformance(null);
     setLocalLlmProvider(null);
     setError(null);
-    setSpecConfigsExpanded(false);
+    setEditingField(null);
+    setTab('overview');
+    setEventTarget(null);
+    setPerformanceRefreshing(false);
+    setPerformanceError(null);
     loadedDetailKeyRef.current = null;
     loadedPerformanceKeyRef.current = null;
-  }, [open, strategyDeploymentId]);
+  }, [open, detailSelectionKey]);
 
   useEffect(() => {
     if (!open || !token || strategyDeploymentId == null || strategyVersionId == null) {
       return;
     }
-    const detailKey = `${strategyDeploymentId}:${strategyVersionId}:${runtimeLogLimit}`;
+    const detailKey = `${strategyDeploymentId}:${strategyVersionId}:${detailRetry}`;
     if (loadedDetailKeyRef.current === detailKey) {
       return;
     }
-    const performanceKey = `${strategyDeploymentId}:${selectedRange}:${ordersPage}`;
+    const pushRevisionAtStart = runtimePushRevision.current;
     let active = true;
     setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loading' });
     void fetchSpecDeploymentDetail(token, strategyDeploymentId, {
-      ...resolveRangeBounds(selectedRange),
+      ...performanceQuery,
       ordersPage,
       ordersPageSize: ORDER_ROW_LIMIT,
       runtimeLogLimit
@@ -1147,11 +928,13 @@ function SpecStrategyDetailModal({
           detailResponse.bundle,
           detail.runtimeOverride ?? {}
         );
-        setDeploymentDetail(detail);
-        setRuntimeLogGroups(detailResponse.runtimeLogGroups);
+        setDeploymentDetail((current) => runtimePushRevision.current !== pushRevisionAtStart && current
+          ? { ...detail, ...current, subscriptionBindings: current.subscriptionBindings.length ? current.subscriptionBindings : detail.subscriptionBindings }
+          : detail);
+        setRuntimeLogGroups((current) => runtimePushRevision.current === pushRevisionAtStart
+          ? detailResponse.runtimeLogGroups : mergeRuntimeLogGroups(detailResponse.runtimeLogGroups, current));
         setRiskEESummary(detailResponse.riskEESummary);
-        setPerformance(detailResponse.performance);
-        setByDayPerformance(detailResponse.byDayPerformance);
+        setPerformance({ selectionKey: performanceSelectionKey, data: detailResponse.performance });
         if (detail.deploymentValidation?.agentStrategy === true && isAdmin) {
           void fetchLocalLlmProvider(token)
             .then((provider) => {
@@ -1162,7 +945,6 @@ function SpecStrategyDetailModal({
             });
         }
         setSymbolDraft(detail.symbolOverride ?? '');
-        setRuntimeProfileDraft(detail.runtimeProfileKey);
         setAmountDraft(
           (() => {
             const runtimeOverride = mergedRuntimeOverride;
@@ -1170,22 +952,9 @@ function SpecStrategyDetailModal({
             return raw == null ? '' : String(raw);
           })()
         );
-        setTakeProfitDraft(
-          (() => {
-            const raw = mergedRuntimeOverride.takeProfit ?? mergedRuntimeOverride.take_profit ?? mergedRuntimeOverride.tp;
-            return raw == null ? '' : String(raw);
-          })()
-        );
-        setStopLossDraft(
-          (() => {
-            const raw = mergedRuntimeOverride.stopLoss ?? mergedRuntimeOverride.stop_loss ?? mergedRuntimeOverride.sl;
-            return raw == null ? '' : String(raw);
-          })()
-        );
         loadedDetailKeyRef.current = detailKey;
         loadedPerformanceKeyRef.current = performanceKey;
         setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loaded' });
-        setError(null);
       })
       .catch((nextError) => {
         if (!active) {
@@ -1200,47 +969,25 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [detailRetry, detailSelectionKey, isAdmin, open, ordersPage, runtimeLogLimit, selectedRange, strategyDeploymentId, strategyVersionId, token]);
+  }, [detailRetry, detailSelectionKey, isAdmin, open, ordersPage, performanceKey, performanceQuery, performanceSelectionKey, runtimeLogLimit, strategyDeploymentId, strategyVersionId, token]);
 
   useEffect(() => {
-    if (!open || !token || deploymentId == null || !activeDeploymentDetail) {
-      return;
-    }
-    const performanceKey = `${deploymentId}:${selectedRange}:${ordersPage}`;
-    if (loadedPerformanceKeyRef.current === performanceKey) {
-      return;
-    }
+    if (!open || !token || deploymentId == null || !detailLoaded || loadedPerformanceKeyRef.current === performanceKey) return;
+    if (selectedRange === 'run' && !performanceQuery.startTime) return;
     let active = true;
-    void Promise.all([
-      fetchSpecDeploymentPerformance(token, deploymentId, {
-        ...performanceQuery,
-        ordersPage,
-        ordersPageSize: ORDER_ROW_LIMIT
-      }),
-      fetchSpecDeploymentPerformance(token, deploymentId, {
-        ...byDayPerformanceQuery,
-        ordersPage: 1,
-        ordersPageSize: 1
-      })
-    ])
-      .then(([nextPerformance, nextByDayPerformance]) => {
-        if (!active) {
-          return;
-        }
-        setPerformance(nextPerformance);
-        setByDayPerformance(nextByDayPerformance);
-        loadedPerformanceKeyRef.current = performanceKey;
-      })
-      .catch((nextError) => {
-        if (!active) {
-          return;
-        }
-        setError(nextError instanceof Error ? nextError.message : l('Failed to load SPEC performance', '加载 SPEC 绩效失败'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeDeploymentDetail, byDayPerformanceQuery, deploymentId, open, ordersPage, performanceQuery, selectedRange, token]);
+    setPerformanceRefreshing(true);
+    setPerformanceError(null);
+    void fetchSpecDeploymentPerformance(token, deploymentId, {
+      ...performanceQuery, ordersPage, ordersPageSize: ORDER_ROW_LIMIT
+    }).then((result) => {
+      if (!active) return;
+      loadedPerformanceKeyRef.current = performanceKey;
+      setPerformance({ selectionKey: performanceSelectionKey, data: result });
+    }).catch((nextError) => {
+      if (active) setPerformanceError(nextError instanceof Error ? nextError.message : l('Failed to load performance.', '加载绩效失败。'));
+    }).finally(() => { if (active) setPerformanceRefreshing(false); });
+    return () => { active = false; };
+  }, [deploymentId, detailLoaded, open, ordersPage, performanceKey, performanceQuery, performanceSelectionKey, selectedRange, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
@@ -1249,7 +996,9 @@ function SpecStrategyDetailModal({
     let active = true;
     const runtimeTopic = 'strategy_spec.runtime';
     const subscriptionStatusTopic = 'strategy_spec.subscription_status';
-    const topics = [runtimeTopic, subscriptionStatusTopic];
+    const metricsTopic = 'strategy_spec.metrics';
+    const topics = [runtimeTopic, subscriptionStatusTopic, metricsTopic];
+    let opened = false;
     let subscribed = false;
     const subscription = subscribeWebSocket({
       name: `spec-runtime-${deploymentId}`,
@@ -1259,6 +1008,8 @@ function SpecStrategyDetailModal({
         subscribed = false;
         if (subscription.send({ action: 'subscribe', topics })) {
           subscribed = true;
+          if (opened) setDetailRetry((retry) => retry + 1);
+          opened = true;
         }
       },
       onMessage: (raw) => {
@@ -1274,7 +1025,7 @@ function SpecStrategyDetailModal({
         const envelope = parsed as Record<string, unknown>;
         if (
           envelope.type !== 'event' ||
-          (envelope.event !== runtimeTopic && envelope.event !== subscriptionStatusTopic)
+          !topics.includes(String(envelope.event))
         ) {
           return;
         }
@@ -1292,10 +1043,15 @@ function SpecStrategyDetailModal({
         if (!active) {
           return;
         }
+        if (envelope.event === metricsTopic) {
+          setPerformanceRevision((revision) => revision + 1);
+          return;
+        }
         const updatedDeployment = mapSpecDeploymentSummary(payload?.deployment);
         if (updatedDeployment && updatedDeployment.versionId !== strategyVersionId) {
           return;
         }
+        if (updatedDeployment || payload?.runtimeLogGroups) runtimePushRevision.current += 1;
         if (updatedDeployment) {
           setDeploymentDetail((current) => {
             if (!current || current.deploymentId !== updatedDeployment.deploymentId) {
@@ -1316,9 +1072,8 @@ function SpecStrategyDetailModal({
         }
         const updatedRuntimeLogGroups = mapSpecRuntimeLogGroups(payload?.runtimeLogGroups);
         if (updatedRuntimeLogGroups) {
-          setRuntimeLogGroups(updatedRuntimeLogGroups);
+          setRuntimeLogGroups((current) => mergeRuntimeLogGroups(current, updatedRuntimeLogGroups));
         }
-        setError(null);
       }
     });
     return () => {
@@ -1339,7 +1094,6 @@ function SpecStrategyDetailModal({
       setEditingField(null);
       setDetailLoadState(null);
       setError(null);
-      setBusy(null);
       setRiskEESummary(null);
       loadedDetailKeyRef.current = null;
       loadedPerformanceKeyRef.current = null;
@@ -1347,191 +1101,66 @@ function SpecStrategyDetailModal({
   }, [open]);
 
   const refreshDeploymentViews = async (nextDeployment: SpecDeploymentSummary) => {
-    if (!token) {
-      return;
-    }
-    const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
+    if (!token) return;
+    const pushRevisionAtStart = runtimePushRevision.current;
+    const [events, runtimeRules] = await Promise.all([
       fetchRuntimeLogGroups(token, nextDeployment.deploymentId, runtimeLogLimit),
-      fetchSpecDeploymentPerformance(token, nextDeployment.deploymentId, {
-        ...performanceQuery,
-        ordersPage,
-        ordersPageSize: ORDER_ROW_LIMIT
-      }),
-      fetchSpecDeploymentPerformance(token, nextDeployment.deploymentId, {
-        ...byDayPerformanceQuery,
-        ordersPage: 1,
-        ordersPageSize: 1
-      }),
       fetchSpecRiskEESummary(token, nextDeployment.deploymentId)
     ]);
-    setRuntimeLogGroups(events);
-    setPerformance(perf);
-    setByDayPerformance(rawByDayPerformance);
+    setRuntimeLogGroups((current) => runtimePushRevision.current === pushRevisionAtStart
+      ? mergeRuntimeLogGroups(current, events) : mergeRuntimeLogGroups(events, current));
     setRiskEESummary(runtimeRules);
+    setPerformanceRevision((revision) => revision + 1);
   };
 
-  const handleSaveField = async (
-    field: EditableField,
-    options: { promptRestart?: boolean } = {}
-  ) => {
-    if (!token || !deployment) {
-      return;
-    }
-    setBusy(`save-${field}`);
+  const handleSaveField = async (field: EditableField) => {
+    if (!token || !deployment || mutationRef.current || toggleBusy) return;
+    mutationRef.current = true;
+    setBusy('save');
     setError(null);
     try {
-      const runtimeOverride = (() => {
-        const nextRuntimeOverride = {
-          ...((deployment.runtimeOverride ?? {}) as Record<string, unknown>)
-        };
-        const saveOptionalNumber = (
-          draft: string,
-          keys: { primary: string; aliases?: string[] },
-          validator?: (value: number) => boolean,
-          errorMessage?: string
-        ) => {
-          for (const alias of keys.aliases ?? []) {
-            delete nextRuntimeOverride[alias];
-          }
-          const trimmed = draft.trim();
-          if (!trimmed) {
-            delete nextRuntimeOverride[keys.primary];
-            return;
-          }
-          const parsed = Number(trimmed);
-          if (!Number.isFinite(parsed) || (validator && !validator(parsed))) {
-            throw new Error(errorMessage ?? l('Enter a valid number', '请输入合法数字'));
-          }
-          nextRuntimeOverride[keys.primary] = parsed;
-        };
-        if (field === 'quantity') {
-          saveOptionalNumber(
-            amountDraft,
-            { primary: 'quantity' },
-            (value) => value > 0,
-            l('Trade quantity must be a number greater than 0', '交易数量必须是大于 0 的数字')
-          );
-        }
-        if (field === 'takeProfit') {
-          saveOptionalNumber(takeProfitDraft, { primary: 'takeProfit', aliases: ['take_profit', 'tp', 'tp1'] });
-        }
-        if (field === 'stopLoss') {
-          saveOptionalNumber(stopLossDraft, { primary: 'stopLoss', aliases: ['stop_loss', 'sl'] });
-        }
-        return nextRuntimeOverride;
-      })();
-      const previousSymbol = (deployment.symbolOverride ?? strategy?.symbol ?? '').trim().toUpperCase();
-      const nextSymbolDraft = symbolDraft.trim();
-      const updated = await updateSpecDeployment(token, deployment.deploymentId, {
-        symbolOverride: field === 'symbol' ? nextSymbolDraft || null : deployment.symbolOverride ?? null,
-        runtimeProfileKey:
-          field === 'runtimeProfile' ? runtimeProfileDraft.trim() : deployment.runtimeProfileKey,
-        runtimeOverride
-      });
-      let effectiveDeployment = updated;
-      const nextSymbol = (updated.symbolOverride ?? strategy?.symbol ?? '').trim().toUpperCase();
-      const shouldPromptRestart =
-        field === 'symbol' &&
-        options.promptRestart === true &&
-        previousSymbol !== nextSymbol &&
-        updated.status === 'running';
-      if (shouldPromptRestart) {
-        const confirmed = window.confirm(
-          l(`Symbol saved as ${nextSymbol || 'default symbol'}. Deployment #${updated.deploymentId} must restart to switch to the new market-data subscription. Restart now?`, `Symbol 已保存为 ${nextSymbol || '默认标的'}。为了切换到新的市场数据订阅，需要重启 deployment #${updated.deploymentId}。是否现在重启？`)
-        );
-        if (confirmed) {
-          setBusy('restart-symbol');
-          await stopSpecDeployment(token, updated.deploymentId);
-          effectiveDeployment = await startSpecDeployment(token, updated.deploymentId);
-        }
+      const runtimeOverride = { ...deployment.runtimeOverride };
+      if (field === 'quantity') {
+        const quantity = Number(amountDraft);
+        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error(l('Enter a trade quantity greater than zero.', '请输入大于 0 的交易数量。'));
+        runtimeOverride.quantity = quantity;
       }
-      setDeploymentDetail(effectiveDeployment);
-      setSymbolDraft(effectiveDeployment.symbolOverride ?? '');
-      setRuntimeProfileDraft(effectiveDeployment.runtimeProfileKey);
-      setAmountDraft(
-          (() => {
-            const raw = effectiveDeployment.runtimeOverride?.quantity;
-            return raw == null ? '' : String(raw);
-          })()
-        );
-      setTakeProfitDraft(
-        (() => {
-          const raw =
-            effectiveDeployment.runtimeOverride?.takeProfit ??
-            effectiveDeployment.runtimeOverride?.take_profit ??
-            effectiveDeployment.runtimeOverride?.tp;
-          return raw == null ? '' : String(raw);
-        })()
-      );
-      setStopLossDraft(
-        (() => {
-          const raw =
-            effectiveDeployment.runtimeOverride?.stopLoss ??
-            effectiveDeployment.runtimeOverride?.stop_loss ??
-            effectiveDeployment.runtimeOverride?.sl;
-          return raw == null ? '' : String(raw);
-        })()
-      );
+      const changes = {
+        symbolOverride: field === 'symbol' ? symbolDraft.trim() || null : deployment.symbolOverride ?? null,
+        runtimeProfileKey: deployment.runtimeProfileKey,
+        runtimeOverride
+      };
+      const updated = onSave ? await onSave(deployment.deploymentId, changes)
+        : await updateSpecDeployment(token, deployment.deploymentId, changes);
+      setDeploymentDetail(updated);
+      if (!onSave) onDeploymentUpdated(updated);
       setEditingField(null);
-      onDeploymentUpdated(effectiveDeployment);
-      await refreshDeploymentViews(effectiveDeployment);
-      await onRefresh();
+      await Promise.all([refreshDeploymentViews(updated), onRefresh()]);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : l('Failed to save SPEC settings', '保存 SPEC 设置失败'));
+      setError(nextError instanceof Error ? nextError.message : l('Failed to save settings.', '保存运行配置失败。'));
     } finally {
+      mutationRef.current = false;
       setBusy(null);
     }
   };
 
-  const handleFieldKeyDown = (
-    event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
-    field: EditableField
-  ) => {
-    if (event.key === 'Enter' && !(event.currentTarget instanceof HTMLTextAreaElement)) {
-      event.preventDefault();
-      void handleSaveField(field, { promptRestart: field === 'symbol' });
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setEditingField(null);
-    }
-  };
-
   const handleToggle = async () => {
-    if (!token || !deployment) {
-      return;
-    }
+    if (!token || !deployment || mutationRef.current || toggleBusy) return;
+    mutationRef.current = true;
     setBusy('toggle');
     setError(null);
     try {
-      const updated =
-        deployment.status === 'running'
-          ? await stopSpecDeployment(token, deployment.deploymentId)
-          : await startSpecDeployment(token, deployment.deploymentId);
+      const current = deployment;
+      const updated = onToggle ? await onToggle(current) : current.status === 'running'
+        ? await stopSpecDeployment(token, current.deploymentId) : await startSpecDeployment(token, current.deploymentId);
+      if (!updated) return;
       setDeploymentDetail(updated);
-      onDeploymentUpdated(updated);
-      const [events, perf, rawByDayPerformance, runtimeRules] = await Promise.all([
-        fetchRuntimeLogGroups(token, deployment.deploymentId, runtimeLogLimit),
-        fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
-          ...performanceQuery,
-          ordersPage,
-          ordersPageSize: ORDER_ROW_LIMIT
-        }),
-        fetchSpecDeploymentPerformance(token, deployment.deploymentId, {
-          ...byDayPerformanceQuery,
-          ordersPage: 1,
-          ordersPageSize: 1
-        }),
-        fetchSpecRiskEESummary(token, deployment.deploymentId)
-      ]);
-      setRuntimeLogGroups(events);
-      setPerformance(perf);
-      setByDayPerformance(rawByDayPerformance);
-      setRiskEESummary(runtimeRules);
-      await onRefresh();
+      if (!onToggle) onDeploymentUpdated(updated);
+      await refreshDeploymentViews(updated);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : l('Failed to update runtime status', '更新运行状态失败'));
     } finally {
+      mutationRef.current = false;
       setBusy(null);
     }
   };
@@ -1584,205 +1213,6 @@ function SpecStrategyDetailModal({
     };
   }, [isAgentStrategy, runtimeLogGroups.signal]);
 
-  const overviewRows = useMemo<OverviewRow[]>(
-    () =>
-      deployment
-        ? [
-            {
-              label: l('Symbol', '标的'),
-              field: 'symbol',
-              value: deployment.symbolOverride?.trim() || strategy?.symbol || '—'
-            },
-            {
-              label: l('Trade Quantity', '交易数量'),
-              field: 'quantity',
-              value: amountDraft.trim() || '—'
-            },
-            { label: l('Status', '状态'), value: deployment.status || '—' },
-            { label: l('Started At', '启动时间'), value: formatTimestamp(deployment.startedAt) },
-            { label: l('Latest Heartbeat', '最近心跳'), value: formatTimestamp(deployment.lastHeartbeatAt) }
-          ]
-        : [],
-    [amountDraft, deployment, strategy?.symbol]
-  );
-  const runtimeBlockingError = useMemo(
-    () => resolveSpecRuntimeBlockingError(deployment?.runtimeState),
-    [deployment?.runtimeState]
-  );
-
-  const performanceStats = useMemo(
-    () => [
-      { label: l('Period PnL', '区间 PnL'), value: formatNumber(performance?.netPnl ?? null) },
-      { label: l('Period Trades', '区间交易'), value: formatInteger(performance?.tradeCount ?? null) },
-      { label: l('Net Realized PnL', '已实现净 PnL'), value: formatNumber(performance?.netPnl ?? null) },
-      { label: 'Realized', value: formatNumber(performance?.realizedPnl ?? null) },
-      { label: 'Unrealized', value: formatNumber(performance?.unrealizedPnl ?? null) },
-      { label: 'Commission', value: formatNumber(performance?.commission ?? null) },
-      { label: 'Trades', value: formatInteger(performance?.tradeCount ?? null) },
-      { label: 'Filled', value: formatInteger(performance?.filledOrderCount ?? null) },
-      { label: 'Win Rate', value: formatRatio(performance?.winRate) },
-      { label: 'Sharpe', value: formatNumber(performance?.sharpe ?? null, 2) },
-      {
-        label: 'Profit Factor',
-        value:
-          performance?.profitFactor == null
-            ? '—'
-            : Number.isFinite(performance.profitFactor)
-              ? formatNumber(performance.profitFactor, 2)
-              : '∞'
-      },
-      { label: 'Max DD', value: formatNumber(performance?.maxDrawdown ?? null) },
-      {
-        label: l('Position Group', '仓位组'),
-        value: performance
-          ? `open ${performance.openPositionGroupCount} / closed ${performance.closedPositionGroupCount}`
-          : '—'
-      }
-    ],
-    [performance]
-  );
-
-  const subscriptionBindings = useMemo(
-    () => (Array.isArray(deployment?.subscriptionBindings) ? deployment.subscriptionBindings : []),
-    [deployment?.subscriptionBindings]
-  );
-
-  const subscriptionStatusMap = useMemo(() => {
-    const statuses = new Map<string, SpecSubscriptionStatusView>();
-    runtimeLogGroups.subscription.forEach((event) => {
-      const traceType = readString(event.traceType)?.toLowerCase() ?? '';
-      const eventName = readString(event.eventName)?.toLowerCase() ?? '';
-      if (traceType !== 'subscription_state' && !eventName.startsWith('subscription.')) {
-        return;
-      }
-      const payload = isRecord(event.payload) ? event.payload : {};
-      const symbol = readString(payload.symbol)?.toUpperCase() ?? '';
-      const stream = readString(payload.stream)?.toLowerCase() ?? '';
-      const timeframe = readString(payload.timeframe) ?? '';
-      const subscriptionId = readString(payload.subscriptionId);
-      const requestedSubscriptionId = readString(payload.requestedSubscriptionId);
-      const subscriberTimestamps = readSubscriberTimestamps(payload, stream);
-      const subscribedAt = pickLatestTimestamp(
-        readTimestampString(payload.subscribedAt ?? payload.subscribed_at),
-        subscriberTimestamps.subscribedAt
-      );
-      const refreshedAt = pickLatestTimestamp(
-        readTimestampString(
-          payload.lastPushedAt ?? payload.last_pushed_at ?? payload.pushedAt ?? payload.pushed_at
-        ),
-        subscriberTimestamps.pushedAt
-      );
-      const processedAt = readTimestampString(
-        payload.lastProcessedBarAt ?? payload.last_processed_bar_at
-      );
-      const stalenessValue = payload.stalenessSeconds ?? payload.staleness_seconds;
-      const stalenessRaw = typeof stalenessValue === 'number' || typeof stalenessValue === 'string'
-        ? Number(stalenessValue)
-        : null;
-      const stalenessSeconds = typeof stalenessRaw === 'number' && Number.isFinite(stalenessRaw)
-        ? stalenessRaw
-        : calcStalenessSeconds(processedAt ?? refreshedAt ?? subscribedAt);
-      const processingLagValue = payload.processingLagSeconds ?? payload.processing_lag_seconds;
-      const processingLagRaw = typeof processingLagValue === 'number' || typeof processingLagValue === 'string'
-        ? Number(processingLagValue)
-        : null;
-      const processingLagSeconds = typeof processingLagRaw === 'number' && Number.isFinite(processingLagRaw)
-        ? processingLagRaw
-        : calcStalenessSeconds(processedAt);
-      const status = readString(payload.status)?.toLowerCase() ?? '';
-      const processedUpdateDueRaw = payload.processedUpdateDue ?? payload.processed_update_due;
-      const historyUpdateDueRaw = payload.historyUpdateDue ?? payload.history_update_due;
-      const explicitlyCurrent =
-        status === 'active' ||
-        (processedUpdateDueRaw === false && historyUpdateDueRaw === false);
-      const displayStalenessSeconds = Math.max(
-        stalenessSeconds ?? 0,
-        processingLagSeconds ?? 0
-      );
-      const reason = localizeSubscriptionReason(payload);
-      const keys = [
-        subscriptionId ? `id:${subscriptionId}` : null,
-        requestedSubscriptionId ? `id:${requestedSubscriptionId}` : null,
-        symbol || stream || timeframe ? `target:${symbol}::${stream}::${timeframe}` : null
-      ].filter((item): item is string => Boolean(item));
-      if (!keys.length) {
-        return;
-      }
-      const item: SpecSubscriptionStatusView = {
-        subscribedAt,
-        refreshedAt,
-        processedAt,
-        stalenessSeconds: explicitlyCurrent && displayStalenessSeconds === 0
-          ? 0
-          : displayStalenessSeconds,
-        processingLagSeconds,
-        processedUpdateDue: typeof processedUpdateDueRaw === 'boolean' ? processedUpdateDueRaw : null,
-        historyUpdateDue: typeof historyUpdateDueRaw === 'boolean' ? historyUpdateDueRaw : null,
-        missingLabel:
-          status === 'active' || refreshedAt
-            ? null
-            : stream
-              ? stream
-              : null,
-        failureReason:
-          status === 'active' && refreshedAt
-            ? null
-            : reason,
-        status,
-        eventScore: timestampScore(refreshedAt, processedAt, subscribedAt, event.occurredAt),
-      };
-      keys.forEach((key) => {
-        const existing = statuses.get(key);
-        if (
-          !existing ||
-          item.eventScore > existing.eventScore ||
-          (item.eventScore === existing.eventScore &&
-            subscriptionStatusRank(item.status) > subscriptionStatusRank(existing.status)) ||
-          (!existing.refreshedAt && Boolean(item.refreshedAt)) ||
-          (!existing.subscribedAt && Boolean(item.subscribedAt))
-        ) {
-          statuses.set(key, item);
-        }
-      });
-    });
-    return statuses;
-  }, [runtimeLogGroups.subscription]);
-
-  const logGroups = useMemo<LogGroup[]>(() => {
-    return [
-      {
-        key: 'subscription',
-        title: l('Data Subscription Status', '数据订阅状态'),
-        empty: l('No subscription logs', '暂无订阅日志'),
-        events: runtimeLogGroups.subscription
-      },
-      {
-        key: 'processing',
-        title: l('Runtime Status / Data Processing', '运行状态 / 数据处理'),
-        empty: l('No runtime status logs', '暂无运行状态日志'),
-        events: runtimeLogGroups.processing
-      },
-      {
-        key: 'signal',
-        title: l('Trading Signals', '交易信号'),
-        empty: l('No trading signals', '暂无交易信号'),
-        events: runtimeLogGroups.signal
-      },
-      {
-        key: 'risk',
-        title: l('Risk Logs', '风控日志'),
-        empty: l('No risk logs', '暂无风控日志'),
-        events: runtimeLogGroups.risk
-      },
-      {
-        key: 'order',
-        title: l('Order Logs', '订单日志'),
-        empty: l('No order logs', '暂无订单日志'),
-        events: runtimeLogGroups.order
-      }
-    ];
-  }, [runtimeLogGroups]);
-
   const specConfigSections = useMemo(
     () => [
       {
@@ -1812,483 +1242,553 @@ function SpecStrategyDetailModal({
     [deployment, riskEESummary]
   );
 
+  const liveDeployment = deployment;
+  const cardDeployment = dashboardLogGroups !== undefined ? strategy?.deployment : null;
+  const healthDeployment = liveDeployment && deployment && !liveDeployment.subscriptionBindings.length &&
+      liveDeployment.runtimeState.subscriptionBindingCount !== 0
+    ? { ...liveDeployment, subscriptionBindings: deployment.subscriptionBindings }
+    : liveDeployment;
+  const healthGroups = runtimeLogGroups;
+  const subscriptions = healthDeployment ? specSubscriptionHealth(healthDeployment, healthGroups) : [];
+  const currentAlert = cardDeployment ? resolveSpecStrategyAlert(cardDeployment, dashboardLogGroups)
+    : healthDeployment ? resolveSpecStrategyAlert(healthDeployment, healthGroups) : null;
+  const alertEvent = currentAlert?.eventId == null ? null : runtimeLogGroups.risk.find((event) => event.id === currentAlert.eventId);
+  const alert = currentAlert && alertEvent ? { ...currentAlert, detail: buildEventSummary(alertEvent) } : currentAlert;
+  const eventRows = useMemo(() => buildRuntimeRows(runtimeLogGroups), [runtimeLogGroups]);
+  const status = liveDeployment?.status;
+  const statusLabel = status === 'running' ? l('Running', '运行中') : status === 'starting'
+    ? l('Starting', '启动中') : status === 'stopped' ? l('Stopped', '已停止') : status === 'error'
+      ? l('Error', '异常') : status || '—';
+  const latestSignal = [...runtimeLogGroups.signal].sort(newestRuntimeEventFirst).find((event) =>
+    (!liveDeployment?.runId || !event.runId || event.runId === liveDeployment.runId) &&
+    (!liveDeployment?.startedAt || Date.parse(event.occurredAt ?? '') >= Date.parse(liveDeployment.startedAt))
+  );
+  const decisionBadge = latestSignal ? buildEventBadge(latestSignal).label : '—';
+  const selectedRangeLabel = RANGE_OPTIONS.find((item) => item.value === selectedRange)!;
+  const visiblePerformance = performance?.selectionKey === performanceSelectionKey ? performance.data : null;
+  const positionData = performance?.data;
+  const openPositions = (positionData?.positionGroups ?? []).filter((group) =>
+    group.status.toLowerCase() === 'open' && group.netQuantity != null && group.netQuantity !== 0);
+  const openCount = positionData ? openPositions.length : null;
+  const positionDirection = (group: typeof openPositions[number]) => {
+    const side = readString(group.metadata?.entrySide)?.toLowerCase();
+    if (side === 'sell' || side === 'short' || (group.netQuantity ?? 0) < 0) return l('Short', '空头');
+    if (side === 'buy' || side === 'long') return l('Long', '多头');
+    return l('Quantity', '数量');
+  };
+  const currentPosition = openPositions.length === 1 && openPositions[0].netQuantity
+    ? `${positionDirection(openPositions[0])} ${Math.abs(openPositions[0].netQuantity)}`
+    : openCount == null ? '—' : openCount === 0 ? l('Flat', '空仓') : l(`${openCount} groups`, `${openCount} 个持仓组`);
+  const unrealized = positionData?.unrealizedPnl;
+  const ordersTotalPages = Math.max(1, Math.ceil((visiblePerformance?.ordersTotal ?? 0) / ORDER_ROW_LIMIT));
+
+  const openTab = (next: DetailTab, eventId?: number) => {
+    setEventTarget(eventId ?? null);
+    setTab(next);
+    requestAnimationFrame(() => panelRef.current?.focus());
+  };
+  const rangeControl = (
+    <label className={styles.headerSelectLabel}>
+      {l('Reporting period', '统计范围')}
+      <select className={styles.headerSelect} value={selectedRange} onChange={(event) => {
+        setOrdersPage(1);
+        setSelectedRange(event.target.value as PerformanceRange);
+      }}>
+        {RANGE_OPTIONS.map((option) => <option key={option.value} value={option.value}
+          disabled={option.value === 'run' && !liveDeployment?.startedAt}>{l(option.en, option.zh)}</option>)}
+      </select>
+    </label>
+  );
+  const healthRows = (
+    <ul className={styles.healthList}>
+      {subscriptions.map(({ id, binding, label, status: health, updatedAt, reason, warning }) => (
+        <li key={id}>
+          <div>
+            <strong>{label}</strong> <span>{String(binding.symbol ?? '')}</span>
+            {tab === 'configuration' ? <small>{String(binding.subscriptionId ?? '—')}</small> : null}
+          </div>
+          <span>{formatTimestamp(updatedAt)}</span>
+          <span className={styles.stateBadge} data-tone={warning ? 'warning' : health === 'active' ? 'success' : 'neutral'}>
+            {health === 'active' ? l('Healthy', '正常') : health === 'stale' ? l('Delayed', '延迟')
+              : health === 'idle' ? l('Idle', '空闲') : health === 'missing' ? l('Missing', '缺失')
+                : health === 'off' ? l('Off', '已停止') : l('Unknown', '未知')}
+          </span>
+          {tab === 'configuration' && reason ? <small className={styles.healthReason}>{reason}</small> : null}
+        </li>
+      ))}
+      {!subscriptions.length ? <li>{l('This deployment has no subscription bindings.', '当前策略没有数据订阅。')}</li> : null}
+    </ul>
+  );
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={strategy ? `${strategy.displayName} - ${instrumentDisplayLabel(strategy.symbol, strategy.deployment.instrumentType, i18n.language)}` : l('SPEC Strategy Details', 'SPEC 策略详情')}
-      subtitle={
-        deployment
-          ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.packageName ?? strategy?.displayName ?? 'SPEC'} · ${instrumentDisplayLabel(deployment.symbolOverride || strategy?.symbol || '—', deployment.instrumentType, i18n.language)} · ${deployment.status || '—'}`
-          : l('SPEC Strategy Details', 'SPEC 策略详情')
-      }
-      size="xl"
-      headerActions={
-        <div className={styles.headerActions}>
-          <label className={styles.headerSelectLabel}>
-            {l('Date Range', '日期范围')}
-            <select
-              className={styles.headerSelect}
-              value={selectedRange}
-              onChange={(event) => setSelectedRange(event.target.value as PerformanceRange)}
-            >
-              {RANGE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className={styles.headerButtonPrimary}
-            onClick={() => void handleToggle()}
-            disabled={!deployment || busy === 'toggle' || deployment.status === 'starting'}
-          >
-            {busy === 'toggle'
-              ? l('Processing...', '处理中...')
-              : deployment?.status === 'starting'
-                ? l('Warming history…', '正在加载历史数据…')
-                : deployment?.status === 'running'
-                  ? l('Stop', '停止')
-                  : l('Start', '启动')}
-          </button>
-        </div>
-      }
-    >
-      {error ? <div className={styles.errorBanner}>{error}</div> : null}
-      {!detailLoaded ? (
-        currentDetailLoadState?.status === 'error' ? (
-          <div className={styles.errorBanner} role="alert">
-            <p>{l('Unable to load deployment details. Subscription and runtime status are unavailable.', '无法加载 deployment 详情，订阅与运行状态暂不可用。')}</p>
-            <p>{currentDetailLoadState.error}</p>
-            <button type="button" className={styles.headerButton} onClick={() => setDetailRetry((current) => current + 1)}>
-              {l('Retry', '重试')}
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={strategy?.displayName ?? l('Strategy details', '策略详情')}
+        subtitle={liveDeployment ? [
+          instrumentDisplayLabel(liveDeployment.symbolOverride || strategy?.symbol || '—', liveDeployment.instrumentType, i18n.language),
+          [...new Set(liveDeployment.subscriptionBindings.map((binding) => binding.timeframe).filter(Boolean))].join(' / '),
+          liveDeployment.versionLabel,
+          l(`Heartbeat ${formatTimestamp(liveDeployment.lastHeartbeatAt)}`, `最近心跳 ${formatTimestamp(liveDeployment.lastHeartbeatAt)}`)
+        ].filter(Boolean).join(' · ') : undefined}
+        size="lg"
+        headerActions={liveDeployment ? (
+          <div className={styles.headerActions}>
+            <span className={styles.stateBadge} data-tone={status === 'running' ? 'success' : status === 'error' ? 'danger' : 'neutral'}>{statusLabel}</span>
+            <button type="button" className={status === 'running' ? styles.headerButton : styles.headerButtonPrimary}
+              onClick={() => void handleToggle()} disabled={Boolean(busy || toggleBusy || status === 'starting')}
+              title={status === 'running' ? l('Stop this strategy run', '停止当前策略运行') : l('Start this deployment with its saved configuration', '使用已保存配置启动此策略')}>
+              {busy === 'toggle' || toggleBusy ? l('Processing…', '处理中…') : status === 'starting' ? l('Starting…', '启动中…')
+                : status === 'running' ? l('Stop', '停止') : l('Start', '启动')}
             </button>
           </div>
+        ) : undefined}
+      >
+        {error && !editingField ? <div className={styles.errorBanner} role="alert">{error}</div> : null}
+        {!detailLoaded ? (
+          currentDetailLoadState?.status === 'error' ? (
+            <div className={styles.errorBanner} role="alert">
+              <p>{l('Unable to load deployment details. Subscription and runtime status are unavailable.', '无法加载策略详情，订阅与运行状态暂不可用。')}</p>
+              <p>{currentDetailLoadState.error}</p>
+              <button type="button" className={styles.headerButton} onClick={() => setDetailRetry((current) => current + 1)}>{l('Retry', '重试')}</button>
+            </div>
+          ) : (
+            <div className={styles.empty} role="status">{l('Loading deployment details…', '正在加载策略详情…')}</div>
+          )
         ) : (
-          <div className={styles.empty} role="status" aria-live="polite">
-            {l('Loading deployment details…', '正在加载 deployment 详情…')}
-          </div>
-        )
-      ) : (
-      <div className={styles.layout}>
-        <section className={styles.primaryColumn}>
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Runtime Overview', '运行概览')}</h3>
-              <span>{l('A compact table aligned with standard strategy details shows runtime status and performance statistics.', '对齐普通策略详情，使用紧凑信息表展示运行状态与绩效统计。')}</span>
+          <div className={styles.detailLayout}>
+            {alert ? <SpecStrategyAlert alert={alert}
+              action={alert.target === 'events' ? l('View runtime event', '查看运行事件') : l('View data sources', '查看数据源')}
+              onAction={() => openTab(alert.target, alert.eventId)} /> : null}
+            <div className={styles.detailTabs} role="tablist" aria-label={l('Strategy details', '策略详情')}>
+              {DETAIL_TABS.map((item, index) => <button key={item.id} type="button" role="tab"
+                id={`${tabId}-${item.id}`} aria-controls={`${tabId}-panel`} aria-selected={tab === item.id}
+                tabIndex={tab === item.id ? 0 : -1} onClick={() => { setEventTarget(null); setTab(item.id); }}
+                onKeyDown={(event) => {
+                  const next = event.key === 'ArrowRight' ? (index + 1) % DETAIL_TABS.length :
+                    event.key === 'ArrowLeft' ? (index + DETAIL_TABS.length - 1) % DETAIL_TABS.length :
+                      event.key === 'Home' ? 0 : event.key === 'End' ? DETAIL_TABS.length - 1 : null;
+                  if (next === null) return;
+                  event.preventDefault();
+                  setEventTarget(null);
+                  setTab(DETAIL_TABS[next].id);
+                  document.getElementById(`${tabId}-${DETAIL_TABS[next].id}`)?.focus();
+                }}>{l(item.en, item.zh)}</button>)}
             </div>
-            {runtimeBlockingError ? (
-              <div className={styles.runtimeBlockingError} role="alert">
-                <strong>{l('Deployment runtime blocked', 'Deployment 运行已阻塞')}</strong>
-                <span>{l(runtimeBlockingError.message, runtimeBlockingError.messageZh || runtimeBlockingError.message)}</span>
-                {runtimeBlockingError.detail ? <span>{runtimeBlockingError.detail}</span> : null}
-                <span>
-                  {l(runtimeBlockingError.guidance, runtimeBlockingError.guidanceZh || runtimeBlockingError.guidance)}
-                </span>
-                <small>
-                  {runtimeBlockingError.code}
-                  {runtimeBlockingError.occurredAt ? ` · ${formatTimestamp(runtimeBlockingError.occurredAt)}` : ''}
-                </small>
-              </div>
-            ) : null}
-            <div className={styles.infoGrid}>
-              <div className={styles.infoBlock}>
-                <div className={styles.blockTitle}>{l('Basic Information', '基础信息')}</div>
-                <div className={styles.infoTextGrid}>
-                  {overviewRows.map((row) => (
-                    <div key={row.label} className={styles.infoTextItem}>
-                      <div className={styles.infoLabel}>{row.label}</div>
-                      <div className={styles.infoValue}>
-                        {row.field ? (
-                          editingField === row.field ? (
-                            row.field === 'quantity' ? (
-                              <input
-                                className={styles.inlineInput}
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={amountDraft}
-                                autoFocus
-                                onChange={(event) => setAmountDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('quantity')}
-                                onKeyDown={(event) => handleFieldKeyDown(event, 'quantity')}
-                              />
-                            ) : (
-                              <input
-                                className={styles.inlineInput}
-                                value={symbolDraft}
-                                autoFocus
-                                onChange={(event) => setSymbolDraft(event.target.value)}
-                                onBlur={() => void handleSaveField('symbol')}
-                                onKeyDown={(event) => handleFieldKeyDown(event, 'symbol')}
-                              />
-                            )
-                          ) : (
-                            <button
-                              type="button"
-                              className={styles.inlineValueButton}
-                              onDoubleClick={() => setEditingField(row.field ?? null)}
-                            >
-                              {row.value}
-                            </button>
-                          )
-                        ) : (
-                          row.value
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className={styles.infoBlock}>
-                <div className={styles.blockTitle}>{l('Performance Statistics', '绩效统计')}</div>
-                <div className={styles.metricStrip}>
-                  {performanceStats.map((item) => (
-                    <div key={item.label} className={styles.metricPill}>
-                      <span>{item.label}</span>
-                      <strong>{item.value}</strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {isAgentStrategy && agentRuntimeMetrics ? (
-              <section className={styles.agentPanel}>
-                <div className={styles.agentPanelHeader}>
-                  <div>
-                    <strong>{l('Agent Decision Health', 'Agent 决策健康')}</strong>
-                    <span>{l('Typed LLM decisions only; Risk, Exit Engine, and Order remain deterministic.', '这里只展示结构化 LLM 决策；Risk、Exit Engine 和 Order 仍由确定性运行时处理。')}</span>
+            <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`}
+              tabIndex={0} ref={panelRef} className={styles.tabPanel}>
+              {tab === 'overview' && (
+                <>
+                  <div className={styles.keyMetrics}>
+                    <DetailMetric label={l('Net realized PnL', '净已实现盈亏')} value={formatSignedNumber(visiblePerformance?.netPnl)}
+                      hint={l(selectedRangeLabel.en, selectedRangeLabel.zh)} />
+                    <DetailMetric label={l('Current position', '当前持仓')} value={currentPosition}
+                      hint={openPositions.length === 1 ? openPositions[0].symbol : undefined} />
+                    <DetailMetric label={l('Unrealized PnL', '未实现盈亏')} value={formatSignedNumber(unrealized)}
+                      hint={unrealized == null ? l('No reliable valuation', '暂无可靠估值') : undefined} />
+                    <DetailMetric label={l('Latest decision', '最近决策')} value={decisionBadge}
+                      hint={latestSignal ? formatTimestamp(latestSignal.occurredAt) : l('No decision recorded', '暂无决策记录')} />
                   </div>
-                  <span className={`${styles.agentStatusTag} ${localLlmProvider?.configured ? styles.agentStatusReady : styles.agentStatusMissing}`}>
-                    {localLlmProvider?.configured ? l('PROVIDER READY', 'PROVIDER 可用') : l('PROVIDER CHECK', '检查 PROVIDER')}
-                  </span>
-                </div>
-                <div className={styles.agentMetricGrid}>
-                  <div><span>{l('Provider / model', 'Provider / 模型')}</span><strong>{localLlmProvider?.configured ? `${localLlmProvider.name} / ${localLlmProvider.model}` : isAdmin ? '—' : l('Admin only', '仅管理员可见')}</strong></div>
-                  <div><span>{l('Decision calls', '决策调用')}</span><strong>{agentRuntimeMetrics.calls}</strong></div>
-                  <div><span>{l('Valid responses', '合法响应')}</span><strong>{agentRuntimeMetrics.valid}</strong></div>
-                  <div><span>NO_SIGNAL</span><strong>{agentRuntimeMetrics.invalid}</strong></div>
-                  <div><span>{l('Average latency', '平均延迟')}</span><strong>{agentRuntimeMetrics.averageLatency}</strong></div>
-                  <div><span>{l('Latest decision', '最近决策')}</span><strong>{agentRuntimeMetrics.latestAction} · {agentRuntimeMetrics.latestAt}</strong></div>
-                </div>
-              </section>
-            ) : null}
-
-            <div className={styles.metaStrip}>
-              <span>{l('Subscription Bindings:', '订阅绑定：')}{runtimeMeta.subscriptionBindingCount}</span>
-              <span>{l('Stage Nodes:', '阶段节点：')}{runtimeMeta.stageNodeCount ?? '—'}</span>
-              <span>{l('Signal Nodes:', '信号节点：')}{runtimeMeta.signalNodeCount}</span>
-              <span>{l('Risk Rules:', '风控规则：')}{runtimeMeta.riskRuleCount ?? '—'}</span>
-            </div>
-            <section className={styles.specConfigPanel}>
-              <div className={styles.specConfigPanelHeader}>
-                <div>
-                  <strong>{l('Spec Configuration', 'Spec 配置')}</strong>
-                  <span>Risk / Exit Engine / Order Spec / Simulation Spec</span>
-                </div>
-                <button
-                  type="button"
-                  className={styles.riskEeToggleButton}
-                  aria-expanded={specConfigsExpanded}
-                  aria-label={specConfigsExpanded ? l('Collapse Spec configuration', '折叠 Spec 配置') : l('Expand Spec configuration', '展开 Spec 配置')}
-                  title={specConfigsExpanded ? l('Collapse', '折叠') : l('Expand', '展开')}
-                  onClick={() => setSpecConfigsExpanded((current) => !current)}
-                >
-                  {specConfigsExpanded ? '⌄' : '^'}
-                </button>
-              </div>
-              {specConfigsExpanded ? (
-                <div className={styles.riskEeGrid}>
-                  {specConfigSections.map((section) => (
-                    <article key={section.key} className={styles.riskEeCard}>
-                      <div className={styles.riskEeHeader}>
-                        <strong>{section.title}</strong>
-                        <div className={styles.riskEeHeaderActions}>{section.meta}</div>
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}>
+                      <h3>{l('Current trading state', '当前交易状态')}</h3>
+                      <button type="button" className={styles.headerButton} onClick={() => openTab('events', alert?.eventId ?? latestSignal?.id)}>
+                        {l('View execution', '查看执行过程')}
+                      </button>
+                    </div>
+                    <p className={styles.tradingState}>{status !== 'running' ? statusLabel : alert?.title ??
+                      (latestSignal ? buildEventSummary(latestSignal) : l('Waiting for the first recorded decision.', '等待首条决策记录。'))}</p>
+                  </section>
+                  <div className={styles.overviewGrid}>
+                    <section className={styles.section}>
+                      <div className={styles.sectionHeader}>
+                        <h3>{l('Positions & orders', '持仓与订单')}</h3>
+                        <button type="button" className={styles.headerButton} onClick={() => openTab('trades')}>{l('View details', '查看明细')}</button>
                       </div>
-                      <div className={`${styles.riskEeList} ${styles.riskEeContent}`}>
-                        {section.lines.map((line) => (
-                          <span key={line}>{line}</span>
-                        ))}
+                      {openPositions.length > 0 ? openPositions.slice(0, 3).map((group) => (
+                        <p key={group.positionGroupId} className={styles.tradingState}>{group.symbol} · {positionDirection(group)} {Math.abs(group.netQuantity ?? 0)}</p>
+                      )) : <p className={styles.tradingState}>{currentPosition}</p>}
+                      {visiblePerformance?.recentOrders[0] ? <p className={styles.secondaryLine}>{l('Latest fill', '最近成交')} · {
+                        [visiblePerformance.recentOrders[0].symbol, visiblePerformance.recentOrders[0].side, formatTimestamp(visiblePerformance.recentOrders[0].executedAt)].filter(Boolean).join(' · ')
+                      }</p> : null}
+                    </section>
+                    <section className={styles.section}>
+                      <div className={styles.sectionHeader}>
+                        <h3>{l('Runtime health', '运行健康')}</h3>
+                        <button type="button" className={styles.headerButton} onClick={() => openTab('configuration')}>{l('View data sources', '查看数据源')}</button>
                       </div>
-                    </article>
-                  ))}
-                </div>
-              ) : null}
-            </section>
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Data Subscriptions', '数据订阅')}</h3>
-            </div>
-            {subscriptionBindings.length > 0 ? (
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Subscription</th>
-                      <th>Symbol</th>
-                      <th>Stream</th>
-                      <th>Timeframe</th>
-                      <th>Realtime</th>
-                      <th>Topic</th>
-                      <th>Subscribed</th>
-                      <th>Refreshed</th>
-                      <th>Staleness</th>
-                      <th>Missing</th>
-                      <th>Failure</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subscriptionBindings.map((binding, index) => {
-                      const subscriptionId = String(binding.subscriptionId ?? '').trim();
-                      const symbol = String(binding.symbol ?? '').trim().toUpperCase();
-                      const stream = String(binding.stream ?? '').trim().toLowerCase();
-                      const timeframe = String(binding.timeframe ?? '').trim();
-                      const status =
-                        subscriptionStatusMap.get(`id:${subscriptionId}`) ??
-                        subscriptionStatusMap.get(`target:${symbol}::${stream}::${timeframe}`);
-                      const stale = isSubscriptionStale(stream, timeframe, status?.stalenessSeconds);
-                      return (
-                        <tr key={`${String(binding.subscriptionId ?? index)}`}>
-                          <td>{String(binding.subscriptionId ?? '—')}</td>
-                          <td>{String(binding.symbol ?? '—')}</td>
-                          <td>{String(binding.stream ?? '—')}</td>
-                          <td>{String(binding.timeframe ?? '—')}</td>
-                          <td>{binding.realtimeRequired === true ? l('Yes', '是') : binding.realtimeRequired === false ? l('No', '否') : '—'}</td>
-                          <td className={styles.topicCell}>{String(binding.topic ?? '—')}</td>
-                          <td>{formatTimestamp(status?.subscribedAt ?? null)}</td>
-                          <td>{formatTimestamp(status?.refreshedAt ?? null)}</td>
-                          <td className={stale ? styles.statusDanger : styles.statusHealthy}>
-                            {formatStaleness(status?.stalenessSeconds ?? null)}
-                          </td>
-                          <td>{status?.missingLabel ?? '—'}</td>
-                          <td>{status?.failureReason ?? '—'}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={styles.empty}>{l('This deployment has no subscription bindings.', '当前 deployment 暂无订阅绑定。')}</div>
-            )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Runtime Logs', 'Runtime 日志')}</h3>
-            </div>
-            <div className={styles.logGroupGrid}>
-              {logGroups.slice(0, 3).map((group) => (
-                <div key={group.key} className={styles.logGroupCard}>
-                  <div className={styles.logGroupHeader}>
-                    <strong>{group.title}</strong>
-                    <span>{l(`Latest ${LOG_GROUP_LIMIT}`, `最新 ${LOG_GROUP_LIMIT} 条`)}</span>
+                      {healthRows}
+                    </section>
                   </div>
-                  {group.events.length > 0 ? (
-                    <ul className={styles.logList}>
-                      {group.events.map((item) => (
-                        <li key={item.id} className={styles.logItem}>
-                          <div className={styles.logTopRow}>
-                            <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
-                              {buildEventBadge(item).label}
-                            </span>
-                            <span className={styles.logTimestamp}>{formatTimestamp(item.occurredAt)}</span>
-                          </div>
-                          <div className={styles.logTitle}>{buildEventTitle(item)}</div>
-                          <div className={styles.logFieldList}>
-                            {buildEventDetailRows(item).map((row) => (
-                              <div key={`${item.id}-${row.key}`} className={styles.logFieldRow}>
-                                <span className={styles.logFieldLabel}>{row.label}</span>
-                                <span className={styles.logFieldValue}>{row.value}</span>
-                              </div>
-                            ))}
-                          </div>
-                          {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
-                          {buildEventExtra(item) ? <div className={styles.logExtra}>{buildEventExtra(item)}</div> : null}
-                        </li>
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}>
+                      <h3>{l('Recent key events', '最近关键事件')}</h3>
+                      <button type="button" className={styles.headerButton} onClick={() => openTab('events')}>{l('All events', '查看全部事件')}</button>
+                    </div>
+                    <ul className={styles.eventList}>
+                      {mergeWaitingRows(eventRows.filter((row) => row.keyEvent)).slice(0, 3).map((row) => (
+                        <li key={row.event.id}><button type="button" className={styles.eventPreview}
+                          onClick={() => openTab('events', row.event.id)}>
+                          <RuntimeEventHeading row={row} />
+                        </button></li>
                       ))}
                     </ul>
-                  ) : (
-                    <div className={styles.emptyCompact}>{group.empty}</div>
-                  )}
+                    {!eventRows.some((row) => row.keyEvent) && <div className={styles.emptyCompact}>{l('No key events recorded.', '暂无关键事件。')}</div>}
+                  </section>
+                </>
+              )}
+              {tab === 'performance' && (
+                <div className={styles.toolbar}>
+                  {rangeControl}
+                  {performanceRefreshing ? <span role="status">{l('Updating…', '正在更新…')}</span> : null}
+                  {performanceError ? <div role="alert">{performanceError} <button type="button" className={styles.headerButton}
+                    onClick={() => setPerformanceRevision((revision) => revision + 1)}>{l('Retry', '重试')}</button></div> : null}
                 </div>
-              ))}
-            </div>
-          </section>
-        </section>
-
-        <section className={styles.sideColumn}>
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Daily Performance', '按日绩效')}</h3>
-              <span>{l('Showing the latest 7 days', '固定展示最近 7 天统计')}</span>
-            </div>
-            {byDayPerformance?.byDay.length ? (
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Trades</th>
-                      <th>Net PnL</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {byDayPerformance.byDay
-                      .slice(-7)
-                      .reverse()
-                      .map((day) => (
-                        <tr key={day.date}>
-                          <td>{day.date}</td>
-                          <td>{day.tradeCount}</td>
-                          <td className={day.netPnl != null && day.netPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
-                            {formatSignedNumber(day.netPnl)}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={styles.empty}>{l('No daily performance data.', '暂无按日绩效。')}</div>
-            )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Risk Logs', '风控日志')}</h3>
-              <span>{l('Green is Passed, yellow is Skipped, and red is Blocked. Only key decisions are retained.', '绿色 Passed，黄色 Skipped，红色 Blocked，仅保留关键判断。')}</span>
-            </div>
-            {logGroups.find((item) => item.key === 'risk')?.events.length ? (
-              <ul className={styles.logList}>
-                {logGroups
-                  .find((item) => item.key === 'risk')
-                  ?.events.map((item) => (
-                    <li key={item.id} className={styles.logItem}>
-                      <div className={styles.logTopRow}>
-                        <span className={`${styles.logSeverity} ${buildEventBadge(item).className}`}>
-                          {buildEventBadge(item).label}
-                        </span>
-                        <span className={styles.logTimestamp}>{formatTimestamp(item.occurredAt)}</span>
+              )}
+              {tab === 'performance' && <StrategyPerformance performance={visiblePerformance} />}
+              {tab === 'trades' && (
+                <>
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}><h3>{l('Open positions', '当前持仓')}</h3></div>
+                    {openPositions.length ? <div className={styles.tableWrapper}><table className={styles.table}>
+                      <thead><tr><th>{l('Symbol', '标的')}</th><th>{l('Side', '方向')}</th><th>{l('Quantity', '数量')}</th>
+                        <th>{l('Unrealized PnL', '未实现盈亏')}</th><th>{l('Opened at', '开仓时间')}</th></tr></thead>
+                      <tbody>{openPositions.map((group) => <tr key={group.positionGroupId}>
+                        <td>{instrumentDisplayLabel(group.symbol, deployment?.instrumentType, i18n.language)}</td>
+                        <td>{positionDirection(group)}</td><td>{Math.abs(group.netQuantity ?? 0)}</td><td>{formatSignedNumber(group.unrealizedPnl)}</td>
+                        <td>{formatTimestamp(group.openedAt)}</td>
+                      </tr>)}</tbody>
+                    </table></div> : <div className={styles.emptyCompact}>{positionData ? l('No open positions.', '当前无持仓。') : '—'}</div>}
+                  </section>
+                  {token && deploymentId !== null && <SpecStrategyWorkingOrders key={deploymentId} token={token} deploymentId={deploymentId} />}
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}><h3>{l('Filled orders', '成交订单')}</h3>
+                      {visiblePerformance ? <span>{ordersPage} / {ordersTotalPages}</span> : null}</div>
+                    <div className={styles.toolbar}>
+                      {rangeControl}
+                      {performanceRefreshing ? <span role="status">{l('Updating…', '正在更新…')}</span> : null}
+                      {performanceError ? <div role="alert">{performanceError} <button type="button" className={styles.headerButton}
+                        onClick={() => setPerformanceRevision((revision) => revision + 1)}>{l('Retry', '重试')}</button></div> : null}
+                    </div>
+                    {visiblePerformance?.recentOrders.length ? <>
+                      <div className={styles.tableWrapper}><table className={styles.table}>
+                        <thead><tr>{[
+                          l('Order ID', '订单 ID'), l('Symbol', '标的'), l('Side', '方向'), l('Filled quantity', '成交数量'),
+                          l('Average fill', '成交均价'), l('Realized PnL', '已实现盈亏'), l('Fees', '手续费'), l('Executed at', '成交时间')
+                        ].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+                        <tbody>{visiblePerformance.recentOrders.map((order) => <tr key={order.orderId}>
+                          <td>{order.orderId}</td>
+                          <td>{instrumentDisplayLabel(order.symbol, resolveInstrumentTypeHint(order, order.metadata, deployment), i18n.language)}</td>
+                          <td>{order.side ?? '—'}</td><td>{order.filledQuantity ?? order.quantity ?? '—'}</td>
+                          <td>{formatNumber(order.avgFillPrice)}</td><td>{formatSignedNumber(order.realizedPnl)}</td>
+                          <td>{formatNumber(order.commission)}</td><td>{formatTimestamp(order.executedAt ?? order.updatedAt)}</td>
+                        </tr>)}</tbody>
+                      </table></div>
+                      <div className={styles.paginationRow}>
+                        <button type="button" className={styles.headerButton} onClick={() => setOrdersPage(ordersPage - 1)}
+                          disabled={ordersPage <= 1}>{l('Previous page', '上一页')}</button>
+                        <button type="button" className={styles.headerButton} onClick={() => setOrdersPage(ordersPage + 1)}
+                          disabled={ordersPage >= ordersTotalPages}>{l('Next page', '下一页')}</button>
                       </div>
-                      <div className={styles.logTitle}>{buildEventTitle(item)}</div>
-                      <div className={styles.logSummary}>{buildEventSummary(item)}</div>
-                      {buildEventMeta(item) ? <div className={styles.logMeta}>{buildEventMeta(item)}</div> : null}
-                      {buildEventExtra(item) ? (
-                        <div className={styles.logExtra}>{buildEventExtra(item)}</div>
+                    </> : <div className={styles.emptyCompact}>{visiblePerformance ? l('No filled orders in this period.', '该区间没有成交订单。') : '—'}</div>}
+                  </section>
+                </>
+              )}
+              {tab === 'events' && <RuntimeEvents key={eventTarget ?? 'all'} rows={eventRows} target={eventTarget} />}
+              {tab === 'configuration' && (
+                <>
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}><h3>{l('Data subscriptions', '数据订阅')}</h3></div>
+                    {healthRows}
+                  </section>
+                  <section className={styles.section}>
+                    <div className={styles.sectionHeader}><h3>{l('Runtime configuration', '运行配置')}</h3></div>
+                    <dl className={styles.configGrid}>
+                      <div><dt>{l('Symbol', '标的')}</dt><dd>{deployment?.symbolOverride || strategy?.symbol || '—'}</dd>
+                        <button type="button" className={styles.headerButton} aria-disabled={Boolean(busy || toggleBusy)}
+                          onClick={() => { if (busy || toggleBusy) return; setError(null); setSymbolDraft(deployment?.symbolOverride ?? ''); setEditingField('symbol'); }}>{l('Edit symbol', '修改标的')}</button></div>
+                      <div><dt>{l('Trade quantity', '交易数量')}</dt><dd>{String(deployment?.runtimeOverride?.quantity ?? amountDraft) || '—'}</dd>
+                        <button type="button" className={styles.headerButton} aria-disabled={Boolean(busy || toggleBusy)}
+                          onClick={() => { if (busy || toggleBusy) return; setError(null); setAmountDraft(String(deployment?.runtimeOverride?.quantity ?? amountDraft)); setEditingField('quantity'); }}>{l('Edit quantity', '修改数量')}</button></div>
+                      <div><dt>{l('Runtime profile', '运行配置档')}</dt><dd>{deployment?.runtimeProfileKey || '—'}</dd></div>
+                      <div><dt>{l('Run started', '启动时间')}</dt><dd>{formatTimestamp(liveDeployment?.startedAt)}</dd></div>
+                    </dl>
+                    <details className={styles.diagnostics}>
+                      <summary>{l('Risk, exits and execution', '风控、退出与执行')}</summary>
+                      <div className={styles.riskEeGrid}>{specConfigSections.map((section) => (
+                        <article key={section.key} className={styles.riskEeCard}>
+                          <div className={styles.riskEeHeader}><strong>{section.title}</strong>{section.meta}</div>
+                          <div className={styles.riskEeList}>{section.lines.map((line) => <span key={line}>{line}</span>)}</div>
+                        </article>
+                      ))}</div>
+                    </details>
+                    <details className={styles.diagnostics}>
+                      <summary>{l('Runtime diagnostics', '运行诊断')}</summary>
+                      <p>{l('Deployment', '部署')} #{deploymentId} · {runtimeMeta.subscriptionBindingCount} {l('subscriptions', '个订阅')} ·
+                        {' '}{runtimeMeta.stageNodeCount ?? '—'} {l('stages', '个阶段')} · {runtimeMeta.signalNodeCount} {l('signal nodes', '个信号节点')} ·
+                        {' '}{runtimeMeta.riskRuleCount ?? '—'} {l('risk rules', '条风控规则')}</p>
+                      {isAgentStrategy && agentRuntimeMetrics ? (
+                        <section className={styles.agentPanel}>
+                          <div className={styles.agentPanelHeader}>
+                            <strong>{l('Agent Decision Health', 'Agent 决策健康')}</strong>
+                            <span>{l('Typed LLM decisions only; Risk, Exit Engine, and Order remain deterministic.', '这里只展示结构化 LLM 决策；Risk、Exit Engine 和 Order 仍由确定性运行时处理。')}</span>
+                          </div>
+                          <div className={styles.agentMetricGrid}>
+                            <div><span>{l('Provider / model', 'Provider / 模型')}</span><strong>{localLlmProvider?.configured ? `${localLlmProvider.name} / ${localLlmProvider.model}` : isAdmin ? '—' : l('Admin only', '仅管理员可见')}</strong></div>
+                            <div><span>{l('Decision calls', '决策调用')}</span><strong>{agentRuntimeMetrics.calls}</strong></div>
+                            <div><span>{l('Valid responses', '合法响应')}</span><strong>{agentRuntimeMetrics.valid}</strong></div>
+                            <div><span>NO_SIGNAL</span><strong>{agentRuntimeMetrics.invalid}</strong></div>
+                            <div><span>{l('Average latency', '平均延迟')}</span><strong>{agentRuntimeMetrics.averageLatency}</strong></div>
+                            <div><span>{l('Latest decision', '最近决策')}</span><strong>{agentRuntimeMetrics.latestAction} · {agentRuntimeMetrics.latestAt}</strong></div>
+                          </div>
+                        </section>
                       ) : null}
-                    </li>
-                  ))}
-              </ul>
-            ) : (
-              <div className={styles.empty}>{l('No risk logs.', '暂无风控日志。')}</div>
-            )}
-          </section>
-
-          <section className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Orders', '订单列表')}</h3>
-              <span>
-                {l('Page', '第')} {performance?.ordersPage ?? ordersPage} {l('of', '页 / 共')}{' '}
-                {Math.max(
-                  1,
-                  Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
-                )} {l('pages', '页')}
-              </span>
+                    </details>
+                  </section>
+                </>
+              )}
             </div>
-            {performance && performance.recentOrders.length > 0 ? (
-              <>
-                <div className={styles.tableWrapper}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>ID</th>
-                        <th>Symbol</th>
-                        <th>Side</th>
-                        <th>Status</th>
-                        <th>Qty</th>
-                        <th>Avg Px</th>
-                        <th>PnL</th>
-                        <th>Commission</th>
-                        <th>Executed</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {performance.recentOrders.map((order) => {
-                        const orderPnl = order.realizedPnl ?? order.unrealizedPnl ?? null;
-                        return (
-                          <tr key={order.orderId}>
-                            <td>{order.orderId}</td>
-                            <td>
-                              {instrumentDisplayLabel(
-                                order.symbol,
-                                resolveInstrumentTypeHint(order, order.metadata, deployment),
-                                i18n.language
-                              )}
-                            </td>
-                            <td>{order.side ?? '—'}</td>
-                            <td>{order.status ?? '—'}</td>
-                            <td>{formatInteger(order.filledQuantity ?? order.quantity ?? null)}</td>
-                            <td>{formatNumber(order.avgFillPrice ?? null)}</td>
-                            <td className={orderPnl != null && orderPnl >= 0 ? styles.valuePositive : styles.valueNegative}>
-                              {formatSignedNumber(orderPnl)}
-                            </td>
-                            <td>{formatNumber(order.commission ?? null)}</td>
-                            <td>{formatTimestamp(order.executedAt ?? order.updatedAt)}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <div className={styles.paginationRow}>
-                  <button
-                    type="button"
-                    className={styles.headerButton}
-                    onClick={() => setOrdersPage((current) => Math.max(1, current - 1))}
-                    disabled={ordersPage <= 1}
-                  >
-                    {l('Previous Page', '上一页')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.headerButton}
-                    onClick={() =>
-                      setOrdersPage((current) => {
-                        const totalPages = Math.max(
-                          1,
-                          Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
-                        );
-                        return Math.min(totalPages, current + 1);
-                      })
-                    }
-                    disabled={
-                      ordersPage >=
-                      Math.max(
-                        1,
-                        Math.ceil((performance?.ordersTotal ?? 0) / Math.max(1, performance?.ordersPageSize ?? ORDER_ROW_LIMIT))
-                      )
-                    }
-                  >
-                    {l('Next Page', '下一页')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className={styles.empty}>{l('This deployment has no associated orders.', '当前 deployment 还没有关联订单。')}</div>
-            )}
-          </section>
-        </section>
-      </div>
-      )}
-    </Modal>
+          </div>
+        )}
+        <Modal open={open && editingField !== null} onClose={() => setEditingField(null)} size="md"
+          title={editingField === 'symbol' ? l('Edit symbol', '修改标的') : l('Edit quantity', '修改交易数量')}>
+          {error ? <div className={styles.errorBanner} role="alert">{error}</div> : null}
+          <form onSubmit={(event) => { event.preventDefault(); if (editingField) void handleSaveField(editingField); }}>
+            <div className={styles.configGrid}>
+              <label className={styles.configField}>
+                {editingField === 'symbol' ? l('Symbol override', '覆盖标的') : l('Trade quantity', '交易数量')}
+                {editingField === 'symbol' ? (
+                  <input className={styles.headerSelect} value={symbolDraft} placeholder={strategy?.symbol}
+                    aria-describedby={`${tabId}-field-help`} onChange={(event) => setSymbolDraft(event.target.value)} />
+                ) : (
+                  <input className={styles.headerSelect} type="number" required min="0" step="any" value={amountDraft}
+                    aria-describedby={`${tabId}-field-help`} onChange={(event) => setAmountDraft(event.target.value)} />
+                )}
+              </label>
+            </div>
+            <p id={`${tabId}-field-help`} className={styles.secondaryLine}>{editingField === 'symbol'
+              ? l('Leave blank to use the strategy default. Restart a running strategy to switch its market data source.',
+                  '留空使用策略默认标的。运行中的策略需重启后切换行情来源。')
+              : l('Enter the number of shares or contracts per entry. This changes the size of future orders.',
+                  '填写每次入场的股数或合约数，影响后续订单的数量。')}</p>
+            <button type="submit" className={styles.headerButtonPrimary} disabled={Boolean(busy || toggleBusy) ||
+              (editingField === 'quantity' && !(Number(amountDraft) > 0))}>
+              {busy ? l('Saving…', '正在保存…') : l('Save', '保存')}
+            </button>
+          </form>
+        </Modal>
+      </Modal>
   );
+}
+
+function DetailMetric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return <div className={styles.keyMetric}><span>{label}</span><strong>{value}</strong>{hint ? <small>{hint}</small> : null}</div>;
+}
+
+const EVENT_CATEGORIES = [
+  ['key', 'Key events', '关键事件'], ['trade', 'Trading', '交易'], ['decision', 'Decisions', '决策'],
+  ['risk', 'Risk & issues', '风控与异常'], ['market', 'Market data', '行情'], ['system', 'System', '系统'],
+  ['all', 'All', '全部']
+] as const;
+type EventFilter = (typeof EVENT_CATEGORIES)[number][0];
+type EventStage = 'market' | 'decision' | 'risk' | 'trade' | 'system';
+type RuntimeRow = {
+  event: SpecRuntimeEventSummary;
+  stages: Array<{ stage: EventStage; event: SpecRuntimeEventSummary }>;
+  keyEvent: boolean;
+  waiting: boolean;
+  count: number;
+};
+
+function buildRuntimeRows(groups: RuntimeLogGroups): RuntimeRow[] {
+  const sources = [
+    ['market', groups.subscription], ['system', groups.processing], ['decision', groups.signal],
+    ['risk', groups.risk], ['trade', groups.order]
+  ] as const;
+  const buckets = new Map<string, RuntimeRow['stages']>();
+  for (const [stage, events] of sources) {
+    for (const event of events) {
+      const decision = stage === 'market' ? null : runtimeDecisionKey(event);
+      const key = decision ? `${event.runId ?? ''}:${decision}` : `event:${stage}:${event.id}`;
+      const bucket = buckets.get(key) ?? [];
+      if (!bucket.some((item) => item.event.id === event.id)) bucket.push({ stage, event });
+      buckets.set(key, bucket);
+    }
+  }
+  return [...buckets.values()].map((stages) => {
+    const events = stages.map(({ event }) => event).sort(newestRuntimeEventFirst);
+    const blocked = events.find((event) => ['blocked', 'error'].includes(runtimeRiskOutcome(event) ?? ''));
+    const order = stages.filter(({ stage }) => stage === 'trade').map(({ event }) => event).sort(newestRuntimeEventFirst)[0];
+    const signal = stages.filter(({ stage }) => stage === 'decision').map(({ event }) => event).sort(newestRuntimeEventFirst)[0];
+    const event = blocked ?? order ?? signal ?? events[0];
+    const waiting = !blocked && (!order || buildEventBadge(order).className === styles.logBadgeNeutral) && events.some((item) => runtimeRiskOutcome(item) === 'waiting' ||
+      (item.eventType === 'signal' && /^(HOLD|SKIP|SKIPPED|NO_SIGNAL)$/.test(buildEventBadge(item).label.toUpperCase()))) &&
+      !events.some((item) => ['error', 'critical'].includes(item.severity));
+    return { event, stages, waiting, count: 1, keyEvent: Boolean(blocked || order || signal ||
+      events.some((item) => item.severity === 'warning' || item.severity === 'error' || item.severity === 'critical')) };
+  }).sort((a, b) => newestRuntimeEventFirst(a.event, b.event));
+}
+
+function mergeWaitingRows(rows: RuntimeRow[], preserveId?: number | null): RuntimeRow[] {
+  const signature = ({ event }: RuntimeRow) => [
+    event.runId, event.eventName, event.nodeId, event.payload.symbol, buildEventBadge(event).label, buildEventSummary(event)
+  ].join('|');
+  const result: RuntimeRow[] = [];
+  for (const row of rows) {
+    const previous = result[result.length - 1];
+    if (previous?.waiting && row.waiting && !row.stages.some(({ event }) => event.id === preserveId) &&
+      signature(previous) === signature(row)) {
+      result[result.length - 1] = { ...previous, count: previous.count + 1 };
+    } else {
+      result.push(row);
+    }
+  }
+  return result;
+}
+
+function RuntimeEventHeading({ row }: { row: RuntimeRow }) {
+  const badge = buildEventBadge(row.event);
+  return <>
+    <time className={styles.logTimestamp} dateTime={row.event.occurredAt ?? undefined}>{formatTimestamp(row.event.occurredAt)}</time>
+    <span className={`${styles.logSeverity} ${badge.className}`}>{badge.label}</span>
+    <span className={styles.eventHeadline} title={buildEventSummary(row.event)}>{buildEventSummary(row.event)}</span>
+    {row.count > 1 ? <span className={styles.repeatBadge}>×{row.count}</span> : null}
+  </>;
+}
+
+function RuntimeEvents({ rows, target }: { rows: RuntimeRow[]; target: number | null }) {
+  const [filter, setFilter] = useState<EventFilter>(target === null ? 'key' : 'all');
+  const [search, setSearch] = useState('');
+  const [merge, setMerge] = useState(true);
+  const needle = search.trim().toLowerCase();
+  const matchesCategory = (row: RuntimeRow) => {
+    if (filter === 'all') return true;
+    if (filter === 'key') return row.keyEvent;
+    if (filter === 'risk') return row.stages.some(({ stage, event }) => stage === 'risk' ||
+      (stage !== 'market' && ['error', 'critical'].includes(event.severity)));
+    return row.stages.some(({ stage }) => stage === filter);
+  };
+  const filtered = rows.filter((row) => matchesCategory(row) &&
+    (!needle || row.stages.some(({ event }) => [event.eventName, event.payload.symbol, buildEventSummary(event)]
+      .join(' ').toLowerCase().includes(needle))));
+  // Merge only adjacent events in the original stream, before filtering can hide intervening decisions.
+  const visible = merge ? mergeWaitingRows(rows, target).filter((row) =>
+    filtered.some((item) => item.event.id === row.event.id)) : filtered;
+
+  return <section className={styles.section}>
+    <div className={styles.sectionHeader}>
+      <h3>{l('Runtime events', '运行事件')}</h3>
+      <span>{l('Most recent events', '最近运行事件')}</span>
+    </div>
+    <div className={styles.toolbar}>
+      <label className={styles.headerSelectLabel}>{l('Search events', '搜索事件')}
+        <input type="search" className={styles.headerSelect} value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <label className={styles.headerSelectLabel}><input type="checkbox" checked={merge} onChange={(event) => setMerge(event.target.checked)} />
+        {l('Merge repeated waits', '合并重复等待')}
+      </label>
+    </div>
+    <div className={styles.eventFilters} role="group" aria-label={l('Event filters', '事件筛选')}>
+      {EVENT_CATEGORIES.map(([id, en, zh]) => <button key={id} className={styles.headerButton}
+        type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{l(en, zh)}</button>)}
+    </div>
+    {visible.length ? <div className={styles.eventList}>
+      {visible.map((row) => <details key={row.event.id} className={styles.eventDetails}
+        open={target !== null && row.stages.some(({ event }) => event.id === target) ? true : undefined}>
+        <summary><RuntimeEventHeading row={row} /></summary>
+        <div className={styles.eventBody}>
+          <ol className={styles.executionSteps}>
+            {([
+              ['market', 'Market data', '行情更新'], ['decision', 'Conditions', '条件判断'], ['risk', 'Risk check', '风控判断'],
+              ['trade', 'Order result', '订单结果'], ['system', 'System', '系统']
+            ] as const).map(([stage, en, zh]) => {
+              const events = row.stages.filter((entry) => entry.stage === stage).map((entry) => entry.event);
+              return events.length ? <li key={stage}><strong>{l(en, zh)}</strong>{events.map((event) =>
+                <p key={event.id}>{buildEventSummary(event)}</p>)}</li> : null;
+            })}
+          </ol>
+          <details className={styles.diagnostics}>
+            <summary>{l('Diagnostics', '工程诊断')}</summary>
+            {row.stages.map(({ stage, event }) => <div key={`${stage}:${event.id}`} className={styles.eventDiagnostic}>
+              <strong>{buildEventTitle(event)}</strong>
+              <p>{buildEventMeta(event)}</p>
+              <dl>{buildEventDetailRows(event).map(({ key, label, value }) => (
+                <div key={key}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}</dl>
+              {buildEventExtra(event) ? <p>{buildEventExtra(event)}</p> : null}
+            </div>)}
+          </details>
+        </div>
+      </details>)}
+    </div> : <div className={styles.emptyCompact}>{l('No matching events.', '没有符合条件的事件。')}</div>}
+  </section>;
+}
+
+function StrategyPerformance({ performance }: { performance: SpecPerformanceDetailResponse | null }) {
+  const [chartMode, setChartMode] = useState<'daily' | 'cumulative'>('daily');
+  const daily = useMemo(() => [...(performance?.byDay ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [performance]);
+  let runningPnl = 0;
+  let complete = true;
+  const chartValues = daily.map(({ netPnl }) => {
+    if (chartMode === 'daily') return netPnl;
+    if (netPnl == null) complete = false;
+    if (!complete || netPnl == null) return null;
+    runningPnl += netPnl;
+    return runningPnl;
+  });
+  return <>
+    <section className={styles.section}>
+      <div className={styles.sectionHeader}><h3>{l('Net realized PnL', '净已实现盈亏')}</h3></div>
+      <div className={styles.performanceValue}>{formatSignedNumber(performance?.netPnl)}</div>
+      <p className={styles.secondaryLine}>{l('Realized', '已实现')} {formatNumber(performance?.realizedPnl)} − {l('Fees', '手续费')} {formatNumber(performance?.commission)}</p>
+      {performance?.quality?.status === 'INCOMPLETE' && <p className={styles.secondaryLine}>
+        {l('Some ledger data is incomplete.', '部分账本数据不完整。')}</p>}
+      <div className={styles.eventFilters} role="group" aria-label={l('Chart view', '图表视图')}>
+        <button type="button" className={styles.headerButton} aria-pressed={chartMode === 'daily'}
+          onClick={() => setChartMode('daily')}>{l('Daily', '每日净盈亏')}</button>
+        <button type="button" className={styles.headerButton} aria-pressed={chartMode === 'cumulative'}
+          onClick={() => setChartMode('cumulative')}>{l('Cumulative', '累计净盈亏')}</button>
+      </div>
+      {chartValues.some((value) => value != null) ? <div className={styles.performanceChart}>
+        <Line role="img" aria-label={chartMode === 'daily' ? l('Daily net PnL', '每日净盈亏') : l('Cumulative net PnL', '累计净盈亏')}
+          data={{ labels: daily.map(({ date }) => date), datasets: [{
+            label: l('Net PnL', '净盈亏'), data: chartValues, borderColor: '#0f766e', backgroundColor: '#0f766e',
+            borderWidth: 2, pointRadius: 2
+          }] }}
+          options={{ responsive: true, maintainAspectRatio: false, animation: false,
+            scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true } } }} />
+      </div> : <div className={styles.emptyCompact}>{performance ? l('No daily performance data.', '该区间暂无按日绩效。') : '—'}</div>}
+    </section>
+    <section className={styles.section}>
+      <details className={styles.diagnostics}>
+        <summary>{l('Detailed trade statistics', '详细交易统计')}</summary>
+        <div className={styles.keyMetrics}>
+          <DetailMetric label={l('Closed trades', '已平仓交易')} value={formatInteger(performance?.tradeCount)} />
+          <DetailMetric label={l('Filled orders', '成交订单')} value={formatInteger(performance?.filledOrderCount)} />
+          <DetailMetric label={l('Open position groups', '未平仓持仓组')} value={formatInteger(performance?.openPositionGroupCount)} />
+          <DetailMetric label={l('Closed position groups', '已平仓持仓组')} value={formatInteger(performance?.closedPositionGroupCount)} />
+          <DetailMetric label={l('Win rate', '胜率')} value={formatRatio(performance?.winRate)}
+            hint={performance && performance.winRate == null ? l('Insufficient closed trades', '缺少可统计的平仓交易') : undefined} />
+          <DetailMetric label={l('Profit factor', '盈亏比')} value={formatNumber(performance?.profitFactor)}
+            hint={performance && performance.profitFactor == null ? l('Requires usable profit and loss records', '需要可用的盈利和亏损记录') : undefined} />
+          <DetailMetric label="Sharpe" value={formatNumber(performance?.sharpe)}
+            hint={performance && performance.sharpe == null ? l('No verified return series', '暂无可用的收益率序列') : undefined} />
+          <DetailMetric label={l('Max drawdown', '最大回撤')} value={formatNumber(performance?.maxDrawdown)}
+            hint={performance && performance.maxDrawdown == null ? l('Insufficient ledger history', '账本历史不足') : undefined} />
+        </div>
+      </details>
+    </section>
+    {daily.length > 0 && <section className={styles.section}>
+      <div className={styles.sectionHeader}><h3>{l('Daily performance records', '按日绩效记录')}</h3>
+        <span>{l('Latest 7 recorded days in this period', '所选区间内最近 7 个有记录的交易日')}</span></div>
+      <div className={styles.tableWrapper}><table className={styles.table}>
+        <thead><tr><th>{l('Date', '日期')}</th><th>{l('Closed trades', '已平仓交易')}</th><th>{l('Net PnL', '净盈亏')}</th></tr></thead>
+        <tbody>{daily.slice(-7).reverse().map((day) => <tr key={day.date}>
+          <td>{day.date}</td><td>{day.tradeCount}</td><td>{formatSignedNumber(day.netPnl)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>}
+  </>;
 }
 
 export default SpecStrategyDetailModal;
