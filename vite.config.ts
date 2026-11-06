@@ -121,15 +121,11 @@ function getManualChunk(id: string): string | undefined {
   ) {
     return 'dashboard-core';
   }
-  if (
-    normalized.includes('/src/features/dashboard/components/SpecStrategiesPanel') ||
-    normalized.includes('/src/services/specApi')
-  ) {
-    return 'dashboard-spec';
-  }
   if (normalized.includes('/packages/ui-kit/src/')) {
     return 'dashboard-ui';
   }
+  // Let Rollup place the shared SPEC modules. A separate forced SPEC chunk
+  // can cycle with dashboard-core when the Reports route loads first.
   return undefined;
 }
 
