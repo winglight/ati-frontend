@@ -621,7 +621,12 @@
         "mark_price": "Mark Price",
         "pnl": "PnL",
         "sl_price": "SL Price",
-        "tp_price": "TP Price"
+        "tp_price": "TP Price",
+        "current_atr": "Current ATR",
+        "entry_atr": "Entry ATR",
+        "initial_sl_price": "Initial SL",
+        "current_sl_price": "Strategy SL",
+        "tp_trigger_price": "TP Threshold"
       },
       "quick": {
         "close": "Close",

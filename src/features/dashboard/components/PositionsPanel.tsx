@@ -445,13 +445,17 @@ const PositionCard = memo(function PositionCard({
             <div key={row.position_id} className={styles.strategyPosition}>
               <span className={styles.detailLabel}>{row.strategy_name} · #{row.deployment_id} · {row.position_qty}</span>
               <div className={styles.positionDetails}>
-                <div className={styles.detailItem}><span className={styles.detailLabel}>ATR {row.atr_timeframe ?? ''}</span>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.current_atr')} {row.atr_timeframe ?? ''}</span>
                   <span className={styles.detailValue}>{row.atr_value == null ? '—' : row.atr_value.toFixed(2)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.entry_atr')}</span>
+                  <span className={styles.detailValue}>{row.entry_atr_value == null ? '—' : row.entry_atr_value.toFixed(2)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{avgPriceLabel}</span>
                   <span className={styles.detailValue}>{formatPriceWithTick(row.avg_cost, position.symbol)}</span></div>
-                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.sl_price')}</span>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.initial_sl_price')}</span>
+                  <span className={styles.detailValue}>{formatPriceWithTick(row.initial_stop_loss_price ?? null, position.symbol)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.current_sl_price')}</span>
                   <span className={`${styles.detailValue} ${styles.slPriceValue}`}>{formatPriceWithTick(row.stop_loss_price, position.symbol)}</span></div>
-                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_price')}</span>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_trigger_price')}</span>
                   <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>{formatPriceWithTick(row.take_profit_price, position.symbol)}</span></div>
               </div>
             </div>

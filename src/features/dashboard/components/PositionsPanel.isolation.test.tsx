@@ -14,6 +14,7 @@ const allocations: StrategyPositionExitSummary[] = [
   { position_id: 'fixture-a', owner_id: 'spec-deployment:6', deployment_id: 6,
     strategy_name: 'ATR Strategy A', position_qty: 1, avg_cost: 27900,
     position_opened_at: '2026-11-04T05:00:00Z', atr_value: 35.75, atr_timeframe: '3m',
+    entry_atr_value: 30.5, initial_stop_loss_price: 27839,
     stop_loss_price: 27828.5, take_profit_price: 28329 },
   { position_id: 'fixture-b', owner_id: 'spec-deployment:44', deployment_id: 44,
     strategy_name: 'Fixed Strategy B', position_qty: 2, avg_cost: 28050,
@@ -29,7 +30,7 @@ test('same-contract strategies render their own quantity, ATR and targets', () =
   const html = render([position], allocations);
   assert.match(html, /ATR Strategy A · #6 · 1/);
   assert.match(html, /Fixed Strategy B · #44 · 2/);
-  for (const value of ['35.75', '27,828.50', '28,329.00', '28,010.00', '28,130.00']) {
+  for (const value of ['35.75', '30.50', '27,839.00', '27,828.50', '28,329.00', '28,010.00', '28,130.00']) {
     assert.ok(html.includes(value), `Missing allocation value ${value}`);
   }
   assert.doesNotMatch(render([{ ...position, contractId: 999, localSymbol: 'MNQH7' }], allocations),

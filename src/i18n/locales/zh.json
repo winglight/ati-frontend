@@ -621,7 +621,12 @@
         "mark_price": "最新价",
         "pnl": "浮动盈亏",
         "sl_price": "止损价",
-        "tp_price": "止盈价"
+        "tp_price": "止盈价",
+        "current_atr": "当前 ATR",
+        "entry_atr": "开仓 ATR",
+        "initial_sl_price": "初始止损价",
+        "current_sl_price": "策略止损价",
+        "tp_trigger_price": "止盈触发价"
       },
       "quick": {
         "close": "平仓",

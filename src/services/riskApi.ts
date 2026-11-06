@@ -906,6 +906,8 @@ export interface StrategyPositionExitSummary {
   contract_id?: number | null;
   atr_value: number | null;
   atr_timeframe?: string | null;
+  entry_atr_value?: number | null;
+  initial_stop_loss_price?: number | null;
   stop_loss_price: number | null;
   take_profit_price: number | null;
 }
