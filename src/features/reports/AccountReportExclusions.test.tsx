@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import i18n from '@i18n';
 import AccountReport from './AccountReport';
+import PeriodNavigator from './PeriodNavigator';
 import type { AccountSnapshot, Metrics, ReportExclusion, ReportingScope } from './reportsApi';
 
 const metrics: Metrics = {
@@ -80,6 +82,20 @@ try {
   assert.equal(dialog.querySelector('details')?.open, false, 'Reopened dialog has no stale expanded state');
   fireEvent.keyDown(document, { key: 'Escape' });
   assert.equal(view.queryByRole('dialog'), null);
+
+  const calendar = render(<PeriodNavigator period={{ grain: 'month', anchorDate: '2026-10-16' }} onChange={() => {}} />);
+  fireEvent.click(calendar.getByRole('button', { name: '选择日期' }));
+  await act(async () => { await i18n.changeLanguage('en'); });
+  assert.ok(calendar.getByRole('dialog', { name: 'Choose date' }));
+  assert.ok(calendar.getByText('Mon'));
+  assert.ok(view.getByRole('heading', { name: 'Scope and reconciliation' }));
+  assert.ok(view.getByText('No PnL curve available'));
+  assert.ok(view.getByText('View exclusion reasons'));
+  assert.equal(view.getAllByText('Execution price').length, 2);
+  assert.ok(view.getByRole('button', { name: 'Version details' }));
+  assert.equal(view.queryByText('查看排除原因'), null);
+  calendar.unmount();
+  await act(async () => { await i18n.changeLanguage('zh'); });
 
   // Backward-compatible legacy payloads and null metadata never fabricate a strategy, price, or quantity.
   const legacy = { fillId: 'legacy-fill', reason: 'UNKNOWN_REASON', quantity: '4' };

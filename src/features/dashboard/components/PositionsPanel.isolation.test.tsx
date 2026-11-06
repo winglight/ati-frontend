@@ -37,6 +37,21 @@ test('same-contract strategies render their own quantity, ATR and targets', () =
     /ATR Strategy A|Fixed Strategy B/);
 });
 
+test('a strategy covering the full position renders one detail block and one current ATR', () => {
+  const [allocation] = allocations;
+  const html = render([{ ...position, quantity: allocation.position_qty }], [allocation]);
+  assert.equal((html.match(/class="positionDetails"/g) ?? []).length, 1);
+  assert.equal((html.match(/28,100\.00/g) ?? []).length, 1);
+  assert.equal((html.match(/35\.75/g) ?? []).length, 1);
+  assert.match(html, /ATR Strategy A · #6 · 1/);
+  assert.match(html, /30\.50/);
+
+  const partial = render([position], [allocation]);
+  assert.equal((partial.match(/class="positionDetails"/g) ?? []).length, 2);
+  assert.match(partial, /28,000\.00/);
+  assert.match(partial, /27,900\.00/);
+});
+
 test('authoritative missing/reopened protection removes prior lifecycle targets', () => {
   const old = { sl: 27828.5, tp: 28329, strategyPositions: allocations };
   const next = mergeExitOverlayItems({ MNQ: old }, { MNQ: 35.75 }, [

@@ -316,6 +316,7 @@
 .atrValuePill {
   display: inline-flex;
   align-items: baseline;
+  margin-inline-start: auto;
   gap: 0.35rem;
   border: 1px solid rgba(20, 184, 166, 0.3);
   background: rgba(20, 184, 166, 0.1);

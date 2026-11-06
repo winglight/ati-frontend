@@ -179,6 +179,21 @@ export class MarketApiError extends Error {
   }
 }
 
+export interface MarketNewsHeadline {
+  provider: string;
+  article_id: string;
+  contract_symbol: string;
+  title: string;
+  published_at: string;
+  source: string;
+}
+
+export const fetchMarketNews = (token: string, symbol: string, signal: AbortSignal) =>
+  fetchJson<{ items: MarketNewsHeadline[] }>(
+    `/market/news/historical?${new URLSearchParams({ symbol, limit: '10' })}`,
+    token, { method: 'GET', signal }
+  );
+
 const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Promise<T> => {
   const url = resolveRequestUrl(path);
   const headers: HeadersInit = {

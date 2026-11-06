@@ -244,7 +244,8 @@ const renderPanel = (
   assert(markup.includes('data-field="volume" data-value="1500"'), 'OHLCV legend should include latest-bar volume');
   assert(markup.includes('data-field="change" data-value="4"'), 'OHLCV legend should include close minus open');
   assert(markup.includes('data-field="change-percent"'), 'OHLCV legend should include percent change from open');
-  assert(!markup.includes('Show news') && !markup.includes('显示新闻列表'), 'retired news controls must not render');
+  assert(/aria-pressed="false" aria-label="(?:Show news|显示新闻列表)"[^>]*>N<\/button>/.test(markup),
+    'the news toggle is available and the sidebar starts closed');
   assert(
     markup.includes('aria-label="全屏"') || markup.includes('aria-label="Full screen"'),
     'chart toolbar should expose a full-screen toggle'

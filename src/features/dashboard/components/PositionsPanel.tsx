@@ -364,6 +364,24 @@ const PositionCard = memo(function PositionCard({
     position.localSymbol && position.localSymbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase()
       ? position.localSymbol.trim().toUpperCase()
       : null;
+  const strategyPositions = target?.strategyPositions ?? [];
+  const soleStrategy = strategyPositions.length === 1 &&
+    hasPosition && strategyPositions[0].position_qty === quantityValue
+    ? strategyPositions[0]
+    : null;
+  const tickSize = resolveTickSize(position.symbol, symbols);
+  const markPrice = formatPriceWithTick(position.markPrice, position.symbol, { tickSize });
+
+  const renderAtr = (row?: StrategyPositionExitSummary) => (
+    <div className={styles.atrValuePill} title={t('dashboard.positions.labels.current_atr')}>
+      <span className={styles.atrLabel}>ATR{row?.atr_timeframe ? ` ${row.atr_timeframe}` : ''}</span>
+      <span>
+        {row ? (row.atr_value == null ? '—' : row.atr_value.toFixed(2)) : formatPriceWithTick(atrValue, position.symbol, {
+          tickSize, reference: position.markPrice ?? undefined, allowDownscale: true
+        })}
+      </span>
+    </div>
+  );
 
   return (
     <article className={styles.positionCard}>
@@ -399,14 +417,10 @@ const PositionCard = memo(function PositionCard({
           {configureRiskLabel}
         </button>
       </div>
-      <div className={styles.positionDetails}>
+      {!soleStrategy && <div className={styles.positionDetails}>
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>{markPriceLabel}</span>
-          <span className={styles.detailValue}>
-            {formatPriceWithTick(position.markPrice, position.symbol, {
-              tickSize: resolveTickSize(position.symbol, symbols)
-            })}
-          </span>
+          <span className={styles.detailValue}>{markPrice}</span>
         </div>
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>{avgPriceLabel}</span>
@@ -438,17 +452,15 @@ const PositionCard = memo(function PositionCard({
             </div>
           </>
         ) : null}
-      </div>
-      {target?.strategyPositions?.length ? (
-        <div className={styles.strategyPositions}>
-          {target.strategyPositions.map((row) => (
+      </div>}
+      {strategyPositions.length ? (
+        <div className={soleStrategy ? undefined : styles.strategyPositions}>
+          {strategyPositions.map((row) => (
             <div key={row.position_id} className={styles.strategyPosition}>
               <span className={styles.detailLabel}>{row.strategy_name} · #{row.deployment_id} · {row.position_qty}</span>
               <div className={styles.positionDetails}>
-                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.current_atr')} {row.atr_timeframe ?? ''}</span>
-                  <span className={styles.detailValue}>{row.atr_value == null ? '—' : row.atr_value.toFixed(2)}</span></div>
-                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.entry_atr')}</span>
-                  <span className={styles.detailValue}>{row.entry_atr_value == null ? '—' : row.entry_atr_value.toFixed(2)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{markPriceLabel}</span>
+                  <span className={styles.detailValue}>{markPrice}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{avgPriceLabel}</span>
                   <span className={styles.detailValue}>{formatPriceWithTick(row.avg_cost, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.initial_sl_price')}</span>
@@ -457,7 +469,10 @@ const PositionCard = memo(function PositionCard({
                   <span className={`${styles.detailValue} ${styles.slPriceValue}`}>{formatPriceWithTick(row.stop_loss_price, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_trigger_price')}</span>
                   <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>{formatPriceWithTick(row.take_profit_price, position.symbol)}</span></div>
+                <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.entry_atr')}</span>
+                  <span className={styles.detailValue}>{row.entry_atr_value == null ? '—' : row.entry_atr_value.toFixed(2)}</span></div>
               </div>
+              {!soleStrategy && <div className={styles.cardFooter}>{renderAtr(row)}</div>}
             </div>
           ))}
         </div>
@@ -492,16 +507,7 @@ const PositionCard = memo(function PositionCard({
             {quickActionError}
           </div>
         ) : null}
-        <div className={styles.atrValuePill}>
-          <span className={styles.atrLabel}>ATR</span>
-          <span>
-            {formatPriceWithTick(atrValue, position.symbol, {
-              tickSize: resolveTickSize(position.symbol, symbols),
-              reference: position.markPrice ?? undefined,
-              allowDownscale: true
-            })}
-          </span>
-        </div>
+        {soleStrategy ? renderAtr(soleStrategy) : !strategyPositions.length && renderAtr()}
       </div>
     </article>
   );

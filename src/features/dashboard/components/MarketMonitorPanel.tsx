@@ -26,8 +26,9 @@ import PineEnabledMarketChart, {
 } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
+import MarketNewsPanel from './MarketNewsPanel';
 
-import type { BuiltInIndicatorSnapshot,  } from '@services/marketApi';
+import type { BuiltInIndicatorSnapshot } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
@@ -424,6 +425,7 @@ export const resolveRiskPrice = (
     onRetryConnection,
   exitTarget = null
 }: MarketMonitorPanelProps) {
+  const { t } = useTranslation();
   const [indicatorLayers, setIndicatorLayers] = useState<ResinIndicatorLayer[]>([]);
   const [builtinPreference, setBuiltinPreference] = useState<{ visibility: BuiltinIndicatorVisibility; settings: BuiltinIndicatorSettingsMap }>(() => {
     const defaults = { visibility: DEFAULT_BUILTIN_INDICATOR_VISIBILITY, settings: {} };
@@ -447,6 +449,13 @@ export const resolveRiskPrice = (
   const builtinIndicatorVisibility = builtinPreference.visibility;
   const builtinIndicatorSettings = builtinPreference.settings;
 
+  const [newsVisible, setNewsVisible] = useState(false);
+  const selectedInstrument = symbols.find(item => item.symbol === selectedSymbol);
+  const newsSymbol = selectedInstrument?.secType === 'FUT'
+    ? extractRootSymbol(selectedSymbol)
+    : selectedSymbol.trim().toUpperCase();
+  const newsOpen = Boolean(newsVisible && authToken && newsSymbol);
+  const newsLabel = t(newsOpen ? 'dashboard.news.hide' : 'dashboard.news.show');
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenPanelRef = useRef<HTMLElement>(null);
   useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
@@ -469,7 +478,6 @@ export const resolveRiskPrice = (
   useEffect(() => {
     try { window.localStorage.setItem('ati.builtinIndicators.v1', JSON.stringify(builtinPreference)); } catch { /* storage is optional */ }
   }, [builtinPreference]);
-  const { t } = useTranslation();
 
   const timeframeLabelMap: Record<string, string> = useMemo(
     () => ({
@@ -650,7 +658,7 @@ export const resolveRiskPrice = (
   return (
     <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
       <div className={styles.body}>
-        <div className={`${styles.marketWorkspace} ${styles.marketWorkspaceChartOnly}`.trim()}>
+        <div className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
@@ -718,6 +726,17 @@ export const resolveRiskPrice = (
                   builtinIndicatorsError={builtinIndicatorsError}
                 />
                 <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
+                <button
+                  type="button"
+                  className={`${styles.actionButton} ${newsOpen ? styles.compactButtonActive : ''}`.trim()}
+                  onClick={() => setNewsVisible(visible => !visible)}
+                  disabled={!authToken || !newsSymbol}
+                  aria-pressed={newsOpen}
+                  aria-label={newsLabel}
+                  title={newsLabel}
+                >
+                  N
+                </button>
 
                 <button
                   type="button"
@@ -771,7 +790,7 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-
+        {newsOpen && authToken && <MarketNewsPanel key={`${authToken}:${newsSymbol}`} token={authToken} symbol={newsSymbol} />}
         </div>
       </div>
     </section>
