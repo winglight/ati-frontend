@@ -142,6 +142,14 @@ const baseFilledOrder: OrderItem = {
     markers[0]?.timestamp === Date.parse('2024-05-01T00:01:20Z'),
     'chart markers should normalize timezone-less stored timestamps exactly once'
   );
+  for (const timeframe of ['1m', '5m', '15m', '30m']) {
+    assert(buildOrderTradeMarkers([baseFilledOrder], baseBars, 'ES', 60, timeframe).length === 1,
+      `${timeframe} should keep the order marker`);
+  }
+  for (const timeframe of ['1h', '4h', '1d']) {
+    assert(buildOrderTradeMarkers([baseFilledOrder], baseBars, 'ES', 60, timeframe).length === 0,
+      `${timeframe} should hide markers even before the new snapshot arrives`);
+  }
 })();
 
 (() => {

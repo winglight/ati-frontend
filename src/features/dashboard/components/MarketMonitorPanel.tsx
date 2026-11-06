@@ -28,7 +28,7 @@ import IndicatorControls from '@features/indicators/components/IndicatorControls
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
 import MarketNewsPanel from './MarketNewsPanel';
 
-import type { BuiltInIndicatorSnapshot } from '@services/marketApi';
+import { resolveAggregationWindow, type BuiltInIndicatorSnapshot } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
@@ -153,8 +153,11 @@ export const buildOrderTradeMarkers = (
   orders: OrderItem[],
   bars: MarketBar[],
   selectedSymbol: string,
-  intervalSeconds: number | null | undefined
+  intervalSeconds: number | null | undefined,
+  selectedTimeframe?: string
 ): TradeMarker[] => {
+  // Use the selected timeframe while the previous snapshot is still visible.
+  if (resolveAggregationWindow(selectedTimeframe).intervalSeconds >= 3600) return [];
   if (!orders.length || !bars.length) return [];
   const timestamps = bars
     .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
@@ -492,8 +495,8 @@ export const resolveRiskPrice = (
   const tickerBestPrice = selectBestTickerPrice(ticker);
   const renderableBars = bars;
   const orderTradeMarkers = useMemo(
-    () => buildOrderTradeMarkers(orders, renderableBars, selectedSymbol, intervalSeconds),
-    [intervalSeconds, orders, renderableBars, selectedSymbol]
+    () => buildOrderTradeMarkers(orders, renderableBars, selectedSymbol, intervalSeconds, selectedTimeframe),
+    [intervalSeconds, orders, renderableBars, selectedSymbol, selectedTimeframe]
   );
   const latestUncoveredFill = useMemo(
     () => latestFilledOrderAfterBarRange(orders, renderableBars, selectedSymbol, intervalSeconds),
