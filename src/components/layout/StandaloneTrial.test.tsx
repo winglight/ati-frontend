@@ -24,13 +24,30 @@ const requests: string[] = [];
 globalThis.fetch = async (input) => {
   const url = String(input); requests.push(url);
   assert(!url.includes('/license/cloud/') && !url.includes('broyustudio'), 'Opening local UI must not contact Studio');
-  return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  if (url.includes('/.well-known/')) {
+    return new Response(JSON.stringify({ resource: 'http://localhost/automation/mcp' }));
+  }
+  if (url.includes('/spec/llm/provider')) {
+    return new Response(JSON.stringify({
+      providerType: 'local_agent', name: 'Local Agent', model: 'codex', baseUrl: 'local-agent://installed',
+      enabled: true, timeoutSeconds: 120, apiKeyConfigured: false, configured: true
+    }));
+  }
+  return new Response(JSON.stringify({ items: [], nextOffset: null }), { status: 200 });
 };
 let logs = 0;
 try {
   const view = render(<Provider store={fixture}><MemoryRouter><TopBar onOpenData={() => {}} onOpenNotifications={() => {}}
     onOpenLogs={() => { logs++; }} onOpenConfiguration={() => {}} onOpenBrokerAccounts={() => {}} /></MemoryRouter></Provider>);
-  assert(view.getByRole('button', { name: 'PnL' }));
+  const ai = view.getByRole('button', { name: /^AI$/ });
+  const pnl = view.getByRole('button', { name: 'PnL' });
+  assert.equal(ai.nextElementSibling?.firstElementChild, pnl);
+  assert.equal(view.queryByRole('button', { name: 'AI / MCP' }), null);
+  fireEvent.click(ai);
+  assert(view.getByRole('dialog', { name: 'Local AI Provider' }));
+  await waitFor(() => assert(view.getByText('http://localhost/automation/mcp')));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  assert.equal(document.activeElement, ai);
   fireEvent.click(view.getByRole('button', { name: 'Logs' }));
   assert.equal(logs, 1, 'Local features remain usable without binding or an active membership');
   const trigger = view.getByRole('button', { name: 'Link Studio · 14-day free trial' });

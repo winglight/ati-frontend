@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import { useTranslation } from '@i18n';
 import { useAppSelector } from '@store/hooks';
+import { resolvePublicAccessToken } from '@store/publicSession';
+import { fetchAutomationEndpoint, fetchAutomationGrants, revokeAutomationGrant, type AutomationGrant } from '@services/automationApi';
 import {
   clearLocalLlmProvider,
   fetchLocalLlmProvider,
@@ -44,8 +46,11 @@ const installedErrors: Record<string, string> = {
 };
 
 function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
-  const { t } = useTranslation();
-  const token = useAppSelector((state) => state.auth.token);
+  const { t, i18n } = useTranslation();
+  const sessionToken = useAppSelector((state) => state.auth.token);
+  const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
+  const token = sessionToken === resolvePublicAccessToken() ? null : sessionToken;
+  const canConfigure = Boolean(token && isAdmin);
   const inFlight = useRef(false);
   const loadErrorText = useRef('');
   loadErrorText.current = t('spec_panel.provider.errors.load');
@@ -57,9 +62,23 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const [busy, setBusy] = useState<'load' | 'save' | 'test' | 'clear' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [mcpEndpoint, setMcpEndpoint] = useState<string | null>(null);
+  const [endpointFailed, setEndpointFailed] = useState(false);
+  const [grants, setGrants] = useState<AutomationGrant[]>([]);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [grantLoading, setGrantLoading] = useState(false);
+  const [grantLoadFailed, setGrantLoadFailed] = useState(false);
+  const [grantRefresh, setGrantRefresh] = useState(0);
+  const [selectedGrant, setSelectedGrant] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const revokeInFlight = useRef(false);
+  const [revokeResult, setRevokeResult] = useState<'revoked' | 'revoke_failed' | null>(null);
+  const grantRead = useRef<AbortController | null>(null);
+  const grantHeadingId = useId();
+  const refreshButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!open || !token || inFlight.current) return;
+    if (!open || !token || !canConfigure || inFlight.current) return;
     let active = true;
     setBusy('load');
     setError(null);
@@ -80,7 +99,70 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     return () => {
       active = false;
     };
-  }, [open, token]);
+  }, [open, token, canConfigure]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setEndpointFailed(false);
+    void fetchAutomationEndpoint(controller.signal)
+      .then(endpoint => { if (!controller.signal.aborted) setMcpEndpoint(endpoint); })
+      .catch(() => { if (!controller.signal.aborted) setEndpointFailed(true); });
+    return () => controller.abort();
+  }, [open, grantRefresh]);
+
+  useEffect(() => {
+    if (!open || !token || revoking) return;
+    const controller = new AbortController();
+    grantRead.current = controller;
+    setGrantLoading(true);
+    setGrantLoadFailed(false);
+    setGrants([]);
+    setNextOffset(null);
+    void fetchAutomationGrants(token, 0, controller.signal)
+      .then(page => {
+        if (controller.signal.aborted) return;
+        setGrants(page.items.filter(grant => grant.active));
+        setNextOffset(page.nextOffset);
+      })
+      .catch(() => { if (!controller.signal.aborted) setGrantLoadFailed(true); })
+      .finally(() => { if (!controller.signal.aborted) setGrantLoading(false); });
+    return () => grantRead.current?.abort();
+  }, [open, token, grantRefresh, revoking]);
+
+  const loadMoreGrants = async () => {
+    if (!token || nextOffset === null || grantLoading || revoking) return;
+    const controller = new AbortController();
+    grantRead.current = controller;
+    setGrantLoading(true);
+    setGrantLoadFailed(false);
+    try {
+      const page = await fetchAutomationGrants(token, nextOffset, controller.signal);
+      if (controller.signal.aborted) return;
+      setGrants(current => [...current, ...page.items.filter(grant => grant.active)]);
+      setNextOffset(page.nextOffset);
+    } catch {
+      if (!controller.signal.aborted) setGrantLoadFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setGrantLoading(false);
+    }
+  };
+
+  const revokeSelectedGrant = async () => {
+    if (!token || !selectedGrant || revokeInFlight.current) return;
+    revokeInFlight.current = true;
+    setRevoking(true);
+    setRevokeResult(null);
+    try {
+      await revokeAutomationGrant(token, selectedGrant);
+      setRevokeResult('revoked');
+    } catch {
+      setRevokeResult('revoke_failed');
+    } finally {
+      revokeInFlight.current = false;
+      setRevoking(false);
+    }
+  };
 
   const payload = useMemo<LocalLlmProviderWrite>(
     () => ({
@@ -172,16 +254,16 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   return (
     <Modal
       open={open}
-      onClose={() => { setShowHelp(false); onClose(); }}
+      onClose={() => { setShowHelp(false); setSelectedGrant(null); onClose(); }}
       size="lg"
       compactHeader
       title={t('spec_panel.provider.title')}
-      headerActions={isLocalAgent ? <button type="button" className={styles.secondaryButton}
+      headerActions={canConfigure && isLocalAgent ? <button type="button" className={styles.secondaryButton}
         aria-expanded={helpVisible} aria-controls={helpId} onClick={() => setShowHelp(value => !value)}>
         {t('spec_panel.provider.howto')}
       </button> : null}
     >
-      <div className={helpVisible ? styles.withHelp : undefined}>
+      {canConfigure && <div className={helpVisible ? styles.withHelp : undefined}>
         <div className={styles.editor}>
           {error ? <div className={styles.error} role="alert">{error}</div> : null}
           <div className={styles.statusRow}>
@@ -290,7 +372,67 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
           <p>{t('spec_panel.provider.use_agent_studio')}</p>
           <a href="https://ati.broyustudio.com/local-runtime#local-agent-setup" target="_blank" rel="noreferrer">{t('spec_panel.provider.install_guide')}</a>
         </aside>
-      </div>
+      </div>}
+      <section className={styles.mcpSection} aria-labelledby={grantHeadingId}>
+        <p>{t('spec_panel.provider.mcp_address')}{' '}
+          {mcpEndpoint && !endpointFailed ? <code>{mcpEndpoint}</code> : t(
+            endpointFailed ? 'spec_panel.provider.mcp_unavailable' : 'spec_panel.provider.mcp_loading'
+          )}
+        </p>
+        <div className={styles.grantRow}>
+          <h3 id={grantHeadingId}>{t('spec_panel.provider.mcp_clients')}</h3>
+          <button ref={refreshButton} type="button" className={styles.secondaryButton}
+            aria-disabled={grantLoading || revoking}
+            onClick={() => { if (!grantLoading && !revoking) setGrantRefresh(value => value + 1); }}
+          >
+            {t('spec_panel.provider.mcp_refresh')}
+          </button>
+        </div>
+        {!token && <p>{t('spec_panel.provider.mcp_sign_in')}</p>}
+        {grantLoading && <p role="status">{t('spec_panel.provider.mcp_loading')}</p>}
+        {grantLoadFailed && <p className={styles.error} role="alert">{t('spec_panel.provider.mcp_load_failed')}</p>}
+        {revokeResult && <p role={revokeResult === 'revoked' ? 'status' : 'alert'} className={revokeResult === 'revoked' ? styles.success : styles.error}>
+          {t(`spec_panel.provider.mcp_${revokeResult}`)}
+        </p>}
+        {token && !grantLoading && !revoking && !grantLoadFailed && !grants.length && nextOffset === null &&
+          <p>{t('spec_panel.provider.mcp_empty')}</p>}
+        {grants.length > 0 && <ul className={styles.grantList}>
+          {grants.map(grant => {
+            const authorizedAt = grant.authorized_at;
+            const date = typeof authorizedAt === 'number' ? new Date(authorizedAt * 1000) : null;
+            return <li className={styles.grantRow} key={grant.id}>
+              {date && Number.isFinite(date.getTime())
+                ? <time dateTime={date.toISOString()}>{date.toLocaleString(i18n.language)}</time>
+                : <span>{t('spec_panel.provider.mcp_unknown_time')}</span>}
+              <button type="button" className={styles.dangerButton} disabled={grantLoading || revoking}
+                onClick={(event) => { event.currentTarget.focus(); setSelectedGrant(grant.id); }}
+              >
+                {t('spec_panel.provider.mcp_revoke')}
+              </button>
+            </li>;
+          })}
+        </ul>}
+        {nextOffset !== null && <button type="button" className={styles.secondaryButton} disabled={grantLoading || revoking}
+          onClick={() => void loadMoreGrants()}
+        >
+          {t('spec_panel.provider.mcp_more')}
+        </button>}
+      </section>
+      <Modal open={open && selectedGrant !== null} onClose={() => setSelectedGrant(null)}
+        title={t('spec_panel.provider.mcp_revoke')} size="md"
+      >
+        <p>{t('spec_panel.provider.mcp_revoke_confirm')}</p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.secondaryButton} onClick={() => setSelectedGrant(null)}>
+            {t('modals.common.cancel')}
+          </button>
+          <button type="button" className={styles.dangerButton} disabled={revoking}
+            onClick={() => { void revokeSelectedGrant(); setSelectedGrant(null); refreshButton.current?.focus(); }}
+          >
+            {t('spec_panel.provider.mcp_revoke')}
+          </button>
+        </div>
+      </Modal>
     </Modal>
   );
 }

@@ -16,6 +16,8 @@ import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
+import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
+import { useAuthenticatedScope } from '../../hooks/useAuthenticatedScope';
 import { buildDemoModeToast } from '@utils/demoMode';
 import { logoutSession } from '@store/thunks/auth';
 import BrokerAdapterSelector from './BrokerAdapterSelector';
@@ -117,6 +119,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
   const { user, token: authToken } = useAppSelector((state) => state.auth);
+  const { scopeKey } = useAuthenticatedScope();
   const { items: subscriptions, error: subscriptionsError } = useAppSelector(
     (state) => state.marketSubscriptions
   );
@@ -130,6 +133,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -568,7 +572,6 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </button>
       </div>
       <div className={styles.centerGroup}>
-        <button type="button" className={styles.iconButton} onClick={() => navigate('/automation')}>AI / MCP</button>
         {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/inbox" className={styles.iconButton} title="期权交易 / Options">Options</a>}
         <div className={styles.statusIcons}>
           <div
@@ -609,6 +612,17 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
               >
                 {`L: ${latestPriceCount} T: ${tickCount} B: ${barsCount}`}
               </button>
+            </>
+          ) : null}
+        </div>
+        <button type="button" className={styles.iconButton} aria-haspopup="dialog"
+          onClick={(event) => { event.currentTarget.focus(); setAiOpen(true); }}
+        >
+          AI
+        </button>
+        <div className={styles.desktopActions}>
+          {!bindingOnlyMode ? (
+            <>
               <button type="button" className={clsx(styles.iconButton, pnlLocked && styles.lockedFeature)} onClick={() => navigate('/pnl-calendar')} title={pnlLocked ? t('topbar.locked.pnl') : undefined}>
                 PnL {pnlLocked ? <ProLockIcon /> : null}
               </button>
@@ -893,6 +907,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           ) : null}
         </div>
       </div>
+      <LocalLlmProviderModal key={scopeKey} open={aiOpen} onClose={() => setAiOpen(false)} />
       <Modal open={feedbackOpen} onClose={closeFeedbackModal} title={t('topbar.feedback.title', 'Submit Feedback')} size="md">
         <div className={styles.feedbackForm}>
           <label>

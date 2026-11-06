@@ -1,5 +1,0 @@
-.panel { background: var(--surface-elevated); border-radius: 12px; padding: 20px; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.row { padding: 12px 0; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
-.row p { margin: 8px 0; }
-.code { white-space: pre-wrap; overflow-wrap: anywhere; }
