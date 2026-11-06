@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@i18n';
-import { fetchMarketNews, MarketApiError, type MarketNewsHeadline } from '@services/marketApi';
+import { fetchMarketNews, type MarketNewsResponse } from '@services/marketApi';
 import styles from './MarketNewsPanel.module.css';
 
-type NewsResult =
-  | { items: MarketNewsHeadline[] }
-  | { error: 'unavailable' | 'unsupported' };
+type NewsResult = MarketNewsResponse | { error: true };
 
 export default function MarketNewsPanel({ token, symbol }: { token: string; symbol: string }) {
   const { t, i18n } = useTranslation();
@@ -15,12 +13,11 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchMarketNews(token, symbol, controller.signal).then(({ items }) => {
-      if (!controller.signal.aborted) setResponse({ request, result: { items } });
-    }).catch((error: unknown) => {
+    fetchMarketNews(token, symbol, controller.signal).then(result => {
+      if (!controller.signal.aborted) setResponse({ request, result });
+    }).catch(() => {
       if (!controller.signal.aborted) {
-        const reason = error instanceof MarketApiError && error.status === 501 ? 'unsupported' : 'unavailable';
-        setResponse({ request, result: { error: reason } });
+        setResponse({ request, result: { error: true } });
       }
     });
     return () => controller.abort();
@@ -34,7 +31,8 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
     <header className={styles.header}>
       <div>
         <h3>{t('dashboard.news.title')}</h3>
-        <span>{t('dashboard.news.subtitle', { symbol })}</span>
+        <span>{result && 'scope' in result && result.scope === 'market' && result.items.length
+          ? t('dashboard.news.marketSubtitle') : t('dashboard.news.subtitle', { symbol })}</span>
       </div>
       <button
         type="button" className={styles.refreshButton}
@@ -45,15 +43,15 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
       </button>
     </header>
     {!result ? <p role="status">{t('common.loading')}</p>
-      : 'error' in result ? <p role="status">{t(`dashboard.news.${result.error}`)}</p>
+      : 'error' in result ? <p role="status">{t('dashboard.news.unavailable')}</p>
       : !result.items.length ? <p role="status">{t('dashboard.news.empty')}</p>
       : <ul className={styles.list}>
         {result.items.map(item => {
           const timestamp = Date.parse(item.published_at);
-          return <li key={`${item.provider}:${item.article_id}`} className={styles.item}>
+          return <li key={item.article_id} className={styles.item}>
             {Number.isFinite(timestamp) && <time dateTime={item.published_at}>{formatter.format(timestamp)}</time>}
             <strong>{item.title}</strong>
-            <span>{item.source} · {item.contract_symbol}</span>
+            <span>{item.source}</span>
           </li>;
         })}
       </ul>}

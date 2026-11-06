@@ -603,11 +603,11 @@
       "show": "Show news",
       "hide": "Hide news",
       "refresh": "Refresh news",
-      "unsupported": "The active broker does not provide news.",
-      "unavailable": "Unable to load broker news. Try refreshing.",
+      "unavailable": "Unable to load FinancialJuice news. Try refreshing.",
       "title": "Recent news",
-      "subtitle": "{{symbol}} · Broker headlines from the last 24 hours",
-      "empty": "No matching news in the last 24 hours"
+      "subtitle": "{{symbol}} · FinancialJuice headlines from the last 24 hours",
+      "marketSubtitle": "Market headlines · FinancialJuice · Last 24 hours",
+      "empty": "No FinancialJuice headlines in the last 24 hours"
     },
     "positions": {
       "title": "Positions",

@@ -180,17 +180,20 @@ export class MarketApiError extends Error {
 }
 
 export interface MarketNewsHeadline {
-  provider: string;
   article_id: string;
-  contract_symbol: string;
   title: string;
   published_at: string;
   source: string;
 }
 
+export interface MarketNewsResponse {
+  scope: 'symbol' | 'market';
+  items: MarketNewsHeadline[];
+}
+
 export const fetchMarketNews = (token: string, symbol: string, signal: AbortSignal) =>
-  fetchJson<{ items: MarketNewsHeadline[] }>(
-    `/market/news/historical?${new URLSearchParams({ symbol, limit: '10' })}`,
+  fetchJson<MarketNewsResponse>(
+    `/market/news?${new URLSearchParams({ symbol, limit: '10' })}`,
     token, { method: 'GET', signal }
   );
 

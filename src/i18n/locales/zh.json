@@ -603,11 +603,11 @@
       "show": "显示新闻列表",
       "hide": "关闭新闻列表",
       "refresh": "刷新新闻",
-      "unsupported": "当前券商不提供新闻。",
-      "unavailable": "暂时无法加载券商新闻，请刷新重试。",
+      "unavailable": "暂时无法加载 FinancialJuice 新闻，请刷新重试。",
       "title": "最近新闻",
-      "subtitle": "{{symbol}} · 最近 24 小时的券商新闻",
-      "empty": "最近 24 小时没有匹配新闻"
+      "subtitle": "{{symbol}} · FinancialJuice 最近 24 小时的新闻",
+      "marketSubtitle": "市场新闻 · FinancialJuice · 最近 24 小时",
+      "empty": "FinancialJuice 最近 24 小时没有新闻"
     },
     "positions": {
       "title": "持仓信息",
