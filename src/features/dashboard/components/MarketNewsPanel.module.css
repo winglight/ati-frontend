@@ -48,7 +48,21 @@
   font-size: 0.78rem;
 }
 
-.item strong {
+.headlineButton {
+  composes: actionButton from './MarketMonitorPanel.module.css';
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
   color: var(--color-text-primary);
   font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.detail {
+  overflow-wrap: anywhere;
+}
+
+.articleContent {
+  white-space: pre-wrap;
+  line-height: 1.6;
 }

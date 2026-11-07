@@ -607,7 +607,12 @@
       "title": "最近新闻",
       "subtitle": "{{symbol}} · FinancialJuice 最近 24 小时的新闻",
       "marketSubtitle": "市场新闻 · FinancialJuice · 最近 24 小时",
-      "empty": "FinancialJuice 最近 24 小时没有新闻"
+      "empty": "FinancialJuice 最近 24 小时没有新闻",
+      "openDetails": "打开新闻详情",
+      "detailUnavailable": "暂时无法加载此新闻详情，请重试。",
+      "retry": "重试",
+      "headlineOnly": "此新闻来源仅提供标题。",
+      "readOriginal": "阅读新闻原文"
     },
     "positions": {
       "title": "持仓信息",

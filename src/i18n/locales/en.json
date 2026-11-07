@@ -607,7 +607,12 @@
       "title": "Recent news",
       "subtitle": "{{symbol}} · FinancialJuice headlines from the last 24 hours",
       "marketSubtitle": "Market headlines · FinancialJuice · Last 24 hours",
-      "empty": "No FinancialJuice headlines in the last 24 hours"
+      "empty": "No FinancialJuice headlines in the last 24 hours",
+      "openDetails": "Open news details",
+      "detailUnavailable": "Unable to load this news article. Please retry.",
+      "retry": "Retry",
+      "headlineOnly": "The source provides a headline only for this article.",
+      "readOriginal": "Read the original article"
     },
     "positions": {
       "title": "Positions",

@@ -191,6 +191,17 @@ export interface MarketNewsResponse {
   items: MarketNewsHeadline[];
 }
 
+export interface MarketNewsArticle extends MarketNewsHeadline {
+  content: string;
+  source_url: string;
+}
+
+export const fetchMarketNewsArticle = (token: string, articleId: string, signal: AbortSignal) =>
+  fetchJson<MarketNewsArticle>(
+    `/market/news/articles/${encodeURIComponent(articleId)}`,
+    token, { method: 'GET', signal }
+  );
+
 export const fetchMarketNews = (token: string, symbol: string, signal: AbortSignal) =>
   fetchJson<MarketNewsResponse>(
     `/market/news?${new URLSearchParams({ symbol, limit: '10' })}`,
