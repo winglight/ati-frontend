@@ -1,8 +1,11 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 18px;
+  padding: 22px 26px;
+  min-width: 0;
 }
+@media(max-width:760px){.page{padding:16px;gap:16px}}
 
 .gridTwoColumn {
   display: grid;

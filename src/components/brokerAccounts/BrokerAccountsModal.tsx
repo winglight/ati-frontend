@@ -138,13 +138,13 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       ]);
       setTypes(adapterTypes);
       setProfiles(snapshot.profiles);
-      setSelectedId((current) => current ?? snapshot.profiles[0]?.profile_id ?? null);
+      setSelectedId((current) => snapshot.profiles.some(profile => profile.profile_id === current) ? current : snapshot.profiles.find(profile => profile.active)?.profile_id ?? snapshot.profiles[0]?.profile_id ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : english ? 'Unable to load broker accounts' : '无法加载经纪商账户');
+      setError(reason instanceof Error ? reason.message : i18n.t('topbar.broker_switch.accounts_load_error'));
     } finally {
       setBusy(false);
     }
-  }, [english, token]);
+  }, [i18n, token]);
 
   useEffect(() => {
     if (open) void load();

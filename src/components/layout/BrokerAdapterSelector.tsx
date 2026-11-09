@@ -365,14 +365,15 @@ function BrokerAdapterSelector({ fallback, onManageAccounts }: BrokerAdapterSele
             ref={manageRef}
             type="button"
             className={styles.manageAccounts}
-            aria-label="Manage broker accounts"
+            aria-label={t('topbar.broker_switch.manage_accounts_label')}
             onClick={() => {
+              triggerRef.current?.focus();
               setOpen(false);
               onManageAccounts?.();
             }}
           >
             <span aria-hidden="true">⚙</span>
-            <span>Manage broker accounts…</span>
+            <span>{t('topbar.broker_switch.manage_accounts')}</span>
           </button>
           {perpetualSafety ? (
             <div className={styles.safetySummary} aria-label={t('topbar.broker_switch.safety.title')}>

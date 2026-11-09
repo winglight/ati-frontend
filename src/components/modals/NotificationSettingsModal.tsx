@@ -11,7 +11,6 @@ interface NotificationSettingsModalProps {
   onClose: () => void;
 }
 
-type TabKey = 'basic' | 'modules';
 
 const defaultPayload: NotificationSettingsPayload = {
   telegram: { enabled: false, botToken: '', chatId: '' },
@@ -36,7 +35,6 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
   const l = (english: string, chinese: string) => isEnglish ? english : chinese;
   const dispatch = useAppDispatch();
   const settingsState = useAppSelector((state) => state.notificationSettings);
-  const [activeTab, setActiveTab] = useState<TabKey>('basic');
   const [formState, setFormState] = useState<NotificationSettingsPayload>(defaultPayload);
   const [touched, setTouched] = useState(false);
 
@@ -46,7 +44,6 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
     if (!open) {
       return;
     }
-    setActiveTab('basic');
     if (settingsState.status === 'idle') {
       void dispatch(fetchNotificationSettings());
     }
@@ -352,7 +349,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
       onClose={onClose}
       title={l('Notification Settings', '通知设置')}
       size="md"
-      headerActions={
+      footer={
         <div className={styles.headerActions}>
           <button
             type="button"
@@ -374,22 +371,6 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
       }
     >
       <div className={styles.container}>
-        <div className={styles.tabList}>
-          <button
-            type="button"
-            className={`${styles.tabButton} ${activeTab === 'basic' ? styles.tabButtonActive : ''}`.trim()}
-            onClick={() => setActiveTab('basic')}
-          >
-            {l('Basic Settings', '基础设置')}
-          </button>
-          <button
-            type="button"
-            className={`${styles.tabButton} ${activeTab === 'modules' ? styles.tabButtonActive : ''}`.trim()}
-            onClick={() => setActiveTab('modules')}
-          >
-            {l('Module Notifications', '模块通知')}
-          </button>
-        </div>
         {loading && !settingsState.data ? (
           <div className={styles.loadingState}>{l('Loading notification settings…', '正在加载通知设置…')}</div>
         ) : null}
@@ -397,7 +378,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
           <div className={styles.errorBanner}>{settingsState.error}</div>
         ) : null}
         {!loading || settingsState.data ? (
-          <div>{activeTab === 'basic' ? renderBasicTab() : renderModulesTab()}</div>
+          <div>{renderBasicTab()}{renderModulesTab()}</div>
         ) : null}
       </div>
     </Modal>

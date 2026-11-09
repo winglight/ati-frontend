@@ -8,6 +8,7 @@ const assert=require('node:assert/strict');
  const requests=[],errors=[];
  page.on('pageerror',e=>{errors.push(e.stack ?? e.message);console.log('PAGEERROR',e.stack);});
  await page.addInitScript(()=>{
+   localStorage.setItem('algotrader.language','zh');localStorage.setItem('algotrader.language.user:workbench-test','zh');
    class Socket extends EventTarget {
      static OPEN=1;static CONNECTING=0;static CLOSED=3;readyState=0;
      constructor(url){super();this.url=url;queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
@@ -35,6 +36,17 @@ const assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight>innerHeight+2),false,'desktop workbench must fit the viewport with a long strategy list');
  assert(await page.getByRole('complementary',{name:'策略与扫描器'}).evaluate(el=>el.scrollHeight>el.clientHeight),'strategy rail must own its scrolling');
  await page.screenshot({path:'/private/tmp/ati-workbench-desktop.png',fullPage:true});
+ const positionTrigger=page.getByRole('region',{name:'全账户持仓与订单'}).getByRole('table').first().getByRole('button',{name:'详情',exact:true}).first();
+ await positionTrigger.click();
+ await page.getByRole('dialog').waitFor();
+ await page.getByRole('tab',{name:'持仓概览',exact:true}).waitFor();
+ assert(await page.getByRole('dialog').getByText('账户净持仓不代表策略归属；当前没有已验证的策略持仓分配。').count(),'position ownership must not be invented from a symbol match');
+ await page.screenshot({path:'/private/tmp/ati-workbench-position.png',fullPage:true});
+ await page.getByRole('tab',{name:'风险与退出',exact:true}).click();
+ await page.getByRole('tab',{name:'归属与诊断',exact:true}).click();
+ await page.mouse.click(1,1);
+ await page.getByRole('dialog').waitFor({state:'hidden'});
+ assert(await positionTrigger.evaluate(el=>document.activeElement===el),'position modal restores focus after outside dismissal');
  await page.waitForTimeout(250);
  const beforeIdle=requests.length;
  await page.clock.install();

@@ -14,11 +14,14 @@ const store=configureStore({reducer:()=>({auth:{token:'fixture',user:{roles:['ad
 try {
   globalThis.fetch=async(input)=>{
     const url=String(input);reads.push(url);
-    const result=url.includes('broker-adapter-types')?[]:url.endsWith('/accounts')?group:url.includes('equity')?{items:[]}:url.includes('/flex')?{}:{profiles:[profile]};
+    const result=url.includes('broker-adapter-types')?[]:url.endsWith('/accounts')?group:url.includes('equity')?{items:[]}:url.includes('/flex')?{}:{profiles:[{...profile,profile_id:'other',display_name:'Other saved account',active:false},profile]};
     return new Response(JSON.stringify(result));
   };
   const ui=render(<Provider store={store}><BrokerAccountsModal open onClose={()=>{}}/></Provider>);
-  fireEvent.click(await ui.findByRole('button',{name:/View LIVE/}));
+  await ui.findByRole('button',{name:/View LIVE/});
+  assert(ui.getByRole('heading',{name:'IB connection'}),'The active profile is selected even when an inactive profile sorts first');
+  assert(!reads.some(url=>url.includes('/other/accounts')),'Opening the dialog does not load a hidden inactive account detail');
+  fireEvent.click(ui.getByRole('button',{name:/View LIVE/}));
   await waitFor(()=>assert(reads.some(url=>url.includes('live')&&url.includes('equity'))));
   assert(!ui.queryByText('12345'),'another account must not inherit the execution account equity');
   fireEvent.click(ui.getByRole('button',{name:'Order settings'}));

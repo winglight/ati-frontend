@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -8,6 +9,8 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
+import { Link } from 'react-router-dom';
+import { useWorkspaceTools } from '../features/workbench/WorkspaceToolsContext';
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
     return '—';
@@ -28,7 +31,7 @@ const formatTimestamp = (value: string | null | undefined): string => {
       second: '2-digit'
     }).format(date);
   } catch (error) {
-    console.warn('格式化时间失败', error);
+    console.warn(wt("格式化时间失败"), error);
     return value;
   }
 };
@@ -63,7 +66,10 @@ interface InfoItem {
 }
 
 function SettingsPage() {
+  useWorkbenchLocale();
   const dispatch = useAppDispatch();
+  const { openTool } = useWorkspaceTools();
+  const account = useAppSelector(state => state.account.summary);
   const { info, services, infoStatus, servicesStatus, infoError, servicesError, infoUpdatedAt, servicesUpdatedAt } =
     useAppSelector((state) => state.system);
   const { t } = useTranslation();
@@ -155,8 +161,9 @@ function SettingsPage() {
         description={t('settings.page.description')}
         actions={headerActions}
       />
+      <div className={styles.overviewStrip}><div><span>{wt("运行版本")}</span><strong>{info?.version ?? '—'}</strong></div><div><span>{wt("服务在线")}</span><strong>{services.filter(service => service.status === 'online').length}/{services.length}</strong></div><div><span>{wt("当前账户")}</span><strong>{account?.accountId ?? '—'}</strong></div><div><span>{wt("更新时间")}</span><strong>{formatTimestamp(infoUpdatedAt ?? info?.timestamp)}</strong></div></div>
       <div className={styles.pageContent}>
-        <section className={styles.systemSection}>
+        <div className={styles.infoColumns}><section className={styles.systemSection}><h2>{wt("系统信息")}</h2>
           {infoStatus === 'failed' && info ? <div className={styles.errorBanner}>{infoError}</div> : null}
           <div className={styles.infoGrid}>
             {infoItems.map((item) => (
@@ -166,7 +173,7 @@ function SettingsPage() {
               </div>
             ))}
           </div>
-        </section>
+        </section><section className={styles.systemSection}><h2>{wt("管理入口")}</h2><div className={styles.managementLinks}>{([['accounts',wt("账户管理")],['ai','AI Provider'],['market',wt("行情与数据")],['configuration',wt("运行配置")],['notifications',wt("通知中心")],['logs',wt("系统日志")]] as const).map(([tool,label]) => <button type="button" key={tool} onClick={() => openTool(tool)}>{label} ›</button>)}<Link to="/docs">{wt("使用帮助 ›")}</Link><Link to="/audit">{wt("执行审计 ›")}</Link></div></section></div>
 
         <section className={styles.servicesSection}>
           <div className={styles.servicesHeader}>

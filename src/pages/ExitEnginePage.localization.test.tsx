@@ -50,14 +50,15 @@ try {
   const view = render(<Provider store={fixtureStore}><MemoryRouter><ExitEnginePage /></MemoryRouter></Provider>);
   await waitFor(() => assert(view.container.textContent?.includes('Custom Exit Template'), 'Fixture data should load'));
   assert(view.getAllByText('Fixed RR').length > 0, 'English mode labels should render');
+  assert(!requests.some(request => /\/(logs|orders)(\?|$)/.test(request.url)), 'Hidden log and order views must not be read');
+  fireEvent.click(view.getByRole('tab', {name:'Logs & orders'}));
+  await waitFor(() => assert(view.queryByRole('button', {name:'raw-order-1'}), 'Visible order page should load'));
   const loadedRequests = requests.length;
   fireEvent.click(view.getByRole('button', { name: 'raw-order-1' }));
   assert(view.getByText('Order Details'), 'Read-only order details should open');
   assert(view.container.textContent?.includes('machine-raw-42'), 'Original machine IDs should be visible');
   await act(async () => { await i18n.changeLanguage('zh'); });
-  assert(view.getAllByText('固定 RR').length > 0, 'Mode labels should update after import and while mounted');
-  assert(!view.container.textContent?.includes('Fixed RR'), 'No stale English mode label should remain');
-  assert(view.container.textContent?.includes('95.00') && view.container.textContent?.includes('110.00'), 'Language changes must retain computed exit prices');
+  assert(!view.container.textContent?.includes('Fixed RR'), 'Hidden mode panels must not leave stale English labels');
   assert(view.container.textContent?.includes('已成交') && view.container.textContent?.includes('卖出'), 'Closing-order status and action should translate');
   assert(view.container.textContent?.includes('Custom Alpha Strategy') && view.container.textContent?.includes('raw_reason_unchanged') && view.container.textContent?.includes('raw_exit_triggered: raw-rule-1'), 'Custom names, raw reasons, and log events must be preserved');
   assert(requests.length === loadedRequests, 'Changing language and opening details must not refetch or write runtime state');
@@ -66,8 +67,13 @@ try {
   fireEvent.click(view.getByRole('button', { name: 'raw-order-1' }));
   assert(view.getByText('订单详情'), 'Read-only details must reopen in Chinese');
   await act(async () => { await i18n.changeLanguage('en'); });
-  assert(view.getByText('Order Details') && view.getAllByText('Fixed RR').length > 0, 'Switching back must refresh page and open modal');
+  assert(view.getByText('Order Details'), 'Switching back must refresh the open modal');
   fireEvent.click(view.getByRole('button', { name: 'Close' }));
+  fireEvent.click(view.getByRole('tab', {name:'Asset applications'}));
+  assert(view.getAllByText('Fixed RR').length > 0, 'Application labels render in the selected language');
+  fireEvent.click(view.getByRole('tab', {name:'Runtime'}));
+  assert(view.container.textContent?.includes('95.00') && view.container.textContent?.includes('110.00'), 'Language changes retain computed exit prices');
+  assert(requests.length === loadedRequests, 'Returning to a cached summary must not refetch');
   assert(requests.every((request) => request.method === 'GET'), 'The entire read-only flow must preserve the GET-only boundary');
 } finally {
   cleanup();

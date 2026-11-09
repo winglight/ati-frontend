@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { AnyAction } from 'redux';
 import type { AppDispatch } from '@store/index';
@@ -15,6 +16,7 @@ import styles from './LiveChartPane.module.css';
 export default function LiveChartPane({initialSymbol, symbols = [], orders = [], overlays = [], tradeMarkers = [], height = 320}: {
   initialSymbol: string; symbols?: SymbolInfo[]; orders?: OrderItem[]; overlays?: PriceOverlay[]; tradeMarkers?: TradeMarker[]; height?: number;
 }) {
+  useWorkbenchLocale();
   const paneId = useId();
   const appDispatch = useAppDispatch();
   const {scopeKey, getToken} = useAuthenticatedScope();
@@ -74,11 +76,11 @@ export default function LiveChartPane({initialSymbol, symbols = [], orders = [],
   const options = useMemo(() => Array.from(new Set([symbol, initialSymbol, ...symbols.map((item) => item.symbol)].filter(Boolean))), [initialSymbol, symbol, symbols]);
   return <div ref={rootRef} className={styles.pane}>
     <div className={styles.toolbar}>
-      <select aria-label="图表品种" value={symbol} onChange={(event) => {setLocked(true); setSymbol(event.target.value);}}>{options.map((value) => <option key={value}>{value}</option>)}</select>
-      <select aria-label="K线周期" value={timeframe} onChange={(event) => setTimeframe(event.target.value)}>{['1m', '5m', '15m', '1h', '1d'].map((value) => <option key={value}>{value}</option>)}</select>
-      <button type="button" aria-pressed={locked} onClick={() => setLocked((value) => !value)} title="锁定后切换策略不改变本图">{locked ? '已锁定' : '跟随策略'}</button>
-      <button type="button" onClick={() => setRevision((value) => value + 1)} aria-label="重新读取当前图表">↻</button>
-      {document.fullscreenEnabled ? <button type="button" onClick={() => {if(fullscreen) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen();}} aria-label={fullscreen ? '退出全屏' : '全屏图表'}>⛶</button> : null}
+      <select aria-label={wt("图表品种")} value={symbol} onChange={(event) => {setLocked(true); setSymbol(event.target.value);}}>{options.map((value) => <option key={value}>{value}</option>)}</select>
+      <select aria-label={wt("K线周期")} value={timeframe} onChange={(event) => setTimeframe(event.target.value)}>{['1m', '5m', '15m', '1h', '1d'].map((value) => <option key={value}>{value}</option>)}</select>
+      <button type="button" aria-pressed={locked} onClick={() => setLocked((value) => !value)} title={wt("锁定后切换策略不改变本图")}>{locked ? wt("已锁定") : wt("跟随策略")}</button>
+      <button type="button" onClick={() => setRevision((value) => value + 1)} aria-label={wt("重新读取当前图表")}>↻</button>
+      {document.fullscreenEnabled ? <button type="button" onClick={() => {if(fullscreen) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen();}} aria-label={fullscreen ? wt("退出全屏") : wt("全屏图表")}>⛶</button> : null}
       <span role="status">{state.subscription.connectionStatus}</span>
     </div>
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}

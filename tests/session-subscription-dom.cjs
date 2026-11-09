@@ -26,6 +26,7 @@ const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
+  wt:key=>require('../src/i18n/locales/workbench.en.json')[key]??key,useWorkbenchLocale:()=>{},
   language:'en',resolvedLanguage:'en',
   fetchExitEngineSummary:async()=>{exitReads++;return exitPending??{items:[],logs:[],orders:[],intents:[],timestamp:null};},normalizeExitEngineSummary:x=>x,
   isAnonymousAccessAllowed:()=>false,licenseRealtimeRequested:()=>({type:'noop'}),

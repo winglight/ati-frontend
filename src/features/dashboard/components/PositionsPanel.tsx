@@ -1,4 +1,5 @@
-import Modal from '@components/modals/Modal';
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
+import PositionDetailModal from '@components/modals/PositionDetailModal';
 import {
   memo,
   useCallback,
@@ -547,6 +548,7 @@ function PositionsPanel({
   onMoveWatchlistItem,
   watchlistTokenProvider
 }: PositionsPanelProps) {
+  useWorkbenchLocale();
   const { t } = useTranslation();
   const [detailPositionId, setDetailPositionId] = useState<string | null>(null);
   const [showWatchlist, setShowWatchlist] = useState(false);
@@ -1053,10 +1055,10 @@ function PositionsPanel({
     );
     const detailPosition = sortedPositions.find((position) => position.id === detailPositionId);
     return compact ? <>
-      <table className={styles.positionTable}><thead><tr><th>品种 / 方向</th><th>数量</th><th>均价</th><th>浮盈亏</th><th>操作</th></tr></thead><tbody>
-        {sortedPositions.map((position) => <tr key={position.id}><td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button> {position.direction === 'long' ? '多' : '空'}</td><td>{Math.abs(position.quantity)}</td><td>{formatPriceWithTick(position.avgPrice, position.symbol)}</td><td className={position.pnl >= 0 ? styles.valuePositive : styles.valueNegative}>{position.pnl >= 0 ? '+' : ''}{position.pnl.toFixed(2)}</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>详情</button></td></tr>)}
+      <table className={styles.positionTable}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("数量")}</th><th>{wt("均价")}</th><th>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
+        {sortedPositions.map((position) => <tr key={position.id}><td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button> {position.direction === 'long' ? wt("多") : wt("空")}</td><td>{Math.abs(position.quantity)}</td><td>{formatPriceWithTick(position.avgPrice, position.symbol)}</td><td className={position.pnl >= 0 ? styles.valuePositive : styles.valueNegative}>{position.pnl >= 0 ? '+' : ''}{position.pnl.toFixed(2)}</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>{wt("详情")}</button></td></tr>)}
       </tbody></table>
-      {detailPosition ? <Modal open title={`${detailPosition.localSymbol ?? detailPosition.symbol} · 持仓详情`} onClose={() => setDetailPositionId(null)}>{renderCard(detailPosition, sortedPositions.indexOf(detailPosition))}</Modal> : null}
+      {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={resolvePositionTarget(detailPosition)} atr={resolvePositionAtr(detailPosition)} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition))}/> : null}
     </> : <div className={styles.cardsList}>{sortedPositions.map(renderCard)}</div>;
   };
 
@@ -1491,7 +1493,7 @@ function PositionsPanel({
   return (
     <div className={styles.card}>
       {positionAccountTabs}
-      {compact ? <div className={styles.workspaceTabs} role="tablist" aria-label="持仓与自选"><button type="button" role="tab" aria-selected={!showWatchlist} onClick={() => setShowWatchlist(false)}>当前持仓 {positions.length}</button><button type="button" role="tab" aria-selected={showWatchlist} onClick={() => setShowWatchlist(true)}>自选列表</button></div> : null}
+      {compact ? <div className={styles.workspaceTabs} role="tablist" aria-label={wt("持仓与自选")}><button type="button" role="tab" aria-selected={!showWatchlist} onClick={() => setShowWatchlist(false)}>{wt("当前持仓")}{positions.length}</button><button type="button" role="tab" aria-selected={showWatchlist} onClick={() => setShowWatchlist(true)}>{wt("自选列表")}</button></div> : null}
       {!compact || !showWatchlist ? renderPositionsTab() : null}
       {!compact ? <div className={styles.watchlistDivider} /> : null}
       {!compact || showWatchlist ? renderWatchlistSection() : null}

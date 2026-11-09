@@ -32,6 +32,15 @@ import i18n, { useTranslation } from '@i18n';
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
+const auditToolLabel = (tool: AuditToolDefinition, field: 'title' | 'description'): string => {
+  const english: Record<string, {title: string; description: string}> = {
+    services_healthz_check: {title: 'Service health check', description: 'Check managed service health and core functional endpoints.'},
+    spec_strategy_signal_check: {title: 'SPEC strategy signal check', description: 'Inspect subscriptions, processing, signals, risk and orders to identify why a deployment has not traded.'},
+    orders_sync_reconcile: {title: 'Order sync and consistency repair', description: 'Request the native order backfill and verify order, fill and position consistency.'}
+  };
+  return l(english[tool.id]?.[field] ?? tool[field], tool[field]);
+};
+
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
     return '—';
@@ -776,8 +785,8 @@ function AuditPage() {
   const toolboxMenuItems = [
       ...toolboxTools.map((tool) => ({
         id: tool.id,
-        title: tool.title,
-        description: tool.description,
+        title: auditToolLabel(tool, 'title'),
+        description: auditToolLabel(tool, 'description'),
         category: tool.category,
         kind: 'tool' as const
       })),
@@ -854,7 +863,7 @@ function AuditPage() {
           </article>
         </section>
 
-        <section className={styles.panel}>
+        <details className={styles.additionalDetails}><summary>{l('Collector diagnostics', 'Collector 诊断')} · {collectorStats?.available ? l('Online', '在线') : l('Unavailable', '不可用')}</summary>        <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <h2>Watchdog Collector</h2>
             <span className={styles.panelMeta}>{collectorStats?.available ? l('Online', '在线') : l('Unavailable', '不可用')}</span>
@@ -881,9 +890,10 @@ function AuditPage() {
             <span>{l('Last forwarded:', '最近转发:')} {formatTimestamp(collectorStats?.lastForwardAt)}</span>
           </div>
           {collectorStats?.detail ? <div className={styles.warningBanner}>{collectorStats.detail}</div> : null}
-        </section>
+        </section></details>
 
-        <section className={styles.panel}>
+        <section className={styles.panel}><div className={styles.panelHeader}><h2>{l('Event funnel', '事件漏斗')}</h2></div><div className={styles.funnelStrip}>{(funnel?.stages ?? []).map(stage => <button type="button" key={stage.stage} onClick={() => setStageDetailModalStage(stage.stage)}><strong>{stage.total}</strong><span>{STAGE_LABELS[stage.stage] ?? stage.stage}</span><small>{l('View event chain', '查看事件链路')} ›</small></button>)}</div></section>
+        <details className={styles.additionalDetails}><summary>{l('Full funnel event table', '完整漏斗事件表')}</summary>        <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <h2>{l('Funnel Stages', '漏斗阶段')}</h2>
             <span className={styles.panelMeta}>
@@ -958,7 +968,7 @@ function AuditPage() {
               </tbody>
             </table>
           </div>
-        </section>
+        </section></details>
 
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
@@ -1109,8 +1119,8 @@ function AuditPage() {
                   {selectedTool ? (
                     <>
                       <div className={styles.toolboxSectionHeader}>
-                        <h3>{selectedTool.title}</h3>
-                        <span>{selectedTool.description}</span>
+                        <h3>{auditToolLabel(selectedTool, 'title')}</h3>
+                        <span>{auditToolLabel(selectedTool, 'description')}</span>
                       </div>
                       <div className={styles.toolboxParams}>
                         {Object.keys(selectedTool.defaultParams).length === 0 ? (

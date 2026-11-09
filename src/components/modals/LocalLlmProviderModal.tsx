@@ -255,7 +255,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     <Modal
       open={open}
       onClose={() => { setShowHelp(false); setSelectedGrant(null); onClose(); }}
-      size="lg"
+      size="default"
       compactHeader
       title={t('spec_panel.provider.title')}
       headerActions={canConfigure && isLocalAgent ? <button type="button" className={styles.secondaryButton}

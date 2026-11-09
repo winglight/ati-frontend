@@ -162,7 +162,7 @@ const StatsCards = ({
         </div>
       </div>
       <div className={styles.statsGrid}>
-        {cards.map((card) => (
+        {cards.slice(0, 4).map((card) => (
           <article key={card.label} className={styles.statsCard}>
             <span className={styles.statsLabel}>{card.label}</span>
             <strong
@@ -177,6 +177,20 @@ const StatsCards = ({
           </article>
         ))}
       </div>
+      <details className={styles.moreStats}><summary>{i18n.language.startsWith('en') ? 'More performance metrics' : '更多绩效指标'}</summary><div className={styles.statsGrid}>        {cards.slice(4).map((card) => (
+          <article key={card.label} className={styles.statsCard}>
+            <span className={styles.statsLabel}>{card.label}</span>
+            <strong
+              className={clsx(styles.statsValue, {
+                [styles.positive]: card.tone === 'positive',
+                [styles.negative]: card.tone === 'negative'
+              })}
+            >
+              {card.value}
+            </strong>
+            <span className={styles.statsFootnote} title={card.tooltip}>{card.footnote}</span>
+          </article>
+        ))}</div></details>
     </section>
   );
 };

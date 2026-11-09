@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import clsx from 'clsx';
@@ -35,7 +36,6 @@ import LiveChartPane from '@features/workbench/LiveChartPane';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { AccountRealtimeClient } from '@services/accountRealtime';
-import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 
 import type { PriceOverlay } from '@features/dashboard/components/CandlestickChart';
@@ -464,6 +464,7 @@ const createEmptyOverview = (): PnLCalendarOverview => ({
 
 
 function MobileMonitorPage() {
+  useWorkbenchLocale();
   useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -497,7 +498,7 @@ function MobileMonitorPage() {
   });
   const [positionIndex, setPositionIndex] = useState(0);
   const [showAllPositions, setShowAllPositions] = useState(false);
-  const [reviewWorkspace, setReviewWorkspace] = useState<'calendar' | 'journals'>('calendar');
+  const [reviewWorkspace, setReviewWorkspace] = useState<'calendar' | 'journals' | 'equity' | 'strategies'>('calendar');
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [journalId, setJournalId] = useState<number | null>(null);
   const [journal, setJournal] = useState<TradeLogRecord | null>(null);
@@ -519,6 +520,7 @@ function MobileMonitorPage() {
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
   const calendarScope = JSON.stringify([scopeKey, calendarAnchor]);
   const calendarAvailable = overviewStatus === 'succeeded' && loadedCalendarScope === calendarScope;
+  const [equityRange, setEquityRange] = useState<EquityRange>('week');
   const [equityRows, setEquityRows] = useState<BrokerAccountEquityRow[]>([]);
   const [tradeLogs, setTradeLogs] = useState<TradeLogRecord[]>([]);
   const [tradeLogsStatus, setTradeLogsStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
@@ -626,7 +628,7 @@ function MobileMonitorPage() {
       return;
     }
     let cancelled = false;
-    const range = resolveRangeDates('week');
+    const range = resolveRangeDates(equityRange);
     void fetchBrokerAccountEquity(token, brokerAccountId, { start: range.start, end: range.end })
       .then((payload) => {
         if (!cancelled) {
@@ -637,7 +639,7 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [accountLoaded, brokerAccountId, ledgerRevision, scopeKey, getToken]);
+  }, [accountLoaded, brokerAccountId, ledgerRevision, scopeKey, getToken, equityRange]);
 
   useEffect(() => {
     const token = getToken();
@@ -947,10 +949,10 @@ function MobileMonitorPage() {
     <div className={styles.mobilePage}>
       <div className={styles.mobileFrame}>
         <header className={styles.topBar}>
-          <button type="button" className={styles.brand} onClick={() => openTool('accounts')}>ATI <small>交易系统</small></button>
+          <button type="button" className={styles.brand} onClick={() => openTool('accounts')}>ATI <small>{wt("交易系统")}</small></button>
           <div className={styles.topMeta}>
             {rejectedOrders.length > 0 ? <span className={styles.dangerPill}>{l('Issues', '异常')} {rejectedOrders.length}</span> : null}
-            <button type="button" className={styles.ghostButton} aria-label="打开通知中心" onClick={() => openTool('notifications')}>通知{notificationsState.unreadCount ? ` ${notificationsState.unreadCount}` : ''}</button>
+            <button type="button" className={styles.ghostButton} aria-label={wt("打开通知中心")} onClick={() => openTool('notifications')}>{wt("通知")}{notificationsState.unreadCount ? ` ${notificationsState.unreadCount}` : ''}</button>
           </div>
         </header>
         <main
@@ -971,10 +973,11 @@ function MobileMonitorPage() {
                   </div>
                 </div>
                 <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('Open equity curve', '打开权益曲线')}>
-                  <span>{l('Equity curve · 1W', '权益曲线 · 一周')}</span>
-                  {equityPoints.length ? <LineChart points={equityPoints} compact /> : <small>暂无历史权益序列</small>}
+                  <span>{l('Equity curve', '权益曲线')}</span>
+                  {equityPoints.length ? <LineChart points={equityPoints} compact /> : <small>{wt("暂无历史权益序列")}</small>}
                 </button>
               </div>
+              <div className={styles.rangeSwitch} aria-label={wt("概览权益区间")}>{(['week','month','year','ytd'] as const).map((value,index) => <button type="button" key={value} aria-pressed={equityRange === value} className={clsx(equityRange === value && styles.rangeSwitchActive)} onClick={() => setEquityRange(value)}>{['1W','1M','1Y','YTD'][index]}</button>)}</div>
               <div className={styles.heroMetrics}>
                 <div><span>{l('Available Funds', '可用资金')}</span><strong>{formatMoney(account?.available)}</strong></div>
                 <div><span>{l('Total PnL', '总盈亏')}</span><strong>{account?.pnlRealized != null && account.pnlUnrealized != null ? formatSignedMoney(account.pnlRealized + account.pnlUnrealized) : '—'}</strong></div>
@@ -983,12 +986,12 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.sectionHeader}>
               <h3>{l('Positions', '持仓')} ({positions.length})</h3>
-              <button type="button" className={styles.linkButton} onClick={() => setShowAllPositions((value) => !value)}>{showAllPositions ? '聚焦持仓' : '全部'} ›</button>
+              <button type="button" className={styles.linkButton} onClick={() => setShowAllPositions((value) => !value)}>{showAllPositions ? wt("聚焦持仓") : wt("全部")} ›</button>
             </div>
             {!showAllPositions && positions.length > 1 ? <div className={styles.positionSwitcher}>
-              <button type="button" aria-label="上一持仓" onClick={() => setPositionIndex((value) => (value - 1 + positions.length) % positions.length)}>‹</button>
+              <button type="button" aria-label={wt("上一持仓")} onClick={() => setPositionIndex((value) => (value - 1 + positions.length) % positions.length)}>‹</button>
               {positions.map((position, index) => <button type="button" key={position.id} aria-pressed={index === positionIndex % positions.length} onClick={() => setPositionIndex(index)}>{position.localSymbol ?? position.symbol}</button>)}
-              <button type="button" aria-label="下一持仓" onClick={() => setPositionIndex((value) => (value + 1) % positions.length)}>›</button>
+              <button type="button" aria-label={wt("下一持仓")} onClick={() => setPositionIndex((value) => (value + 1) % positions.length)}>›</button>
             </div> : null}
             <div className={styles.positionList}>
               {positions.length ? (showAllPositions ? positions : [positions[positionIndex % positions.length]]).map((position) => {
@@ -1076,11 +1079,11 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.listStack}>
               {ordersState.error ? <div role="alert" className={styles.negative}>{ordersState.error}<button type="button" className={styles.ghostButton} onClick={() => void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }))}>{l('Retry', '重试')}</button></div> : null}
-              {displayedOrders.length ? <table className={styles.mobileOrderTable}><thead><tr><th>品种 / 状态</th><th>数量 / 价格</th><th>损益 / 操作</th></tr></thead><tbody>{displayedOrders.map((order) => <tr key={order.id}>
-                <td><button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline',symbol:order.symbol})}>{order.symbol}</button><small>{order.side === 'buy' ? '买入' : '卖出'} · {normalizeStatusLabel(order.status)}</small><span className={styles.orderId}>#{order.id}</span></td>
+              {displayedOrders.length ? <table className={styles.mobileOrderTable}><thead><tr><th>{wt("品种 / 状态")}</th><th>{wt("数量 / 价格")}</th><th>{wt("损益 / 操作")}</th></tr></thead><tbody>{displayedOrders.map((order) => <tr key={order.id}>
+                <td><button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline',symbol:order.symbol})}>{order.symbol}</button><small>{order.side === 'buy' ? wt("买入") : wt("卖出")} · {normalizeStatusLabel(order.status)}</small><span className={styles.orderId}>#{order.id}</span></td>
                 <td><strong>{order.filled} / {order.quantity}</strong><small>@ {resolveOrderPrice(order) == null ? '—' : formatNumber(resolveOrderPrice(order))}</small><small>{formatTime(resolveOrderTime(order))}</small></td>
-                <td><strong className={(resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(resolveOrderPnl(order))}</strong><button type="button" className={styles.linkButton} onClick={() => openOrderSheet(order)}>详情</button>{order.status === 'working' || order.status === 'pending' ? <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, `撤销订单 #${order.id}`)} disabled={ordersState.cancellingIds.includes(order.id)} onClick={() => handleCancelOrder(order)}>撤单</button> : null}</td>
-              </tr>)}</tbody></table> : <div className={styles.emptyState}>{ordersState.status === 'loading' ? '订单加载中…' : '当前范围暂无订单。'}</div>}
+                <td><strong className={(resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(resolveOrderPnl(order))}</strong><button type="button" className={styles.linkButton} onClick={() => openOrderSheet(order)}>{wt("详情")}</button>{order.status === 'working' || order.status === 'pending' ? <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, wt('撤销订单 #{{id}}',{id:order.id}))} disabled={ordersState.cancellingIds.includes(order.id)} onClick={() => handleCancelOrder(order)}>{wt("撤单")}</button> : null}</td>
+              </tr>)}</tbody></table> : <div className={styles.emptyState}>{ordersState.status === 'loading' ? wt("订单加载中…") : wt("当前范围暂无订单。")}</div>}
 
             </div>
             <div className={styles.headerActions} aria-label={l('Order pagination', '订单分页')}>
@@ -1090,30 +1093,32 @@ function MobileMonitorPage() {
             </div>
           </section>
 
-          <section className={styles.panel} hidden={activeModule !== 'strategies'} aria-label="策略">
-            <div className={styles.tabs} role="tablist" aria-label="策略工作区">
-              <button type="button" role="tab" aria-selected={strategyWorkspace === 'strategies'} className={styles.tabButton} onClick={() => setStrategyWorkspace('strategies')}>策略</button>
+          <section className={styles.panel} hidden={activeModule !== 'strategies'} aria-label={wt("策略")}>
+            <div className={styles.tabs} role="tablist" aria-label={wt("策略工作区")}>
+              <button type="button" role="tab" aria-selected={strategyWorkspace === 'strategies'} className={styles.tabButton} onClick={() => setStrategyWorkspace('strategies')}>{wt("策略")}</button>
               {screenersVisible ? <button type="button" role="tab" aria-selected={strategyWorkspace === 'screeners'} className={styles.tabButton} onClick={() => setStrategyWorkspace('screeners')}>Screener</button> : null}
             </div>
-            {activeModule === 'strategies' ? <Suspense fallback={<p role="status">正在加载当前工作区…</p>}>{strategyWorkspace === 'strategies' || !screenersVisible ? <SpecStrategiesPanel focused /> : <ScreenersPanel />}</Suspense> : null}
+            {activeModule === 'strategies' ? <Suspense fallback={<p role="status">{wt("正在加载当前工作区…")}</p>}>{strategyWorkspace === 'strategies' || !screenersVisible ? <SpecStrategiesPanel focused /> : <ScreenersPanel />}</Suspense> : null}
           </section>
 
           <section className={styles.panel} hidden={activeModule !== 'charts'} aria-label={l('Charts', '图表')}>
             <div className={styles.pageHeader}>
               <div>
-                <h1 className={styles.pageTitle}>复盘</h1>
+                <h1 className={styles.pageTitle}>{wt("复盘")}</h1>
                 <div className={styles.pageSub}>{l('New York trading day', '纽约交易日')}</div>
               </div>
               {calendarAvailable ? <span className={overview.monthSummary.netPnl >= 0 ? styles.riskPill : styles.dangerPill}>
                 {overview.monthSummary.netPnl >= 0 ? l('Profitable This Month', '本月盈利') : l('Loss This Month', '本月亏损')}
               </span> : null}
             </div>
-            <div className={styles.tabs} role="tablist" aria-label="复盘工作区">
-              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'calendar'} onClick={() => setReviewWorkspace('calendar')}>盈亏日历</button>
-              <button type="button" className={styles.tabButton} onClick={() => setSheet({type:'equityCurve'})}>权益曲线</button>
-              <button type="button" className={styles.tabButton} onClick={() => setPerformanceOpen(true)}>策略比较</button>
-              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'journals'} onClick={() => setReviewWorkspace('journals')}>交易日志</button>
+            <div className={styles.tabs} role="tablist" aria-label={wt("复盘工作区")}>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'calendar'} onClick={() => setReviewWorkspace('calendar')}>{wt("盈亏日历")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'equity'} onClick={() => setReviewWorkspace('equity')}>{wt("权益曲线")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'strategies'} onClick={() => setReviewWorkspace('strategies')}>{wt("策略比较")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'journals'} onClick={() => setReviewWorkspace('journals')}>{wt("交易日志")}</button>
             </div>
+            {activeModule === 'charts' && reviewWorkspace === 'equity' ? <EquityCurveSheet inline onClose={() => setReviewWorkspace('calendar')} brokerAccountId={brokerAccountId}/> : null}
+            {activeModule === 'charts' && reviewWorkspace === 'strategies' ? <Suspense fallback={null}><SpecPerformanceModal inline open onClose={() => setReviewWorkspace('calendar')}/></Suspense> : null}
             {reviewWorkspace === 'calendar' ? <>
             {calendarAvailable ? <div className={styles.summaryCard}>
               <div className={styles.metricGrid}>
@@ -1166,9 +1171,9 @@ function MobileMonitorPage() {
               </button>
             </div>
             <div className={styles.listStack}>
-              {tradeLogs.length ? <select aria-label="选择交易日志" value={focusedJournal?.id ?? ''} onChange={(event) => setJournalId(Number(event.target.value))}>{tradeLogs.map((log) => <option key={log.id} value={log.id}>{log.date} · {log.type}</option>)}</select> : null}
+              {tradeLogs.length ? <select aria-label={wt("选择交易日志")} value={focusedJournal?.id ?? ''} onChange={(event) => setJournalId(Number(event.target.value))}>{tradeLogs.map((log) => <option key={log.id} value={log.id}>{log.date} · {log.type}</option>)}</select> : null}
               {journalError ? <p role="alert">{journalError}</p> : null}
-              {focusedJournal && !journal && !journalError ? <p role="status">正在读取当前日志…</p> : null}
+              {focusedJournal && !journal && !journalError ? <p role="status">{wt("正在读取当前日志…")}</p> : null}
               {journal ? [journal].map((log) => (
                 <article key={log.id ?? `${log.date}-${log.type}`} className={styles.logCard}>
                   <div>
@@ -1210,53 +1215,29 @@ function MobileMonitorPage() {
                 <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div>{l('View status in Strategies', '进入策略查看状态')}</div></div>
               </div>
             </div>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Notifications', '通知')}</h3>
-              <span className={styles.smallText}>{l('Severe', '严重')} {severeNotifications.length}</span>
-            </div>
-            <div className={styles.listStack}>
-              {notificationsState.items.slice(0, 5).map((item) => {
-                const content = resolveNotificationContent(item);
-                return (
-                <article
-                  key={item.id}
-                  className={clsx(styles.logCard, styles.noticeCard, {
-                    [styles.noticeDanger]: item.severity === 'error',
-                    [styles.noticeWarn]: item.severity === 'warning'
-                  })}
-                >
-                  <div>
-                    <div className={styles.listTitle}>{content.title}</div>
-                    <div className={styles.listSub}>{content.message}</div>
-                  </div>
-                  <div className={styles.smallText}>{formatTime(item.timestamp)}</div>
-                </article>
-                );
-              })}
-              {!notificationsState.items.length ? <div className={styles.emptyState}>{l('No notifications.', '暂无通知。')}</div> : null}
-            </div>
+            <button type="button" className={styles.issueStrip} onClick={() => openTool('notifications')}><span>{wt("通知与运行问题")}</span><strong>{unreadNotifications.length} {wt("条未读 ·")}{severeNotifications.length} {wt("条严重")}</strong><span>›</span></button>
             <div className={styles.sectionHeader}>
               <h3>{l('Quick Links', '快捷入口')}</h3>
               <span className={styles.smallText}>{l('Operations', '运行管理')}</span>
             </div>
             <div className={styles.serviceGrid}>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/settings')}>服务诊断</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('notifications')}>通知中心</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/risk-rules')}>风险概览</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/exit-engine')}>退出引擎</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/spec-runtime')}>策略库</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/reports')}>绩效报表</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/settings')}>{wt("服务诊断")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('notifications')}>{wt("通知中心")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/risk-rules')}>{wt("风险概览")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/exit-engine')}>{wt("退出引擎")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/spec-runtime')}>{wt("策略库")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/reports')}>{wt("绩效报表")}</button>
             </div>
-            <div className={styles.sectionHeader}><h3>管理与设置</h3></div>
+            <div className={styles.sectionHeader}><h3>{wt("管理与设置")}</h3></div>
             <div className={styles.serviceGrid}>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('accounts')}>账户管理</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('market')}>行情与订阅</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('accounts')}>{wt("账户管理")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('market')}>{wt("行情与订阅")}</button>
               <button type="button" className={styles.serviceCell} onClick={() => openTool('ai')}>AI / MCP</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('configuration')}>运行配置</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('logs')}>系统日志</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/audit')}>订单审计</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('configuration')}>{wt("运行配置")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('logs')}>{wt("系统日志")}</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/audit')}>{wt("订单审计")}</button>
             </div>
-            <div className={styles.headerActions}><button type="button" className={styles.ghostButton} onClick={() => openTool('user')}>用户与偏好</button><Link to="/docs">使用帮助</Link><Link to="/">桌面工作台</Link><Link to="/screeners">完整 Screener</Link></div>
+            <div className={styles.headerActions}><button type="button" className={styles.ghostButton} onClick={() => openTool('user')}>{wt("用户与偏好")}</button><Link to="/docs">{wt("使用帮助")}</Link><Link to="/">{wt("桌面工作台")}</Link><Link to="/screeners">{wt("完整 Screener")}</Link></div>
           </section>
         </main>
 
@@ -1320,13 +1301,14 @@ export function MobileMonitorSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  useWorkbenchLocale();
   const dialogRef = useRef<HTMLElement>(null);
   const { handleBackdropClick, layer } = useTopModalDismiss(true, onClose, { dialogRef });
   return (
     <>
       <button type="button" className={styles.sheetBackdrop} aria-label={closeLabel} onClick={handleBackdropClick} />
       <aside ref={dialogRef} className={`${styles.bottomSheet} ${fullscreen ? styles.fullscreenSheet : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-        <ModalDismissContext.Provider value={layer}><div className={styles.sheetNavigation}><button type="button" onClick={onClose}>‹ 返回</button><strong>{title}</strong></div>{children}</ModalDismissContext.Provider>
+        <ModalDismissContext.Provider value={layer}><div className={styles.sheetNavigation}><button type="button" onClick={onClose}>{wt("‹ 返回")}</button><strong>{title}</strong></div>{children}</ModalDismissContext.Provider>
       </aside>
     </>
   );
@@ -1436,7 +1418,7 @@ function SheetView({
   );
 }
 
-function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; brokerAccountId: string | null }) {
+function EquityCurveSheet({ onClose, brokerAccountId, inline = false }: { onClose: () => void; brokerAccountId: string | null; inline?: boolean }) {
   const { scopeKey, getToken } = useAuthenticatedScope();
   const equity = useAppSelector((state) => state.account.summary?.equity ?? 0);
   const [range, setRange] = useState<EquityRange>('week');
@@ -1471,8 +1453,7 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
 
   const points = useMemo(() => buildEquityPoints(rows, equity), [equity, rows]);
   const change = points.length > 1 ? points[points.length - 1].value - points[0].value : 0;
-  return (
-    <MobileMonitorSheet title={l('Equity curve', '权益曲线')} closeLabel={l('Close equity curve', '关闭权益曲线')} onClose={onClose}>
+  const content = (<>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
           <div>
@@ -1499,8 +1480,9 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
           <span>{points[0]?.label || resolveRangeDates(range).start}</span>
           <span>{points[points.length - 1]?.label || resolveRangeDates(range).end}</span>
         </div>
-    </MobileMonitorSheet>
+    </>
   );
+  return inline ? <div>{content}</div> : <MobileMonitorSheet title={l('Equity curve', '权益曲线')} closeLabel={l('Close equity curve', '关闭权益曲线')} onClose={onClose}>{content}</MobileMonitorSheet>;
 }
 
 const buildOrderTradeMarkers = (orders: OrderItem[], marketDate: string, bars: MarketBar[]): TradeMarker[] =>

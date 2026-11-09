@@ -3,7 +3,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--spacing-lg);
-  margin-bottom: var(--spacing-xl);
+  margin-bottom: 0;
 }
 
 .titleRow {
@@ -15,8 +15,8 @@
 
 .title {
   margin: 0;
-  font-size: 1.6rem;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 650;
   color: var(--color-text-primary);
 }
 
@@ -97,3 +97,5 @@
     align-items: flex-start;
   }
 }
+
+.backLink{display:inline-flex;color:var(--color-text-secondary);font-size:12px;margin-bottom:4px}.description{font-size:13px;margin-top:7px}.primary,.outline{min-height:30px;font-size:12px;padding:6px 10px;box-shadow:none;border-radius:4px}

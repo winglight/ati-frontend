@@ -311,6 +311,7 @@ function SpecRuntimePage() {
   const [riskEESummary, setRiskEESummary] = useState<SpecRiskEESummaryResponse | null>(null);
   const [riskEEValidation, setRiskEEValidation] = useState<SpecRiskEEValidationResponse | null>(null);
   const [riskEEEditorKind, setRiskEEEditorKind] = useState<RiskEEEditorKind>('risk');
+  const [baselineEditorOpen, setBaselineEditorOpen] = useState(false);
   const [riskEEEditorDraft, setRiskEEEditorDraft] = useState<SpecRiskEEEditablePayload | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [updateItems, setUpdateItems] = useState<SpecUpdateCheckItem[]>([]);
@@ -600,7 +601,9 @@ function SpecRuntimePage() {
       return;
     }
     let active = true;
-    void Promise.all([
+    setDeploymentDetail(null);
+    setRiskEESummary(null);
+    void Promise.allSettled([
       fetchSpecDeployment(token, selectedDeploymentId),
       fetchSpecRiskEESummary(token, selectedDeploymentId)
     ])
@@ -608,11 +611,13 @@ function SpecRuntimePage() {
         if (!active) {
           return;
         }
-        setDeploymentDetail(detail);
-        setRiskEESummary(runtimeRules);
-        if (searchParams.get('panel') === 'risk-ee') {
-          setRiskEEEditorDraft(JSON.parse(JSON.stringify(runtimeRules.editable)) as SpecRiskEEEditablePayload);
-          setRiskEEValidation(runtimeRules.validation);
+        if (detail.status === 'fulfilled') setDeploymentDetail(detail.value);
+        else setError(formatLocalSpecRequestError(detail.reason, l('Failed to load deployment', '无法加载部署')));
+        if (runtimeRules.status === 'fulfilled') setRiskEESummary(runtimeRules.value);
+        else setError(formatLocalSpecRequestError(runtimeRules.reason, l('Risk / Exit configuration is unavailable for this package', '当前策略包的风控与退出配置暂不可用')));
+        if (searchParams.get('panel') === 'risk-ee' && runtimeRules.status === 'fulfilled') {
+          setRiskEEEditorDraft(JSON.parse(JSON.stringify(runtimeRules.value.editable)) as SpecRiskEEEditablePayload);
+          setRiskEEValidation(runtimeRules.value.validation);
           setActiveModal('risk-ee');
         }
       })
@@ -1302,8 +1307,8 @@ function SpecRuntimePage() {
   return (
     <div className={`${pageStyles.page} ${styles.runtimeRoot}`}>
       <PageHeader
-        title="SPEC Runtime"
-        description="Manage SPEC packages, deployments, and workflow execution across cloud and local environments."
+        title={l("SPEC Management", "SPEC 管理")}
+        description={l("Manage local packages, deployments and runtime settings.", "管理本地策略包、部署与运行设置。") }
       />
 
       <div className={styles.page}>
@@ -1618,7 +1623,7 @@ function SpecRuntimePage() {
             <section className={styles.panel}>
               <div className={styles.sectionHeader}>
                 <div>
-                  <h2 className={styles.sectionTitle}>Deployment Detail</h2>
+                  <h2 className={styles.sectionTitle}>{l("Deployments", "部署")}</h2>
                   <p className={styles.sectionHint}>{l('Only deployments for the current SPEC are shown. Switch tabs to inspect different instances.', '只显示当前 SPEC 对应的 deployment；切换标签页即可查看不同实例。')}</p>
                 </div>
                 <div className={styles.toolbar}>
@@ -1685,19 +1690,7 @@ function SpecRuntimePage() {
 
               {packageDeployments.length > 0 ? (
                 <div className={styles.stack}>
-                  <div className={`${styles.tabBar} ${styles.deploymentTabBar}`}>
-                    {packageDeployments.map((item) => (
-                      <button
-                        key={item.deploymentId}
-                        type="button"
-                        className={`${styles.tabButton} ${item.deploymentId === selectedDeploymentId ? styles.tabButtonActive : ''}`}
-                        onClick={() => setSelectedDeploymentId(item.deploymentId)}
-                        title={`#${item.deploymentId} - ${formatSpecVersionLabel(item)}`}
-                      >
-                        #{item.deploymentId} - {formatSpecVersionLabel(item)}
-                      </button>
-                    ))}
-                  </div>
+                  <div className={styles.deploymentTable}><table className={styles.table}><thead><tr><th>{l('Name / ID', '名称 / ID')}</th><th>{l('Package version', '策略包版本')}</th><th>{l('Deployment version', '部署版本')}</th><th>{l('Status', '状态')}</th><th>{l('Actions', '操作')}</th></tr></thead><tbody>{packageDeployments.map(item => <tr key={item.deploymentId} data-selected={item.deploymentId === selectedDeploymentId}><td><button type="button" className={styles.linkButton} onClick={() => setSelectedDeploymentId(item.deploymentId)}>{formatDeploymentLabel(item)}</button></td><td>{formatSpecVersionLabel(item)}</td><td>{formatObjectVersion(item.deploymentVersion)}</td><td>{item.status}</td><td><button type="button" className={styles.linkButton} onClick={() => setSelectedDeploymentId(item.deploymentId)}>{l('Details', '详情')}</button></td></tr>)}</tbody></table></div>
                   {deploymentDetail ? (
                     <div className={styles.stack}>
                       {runtimeBlockingError ? (
@@ -1791,25 +1784,7 @@ function SpecRuntimePage() {
                               <span>{runtimeBaseline?.backtestRunId ?? 'manual'}</span>
                             </div>
                           </div>
-                          <div className={styles.stack}>
-                            <textarea
-                              className={styles.textarea}
-                              value={baselineDraftText}
-                              onChange={(event) => handleBaselineDraftChange(event.target.value)}
-                              placeholder="baseline JSON"
-                            />
-                            {baselineDraftError ? <div className={styles.feedbackError}>{baselineDraftError}</div> : null}
-                            <div className={styles.buttonRow}>
-                              <button
-                                type="button"
-                                className={styles.secondaryButton}
-                                onClick={() => void handleSaveRuntimeBaseline()}
-                                disabled={Boolean(baselineDraftError) || busyAction === 'save-runtime-baseline'}
-                              >
-                                Save Baseline
-                              </button>
-                            </div>
-                          </div>
+                          <button type="button" className={styles.secondaryButton} onClick={() => setBaselineEditorOpen(true)}>{l('Edit runtime baseline', '编辑运行基线')}</button>
                         </div>
                       </section>
                       <div className={styles.detailGrid}>
@@ -1840,6 +1815,28 @@ function SpecRuntimePage() {
           </main>
         </div>
       </div>
+
+      <Modal open={baselineEditorOpen} onClose={() => setBaselineEditorOpen(false)} title={l('Runtime baseline', '运行基线')} subtitle={l('Changes are saved only when you choose Save Baseline.', '仅在点击保存运行基线后提交修改。')} size="lg">
+                          <div className={styles.stack}>
+                            <textarea
+                              className={styles.textarea}
+                              value={baselineDraftText}
+                              onChange={(event) => handleBaselineDraftChange(event.target.value)}
+                              placeholder="baseline JSON"
+                            />
+                            {baselineDraftError ? <div className={styles.feedbackError}>{baselineDraftError}</div> : null}
+                            <div className={styles.buttonRow}>
+                              <button
+                                type="button"
+                                className={styles.secondaryButton}
+                                onClick={() => void handleSaveRuntimeBaseline()}
+                                disabled={Boolean(baselineDraftError) || busyAction === 'save-runtime-baseline'}
+                              >
+                                Save Baseline
+                              </button>
+                            </div>
+                          </div>
+      </Modal>
 
       <Modal
         open={activeModal === 'delete-spec'}

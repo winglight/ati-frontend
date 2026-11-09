@@ -20,6 +20,7 @@ export interface ModalProps {
   actions?: ModalAction[];
   size?: 'default' | 'md' | 'lg' | 'xl';
   headerActions?: ReactNode;
+  footer?: ReactNode;
   compactHeader?: boolean;
   variant?: 'default' | 'frameless';
   dialogRef?: Ref<HTMLDivElement>;
@@ -56,6 +57,7 @@ function Modal({
   actions,
   size = 'default',
   headerActions,
+  footer,
   compactHeader = false,
   variant = 'default',
   dialogRef
@@ -150,7 +152,7 @@ function Modal({
           </div>
         )}
         <div className={clsx(styles.content, isFrameless && styles.framelessContent)}>{children}</div>
-        {actions?.length && !isFrameless ? (
+        {footer && !isFrameless ? <div className={styles.footer}>{footer}</div> : actions?.length && !isFrameless ? (
           <div className={styles.footer}>
             {actions.map((action) => (
               <button

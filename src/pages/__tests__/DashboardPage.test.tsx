@@ -1,4 +1,3 @@
-import { JSDOM } from 'jsdom';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -15,9 +14,8 @@ import toastReducer from '@store/slices/toastSlice';
 import authReducer, { setToken } from '@store/slices/authSlice';
 import { mergeExitOverlayItems } from '../dashboardExitTargets';
 
-const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-
-const { window } = dom;
+// Use the shared DOM so portaled dialogs and the component share one document.
+const window = globalThis.window;
 
 // Expose DOM globals required by React Testing Library and the component under test.
 (globalThis as unknown as Record<string, unknown>).window = window;
@@ -318,7 +316,7 @@ await (async () => {
     <Provider store={store}>
       <ServiceStatusPanel />
     </Provider>,
-    { container }
+    { container, baseElement: window.document.body }
   );
 
   await act(async () => {

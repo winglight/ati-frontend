@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useState } from 'react';
 import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
 import type { OrderItem, PositionItem } from '@features/dashboard/types';
@@ -10,6 +11,7 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   orders: OrderItem[];
   onOpenDetail: () => void;
 }) {
+  useWorkbenchLocale();
   const [tab, setTab] = useState<'overview' | 'events' | 'configuration'>('overview');
   const deployment = strategy?.deployment;
   const alert = deployment ? resolveSpecStrategyAlert(deployment, deployment.runtimeLogGroups) : null;
@@ -17,23 +19,23 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   const working = linkedOrders.filter((order) => order.status === 'working' || order.status === 'pending');
   // Account net positions alone cannot prove strategy ownership.
   const symbolPositions = positions.filter((position) => position.symbol === strategy?.symbol);
-  return <aside className={styles.inspector} aria-label="当前策略摘要">
-    <header className={styles.header}>当前策略 <span>{deployment?.status ?? '未选择'}</span></header>
-    {!strategy || !deployment ? <div className={styles.empty}>从左侧选择策略，查看当前状态、待处理问题与执行上下文。</div> : <>
+  return <aside className={styles.inspector} aria-label={wt("当前策略摘要")}>
+    <header className={styles.header}>{wt("当前策略")}<span>{deployment?.status ?? wt("未选择")}</span></header>
+    {!strategy || !deployment ? <div className={styles.empty}>{wt("从左侧选择策略，查看当前状态、待处理问题与执行上下文。")}</div> : <>
       <div className={styles.identity}><h2>{strategy.displayName}</h2><p>{strategy.symbol} · {deployment.versionLabel}</p></div>
-      <div className={styles.tabs} role="tablist" aria-label="策略摘要">
-        {(['overview', 'events', 'configuration'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{['概览', '最近事件', '配置'][index]}</button>)}
+      <div className={styles.tabs} role="tablist" aria-label={wt("策略摘要")}>
+        {(['overview', 'events', 'configuration'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("概览"), wt("最近事件"), wt("配置")][index]}</button>)}
       </div>
       <div className={styles.body}>
-        {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={onOpenDetail}>查看影响与处理入口 →</button></div> : <p className={styles.status}>{deployment.status === 'running' ? '策略运行中，等待或处理下一次决策。' : '策略当前未运行。'}</p>}
+        {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={onOpenDetail}>{wt("查看影响与处理入口 →")}</button></div> : <p className={styles.status}>{deployment.status === 'running' ? wt("策略运行中，等待或处理下一次决策。") : wt("策略当前未运行。")}</p>}
         {tab === 'overview' ? <>
-          <dl className={styles.metrics}><div><dt>策略日内盈亏</dt><dd>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>本页在途委托</dt><dd>{working.length}</dd></div><div><dt>同品种账户持仓</dt><dd>{symbolPositions.length}</dd></div><div><dt>最近心跳</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
-          <p className={styles.hint}>委托数量限当前已载入页；同品种账户净持仓不代表策略归属。完整持仓、盈亏与账本质量见策略详情。</p>
+          <dl className={styles.metrics}><div><dt>{wt("策略日内盈亏")}</dt><dd>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>{wt("本页在途委托")}</dt><dd>{working.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
+          <p className={styles.hint}>{wt("委托数量限当前已载入页；同品种账户净持仓不代表策略归属。完整持仓、盈亏与账本质量见策略详情。")}</p>
         </> : null}
-        {tab === 'events' ? <div className={styles.events}>{Object.values(deployment.runtimeLogGroups ?? {}).flat().slice(0, 3).map((event, index) => <article key={event.id ?? index}><strong>{event.eventName}</strong><p>{event.occurredAt ?? '—'}</p></article>)}<button type="button" onClick={onOpenDetail}>完整运行事件 →</button></div> : null}
-        {tab === 'configuration' ? <dl className={styles.config}><dt>策略包</dt><dd>{deployment.packageKey}</dd><dt>版本</dt><dd>{deployment.versionLabel}</dd><dt>订阅</dt><dd>{deployment.subscriptionBindings.map((binding) => `${binding.symbol ?? strategy.symbol} ${binding.timeframe ?? binding.stream}`).join(' / ') || '暂无订阅'}</dd><dt>参数编辑</dt><dd><button type="button" onClick={onOpenDetail}>打开运行配置</button></dd></dl> : null}
+        {tab === 'events' ? <div className={styles.events}>{Object.values(deployment.runtimeLogGroups ?? {}).flat().slice(0, 3).map((event, index) => <article key={event.id ?? index}><strong>{event.eventName}</strong><p>{event.occurredAt ?? '—'}</p></article>)}<button type="button" onClick={onOpenDetail}>{wt("完整运行事件 →")}</button></div> : null}
+        {tab === 'configuration' ? <dl className={styles.config}><dt>{wt("策略包")}</dt><dd>{deployment.packageKey}</dd><dt>{wt("版本")}</dt><dd>{deployment.versionLabel}</dd><dt>{wt("订阅")}</dt><dd>{deployment.subscriptionBindings.map((binding) => `${binding.symbol ?? strategy.symbol} ${binding.timeframe ?? binding.stream}`).join(' / ') || wt("暂无订阅")}</dd><dt>{wt("参数编辑")}</dt><dd><button type="button" onClick={onOpenDetail}>{wt("打开运行配置")}</button></dd></dl> : null}
       </div>
-      <footer className={styles.footer}><button type="button" onClick={onOpenDetail}>完整详情 ↗</button></footer>
+      <footer className={styles.footer}><button type="button" onClick={onOpenDetail}>{wt("完整详情 ↗")}</button></footer>
     </>}
   </aside>;
 }

@@ -29,6 +29,7 @@ const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
+  wt:key=>require('../src/i18n/locales/workbench.en.json')[key]??key,useWorkbenchLocale:()=>{},
   loadScreenerSummaries:()=>()=>{summaryReads++;return task();},
   loadScreenerDashboard:id=>()=>{repairReads.push(id);return task();},
   screenersScopeReset:()=>({type:'scopeReset'}),screenersSnapshotRequested:()=>({type:'snapshotRequested'}),

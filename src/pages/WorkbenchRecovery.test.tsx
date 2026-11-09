@@ -22,7 +22,7 @@ test('disabled production API docs preserve usable help navigation', async () =>
   const local=recoveryStore();
   const view=render(<Provider store={local}><MemoryRouter><DocumentationPage /></MemoryRouter></Provider>);
   try {
-    await waitFor(()=>assert(view.getByRole('heading',{name:/Help & navigation|帮助与功能导航/})));
+    await waitFor(()=>assert(view.getByRole('heading',{name:/Help & development documentation|帮助与开发文档/})));
     assert.equal(view.getByRole('link',{name:/Strategy library|策略库/}).getAttribute('href'),'/spec-runtime');
     assert.equal(view.queryByText(/Unable to load page|无法加载页面/),null);
   } finally {cleanup();globalThis.fetch=previous;}

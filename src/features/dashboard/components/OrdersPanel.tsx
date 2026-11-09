@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PanelCard from './PanelCard';
 import { useTranslation } from '@i18n';
 import { useEffect, useMemo, useState } from 'react';
@@ -64,6 +65,7 @@ function OrdersPanel({
   onCreateOrder,
   onFilterChange
 }: OrdersPanelProps) {
+  useWorkbenchLocale();
   const { t } = useTranslation();
   const [selectedSymbol, setSelectedSymbol] = useState<string>('__ALL__');
   const [selectedStrategy, setSelectedStrategy] = useState<string>('__ALL__');
@@ -265,8 +267,8 @@ function OrdersPanel({
         <div className={styles.empty}>{t('dashboard.orders.empty')}</div>
       ) : (
         <div className={styles.scrollArea}>
-          {compact ? <table className={styles.table}><thead><tr><th>品种 / 方向</th><th>状态</th><th>成交 / 委托</th><th>价格</th><th>操作</th></tr></thead><tbody>
-            {visibleOrders.map((order) => <tr key={order.id}><td><button type="button" onClick={() => onSelectSymbol(order.symbol)}>{order.symbol}</button> <span>{order.side === 'buy' ? '买' : '卖'}</span></td><td>{t(`orders.status.${order.status}`)}</td><td>{order.filled} / {order.quantity}</td><td>{order.fillPrice ?? order.limitPrice ?? order.stopPrice ?? order.price ?? '—'}</td><td><button type="button" onClick={() => onViewDetail(order)}>详情</button>{onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)}>撤单</button> : null}</td></tr>)}
+          {compact ? <table className={styles.table}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("状态")}</th><th>{wt("成交 / 委托")}</th><th>{wt("价格")}</th><th>{wt("操作")}</th></tr></thead><tbody>
+            {visibleOrders.map((order) => <tr key={order.id}><td><button type="button" onClick={() => onSelectSymbol(order.symbol)}>{order.symbol}</button> <span>{order.side === 'buy' ? wt("买") : wt("卖")}</span></td><td>{t(`orders.status.${order.status}`)}</td><td>{order.filled} / {order.quantity}</td><td>{order.fillPrice ?? order.limitPrice ?? order.stopPrice ?? order.price ?? '—'}</td><td><button type="button" onClick={() => onViewDetail(order)}>{wt("详情")}</button>{onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)}>{wt("撤单")}</button> : null}</td></tr>)}
             </tbody></table> : <div className={styles.grid}>
             {visibleOrders.map((order) => (
               <OrderSummaryCard

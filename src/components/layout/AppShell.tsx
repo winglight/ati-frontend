@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
@@ -15,6 +16,7 @@ import { WorkspaceToolsContext } from '@features/workbench/WorkspaceToolsContext
 import Modal from '@components/modals/Modal';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
 import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
@@ -26,6 +28,7 @@ interface AppShellProps {
 }
 
 function AppShell({ children }: AppShellProps) {
+  useWorkbenchLocale();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const location = useLocation();
@@ -45,7 +48,7 @@ function AppShell({ children }: AppShellProps) {
   const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
   const isMobile = location.pathname.replace(/\/+$/, '') === '/mobile';
-  const navigation = [['/', '工作台', '▦'], ['/strategies', '策略', '▤'], ['/orders', '交易', '▧'], ['/screeners', 'Screener', '⌕'], ['/pnl-calendar', '复盘', '▦'], ['/reports', '报表', '▥'], ['/risk-rules', '风控', '◇'], ['/exit-engine', '退出引擎', '⇥'], ['/spec-runtime', '策略库', '▱'], ['/audit', '审计', '◎'], ['/settings', '设置', '⚙'], ['/docs', '帮助', '?']];
+  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/risk-rules', wt('风控'), 'risk'], ['/exit-engine', wt('退出引擎'), 'activity'], ['/spec-runtime', wt('策略库'), 'strategies'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings'], ['/docs', wt('帮助'), 'help']];
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -121,10 +124,10 @@ function AppShell({ children }: AppShellProps) {
       if (tool === 'user') setUserToolsOpen(true);
     }}}>
     <div className={`${styles.shell} ${isMobile ? styles.mobileShell : ''}`}>
-      {!isMobile ? <nav className={styles.navigation} aria-label="全局导航">
-        <Link className={styles.railBrand} to="/" aria-label="ATI交易系统工作台">ati.</Link>
-        {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive ? styles.navActive : ''}`}><span aria-hidden="true">{icon}</span><small>{label}</small></NavLink>)}
-        <Link className={styles.navItem} to="/mobile" aria-label="移动版"><span aria-hidden="true">▯</span><small>移动版</small></Link>
+      {!isMobile ? <nav className={styles.navigation} aria-label={wt("全局导航")}>
+        <Link className={styles.railBrand} to="/" aria-label={wt("ATI交易系统工作台")}>ati.</Link>
+        {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive ? styles.navActive : ''}`}><WorkspaceIcon name={icon}/><small>{label}</small></NavLink>)}
+        <Link className={styles.navItem} to="/mobile" aria-label={wt("移动版")} title={wt("移动版")}><WorkspaceIcon name="mobile"/><small>{wt("移动版")}</small></Link>
       </nav> : null}
       {!isMobile ? <TopBar
         onOpenData={() => setDataOpen(true)}
@@ -137,7 +140,7 @@ function AppShell({ children }: AppShellProps) {
           if (!configurationOpen) setBrokerAccountsOpen(true);
         }}
       /> : null}
-      {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">‹ 返回移动工作台</Link><strong>ATI交易系统</strong></div> : null}
+      {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
       {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
@@ -145,7 +148,7 @@ function AppShell({ children }: AppShellProps) {
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
           <Suspense fallback={null}>
-            {userToolsOpen ? <Modal open title="用户、偏好与云端绑定" onClose={() => setUserToolsOpen(false)} size="lg"><p>用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。</p><TopBar onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
+            {userToolsOpen ? <Modal open title={wt("用户、偏好与云端绑定")} onClose={() => setUserToolsOpen(false)} size="lg"><p>{wt("用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。")}</p><TopBar onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
             {notificationsOpen ? (
               <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
             ) : null}

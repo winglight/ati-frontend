@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from './components/PageHeader';
@@ -821,12 +822,16 @@ function ActionIcon({ type }: { type: ActionIconType }) {
 }
 
 function ExitEnginePage() {
+  useWorkbenchLocale();
   useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const location = useLocation();
   const navigate = useNavigate();
+  const [view, setView] = useState<'applications' | 'templates' | 'runtime' | 'logs'>('applications');
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [summary, setSummary] = useState<ExitPageOverviewResponse>(DEFAULT_OVERVIEW);
   const [templates, setTemplates] = useState<ExitTemplateRecord[]>([]);
   const [exitOrders, setExitOrders] = useState<ExitOrderPage>(EMPTY_ORDER_PAGE);
@@ -935,19 +940,14 @@ function ExitEnginePage() {
       setError(null);
       try {
         const range = currentLocalDayRange();
-        const [summaryData, templateData, closeOrders, logs] = await Promise.all([
+        const [summaryData, templateData] = await Promise.all([
           fetchExitPageOverview(token, range),
-          fetchExitTemplates(token),
-          fetchExitOrdersPage(token, { page: 1, pageSize: 10, ...range }),
-          fetchExitLogsPage(token, { page: 1, pageSize: 10, ...range })
+          fetchExitTemplates(token)
         ]);
 
         setSummary(summaryData);
         setTemplates(templateData);
-        setExitOrders(closeOrders);
-        setOrderPageNumber(1);
-        setLogPage(logs);
-        setLogPageNumber(1);
+        if (viewRef.current === 'logs') await Promise.all([loadLogPage(1), loadOrderPage(1)]);
       } catch (err) {
       setError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载退出引擎数据失败'));
       } finally {
@@ -956,7 +956,7 @@ function ExitEnginePage() {
         }
       }
     },
-    [token]
+    [token, loadLogPage, loadOrderPage]
   );
 
   useEffect(() => {
@@ -980,12 +980,15 @@ function ExitEnginePage() {
       onOpen: () => {
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+        void refreshOverview().catch(() => undefined);
+        if (viewRef.current === 'logs') void Promise.all([loadLogPage(1), loadOrderPage(1)]).catch(() => undefined);
       },
       onMessage: (raw) => {
         try {
           const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
             void refreshOverview().catch(() => undefined);
+            if (viewRef.current === 'logs') void Promise.all([loadLogPage(1), loadOrderPage(1)]).catch(() => undefined);
             return;
           }
         } catch (_error) {
@@ -1005,7 +1008,12 @@ function ExitEnginePage() {
     return () => {
       handle?.dispose();
     };
-  }, [refreshOverview, token]);
+  }, [refreshOverview, token, loadLogPage, loadOrderPage]);
+
+  useEffect(() => {
+    if (view !== 'logs') return;
+    void Promise.all([loadLogPage(1), loadOrderPage(1)]).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
+  }, [view, loadLogPage, loadOrderPage]);
 
   const aggregate = {
     strategySignals: summary.metrics.strategy_signals,
@@ -1558,17 +1566,17 @@ function ExitEnginePage() {
     };
 
     if (!token) {
-      return fail('登录状态已失效，请重新登录后再保存');
+      return fail(wt("登录状态已失效，请重新登录后再保存"));
     }
     const symbol = assetForm.symbol.trim().toUpperCase();
     if (!symbol) {
-      return fail('请选择资产');
+      return fail(wt("请选择资产"));
     }
     if (!assetForm.templateId.trim()) {
-      return fail('请选择退出模板后再保存资产应用');
+      return fail(wt("请选择退出模板后再保存资产应用"));
     }
     if (!selectedTemplate) {
-      return fail('模板不存在或已被删除，请重新选择模板');
+      return fail(wt("模板不存在或已被删除，请重新选择模板"));
     }
     const validationError = validateAssetForm(assetForm);
     if (validationError) {
@@ -1735,13 +1743,16 @@ function ExitEnginePage() {
       </div>
 
       <div className={styles.cards}>
-        <article className={styles.card}><h3>{l('Strategy Signals Processed', '策略信号处理')}</h3><strong>{aggregate.strategySignals}</strong></article>
-        <article className={styles.card}><h3>{l('Exit Price Updates', '退出价格更新')}</h3><strong>{aggregate.exitUpdates}</strong></article>
-        <article className={styles.card}><h3>{l('Triggered Orders', '触发订单')}</h3><strong>{aggregate.triggeredOrders}</strong></article>
-        <article className={styles.card}><h3>{l('Intercepted Orders', '拦截订单')}</h3><strong>{aggregate.interceptedOrders}</strong></article>
-        <article className={styles.card}><h3>{l('Blocked Orders', '阻断订单')}</h3><strong>{aggregate.blockedOrders}</strong></article>
+        <article className={styles.card}><h3>{l('Asset applications', '资产应用')}</h3><strong>{summary.items.length}</strong></article>
+        <article className={styles.card}><h3>{l('Exit templates', '退出模板')}</h3><strong>{templates.length}</strong></article>
+        <article className={styles.card}><h3>{l('Assets with positions', '有持仓资产')}</h3><strong>{summary.items.filter(item => (item.runtime.position_qty ?? 0) !== 0).length}</strong></article>
+        <article className={styles.card}><h3>{l('Triggered today', '今日触发')}</h3><strong>{aggregate.triggeredOrders}</strong></article>
+      </div>
+      <div className={styles.viewTabs} role="tablist" aria-label={l('Exit Engine sections', '退出引擎分区')}>
+        {(['applications', 'templates', 'runtime', 'logs'] as const).map((id, index) => <button type="button" role="tab" key={id} aria-selected={view === id} onClick={() => setView(id)}>{[l('Asset applications', '资产应用'), l('Exit templates', '退出模板'), l('Runtime', '运行状态'), l('Logs & orders', '日志与订单')][index]}</button>)}
       </div>
 
+      {view === 'templates' ? (
       <section className={styles.panel}>
         <div className={styles.sectionHeader}>
           <h3>{l('Exit Templates (Rule Layer)', '退出模板（规则层）')}</h3>
@@ -1801,6 +1812,7 @@ function ExitEnginePage() {
           </tbody>
         </table>
       </section>
+      ) : null}
 
       {templateModalOpen ? (
         <div className={styles.modalBackdrop} onClick={templateModalDismiss.handleBackdropClick}>
@@ -1816,8 +1828,8 @@ function ExitEnginePage() {
               </button>
             </div>
             <form className={styles.wizard} onSubmit={handleSaveTemplate}>
-              <div className={styles.group}>
-                <h4>{l('1. Basics', '1. 基础')}</h4>
+              <details className={styles.group} open>
+                <summary>{l('Basics', '基础')}</summary>
                 <div className={styles.grid3}>
                   <input
                     placeholder={l('Template name', '模板名称')}
@@ -1846,10 +1858,10 @@ function ExitEnginePage() {
                       ? l(' SL/TP modes automatically use ATR.', ' SL/TP 模式自动使用 ATR。')
                       : l(' SL/TP automatically use ATR and trailing stop is enforced.', ' SL/TP 自动使用 ATR，并强制启用追踪止损。')}
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('2. SL/TP Rules', '2. SL/TP 规则')}</h4>
+              <details className={styles.group}>
+                <summary>{l('SL/TP Rules', 'SL/TP 规则')}</summary>
                 <div className={styles.grid3}>
                   <select
                     value={templateForm.stopLossMode}
@@ -1934,10 +1946,10 @@ function ExitEnginePage() {
                     disabled={!templateForm.trailingEnabled}
                   />
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('3. Partial Exits / Break-even', '3. 分批/保本')}</h4>
+              <details className={styles.group}>
+                <summary>{l('Partial Exits / Break-even', '分批/保本')}</summary>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -1973,7 +1985,7 @@ function ExitEnginePage() {
                     onChange={(event) => setTemplateForm((prev) => ({ ...prev, partial2Fraction: event.target.value }))}
                   />
                 </div>
-              </div>
+              </details>
 
               <div className={styles.actionsRow}>
                 <button type="submit" disabled={savingTemplate}>
@@ -1995,6 +2007,7 @@ function ExitEnginePage() {
         </div>
       ) : null}
 
+      {view === 'applications' ? (
       <section className={styles.panel}>
         <div className={styles.sectionHeader}>
           <h3>{l('Asset Applications (Runtime Layer)', '资产应用（运行层）')}</h3>
@@ -2092,6 +2105,7 @@ function ExitEnginePage() {
           </tbody>
         </table>
       </section>
+      ) : null}
 
       {assetSettingsModalOpen ? (
         <div className={styles.modalBackdrop} onClick={assetSettingsModalDismiss.handleBackdropClick}>
@@ -2108,8 +2122,8 @@ function ExitEnginePage() {
             </div>
 
             <div className={styles.wizard}>
-              <div className={styles.group}>
-                <h4>{l('Asset and Template', '资产与模板')}</h4>
+              <details className={styles.group} open>
+                <summary>{l('Asset and Template', '资产与模板')}</summary>
                 <div className={styles.grid3}>
                   <input
                     list="exit-engine-asset-symbols"
@@ -2183,10 +2197,10 @@ function ExitEnginePage() {
                     }
                   />
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('Asset-level Risk', '资产级风控')}</h4>
+              <details className={styles.group}>
+                <summary>{l('Asset-level Risk', '资产级风控')}</summary>
                 <div className={styles.grid4}>
                   <input
                     placeholder={withAssetFieldHint('maxUnrealizedLoss', l('Max unrealized loss', '最大浮亏金额'))}
@@ -2203,10 +2217,10 @@ function ExitEnginePage() {
                     }
                   />
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('Reverse Signal Exit (Asset-level)', '反向信号退出（资产级）')}</h4>
+              <details className={styles.group}>
+                <summary>{l('Reverse Signal Exit (Asset-level)', '反向信号退出（资产级）')}</summary>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2282,10 +2296,10 @@ function ExitEnginePage() {
                     }
                   />
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('SL/TP Overrides', 'SL/TP 覆盖')}</h4>
+              <details className={styles.group}>
+                <summary>{l('SL/TP Overrides', 'SL/TP 覆盖')}</summary>
                 <div className={styles.grid4}>
                   <select
                     value={assetForm.atrTimeframe}
@@ -2371,10 +2385,10 @@ function ExitEnginePage() {
                     />
                   )}
                 </div>
-              </div>
+              </details>
 
-              <div className={styles.group}>
-                <h4>{l('Trailing / Break-even / Partial Exits', '追踪 / 保本 / 分批')}</h4>
+              <details className={styles.group}>
+                <summary>{l('Trailing / Break-even / Partial Exits', '追踪 / 保本 / 分批')}</summary>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2440,7 +2454,7 @@ function ExitEnginePage() {
                     }
                   />
                 </div>
-              </div>
+              </details>
 
               <div className={styles.previewPanel}>
                 <div>{l('Asset:', '资产：')} {assetForm.symbol || '-'}</div>
@@ -2487,6 +2501,7 @@ function ExitEnginePage() {
         </div>
       ) : null}
 
+      {view === 'runtime' ? (
       <section className={styles.panel}>
         <h3>{l('Asset Runtime Cards', '资产运行卡片')}</h3>
         <div className={styles.runtimeCards}>
@@ -2527,7 +2542,9 @@ function ExitEnginePage() {
           ))}
         </div>
       </section>
+      ) : null}
 
+      {view === 'runtime' ? (
       <section className={styles.panel}>
         <h3>{l('Asset Runtime Status', '资产运行状态')}</h3>
         <table className={styles.table}>
@@ -2573,7 +2590,9 @@ function ExitEnginePage() {
           </tbody>
         </table>
       </section>
+      ) : null}
 
+      {view === 'logs' ? (
       <section className={styles.panel}>
         <h3>{l('Risk / Exit Logs', '风控/退出日志')}</h3>
         <ul className={styles.logs}>
@@ -2611,7 +2630,9 @@ function ExitEnginePage() {
           </div>
         </div>
       </section>
+      ) : null}
 
+      {view === 'logs' ? (
       <section className={styles.panel}>
         <h3>{l('Closing Orders (live order source, today only)', '平仓订单（真实订单源，仅当天）')}</h3>
         <table className={styles.table}>
@@ -2682,6 +2703,7 @@ function ExitEnginePage() {
           </div>
         </div>
       </section>
+      ) : null}
 
       {selectedOrder ? (
         <div className={styles.modalBackdrop} onClick={selectedOrderModalDismiss.handleBackdropClick}>

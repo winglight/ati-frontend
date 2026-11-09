@@ -1,10 +1,11 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import type { OrderItem } from '@features/dashboard/types';
 import OrderDetailModal from '@components/modals/OrderDetailModal';
 import OrderEntryModal from '@components/modals/OrderEntryModal';
-import OrderSummaryCard from '@components/OrderSummaryCard';
+
 import PageHeader from './components/PageHeader';
 import layoutStyles from './PageLayout.module.css';
 import styles from './OrdersPage.module.css';
@@ -48,6 +49,7 @@ const formatTimestamp = (value: string | undefined): string => {
 };
 
 function OrdersPage() {
+  useWorkbenchLocale();
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const ordersState = useAppSelector((state) => state.orders);
@@ -71,7 +73,8 @@ function OrdersPage() {
 
   useEffect(() => {
     if (ordersState.status === 'idle') {
-      void dispatch(fetchOrders());
+      dispatch(setPageSize(10));
+      void dispatch(fetchOrders({page:1,pageSize:10}));
     }
   }, [dispatch, ordersState.status]);
 
@@ -396,18 +399,15 @@ function OrdersPage() {
           ) : null}
           {ordersState.items.length > 0 ? (
             <div className={styles.cardsScroll}>
-              <div className={styles.cardList}>
-                {ordersState.items.map((order) => (
-                  <OrderSummaryCard
-                    key={order.id}
-                    order={order}
-                    onSelectSymbol={handleSelectSymbolFilter}
-                    onViewDetail={handleViewOrderDetail}
-                    onCancel={handleCancelOrder}
-                    cancelling={ordersState.cancellingIds.includes(order.id)}
-                  />
-                ))}
-              </div>
+              <table className={styles.orderTable}><thead><tr><th>{wt("时间")}</th><th>{wt("合约 / 方向")}</th><th>{wt("策略 / 来源")}</th><th>{wt("类型")}</th><th>{wt("数量 / 成交")}</th><th>{wt("价格")}</th><th>{wt("净损益")}</th><th>{wt("状态")}</th><th>{wt("操作")}</th></tr></thead><tbody>
+                {ordersState.items.map(order=><tr key={order.id}>
+                  <td>{formatTimestamp(order.createdAt??order.updatedAt)}</td>
+                  <td><button type="button" onClick={()=>handleSelectSymbolFilter(order.symbol)}><strong>{order.symbol}</strong></button><small>{order.side==='buy'?wt("买入"):wt("卖出")}</small></td>
+                  <td>{order.strategyName??order.strategy??order.orderSource??order.source??'—'}</td><td>{order.type==='market'?wt("市价"):order.type==='stop'?wt("止损"):wt("限价")}</td><td>{order.filled} / {order.quantity}</td><td>{order.limitPrice??order.stopPrice??order.price??'—'}</td>
+                  <td data-tone={(order.pnl??0)>=0?'positive':'negative'}>{order.pnl==null?'—':order.pnl.toFixed(2)}</td><td><span className={styles.orderStatus} data-status={order.status}>{t(`orders.status.${order.status}`)}</span></td>
+                  <td><button type="button" onClick={()=>handleViewOrderDetail(order)}>{wt("详情")}</button>{order.status==='working'||order.status==='pending'?<button type="button" disabled={ordersState.cancellingIds.includes(order.id)} onClick={()=>handleCancelOrder(order)}>{wt("撤单")}</button>:null}</td>
+                </tr>)}
+              </tbody></table>
             </div>
           ) : null}
         </div>

@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -5,6 +6,7 @@ import LiveChartPane from '@features/workbench/LiveChartPane';
 import StrategyInspector from '@features/workbench/StrategyInspector';
 import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
+import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
 import type {
   PositionItem,
   RiskRuleItem,
@@ -108,6 +110,7 @@ const ScreenersPanel = lazy(() => import('@features/screeners/components/Screene
 
 
 function DashboardPage() {
+  useWorkbenchLocale();
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
   const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
@@ -116,7 +119,6 @@ function DashboardPage() {
   const [workspaceChartHeight, setWorkspaceChartHeight] = useState(360);
   const [chartCount, setChartCount] = useState<1 | 2 | 4>(1);
   const [chartLocked, setChartLocked] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<'strategies' | 'screeners'>('strategies');
   useEffect(() => {
     const node = chartWorkspaceRef.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
@@ -872,6 +874,11 @@ function DashboardPage() {
   );
 
   useEffect(() => {
+    const symbol = currentStrategy?.symbol;
+    if (marketStatus === 'succeeded' && !selectedSymbol && !requestedChartSymbol && symbol && symbol !== '—') dispatch(setSelectedSymbol(symbol));
+  }, [currentStrategy?.symbol, dispatch, marketStatus, requestedChartSymbol, selectedSymbol]);
+
+  useEffect(() => {
     if (marketStatus !== 'succeeded' || !requestedChartSymbol || openedRequestedSymbolRef.current) return;
     openedRequestedSymbolRef.current = true;
     handleSelectSymbol(requestedChartSymbol);
@@ -1138,7 +1145,7 @@ function DashboardPage() {
         loadedRules = mapRiskRules(response.items ?? [], undefined);
         dispatch(setRiskRules(loadedRules));
       } catch (reason) {
-        dispatch(addToast({message: reason instanceof Error ? reason.message : '无法读取当前风控配置', variant:'error'}));
+        dispatch(addToast({message: reason instanceof Error ? reason.message : wt("无法读取当前风控配置"), variant:'error'}));
         return;
       }
       const existingRule = loadedRules.find((rule) => rule.symbol === latestPosition.symbol) ?? null;
@@ -1287,14 +1294,14 @@ function DashboardPage() {
         </div>
       ) : null}
       <section className={styles.accountStrip} aria-label={t('dashboard.account.title')}>
-        {accountSummary ? <AccountSummaryCard
+        {accountSummary ? <WorkspaceAccountRibbon live={false} details={<AccountSummaryCard
               account={accountSummary}
               activeAdapterId={activeBrokerAdapterId}
               accounts={supportsMultiAccount ? accountOptions : undefined}
               selectedAccountId={selectedAccountId}
               onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
             >
-            </AccountSummaryCard> : (
+            </AccountSummaryCard>}/> : (
               <div role="status">
                 {accountStatus === 'loading' || accountStatus === 'idle' ? (
                   <LoadingIndicator message={t('dashboard.loading')} />
@@ -1310,13 +1317,9 @@ function DashboardPage() {
             )}
       </section>
       <div className={styles.workbench}>
-        <aside className={styles.strategyRail} aria-label="策略与扫描器">
-          <div className={styles.workspaceTabs} role="tablist" aria-label="策略工作区">
-            <button type="button" role="tab" aria-selected={sidebarTab === 'strategies'} onClick={() => setSidebarTab('strategies')}>策略</button>
-            {screenersVisible ? <button type="button" role="tab" aria-selected={sidebarTab === 'screeners'} onClick={() => setSidebarTab('screeners')}>Screener</button> : null}
-          </div>
+        <aside className={styles.strategyRail} aria-label={wt("策略与扫描器")}>
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
-            {sidebarTab === 'strategies' || !screenersVisible ? <SpecStrategiesPanel
+            <SpecStrategiesPanel
               compact selectedId={currentStrategy?.deployment.deploymentId}
               detailRequest={strategyDetailRequest}
               onSelect={(strategy) => {
@@ -1328,16 +1331,17 @@ function DashboardPage() {
                 }
               }}
               onSelectionUpdated={setCurrentStrategy}
-            /> : <ScreenersPanel />}
+            />
+            {screenersVisible ? <ScreenersPanel compact/> : null}
           </Suspense>
         </aside>
-        <section ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label="行情工作区">
+        <section ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
           <div className={styles.workspaceBar}>
-            <span><strong>{effectiveSymbol || '选择品种'}</strong> · {chartTimeframe}</span>
+            <span><strong>{effectiveSymbol || wt("选择品种")}</strong> · {chartTimeframe}</span>
             <div className={styles.toolbar}>
-              <div role="group" aria-label="图表布局">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={styles.secondaryButton} aria-pressed={chartCount === count} onClick={() => setChartCount(count)}>{count} 图</button>)}</div>
-              <button type="button" className={styles.secondaryButton} aria-pressed={chartLocked} onClick={() => setChartLocked((value) => !value)} title="锁定后切换策略不改变当前图表">{chartLocked ? '已锁定图表' : '跟随当前策略'}</button>
-              <button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{monitorActive ? '收起行情' : '打开行情'}</button>
+              <div role="group" aria-label={wt("图表布局")}>{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={styles.secondaryButton} aria-pressed={chartCount === count} onClick={() => setChartCount(count)}>{wt('图表数量',{count})}</button>)}</div>
+              <button type="button" className={styles.secondaryButton} aria-pressed={chartLocked} onClick={() => setChartLocked((value) => !value)} title={wt("锁定后切换策略不改变当前图表")}>{chartLocked ? wt("已锁定图表") : wt("跟随当前策略")}</button>
+              <button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{monitorActive ? wt("收起行情") : wt("打开行情")}</button>
             </div>
           </div>
           <div className={styles.chartGrid} data-count={chartCount}>
@@ -1392,12 +1396,12 @@ function DashboardPage() {
 
           {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
           </div>
-          {!monitorActive ? <div className={styles.empty}>行情已收起。打开后读取当前品种并订阅实时推送。</div> : null}
+          {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>
         <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
           onOpenDetail={() => setStrategyDetailRequest((value) => value + 1)} />
-        <section className={styles.tradingDesk} aria-label="全账户持仓与订单">
-          <div className={styles.deskHeading}><strong>持仓与订单</strong><span>全账户范围 · 选择策略不改变账户口径</span><Link to="/orders">全部交易记录 →</Link></div>
+        <section className={styles.tradingDesk} aria-label={wt("全账户持仓与订单")}>
+          <div className={styles.deskHeading}><strong>{wt("持仓与订单")}</strong><span>{wt("全账户范围 · 选择策略不改变账户口径")}</span><Link to="/orders">{wt("全部交易记录 →")}</Link></div>
           <div className={styles.deskPanels}>
             <div className={styles.positionWorkspace}>
               <PositionsPanel compact
@@ -1466,7 +1470,7 @@ function DashboardPage() {
         <OrderEntryModal
             open={orderEntryOpen}
             symbols={orderEntrySymbols}
-            defaultSymbol={orderEntrySymbol || selectedSymbol || orderEntrySymbols[0]?.symbol}
+            defaultSymbol={orderEntrySymbol || effectiveSymbol || orderEntrySymbols[0]?.symbol}
             submitting={orderCreationStatus === 'loading'}
             error={orderCreationError}
             onSubmit={handleSubmitOrder}

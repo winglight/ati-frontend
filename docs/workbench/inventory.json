@@ -107,12 +107,12 @@
     },
     {
       "file": "src/features/dashboard/components/PositionsPanel.tsx",
-      "line": 750,
+      "line": 752,
       "code": "watchlistQuoteFlushTimerRef.current = window.setTimeout(flushWatchlistQuotes, WATCHLIST_QUOTE_FLUSH_INTERVAL_MS);"
     },
     {
       "file": "src/features/dashboard/components/ServiceStatusPanel.tsx",
-      "line": 264,
+      "line": 240,
       "code": "const intervalId = window.setInterval(() => {"
     },
     {
@@ -147,7 +147,7 @@
     },
     {
       "file": "src/features/reports/ReportsPage.tsx",
-      "line": 52,
+      "line": 53,
       "code": "pending=setTimeout(()=>setReload(v=>v+1),250);"
     },
     {

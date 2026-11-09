@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import i18n, { useTranslation } from '@i18n';
 import Modal from './Modal';
@@ -285,6 +285,7 @@ function OrderEntryModal({
   onClose
 }: OrderEntryModalProps) {
   const { t } = useTranslation();
+  const formId = useId();
   const wasOpenRef = useRef(false);
   const [formValues, setFormValues] = useState<OrderFormState>(defaultState);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -625,8 +626,19 @@ function OrderEntryModal({
       title={t('modals.order_entry.title')}
       subtitle={t('modals.order_entry.subtitle')}
       size="lg"
+      footer={<div className={styles.footer}>
+          <div className={styles.footerMeta}>{t('modals.order_entry.footer.meta')}</div>
+          <div className={styles.footerActions}>
+            <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={submitting}>
+              {t('modals.common.cancel')}
+            </button>
+            <button type="submit" form={formId} className={styles.primaryButton} disabled={!formValid || submitting}>
+              {submitting ? t('modals.order_entry.actions.submitting') : t('modals.order_entry.actions.submit')}
+            </button>
+          </div>
+        </div>}
     >
-      <form className={styles.container} onSubmit={handleSubmit}>
+      <form id={formId} className={styles.container} onSubmit={handleSubmit}>
         <div className={styles.formLayout}>
           <div className={styles.formSection}>
             <div className={styles.sectionHeader}>
@@ -823,17 +835,7 @@ function OrderEntryModal({
         </div>
         {validationError ? <div className={styles.validationError}>{validationError}</div> : null}
         {error ? <div className={styles.submitError}>{error}</div> : null}
-        <div className={styles.footer}>
-          <div className={styles.footerMeta}>{t('modals.order_entry.footer.meta')}</div>
-          <div className={styles.footerActions}>
-            <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={submitting}>
-              {t('modals.common.cancel')}
-            </button>
-            <button type="submit" className={styles.primaryButton} disabled={!formValid || submitting}>
-              {submitting ? t('modals.order_entry.actions.submitting') : t('modals.order_entry.actions.submit')}
-            </button>
-          </div>
-        </div>
+
       </form>
     </Modal>
   );

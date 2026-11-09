@@ -203,7 +203,10 @@
         "confirm_read_only": "切换到 Provider 只读？后端将要求账户为空仓、验证 ProjectX 访问、重启 Broker Runner 并验证新模式。",
         "completed": "Broker 执行模式已切换为 {{mode}}",
         "failed": "Broker 执行模式切换失败"
-      }
+      },
+      "manage_accounts_label": "管理经纪商账户",
+      "manage_accounts": "管理经纪商账户…",
+      "accounts_load_error": "无法加载经纪商账户"
     },
     "data": {
       "error": "加载订阅统计失败"
@@ -1520,7 +1523,8 @@
       },
       "select_symbol_placeholder": "请选择或输入合约代码",
       "market": {
-        "loading": "正在加载最新行情..."
+        "loading": "正在加载最新行情...",
+        "error": "当前品种行情暂不可用。"
       },
       "chart": {
         "no_data": "暂无行情数据",
@@ -2175,6 +2179,10 @@
       "optimization": "策略优化"
     },
     "requestFailed": "请求失败 ({{status}})",
-    "signIn": "请登录后查看"
+    "signIn": "请登录后查看",
+    "page": {
+      "title": "研究与绩效报告",
+      "description": "账户结果、组合研究与优化评估。"
+    }
   }
 }

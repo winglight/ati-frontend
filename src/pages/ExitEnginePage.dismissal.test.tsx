@@ -33,6 +33,7 @@ globalThis.fetch = async (input, options) => {
 };
 try {
   const view = render(<Provider store={fixtureStore}><MemoryRouter><ExitEnginePage /></MemoryRouter></Provider>);
+  fireEvent.click(await view.findByRole('tab', {name:'Exit templates'}));
   const trigger = await view.findByRole('button', { name: 'Create Template' });
   trigger.focus(); fireEvent.click(trigger);
   const dialog = view.getByRole('dialog', { name: 'Exit template' });

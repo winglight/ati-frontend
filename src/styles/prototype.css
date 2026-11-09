@@ -1,0 +1,31 @@
+/* Shared production presentation, measured against the supplied functional prototype. */
+:root {
+  --color-primary:#5268c4;--color-primary-dark:#4356ad;--color-primary-soft:#eef1fc;
+  --color-accent:#5268c4;--color-background:#f4f6f9;--color-surface:#fff;
+  --color-surface-raised:#fff;--color-surface-elevated:#fff;--color-surface-hover:#fafbfd;
+  --color-border-subtle:#e5e9f0;--color-border-strong:#cfd7e5;
+  --color-text-primary:#263248;--color-text-secondary:#64738b;--color-text-tertiary:#8390a4;
+  --color-positive:#23856e;--color-negative:#c65b66;--color-warning:#aa7c2e;
+  --radius-sm:4px;--radius-md:6px;--radius-lg:8px;--radius-xl:8px;
+  --shadow-sm:none;--shadow-md:none;--shadow-lg:none;--ati-panel-shadow:none;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+}
+body{font-size:12px;line-height:1.5;background:var(--color-background)}
+button,input,select,textarea{font-family:inherit;letter-spacing:0}
+button{font-size:12px}button,a,input,select,textarea{outline-color:var(--color-primary)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(main,[role=dialog]) :where(button){box-shadow:none!important}
+:where(main,[role=dialog]) :where(button[class*=primary]){background:var(--color-primary);color:white;border:1px solid var(--color-primary)}
+:where(main,[role=dialog]) :where(button[class*=danger],button[class*=delete]){background:white;color:var(--color-negative);border:1px solid #edced3}
+:where(main,[role=dialog]) :where(button[class*=secondary],button[class*=outline],button[class*=ghost]){background:white;color:var(--color-text-primary);border:1px solid var(--color-border-subtle)}
+:where([role=dialog]) :where(input:not([type=checkbox]):not([type=radio]),select,textarea){border-radius:4px!important;min-height:34px;font-size:13px}
+:where([role=dialog]) :where(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{border-color:var(--color-primary)!important;box-shadow:0 0 0 2px var(--color-primary-soft)!important}
+:where(main,[role=dialog]) :where(table){border-collapse:collapse;font-size:13px}
+:where(main,[role=dialog]) :where(th){font-size:11px;font-weight:600;color:var(--color-text-secondary);background:#fafbfd;text-transform:none;letter-spacing:0}
+:where(main,[role=dialog]) :where(td){font-variant-numeric:tabular-nums;border-color:var(--color-border-subtle)}
+:where(main,[role=dialog]) :where([class*=valuePositive],[class*=positive],[class*=Positive]){color:var(--color-positive)}
+:where(main,[role=dialog]) :where([class*=valueNegative],[class*=negative],[class*=Negative]){color:var(--color-negative)}
+:where(main,[role=dialog]) :where([class*=panel],[class*=Card],[class*=card]){box-shadow:none}
+@media(max-width:760px){body{font-size:16px}:where(main,[role=dialog]) :where(button,input,select,textarea){font-size:14px}:where([role=dialog]) :where(input:not([type=checkbox]):not([type=radio]),select){min-height:44px;font-size:16px}}
+main button[class*="primaryButton"],main button[class*="primaryAction"],[role="dialog"] button[class*="primaryButton"],[role="dialog"] button[class*="headerButtonPrimary"]{background:var(--color-primary);border-color:var(--color-primary);color:white}
+[role="dialog"]{font-size:12px;color:var(--color-text-primary)}[role="dialog"] :is([role="tablist"],nav)[class*="tabs"]{gap:5px}[role="dialog"] :is([role="tab"],button[aria-selected="true"]){border-radius:4px}[role="dialog"] button[aria-selected="true"]{background:var(--color-primary-soft);color:var(--color-primary)}

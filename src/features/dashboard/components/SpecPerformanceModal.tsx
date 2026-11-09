@@ -12,6 +12,7 @@ import styles from './SpecPerformanceModal.module.css';
 import { specPerformanceHint } from './specPerformanceHint';
 
 interface SpecPerformanceModalProps {
+  inline?: boolean;
   open: boolean;
   onClose: () => void;
 }
@@ -46,7 +47,7 @@ const formatInteger = (value?: number | null): string => {
   });
 };
 
-export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceModalProps) {
+export default function SpecPerformanceModal({ open, onClose, inline = false }: SpecPerformanceModalProps) {
   const { i18n } = useTranslation();
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = useCallback((english: string, chinese: string) => isEnglish ? english : chinese, [isEnglish]);
@@ -137,8 +138,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
     setSortDir('desc');
   };
 
-  return (
-    <Modal open={open} onClose={onClose} title={l('SPEC Strategy Performance', 'SPEC 策略绩效')} size="xl">
+  const content = (<>
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
       <div className={styles.toolbar}>
         <PeriodNavigator period={period} onChange={setPeriod}/>
@@ -206,6 +206,7 @@ export default function SpecPerformanceModal({ open, onClose }: SpecPerformanceM
       ) : (
         <div className={styles.empty}>{l('No SPEC performance data to display.', '当前没有可展示的 SPEC 绩效数据。')}</div>
       )}
-    </Modal>
+    </>
   );
+  return inline ? <div className={styles.inlineWorkspace}>{content}</div> : <Modal open={open} onClose={onClose} title={l('SPEC Strategy Performance', 'SPEC 策略绩效')} size="xl">{content}</Modal>;
 }

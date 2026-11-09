@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import { useAppSelector } from '@store/hooks';
@@ -123,6 +124,7 @@ const valueToneClass = (value: number | null | undefined, stylesMap: typeof styl
 };
 
 function OrderDetailModal({ open, order, loading = false, error = null, onClose, onCancel }: OrderDetailModalProps) {
+  useWorkbenchLocale();
   const { t, i18n } = useTranslation();
   const token = useAppSelector((state) => state.auth.token);
   const [tab, setTab] = useState<'overview' | 'execution' | 'pricing' | 'links' | 'raw'>('overview');
@@ -181,7 +183,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
               ? formatNumber(order.price, 4)
               : order.stopPrice !== null && order.stopPrice !== undefined
               ? formatNumber(order.stopPrice, 4)
-              : t('modals.order_detail.market_label'),
+              : order.type === 'market' ? t('modals.order_detail.market_label') : '—',
           muted: order.limitPrice == null && order.price == null && order.stopPrice == null
         },
         {
@@ -285,7 +287,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
       title={order ? t('modals.order_detail.title_with_id', { id: order.id }) : t('modals.order_detail.title')}
       subtitle={t('modals.order_detail.subtitle')}
       size="md"
-      headerActions={order && onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)} title="撤销当前仍在等待成交的委托；已成交部分不会撤回">撤单</button> : undefined}
+      headerActions={order && onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)} title={wt("撤销当前仍在等待成交的委托；已成交部分不会撤回")}>{wt("撤单")}</button> : undefined}
     >
       {loading ? (
         <div className={styles.container}>
@@ -297,7 +299,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
         </div>
       ) : order ? (
         <div className={styles.container}>
-          <div className={styles.tabs} role="tablist" aria-label="订单详情栏目">{(['overview', 'execution', 'pricing', 'links', 'raw'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{['总览', '成交与费用', '定价追踪', '执行关联', '原始字段'][index]}</button>)}</div>
+          <div className={styles.tabs} role="tablist" aria-label={wt("订单详情栏目")}>{(['overview', 'execution', 'pricing', 'links', 'raw'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("总览"), wt("成交与费用"), wt("定价追踪"), wt("执行关联"), wt("原始字段")][index]}</button>)}</div>
           {tab === 'overview' || tab === 'execution' ? <section className={styles.overview} aria-label={t('modals.order_detail.overview_title')}>
             <div className={styles.identityRow}>
               <div className={styles.identity}>
@@ -333,7 +335,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
             </section>
           ) : null}
 
-          {tab === 'pricing' || tab === 'raw' ? <div role="status">{extraLoading ? '正在读取当前页签…' : extraError ?? ''}</div> : null}
+          {tab === 'pricing' || tab === 'raw' ? <div role="status">{extraLoading ? wt("正在读取当前页签…") : extraError ?? ''}</div> : null}
           {tab === 'pricing' && visibleExtra?.pricingTraceJson ? (
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}>{t('modals.order_detail.pricing_trace_title')}</h3>
@@ -372,7 +374,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
               </dl>
             </section>
           ) : null}
-          {tab === 'pricing' && !extraLoading && !extraError && !visibleExtra?.pricingTraceJson ? <p>当前订单没有定价追踪记录。</p> : null}
+          {tab === 'pricing' && !extraLoading && !extraError && !visibleExtra?.pricingTraceJson ? <p>{wt("当前订单没有定价追踪记录。")}</p> : null}
         </div>
       ) : null}
     </Modal>

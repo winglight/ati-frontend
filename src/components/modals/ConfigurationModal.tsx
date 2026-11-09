@@ -45,6 +45,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
   const isEnglish = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (english: string, chinese: string) => isEnglish ? english : chinese;
 
+  const [section, setSection] = useState<'execution' | 'runtime'>('execution');
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeActionLoading, setRuntimeActionLoading] = useState(false);
   const [runtimeStatus, setRuntimeStatus] = useState<{
@@ -56,28 +57,24 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
     if (!open) {
       return;
     }
-    setRuntimeLoading(true);
-    fetchRuntimeStatus()
-      .then((status) => {
-        setRuntimeStatus({
-          app: { running: status.app.running },
-          ibGateway: { running: status.ibGateway.running }
-        });
-      })
-      .catch(() => {
-        setRuntimeStatus(null);
-      })
-      .finally(() => setRuntimeLoading(false));
     if (infoStatus === 'idle') {
       void dispatch(loadSystemInfo());
     }
-    if (servicesStatus === 'idle') {
+    if (section === 'runtime' && servicesStatus === 'idle') {
       void dispatch(loadServiceStatuses());
     }
-    if (brokerRuntime.loadStatus === 'idle') {
+    if (section === 'runtime' && brokerRuntime.loadStatus === 'idle') {
       void dispatch(loadBrokerRuntime());
     }
-  }, [brokerRuntime.loadStatus, dispatch, infoStatus, servicesStatus, open, token]);
+  }, [brokerRuntime.loadStatus, dispatch, infoStatus, servicesStatus, open, token, section]);
+
+  useEffect(() => {
+    if (!open || section !== 'runtime') return;
+    let active = true;
+    setRuntimeLoading(true);
+    void fetchRuntimeStatus().then(status => {if(active) setRuntimeStatus({app:{running:status.app.running},ibGateway:{running:status.ibGateway.running}});}).catch(() => {if(active) setRuntimeStatus(null);}).finally(() => {if(active) setRuntimeLoading(false);});
+    return () => {active = false;};
+  }, [open, section]);
 
   const infoItems = [
     { label: t('settings.info.name'), value: info?.name ?? '—' },
@@ -268,11 +265,13 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
       onClose={onClose}
       title={t('modals.configuration.title')}
       subtitle={t('modals.configuration.subtitle')}
-      size="lg"
+      size="default"
+      footer={<button type="button" className={styles.actionButton} onClick={onClose}>{l("Close", "关闭")}</button>}
     >
+      <div className={styles.sectionTabs} role="tablist"><button type="button" role="tab" aria-selected={section === 'execution'} onClick={() => setSection('execution')}>{l("Execution settings", "执行设置")}</button><button type="button" role="tab" aria-selected={section === 'runtime'} onClick={() => setSection('runtime')}>{l("System runtime", "系统运行")}</button></div>
       <div className={styles.container}>
-        {open && token ? <GlobalExecutionSettingsSection token={token} demoMode={Boolean(info?.demoMode)} /> : null}
-        <div className={styles.section}>
+        {open && token && section === 'execution' ? <GlobalExecutionSettingsSection token={token} demoMode={Boolean(info?.demoMode)} /> : null}
+        {section === 'runtime' ? <div className={styles.section}>
           <div className={styles.sectionTitle}>{t('modals.configuration.system.title')}</div>
           <div className={styles.sectionSubtitle}>
             {t('modals.configuration.system.last_refresh_prefix')}{formatTimestamp(infoUpdatedAt ?? null)} · {t('modals.configuration.system.services_refresh_prefix')}{formatTimestamp(servicesUpdatedAt ?? null)}
@@ -325,7 +324,7 @@ function ConfigurationModal({ open, onClose }: ConfigurationModalProps) {
               </button>
             </div>
           ) : null}
-        </div>
+        </div> : null}
 
       </div>
     </Modal>

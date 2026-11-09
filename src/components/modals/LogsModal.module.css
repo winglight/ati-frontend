@@ -278,3 +278,5 @@
   gap: 1rem;
   flex-wrap: wrap;
 }
+.container{gap:16px}.controlSection{padding:0 0 16px;border-radius:0;border-bottom:1px solid var(--color-border-subtle);background:transparent;box-shadow:none;gap:12px}.controlRow{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.label{font-size:11px;font-weight:400}.select,.input{padding:6px 9px;min-height:30px;font-size:12px;border-radius:4px;box-shadow:none}.table{font-size:11px}.table th,.table td{padding:13px 10px}.metaCard{border:0;border-right:1px solid var(--color-border-subtle);border-radius:0;padding:12px}.metaLabel{font-size:11px}.metaValue{font-size:18px}
+@media(max-width:760px){.controlRow{grid-template-columns:repeat(2,minmax(0,1fr))}.select,.input{min-height:44px;font-size:16px}}

@@ -47,6 +47,12 @@ i18n
     interpolation: { escapeValue: false }
   });
 
+const syncDocumentLanguage = (language: string) => {
+  if (typeof document !== 'undefined') document.documentElement.lang = language.startsWith('zh') ? 'zh-CN' : 'en';
+};
+i18n.on('languageChanged', syncDocumentLanguage);
+syncDocumentLanguage(i18n.language);
+
 export const setLanguage = (lng: Language): void => {
   i18n.changeLanguage(lng);
   if (typeof window !== 'undefined') {
