@@ -92,7 +92,7 @@
     },
     {
       "file": "src/components/layout/BrokerAdapterSelector.tsx",
-      "line": 143,
+      "line": 144,
       "code": "globalThis.setTimeout(() => {"
     },
     {
@@ -107,7 +107,7 @@
     },
     {
       "file": "src/features/dashboard/components/PositionsPanel.tsx",
-      "line": 752,
+      "line": 753,
       "code": "watchlistQuoteFlushTimerRef.current = window.setTimeout(flushWatchlistQuotes, WATCHLIST_QUOTE_FLUSH_INTERVAL_MS);"
     },
     {
@@ -177,7 +177,7 @@
     },
     {
       "file": "src/services/brokerRuntimeApi.ts",
-      "line": 354,
+      "line": 356,
       "code": "? globalThis.setTimeout(() => {"
     },
     {

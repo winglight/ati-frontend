@@ -133,6 +133,7 @@ function DashboardPage() {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     if (workbench?.previousElementSibling) observer.observe(workbench.previousElementSibling);
+    if (workbench?.parentElement) observer.observe(workbench.parentElement);
     window.addEventListener('resize', measure);
     measure();
     return () => {observer.disconnect(); window.removeEventListener('resize', measure);};
@@ -1335,7 +1336,7 @@ function DashboardPage() {
             {screenersVisible ? <ScreenersPanel compact/> : null}
           </Suspense>
         </aside>
-        <section ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
+        <section data-chart-workspace ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
           <div className={styles.workspaceBar}>
             <span><strong>{effectiveSymbol || wt("选择品种")}</strong> · {chartTimeframe}</span>
             <div className={styles.toolbar}>
@@ -1344,7 +1345,7 @@ function DashboardPage() {
               <button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{monitorActive ? wt("收起行情") : wt("打开行情")}</button>
             </div>
           </div>
-          <div className={styles.chartGrid} data-count={chartCount}>
+          <div data-chart-grid className={styles.chartGrid} data-count={chartCount}>
           {monitorActive ? (
             <div id="market-monitor" className={styles.panelSlot}>
 
@@ -1394,7 +1395,7 @@ function DashboardPage() {
             </div>
           ) : null}
 
-          {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
+          {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane fitViewport key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
           </div>
           {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>

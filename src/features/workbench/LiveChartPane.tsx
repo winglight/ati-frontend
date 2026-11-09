@@ -13,8 +13,8 @@ import type { OrderItem, SymbolInfo, TradeMarker } from '@features/dashboard/typ
 import styles from './LiveChartPane.module.css';
 
 /** Each visible pane owns its bars and subscription; switching one never replaces another. */
-export default function LiveChartPane({initialSymbol, symbols = [], orders = [], overlays = [], tradeMarkers = [], height = 320}: {
-  initialSymbol: string; symbols?: SymbolInfo[]; orders?: OrderItem[]; overlays?: PriceOverlay[]; tradeMarkers?: TradeMarker[]; height?: number;
+export default function LiveChartPane({initialSymbol, symbols = [], orders = [], overlays = [], tradeMarkers = [], height = 320, fitViewport = false}: {
+  initialSymbol: string; symbols?: SymbolInfo[]; orders?: OrderItem[]; overlays?: PriceOverlay[]; tradeMarkers?: TradeMarker[]; height?: number; fitViewport?: boolean;
 }) {
   useWorkbenchLocale();
   const paneId = useId();
@@ -33,6 +33,15 @@ export default function LiveChartPane({initialSymbol, symbols = [], orders = [],
   const [loading, setLoading] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [fittedHeight,setFittedHeight] = useState(height);
+  useEffect(() => {
+    if (!fitViewport || !frameRef.current) return;
+    const frame = frameRef.current;
+    const measure = () => setFittedHeight(Math.max(1,Math.floor(frame.getBoundingClientRect().height)));
+    const observer = new ResizeObserver(measure);observer.observe(frame);measure();
+    return () => observer.disconnect();
+  }, [fitViewport]);
   useEffect(() => {if (!locked || !symbol) setSymbol(initialSymbol);}, [initialSymbol, locked, symbol]);
   useEffect(() => {
     const changed = () => setFullscreen(document.fullscreenElement === rootRef.current);
@@ -74,7 +83,7 @@ export default function LiveChartPane({initialSymbol, symbols = [], orders = [],
   // The catalog is a label/metadata cache, not a reason to reread the active chart.
   }, [scopeKey, getToken, symbol, timeframe, revision, appDispatch, paneId]);
   const options = useMemo(() => Array.from(new Set([symbol, initialSymbol, ...symbols.map((item) => item.symbol)].filter(Boolean))), [initialSymbol, symbol, symbols]);
-  return <div ref={rootRef} className={styles.pane}>
+  return <div ref={rootRef} className={`${styles.pane} ${fitViewport ? styles.fitted : ''}`}>
     <div className={styles.toolbar}>
       <select aria-label={wt("图表品种")} value={symbol} onChange={(event) => {setLocked(true); setSymbol(event.target.value);}}>{options.map((value) => <option key={value}>{value}</option>)}</select>
       <select aria-label={wt("K线周期")} value={timeframe} onChange={(event) => setTimeframe(event.target.value)}>{['1m', '5m', '15m', '1h', '1d'].map((value) => <option key={value}>{value}</option>)}</select>
@@ -84,7 +93,9 @@ export default function LiveChartPane({initialSymbol, symbols = [], orders = [],
       <span role="status">{state.subscription.connectionStatus}</span>
     </div>
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-    <CandlestickChart bars={state.kline?.bars ?? []} height={fullscreen ? Math.max(320, window.innerHeight - 100) : height}
+    <div data-chart-frame ref={frameRef} className={styles.frame}>
+    <CandlestickChart bars={state.kline?.bars ?? []} height={fitViewport ? fittedHeight : fullscreen ? Math.max(320, window.innerHeight - 100) : height}
       initialLoading={loading} intervalSeconds={state.kline?.intervalSeconds} overlays={overlays} tradeMarkers={orders.length ? buildOrderTradeMarkers(orders, state.kline?.bars ?? [], symbol, state.kline?.intervalSeconds, timeframe) : tradeMarkers} />
+    </div>
   </div>;
 }

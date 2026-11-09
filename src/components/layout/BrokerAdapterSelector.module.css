@@ -349,3 +349,5 @@
     width: auto;
   }
 }
+
+.menuStart { left: 0; right: auto; }

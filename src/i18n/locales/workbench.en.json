@@ -317,5 +317,13 @@
   "持仓 ID": "Position ID",
   "图表数量": "{{count}} charts",
   "图表数量_one": "{{count}} chart",
-  "图表数量_other": "{{count}} charts"
+  "图表数量_other": "{{count}} charts",
+  "平均成本": "Avg cost",
+  "最新价格": "Last price",
+  "手续费": "Commission",
+  "已平仓": "Flat",
+  "策略 / 退出原因": "Strategy / exit reason",
+  "成交 / 价格": "Filled / price",
+  "时间 / 操作": "Time / actions",
+  "账户订单": "Account orders"
 }

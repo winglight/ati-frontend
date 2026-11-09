@@ -1122,3 +1122,15 @@ button.connectionStatusIcon {
 /* Compact chart controls from the supplied workbench. */
 .chartStack{--toolbar-widget-height:28px;--toolbar-text-size:11px}.chartHeader{font-size:11px;gap:8px}.chartHeaderTop{align-items:center;gap:8px;flex-wrap:nowrap}.chartControls{gap:6px;flex-wrap:nowrap}.chartControlGroup{border-radius:4px;background:transparent;padding:0;gap:2px}.chartControlGroup button{min-height:26px;font-size:11px;padding:4px 7px;border-radius:4px}.marketSummary{gap:7px}.priceBadge{padding:4px 8px;border-radius:4px;min-height:28px;font-size:11px}.priceBadgeValue{font-size:12px}.symbolControl{max-width:175px}.symbolControl button{border-radius:4px;min-height:28px;padding:4px 10px;font-size:11px}.chartControls>button{height:26px;width:26px;min-height:26px;border-radius:4px}.toolbarChangeValues{font-size:11px}.toolbar{--toolbar-widget-height:28px;--toolbar-text-size:11px}
 @media(max-width:760px){.chartHeaderTop{flex-wrap:wrap}.chartControlGroup button{min-height:44px;font-size:13px}.chartControls>button{height:44px;width:44px}.symbolControl button{min-height:44px;font-size:14px}}
+
+/* The desktop pane allocates the complete chart, including indicator panes. */
+.panelFitted { height: 100%; min-height: 0; container-type: inline-size; }
+.panelFitted .body, .panelFitted .marketWorkspace, .panelFitted .chartStack { flex: 1; min-height: 0; height: 100%; }
+.panelFitted .body { padding: 0; }
+.panelFitted .chartStack { padding: 8px; gap: 8px; }
+.panelFitted .chartHeader { flex: none; }
+.chartFrame { min-width: 0; }
+.panelFitted .chartFrame { flex: 1; min-height: 0; height: 0; }
+.panelFitted.panelFullscreen { inset: 0; height: 100dvh; }
+.panelFitted.panelFullscreen .body { min-height: 0; }
+@container (max-width: 720px) { .panelFitted .chartHeaderTop { flex-wrap: wrap; } .panelFitted .chartControls { flex-wrap: wrap; justify-content: flex-start; } }

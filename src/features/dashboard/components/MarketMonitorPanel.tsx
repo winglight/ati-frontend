@@ -408,7 +408,7 @@ export const resolveRiskPrice = (
   const fullscreenPanelRef = useRef<HTMLElement>(null);
   useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
   const [chartHeight, setChartHeight] = useState(viewportHeight ?? 620);
-  useEffect(() => {if(viewportHeight && !fullscreen) setChartHeight(viewportHeight);}, [viewportHeight, fullscreen]);
+  const chartFrameRef = useRef<HTMLDivElement>(null);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
     setIndicatorLayers(layers);
   }, []);
@@ -573,6 +573,13 @@ export const resolveRiskPrice = (
   ]);
 
   useEffect(() => {
+    if (viewportHeight != null && chartFrameRef.current) {
+      const frame = chartFrameRef.current;
+      const resize = () => setChartHeight(Math.max(1, Math.floor(frame.getBoundingClientRect().height)));
+      const observer = new ResizeObserver(resize);
+      observer.observe(frame); resize();
+      return () => observer.disconnect();
+    }
     if (!fullscreen) {
       setChartHeight(620);
       return;
@@ -586,7 +593,7 @@ export const resolveRiskPrice = (
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('resize', resize);
     };
-  }, [fullscreen]);
+  }, [fullscreen, viewportHeight]);
 
   const connectionVisualStatus =
     realtimeConnectionStatus === 'failed' || subscriptionStatus === 'failed'
@@ -605,7 +612,7 @@ export const resolveRiskPrice = (
   // 删除 DOM 与信号摘要逻辑
 
   return (
-    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
+    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''} ${viewportHeight != null ? styles.panelFitted : ''}`.trim()}>
       <div className={styles.body}>
         <div className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
@@ -709,6 +716,7 @@ export const resolveRiskPrice = (
               </div>
             </div>
           </div>
+          <div data-chart-frame ref={chartFrameRef} className={styles.chartFrame}>
           <PineEnabledMarketChart
             dataKey={selectedSymbol + ":" + selectedTimeframe}
             bars={renderableBars}
@@ -725,6 +733,7 @@ export const resolveRiskPrice = (
             builtinIndicatorVisibility={builtinIndicatorVisibility}
             builtinIndicatorSettings={builtinIndicatorSettings}
           />
+          </div>
           {historyEarlierStatus === 'failed' ? (
             <div className={styles.historyFeedback} role="status" aria-live="polite">
               <span>{t('dashboard.kline.chart.history_failed', 'Failed to load earlier bars')}</span>

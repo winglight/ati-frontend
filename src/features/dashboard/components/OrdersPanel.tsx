@@ -6,6 +6,8 @@ import type { OrderPanelFilters } from '@store/thunks/orders';
 import styles from './OrdersPanel.module.css';
 import OrderSummaryCard from '@components/OrderSummaryCard';
 import type { OrderItem } from '../types';
+import {resolveOrderSourceLabel,resolveOrderActionStatus} from '@utils/orderLabels';
+import {formatLocalDateTime} from '@utils/dateTime';
 
 interface OrdersPanelProps {
   compact?: boolean;
@@ -66,7 +68,7 @@ function OrdersPanel({
   onFilterChange
 }: OrdersPanelProps) {
   useWorkbenchLocale();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedSymbol, setSelectedSymbol] = useState<string>('__ALL__');
   const [selectedStrategy, setSelectedStrategy] = useState<string>('__ALL__');
   const [scope, setScope] = useState<ScopeFilter>('active');
@@ -182,8 +184,8 @@ function OrdersPanel({
 
   return (
     <PanelCard
-      title={t('dashboard.orders.title')}
-      subtitle={<span className={styles.count}>{visibleOrders.length}</span>}
+      title={compact ? undefined : t('dashboard.orders.title')}
+      subtitle={compact ? undefined : <span className={styles.count}>{visibleOrders.length}</span>}
       className={`${styles.card} ${compact ? styles.compactPanel : ''}`}
       headerMeta={
         <div className={styles.headerControls}>
@@ -267,8 +269,25 @@ function OrdersPanel({
         <div className={styles.empty}>{t('dashboard.orders.empty')}</div>
       ) : (
         <div className={styles.scrollArea}>
-          {compact ? <table className={styles.table}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("状态")}</th><th>{wt("成交 / 委托")}</th><th>{wt("价格")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-            {visibleOrders.map((order) => <tr key={order.id}><td><button type="button" onClick={() => onSelectSymbol(order.symbol)}>{order.symbol}</button> <span>{order.side === 'buy' ? wt("买") : wt("卖")}</span></td><td>{t(`orders.status.${order.status}`)}</td><td>{order.filled} / {order.quantity}</td><td>{order.fillPrice ?? order.limitPrice ?? order.stopPrice ?? order.price ?? '—'}</td><td><button type="button" onClick={() => onViewDetail(order)}>{wt("详情")}</button>{onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)}>{wt("撤单")}</button> : null}</td></tr>)}
+          {compact ? <table className={styles.table} aria-label={wt("账户订单")}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("成交 / 价格")}</th><th>PnL / {wt("手续费")}</th><th>{wt("策略 / 退出原因")}</th><th>{wt("时间 / 操作")}</th></tr></thead><tbody>
+            {visibleOrders.map((order) => {
+              const pnl = order.pnl;
+              const price = order.fillPrice ?? order.limitPrice ?? order.stopPrice ?? order.price;
+              const time = order.status === 'filled' ? order.executedAt ?? order.createdAt ?? order.updatedAt : order.createdAt ?? order.updatedAt;
+              const source = order.strategyName?.trim() || order.strategy?.trim() || resolveOrderSourceLabel(order) || '—';
+              const effect = order.positionEffect?.trim().toLowerCase();
+              const reason = order.exitReasonSemantic?.trim().toLowerCase();
+              const knownEffect = ['open','entry','close','reduce','reverse','exit'].includes(effect ?? '') || ['intent','exit'].includes(order.executionKind ?? '');
+              const knownReason = ['take_profit','take-profit','stop_loss','stop-loss','timeout','time','session_close'].includes(reason ?? '');
+              const action = reason && !knownReason ? order.exitReasonSemantic : knownEffect || knownReason ? resolveOrderActionStatus(order) : order.positionEffect || '—';
+              return <tr key={order.id}>
+                <td><button type="button" onClick={() => onSelectSymbol(order.symbol)}>{order.symbol}</button> <span>{order.side === 'buy' ? wt("买") : wt("卖")}</span><small>{t(`orders.status.${order.status}`)} · #{order.id}</small></td>
+                <td>{order.filled} / {order.quantity}<small>{price == null ? '—' : price.toLocaleString(i18n.language,{maximumFractionDigits:6})} · {order.type === 'market' ? 'MKT' : order.type === 'stop' ? 'STP' : 'LMT'}</small></td>
+                <td><span className={pnl != null && pnl > 0 ? styles.valuePositive : pnl != null && pnl < 0 ? styles.valueNegative : undefined}>{pnl == null ? '—' : `${order.pnlEstimated ? '≈' : ''}${pnl > 0 ? '+' : ''}${pnl.toFixed(2)}`}</span><small>{wt("手续费")} {order.commission == null ? '—' : order.commission.toLocaleString(i18n.language,{maximumFractionDigits:8})}</small></td>
+                <td className={styles.orderOrigin} title={source}><span>{source}</span><small>{action}</small></td>
+                <td><time dateTime={time ?? undefined}>{formatLocalDateTime(time,i18n.language,true)}</time><div><button type="button" onClick={() => onViewDetail(order)}>{wt("详情")}</button>{onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)}>{wt("撤单")}</button> : null}</div></td>
+              </tr>;
+            })}
             </tbody></table> : <div className={styles.grid}>
             {visibleOrders.map((order) => (
               <OrderSummaryCard

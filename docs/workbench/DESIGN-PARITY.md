@@ -57,3 +57,5 @@ Desktop page and tool-dialog screenshots were compared at 1440×1000; mobile reg
 Prototype checks are recorded in `prototype-verification.json`; the resolved SPEC/documentation/log issues, BUG-611 replay, and final container verification are recorded in `remaining-fixes-verification.json`. Screenshot working copies are produced under `/private/tmp/ati-production-review` and `/private/tmp/ati-workbench-*.png` by the review tooling.
 
 The dedicated mobile prototype was rechecked separately; the corrected page, dialog and request mapping is recorded in [MOBILE-PARITY.md](MOBILE-PARITY.md).
+
+Desktop chart sizing, the compact financial ribbon, account chooser boundaries and full position/order facts were reviewed again in [DESKTOP-PARITY-FOLLOWUP.md](DESKTOP-PARITY-FOLLOWUP.md).

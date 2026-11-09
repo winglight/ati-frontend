@@ -2,6 +2,7 @@ import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
 import {
   memo,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -1055,8 +1056,33 @@ function PositionsPanel({
     );
     const detailPosition = sortedPositions.find((position) => position.id === detailPositionId);
     return compact ? <>
-      <table className={styles.positionTable}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("数量")}</th><th>{wt("均价")}</th><th>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-        {sortedPositions.map((position) => <tr key={position.id}><td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button> {position.direction === 'long' ? wt("多") : wt("空")}</td><td>{Math.abs(position.quantity)}</td><td>{formatPriceWithTick(position.avgPrice, position.symbol)}</td><td className={position.pnl >= 0 ? styles.valuePositive : styles.valueNegative}>{position.pnl >= 0 ? '+' : ''}{position.pnl.toFixed(2)}</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>{wt("详情")}</button></td></tr>)}
+      <table className={styles.positionTable}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("数量")}</th><th>{wt("平均成本")}</th><th>{wt("最新价格")}</th><th>ATR</th><th>SL / TP</th><th>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
+        {sortedPositions.map((position) => {
+          const target = resolvePositionTarget(position);
+          const strategyRows = target?.strategyPositions ?? [];
+          const owner = Math.abs(position.quantity) > 0 && strategyRows.length === 1 && strategyRows[0].position_qty === position.quantity ? strategyRows[0] : null;
+          const atr = owner ? owner.atr_value : resolvePositionAtr(position);
+          const sl = owner ? owner.stop_loss_price : target?.sl;
+          const tp = owner ? owner.take_profit_price : target?.tp;
+          const options = {tickSize:resolveTickSize(position.symbol,symbols)};
+          const price = (value:number|null|undefined) => formatPriceWithTick(value ?? null,position.symbol,options);
+          return <Fragment key={position.id}><tr>
+            <td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button><small>{Math.abs(position.quantity) === 0 ? wt("已平仓") : position.direction === 'long' ? wt("多") : wt("空")}{position.localSymbol && position.localSymbol !== position.symbol ? ` · ${position.localSymbol}` : ''}</small></td>
+            <td>{Math.abs(position.quantity)}</td><td>{price(position.avgPrice)}</td><td>{price(position.markPrice)}</td>
+            <td>{price(atr)}{owner?.atr_timeframe ? <small>{owner.atr_timeframe}</small> : null}</td>
+            <td><span>SL {Math.abs(position.quantity) > 0 ? price(sl) : '—'}</span><small>TP {Math.abs(position.quantity) > 0 ? price(tp) : '—'}</small></td>
+            <td className={position.pnl > 0 ? styles.valuePositive : position.pnl < 0 ? styles.valueNegative : undefined}>{position.pnl > 0 ? '+' : ''}{position.pnl.toFixed(2)}</td>
+            <td><button type="button" onClick={() => setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={() => onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
+          </tr>
+          {!owner ? strategyRows.map(row => <tr key={row.position_id} className={styles.allocationRow}>
+            <td title={row.strategy_name}>{row.strategy_name}<small>#{row.deployment_id}</small></td>
+            <td>{row.position_qty}</td><td>{price(row.avg_cost)}</td><td>{price(position.markPrice)}</td>
+            <td>{price(row.atr_value)}<small>{row.atr_timeframe ?? ''}</small></td>
+            <td><span>SL {price(row.stop_loss_price)}</span><small>TP {price(row.take_profit_price)}</small></td>
+            <td>—</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>{wt("详情")}</button></td>
+          </tr>) : null}
+          </Fragment>;
+        })}
       </tbody></table>
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={resolvePositionTarget(detailPosition)} atr={resolvePositionAtr(detailPosition)} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition))}/> : null}
     </> : <div className={styles.cardsList}>{sortedPositions.map(renderCard)}</div>;

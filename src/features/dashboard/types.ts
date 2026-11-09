@@ -7,11 +7,11 @@ export interface AccountSummary {
   balance: number;
   equity: number;
   available: number;
-  marginUsed: number;
+  marginUsed: number | null;
   pnlRealized: number | null;
   pnlUnrealized: number | null;
   pnlRealizedToday?: number | null;
-  marginRatio: number;
+  marginRatio: number | null;
   updatedAt: string;
   valuations?: Partial<Record<AccountValuationCurrency, AccountValuation>>;
 }
@@ -23,7 +23,7 @@ export interface AccountValuation {
   balance: number;
   equity: number;
   available: number;
-  marginUsed: number;
+  marginUsed: number | null;
   pnlRealized: number | null;
   pnlUnrealized: number | null;
 }
