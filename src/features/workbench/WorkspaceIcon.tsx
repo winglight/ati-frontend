@@ -18,6 +18,10 @@ const paths: Record<string,string> = {
   ai:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4M10 10h4v4h-4z',
   market:'M5 3v18M2 7h6v8H2zM17 3v18M14 9h6v8h-6z',
   notifications:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 21h4M12 2v2',
+  refresh:'M20 8a8 8 0 1 0 0 8M20 3v5h-5',
+  filter:'M4 4h16l-6 7v7l-4 2v-9z',
+  plus:'M12 5v14M5 12h14',
+  more:'M4 12h.01M12 12h.01M20 12h.01',
 };
 
 export default function WorkspaceIcon({name,size=18,style}:{name:string;size?:number;style?:CSSProperties}) {

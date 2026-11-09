@@ -55,3 +55,5 @@ New shared labels use the existing i18next instance through the `workbench` name
 Desktop page and tool-dialog screenshots were compared at 1440×1000; mobile regression uses 390×844 and 375×812. Synthetic fixtures are explicitly named as tests and block all writes. Real-account checks are read-only. Empty positions, missing ML deployments, unsupported capabilities and unavailable ledger metrics are reported as such; prototype sample financial values are never substituted.
 
 Prototype checks are recorded in `prototype-verification.json`; the resolved SPEC/documentation/log issues, BUG-611 replay, and final container verification are recorded in `remaining-fixes-verification.json`. Screenshot working copies are produced under `/private/tmp/ati-production-review` and `/private/tmp/ati-workbench-*.png` by the review tooling.
+
+The dedicated mobile prototype was rechecked separately; the corrected page, dialog and request mapping is recorded in [MOBILE-PARITY.md](MOBILE-PARITY.md).

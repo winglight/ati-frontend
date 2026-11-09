@@ -13,7 +13,7 @@ import {
 } from '@store/slices/screenersSlice';
 import { subscribeScreenersRealtime } from '@services/screenersRealtime';
 
-export const useScreenersFeed = () => {
+export const useScreenersFeed = ({summaryOnly = false}: {summaryOnly?:boolean} = {}) => {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const { scopeKey, getToken } = useAuthenticatedScope();
@@ -27,7 +27,7 @@ export const useScreenersFeed = () => {
       return;
     }
     const activeRepairs = repairs.current;
-    const task = dispatch(loadScreenerSummaries());
+    const task = dispatch(loadScreenerSummaries(summaryOnly ? {summaryOnly:true} : undefined));
     return () => {
       task.abort();
       gapRequest.current?.abort();
@@ -35,7 +35,7 @@ export const useScreenersFeed = () => {
       activeRepairs.forEach((repair) => repair.abort());
       activeRepairs.clear();
     };
-  }, [dispatch, scopeKey]);
+  }, [dispatch, scopeKey, summaryOnly]);
 
   useEffect(() => {
     if (!scopeKey) {
@@ -51,14 +51,14 @@ export const useScreenersFeed = () => {
         dispatch(screenersRealtimeConnectionChanged(connected));
         if (connected && opened) {
           reconnectTask?.abort();
-          reconnectTask = dispatch(loadScreenerSummaries());
+          reconnectTask = dispatch(loadScreenerSummaries(summaryOnly ? {summaryOnly:true} : undefined));
         }
         if (connected) opened = true;
       },
       onEnvelope: (envelope) => { if (getToken()) dispatch(screenersRealtimeEnvelopeReceived(envelope)); }
     });
     return () => { reconnectTask?.abort(); subscription.dispose(); };
-  }, [dispatch, getToken, scopeKey]);
+  }, [dispatch, getToken, scopeKey, summaryOnly]);
 
   useEffect(() => {
     // Scope reset runs earlier in this commit. Never act on the previous
@@ -68,15 +68,16 @@ export const useScreenersFeed = () => {
       return;
     }
     dispatch(screenersSnapshotRequested());
-    const task = dispatch(loadScreenerSummaries());
+    const task = dispatch(loadScreenerSummaries(summaryOnly ? {summaryOnly:true} : undefined));
     gapRequest.current = task;
     void task.finally(() => {
       if (gapRequest.current === task) gapRequest.current = null;
     });
-  }, [dispatch, getToken, store, state.realtime.needsSnapshot, state.status, scopeKey]);
+  }, [dispatch, getToken, store, state.realtime.needsSnapshot, state.status, scopeKey, summaryOnly]);
 
   useEffect(() => {
-    if (!scopeKey || !getToken()) return;
+    // Mobile repairs its selected, compact projection; never load hidden dashboards.
+    if (!scopeKey || !getToken() || summaryOnly) return;
     for (const [id, repair] of Object.entries(store.getState().screeners.dashboardRecovery)) {
       if (repair.status !== 'pending') continue;
       const task = dispatch(loadScreenerDashboard(id));
@@ -85,7 +86,7 @@ export const useScreenersFeed = () => {
         if (repairs.current.get(id) === task) repairs.current.delete(id);
       });
     }
-  }, [dispatch, getToken, store, scopeKey, state.dashboardRecovery]);
+  }, [dispatch, getToken, store, scopeKey, state.dashboardRecovery, summaryOnly]);
 
   return state;
 };

@@ -19,17 +19,19 @@ function response(path, query){
  if(p==='/license/eula/current')return {accepted:true,version:'qa-v1',title:'Test',content:'Test'};
  if(p==='/runtime/broker-adapter-types')return [];
  if(p==='/runtime/broker-accounts')return {profiles:[],active_profile_id:null};
- if(p==='/runtime/broker-adapters')return {profiles:[],active_profile_id:null,gate_active:false};
+ if(p==='/runtime/broker-adapters')return {profiles:[{profile_id:'fixture-profile',display_name:'模拟账户 · 测试',current_broker_account_id:'fixture-broker-account',adapter_type:'sim',environment:'SIMULATED',active:true,enabled:true,installed:true,configured:true}],active_profile_id:'fixture-profile',gate_active:false};
  if(p==='/auth/me')return {username:'workbench-test',roles:['admin'],expires_at:'2099-01-01T00:00:00Z'};
  if(p.startsWith('/account/summary'))return account;
  if(p.startsWith('/account/positions'))return positions;
- if(p.startsWith('/account/'))return {items:[],status:'subscribed'};
+ if(p.startsWith('/account/')&&!p.includes('watchlist'))return {items:[],status:'subscribed'};
  if(p==='/specs/deployments')return {items:deployments};
+ if(/\/specs\/deployments\/\d+\/performance$/.test(p))return {...performance,winRate:.667,maxDrawdown:0,byDay:Array.from({length:7},(_,i)=>({date:`2026-11-${String(i+1).padStart(2,'0')}`,netPnl:[99,46,702,311,340,58,84.5][i],tradeCount:2}))};
  if(/\/specs\/deployments\/\d+\/view/.test(p)){const d=deployments.find(x=>x.deploymentId===Number(p.split('/')[3]))??deployments[0];return {deployment:d,runtimeLogGroups:groups,performance,riskEESummary:{display:{}},bundle:{normalizedSpec:{},manifest:{},compiledSpec:{},releaseMetadata:{}}};}
  if(p.includes('/spec-daily-metrics'))return {items:query.getAll('deployment_ids').map(id=>({deploymentId:Number(id),dailyPnl:Number(id)===1?136:148,dailyTrades:2}))};
  if(p==='/orders/pnl-calendar/overview')return require('../../src/pages/pnl-calendar/fixtures/matched-report.json').partial;
  if(p==='/orders')return {items:orders,total:orders.length,page:1,page_size:10,has_next:false};
  if(/^\/orders\/\d+$/.test(p))return {order:{...orders[0],pricing_trace_json:query.get('view')==='pricing'?{fixture:true}:undefined}};
+ if(p==='/spec/llm/provider')return {providerType:'local_agent',name:'Fixture agent',baseUrl:'local-agent://installed',model:'codex',enabled:true,timeoutSeconds:60,apiKeyConfigured:false,configured:true};
  if(p==='/risk/rules')return {items:[]};
  if(p.includes('exit-engine'))return {items:[],logs:[],orders:[],intents:[],timestamp:now};
  if(p.includes('global-halt'))return {halt_active:false};
@@ -43,10 +45,14 @@ function response(path, query){
    return {status:'ready',items:[],series:[],schemaVersion:'market_indicator_series.v1',symbol:'MNQ',timeframe:'5m',revision:1};
  }
  if(p.startsWith('/notifications'))return {items:[],total:0};
- if(p.includes('/equity'))return {items:[]};
+ if(p.includes('/equity'))return {items:Array.from({length:7},(_,i)=>({trading_date_ny:`2026-11-${String(i+1).padStart(2,'0')}`,opening_equity:10000,latest_equity:10000+i*40,peak_equity:10250,latest_currency:'USD'}))};
  if(p==='/trade_logs')return [{id:4,date:'2026-11-06',type:'daily',trades_count:2}];
  if(p==='/trade_logs/4')return {id:4,date:'2026-11-06',type:'daily',trades_count:2,fact_record:'明确标注的合成交易日志，用于页面验收。'};
  if(p.startsWith('/trade_logs'))return [];
+ if(p==='/screeners/summary')return {items:[{definition:{id:'fixture-screener',name:'Momentum · 测试',enabled:true,timezone:'America/New_York',adapterBinding:{provider:'SIM',environment:'PAPER'}},runtime:{state:'PAUSED',summary:{candidateCount:4,eventCount:18,lastCycleResult:{cycleId:'fixture-cycle',cycleAt:now}}}}]};
+ if(p==='/screeners/definitions/fixture-screener/runtime/candidates')return {items:['MNQ','MES','M2K','MYM'].map((symbol,index)=>({symbol,lifecycle:'CANDIDATE',cycle_id:'fixture-cycle',cycle_at:now,fields:{price:28443.25-index*100,change_pct:.32-index*.1,score:90-index}})),total:4,candidateCount:4,hasMore:false,cycleAt:now};
+ if(p==='/screeners/definitions/fixture-screener'&&query.get('view')==='conditions')return {filters:[{fieldKey:'price',operator:'GT',value:10}]};
+ if(p==='/screeners/definitions/fixture-screener')return {schemaVersion:'screener.definition.v1',id:'fixture-screener',revision:1,name:'Momentum · 测试',adapterBinding:{bindingId:'fixture-binding',provider:'SIM',environment:'PAPER'},discoverySources:[],fields:[],customFields:[],filters:[{fieldKey:'price',operator:'GT',value:10}],detector:null,runtime:{},actions:{}};
  if(p.startsWith('/screeners'))return {items:[],total:0};
  if(p.startsWith('/system'))return {version:'QA',demoMode:true};
  if(p.startsWith('/services'))return {items:[]};

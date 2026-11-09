@@ -5,6 +5,8 @@ import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkspaceTools } from '@features/workbench/WorkspaceToolsContext';
 import MobileOrderDetail from '@features/workbench/MobileOrderDetail';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
+import MobileWatchQuote from '@features/workbench/MobileWatchQuote';
 import { useStore } from 'react-redux';
 import type { RootState } from '@store/index';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -14,8 +16,10 @@ import {
   closePosition,
   fetchOrders,
   reversePosition,
-  syncOrdersWithBroker
+  syncOrdersWithBroker,
+  submitOrder
 } from '@store/thunks/orders';
+import { loadServiceStatuses } from '@store/thunks/system';
 
 
 import { fetchNotifications } from '@store/thunks/notifications';
@@ -73,10 +77,11 @@ import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import styles from './MobileMonitorPage.module.css';
 import i18n, { useTranslation } from '@i18n';
 
-const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
+const MobileScreenersSection = lazy(() => import('@features/screeners/components/MobileScreenersSection'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 const SpecPerformanceModal = lazy(() => import('@features/dashboard/components/SpecPerformanceModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
+const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -90,12 +95,12 @@ type Sheet =
   | { type: 'orderFilters' }
   | { type: 'equityCurve' };
 
-const MODULES: Array<{ key: ModuleKey; label: string }> = [
-  { key: 'account', label: l('Overview', '总览') },
-  { key: 'orders', label: l('Trading', '交易') },
-  { key: 'strategies', label: l('Strategies', '策略') },
-  { key: 'charts', label: l('Review', '复盘') },
-  { key: 'more', label: l('More', '更多') }
+const MODULES: Array<{ key: ModuleKey; label: () => string }> = [
+  { key: 'account', label: () => l('Overview', '总览') },
+  { key: 'orders', label: () => l('Trading', '交易') },
+  { key: 'strategies', label: () => l('Strategies', '策略') },
+  { key: 'charts', label: () => l('Review', '复盘') },
+  { key: 'more', label: () => l('More', '更多') }
 ];
 
 const currency = new Intl.NumberFormat('en-US', {
@@ -260,24 +265,15 @@ function LineChart({
         </linearGradient>
       </defs>
       {!compact ? [0.25, 0.5, 0.75].map((ratio) => <line key={ratio} x1={pad} x2={width - pad} y1={height * ratio} y2={height * ratio} className={styles.chartGridLine} />) : null}
-      {!compact ? <path d={area} fill="url(#equity-fill)" /> : null}
+      <path d={area} fill={`url(#${compact ? 'equity-fill-compact' : 'equity-fill'})`} />
       <path d={path} className={styles.equityLine} />
-      {!compact && coordinates.length ? <circle cx={coordinates[coordinates.length - 1].x} cy={coordinates[coordinates.length - 1].y} r="4" className={styles.equityEndDot} /> : null}
+      {coordinates.length ? <circle cx={coordinates[coordinates.length - 1].x} cy={coordinates[coordinates.length - 1].y} r={compact ? 3 : 4} className={styles.equityEndDot} /> : null}
     </svg>
   );
 }
 
-function ModuleIcon({ module }: { module: ModuleKey }) {
-  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" {...common}>
-      {module === 'account' ? <><path d="M4 10.5 12 4l8 6.5" /><path d="M6.5 9.5v9h11v-9M9.5 18.5v-5h5v5" /></> : null}
-      {module === 'orders' ? <><path d="M7 4.5h10M7 9h10M7 13.5h7M7 18h5" /><path d="M4 4.5h.01M4 9h.01M4 13.5h.01M4 18h.01" /></> : null}
-      {module === 'strategies' ? <><circle cx="6" cy="17" r="2" /><circle cx="12" cy="7" r="2" /><circle cx="18" cy="14" r="2" /><path d="m7.1 15.3 3.8-6.6M13.8 8.1l2.5 4.4" /></> : null}
-      {module === 'charts' ? <><path d="M4 19V8M10 19V4M16 19v-7M22 19H2" /><path d="m4 11 6-4 6 7 5-6" /></> : null}
-      {module === 'more' ? <><circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" /></> : null}
-    </svg>
-  );
+function ModuleIcon({module}: {module: ModuleKey}) {
+  return <WorkspaceIcon name={{account:'desk', orders:'orders', strategies:'strategies', charts:'reports', more:'more'}[module]} size={21}/>;
 }
 
 const formatMarketDate = (date: Date): string => marketDateFormatter.format(date);
@@ -474,6 +470,11 @@ function MobileMonitorPage() {
     (state) => state.license.snapshot?.features?.screeners?.visible === true
   );
   const systemInfoStatus = useAppSelector((state) => state.system.infoStatus);
+  const systemInfo = useAppSelector(state => state.system.info);
+  const services = useAppSelector(state => state.system.services);
+  const servicesStatus = useAppSelector(state => state.system.servicesStatus);
+  const connectionStatus = useAppSelector(state => state.realtime.connections.account?.status ?? state.realtime.status);
+  const marketSymbols = useAppSelector(state => state.market.symbols);
   const account = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
   const accountStatus = useAppSelector((state) => state.account.status);
@@ -497,6 +498,9 @@ function MobileMonitorPage() {
     return MODULES.some((item) => item.key === value) ? value as ModuleKey : 'account';
   });
   const [positionIndex, setPositionIndex] = useState(0);
+  const [manualRevision, setManualRevision] = useState(0);
+  const [moreTab, setMoreTab] = useState<'common' | 'management'>('common');
+  const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [showAllPositions, setShowAllPositions] = useState(false);
   const [reviewWorkspace, setReviewWorkspace] = useState<'calendar' | 'journals' | 'equity' | 'strategies'>('calendar');
   const [performanceOpen, setPerformanceOpen] = useState(false);
@@ -517,6 +521,7 @@ function MobileMonitorPage() {
   const [overviewError, setOverviewError] = useState<Error | null>(null);
   const [loadedCalendarScope, setLoadedCalendarScope] = useState('');
   const [calendarDay, setCalendarDay] = useState<{date:string;scope:string} | null>(null);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => formatMarketDate(new Date()));
   const [calendarAnchor, setCalendarAnchor] = useState(() => resolveCurrentMonthAnchorKey().slice(0, 7));
   const calendarScope = JSON.stringify([scopeKey, calendarAnchor]);
   const calendarAvailable = overviewStatus === 'succeeded' && loadedCalendarScope === calendarScope;
@@ -540,7 +545,11 @@ function MobileMonitorPage() {
   const chartsLoaded = activeModule === 'charts' && reviewWorkspace === 'calendar';
   const journalsLoaded = activeModule === 'charts' && reviewWorkspace === 'journals';
   const moreLoaded = activeModule === 'more';
-  const ledgerRevision = useVisibleRefresh(accountLoaded || chartsLoaded || sheet?.type === 'equityCurve', ['orders.fill', 'orders.sync']);
+  useEffect(() => {
+    if (moreLoaded && servicesStatus === 'idle') void dispatch(loadServiceStatuses());
+  }, [moreLoaded, servicesStatus, dispatch]);
+  const pushedLedgerRevision = useVisibleRefresh(accountLoaded || chartsLoaded || sheet?.type === 'equityCurve', ['orders.fill', 'orders.sync']);
+  const ledgerRevision = pushedLedgerRevision + manualRevision;
   const applyWatchlist = useWatchlistRealtime({scopeKey: accountLoaded ? scopeKey : null, getToken, onSnapshot: (groups) => {setWatchlistGroups(groups); setWatchlistStatus('succeeded');}});
 
 
@@ -741,7 +750,8 @@ function MobileMonitorPage() {
 
   const currentModuleIndex = MODULES.findIndex((module) => module.key === activeModule);
   const todayKey = formatMarketDate(new Date());
-  const activeDay = calendarAvailable ? overview.days.find((day) => day.date === todayKey) ?? null : null;
+  const todayDay = calendarAvailable ? overview.days.find(day => day.date === todayKey) ?? null : null;
+  const activeDay = calendarAvailable ? overview.days.find((day) => day.date === selectedCalendarDate) ?? null : null;
   const activeDayTrades = activeDay?.trades ?? [];
   const monthAnchor = calendarAnchor;
   const monthCells = useMemo(() => buildMobileMonthCells(calendarAvailable ? overview.days : [], monthAnchor), [calendarAvailable, monthAnchor, overview.days]);
@@ -749,11 +759,20 @@ function MobileMonitorPage() {
     () => buildEquityPoints(equityRows, account?.equity ?? 0),
     [account?.equity, equityRows]
   );
-  const unreadNotifications = notificationsState.items.filter((item) => !item.read);
-  const severeNotifications = notificationsState.items.filter((item) => item.severity === 'error');
   const activeOrders = orders.filter((order) => order.status === 'working' || order.status === 'pending');
   const rejectedOrders = orders.filter((order) => order.status === 'rejected' || order.status === 'inactive');
+  const onlineServices = services.filter(service => service.status === 'online').length;
+  const brokerLabel = activeBrokerProfile?.displayName || systemInfo?.brokerAdapter?.label || l('Account unavailable', '账户暂不可用');
+  const currencyLabel = account?.currency || '—';
+  const environmentLabel = activeBrokerProfile?.environment === 'LIVE' ? l('Live', '实盘')
+    : activeBrokerProfile?.environment === 'PAPER' || activeBrokerProfile?.environment === 'SIMULATED' ? l('Paper', '模拟') : null;
   const displayedOrders = orders;
+  const refreshVisible = () => {
+    setManualRevision(value => value + 1);
+    if (accountLoaded) { void dispatch(refreshAccountSummary()); void dispatch(refreshAccountPositions()); }
+    if (ordersLoaded) void dispatch(fetchOrders({page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE}));
+    if (moreLoaded) void dispatch(loadServiceStatuses());
+  };
 
 
   const selectedKlineSymbol = sheet?.type === 'kline' ? sheet.symbol : (selectedSymbol ?? positions[0]?.symbol ?? orders[0]?.symbol ?? '');
@@ -950,9 +969,11 @@ function MobileMonitorPage() {
       <div className={styles.mobileFrame}>
         <header className={styles.topBar}>
           <button type="button" className={styles.brand} onClick={() => openTool('accounts')}>ATI <small>{wt("交易系统")}</small></button>
+          {environmentLabel ? <span className={styles.environmentBadge}>{environmentLabel}</span> : null}
           <div className={styles.topMeta}>
-            {rejectedOrders.length > 0 ? <span className={styles.dangerPill}>{l('Issues', '异常')} {rejectedOrders.length}</span> : null}
-            <button type="button" className={styles.ghostButton} aria-label={wt("打开通知中心")} onClick={() => openTool('notifications')}>{wt("通知")}{notificationsState.unreadCount ? ` ${notificationsState.unreadCount}` : ''}</button>
+            <button type="button" className={styles.iconButton} aria-label={l('Open equity curve', '打开权益曲线')} onClick={() => setSheet({type:'equityCurve'})}><WorkspaceIcon name="reports"/></button>
+            <button type="button" className={styles.iconButton} aria-label={wt("打开通知中心")} onClick={() => openTool('notifications')}><WorkspaceIcon name="notifications"/>{notificationsState.unreadCount ? <sup>{notificationsState.unreadCount}</sup> : null}</button>
+            <button type="button" className={styles.iconButton} aria-label={l('Refresh current view', '刷新当前视图')} onClick={refreshVisible}><WorkspaceIcon name="refresh"/></button>
           </div>
         </header>
         <main
@@ -962,26 +983,29 @@ function MobileMonitorPage() {
           onTouchEnd={handleTouchEnd}
         >
           <section className={styles.panel} hidden={activeModule !== 'account'} aria-label={l('Account', '账户')}>
+            <div className={styles.accountHeading}>
+              <button type="button" onClick={() => openTool('accounts')}><WorkspaceIcon name="account" size={15}/><strong>{brokerLabel} · {currencyLabel}</strong><span>⌄</span></button>
+              <span data-connected={connectionStatus === 'connected'}><i/>{connectionStatus === 'connected' ? l('Connected', '已连接') : l('Connecting', '连接中')}</span>
+            </div>
             <div className={styles.accountHero}>
               <div className={styles.heroTopRow}>
                 <div>
-                  <div className={styles.heroLabel}>{l('Account Equity (USD)', '账户净值 (USD)')}</div>
+                  <div className={styles.heroLabel}>{l('Account equity', '账户净值')}</div>
                   <div className={styles.heroValue}>{formatMoney(account?.equity)}</div>
-                  <div className={styles.heroDelta}>
+                </div>
+                <div className={styles.todayMetric}><span>{l('Realized today', '今日已实现')}</span><strong className={clsx(styles.heroDelta, (account?.pnlRealizedToday ?? 0) >= 0 ? styles.positive : styles.negative)}>
                     {account?.pnlRealizedToday != null ? formatSignedMoney(account.pnlRealizedToday) :
                       '—'}
-                  </div>
-                </div>
-                <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('Open equity curve', '打开权益曲线')}>
-                  <span>{l('Equity curve', '权益曲线')}</span>
-                  {equityPoints.length ? <LineChart points={equityPoints} compact /> : <small>{wt("暂无历史权益序列")}</small>}
-                </button>
+                </strong></div>
               </div>
-              <div className={styles.rangeSwitch} aria-label={wt("概览权益区间")}>{(['week','month','year','ytd'] as const).map((value,index) => <button type="button" key={value} aria-pressed={equityRange === value} className={clsx(equityRange === value && styles.rangeSwitchActive)} onClick={() => setEquityRange(value)}>{['1W','1M','1Y','YTD'][index]}</button>)}</div>
+              <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('View equity history', '查看权益历史')}>
+                {equityPoints.length ? <LineChart points={equityPoints} compact /> : <small>{wt("暂无历史权益序列")}</small>}
+              </button>
+              <div className={styles.equityRangeRow}><span className={styles.smallText}>{l('Equity history', '权益历史')}</span><div className={styles.rangeSwitch} aria-label={wt("概览权益区间")}>{(['week','month','year','ytd'] as const).map((value,index) => <button type="button" key={value} aria-pressed={equityRange === value} className={clsx(equityRange === value && styles.rangeSwitchActive)} onClick={() => setEquityRange(value)}>{l(['1W','1M','1Y','YTD'][index],['1周','1月','1年','今年'][index])}</button>)}</div></div>
               <div className={styles.heroMetrics}>
                 <div><span>{l('Available Funds', '可用资金')}</span><strong>{formatMoney(account?.available)}</strong></div>
-                <div><span>{l('Total PnL', '总盈亏')}</span><strong>{account?.pnlRealized != null && account.pnlUnrealized != null ? formatSignedMoney(account.pnlRealized + account.pnlUnrealized) : '—'}</strong></div>
-                <div><span>{l('Daily PnL', '当日盈亏')}</span><strong>{account?.pnlRealizedToday != null ? formatSignedMoney(account.pnlRealizedToday) : '—'}</strong></div>
+                <div><span>{l('Unrealized PnL', '浮动盈亏')}</span><strong className={(account?.pnlUnrealized ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(account?.pnlUnrealized)}</strong></div>
+                <div><span>{l('Margin used', '保证金')}</span><strong>{formatMoney(account?.marginUsed)}</strong></div>
               </div>
             </div>
             <div className={styles.sectionHeader}>
@@ -998,72 +1022,52 @@ function MobileMonitorPage() {
                 const exitTarget = resolvePositionExitTarget(position, exitOverlayTargets);
                 return (
                   <article key={position.id} className={styles.positionRow}>
-                  <div className={styles.positionMain}>
-                    <div className={styles.positionSymbolLine}>
-                      <button type="button" className={styles.symbolButton} onClick={() => setSheet({ type: 'kline', symbol: position.symbol })}>{position.symbol}</button>
-                      {position.localSymbol && position.localSymbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ? (
-                        <span className={styles.localSymbolBadge}>{position.localSymbol.trim().toUpperCase()}</span>
-                      ) : null}
-                      <span className={position.direction === 'long' ? styles.sidePill : styles.sidePillSell}>{position.direction === 'long' ? l('Long', '多') : l('Short', '空')} {Math.abs(position.quantity)}</span>
+                    <div className={styles.positionHeadline}>
+                      <div><div className={styles.positionSymbolLine}>
+                        <button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline', symbol:position.symbol})}>{position.localSymbol || position.symbol} <WorkspaceIcon name="reports" size={13}/></button>
+                        <span className={position.direction === 'long' ? styles.sidePill : styles.sidePillSell}>{position.direction === 'long' ? l('Long','多') : l('Short','空')} {Math.abs(position.quantity)}</span>
+                      </div><small className={styles.smallText}>{l('Account position','账户持仓')}</small></div>
+                      <div className={styles.positionPnl}><strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong><small>{formatPct(resolvePositionPnlPct(position))} · {l('Held','持有')} {formatHoldingDuration(position, orders, clockMs)}</small></div>
                     </div>
                     <div className={styles.positionPrices}>
-                      <span>{l('Avg Price', '均价')}</span><strong>{formatNumber(position.avgPrice)}</strong>
-                      <span>{l('Market Price', '市价')}</span><strong>{position.markPrice == null ? '--' : formatNumber(position.markPrice)}</strong>
-                    </div>
-                    <div className={styles.exitPrices}>
-                      <span><small>SL</small><strong className={styles.slPrice}>{exitTarget?.sl == null ? '--' : formatNumber(exitTarget.sl)}</strong></span>
-                      <span><small>TP</small><strong className={styles.tpPrice}>{exitTarget?.tp == null ? '--' : formatNumber(exitTarget.tp)}</strong></span>
+                      <div><span>{l('Average','均价')}</span><strong>{formatNumber(position.avgPrice)}</strong></div>
+                      <div><span>{l('Last price','现价')}</span><strong>{position.markPrice == null ? '—' : formatNumber(position.markPrice)}</strong></div>
+                      <div><span>{l('Stop SL','止损 SL')}</span><strong>{exitTarget?.sl == null ? '—' : formatNumber(exitTarget.sl)}</strong></div>
+                      <div><span>{l('Target','策略目标')}</span><strong>{exitTarget?.tp == null ? '—' : formatNumber(exitTarget.tp)}</strong></div>
                     </div>
                     <div className={styles.quickActions}>
-                      <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close', '平仓')}</button>
-                      <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position)}>{l('Reverse', '反手')}</button>
-                      <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}>{l('Risk', '风控')}</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close','平仓')}</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position)}>{l('Reverse','反手')}</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}><WorkspaceIcon name="risk" size={15}/>{l('Risk','风控')}</button>
                     </div>
-                  </div>
-                  <div className={styles.positionPnl}>
-                    <span>{l('Unrealized PnL', '浮动盈亏')}</span>
-                    <strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong>
-                    <div className={styles.smallText}>{formatPct(resolvePositionPnlPct(position))}</div>
-                    <div className={styles.positionDuration}>{l('Held', '持仓')} {formatHoldingDuration(position, orders, clockMs)}</div>
-                  </div>
                   </article>
                 );
               }) : <div className={styles.emptyState}>{l('No positions.', '暂无持仓。')}</div>}
             </div>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Watch List', '自选股')}</h3>
+            <div className={styles.watchlistRow}>
+              <div className={styles.watchlistLabel}><h3>{l('Watch list','自选')}</h3><button type="button" className={styles.linkButton} onClick={() => openTool('market')}>{l('All','全部')}</button></div>
+              <div className={styles.watchlistStrip} data-mobile-watchlist>
+                {watchlistGroups.flatMap(group => group.items).slice(0,7).map(item => accountLoaded ? <MobileWatchQuote key={item.id} symbol={item.symbol} onOpen={() => setSheet({type:'kline', symbol:item.symbol})}/> : null)}
+                {!watchlistGroups.some(group => group.items.length) ? <p className={styles.smallText}>{watchlistStatus === 'loading' ? l('Loading watch list…','自选列表加载中…') : l('No watch symbols.','暂无自选。')}</p> : null}
+              </div>
             </div>
-            <div className={styles.mobileWatchlist}>
-              {watchlistStatus === 'loading' ? <div className={styles.emptyState}>{l('Loading watch list…', '自选股加载中…')}</div> : null}
-              {watchlistStatus !== 'loading' && !watchlistGroups.some((group) => group.items.length) ? (
-                <div className={styles.emptyState}>{l('No watch list symbols.', '暂无自选股。')}</div>
-              ) : null}
-              {watchlistGroups.flatMap((group) => group.items).map((item) => (
-                <button
-                  type="button"
-                  className={styles.mobileWatchlistSymbol}
-                  key={item.id}
-                  onClick={() => setSheet({ type: 'kline', symbol: item.symbol })}
-                >
-                  {item.symbol}
-                </button>
-              ))}
-            </div>
+            {notificationsState.unreadCount > 0 ? <button type="button" className={styles.issueStrip} onClick={() => openTool('notifications')}><WorkspaceIcon name="warning" size={17}/><strong>{notificationsState.unreadCount} {l('unread notifications','条未读通知')}</strong><span>{l('View details and actions','查看详情与操作')}</span><b>›</b></button> : null}
           </section>
 
           <section className={styles.panel} hidden={activeModule !== 'orders'} aria-label={l('Orders', '订单')}>
             <div className={styles.pageHeader}>
               <div>
                 <h1 className={styles.pageTitle}>{l('Orders', '订单')}</h1>
-                <div className={styles.pageSub}>{l('Active includes filled orders; All includes cancelled and rejected orders', '有效包含已成交订单；全部包含已取消与拒绝订单')}</div>
+                <div className={styles.pageSub}>{l('Account-wide', '账户范围')} · {ordersState.total} {l('matching orders', '笔匹配')}</div>
               </div>
               <div className={styles.headerActions}>
-                <button type="button" className={styles.ghostButton} onClick={openFilterSheet}>
-                  {l('Filter', '筛选')}{activeOrderFilterCount ? ` ${activeOrderFilterCount}` : ''}
+                <button type="button" className={styles.iconButton} onClick={openFilterSheet} aria-label={l('Filter', '筛选')}>
+                  <WorkspaceIcon name="filter"/>{activeOrderFilterCount ? <sup>{activeOrderFilterCount}</sup> : null}
                 </button>
-                <button type="button" className={styles.primaryButton} onClick={handleSyncOrders} disabled={ordersState.syncStatus === 'loading'}>
-                  {ordersState.syncStatus === 'loading' ? l('Syncing', '同步中') : l('Sync', '同步')}
+                <button type="button" className={styles.iconButton} onClick={handleSyncOrders} disabled={ordersState.syncStatus === 'loading'} aria-label={ordersState.syncStatus === 'loading' ? l('Syncing', '同步中') : l('Sync', '同步')}>
+                  <WorkspaceIcon name="refresh"/>
                 </button>
+                <button type="button" className={styles.iconButton} aria-label={l('New Order', '新建订单')} onClick={() => setOrderEntryOpen(true)}><WorkspaceIcon name="plus"/></button>
               </div>
             </div>
             <div className={styles.tabs}>
@@ -1071,18 +1075,17 @@ function MobileMonitorPage() {
               <button type="button" className={clsx(styles.tabButton, orderScope === 'pnl' && styles.tabButtonActive)} onClick={() => setOrderScope('pnl')}>PnL</button>
               <button type="button" className={clsx(styles.tabButton, orderScope === 'all' && styles.tabButtonActive)} onClick={() => setOrderScope('all')}>{l('All', '全部')}</button>
             </div>
-            <div className={clsx(styles.card, styles.compactStats)}>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Matching orders', '符合筛选的订单')}</span><strong>{ordersState.total}</strong></div>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Rejected (page)', '本页拒单')}</span><strong className={styles.negative}>{rejectedOrders.length}</strong></div>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Working (page)', '本页待成交')}</span><strong>{activeOrders.length}</strong></div>
-              <div className={styles.compactStat}><span className={styles.metricLabel}>{l('Sync', '同步')}</span><strong className={styles.positive}>{ordersState.syncStatus === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</strong></div>
+            <div className={styles.compactStats}>
+              <span>• {l('Working (page)', '本页待成交')} <strong>{activeOrders.length}</strong></span>
+              <span>• {l('Rejected (page)', '本页拒单')} <strong>{rejectedOrders.length}</strong></span>
+              <span>{ordersState.syncStatus === 'failed' ? l('Sync failed', '同步失败') : ordersState.lastUpdated ? formatTime(ordersState.lastUpdated) : '—'}</span>
             </div>
             <div className={styles.listStack}>
               {ordersState.error ? <div role="alert" className={styles.negative}>{ordersState.error}<button type="button" className={styles.ghostButton} onClick={() => void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }))}>{l('Retry', '重试')}</button></div> : null}
-              {displayedOrders.length ? <table className={styles.mobileOrderTable}><thead><tr><th>{wt("品种 / 状态")}</th><th>{wt("数量 / 价格")}</th><th>{wt("损益 / 操作")}</th></tr></thead><tbody>{displayedOrders.map((order) => <tr key={order.id}>
-                <td><button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline',symbol:order.symbol})}>{order.symbol}</button><small>{order.side === 'buy' ? wt("买入") : wt("卖出")} · {normalizeStatusLabel(order.status)}</small><span className={styles.orderId}>#{order.id}</span></td>
-                <td><strong>{order.filled} / {order.quantity}</strong><small>@ {resolveOrderPrice(order) == null ? '—' : formatNumber(resolveOrderPrice(order))}</small><small>{formatTime(resolveOrderTime(order))}</small></td>
-                <td><strong className={(resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(resolveOrderPnl(order))}</strong><button type="button" className={styles.linkButton} onClick={() => openOrderSheet(order)}>{wt("详情")}</button>{order.status === 'working' || order.status === 'pending' ? <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, wt('撤销订单 #{{id}}',{id:order.id}))} disabled={ordersState.cancellingIds.includes(order.id)} onClick={() => handleCancelOrder(order)}>{wt("撤单")}</button> : null}</td>
+              {displayedOrders.length ? <table className={styles.mobileOrderTable}><thead><tr><th>{l('Contract / side','合约 / 方向')}</th><th>{wt("数量 / 价格")}</th><th>{l('Status / PnL','状态 / 盈亏')}</th></tr></thead><tbody>{displayedOrders.map((order) => <tr key={order.id} onClick={() => openOrderSheet(order)}>
+                <td><button type="button" className={styles.symbolButton} onClick={event => {event.stopPropagation();openOrderSheet(order);}}>{order.symbol}</button> <b className={order.side === 'buy' ? styles.positive : styles.negative}>{order.side === 'buy' ? l('Buy','买') : l('Sell','卖')}</b><small>{formatTime(resolveOrderTime(order))}</small><span className={styles.orderId}>#{order.id}</span></td>
+                <td><strong>{order.filled} / {order.quantity}</strong><small>{resolveOrderPrice(order) == null ? '—' : formatNumber(resolveOrderPrice(order))}</small></td>
+                <td><span className={styles.orderStatus} data-status={order.status}>{normalizeStatusLabel(order.status)}</span><small className={(resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative}>{resolveOrderPnl(order) == null ? (order.type === 'market' ? l('Market','市价') : order.type === 'stop' ? l('Stop','止损') : l('Limit','限价')) : formatSignedMoney(resolveOrderPnl(order))}</small><button type="button" className={styles.linkButton} onClick={event => {event.stopPropagation();openOrderSheet(order);}}>{wt("详情")}</button>{order.status === 'working' || order.status === 'pending' ? <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, wt('撤销订单 #{{id}}',{id:order.id}))} disabled={ordersState.cancellingIds.includes(order.id)} onClick={event => {event.stopPropagation();handleCancelOrder(order);}}>{wt("撤单")}</button> : null}</td>
               </tr>)}</tbody></table> : <div className={styles.emptyState}>{ordersState.status === 'loading' ? wt("订单加载中…") : wt("当前范围暂无订单。")}</div>}
 
             </div>
@@ -1091,6 +1094,8 @@ function MobileMonitorPage() {
               <span>{l('Page', '第')} {ordersState.page} / {Math.max(1, Math.ceil(ordersState.total / ordersState.pageSize))}</span>
               <button type="button" className={styles.ghostButton} disabled={!ordersState.hasNext || ordersState.status === 'loading'} onClick={() => dispatch(setPage(ordersState.page + 1))}>{l('Next', '下一页')}</button>
             </div>
+            <p className={styles.orderHint}>{l('Active includes working and filled orders. Select an order for fills, fees and execution tracing.', '有效订单包含挂单和已成交。点选订单查看成交、佣金和执行追踪。')}</p>
+            <button type="button" className={styles.positionLink} onClick={() => {setActiveModule('account');setShowAllPositions(true);}}><WorkspaceIcon name="orders"/>{l('Positions & protective orders','持仓与保护订单')}</button>
           </section>
 
           <section className={styles.panel} hidden={activeModule !== 'strategies'} aria-label={wt("策略")}>
@@ -1098,34 +1103,23 @@ function MobileMonitorPage() {
               <button type="button" role="tab" aria-selected={strategyWorkspace === 'strategies'} className={styles.tabButton} onClick={() => setStrategyWorkspace('strategies')}>{wt("策略")}</button>
               {screenersVisible ? <button type="button" role="tab" aria-selected={strategyWorkspace === 'screeners'} className={styles.tabButton} onClick={() => setStrategyWorkspace('screeners')}>Screener</button> : null}
             </div>
-            {activeModule === 'strategies' ? <Suspense fallback={<p role="status">{wt("正在加载当前工作区…")}</p>}>{strategyWorkspace === 'strategies' || !screenersVisible ? <SpecStrategiesPanel focused /> : <ScreenersPanel />}</Suspense> : null}
+            {activeModule === 'strategies' ? <Suspense fallback={<p role="status">{wt("正在加载当前工作区…")}</p>}>{strategyWorkspace === 'strategies' || !screenersVisible ? <SpecStrategiesPanel focused reloadRequest={manualRevision} onChart={symbol => setSheet({type:'kline',symbol})}/> : <MobileScreenersSection reloadRequest={manualRevision} onOpenSymbol={symbol => setSheet({type:'kline',symbol})}/>}</Suspense> : null}
           </section>
 
           <section className={styles.panel} hidden={activeModule !== 'charts'} aria-label={l('Charts', '图表')}>
-            <div className={styles.pageHeader}>
-              <div>
-                <h1 className={styles.pageTitle}>{wt("复盘")}</h1>
-                <div className={styles.pageSub}>{l('New York trading day', '纽约交易日')}</div>
-              </div>
-              {calendarAvailable ? <span className={overview.monthSummary.netPnl >= 0 ? styles.riskPill : styles.dangerPill}>
-                {overview.monthSummary.netPnl >= 0 ? l('Profitable This Month', '本月盈利') : l('Loss This Month', '本月亏损')}
-              </span> : null}
-            </div>
             <div className={styles.tabs} role="tablist" aria-label={wt("复盘工作区")}>
               <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'calendar'} onClick={() => setReviewWorkspace('calendar')}>{wt("盈亏日历")}</button>
-              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'equity'} onClick={() => setReviewWorkspace('equity')}>{wt("权益曲线")}</button>
-              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'strategies'} onClick={() => setReviewWorkspace('strategies')}>{wt("策略比较")}</button>
-              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'journals'} onClick={() => setReviewWorkspace('journals')}>{wt("交易日志")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'equity'} onClick={() => setReviewWorkspace('equity')}>{l("Equity","权益")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'strategies'} onClick={() => setReviewWorkspace('strategies')}>{l("Strategies","策略")}</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'journals'} onClick={() => setReviewWorkspace('journals')}>{l("Journals","日志")}</button>
             </div>
             {activeModule === 'charts' && reviewWorkspace === 'equity' ? <EquityCurveSheet inline onClose={() => setReviewWorkspace('calendar')} brokerAccountId={brokerAccountId}/> : null}
             {activeModule === 'charts' && reviewWorkspace === 'strategies' ? <Suspense fallback={null}><SpecPerformanceModal inline open onClose={() => setReviewWorkspace('calendar')}/></Suspense> : null}
             {reviewWorkspace === 'calendar' ? <>
             {calendarAvailable ? <div className={styles.summaryCard}>
-              <div className={styles.metricGrid}>
-                <div><div className={styles.metricLabel}>{l('Monthly PnL', '本月 PnL')}</div><div className={clsx(styles.metricValue, overview.monthSummary.netPnl >= 0 ? styles.positive : styles.negative)}>{formatSignedMoney(overview.monthSummary.netPnl)}</div></div>
-                <div><div className={styles.metricLabel}>{l('Today PnL', '今日 PnL')}</div><div className={clsx(styles.metricValue, (activeDay?.netPnl ?? 0) >= 0 ? styles.positive : styles.negative)}>{formatSignedMoney(activeDay?.netPnl)}</div></div>
-                <div><div className={styles.metricLabel}>{l('Win Rate', '胜率')}</div><div className={styles.metricValue}>{formatPct(overview.monthSummary.winRate)}</div></div>
-                <div><div className={styles.metricLabel}>{l('Trading Days', '交易日')}</div><div className={styles.metricValue}>{overview.days.length}</div></div>
+              <div className={styles.calendarSummary}>
+                <div><span>{l('Realized this month','本月已实现')}</span><strong className={overview.monthSummary.netPnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(overview.monthSummary.netPnl)}</strong></div>
+                <div><span>{l('Profitable days','盈利日')}</span><strong>{overview.days.filter(day => day.netPnl > 0).length} / {overview.days.filter(day => day.tradeCount > 0).length}</strong><span>{l('Today’s PnL','今日盈亏')}</span><strong className={(todayDay?.netPnl ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(todayDay?.netPnl)}</strong></div>
               </div>
             </div> : <PnlAvailabilityNotice
               loading={Boolean(token) && (overviewStatus === 'loading' || loadedCalendarScope !== calendarScope)}
@@ -1133,12 +1127,12 @@ function MobileMonitorPage() {
             />}
             <div className={styles.sectionHeader}>
               <button type="button" className={styles.monthNavButton} onClick={() => setCalendarAnchor((current) => shiftMonthAnchor(current, -1))} aria-label={l('Previous month', '上个月')}>‹</button>
-              <h3>{monthAnchor}</h3>
+              <h3>{new Date(`${monthAnchor}-15T12:00:00Z`).toLocaleDateString(i18n.language, {year:'numeric',month:'long'})}</h3>
               <button type="button" className={styles.monthNavButton} onClick={() => setCalendarAnchor((current) => shiftMonthAnchor(current, 1))} aria-label={l('Next month', '下个月')}>›</button>
             </div>
             <div className={styles.calendarSwipeArea} onTouchStart={handleCalendarTouchStart} onTouchEnd={handleCalendarTouchEnd}>
               <div className={styles.calendarWeekdays} aria-hidden="true">
-                {l('Mon Tue Wed Thu Fri', '一 二 三 四 五').split(' ').map((day) => <span key={day}>{day}</span>)}
+                {l('Mon Tue Wed Thu Fri', '周一 周二 周三 周四 周五').split(' ').map((day) => <span key={day}>{day}</span>)}
               </div>
               <div className={styles.calendarGrid}>
               {monthCells.map((cell, index) => (
@@ -1146,21 +1140,23 @@ function MobileMonitorPage() {
                   type="button"
                   disabled={!cell.date || !calendarAvailable}
                   aria-label={cell.date || undefined}
-                  onClick={() => { if (cell.date && calendarAvailable) setCalendarDay({date:cell.date,scope:calendarScope}); }}
+                  onClick={() => { if (cell.date && calendarAvailable) setSelectedCalendarDate(cell.date); }}
                   key={`${cell.date || 'empty'}-${index}`}
                   className={clsx(styles.calendarDay, {
                     [styles.calendarDayPositive]: (cell.aggregate?.netPnl ?? 0) > 0,
                     [styles.calendarDayNegative]: (cell.aggregate?.netPnl ?? 0) < 0,
-                    [styles.calendarDayActive]: cell.date === activeDay?.date
+                    [styles.calendarDayActive]: cell.date === selectedCalendarDate
                   })}
                 >
               {cell.day || ''}
-              {cell.aggregate ? <span className={styles.dayPnl}>{cell.aggregate.netPnl >= 0 ? '+' : ''}{compactNumber.format(cell.aggregate.netPnl)}</span> : null}
+              {cell.date ? <span className={styles.dayPnl}>{cell.aggregate ? `${cell.aggregate.netPnl >= 0 ? '+' : ''}${compactNumber.format(cell.aggregate.netPnl)}` : '—'}</span> : null}
                 </button>
               ))}
               </div>
               <div className={styles.swipeHint}>{l('Swipe to change month', '左右滑动切换月份')}</div>
             </div>
+            <div className={styles.selectedDay}><div><span>{selectedCalendarDate}</span><strong className={(activeDay?.netPnl ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(activeDay?.netPnl)}</strong></div><button type="button" className={styles.linkButton} disabled={!calendarAvailable} onClick={() => setCalendarDay({date:selectedCalendarDate,scope:calendarScope})}>{l('Day trades','当日交易')} ›</button></div>
+            <div className={styles.reviewActions}><button type="button" className={styles.primaryButton} onClick={() => setReviewWorkspace('journals')}><WorkspaceIcon name="activity"/>{l('AI review','AI 复盘')}</button><button type="button" className={styles.ghostButton} onClick={() => setReviewWorkspace('journals')}>{wt('交易日志')}</button></div>
             {calendarDay && calendarDay.scope === calendarScope && activeModule === 'charts' && calendarAvailable && token ? <MobileCalendarTradesDialog key={`${calendarScope}:${calendarDay.date}`} date={calendarDay.date} day={overview.days.find(day => day.date === calendarDay.date)} token={token} onClose={() => setCalendarDay(null)} /> : null}
             </> : null}
             {reviewWorkspace === 'journals' ? <>
@@ -1202,42 +1198,38 @@ function MobileMonitorPage() {
 
           <section className={styles.panel} hidden={activeModule !== 'more'} aria-label={l('More', '更多')}>
             <div className={styles.pageHeader}>
-              <div>
-                <h1 className={styles.pageTitle}>{l('More', '更多')}</h1>
-                <div className={styles.pageSub}>{l('Service tools and preferences', '服务工具与管理设置')}</div>
-              </div>
-              <span className={unreadNotifications.length ? styles.dangerPill : styles.statusPill}>{l('Unread', '未读')} {unreadNotifications.length}</span>
+              <div><h1 className={styles.pageTitle}>{l('Workspace','工作台')}</h1><p className={styles.pageSub}>{brokerLabel}{environmentLabel ? ` · ${environmentLabel}` : ''}</p></div>
+              <button type="button" className={styles.iconButton} aria-label={l('Preferences','偏好设置')} onClick={() => openTool('user')}><WorkspaceIcon name="settings"/></button>
             </div>
-            <div className={styles.summaryCard}>
-              <div className={styles.metricGridThree}>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>API</div><div>{systemInfoStatus === 'succeeded' ? l('Received', '已接收') : l('Unavailable', '未就绪')}</div></div>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>Orders</div><div className={ordersState.status === 'failed' ? styles.negative : styles.positive}>{ordersState.status === 'failed' ? l('Issue', '异常') : ordersState.status === 'succeeded' ? l('Loaded', '已载入') : l('Not loaded', '未载入')}</div></div>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div>{l('View status in Strategies', '进入策略查看状态')}</div></div>
-              </div>
-            </div>
-            <button type="button" className={styles.issueStrip} onClick={() => openTool('notifications')}><span>{wt("通知与运行问题")}</span><strong>{unreadNotifications.length} {wt("条未读 ·")}{severeNotifications.length} {wt("条严重")}</strong><span>›</span></button>
-            <div className={styles.sectionHeader}>
-              <h3>{l('Quick Links', '快捷入口')}</h3>
-              <span className={styles.smallText}>{l('Operations', '运行管理')}</span>
+            <button type="button" className={styles.serviceSummary} onClick={() => navigate('/settings')}>
+              <span data-online={systemInfoStatus === 'succeeded'}>API</span>
+              <span data-online={services.some(service => service.name === 'orders' && service.status === 'online')}>{l('Orders','订单')}</span>
+              <span data-online={services.some(service => service.name.includes('strategy') && service.status === 'online')}>{l('Strategies','策略')}</span>
+              <strong>{services.length ? `${onlineServices}/${services.length} ${l('online','在线')}` : l('Status unavailable','状态暂不可用')} ›</strong>
+            </button>
+            <div className={styles.tabs} role="tablist" aria-label={l('More tools','更多工具')}>
+              <button type="button" role="tab" aria-selected={moreTab === 'common'} className={styles.tabButton} onClick={() => setMoreTab('common')}>{l('Common tools','常用功能')}</button>
+              <button type="button" role="tab" aria-selected={moreTab === 'management'} className={styles.tabButton} onClick={() => setMoreTab('management')}>{wt('管理与设置')}</button>
             </div>
             <div className={styles.serviceGrid}>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/settings')}>{wt("服务诊断")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('notifications')}>{wt("通知中心")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/risk-rules')}>{wt("风险概览")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/exit-engine')}>{wt("退出引擎")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/spec-runtime')}>{wt("策略库")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/reports')}>{wt("绩效报表")}</button>
+              {moreTab === 'common' ? <>
+                <button type="button" onClick={() => openTool('notifications')}><WorkspaceIcon name="notifications"/><strong>{wt('通知中心')}</strong><small>{notificationsState.unreadCount} {l('unread','未读')}</small></button>
+                <button type="button" onClick={() => navigate('/risk-rules')}><WorkspaceIcon name="risk"/><strong>{l('Risk rules','风控规则')}</strong><small>{l('Protection & limits','保护与限额')}</small></button>
+                <button type="button" onClick={() => navigate('/exit-engine')}><WorkspaceIcon name="activity"/><strong>{wt('退出引擎')}</strong><small>{l('Stop loss / take profit','止损 / 止盈')}</small></button>
+                {screenersVisible ? <button type="button" onClick={() => {setStrategyWorkspace('screeners');setActiveModule('strategies');}}><WorkspaceIcon name="filter"/><strong>Screener</strong><small>{l('Market screening','市场筛选')}</small></button> : null}
+                <button type="button" onClick={() => navigate('/spec-runtime')}><WorkspaceIcon name="strategies"/><strong>{wt('策略库')}</strong><small>{l('Import / create','导入 / 创建')}</small></button>
+                <button type="button" onClick={() => openTool('logs')}><WorkspaceIcon name="orders"/><strong>{wt('系统日志')}</strong><small>{l('Query / export','查询 / 导出')}</small></button>
+              </> : <>
+                <button type="button" onClick={() => openTool('accounts')}><WorkspaceIcon name="account"/><strong>{wt('账户管理')}</strong><small>{brokerLabel}</small></button>
+                <button type="button" onClick={() => openTool('market')}><WorkspaceIcon name="market"/><strong>{wt('行情与订阅')}</strong><small>{l('Data sources','行情来源')}</small></button>
+                <button type="button" onClick={() => openTool('ai')}><WorkspaceIcon name="ai"/><strong>AI / MCP</strong><small>{l('Providers & connections','服务与连接')}</small></button>
+                <button type="button" onClick={() => openTool('configuration')}><WorkspaceIcon name="settings"/><strong>{wt('运行配置')}</strong><small>{l('Runtime defaults','运行默认值')}</small></button>
+                <button type="button" onClick={() => navigate('/audit')}><WorkspaceIcon name="activity"/><strong>{wt('执行审计')}</strong><small>{l('Orders & execution','订单与执行')}</small></button>
+                <button type="button" onClick={() => openTool('user')}><WorkspaceIcon name="help"/><strong>{wt('用户与偏好')}</strong><small>{l('Language & Studio binding','语言与云端绑定')}</small></button>
+              </>}
             </div>
-            <div className={styles.sectionHeader}><h3>{wt("管理与设置")}</h3></div>
-            <div className={styles.serviceGrid}>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('accounts')}>{wt("账户管理")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('market')}>{wt("行情与订阅")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('ai')}>AI / MCP</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('configuration')}>{wt("运行配置")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => openTool('logs')}>{wt("系统日志")}</button>
-              <button type="button" className={styles.serviceCell} onClick={() => navigate('/audit')}>{wt("订单审计")}</button>
-            </div>
-            <div className={styles.headerActions}><button type="button" className={styles.ghostButton} onClick={() => openTool('user')}>{wt("用户与偏好")}</button><Link to="/docs">{wt("使用帮助")}</Link><Link to="/">{wt("桌面工作台")}</Link><Link to="/screeners">{wt("完整 Screener")}</Link></div>
+            <div className={styles.moreFooter}><span>{systemInfo?.timestamp ? formatTime(systemInfo.timestamp) : '—'}</span><Link to="/settings">{wt('系统信息')}</Link></div>
+            <div className={styles.moreLinks}><Link to="/reports">{wt('绩效报表')}</Link><Link to="/docs">{wt('使用帮助')}</Link><Link to="/">{wt('桌面工作台')}</Link><Link to="/screeners">{wt('完整 Screener')}</Link></div>
           </section>
         </main>
 
@@ -1250,11 +1242,12 @@ function MobileMonitorPage() {
               onClick={() => { setActiveModule(module.key); window.history.replaceState(null, '', `/mobile?module=${module.key}`); }}
             >
               <span className={styles.navIcon}><ModuleIcon module={module.key} /></span>
-              <span>{module.label}</span>
+              <span>{module.label()}</span>
             </button>
           ))}
         </nav>
 
+        {orderEntryOpen ? <Suspense fallback={null}><OrderEntryModal open symbols={marketSymbols} defaultSymbol={selectedSymbol || marketSymbols[0]?.symbol} submitting={ordersState.submitStatus === 'loading'} error={ordersState.submitError} onSubmit={payload => {void dispatch(submitOrder(payload)).unwrap().then(() => setOrderEntryOpen(false)).catch(() => undefined);}} onClose={() => setOrderEntryOpen(false)}/></Suspense> : null}
         {sheet ? (
           <SheetView
             sheet={sheet}
@@ -1271,7 +1264,7 @@ function MobileMonitorPage() {
           />
         ) : null}
         {performanceOpen ? <Suspense fallback={null}><SpecPerformanceModal open onClose={() => setPerformanceOpen(false)} /></Suspense> : null}
-        {token && accountLoaded ? (
+        {token && accountLoaded && positions.length > 0 ? (
           <Suspense fallback={null}>
             <ExitEngineCompactPanel
               hidden
@@ -1356,17 +1349,15 @@ function SheetView({
   if (sheet.type === 'orderFilters') {
     return (
       <MobileMonitorSheet title={l('Order Filters', '订单筛选')} closeLabel={l('Close filters', '关闭筛选')} onClose={onClose}>
-          <div className={styles.sheetGrabber} />
           <div className={styles.sheetHeader}>
-            <h2 className={styles.sheetTitle}>{l('Order Filters', '订单筛选')}</h2>
             <button type="button" className={styles.ghostButton} onClick={clearOrderFilters}>{l('Reset', '重置')}</button>
           </div>
           <label className={styles.filterLabel}>
-            Symbol
+            {l('Symbol', '合约')}
             <input value={orderFilterDraft.symbol} onChange={(event) => setOrderFilterDraft((previous) => ({ ...previous, symbol: event.target.value }))} placeholder="MNQ" />
           </label>
           <label className={styles.filterLabel}>
-            Source
+            {l('Source', '来源')}
             <input value={orderFilterDraft.source} onChange={(event) => setOrderFilterDraft((previous) => ({ ...previous, source: event.target.value }))} placeholder="strategy / risk" />
           </label>
           <label className={styles.checkRow}>

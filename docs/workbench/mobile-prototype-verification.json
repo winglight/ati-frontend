@@ -1,0 +1,167 @@
+{
+  "date": "2026-11-09",
+  "branch": "codex/trading-workbench-rebuild",
+  "reference": {
+    "file": "ati-mobile-prototype.html",
+    "embeddedRevision": "d21e6c2afc6b9f76a2c69a382cb3369d74bf325a",
+    "sha256": "2a24a789885088e0c65ceba3fbee93689e3f1b68bcad8ba4b3a320baf0ef5bad"
+  },
+  "runtime": {
+    "url": "http://localhost:5173/mobile",
+    "frontend": "algo-trader-frontend",
+    "mount": "frontend/dist -> /usr/share/nginx/html (read-only)",
+    "backendImage": "sha256:46aa665cbee84e9af5d2a43946ca69898c4ee33db23df92c2793fab20b9236ef",
+    "screener": "algo-trader-screeners (mounted source, restarted, healthy)",
+    "hostPreviewUsed": false
+  },
+  "native": {
+    "language": "en",
+    "pageWidths": [
+      320,
+      375,
+      390,
+      430
+    ],
+    "mainPageChecks": 20,
+    "horizontalOverflow": false,
+    "uncaughtRenderErrors": [],
+    "observedPushTopics": [
+      "account.snapshot",
+      "positions.update",
+      "positions.pricing",
+      "services.status",
+      "notifications",
+      "watchlist.changed"
+    ],
+    "idle": {
+      "seconds": 88,
+      "newHttpRequests": 0
+    },
+    "reads": {
+      "summaryMobile": 200,
+      "candidatesMobile": 200,
+      "conditionsProjection": 200,
+      "ordersWorkspace": {
+        "status": 200,
+        "rows": 10
+      }
+    },
+    "phoneDialogs": {
+      "tools": [
+        "Broker accounts",
+        "Market data & subscriptions",
+        "AI / MCP",
+        "Runtime settings",
+        "Notification center",
+        "System logs",
+        "User preferences"
+      ],
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": false
+    },
+    "dataBoundary": "No positions and unavailable market/ledger fields remain honest empty/unavailable states. No trading mutations. Alpaca rejects the saved MNQ futures quote subscription; no IB fallback or REST quote retry is introduced.",
+    "transientOrdersRead": "One read during validation returned 504; an explicit follow-up returned 200 with ten workspace rows. No automatic retry was added."
+  },
+  "syntheticBrowser": {
+    "desktop": {
+      "idleReads": 0,
+      "horizontalOverflow": false,
+      "requests": 31
+    },
+    "mobile": {
+      "horizontalOverflow": false,
+      "fontSize": "20px"
+    },
+    "focusRestored": true,
+    "uncaughtRenderErrors": [],
+    "mutationsBlocked": true,
+    "phoneAndLanguage": {
+      "phoneDialogs": [
+        {
+          "name": "/^Broker accounts/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Market data & subscriptions/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^AI \\/ MCP/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Runtime settings/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Notification center/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^System logs/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        }
+      ],
+      "localeHydration": true,
+      "crossTabLocale": true
+    }
+  },
+  "validation": {
+    "lint": "passed",
+    "productionBuild": "passed",
+    "backend": {
+      "passed": 42,
+      "command": "python -m pytest tests/screeners/test_definition_routes.py tests/screeners/test_runtime_routes.py tests/test_server_screeners_gateway.py tests/screeners/test_dashboard_snapshot_gateway.py -q"
+    },
+    "frontendFullSuite": {
+      "passed": true,
+      "compiledFiles": 186,
+      "chartTicks": 1000,
+      "sessionSubscriptions": "passed",
+      "screenerFeed": "passed"
+    },
+    "focusedCandidatesOrdersAndApi": {
+      "passed": 9
+    },
+    "localeAndDismissal": "passed",
+    "browser": "passed"
+  },
+  "scope": "Backend changes add read projections only. Trading, authentication, license/feature policy, broker capabilities and validation implementations unchanged. Stale gateway test expectations were aligned with already committed local-feature policy dc232f6f."
+}

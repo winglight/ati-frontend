@@ -1,4 +1,5 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
+import {useLanguagePreferenceSync} from '../../i18n/useLanguagePreference';
 import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
@@ -34,6 +35,8 @@ function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const user = useAppSelector((state) => state.auth.user);
+  useLanguagePreferenceSync(user);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
@@ -148,7 +151,7 @@ function AppShell({ children }: AppShellProps) {
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
           <Suspense fallback={null}>
-            {userToolsOpen ? <Modal open title={wt("用户、偏好与云端绑定")} onClose={() => setUserToolsOpen(false)} size="lg"><p>{wt("用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。")}</p><TopBar onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
+            {userToolsOpen ? <Modal open title={wt("用户、偏好与云端绑定")} onClose={() => setUserToolsOpen(false)} size="lg"><p>{wt("用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。")}</p><TopBar preferencesOnly onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
             {notificationsOpen ? (
               <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
             ) : null}

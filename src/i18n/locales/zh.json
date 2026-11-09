@@ -1120,6 +1120,11 @@
     }
   },
   "orders": {
+    "errors": {
+      "unauthorized": "认证状态已失效，请重新登录",
+      "list_failed": "获取订单列表失败",
+      "invalid_response": "解析订单服务响应失败"
+    },
     "page": {
       "title": "订单管理",
       "description": "查看并管理实时委托，支持过滤、批量撤单与状态监控。"

@@ -226,3 +226,12 @@
   font-weight: 500;
 }
 .sectionTabs{display:flex;gap:6px;margin-bottom:18px}.sectionTabs button{padding:7px 12px;border:0;border-radius:4px;background:transparent;font:inherit;color:var(--color-text-secondary);cursor:pointer}.sectionTabs button[aria-selected=true]{background:var(--color-primary-soft);color:var(--color-primary)}.container{gap:18px}.section{padding:0;border:0;background:transparent}.sectionTitle{font-size:13px}.infoGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.infoCard{padding:10px 0;border:0;border-bottom:1px solid var(--color-border-subtle);border-radius:0;background:transparent;font-size:11px}
+
+@media (max-width: 760px) {
+  .sectionTabs { overflow-x: auto; }
+  .sectionTabs button { flex: none; min-height: 44px; }
+  .infoGrid, .formGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .infoCard { min-width: 0; overflow-wrap: anywhere; }
+  .field, .field input, .field select { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 380px) { .infoGrid { grid-template-columns: minmax(0, 1fr); } }

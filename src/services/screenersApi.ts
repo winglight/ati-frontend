@@ -43,9 +43,11 @@ const unwrapDefinition = (value: unknown): ScreenerDefinition => {
 };
 
 export const fetchScreenerSummaries = async (
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: {summaryOnly?: boolean}
 ): Promise<{ items: ScreenerSummaryItem[] }> => {
-  const snapshot = await request<{ items: ScreenerSummaryItem[] }>('/screeners/summary', { signal });
+  const snapshot = await request<{ items: ScreenerSummaryItem[] }>('/screeners/summary' + (options?.summaryOnly ? '?view=mobile' : ''), { signal });
+  if (options?.summaryOnly) return snapshot;
   const items = await Promise.all(snapshot.items.map(async (item) => {
     try {
       const [page, candidateDefinition] = await Promise.all([
@@ -71,6 +73,12 @@ export const fetchScreenerSummaries = async (
 export const fetchScreenerDefinition = async (id: string, signal?: AbortSignal): Promise<ScreenerDefinition> =>
   unwrapDefinition(await request(`/screeners/definitions/${encodeURIComponent(id)}`, { signal }));
 
+export const fetchScreenerConditions = (
+  id: string, signal?: AbortSignal
+): Promise<Pick<ScreenerDefinition, 'filters'>> => request(
+  `/screeners/definitions/${encodeURIComponent(id)}?view=conditions`, {signal}
+);
+
 export const fetchScreenerDashboardSnapshot = (
   id: string, signal?: AbortSignal
 ): Promise<Record<string, unknown>> => request(
@@ -81,6 +89,7 @@ export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerC
   request('/screeners/adapters/current/capability', { signal });
 
 interface ScreenerCandidateQuery {
+  view?: 'mobile';
   offset?: number;
   limit?: number;
   lifecycle?: string;
@@ -100,6 +109,7 @@ export const fetchScreenerCandidates = (
   if (query.sessionDate) params.set('session_date', query.sessionDate);
   if (query.cycleId) params.set('cycle_id', query.cycleId);
   if (query.lifecycle) params.set('lifecycle', query.lifecycle);
+  if (query.view) params.set('view', query.view);
   return request(
     `/screeners/definitions/${encodeURIComponent(id)}/runtime/candidates?${params.toString()}`,
     { signal: query.signal }

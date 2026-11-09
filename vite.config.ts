@@ -193,6 +193,9 @@ export default defineConfig(({ mode }) => {
       include: ['chart.js', 'react-chartjs-2']
     },
     build: {
+      // The local nginx container mounts dist. Existing tabs must retain their
+      // hashed lazy chunks while a new entry document is published.
+      emptyOutDir: false,
       modulePreload: {
         resolveDependencies: resolveModulePreloadDependencies
       },

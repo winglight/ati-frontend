@@ -201,3 +201,30 @@
 }
 
 .header{flex:none}.content{min-height:0}.footer{flex:none;padding:14px 24px;border-top:1px solid var(--color-border-subtle);background:#fff}.title{color:var(--color-text-primary)}.subtitle{font-size:12px;margin:5px 0 0}.closeButton{border:0;background:transparent;width:28px;height:28px;font-size:22px}.sizeXl{width:min(1180px,96vw);max-width:96vw}@media(max-width:760px){.backdrop{padding:12px}.modal{max-height:calc(100dvh - 24px)}.header,.content,.footer{padding:16px}.title{font-size:20px}}
+
+
+/* A phone dialog owns the viewport; desktop size variants never escape it. */
+@media (max-width: 760px) {
+  .backdrop { padding: 0; align-items: stretch; }
+  .modal, .sizeMd, .sizeLg, .sizeXl, .frameless {
+    width: 100%; min-width: 0; max-width: 100%;
+    height: 100dvh; max-height: 100dvh;
+    margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .header, .compactHeader {
+    min-height: 56px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    gap: 8px; flex-wrap: wrap;
+  }
+  .headerTexts { flex: 1 1 160px; }
+  .title { font-size: 17px; overflow-wrap: anywhere; }
+  .subtitle { font-size: 12px; line-height: 1.5; }
+  .headerControls { margin-left: auto; min-width: 0; }
+  .headerActions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+  .closeButton { flex: none; width: 44px; height: 44px; }
+  .content { flex: 1; min-width: 0; padding: 16px; overflow-x: hidden; overscroll-behavior: contain; }
+  .content > * { flex-shrink: 0; min-width: 0; max-width: 100%; }
+  .footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); flex-wrap: wrap; gap: 8px; }
+  .actionButton { min-height: 44px; }
+  .framelessHeader { min-height: 0; padding: env(safe-area-inset-top) 0 0; }
+  .framelessContent { padding: 0; }
+}

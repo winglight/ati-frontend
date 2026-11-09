@@ -47,6 +47,7 @@ type SpecStrategySelection = {
 };
 
 interface SpecStrategyDetailModalProps {
+  initialTab?: DetailTab;
   strategyNavigation?: ReactNode;
   open: boolean;
   strategy: SpecStrategySelection | null;
@@ -817,6 +818,7 @@ const fetchRuntimeLogGroups = async (
 ): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, limit);
 
 function SpecStrategyDetailModal({
+  initialTab = 'overview',
   open,
   strategy,
   onClose,
@@ -844,7 +846,7 @@ function SpecStrategyDetailModal({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedRange, setSelectedRange] = useState<PerformanceRange>('all');
-  const [tab, setTab] = useState<DetailTab>('overview');
+  const [tab, setTab] = useState<DetailTab>(initialTab);
   const [eventTarget, setEventTarget] = useState<number | null>(null);
   const [performanceRevision, setPerformanceRevision] = useState(0);
   const [performanceRefreshing, setPerformanceRefreshing] = useState(false);

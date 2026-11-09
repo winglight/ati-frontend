@@ -19,6 +19,29 @@ const rememberLanguage = (username: string, language: Language): void => {
   try { window.localStorage.setItem(keyFor(username), language); } catch { /* Keep this session usable. */ }
 };
 
+/** Shared by the shell, including mobile routes that do not mount TopBar. */
+export const useLanguagePreferenceSync = (user: SessionUser | null): void => {
+  const username = user?.username;
+  const profileLanguage = user?.language;
+  useEffect(() => {
+    if (!username) return;
+    const apply = () => {
+      const profile = profileLanguage === 'en' || profileLanguage === 'zh' ? profileLanguage : null;
+      const language = readUserLanguage(username) ?? profile ?? readBrowserLanguage();
+      if (i18n.language !== language) void i18n.changeLanguage(language);
+    };
+    apply();
+    const synchronize = (event: StorageEvent) => {
+      if (event.key !== keyFor(username)) return;
+      if (event.newValue === 'en' || event.newValue === 'zh') remembered.set(username, event.newValue);
+      else remembered.delete(username);
+      apply();
+    };
+    window.addEventListener('storage', synchronize);
+    return () => window.removeEventListener('storage', synchronize);
+  }, [username, profileLanguage]);
+};
+
 export const useLanguagePreference = (
   user: SessionUser | null,
   token: string | null,
@@ -26,7 +49,7 @@ export const useLanguagePreference = (
   onError: (error: unknown) => void
 ): ((language: Language) => void) => {
   const username = user?.username;
-  const profileLanguage = user?.language;
+  useLanguagePreferenceSync(user);
   const currentSession = useRef({ username, token, onError });
   currentSession.current = { username, token, onError };
   const mounted = useRef(false);
@@ -34,14 +57,6 @@ export const useLanguagePreference = (
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  useEffect(() => {
-    if (!username) return; // Keep the selected language on the logout screen.
-    const saved = readUserLanguage(username);
-    const profile = profileLanguage === 'en' || profileLanguage === 'zh' ? profileLanguage : null;
-    // Token-derived users have no preference yet. Never persist a browser default
-    // or PUT it to the server: the real profile may still be on its way.
-    void i18n.changeLanguage(saved ?? profile ?? readBrowserLanguage());
-  }, [username, profileLanguage]);
 
   return useCallback((language: Language) => {
     if (username) rememberLanguage(username, language);

@@ -26,6 +26,7 @@ import { logoutSession } from '@store/thunks/auth';
 import { CLOUD_PLATFORM_URL, CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 
 interface TopBarProps {
+  preferencesOnly?: boolean;
   onOpenData: () => void;
   onOpenNotifications: () => void;
   onOpenLogs: () => void;
@@ -116,7 +117,7 @@ const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery
   return detail.trim();
 };
 
-function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration, onOpenBrokerAccounts: _onOpenBrokerAccounts }: TopBarProps) {
+function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration, onOpenBrokerAccounts: _onOpenBrokerAccounts }: TopBarProps) {
   useWorkbenchLocale();
   const dispatch = useAppDispatch();
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
@@ -441,7 +442,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     }
     setCloudBindStatus('idle');
     setBindingRequiredModalOpen(false);
-    if (!userMenuOpen || !authToken) {
+    if ((!userMenuOpen && !preferencesOnly) || !authToken) {
       return;
     }
     let active = true;
@@ -486,7 +487,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       active = false;
     };
-  }, [authToken, cloudBound, dispatch, t, userMenuOpen]);
+  }, [authToken, cloudBound, dispatch, t, userMenuOpen, preferencesOnly]);
 
   useEffect(() => {
     if (!bindingRequired) {
@@ -568,7 +569,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   }, [authToken, dispatch, t]);
 
   return (
-    <header className={styles.topBar}>
+    <header className={styles.topBar} data-preferences-only={preferencesOnly || undefined}>
       <div className={styles.leftGroup}>
         <button type="button" className={styles.brandingButton} onClick={() => navigate('/')}>
           <strong className={styles.wordmark}>{t('topbar.brand.title')}</strong>
@@ -762,7 +763,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             </span>
             <span className={styles.userMenuCaret}>▾</span>
           </button>
-          {userMenuOpen ? (
+          {userMenuOpen || preferencesOnly ? (
             <div className={styles.userMenuDropdown} role="menu">
               <div className={clsx(styles.userMenuItem, styles.userMenuIdentityRow)}>
                 <span className={styles.userMenuTitle}>{user?.username ?? t('topbar.user.guest')}</span>
