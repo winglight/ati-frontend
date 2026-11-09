@@ -103,10 +103,10 @@ function DocumentationPage() {
   const [authHeaderValue, setAuthHeaderValue] = useState('');
 
   useEffect(() => {
-    if (status === 'idle') {
+    if (status === 'idle' && (section === 'rest' || section === 'services')) {
       void dispatch(loadDocumentation());
     }
-  }, [dispatch, status]);
+  }, [dispatch, status, section]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {

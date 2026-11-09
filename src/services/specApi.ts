@@ -584,6 +584,7 @@ export interface SpecRiskEESummaryResponse {
   display: Record<string, SpecRuntimeRuleDisplaySection>;
   editable: SpecRiskEEEditablePayload;
   validation: SpecRiskEEValidationResponse;
+  upgradeGuidance?: SpecUpgradeGuidance | null;
 }
 
 export interface SpecRiskEEApplyResponse {

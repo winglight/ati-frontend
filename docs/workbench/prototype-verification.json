@@ -236,9 +236,6 @@
     "sourceTimestampPreserved": true
   },
   "observedServiceBoundaries": [
-    "Stored legacy SPEC package Risk/EE summary can return 409; successful deployment details remain visible and editing is gated.",
-    "Aggregate API documentation is disabled (404) in this installation; guide and remaining tools stay available.",
-    "All-module log queries may return the native scan-limit response (413); selecting a real module is explicit and no automatic retry occurs.",
     "Real account has no positions and no ML deployments; populated position and strategy variants use clearly labeled synthetic fixtures."
   ],
   "businessActionsExecuted": [],
@@ -246,5 +243,28 @@
     "desktop": "/private/tmp/ati-production-review/desktop-english-final.png",
     "positionFixture": "/private/tmp/ati-workbench-position.png",
     "mobileEnglish": "/private/tmp/ati-production-review/mobile-english-*.png"
-  }
+  },
+  "resolvedAcceptanceIssues": {
+    "SPEC summary 409": {
+      "status": 200,
+      "executionValidationPreserved": true
+    },
+    "Documentation aggregate 404": {
+      "status": 200,
+      "authenticated": true,
+      "nativeOrExplicitGatewayContracts": 6
+    },
+    "All-module logs 413": {
+      "status": 200,
+      "incrementalServerIndex": true,
+      "completePagination": true
+    },
+    "BUG-611": {
+      "warning": true,
+      "separateGuidanceLines": 4,
+      "submitIssueButton": false,
+      "duplicateNotifications": false
+    }
+  },
+  "latestAcceptanceRecord": "remaining-fixes-verification.json"
 }

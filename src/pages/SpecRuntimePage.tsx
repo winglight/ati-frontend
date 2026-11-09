@@ -74,7 +74,7 @@ const formatLocalSpecRequestError = (error: unknown, fallback: string): string =
   if (upgradeGuidance) {
     const message = l(upgradeGuidance.message, upgradeGuidance.messageZh);
     const steps = upgradeGuidance.steps
-      .map((step, index) => `${index + 1}. ${l(step.title, step.titleZh)}：${l(step.description, step.descriptionZh)}`)
+      .map((step, index) => `${index + 1}. ${l(step.title, step.titleZh)}: ${l(step.description, step.descriptionZh)}`)
       .join('\n');
     return `${message}\n${steps}`;
   }
@@ -290,7 +290,16 @@ function SpecRuntimePage() {
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorMessage] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | undefined>();
+  const setError = useCallback((message: string | null) => {
+    setErrorStatus(undefined);
+    setErrorMessage(message);
+  }, []);
+  const reportSpecError = useCallback((reason: unknown, fallback: string) => {
+    setErrorStatus(reason instanceof SpecApiError ? reason.status : undefined);
+    setErrorMessage(formatLocalSpecRequestError(reason, fallback));
+  }, []);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
@@ -396,7 +405,7 @@ function SpecRuntimePage() {
       }
       return null;
     });
-  }, []);
+  }, [setError]);
 
   const refreshAll = useCallback(async () => {
     if (!token) {
@@ -411,7 +420,7 @@ function SpecRuntimePage() {
     } finally {
       setLoading(false);
     }
-  }, [refreshOverview, token]);
+  }, [refreshOverview, token, setError]);
 
   const refreshCloudWorkflows = useCallback(async (authToken: string) => {
     setCloudWorkflowsError(null);
@@ -461,8 +470,9 @@ function SpecRuntimePage() {
     if (!error || (packages.length === 0 && deployments.length === 0)) {
       return;
     }
-    dispatch(addToast({ message: error, variant: 'error', duration: 3000 }));
-  }, [deployments.length, dispatch, error, packages.length]);
+    dispatch(addToast({ message: error, statusCode: errorStatus,
+      variant: errorStatus && errorStatus >= 400 && errorStatus < 500 ? 'warning' : 'error', duration: 15000, preventDuplicates: true }));
+  }, [deployments.length, dispatch, error, errorStatus, packages.length]);
 
   useEffect(() => {
     if (!updateFeedback) {
@@ -559,7 +569,7 @@ function SpecRuntimePage() {
     return () => {
       active = false;
     };
-  }, [isAdmin, selectedPackageId, token]);
+  }, [isAdmin, selectedPackageId, token, setError]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -592,7 +602,7 @@ function SpecRuntimePage() {
     return () => {
       active = false;
     };
-  }, [selectedDeploymentId, token]);
+  }, [selectedDeploymentId, token, setError]);
 
   useEffect(() => {
     if (!token || selectedDeploymentId == null) {
@@ -612,9 +622,9 @@ function SpecRuntimePage() {
           return;
         }
         if (detail.status === 'fulfilled') setDeploymentDetail(detail.value);
-        else setError(formatLocalSpecRequestError(detail.reason, l('Failed to load deployment', '无法加载部署')));
+        else reportSpecError(detail.reason, l('Failed to load deployment', '无法加载部署'));
         if (runtimeRules.status === 'fulfilled') setRiskEESummary(runtimeRules.value);
-        else setError(formatLocalSpecRequestError(runtimeRules.reason, l('Risk / Exit configuration is unavailable for this package', '当前策略包的风控与退出配置暂不可用')));
+        else reportSpecError(runtimeRules.reason, l('Risk / Exit configuration is unavailable for this package', '当前策略包的风控与退出配置暂不可用'));
         if (searchParams.get('panel') === 'risk-ee' && runtimeRules.status === 'fulfilled') {
           setRiskEEEditorDraft(JSON.parse(JSON.stringify(runtimeRules.value.editable)) as SpecRiskEEEditablePayload);
           setRiskEEValidation(runtimeRules.value.validation);
@@ -625,12 +635,12 @@ function SpecRuntimePage() {
         if (!active) {
           return;
         }
-        setError(formatLocalSpecRequestError(nextError, l('Failed to load deployment details', '加载 deployment 详情失败')));
+        reportSpecError(nextError, l('Failed to load deployment details', '加载 deployment 详情失败'));
       });
     return () => {
       active = false;
     };
-  }, [searchParams, selectedDeploymentId, token]);
+  }, [searchParams, selectedDeploymentId, token, reportSpecError]);
 
   const packageDeployments = useMemo(
     () => deployments.filter((item) => item.packageId === selectedPackageId),
@@ -1746,6 +1756,12 @@ function SpecRuntimePage() {
                           <p className={styles.sectionHint}>{l('Inherits local global settings and matching account / asset order settings. Manage defaults in Configuration and Broker Accounts.', '继承本地全局及匹配的账户、资产订单设置。默认值在 Configuration 和 Broker Accounts 中管理。')}</p>
                         </article>
                       </section>
+                      {riskEESummary?.upgradeGuidance ? <section className={styles.subPanel} role="status">
+                        <h3 className={styles.sectionTitle}>{l(riskEESummary.upgradeGuidance.message, riskEESummary.upgradeGuidance.messageZh)}</h3>
+                        <ol>{riskEESummary.upgradeGuidance.steps.map(step => <li key={step.stepId}>
+                          <strong>{l(step.title, step.titleZh)}</strong>: {l(step.description, step.descriptionZh)}
+                        </li>)}</ol>
+                      </section> : null}
                       {riskEESummary?.validation.issues.length ? (
                         <section className={styles.subPanel}>
                           <h3 className={styles.sectionTitle}>Risk / EE Validation</h3>

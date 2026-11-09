@@ -18,12 +18,16 @@ function recoveryStore() {
 
 test('disabled production API docs preserve usable help navigation', async () => {
   const previous=globalThis.fetch;
-  globalThis.fetch=async()=>new Response('{}',{status:404});
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response('{}',{status:404});};
   const local=recoveryStore();
   const view=render(<Provider store={local}><MemoryRouter><DocumentationPage /></MemoryRouter></Provider>);
   try {
-    await waitFor(()=>assert(view.getByRole('heading',{name:/Help & development documentation|帮助与开发文档/})));
     assert.equal(view.getByRole('link',{name:/Strategy library|策略库/}).getAttribute('href'),'/spec-runtime');
+    assert.equal(calls,0,'usage guidance must not request hidden API schemas');
+    fireEvent.click(view.getByRole('button',{name:/REST API/}));
+    await waitFor(()=>assert(view.getByRole('heading',{name:/Help & development documentation|帮助与开发文档/})));
+    assert.equal(calls,1,'API documentation is read only after opening its section');
     assert.equal(view.queryByText(/Unable to load page|无法加载页面/),null);
   } finally {cleanup();globalThis.fetch=previous;}
 });
