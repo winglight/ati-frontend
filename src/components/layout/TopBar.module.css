@@ -891,3 +891,28 @@
   background: #047857;
   border-color: #047857;
 }
+
+/* Continuous workspace chrome; controls retain their shared behavior. */
+.topBar{background:#fff;color:#334155;border-bottom:1px solid var(--color-border-subtle);box-shadow:none;padding:8px 16px;min-height:52px;gap:14px;backdrop-filter:none}
+.title{color:#1c2939;font-size:14px;text-transform:none}.logo{box-shadow:none;background:#192536;width:30px;height:30px}.logoImage{width:30px;height:30px}.brandLockup{height:27px;max-width:185px}
+.statusIcon{background:white;border-color:var(--color-border-subtle);color:var(--color-text-secondary);box-shadow:none;border-radius:var(--radius-sm)}
+.brandLockup{filter:brightness(0);opacity:.84}
+.topBar .iconButton,.topBar .mobileMenuButton,.topBar .userMenuButton{background:#fff;color:#536274;border-color:var(--color-border-subtle);box-shadow:none;border-radius:var(--radius-sm)}.topBar .userMenuVersion,.topBar .userMenuCaret{color:#7b8798}.topBar .statusIconOk{color:#059669}
+.topBar{height:50px;min-height:50px;padding:0 16px;gap:12px;background:white;position:sticky;box-shadow:none;backdrop-filter:none}.leftGroup{gap:24px}.wordmark{font-size:13px;color:var(--color-text-primary);white-space:nowrap}.primaryNavigation{display:flex;align-self:stretch;align-items:center;height:50px;gap:22px}.primaryNavigation a{height:50px;display:flex;align-items:center;font-size:12px;color:var(--color-text-secondary);border-bottom:2px solid transparent}.primaryNavigation .primaryNavigationActive{border-color:var(--color-primary);color:var(--color-text-primary);font-weight:600}.centerGroup{display:none}.rightGroup{margin-left:auto;gap:8px}.desktopActions{gap:8px}.topBar .iconButton{min-height:28px;font-size:11px;padding:4px 6px;border:0!important;background:transparent!important;color:var(--color-text-secondary)!important;border-radius:4px;box-shadow:none}.topBar .iconButton:hover{background:var(--color-primary-soft)!important;color:var(--color-primary)!important;transform:none}.topBar .iconOnlyButton{min-width:28px;gap:4px;display:inline-flex;align-items:center}.iconOnlyButton svg{width:13px;height:13px}.topBar .userMenuButton{padding:0;border:0!important;background:#edf1f8!important;border-radius:50%;width:28px;height:28px;display:grid;place-items:center}.userMenuName{max-width:24px;overflow:hidden;font-size:10px}.userMenuVersion,.userMenuCaret{display:none}.userMenuDropdown{min-width:320px}.subscriptionCounts{font-size:9px;color:var(--color-text-tertiary);margin-left:3px}@media(max-width:1100px){.primaryNavigation{gap:12px}.leftGroup{gap:16px}.rightGroup{gap:4px}}@media(max-width:760px){.primaryNavigation{display:none}.wordmark{font-size:15px}.topBar{height:50px}.rightGroup{gap:6px}}
+.stopAllButton{border:1px solid #edced3;border-radius:4px;color:var(--color-negative);background:white;padding:5px 8px;font:inherit;font-size:10px;cursor:pointer;white-space:nowrap}@media(max-width:1150px){.primaryNavigation{gap:12px}.stopAllButton{display:none}}
+
+/* Preferences are dialog content, without a second desktop navigation bar. */
+.topBar[data-preferences-only] { position: static; height: auto; min-height: 0; padding: 0; border: 0; display: block; }
+.topBar[data-preferences-only] .leftGroup,
+.topBar[data-preferences-only] .centerGroup,
+.topBar[data-preferences-only] .desktopActions,
+.topBar[data-preferences-only] .mobileMenuButton,
+.topBar[data-preferences-only] .userMenuButton { display: none; }
+.topBar[data-preferences-only] .rightGroup,
+.topBar[data-preferences-only] .userMenuWrap { display: block; width: 100%; min-width: 0; margin: 0; }
+.topBar[data-preferences-only] .userMenuDropdown { position: static; width: 100%; min-width: 0; max-width: 100%; padding: 0; margin: 0; box-shadow: none; border: 0; }
+@media (max-width: 760px) {
+  .userMenuLanguageRow, .userMenuIdentityRow, .userMenuActionRow { flex-wrap: wrap; }
+  .userMenuLanguageButton, .userMenuActionButton, .userMenuSecondaryActionButton { min-height: 44px; }
+  .userMenuSubtitle, .userMenuReleaseVersion { overflow-wrap: anywhere; }
+}

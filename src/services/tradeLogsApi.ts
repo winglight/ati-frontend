@@ -271,10 +271,11 @@ const normalizeTradeLogs = (payload: unknown): TradeLogRecord[] => {
 
 export const listTradeLogs = async (
   token: string,
-  params: { start?: string; end?: string } = {},
+  params: { start?: string; end?: string; view?: 'full' | 'index' } = {},
   identity?: TradeLogIdentity
 ): Promise<TradeLogRecord[]> => {
   const search = new URLSearchParams();
+  if(params.view) search.set('view', params.view);
   if (params.start) {
     search.set('start', params.start);
   }
@@ -289,6 +290,13 @@ export const listTradeLogs = async (
     identity
   );
   return normalizeTradeLogs(payload);
+};
+
+export const getTradeLog = async (token: string, id: number): Promise<TradeLogRecord> => {
+  const payload = await requestJson<unknown>(`/trade_logs/${id}`, token);
+  const value = normalizeTradeLog(payload);
+  if (!value) throw new TradeLogsApiError('无法解析交易日志详情');
+  return value;
 };
 
 export const createTradeLog = async (

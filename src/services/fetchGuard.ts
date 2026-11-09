@@ -192,7 +192,7 @@ const parseJsonRecord = (value: string): Record<string, unknown> | null => {
   }
 };
 
-const extractErrorMessage = (payload: Record<string, unknown> | null): string | null => {
+export const extractErrorMessage = (payload: Record<string, unknown> | null): string | null => {
   if (!payload) {
     return null;
   }
@@ -202,6 +202,15 @@ const extractErrorMessage = (payload: Record<string, unknown> | null): string | 
   }
   const detailRecord = toRecord(detail);
   if (detailRecord) {
+    if (detailRecord.code === 'spec_upgrade_required') {
+      const zh = !(i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
+      const localized = (item: Record<string, unknown>, key: string): string =>
+        String((zh && item[`${key}Zh`]) || item[key] || '');
+      const steps = Array.isArray(detailRecord.steps) ? detailRecord.steps.map(toRecord)
+        .filter((step): step is Record<string, unknown> => step !== null)
+        .map((step, index) => `${index + 1}. ${localized(step, 'title')}: ${localized(step, 'description')}`) : [];
+      return [localized(detailRecord, 'message'), ...steps].filter(Boolean).join('\n');
+    }
     const detailMessage = detailRecord.message ?? detailRecord.detail ?? detailRecord.error;
     if (typeof detailMessage === 'string' && detailMessage.trim().length > 0) {
       return detailMessage.trim();
@@ -455,9 +464,12 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     }
 
     if (isAuthRequest(url)) return response;
-    const rawResponseText = truncate(await response.clone().text());
+    const responseBody = await response.clone().text();
+    const rawResponseText = truncate(responseBody);
     if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
-    const responsePayload = parseJsonRecord(rawResponseText);
+    // Parse the actual contract before shortening diagnostics. Truncating JSON
+    // first loses business codes and multi-step guidance (BUG-611).
+    const responsePayload = parseJsonRecord(responseBody);
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
     if (isOptionalLatestBarCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)) {
@@ -561,7 +573,8 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
         statusCode,
         statusText: response.statusText
       }),
-      message: i18n.t(errorMessage ? 'fetch_guard.error_with_detail' : 'fetch_guard.error', { method, url, errorMessage }),
+      message: errorCode === 'spec_upgrade_required' && errorMessage ? errorMessage
+        : i18n.t(errorMessage ? 'fetch_guard.error_with_detail' : 'fetch_guard.error', { method, url, errorMessage }),
       expected: i18n.t('fetch_guard.expected'),
       result:
         i18n.t(statusCode >= 500 && stacktrace ? 'fetch_guard.result_with_stack' : 'fetch_guard.result', { statusCode, count: failureState.count })

@@ -1,5 +1,7 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import Modal from '@components/modals/Modal';
 import styles from './ServiceStatusPanel.module.css';
 import {
   SystemApiError,
@@ -103,6 +105,7 @@ interface ServiceStatusWebSocketEnvelope {
 }
 
 function ServiceStatusPanel() {
+  useWorkbenchLocale();
   useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
@@ -144,40 +147,13 @@ function ServiceStatusPanel() {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handleDocumentClick = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (target && containerRef.current?.contains(target)) {
-        return;
-      }
-      closeDropdown();
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeDropdown();
-      }
-    };
-
-    document.addEventListener('mousedown', handleDocumentClick);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleDocumentClick);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [closeDropdown, isOpen]);
-
   const handleSocketMessage = useCallback(
     (raw: string) => {
       let envelope: ServiceStatusWebSocketEnvelope;
       try {
         envelope = JSON.parse(raw) as ServiceStatusWebSocketEnvelope;
       } catch (error) {
-        console.warn('无法解析服务状态推送：', raw, error);
+        console.warn(wt("无法解析服务状态推送："), raw, error);
         return;
       }
 
@@ -372,7 +348,7 @@ function ServiceStatusPanel() {
         type="button"
         className={clsx(styles.triggerButton, isOpen && styles.triggerButtonActive)}
         onClick={toggleDropdown}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={dropdownId}
         aria-label={l('Service status', '服务状态')}
@@ -392,18 +368,8 @@ function ServiceStatusPanel() {
         </span>
       </button>
       {isOpen ? (
-        <div className={styles.dropdown} id={dropdownId} role="menu">
-          <div className={styles.dropdownHeader}>
-            <div className={styles.dropdownTitle}>{l('Service status', '服务状态')}</div>
-            <button
-              type="button"
-              className={clsx(styles.refreshButton, manualRefreshDisabled && styles.refreshButtonDisabled)}
-              onClick={handleManualRefresh}
-              disabled={manualRefreshDisabled}
-            >
-              {loading && manualCooldown === 0 ? l('Syncing…', '同步中…') : l('Refresh', '刷新')}
-            </button>
-          </div>
+        <Modal open={isOpen} onClose={closeDropdown} title={l("Service status", "服务状态")} subtitle={l("Live service health, diagnostics and restart controls.", "服务健康状态、诊断详情与重启入口。") } footer={<button type="button" className={styles.refreshButton} onClick={handleManualRefresh} disabled={manualRefreshDisabled}>{l("Refresh", "刷新")}</button>}>
+        <div className={styles.serviceDialog} id={dropdownId}>
           <div className={styles.dropdownBody}>
             {fetchError && !loading ? <div className={styles.fetchError}>{fetchError}</div> : null}
             <div className={styles.metaLine}>{l('Updates when service state changes', '服务状态变化时更新')}</div>
@@ -546,7 +512,7 @@ function ServiceStatusPanel() {
               })}
             </div>
           </div>
-        </div>
+        </div></Modal>
       ) : null}
     </div>
   );

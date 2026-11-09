@@ -8,6 +8,7 @@ import { installGlobalFetchGuard } from '@services/fetchGuard';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import { installChunkLoadRecovery } from '@utils/chunkLoadRecovery';
 import '@styles/global.css';
+import '@styles/prototype.css';
 import './i18n';
 
 const globalWithEnv = globalThis as typeof globalThis & {

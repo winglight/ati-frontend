@@ -1,3 +1,5 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
+import {useLanguagePreferenceSync} from '../../i18n/useLanguagePreference';
 import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
@@ -10,7 +12,12 @@ import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
-import { useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { WorkspaceToolsContext } from '@features/workbench/WorkspaceToolsContext';
+import Modal from '@components/modals/Modal';
+import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
+import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
@@ -22,21 +29,29 @@ interface AppShellProps {
 }
 
 function AppShell({ children }: AppShellProps) {
+  useWorkbenchLocale();
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const location = useLocation();
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const user = useAppSelector((state) => state.auth.user);
+  useLanguagePreferenceSync(user);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [brokerAccountsOpen, setBrokerAccountsOpen] = useState(false);
+  const [userToolsOpen, setUserToolsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
+  const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
+  const isMobile = location.pathname.replace(/\/+$/, '') === '/mobile';
+  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/risk-rules', wt('风控'), 'risk'], ['/exit-engine', wt('退出引擎'), 'activity'], ['/spec-runtime', wt('策略库'), 'strategies'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings'], ['/docs', wt('帮助'), 'help']];
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -48,6 +63,8 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
+    setAiOpen(false);
+    setUserToolsOpen(false);
   }, [canUseBusiness]);
 
   useEffect(() => {
@@ -84,6 +101,8 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
+    setAiOpen(false);
+    setUserToolsOpen(false);
   };
 
   if (!canUseBusiness) {
@@ -98,8 +117,22 @@ function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <div className={styles.shell}>
-      <TopBar
+    <WorkspaceToolsContext.Provider value={{openTool: (tool) => {
+      if (tool === 'accounts') setBrokerAccountsOpen(true);
+      if (tool === 'market') setDataOpen(true);
+      if (tool === 'notifications') setNotificationsOpen(true);
+      if (tool === 'logs') setLogsOpen(true);
+      if (tool === 'configuration') setConfigurationOpen(true);
+      if (tool === 'ai') setAiOpen(true);
+      if (tool === 'user') setUserToolsOpen(true);
+    }}}>
+    <div className={`${styles.shell} ${isMobile ? styles.mobileShell : ''}`}>
+      {!isMobile ? <nav className={styles.navigation} aria-label={wt("全局导航")}>
+        <Link className={styles.railBrand} to="/" aria-label={wt("ATI交易系统工作台")}>ati.</Link>
+        {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive ? styles.navActive : ''}`}><WorkspaceIcon name={icon}/><small>{label}</small></NavLink>)}
+        <Link className={styles.navItem} to="/mobile" aria-label={wt("移动版")} title={wt("移动版")}><WorkspaceIcon name="mobile"/><small>{wt("移动版")}</small></Link>
+      </nav> : null}
+      {!isMobile ? <TopBar
         onOpenData={() => setDataOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenLogs={() => setLogsOpen(true)}
@@ -109,13 +142,16 @@ function AppShell({ children }: AppShellProps) {
         onOpenBrokerAccounts={() => {
           if (!configurationOpen) setBrokerAccountsOpen(true);
         }}
-      />
+      /> : null}
+      {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
+      {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
           <Suspense fallback={null}>
+            {userToolsOpen ? <Modal open title={wt("用户、偏好与云端绑定")} onClose={() => setUserToolsOpen(false)} size="lg"><p>{wt("用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。")}</p><TopBar preferencesOnly onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
             {notificationsOpen ? (
               <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
             ) : null}
@@ -126,6 +162,7 @@ function AppShell({ children }: AppShellProps) {
             {brokerAccountsOpen ? (
               <BrokerAccountsModal open={brokerAccountsOpen} onClose={() => setBrokerAccountsOpen(false)} />
             ) : null}
+            {aiOpen ? <LocalLlmProviderModal open={aiOpen} onClose={() => setAiOpen(false)} /> : null}
             {dataOpen ? <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
           </Suspense>
         </AppErrorBoundary>
@@ -133,6 +170,7 @@ function AppShell({ children }: AppShellProps) {
       <ToastCenter position="top-right" />
       <NotificationWatcher />
     </div>
+    </WorkspaceToolsContext.Provider>
   );
 }
 

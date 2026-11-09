@@ -1,3 +1,4 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -8,6 +9,9 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { loadServiceStatuses, loadSystemInfo } from '@store/thunks/system';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
+import { Link } from 'react-router-dom';
+import { useWorkspaceTools } from '../features/workbench/WorkspaceToolsContext';
+import WorkspaceIcon from '../features/workbench/WorkspaceIcon';
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
     return '—';
@@ -28,7 +32,7 @@ const formatTimestamp = (value: string | null | undefined): string => {
       second: '2-digit'
     }).format(date);
   } catch (error) {
-    console.warn('格式化时间失败', error);
+    console.warn(wt("格式化时间失败"), error);
     return value;
   }
 };
@@ -63,10 +67,19 @@ interface InfoItem {
 }
 
 function SettingsPage() {
+  useWorkbenchLocale();
   const dispatch = useAppDispatch();
+  const { openTool } = useWorkspaceTools();
+  const brokerRuntime = useAppSelector(state => state.brokerRuntime);
   const { info, services, infoStatus, servicesStatus, infoError, servicesError, infoUpdatedAt, servicesUpdatedAt } =
     useAppSelector((state) => state.system);
   const { t } = useTranslation();
+  const activeProfile = brokerRuntime.profiles.find(profile => profile.profileId === brokerRuntime.activeProfileId)
+    ?? brokerRuntime.profiles.find(profile => profile.active);
+  const adapterName = info?.brokerAdapter?.label || t('settings.account.adapter_unavailable');
+  const accountName = activeProfile?.accountDisplayName?.trim()
+    || (activeProfile?.displayName !== activeProfile?.profileId ? activeProfile?.displayName?.trim() : '')
+    || t('settings.account.name_unavailable');
   const getKindLabel = (kind: 'application' | 'gateway' | 'service'): string => {
     if (kind === 'application') return t('settings.kind.application');
     if (kind === 'gateway') return t('settings.kind.gateway');
@@ -154,9 +167,21 @@ function SettingsPage() {
         title={t('settings.page.title')}
         description={t('settings.page.description')}
         actions={headerActions}
+        toolbar={<nav className={styles.managementLinks} aria-label={wt("管理入口")}>
+          {([
+            ['accounts', 'account', wt("账户管理")], ['ai', 'ai', 'AI Provider'],
+            ['market', 'market', wt("行情与数据")], ['configuration', 'settings', wt("运行配置")],
+            ['notifications', 'notifications', wt("通知中心")], ['logs', 'orders', wt("系统日志")]
+          ] as const).map(([tool, icon, label]) => <button type="button" key={tool} onClick={() => openTool(tool)}>
+            <WorkspaceIcon name={icon} size={30}/><span>{label}</span>
+          </button>)}
+          <Link to="/docs"><WorkspaceIcon name="help" size={30}/><span>{wt("使用帮助")}</span></Link>
+          <Link to="/audit"><WorkspaceIcon name="activity" size={30}/><span>{wt("执行审计")}</span></Link>
+        </nav>}
       />
+      <div className={styles.overviewStrip}><div><span>{wt("运行版本")}</span><strong>{info?.version ?? '—'}</strong></div><div><span>{wt("服务在线")}</span><strong>{services.filter(service => service.status === 'online').length}/{services.length}</strong></div><div><span>{wt("当前账户")}</span><strong className={styles.currentAccount}><span>{adapterName}</span><span>{accountName}</span></strong></div><div><span>{wt("更新时间")}</span><strong>{formatTimestamp(infoUpdatedAt ?? info?.timestamp)}</strong></div></div>
       <div className={styles.pageContent}>
-        <section className={styles.systemSection}>
+        <section className={styles.systemSection}><h2>{wt("系统信息")}</h2>
           {infoStatus === 'failed' && info ? <div className={styles.errorBanner}>{infoError}</div> : null}
           <div className={styles.infoGrid}>
             {infoItems.map((item) => (

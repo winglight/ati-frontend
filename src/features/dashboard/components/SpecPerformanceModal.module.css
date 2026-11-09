@@ -104,3 +104,4 @@
   color: #047857;
   font-weight: 700;
 }
+.inlineWorkspace{display:flex;flex-direction:column;gap:16px;min-width:0}.inlineWorkspace .summaryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0}.inlineWorkspace .summaryCard{padding:12px;border-radius:0;border:1px solid var(--color-border-subtle);background:white}.inlineWorkspace .summaryLabel{font-size:12px}.inlineWorkspace .summaryCard strong{font-size:20px}.inlineWorkspace .tableWrapper{overflow:auto}.inlineWorkspace table{font-size:13px}

@@ -31,6 +31,7 @@ const snapshot = mapBrokerRuntimeSnapshot({
     {
       profile_id: 'ibkr_paper',
       display_name: 'IBKR Paper Adapter',
+      broker_account: {display_name: 'Research paper account'},
       environment: 'PAPER',
       enabled: true,
       installed: true,
@@ -91,6 +92,8 @@ const snapshot = mapBrokerRuntimeSnapshot({
 assert(snapshot.profiles.length === 3, 'Profile mapper should preserve backend order');
 assert(snapshot.profiles[0]?.adapterType === 'sim', 'Profile mapper should retain Adapter Type identity');
 assert(snapshot.activeProfileId === 'ibkr_paper', 'Snapshot should map active profile id');
+assert(snapshot.profiles[1]?.accountDisplayName === 'Research paper account', 'Registered account names must survive the runtime projection');
+assert(snapshot.profiles[0]?.accountDisplayName === null, 'Missing names must remain missing rather than becoming account IDs');
 assert(snapshot.profiles[1]?.executionMode === 'dry_run', 'Execution mode should be projected');
 assert(snapshot.profiles[1]?.dryRun === true, 'Dry-run switch state should be projected');
 assert(

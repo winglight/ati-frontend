@@ -203,7 +203,10 @@
         "confirm_read_only": "Switch to provider read-only? The backend will require a flat account, validate ProjectX access, restart Broker Runner, and verify the new mode.",
         "completed": "Broker execution mode changed to {{mode}}",
         "failed": "Failed to change broker execution mode"
-      }
+      },
+      "manage_accounts_label": "Manage broker accounts",
+      "manage_accounts": "Manage broker accounts…",
+      "accounts_load_error": "Unable to load broker accounts"
     },
     "data": {
       "error": "Failed to load subscription summary"
@@ -362,6 +365,10 @@
     "default_message": "Page failed to load, please try again later."
   },
   "settings": {
+    "account": {
+      "adapter_unavailable": "Adapter unavailable",
+      "name_unavailable": "Account name unavailable"
+    },
     "refresh": "Refresh",
     "loading_info": "Loading system configuration...",
     "error_load_info": "Failed to load system information",
@@ -1113,6 +1120,11 @@
     }
   },
   "orders": {
+    "errors": {
+      "unauthorized": "Your session has expired. Please sign in again.",
+      "list_failed": "Failed to load orders.",
+      "invalid_response": "Failed to parse the order service response."
+    },
     "page": {
       "title": "Order Management",
       "description": "View and manage real-time orders with filtering, bulk cancel, and status monitoring."
@@ -1520,7 +1532,8 @@
       },
       "select_symbol_placeholder": "Select or enter symbol",
       "market": {
-        "loading": "Loading latest market data..."
+        "loading": "Loading latest market data...",
+        "error": "Market data is unavailable for this symbol."
       },
       "chart": {
         "no_data": "No market data",
@@ -2175,6 +2188,10 @@
       "optimization": "Strategy optimization"
     },
     "requestFailed": "Request failed ({{status}})",
-    "signIn": "Sign in to view reports"
+    "signIn": "Sign in to view reports",
+    "page": {
+      "title": "Research & performance reports",
+      "description": "Account results, combination research and optimization assessments."
+    }
   }
 }

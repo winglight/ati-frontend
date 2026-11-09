@@ -60,6 +60,9 @@ try {
   fireEvent.keyDown(window, { key: 'Escape' });
   assert.equal(view.queryByRole('dialog', { name: 'Edit global execution settings' }), null);
   assert.equal(view.getAllByRole('dialog').length, 1, 'Escape closes only the editor');
+  assert(!requests.some(path => path.endsWith('/system/runtime/status')), 'execution tab does not fetch hidden runtime status');
+  fireEvent.click(view.getByRole('tab', {name: 'System runtime'}));
+  await waitFor(() => assert.equal((view.getByText('Start IB Gateway') as HTMLButtonElement).disabled, false));
   fireEvent.click(view.getByText('Start IB Gateway'));
   await waitFor(() => assert.equal(store.getState().toast.items.length, 1));
   const toast = store.getState().toast.items[0];

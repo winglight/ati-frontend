@@ -18,10 +18,6 @@ import {
   ACCOUNT_SERVICE_OFFLINE_MESSAGE
 } from '@services/accountApi';
 // 行情目录改为按需加载：首页初始化不再阻塞等待历史 K 线。
-import {
-  fetchRiskRules,
-  mapRiskRules
-} from '@services/riskApi';
 import { setAccountServiceWarning, setAccountSummary, setPositions } from '@store/slices/accountSlice';
 import type { RootState } from '@store/index';
 import { createPublicSessionUser, isAnonymousAccessAllowed } from '@store/publicSession';
@@ -197,13 +193,7 @@ export const initializeDashboard = createAsyncThunk<DashboardInitializationPaylo
     // are loaded independently by the Strategy Spec panel.
     const strategies: DashboardData['strategies'] = [];
 
-    let riskRules: DashboardData['riskRules'] = [];
-    try {
-      const ruleList = await fetchRiskRules(token);
-      riskRules = mapRiskRules(ruleList.items ?? [], undefined);
-    } catch (error) {
-      console.warn('加载风控数据失败，将使用空数据：', error);
-    }
+    const riskRules: DashboardData['riskRules'] = []; // Load rules only when the risk editor opens.
 
     // 初始化阶段不再请求行情目录，避免页面加载阻塞和后端目录扫描开销
     let symbols: SymbolInfo[] = [];

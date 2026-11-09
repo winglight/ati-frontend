@@ -14,7 +14,7 @@ const act = React.act ?? require('react-dom/test-utils').act;
 const {Provider} = require('react-redux');
 const {configureStore} = require('@reduxjs/toolkit');
 const rootDir = path.resolve(__dirname,'..');
-let summaryReads=0, summaryAborts=0, repairReads=[],feedSockets=[];
+let summaryReads=0, summaryAborts=0, repairReads=[],feedSockets=[],summaryOptions=[];
 let generation=0, connections=0, disposals=0, deploymentReads=0, metricReads=0, diagnosticReads=0;
 let sockets=[], pendingDeployments=null;
 let accountConnections=0,riskConnections=0,marketConnections=0,watchlistReads=0,builtInReads=0,visibleGroups=[],brokerReads=0,watchlistFailure=false,watchlistPending=null;
@@ -29,7 +29,8 @@ const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
-  loadScreenerSummaries:()=>()=>{summaryReads++;return task();},
+  wt:key=>require('../src/i18n/locales/workbench.en.json')[key]??key,useWorkbenchLocale:()=>{},
+  loadScreenerSummaries:options=>()=>{summaryReads++;summaryOptions.push(options);return task();},
   loadScreenerDashboard:id=>()=>{repairReads.push(id);return task();},
   screenersScopeReset:()=>({type:'scopeReset'}),screenersSnapshotRequested:()=>({type:'snapshotRequested'}),
   screenersRealtimeConnectionChanged:()=>({type:'noop'}),screenersRealtimeUnavailable:()=>({type:'noop'}),screenersRealtimeEnvelopeReceived:()=>({type:'noop'}),
@@ -40,6 +41,8 @@ globalThis.__sessionMock={
   ordersRealtime:OrdersClient,
   isCloudAdminRuntimeLease:()=>false,
   useNavigate:()=>noop,
+  Link:leaf,
+  resolveSpecStrategyAlert:()=>null,specSubscriptionHealth:()=>[],
   useTranslation:()=>translation,
   fetchSpecDeployments:async(token)=>{assert.ok(token);deploymentReads++;if(pendingDeployments)return pendingDeployments;return records;},
   fetchSpecDeploymentDailyMetrics:async(token,ids)=>{assert.ok(token);metricReads++;return ids.map(deploymentId=>({deploymentId,dailyPnl:1,dailyTrades:1}));},
@@ -81,7 +84,7 @@ async function load(entry){
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
     if(p.includes('PositionsPanel'))return {contents:'module.exports = globalThis.__sessionMock.positions;'};
-    if(p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
+    if(p.startsWith('@components/')||p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/')||p.includes('/workbench/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
     return {contents:'module.exports = globalThis.__sessionMock;'};
    });
   }}]});
@@ -188,5 +191,18 @@ async function render(Component){const node=document.createElement('div');docume
   screeners:{...store.getState().screeners,realtime:{needsSnapshot:true}}});
  assert.equal(summaryReads,3,'old-scope gap must not schedule a duplicate new-identity snapshot');
  assert.equal(repairReads.length,1,'old-scope pending repair must not launch under new identity');
- await feed.close();assert.ok(summaryAborts>=3);console.log('Session subscription DOM: PASS (rotation, scope isolation, logout, reconnect, pushed metrics, late responses, halt event)');
+ await feed.close();assert.ok(summaryAborts>=3);
+ function MobileFeed(){useScreenersFeed({summaryOnly:true});return null;}
+ await update({...state(),screeners:emptyScreeners()});const mobileFeed=await render(MobileFeed);
+ assert.deepEqual(summaryOptions.at(-1),{summaryOnly:true});
+ const beforeHiddenRepair=repairReads.length;
+ await update({...store.getState(),screeners:{...emptyScreeners(),dashboardRecovery:{hidden:{status:'pending'}}}});
+ assert.equal(repairReads.length,beforeHiddenRepair,'mobile cannot fetch hidden complete dashboards');
+ const mobileSocket=feedSockets.at(-1);await act(async()=>mobileSocket.options.onConnectionChange(true));
+ const beforeReconnect=summaryReads;
+ await act(async()=>mobileSocket.options.onConnectionChange(false));await act(async()=>mobileSocket.options.onConnectionChange(true));
+ assert.equal(summaryReads,beforeReconnect+1,'mobile reconnect does one backfill');
+ assert.deepEqual(summaryOptions.at(-1),{summaryOnly:true},'reconnect retains compact query scope');
+ await mobileFeed.close();assert.equal(mobileSocket.disposed,true);
+ console.log('Session subscription DOM: PASS (rotation, scope isolation, logout, reconnect, pushed metrics, late responses, halt event)');
 })().catch(error=>{console.error(error);process.exitCode=1;setTimeout(()=>process.exit(1),100).unref();}).finally(()=>dom.window.close());

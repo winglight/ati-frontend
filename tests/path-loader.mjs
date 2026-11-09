@@ -12,6 +12,7 @@ const aliases = new Map([
   ['@router', 'router/index.js']
 ]);
 const aliasPrefixes = new Map([
+  ['@i18n/', 'i18n/'],
   ['@components/', 'components/'],
   ['@features/', 'features/'],
   ['@pages/', 'pages/'],

@@ -58,6 +58,7 @@ export {
 export type { NormalizeBarEventContext, NormalizedBarEvent };
 
 interface MarketRealtimeClientOptions {
+  socketPath?: string;
   dispatch: AppDispatch;
   tokenProvider: () => string | null;
   symbolProvider: () => string | null;
@@ -179,6 +180,7 @@ type TimerHost = Pick<
 >;
 
 export class MarketRealtimeClient {
+  private readonly socketPath?: string;
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
   private readonly symbolProvider: () => string | null;
@@ -216,6 +218,7 @@ export class MarketRealtimeClient {
   private lastBarDispatchedAt = 0;
 
   constructor(options: MarketRealtimeClientOptions) {
+    this.socketPath = options.socketPath;
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
     this.symbolProvider = options.symbolProvider;
@@ -597,6 +600,7 @@ export class MarketRealtimeClient {
     this.updateConnectionStatus('connecting');
     this.socketHandle = subscribeWebSocket({
       name: connectionName,
+      path: this.socketPath,
       tokenProvider: this.tokenProvider,
       onOpen: (_event, latencyMs) => {
         this.log('WebSocket opened');

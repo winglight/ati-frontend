@@ -11,6 +11,7 @@ interface DocumentationState {
   generatedAt: string | null;
   raw: RawDocsAggregateResponse | null;
   error?: string;
+  errorStatus?: number;
 }
 
 const initialState: DocumentationState = {
@@ -30,6 +31,7 @@ const documentationSlice = createSlice({
       .addCase(loadDocumentation.pending, (state) => {
         state.status = 'loading';
         state.error = undefined;
+        state.errorStatus = undefined;
       })
       .addCase(loadDocumentation.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -40,7 +42,8 @@ const documentationSlice = createSlice({
       })
       .addCase(loadDocumentation.rejected, (state, action) => {
         state.status = 'failed';
-        state.error = action.error.message ?? '加载接口文档聚合失败';
+        state.error = action.payload?.message ?? action.error.message ?? '加载接口文档聚合失败';
+        state.errorStatus = action.payload?.status;
       });
   }
 });

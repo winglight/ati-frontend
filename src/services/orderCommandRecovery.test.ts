@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {recoverableOrderCommand} from './orderCommandRecovery';
+import {clearSessionCaches} from './sessionCache';
+const calls:string[]=[];
+let finish!:(value:string)=>void;
+const first=recoverableOrderCommand('test-session',{symbol:'TEST',quantity:1},async key=>{calls.push(key);return new Promise<string>(resolve=>{finish=resolve;});});
+const duplicate=recoverableOrderCommand('test-session',{symbol:'TEST',quantity:1},async key=>{calls.push(key);return 'duplicate';});
+assert.equal(calls.length,1,'closing/reopening must not submit a second in-flight command');
+finish('ack');
+assert.deepEqual(await Promise.all([first,duplicate]),['ack','ack']);
+await assert.rejects(recoverableOrderCommand('test-session',{symbol:'TEST',quantity:2},async key=>{calls.push(key);throw Error('unknown network outcome');}));
+const uncertainKey=calls[calls.length - 1];
+await recoverableOrderCommand('test-session',{symbol:'TEST',quantity:2},async key=>{assert.equal(key,uncertainKey,'explicit retry uses original command identity');return 'ack';});
+await recoverableOrderCommand('test-session',{symbol:'TEST',quantity:2},async key=>{assert.notEqual(key,uncertainKey,'a confirmed new intent receives a new identity');return 'ack';});
+clearSessionCaches();
+console.log('Order recovery preserves uncertain commands, coalesces in-flight submits and releases confirmed intents');

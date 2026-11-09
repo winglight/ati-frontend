@@ -28,5 +28,5 @@ let dailyPrevious=syncSeriesData<Daily>(dailySeries,daily,undefined);
 daily[0].value=2;
 dailyPrevious=syncSeriesData<Daily>(dailySeries,[{time:{year:2026,month:10,day:28},value:2}],dailyPrevious);
 assert(dailySets===1 && dailyUpdates===1,'equivalent BusinessDay objects compare semantically and caller mutation cannot corrupt history');
-dailyPrevious=syncSeriesData<Daily>(dailySeries,[{time:{year:2026,month:10,day:28},value:2},{time:{year:2026,month:10,day:29},value:3}],dailyPrevious);
+syncSeriesData<Daily>(dailySeries,[{time:{year:2026,month:10,day:28},value:2},{time:{year:2026,month:10,day:29},value:3}],dailyPrevious);
 assert(dailySets===1 && dailyUpdates===2,'daily append is incremental');

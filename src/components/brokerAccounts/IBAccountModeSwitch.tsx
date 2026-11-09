@@ -11,6 +11,8 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
   const { i18n } = useTranslation();
   const en = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (english: string, chinese: string) => en ? english : chinese;
+  const unavailableMessage = useRef('');
+  unavailableMessage.current = l('Connection status unavailable', '无法读取连接状态');
   const [state, setState] = useState<IBModeSnapshot | null>(null);
   const [target, setTarget] = useState<IBAccountMode | null>(null);
   const [confirmLive, setConfirmLive] = useState(false);
@@ -22,7 +24,8 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
   const refresh = useRef<() => Promise<void>>(async () => {});
   const callback = useRef(onChanged); callback.current = onChanged;
   useEffect(() => {
-    const context = ++generation.current;
+    const scopeGeneration = generation;
+    const context = ++scopeGeneration.current;
     let active = true;
     let notifiedId = '', reading = false, dirty = false;
     setState(null); setTarget(null); setError(null); setUncertain(false); setBusy(false); pending.current = false;
@@ -35,7 +38,7 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
         dirty = false;
         try {
           const next = await fetchIBAccountMode(token, profileId);
-          if (!active || generation.current !== context) return;
+          if (!active || scopeGeneration.current !== context) return;
           setState(next); setError(null); setUncertain(false);
           if (next.operation && ibModeTerminal(next.operation) && !next.gate_active && notifiedId !== next.operation.operation_id) {
             if (notifiedId || pending.current) callback.current?.();
@@ -44,13 +47,13 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
             notifiedId = 'pending';
           }
         } catch (reason) {
-          if (active && generation.current === context) setError(reason instanceof Error ? reason.message : l('Connection status unavailable', '无法读取连接状态'));
+          if (active && scopeGeneration.current === context) setError(reason instanceof Error ? reason.message : unavailableMessage.current);
         }
       }
       reading = false;
     };
     refresh.current = load;
-    if (readOnly) return () => { active = false; generation.current++; };
+    if (readOnly) return () => { active = false; scopeGeneration.current++; };
     const topic = 'broker.profile.operation';
     const subscription = subscribeWebSocket({name:'ib-account-mode',path:'/ws/events',tokenProvider:()=>token,
       onOpen:()=>{if(active){subscription.send({action:'subscribe',topics:[topic]});void load();}},
@@ -63,7 +66,7 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
       },
     });
     void load();
-    return () => { active = false; generation.current++; subscription.dispose(); };
+    return () => { active = false; scopeGeneration.current++; subscription.dispose(); };
   }, [profileId, token, readOnly]);
   const submit = async (recover = false) => {
     if (pending.current || readOnly || (!recover && (!state || !target))) return;

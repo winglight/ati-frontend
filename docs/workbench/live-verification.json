@@ -1,0 +1,157 @@
+{
+  "runtime": "Docker localhost:5173",
+  "desktopLayout": {
+    "viewportHeight": 1000,
+    "documentHeight": 1000,
+    "railClientHeight": 832,
+    "railScrollHeight": 1331
+  },
+  "signedIn": true,
+  "checkedRoutes": [
+    "/",
+    "/audit",
+    "/docs",
+    "/exit-engine",
+    "/login",
+    "/logs",
+    "/mobile",
+    "/onboarding",
+    "/orders",
+    "/pnl-calendar",
+    "/reports",
+    "/risk-rules",
+    "/screeners",
+    "/settings",
+    "/spec-runtime",
+    "/strategies"
+  ],
+  "dialogChecks": [
+    {
+      "name": "rule-strategy-detail"
+    },
+    {
+      "name": "AI"
+    },
+    {
+      "name": "configuration"
+    },
+    {
+      "name": "market-data"
+    },
+    {
+      "name": "notifications"
+    },
+    {
+      "name": "logs"
+    },
+    {
+      "name": "broker-accounts"
+    },
+    {
+      "name": "order-entry"
+    },
+    {
+      "name": "order-entry"
+    },
+    {
+      "name": "order-detail"
+    },
+    {
+      "name": "logs-module-recovery"
+    },
+    {
+      "name": "mobile-账户管理",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-行情与订阅",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-AI / MCP",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-运行配置",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-系统日志",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-通知中心",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-用户与偏好",
+      "focusRestored": true
+    },
+    {
+      "name": "mobile-order-filters"
+    },
+    {
+      "name": "mobile-calendar-day",
+      "available": false
+    },
+    {
+      "name": "mobile-equity"
+    },
+    {
+      "name": "screener-detail"
+    },
+    {
+      "name": "screener-wizard",
+      "focusRestored": true,
+      "outsideCloses": true
+    },
+    {
+      "name": "exit-asset-create"
+    },
+    {
+      "name": "exit-asset-edit"
+    },
+    {
+      "name": "spec-configuration"
+    },
+    {
+      "name": "strategy-performance"
+    },
+    {
+      "name": "notification-settings"
+    },
+    {
+      "name": "broker-capabilities-help"
+    },
+    {
+      "name": "asset-form-layout"
+    }
+  ],
+  "pushCheck": {
+    "independentPeriods": [
+      "5m",
+      "15m",
+      "5m"
+    ],
+    "hiddenCharts": 0,
+    "idleSeconds": 45,
+    "businessReads": [],
+    "pushEvents": {
+      "services.status": 1,
+      "account.snapshot": 1,
+      "positions.update": 1,
+      "positions.pricing": 2
+    },
+    "navigationUnchanged": true,
+    "errors": []
+  },
+  "uncaughtErrors": [],
+  "missingOrderSecurityTranslation": false,
+  "blockedBusinessWrites": 0,
+  "limitations": [
+    "No current positions or ML deployment for live close/reverse/ML execution checks",
+    "Current adapter does not support creating IB Screeners",
+    "Current account PnL ledger is unavailable",
+    "Latest price data source returns 503; no fabricated quotes"
+  ]
+}

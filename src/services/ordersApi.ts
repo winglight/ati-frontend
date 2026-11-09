@@ -1,3 +1,5 @@
+import i18n from '@i18n';
+import { recoverableOrderCommand } from './orderCommandRecovery';
 import type { OrderItem } from '@features/dashboard/types';
 import {
   buildGetRequestCoalesceKey,
@@ -199,10 +201,10 @@ const requestJson = async <T>(
     const response = await fetch(url, { ...init, headers, credentials: 'include' });
 
     if (response.status === 401) {
-      throw new OrdersApiError('认证状态已失效，请重新登录', response.status);
+      throw new OrdersApiError(i18n.t('orders.errors.unauthorized'), response.status);
     }
     if (!response.ok) {
-      let detail = options.errorMessage ?? '获取订单列表失败';
+      let detail = options.errorMessage ?? i18n.t('orders.errors.list_failed');
       try {
         const payload = await response.json();
         if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
@@ -217,7 +219,7 @@ const requestJson = async <T>(
     try {
       return (await response.json()) as T;
     } catch (_error) {
-      throw new OrdersApiError('解析订单服务响应失败', response.status);
+      throw new OrdersApiError(i18n.t('orders.errors.invalid_response'), response.status);
     }
   };
 
@@ -922,7 +924,7 @@ export const listOrders = async (
   token: string,
   params: OrderListParams = {}
 ): Promise<OrderListResult> => {
-  const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams({view: 'workspace'});
   if (params.scope) searchParams.set('scope', params.scope);
   if (params.page) {
     searchParams.set('page', params.page.toString());
@@ -996,8 +998,8 @@ export const listOrders = async (
   };
 };
 
-export const getOrder = async (token: string, orderId: string | number): Promise<OrderItem> => {
-  const payload = await requestJson<OrderResponsePayload>(`/orders/${orderId}`, token, {
+export const getOrder = async (token: string, orderId: string | number, view: 'full' | 'detail' | 'pricing' | 'raw' = 'detail'): Promise<OrderItem> => {
+  const payload = await requestJson<OrderResponsePayload>(`/orders/${orderId}?view=${view}`, token, {
     method: 'GET'
   });
   if (!payload || typeof payload !== 'object' || !payload.order) {
@@ -1130,21 +1132,13 @@ export const createOrder = async (
     body.comment = payload.comment;
   }
 
-  const response = await requestJson<OrderResponsePayload>(
-    '/orders',
-    token,
-    {
-      method: 'POST',
-      body: JSON.stringify(body)
-    },
-    { errorMessage: '下单失败' }
-  );
-
-  if (!response || typeof response !== 'object' || !response.order) {
-    throw new OrdersApiError('订单服务返回的结构异常');
-  }
-
-  return mapOrderRecord(response.order);
+  return recoverableOrderCommand(token, body, async (commandId) => {
+    const response = await requestJson<OrderResponsePayload>('/orders', token, {
+      method: 'POST', headers: {'X-Request-ID': commandId}, body: JSON.stringify({...body, command_id: commandId})
+    }, {errorMessage: '下单失败'});
+    if (!response || typeof response !== 'object' || !response.order) throw new OrdersApiError('订单服务返回的结构异常');
+    return mapOrderRecord(response.order);
+  });
 };
 
 const ensureOrderResponse = (response: OrderResponsePayload | null | undefined): OrderItem => {

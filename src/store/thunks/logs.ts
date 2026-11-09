@@ -13,7 +13,7 @@ export interface FetchLogsArgs extends Partial<LogQueryParams> {}
 export const fetchLogs = createAsyncThunk<
   LogQueryResult,
   FetchLogsArgs | undefined,
-  { state: RootState; rejectValue: string }
+  { state: RootState; rejectValue: string | {message: string; availableModules: string[]} }
 >('logs/fetchLogs', async (params, { getState, rejectWithValue }) => {
   const state = getState();
   const current = state.logs;
@@ -48,7 +48,7 @@ export const fetchLogs = createAsyncThunk<
     return await fetchLogsRequest(query);
   } catch (error) {
     if (error instanceof LogsApiError) {
-      return rejectWithValue(error.message);
+      return rejectWithValue({message: error.message, availableModules: error.availableModules});
     }
     throw error;
   }

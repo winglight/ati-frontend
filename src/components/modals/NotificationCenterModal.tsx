@@ -181,6 +181,10 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
     [filters.severity, unreadFilteredItems]
   );
 
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / 10));
+  const visiblePage = Math.min(page, pageCount);
+  const visibleItems = filteredItems.slice((visiblePage - 1) * 10, visiblePage * 10);
   const filteredUnreadCount = useMemo(
     () => filteredItems.filter((item) => !item.read).length,
     [filteredItems]
@@ -446,100 +450,15 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
               </label>
             </div>
           </div>
-          <div className={styles.tableWrapper}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>{l('Time', '时间')}</th>
-                  <th>{l('Channel', '渠道')}</th>
-                  <th>{l('Event', '事件')}</th>
-                  <th>{l('Message', '消息内容')}</th>
-                  <th>{l('Status', '状态')}</th>
-                  <th>{l('Actions', '操作')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((item) => {
-                  const acknowledging = acknowledgingIds.includes(item.id);
-                  const deleting = deletingIds.includes(item.id);
-                  const content = resolveNotificationContent(item);
-                  return (
-                    <tr key={item.id} className={item.read ? '' : styles.rowUnread}>
-                      <td>{formatTime(item.timestamp)}</td>
-                      <td>
-                        <div className={styles.channelCell}>
-                          <span className={`${styles.severityBadge} ${styles[`severity-${item.severity}`]}`.trim()}>
-                            {item.severity.toUpperCase()}
-                          </span>
-                          {item.channel || '—'}
-                        </div>
-                      </td>
-                      <td>{item.event || content.title || '—'}</td>
-                      <td>
-                        <div className={styles.messageCell}>
-                          <div className={styles.messageTitle}>{content.title || l('System Notification', '系统通知')}</div>
-                          <div className={styles.messageBody}>{content.message || '—'}</div>
-                          {isGlobalHaltItem(content.message, item.event) ? (
-                            <button
-                              type="button"
-                              className={styles.detailButton}
-                              onClick={() => handleOpenHaltDiagnostics(content.title || l('Global Trading Halt Details', '全局停牌详情'))}
-                            >
-                              {l('View Details', '查看详情')}
-                            </button>
-                          ) : null}
-                          {item.errorDetail ? (
-                            <div className={styles.errorText}>{l('Error:', '错误：')} {item.errorDetail}</div>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.statusCell}>
-                          <span>{item.status ? item.status.toUpperCase() : '—'}</span>
-                          {item.acknowledgedAt ? (
-                            <span className={styles.statusNote}>
-                              {l('Acknowledged:', '已确认：')} {formatTime(item.acknowledgedAt)}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.rowActions}>
-                          <button
-                            type="button"
-                            className={styles.linkButton}
-                            onClick={() => handleMarkRead(item.id)}
-                            disabled={item.read || acknowledging}
-                          >
-                            {acknowledging ? l('Working…', '操作中…') : item.read ? l('Read', '已读') : l('Mark Read', '标记已读')}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.linkButtonDanger}
-                            onClick={() => handleDelete(item.id)}
-                            disabled={deleting}
-                          >
-                            {deleting ? l('Deleting…', '删除中…') : l('Delete', '删除')}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!filteredItems.length ? (
-                  <tr>
-                    <td colSpan={6} className={styles.emptyState}>
-                      {loading
-                        ? l('Syncing latest notifications...', '正在同步最新通知数据...')
-                        : items.length
-                          ? l('No notifications match the filters.', '没有符合筛选条件的通知。')
-                          : l('No notifications. The system is operating normally.', '暂无通知，系统运行正常。')}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+          <div className={styles.notificationList}>
+            {visibleItems.map(item => {const content = resolveNotificationContent(item);return <article key={item.id} className={styles.notificationItem} data-unread={!item.read}>
+              <div className={styles.noticeContent}><h3><span className={`${styles.severityBadge} ${styles[`severity-${item.severity}`]}`}>{item.severity.toUpperCase()}</span>{content.title || l('System Notification', '系统通知')}</h3><p>{content.message || '—'}</p><small>{formatTime(item.timestamp)} · {item.event || item.channel || '—'}</small>
+                {item.errorDetail ? <details><summary>{l('Diagnostic details', '诊断详情')}</summary><p>{item.errorDetail}</p></details> : null}
+                {isGlobalHaltItem(content.message, item.event) ? <button type="button" className={styles.detailButton} onClick={() => handleOpenHaltDiagnostics(content.title || l('Trading Halt Details', '交易暂停详情'))}>{l('View Details', '查看详情')}</button> : null}
+              </div><div className={styles.rowActions}><button type="button" onClick={() => handleMarkRead(item.id)} disabled={item.read || acknowledgingIds.includes(item.id)}>{item.read ? l('Read', '已读') : acknowledgingIds.includes(item.id) ? l('Working…', '处理中…') : l('Mark read', '标为已读')}</button><button type="button" onClick={() => handleDelete(item.id)} disabled={deletingIds.includes(item.id)}>{deletingIds.includes(item.id) ? l('Deleting…', '删除中…') : l('Delete', '删除')}</button></div>
+            </article>;})}
+            {!filteredItems.length ? <p className={styles.emptyState}>{loading ? l('Loading notifications…', '正在加载通知…') : l('No notifications match the filters.', '没有符合筛选条件的通知。')}</p> : null}
+          </div><div className={styles.noticePagination}><span>{visiblePage} / {pageCount} · {filteredItems.length} {l('loaded notifications', '条已加载通知')}</span><button type="button" disabled={visiblePage <= 1} onClick={() => setPage(visiblePage - 1)}>{l('Previous', '上一页')}</button><button type="button" disabled={visiblePage >= pageCount} onClick={() => setPage(visiblePage + 1)}>{l('Next', '下一页')}</button></div>
         </div>
       </Modal>
       <NotificationSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

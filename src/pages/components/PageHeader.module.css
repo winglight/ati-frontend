@@ -3,7 +3,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--spacing-lg);
-  margin-bottom: var(--spacing-xl);
+  margin-bottom: 0;
 }
 
 .titleRow {
@@ -15,8 +15,8 @@
 
 .title {
   margin: 0;
-  font-size: 1.6rem;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 650;
   color: var(--color-text-primary);
 }
 
@@ -35,6 +35,22 @@
   align-items: center;
   gap: 0.4rem;
   flex-wrap: wrap;
+}
+
+.withToolbar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.withToolbar > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.withToolbar .actions {
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .tag {
@@ -96,4 +112,9 @@
     flex-direction: column;
     align-items: flex-start;
   }
+  .withToolbar {
+    flex-direction: row;
+  }
 }
+
+.backLink{display:inline-flex;color:var(--color-text-secondary);font-size:12px;margin-bottom:4px}.description{font-size:13px;margin-top:7px}.primary,.outline{min-height:30px;font-size:12px;padding:6px 10px;box-shadow:none;border-radius:4px}

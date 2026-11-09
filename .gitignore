@@ -8,4 +8,6 @@ tests/
 !tests/
 tests/*
 !tests/path-loader.mjs
+!tests/workbench/
+!tests/workbench/**
 *.tsbuildinfo

@@ -1,8 +1,9 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import clsx from 'clsx';
 import ServiceStatusPanel from '@features/dashboard/components/ServiceStatusPanel';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
@@ -16,14 +17,16 @@ import { hydrateLicenseSnapshot } from '@store/slices/licenseSlice';
 import { addToast } from '@store/slices/toastSlice';
 import { setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
+import BulkStrategyStopModal from '@components/modals/BulkStrategyStopModal';
 import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
 import { useAuthenticatedScope } from '../../hooks/useAuthenticatedScope';
 import { buildDemoModeToast } from '@utils/demoMode';
 import { logoutSession } from '@store/thunks/auth';
-import BrokerAdapterSelector from './BrokerAdapterSelector';
+
 import { CLOUD_PLATFORM_URL, CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 
 interface TopBarProps {
+  preferencesOnly?: boolean;
   onOpenData: () => void;
   onOpenNotifications: () => void;
   onOpenLogs: () => void;
@@ -114,7 +117,8 @@ const formatRuntimeRecoveryDetail = (recovery: LicenseSnapshot['runtime_recovery
   return detail.trim();
 };
 
-function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration, onOpenBrokerAccounts }: TopBarProps) {
+function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOpenLogs, onOpenConfiguration, onOpenBrokerAccounts: _onOpenBrokerAccounts }: TopBarProps) {
+  useWorkbenchLocale();
   const dispatch = useAppDispatch();
   const { status, lastHeartbeat } = useAppSelector((state) => state.realtime);
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
@@ -132,7 +136,9 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   const { t, i18n } = useTranslation();
   const activeLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const navigate = useNavigate();
+  const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [stopAllOpen,setStopAllOpen]=useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -228,7 +234,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         : t('topbar.status.offline');
   const statusToneClass =
     status === 'connected' ? styles.statusIconOk : status === 'connecting' ? styles.statusIconPending : styles.statusIconError;
-  const brokerAdapter = systemInfo?.brokerAdapter ?? null;
+
   const demoMode = Boolean(systemInfo?.demoMode);
   const heartbeatLabel = lastHeartbeat
     ? new Date(lastHeartbeat).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -265,7 +271,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     const result = await dispatch(logoutSession());
     navigate('/login');
     dispatch(addToast({
-      message: logoutSession.fulfilled.match(result) ? t('topbar.toast.logged_out') : result.payload || '服务器退出失败，请重试',
+      message: logoutSession.fulfilled.match(result) ? t('topbar.toast.logged_out') : result.payload || wt("服务器退出失败，请重试"),
       variant: logoutSession.fulfilled.match(result) ? 'success' : 'warning'
     }));
   };
@@ -387,6 +393,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     };
 
     const handleEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         setMobileMenuOpen(false);
       }
@@ -401,7 +408,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   }, [mobileMenuOpen]);
 
   useEffect(() => {
-    if (!userMenuOpen) {
+    if (!userMenuOpen || bindingRequiredModalOpen || feedbackOpen) {
       return;
     }
 
@@ -414,6 +421,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     };
 
     const handleEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         setUserMenuOpen(false);
       }
@@ -425,7 +433,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
       document.removeEventListener('mousedown', handleDocumentClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [userMenuOpen]);
+  }, [userMenuOpen, bindingRequiredModalOpen, feedbackOpen]);
 
   useEffect(() => {
     if (!cloudBound) {
@@ -434,7 +442,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     }
     setCloudBindStatus('idle');
     setBindingRequiredModalOpen(false);
-    if (!userMenuOpen || !authToken) {
+    if ((!userMenuOpen && !preferencesOnly) || !authToken) {
       return;
     }
     let active = true;
@@ -479,7 +487,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
     return () => {
       active = false;
     };
-  }, [authToken, cloudBound, dispatch, t, userMenuOpen]);
+  }, [authToken, cloudBound, dispatch, t, userMenuOpen, preferencesOnly]);
 
   useEffect(() => {
     if (!bindingRequired) {
@@ -561,18 +569,15 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
   }, [authToken, dispatch, t]);
 
   return (
-    <header className={styles.topBar}>
+    <header className={styles.topBar} data-preferences-only={preferencesOnly || undefined}>
       <div className={styles.leftGroup}>
         <button type="button" className={styles.brandingButton} onClick={() => navigate('/')}>
-          <img
-            src={activeLanguage === 'zh' ? '/brand/ATI_primary_horizontal_mono_white.zh.svg' : '/brand/ATI_primary_horizontal_mono_white.svg'}
-            alt={t('topbar.brand.title')}
-            className={styles.brandLockup}
-          />
+          <strong className={styles.wordmark}>{t('topbar.brand.title')}</strong>
         </button>
+        <nav className={styles.primaryNavigation} aria-label={wt("工作区导航")}>{[['/',wt("工作台"),'Workspace'],['/strategies',wt("策略"),'Strategies'],['/orders',wt("交易"),'Trades'],['/screeners','Screener','Screener']].filter(([path]) => path !== '/screeners' || screenersVisible).map(([path,zh,en])=><NavLink key={path} end={path==='/'} to={path} className={({isActive})=>isActive?styles.primaryNavigationActive:undefined}>{activeLanguage==='zh'?zh:en}</NavLink>)}</nav>
       </div>
       <div className={styles.centerGroup}>
-        {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/inbox" className={styles.iconButton} title="期权交易 / Options">Options</a>}
+        {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/inbox" className={styles.iconButton} title={wt("期权交易 / Options")}>Options</a>}
         <div className={styles.statusIcons}>
           <div
             className={clsx(styles.statusIcon, statusToneClass)}
@@ -595,11 +600,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
         </div>
       </div>
       <div className={styles.rightGroup}>
-        {!bindingOnlyMode ? <BrokerAdapterSelector fallback={brokerAdapter} onManageAccounts={onOpenBrokerAccounts} /> : null}
-        {!cloudBound ? <button type="button" className={styles.iconButton}
-          onClick={() => setBindingRequiredModalOpen(true)} title={t('topbar.cloud.optional_trial')}>
-          {t('topbar.cloud.bind_trial')}
-        </button> : null}
+
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
@@ -610,7 +611,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                 onClick={onOpenData}
                 title={subscriptionsError ?? undefined}
               >
-                {`L: ${latestPriceCount} T: ${tickCount} B: ${barsCount}`}
+                {wt("行情")}<span className={styles.subscriptionCounts} title={`Latest ${latestPriceCount} · Tick ${tickCount} · Bars ${barsCount}`}>{latestPriceCount+tickCount+barsCount}</span>
               </button>
             </>
           ) : null}
@@ -624,7 +625,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           {!bindingOnlyMode ? (
             <>
               <button type="button" className={clsx(styles.iconButton, pnlLocked && styles.lockedFeature)} onClick={() => navigate('/pnl-calendar')} title={pnlLocked ? t('topbar.locked.pnl') : undefined}>
-                PnL {pnlLocked ? <ProLockIcon /> : null}
+                {activeLanguage==='zh'?wt("日历"):'Calendar'} {pnlLocked ? <ProLockIcon /> : null}
               </button>
               <button type="button" className={clsx(styles.iconButton, auditLocked && styles.lockedFeature)} onClick={() => navigate('/audit')} title={auditLocked ? t('topbar.locked.audit') : undefined}>
                 {t('topbar.buttons.audit')} {auditLocked ? <ProLockIcon /> : null}
@@ -661,6 +662,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             </>
           ) : null}
         </div>
+<button type="button" className={styles.stopAllButton} onClick={() => setStopAllOpen(true)}>{activeLanguage==='zh'?wt("停止全部"):'Stop all'}</button>
         <div className={styles.mobileMenuWrap} ref={mobileMenuRef}>
           <button
             type="button"
@@ -761,7 +763,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
             </span>
             <span className={styles.userMenuCaret}>▾</span>
           </button>
-          {userMenuOpen ? (
+          {userMenuOpen || preferencesOnly ? (
             <div className={styles.userMenuDropdown} role="menu">
               <div className={clsx(styles.userMenuItem, styles.userMenuIdentityRow)}>
                 <span className={styles.userMenuTitle}>{user?.username ?? t('topbar.user.guest')}</span>
@@ -830,7 +832,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
                     <button
                       type="button"
                       className={styles.bindButton}
-                      onClick={openCloudBinding}
+                      onClick={() => setBindingRequiredModalOpen(true)}
                       disabled={cloudBindBusy}
                     >
                       {cloudBindStatus === 'syncing' ? t('topbar.cloud.binding') : t('topbar.cloud.bind_user')}
@@ -907,6 +909,7 @@ function TopBar({ onOpenData, onOpenNotifications, onOpenLogs, onOpenConfigurati
           ) : null}
         </div>
       </div>
+      <BulkStrategyStopModal open={stopAllOpen} onClose={() => setStopAllOpen(false)}/>
       <LocalLlmProviderModal key={scopeKey} open={aiOpen} onClose={() => setAiOpen(false)} />
       <Modal open={feedbackOpen} onClose={closeFeedbackModal} title={t('topbar.feedback.title', 'Submit Feedback')} size="md">
         <div className={styles.feedbackForm}>

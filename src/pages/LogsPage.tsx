@@ -11,6 +11,7 @@ import {
   resetFilters,
   setDateRange,
   setLevels,
+  setModule,
   setPage,
   setPageSize,
   setSearch
@@ -222,6 +223,15 @@ function LogsPage() {
       <div className={styles.pageContent}>
         <section className={styles.filtersPanel}>
           <div className={styles.filterRow}>
+            <div className={styles.filterField}>
+              <label className={styles.filterLabel} htmlFor="logModule">{l('Module', '模块')}</label>
+              <select id="logModule" className={styles.input} value={logsState.filters.module} disabled={isLoading}
+                aria-describedby="logModuleHelp" onChange={event => {dispatch(setModule(event.target.value)); void dispatch(fetchLogs({page: 1, module: event.target.value}));}}>
+                <option value="all">{l('All modules', '全部模块')}</option>
+                {[...new Set([...logsState.availableModules, logsState.filters.module])].filter(value => value && value !== 'all').map(value => <option key={value} value={value}>{value}</option>)}
+              </select>
+              <small id="logModuleHelp">{l('Select one module to reduce archive scanning.', '选择单个模块可减少归档扫描量。')}</small>
+            </div>
             <div className={styles.filterField}>
               <label className={styles.filterLabel} htmlFor="startTime">
                 {l('Start Time', '起始时间')}

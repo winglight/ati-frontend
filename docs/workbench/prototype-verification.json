@@ -1,0 +1,270 @@
+{
+  "reviewDate": "2026-11-09",
+  "branch": "codex/trading-workbench-rebuild",
+  "referenceRevision": "284d494b0d3ba28e855f330433a96132c566e5f8",
+  "runtime": {
+    "url": "http://localhost:5173/",
+    "service": "algo-trader-frontend",
+    "kind": "Docker nginx with read-only project dist mount",
+    "mount": "frontend/dist:/usr/share/nginx/html:ro",
+    "hostPreviewServerUsed": false
+  },
+  "checks": {
+    "lint": {
+      "command": "npm run lint",
+      "exitCode": 0
+    },
+    "build": {
+      "command": "VITE_OPTIONS_UI_ENABLED=true VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED=true npm run build",
+      "exitCode": 0
+    },
+    "frontend": {
+      "command": "npm test",
+      "exitCode": 0,
+      "compiledTestFiles": 184,
+      "chartIncrementalTicks": 1000,
+      "sessionAndScreenerSubscriptions": "passed"
+    },
+    "marketAndAdapter": {
+      "tests": 42,
+      "result": "passed"
+    },
+    "browser": {
+      "command": "ATI_WORKBENCH_PREVIEW_URL=http://localhost:5173 npm run test:workbench",
+      "exitCode": 0,
+      "synthetic": true,
+      "mutationsBlocked": true,
+      "idleBusinessReadsOver120Seconds": 0,
+      "horizontalOverflow": false,
+      "focusRestored": true,
+      "uncaughtRenderErrors": [],
+      "positionTabsAndOutsideDismissal": "passed"
+    },
+    "migration": {
+      "legacyRoutes": 17,
+      "legacyDialogModules": 25,
+      "missingRoutes": [],
+      "missingDialogs": [],
+      "timerSitesReviewed": 31
+    }
+  },
+  "englishDesktop": [
+    {
+      "path": "/",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/strategies",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/orders",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/screeners",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/spec-runtime",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/exit-engine",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/risk-rules",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/reports",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/pnl-calendar",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/audit",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/docs",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/settings",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    },
+    {
+      "path": "/logs",
+      "chinese": [],
+      "overflow": false,
+      "lang": "en"
+    }
+  ],
+  "englishMobile": [
+    {
+      "tab": "Overview",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "tab": "Trading",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "tab": "Strategies",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "tab": "Review",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "tab": "More",
+      "chinese": [],
+      "overflow": false
+    }
+  ],
+  "englishToolDialogs": [
+    {
+      "id": "services",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "llm",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "configuration",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "notifications",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "logs",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "performance",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "newOrder",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "stopAll",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    }
+  ],
+  "additionalReadOnlyChecks": {
+    "brokerDefault": "active Alpaca profile selected",
+    "brokerMenuFocusRestored": true,
+    "notificationSettingsEnglish": true,
+    "nestedNotificationDismissal": "child closes before parent",
+    "orderDetailTabs": [
+      "Overview",
+      "Fills & fees",
+      "Pricing trace",
+      "Execution links",
+      "Raw fields"
+    ],
+    "unknownLimitPrice": "unavailable; not relabeled Market",
+    "strategyDetailTabs": [
+      "Overview",
+      "Positions & orders",
+      "Performance",
+      "Runtime events",
+      "Configuration"
+    ]
+  },
+  "latestPrice": {
+    "request": "GET http://localhost:5173/market/price/latest?symbol=TSLA",
+    "status": 200,
+    "price": 359.01,
+    "source": "last",
+    "timestamp": "2026-11-06T21:45:29.530881Z",
+    "adapter": "alpaca_paper",
+    "sourceTimestampPreserved": true
+  },
+  "observedServiceBoundaries": [
+    "Real account has no positions and no ML deployments; populated position and strategy variants use clearly labeled synthetic fixtures."
+  ],
+  "businessActionsExecuted": [],
+  "screenshots": {
+    "desktop": "/private/tmp/ati-production-review/desktop-english-final.png",
+    "positionFixture": "/private/tmp/ati-workbench-position.png",
+    "mobileEnglish": "/private/tmp/ati-production-review/mobile-english-*.png"
+  },
+  "resolvedAcceptanceIssues": {
+    "SPEC summary 409": {
+      "status": 200,
+      "executionValidationPreserved": true
+    },
+    "Documentation aggregate 404": {
+      "status": 200,
+      "authenticated": true,
+      "nativeOrExplicitGatewayContracts": 6
+    },
+    "All-module logs 413": {
+      "status": 200,
+      "incrementalServerIndex": true,
+      "completePagination": true
+    },
+    "BUG-611": {
+      "warning": true,
+      "separateGuidanceLines": 4,
+      "submitIssueButton": false,
+      "duplicateNotifications": false
+    }
+  },
+  "latestAcceptanceRecord": "remaining-fixes-verification.json"
+}

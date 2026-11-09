@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
-  fetchSpecDeploymentDetail,
-  fetchSpecDeploymentPerformance,
+  fetchSpecDeploymentView,
   fetchLocalLlmProvider,
   fetchSpecRuntimeLogGroups,
   fetchSpecRiskEESummary,
@@ -48,6 +47,8 @@ type SpecStrategySelection = {
 };
 
 interface SpecStrategyDetailModalProps {
+  initialTab?: DetailTab;
+  strategyNavigation?: ReactNode;
   open: boolean;
   strategy: SpecStrategySelection | null;
   onClose: () => void;
@@ -817,6 +818,7 @@ const fetchRuntimeLogGroups = async (
 ): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, limit);
 
 function SpecStrategyDetailModal({
+  initialTab = 'overview',
   open,
   strategy,
   onClose,
@@ -825,7 +827,8 @@ function SpecStrategyDetailModal({
   onToggle,
   onSave,
   onRefresh,
-  onDeploymentUpdated
+  onDeploymentUpdated,
+  strategyNavigation
 }: SpecStrategyDetailModalProps) {
   useTranslation();
   const token = useAppSelector((state) => state.auth.token);
@@ -843,7 +846,7 @@ function SpecStrategyDetailModal({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedRange, setSelectedRange] = useState<PerformanceRange>('all');
-  const [tab, setTab] = useState<DetailTab>('overview');
+  const [tab, setTab] = useState<DetailTab>(initialTab);
   const [eventTarget, setEventTarget] = useState<number | null>(null);
   const [performanceRevision, setPerformanceRevision] = useState(0);
   const [performanceRefreshing, setPerformanceRefreshing] = useState(false);
@@ -888,7 +891,6 @@ function SpecStrategyDetailModal({
     setLocalLlmProvider(null);
     setError(null);
     setEditingField(null);
-    setTab('overview');
     setEventTarget(null);
     setPerformanceRefreshing(false);
     setPerformanceError(null);
@@ -900,18 +902,16 @@ function SpecStrategyDetailModal({
     if (!open || !token || strategyDeploymentId == null || strategyVersionId == null) {
       return;
     }
-    const detailKey = `${strategyDeploymentId}:${strategyVersionId}:${detailRetry}`;
+    const detailKey = `${strategyDeploymentId}:${strategyVersionId}:${tab}:${detailRetry}:${performanceKey}`;
     if (loadedDetailKeyRef.current === detailKey) {
       return;
     }
     const pushRevisionAtStart = runtimePushRevision.current;
     let active = true;
-    setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loading' });
-    void fetchSpecDeploymentDetail(token, strategyDeploymentId, {
+    if (!activeDeploymentDetail) setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loading' });
+    void fetchSpecDeploymentView(token, strategyDeploymentId, tab, {
       ...performanceQuery,
       ordersPage,
-      ordersPageSize: ORDER_ROW_LIMIT,
-      runtimeLogLimit
     })
       .then((detailResponse) => {
         if (!active) {
@@ -931,10 +931,12 @@ function SpecStrategyDetailModal({
         setDeploymentDetail((current) => runtimePushRevision.current !== pushRevisionAtStart && current
           ? { ...detail, ...current, subscriptionBindings: current.subscriptionBindings.length ? current.subscriptionBindings : detail.subscriptionBindings }
           : detail);
-        setRuntimeLogGroups((current) => runtimePushRevision.current === pushRevisionAtStart
-          ? detailResponse.runtimeLogGroups : mergeRuntimeLogGroups(detailResponse.runtimeLogGroups, current));
-        setRiskEESummary(detailResponse.riskEESummary);
-        setPerformance({ selectionKey: performanceSelectionKey, data: detailResponse.performance });
+        if (detailResponse.runtimeLogGroups) {
+          const groups = detailResponse.runtimeLogGroups;
+          setRuntimeLogGroups((current) => runtimePushRevision.current === pushRevisionAtStart ? groups : mergeRuntimeLogGroups(groups, current));
+        }
+        if (detailResponse.riskEESummary) setRiskEESummary(detailResponse.riskEESummary);
+        if (detailResponse.performance) setPerformance({ selectionKey: performanceSelectionKey, data: detailResponse.performance });
         if (detail.deploymentValidation?.agentStrategy === true && isAdmin) {
           void fetchLocalLlmProvider(token)
             .then((provider) => {
@@ -969,25 +971,7 @@ function SpecStrategyDetailModal({
     return () => {
       active = false;
     };
-  }, [detailRetry, detailSelectionKey, isAdmin, open, ordersPage, performanceKey, performanceQuery, performanceSelectionKey, runtimeLogLimit, strategyDeploymentId, strategyVersionId, token]);
-
-  useEffect(() => {
-    if (!open || !token || deploymentId == null || !detailLoaded || loadedPerformanceKeyRef.current === performanceKey) return;
-    if (selectedRange === 'run' && !performanceQuery.startTime) return;
-    let active = true;
-    setPerformanceRefreshing(true);
-    setPerformanceError(null);
-    void fetchSpecDeploymentPerformance(token, deploymentId, {
-      ...performanceQuery, ordersPage, ordersPageSize: ORDER_ROW_LIMIT
-    }).then((result) => {
-      if (!active) return;
-      loadedPerformanceKeyRef.current = performanceKey;
-      setPerformance({ selectionKey: performanceSelectionKey, data: result });
-    }).catch((nextError) => {
-      if (active) setPerformanceError(nextError instanceof Error ? nextError.message : l('Failed to load performance.', '加载绩效失败。'));
-    }).finally(() => { if (active) setPerformanceRefreshing(false); });
-    return () => { active = false; };
-  }, [deploymentId, detailLoaded, open, ordersPage, performanceKey, performanceQuery, performanceSelectionKey, selectedRange, token]);
+  }, [activeDeploymentDetail, detailRetry, detailSelectionKey, isAdmin, open, ordersPage, performanceKey, performanceQuery, performanceSelectionKey, runtimeLogLimit, strategyDeploymentId, strategyVersionId, tab, token]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) {
@@ -1334,6 +1318,7 @@ function SpecStrategyDetailModal({
         size="lg"
         headerActions={liveDeployment ? (
           <div className={styles.headerActions}>
+            {strategyNavigation}
             <span className={styles.stateBadge} data-tone={status === 'running' ? 'success' : status === 'error' ? 'danger' : 'neutral'}>{statusLabel}</span>
             <button type="button" className={status === 'running' ? styles.headerButton : styles.headerButtonPrimary}
               onClick={() => void handleToggle()} disabled={Boolean(busy || toggleBusy || status === 'starting')}

@@ -17,9 +17,9 @@ describe('Screeners frontend architecture contracts', () => {
     const mobile = source('src/pages/MobileMonitorPage.tsx');
     assert.match(desktop, /lazy\(\(\) => import\('@features\/screeners\/components\/ScreenersPanel'\)\)/);
     assert.match(desktop, /features\?\.screeners\?\.visible === true/);
-    assert.match(desktop, /screenersVisible \? \(/);
+    assert.match(desktop, /screenersVisible \? <ScreenersPanel compact/);
     assert.match(mobile, /features\?\.screeners\?\.visible === true/);
-    assert.match(mobile, /screenersVisible && strategiesLoaded/);
+    assert.match(mobile, /strategyWorkspace === 'strategies' \|\| !screenersVisible/);
   });
 
   it('routes Screeners HTTP calls through the local Backend gateway', () => {
@@ -153,10 +153,10 @@ describe('Screeners frontend architecture contracts', () => {
   it('does not cancel summary requests when their Redux status changes', () => {
     const hook = source('src/features/screeners/hooks/useScreenersFeed.ts');
     assert.match(hook, /task\.abort\(\);/);
-    assert.match(hook, /}, \[dispatch, scopeKey\]\);/);
+    assert.match(hook, /}, \[dispatch, scopeKey, summaryOnly\]\);/);
     assert.match(hook, /useAuthenticatedScope\(\)/);
     assert.doesNotMatch(hook, /\[dispatch, token\]/);
-    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*const task = dispatch\(loadScreenerSummaries\(\)\);/);
+    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*const task = dispatch\(loadScreenerSummaries\(summaryOnly \? \{summaryOnly:true\} : undefined\)\);/);
     assert.match(hook, /gapRequest\.current\?\.abort\(\)/);
     assert.doesNotMatch(hook, /const task = dispatch\(loadScreenerSummaries\(\)\);\n\s*return \(\) => task\.abort\(\);\n\s*}, \[dispatch, state\./);
   });

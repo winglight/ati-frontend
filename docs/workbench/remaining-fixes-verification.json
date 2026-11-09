@@ -1,0 +1,290 @@
+{
+  "reviewDate": "2026-11-09",
+  "branch": "codex/trading-workbench-rebuild",
+  "runtime": {
+    "url": "http://localhost:5173/",
+    "backendImage": "sha256:8a1e2a173d6339cb41695b56c1b14fd4237372a64176edc52a09df4282ec2484",
+    "frontend": "Docker nginx; project frontend/dist mounted read-only",
+    "hostPreviewServerUsed": false
+  },
+  "api": [
+    {
+      "path": "/specs/deployments/25/risk-ee/summary",
+      "status": 200,
+      "validationOk": false,
+      "supportsHotReload": false,
+      "requiresDeploymentUpdate": true
+    },
+    {
+      "path": "/system/docs/aggregate",
+      "status": 200,
+      "services": [
+        {
+          "name": "ATI Trading System · Local API",
+          "kind": "application",
+          "status": "online",
+          "paths": 178
+        },
+        {
+          "name": "account",
+          "kind": "gateway",
+          "status": "online",
+          "paths": 11
+        },
+        {
+          "name": "orders",
+          "kind": "gateway",
+          "status": "online",
+          "paths": 17
+        },
+        {
+          "name": "market-data",
+          "kind": "gateway",
+          "status": "online",
+          "paths": 25
+        },
+        {
+          "name": "risk",
+          "kind": "gateway",
+          "status": "online",
+          "paths": 25
+        },
+        {
+          "name": "audit",
+          "kind": "service",
+          "status": "online",
+          "paths": 11
+        }
+      ]
+    },
+    {
+      "path": "/system/logs?summary_only=true&page=1&page_size=100&module=all&start=2026-11-08T16%3A00%3A00.000Z",
+      "status": 200,
+      "pagination": {
+        "page": 1,
+        "page_size": 100,
+        "total": 3458,
+        "has_next": true
+      }
+    },
+    {
+      "path": "/market/price/latest?symbol=TSLA",
+      "status": 200,
+      "timestamp": "2026-11-06T21:45:29.530881Z"
+    }
+  ],
+  "bug611": {
+    "syntheticReplayOfRecorded409": true,
+    "toasts": [
+      {
+        "warning": true,
+        "error": false,
+        "hasSubmit": false,
+        "lines": 4,
+        "whiteSpace": "pre-wrap"
+      }
+    ]
+  },
+  "desktop": [
+    {
+      "path": "/",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/strategies",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/orders",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/screeners",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/spec-runtime",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/reports",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/risk-rules",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "path": "/exit-engine",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    },
+    {
+      "path": "/pnl-calendar",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    },
+    {
+      "path": "/audit",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    },
+    {
+      "path": "/logs",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    },
+    {
+      "path": "/settings",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    },
+    {
+      "path": "/docs",
+      "chinese": [],
+      "overflow": false,
+      "routeError": false
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "Config",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "Logs",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "AI",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "Account",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "New Order",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "Stop all",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "Notifications",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    },
+    {
+      "id": "Market data",
+      "chinese": [],
+      "closed": true,
+      "focus": true
+    }
+  ],
+  "mobile": [
+    {
+      "name": "Overview",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "name": "Trading",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "name": "Strategies",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "name": "Review",
+      "chinese": [],
+      "overflow": false
+    },
+    {
+      "name": "More",
+      "chinese": [],
+      "overflow": false
+    }
+  ],
+  "logSse": {
+    "status": 200,
+    "frames": 2,
+    "entries": [
+      {
+        "count": 2,
+        "hasIds": true,
+        "hasRaw": false
+      },
+      {
+        "count": 2,
+        "hasIds": true,
+        "hasRaw": false
+      }
+    ]
+  },
+  "pushQuietWindow": {
+    "seconds": 15,
+    "frames": {
+      "market.price.latest-TSLA": 3,
+      "pong": 6,
+      "services.status": 1,
+      "account.snapshot": 1,
+      "positions.update": 1,
+      "positions.pricing": 1
+    },
+    "businessReads": 0,
+    "documentLoads": 0,
+    "requests": []
+  },
+  "uncaughtPageErrors": [],
+  "businessActionsExecuted": [],
+  "checks": {
+    "backendTests": 141,
+    "frontendCompiledTestFiles": 184,
+    "finalFetchGuardToastAndRecoveryTests": "passed",
+    "lint": "passed",
+    "productionBuild": "passed",
+    "workbenchBrowser": {
+      "containerUrl": true,
+      "syntheticData": true,
+      "idleBusinessReadsOver120Seconds": 0,
+      "focusRestored": true,
+      "renderErrors": []
+    },
+    "migration": {
+      "legacyRoutes": 17,
+      "legacyDialogs": 25,
+      "missingRoutes": [],
+      "missingDialogs": []
+    }
+  }
+}

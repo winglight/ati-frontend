@@ -49,3 +49,29 @@ it('keeps runtime controls available and surfaces candidate API failures', async
     globalThis.fetch = originalFetch;
   }
 });
+
+it('keeps mobile summaries metadata-only and reads four candidates for the selected scanner', async () => {
+  const {fetchScreenerCandidates,fetchScreenerConditions} = await import('./screenersApi.js');
+  const originalFetch = globalThis.fetch;
+  const urls: URL[] = [];
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), 'http://localhost'); urls.push(url);
+    return new Response(JSON.stringify(url.pathname.endsWith('/summary')
+      ? {items:[{definition:{id:'visible-fixture',name:'Visible'},runtime:{state:'PAUSED'}},
+                {definition:{id:'hidden-fixture',name:'Hidden'},runtime:{state:'PAUSED'}}]}
+      : {items:[],total:0}), {status:200});
+  };
+  try {
+    const snapshot = await fetchScreenerSummaries(undefined,{summaryOnly:true});
+    assert.equal(snapshot.items.length,2);
+    assert.equal(urls.length,1,'summary must not prefetch every scanner definition and candidate page');
+    assert.equal(urls[0].searchParams.get('view'),'mobile');
+    await fetchScreenerCandidates('visible-fixture',{limit:4,lifecycle:'CANDIDATE',view:'mobile'});
+    assert.equal(urls.length,2);
+    assert.equal(urls[1].pathname,'/screeners/definitions/visible-fixture/runtime/candidates');
+    assert.equal(urls[1].searchParams.get('view'),'mobile');
+    assert.equal(urls[1].searchParams.get('limit'),'4');
+    await fetchScreenerConditions('visible-fixture');
+    assert.equal(urls[2].searchParams.get('view'),'conditions');
+  } finally {globalThis.fetch=originalFetch;}
+});

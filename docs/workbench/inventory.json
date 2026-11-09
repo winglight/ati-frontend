@@ -1,0 +1,229 @@
+{
+  "baseline": "998db899785b6e8c56d1e85250e4105d44484e79",
+  "legacyRoutes": [
+    "/__test__/indicator-chart",
+    "/__test__/market-monitor-layout",
+    "/",
+    "/orders",
+    "/mobile",
+    "/risk-rules",
+    "/exit-engine",
+    "/spec-runtime",
+    "/reports",
+    "/settings",
+    "/logs",
+    "/pnl-calendar",
+    "/audit",
+    "/docs",
+    "/login",
+    "/onboarding",
+    "*"
+  ],
+  "currentRoutes": [
+    "/__test__/indicator-chart",
+    "/__test__/market-monitor-layout",
+    "/strategies",
+    "/screeners",
+    "/",
+    "/orders",
+    "/mobile",
+    "/risk-rules",
+    "/exit-engine",
+    "/spec-runtime",
+    "/reports",
+    "/settings",
+    "/logs",
+    "/pnl-calendar",
+    "/audit",
+    "/docs",
+    "/login",
+    "/onboarding",
+    "*"
+  ],
+  "missingRoutes": [],
+  "legacyDialogModules": [
+    "src/components/auth/LoginDialog.tsx",
+    "src/components/brokerAccounts/BrokerAccountsModal.tsx",
+    "src/components/modals/AccountAnalyticsModal.tsx",
+    "src/components/modals/BrokerAdapterHelpModal.tsx",
+    "src/components/modals/BrokerAdapterSwitchConfirmModal.tsx",
+    "src/components/modals/ConfigurationModal.tsx",
+    "src/components/modals/GlobalRiskSettingsModal.tsx",
+    "src/components/modals/LocalLlmProviderModal.tsx",
+    "src/components/modals/LogsModal.tsx",
+    "src/components/modals/MarketDataModal.tsx",
+    "src/components/modals/MlSpecStrategyDetailModal.tsx",
+    "src/components/modals/Modal.tsx",
+    "src/components/modals/NotificationCenterModal.tsx",
+    "src/components/modals/NotificationSettingsModal.tsx",
+    "src/components/modals/OrderDetailModal.tsx",
+    "src/components/modals/OrderEntryModal.tsx",
+    "src/components/modals/RiskRuleDetailModal.tsx",
+    "src/components/modals/RiskRuleEditorModal.tsx",
+    "src/components/modals/SpecStrategyDetailModal.tsx",
+    "src/features/dashboard/components/SpecPerformanceModal.tsx",
+    "src/features/screeners/components/ScreenerDetailModal.tsx",
+    "src/features/screeners/components/ScreenerWizard.tsx",
+    "src/pages/MobileCalendarTradesDialog.tsx",
+    "src/pages/pnl-calendar/LogModal.tsx",
+    "src/pages/pnl-calendar/PnlShareModal.tsx"
+  ],
+  "missingDialogs": [],
+  "timers": [
+    {
+      "file": "src/components/ToastCenter.tsx",
+      "line": 80,
+      "code": "const timer = window.setTimeout(() => onDismiss(id), remainingDuration);"
+    },
+    {
+      "file": "src/components/ToastCenter.tsx",
+      "line": 106,
+      "code": "window.setTimeout(() => setCopied(false), 1200);"
+    },
+    {
+      "file": "src/components/auth/LoginDialog.tsx",
+      "line": 61,
+      "code": "const timeoutId = window.setTimeout(syncCredentialsFromDom, 250);"
+    },
+    {
+      "file": "src/components/layout/AppErrorBoundary.tsx",
+      "line": 147,
+      "code": "window.setTimeout(() => this.setState({ copied: false }), 1200);"
+    },
+    {
+      "file": "src/components/layout/BrokerAdapterSelector.tsx",
+      "line": 143,
+      "code": "globalThis.setTimeout(() => {"
+    },
+    {
+      "file": "src/components/modals/LocalBarsPanel.tsx",
+      "line": 71,
+      "code": "setTimeout(() => URL.revokeObjectURL(url), 0);"
+    },
+    {
+      "file": "src/components/modals/LogsModal.tsx",
+      "line": 332,
+      "code": "applyDebounceRef.current = window.setTimeout(() => {"
+    },
+    {
+      "file": "src/features/dashboard/components/PositionsPanel.tsx",
+      "line": 752,
+      "code": "watchlistQuoteFlushTimerRef.current = window.setTimeout(flushWatchlistQuotes, WATCHLIST_QUOTE_FLUSH_INTERVAL_MS);"
+    },
+    {
+      "file": "src/features/dashboard/components/ServiceStatusPanel.tsx",
+      "line": 240,
+      "code": "const intervalId = window.setInterval(() => {"
+    },
+    {
+      "file": "src/features/indicators/components/IndicatorControls.tsx",
+      "line": 166,
+      "code": "const timer = window.setTimeout(() => setSuccessMessage(null), 2400);"
+    },
+    {
+      "file": "src/features/indicators/components/IndicatorControls.tsx",
+      "line": 204,
+      "code": "const timer = window.setTimeout(() => void refreshLibrary(query), 180);"
+    },
+    {
+      "file": "src/features/indicators/components/IndicatorControls.tsx",
+      "line": 276,
+      "code": "const timer = window.setTimeout(async () => {"
+    },
+    {
+      "file": "src/features/indicators/pinets/pinetsWorkerClient.ts",
+      "line": 39,
+      "code": "const timeout = window.setTimeout(() => this.dispose(new Error('PineTS execution timed out')), DEFAULT_TIMEOUT_MS);"
+    },
+    {
+      "file": "src/features/indicators/resin/resinWorkerClient.ts",
+      "line": 41,
+      "code": "const timeout = window.setTimeout(() => {"
+    },
+    {
+      "file": "src/features/reports/CombinationDaysTable.tsx",
+      "line": 50,
+      "code": "const timer = delay ? setTimeout(() => void read(), delay) : undefined;"
+    },
+    {
+      "file": "src/features/reports/ReportsPage.tsx",
+      "line": 53,
+      "code": "pending=setTimeout(()=>setReload(v=>v+1),250);"
+    },
+    {
+      "file": "src/features/screeners/components/CatalogCombobox.tsx",
+      "line": 80,
+      "code": "debounceRef.current = setTimeout(() => {"
+    },
+    {
+      "file": "src/hooks/useThrottledValue.ts",
+      "line": 19,
+      "code": "timeoutRef.current = window.setTimeout(() => {"
+    },
+    {
+      "file": "src/pages/OnboardingPage.tsx",
+      "line": 98,
+      "code": "const timer = window.setTimeout(() => navigate('/', { replace: true }), 1200);"
+    },
+    {
+      "file": "src/services/accountRealtime.ts",
+      "line": 306,
+      "code": "this.pricingDispatchTimer = setTimeout(() => {"
+    },
+    {
+      "file": "src/services/authApi.ts",
+      "line": 28,
+      "code": "const timeout = setTimeout(() => controller.abort(), 15000);"
+    },
+    {
+      "file": "src/services/brokerRuntimeApi.ts",
+      "line": 354,
+      "code": "? globalThis.setTimeout(() => {"
+    },
+    {
+      "file": "src/services/marketDirectoryApi.ts",
+      "line": 43,
+      "code": "const timer = typeof timeoutMs === 'number' && timeoutMs > 0 && controller ? setTimeout(() => controller.abort(), timeoutMs) : null;"
+    },
+    {
+      "file": "src/services/marketRealtime.ts",
+      "line": 1723,
+      "code": "this.tickerDispatchTimer = this.getTimerHost().setTimeout(() => {"
+    },
+    {
+      "file": "src/services/marketRealtime.ts",
+      "line": 1891,
+      "code": "this.barDispatchTimer = this.getTimerHost().setTimeout(() => {"
+    },
+    {
+      "file": "src/services/ordersRealtime.ts",
+      "line": 329,
+      "code": "const timer = window.setTimeout(() => {"
+    },
+    {
+      "file": "src/services/riskRealtime.ts",
+      "line": 248,
+      "code": "this.pendingPushFailureTimer = setTimeout(() => {"
+    },
+    {
+      "file": "src/services/websocketHub.ts",
+      "line": 129,
+      "code": "globalThis.setTimeout(invoke, 0);"
+    },
+    {
+      "file": "src/services/websocketHub.ts",
+      "line": 292,
+      "code": "this.reconnectTimer = globalThis.setTimeout(() => {"
+    },
+    {
+      "file": "src/services/websocketHub.ts",
+      "line": 557,
+      "code": "this.heartbeatTimer = window.setTimeout(sendPing, this.heartbeatInterval);"
+    },
+    {
+      "file": "src/services/websocketHub.ts",
+      "line": 589,
+      "code": "this.failureCooldownTimer = window.setTimeout(() => {"
+    }
+  ]
+}

@@ -32,19 +32,19 @@ describe('chunk load recovery', () => {
     assert.equal(isDynamicImportFailure(new Error('screeners_request_failed')), false);
   });
 
-  it('reloads once and prevents a refresh loop', () => {
+  it('leaves recovery to the user without reloading or discarding drafts', () => {
     const recovery = createRecoveryWindow();
     installChunkLoadRecovery(recovery.target);
 
     const first = new Event('vite:preloadError', { cancelable: true }) as Event & { payload?: unknown };
     first.payload = new TypeError('Failed to fetch dynamically imported module: /assets/Dialog-old.js');
     recovery.events.dispatchEvent(first);
-    assert.equal(first.defaultPrevented, true);
-    assert.equal(recovery.reloads(), 1);
+    assert.equal(first.defaultPrevented, false);
+    assert.equal(recovery.reloads(), 0);
 
     const second = new Event('vite:preloadError', { cancelable: true }) as Event & { payload?: unknown };
     second.payload = first.payload;
     recovery.events.dispatchEvent(second);
-    assert.equal(recovery.reloads(), 1);
+    assert.equal(recovery.reloads(), 0);
   });
 });

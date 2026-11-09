@@ -2,6 +2,7 @@ import i18n from '@i18n';
 import { OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
 import {
   installGlobalFetchGuard,
+  extractErrorMessage,
   isCloudBindingRequiredFailure,
   shouldIgnoreRequestFailure,
   shouldRecoverSessionFromUnauthorized
@@ -110,6 +111,8 @@ const recoveredToken = [
   ''
 ].join('.');
 const requestedUrls: string[] = [];
+const longGuidance = { detail: { code: 'spec_upgrade_required', message: 'Upgrade the installed contract.',
+  steps: [1, 2, 3, 4].map(index => ({title: `Action ${index}`, description: `Instruction ${index}: ${'detail '.repeat(100)}`})) } };
 const mockedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = typeof input === 'string'
     ? input
@@ -117,6 +120,9 @@ const mockedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promis
       ? input.toString()
       : input.url;
   requestedUrls.push(url);
+  if (url.includes('/specs/deployments/25/risk-ee/summary')) {
+    return new Response(JSON.stringify(longGuidance), {status: 409});
+  }
   if (url.includes('/market/bar/latest')) {
     assertEqual(new Headers(init?.headers).has(OPTIONAL_LATEST_BAR_HEADER), false, 'Client-only marker must not reach transport or CORS preflight');
     return new Response(JSON.stringify({ detail: url.includes('unrelated') ? 'Route not found' : url.includes('outage') ? 'Market data streaming service unavailable' : 'No bar data available for symbol' }), { status: url.includes('outage') ? 503 : 404 });
@@ -241,6 +247,15 @@ assertEqual(store.getState().toast.items.length, 0, 'External rejections must no
 
 // The real global wrapper must distinguish an optional chart miss from an API failure.
 await i18n.changeLanguage('en');
+
+store.dispatch(clearToasts());
+const rejectedSummary = await window.fetch('/api/specs/deployments/25/risk-ee/summary');
+assertEqual(rejectedSummary.status, 409, 'Business rejection keeps the original status');
+const contractWarning = store.getState().toast.items[0];
+assertEqual(contractWarning.variant, 'warning', 'BUG-611 long structured response retains business classification');
+assertEqual(contractWarning.message.split('\n').length, 5, 'All four steps survive JSON diagnostic truncation');
+assertEqual(contractWarning.message.includes('4. Action 4: Instruction 4:'), true, 'The final step is preserved');
+assertEqual((contractWarning.debug?.response?.length ?? Infinity) <= 1500, true, 'Diagnostic text remains bounded separately');
 store.dispatch(clearToasts());
 for (let attempt = 0; attempt < 8; attempt += 1) {
   const response = await window.fetch('/api/market/bar/latest?symbol=UUUU&timeframe=bar_1d', {
@@ -273,3 +288,12 @@ let throttled = false;
 try { await window.fetch('/api/market/bar/latest?symbol=UUUU&outage=throttle'); } catch { throttled = true; }
 assertEqual(throttled, true, 'Real errors still enter bounded client throttling');
 assertEqual(store.getState().toast.items.some(item => item.message.startsWith('Repeated failing request blocked:')), true, 'Throttle toast is localized');
+
+const guidance = { detail: { code: 'spec_upgrade_required', message: 'Update the installed contract.', messageZh: '请升级已安装契约。',
+  steps: [1, 2, 3, 4].map(index => ({ title: `Action ${index}`, titleZh: `操作 ${index}`, description: `Instruction ${index}`, descriptionZh: `说明 ${index}` })) } };
+const englishGuidance = extractErrorMessage(guidance) ?? '';
+assertEqual(englishGuidance.split('\n').length, 5, 'BUG-611: guidance preserves four separate action lines');
+assertEqual(/[\u4e00-\u9fff]/.test(englishGuidance), false, 'English guidance contains no Chinese text');
+await i18n.changeLanguage('zh');
+assertEqual(extractErrorMessage(guidance)?.includes('\n4. 操作 4: 说明 4'), true, 'Chinese guidance uses the same structured steps');
+await i18n.changeLanguage('en');

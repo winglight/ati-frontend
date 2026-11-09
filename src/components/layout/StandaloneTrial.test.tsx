@@ -40,7 +40,7 @@ try {
   const view = render(<Provider store={fixture}><MemoryRouter><TopBar onOpenData={() => {}} onOpenNotifications={() => {}}
     onOpenLogs={() => { logs++; }} onOpenConfiguration={() => {}} onOpenBrokerAccounts={() => {}} /></MemoryRouter></Provider>);
   const ai = view.getByRole('button', { name: /^AI$/ });
-  const pnl = view.getByRole('button', { name: 'PnL' });
+  const pnl = view.getByRole('button', { name: 'Calendar' });
   assert.equal(ai.nextElementSibling?.firstElementChild, pnl);
   assert.equal(view.queryByRole('button', { name: 'AI / MCP' }), null);
   fireEvent.click(ai);
@@ -50,7 +50,8 @@ try {
   assert.equal(document.activeElement, ai);
   fireEvent.click(view.getByRole('button', { name: 'Logs' }));
   assert.equal(logs, 1, 'Local features remain usable without binding or an active membership');
-  const trigger = view.getByRole('button', { name: 'Link Studio · 14-day free trial' });
+  fireEvent.click(view.getByRole('button', {name: /local-owner/}));
+  const trigger = view.getByRole('button', { name: 'Bind cloud user' });
   trigger.focus(); fireEvent.click(trigger);
   const dialog = view.getByRole('dialog', { name: 'Optional: link Studio' });
   assert(dialog.textContent?.includes('once per account'));

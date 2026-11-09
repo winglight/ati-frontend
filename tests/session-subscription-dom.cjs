@@ -26,6 +26,7 @@ const leaf=({children})=>React.createElement('div',null,children);
 const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
+  wt:key=>require('../src/i18n/locales/workbench.en.json')[key]??key,useWorkbenchLocale:()=>{},
   language:'en',resolvedLanguage:'en',
   fetchExitEngineSummary:async()=>{exitReads++;return exitPending??{items:[],logs:[],orders:[],intents:[],timestamp:null};},normalizeExitEngineSummary:x=>x,
   isAnonymousAccessAllowed:()=>false,licenseRealtimeRequested:()=>({type:'noop'}),
@@ -34,6 +35,8 @@ globalThis.__sessionMock={
   ordersRealtime:OrdersClient,
   isCloudAdminRuntimeLease:()=>false,
   useNavigate:()=>noop,
+  Link:leaf,
+  resolveSpecStrategyAlert:()=>null,specSubscriptionHealth:()=>[],
   useTranslation:()=>translation,
   fetchSpecDeployments:async(token)=>{assert.ok(token);deploymentReads++;if(pendingDeployments)return pendingDeployments;return records;},
   fetchSpecDeploymentDailyMetrics:async(token,ids)=>{assert.ok(token);metricReads++;return ids.map(deploymentId=>({deploymentId,dailyPnl:1,dailyTrades:1}));},
@@ -75,7 +78,7 @@ async function load(entry){
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
     if(p.includes('PositionsPanel'))return {contents:'module.exports = globalThis.__sessionMock.positions;'};
-    if(p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
+    if(p.startsWith('@components/')||p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/')||p.includes('/workbench/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
     return {contents:'module.exports = globalThis.__sessionMock;'};
    });
   }}]});

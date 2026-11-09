@@ -3,6 +3,7 @@ import { useTranslation } from '@i18n';
 import { useSearchParams } from 'react-router-dom';
 import { useAppSelector } from '@store/hooks';
 import { subscribeWebSocket } from '@services/websocketHub';
+import PageHeader from '../../pages/components/PageHeader';
 import PeriodNavigator, { today, bounds, type Grain } from './PeriodNavigator';
 import AccountReport from './AccountReport';
 import CombinationReports from './CombinationReports';
@@ -57,6 +58,7 @@ export default function ReportsPage() {
     return ()=>{active=false;subscription.send({action:'unsubscribe',topics});subscription.dispose();if(pending)clearTimeout(pending);};
   },[token]);
   return <div className={styles.page}>
+    <PageHeader title={t("reports.page.title", "研究与绩效报告")} description={t("reports.page.description", "账户结果、组合研究与优化评估。")}/>
     <div className={styles.tabs} role="tablist" aria-label={t('reports.tabs.label')}>
       {['account','combinations','optimization'].map(id=>[id,t(`reports.tabs.${id}`)]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
     </div>

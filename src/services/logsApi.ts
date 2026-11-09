@@ -1,7 +1,8 @@
 import { resolveRequestUrl } from './config.js';
+import i18n from '@i18n';
 
 export class LogsApiError extends Error {
-  constructor(message: string, public readonly status?: number) {
+  constructor(message: string, public readonly status?: number, public readonly availableModules: string[] = []) {
     super(message);
     this.name = 'LogsApiError';
   }
@@ -17,15 +18,25 @@ const requestJson = async <T>(path: string): Promise<T> => {
 
   if (!response.ok) {
     let detail = '获取系统日志失败';
+    let availableModules: string[] = [];
     try {
       const payload = await response.json();
       if (payload && typeof payload === 'object' && typeof payload.detail === 'string') {
         detail = payload.detail;
       }
+      if (payload?.detail && typeof payload.detail === 'object') {
+        availableModules = Array.isArray(payload.detail.available_modules)
+          ? payload.detail.available_modules.filter((value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())) : [];
+        if (payload.detail.code === 'log_query_scan_limit') {
+          detail = (i18n.resolvedLanguage ?? i18n.language).startsWith('en')
+            ? 'Log scan limit reached. Select one module and try again. Date filters do not reduce archive scanning; no partial results are shown.'
+            : '日志扫描达到读取上限，请选择一个模块后重试。日期过滤不会减少归档扫描量；当前未展示部分结果。';
+        }
+      }
     } catch (_error) {
       void _error;
     }
-    throw new LogsApiError(detail, response.status);
+    throw new LogsApiError(detail, response.status, availableModules);
   }
 
   try {

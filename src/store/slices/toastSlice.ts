@@ -63,7 +63,9 @@ const toastSlice = createSlice({
         debug?: ToastDebugPayload;
       }) {
         const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        const variant = payload.variant ?? 'info';
+        const businessRejection = typeof payload.statusCode === 'number'
+          && payload.statusCode >= 400 && payload.statusCode < 500;
+        const variant = businessRejection ? 'warning' : payload.variant ?? 'info';
         return {
           payload: {
             id,

@@ -7,6 +7,8 @@ import { useAppSelector } from '@store/hooks';
 import { isAnonymousAccessAllowed, resolvePublicAccessToken } from '@store/publicSession';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 
+const StrategiesPage = lazy(() => import('@features/workbench/StrategiesPage'));
+const ScreenersPage = lazy(() => import('@features/workbench/ScreenersPage'));
 const DashboardPage = lazy(() => import('@pages/DashboardPage'));
 const LoginPage = lazy(() => import('@pages/LoginPage'));
 const OnboardingPage = lazy(() => import('@pages/OnboardingPage'));
@@ -95,6 +97,8 @@ function RequireOnboardingAuth() {
 }
 
 const baseRoutes: RouteObject[] = [
+  {path: '/strategies', element: <StrategiesPage />, errorElement: <RouteError />},
+  {path: '/screeners', element: <ScreenersPage />, errorElement: <RouteError />},
   {
     path: '/',
     element: <DashboardPage />,

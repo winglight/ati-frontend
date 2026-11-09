@@ -159,12 +159,6 @@ const toRecord = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const sanitizeErrorDetail = (value: string): string => {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -219,20 +213,7 @@ const requestJson = async <T>(
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
-  const method = (init.method ?? 'GET').toUpperCase();
-  const retryableMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-  const maxRetryAttempts = retryableMethod ? 2 : 0;
-  let response: Response | null = null;
-  for (let attempt = 0; attempt <= maxRetryAttempts; attempt += 1) {
-    response = await fetch(url, { ...init, headers, credentials: 'include' });
-    if (response.ok || ![502, 503, 504].includes(response.status) || attempt >= maxRetryAttempts) {
-      break;
-    }
-    await sleep(200 * 2 ** attempt);
-  }
-  if (response == null) {
-    throw new AuditServiceError(options.errorMessage ?? '审计服务请求失败');
-  }
+  const response = await fetch(url, { ...init, headers, credentials: 'include' });
 
   if (!response.ok) {
     let detail = options.errorMessage ?? '审计服务请求失败';

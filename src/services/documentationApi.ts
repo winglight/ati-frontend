@@ -1,5 +1,9 @@
 import { resolveRequestUrl } from './config.js';
 
+export class DocumentationApiError extends Error {
+  constructor(public readonly status: number) {super('获取接口文档聚合信息失败'); this.name = 'DocumentationApiError';}
+}
+
 const requestJson = async <T>(path: string, token?: string): Promise<T> => {
   const headers: HeadersInit = {
     Accept: 'application/json'
@@ -14,7 +18,7 @@ const requestJson = async <T>(path: string, token?: string): Promise<T> => {
   });
 
   if (!response.ok) {
-    throw new Error('获取接口文档聚合信息失败');
+    throw new DocumentationApiError(response.status);
   }
 
   const text = await response.text();

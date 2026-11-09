@@ -107,11 +107,11 @@ export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, onWat
         </span>
       </div>
       <div className={styles.rowActions}>
-        {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>启动</button> : null}
-        {pausable ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>暂停</button> : null}
-        {paused ? <button type="button" disabled={busy} onClick={() => onControl('resume')}>继续</button> : null}
-        {active || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>停止</button> : null}
-        <button type="button" onClick={onOpen}>详情</button>
+        {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>{t('screeners.detail.start')}</button> : null}
+        {pausable ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>{t('screeners.detail.pause')}</button> : null}
+        {paused ? <button type="button" disabled={busy} onClick={() => onControl('resume')}>{t('screeners.detail.resume')}</button> : null}
+        {active || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>{t('screeners.detail.stop')}</button> : null}
+        <button type="button" onClick={onOpen}>{t('screeners.detail.details')}</button>
       </div>
       <section className={styles.rowRecent} aria-label={cycleItems.length ? 'Recent screening results' : 'Recent error log'}>
         <header>

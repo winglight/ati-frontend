@@ -62,6 +62,7 @@
 }
 
 .message {
+  white-space: pre-wrap;
   display: flex;
   align-items: baseline;
   gap: 0.4rem;

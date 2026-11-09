@@ -1,4 +1,8 @@
+import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import clsx from 'clsx';
+import { useEffect, useState } from 'react';
+import { useAppSelector } from '@store/hooks';
+import { getOrder } from '@services/ordersApi';
 import Modal from './Modal';
 import styles from './OrderDetailModal.module.css';
 import type { OrderItem } from '@features/dashboard/types';
@@ -14,6 +18,7 @@ interface OrderDetailModalProps {
   loading?: boolean;
   error?: string | null;
   onClose: () => void;
+  onCancel?: (order: OrderItem) => void;
 }
 
 interface DetailField {
@@ -118,8 +123,25 @@ const valueToneClass = (value: number | null | undefined, stylesMap: typeof styl
   return value > 0 ? stylesMap.valuePositive : stylesMap.valueNegative;
 };
 
-function OrderDetailModal({ open, order, loading = false, error = null, onClose }: OrderDetailModalProps) {
+function OrderDetailModal({ open, order, loading = false, error = null, onClose, onCancel }: OrderDetailModalProps) {
+  useWorkbenchLocale();
   const { t, i18n } = useTranslation();
+  const token = useAppSelector((state) => state.auth.token);
+  const [tab, setTab] = useState<'overview' | 'execution' | 'pricing' | 'links' | 'raw'>('overview');
+  const [extra, setExtra] = useState<{id: string; tab: string; order: OrderItem} | null>(null);
+  const [extraError, setExtraError] = useState<string | null>(null);
+  const [extraLoading, setExtraLoading] = useState(false);
+  useEffect(() => { setTab('overview'); setExtra(null); setExtraError(null); }, [order?.id, open]);
+  useEffect(() => {
+    if (!open || !token || !order?.id || (tab !== 'pricing' && tab !== 'raw')) return;
+    let active = true;
+    setExtraError(null); setExtraLoading(true);
+    void getOrder(token, order.id, tab).then((value) => {if(active) setExtra({id: order.id, tab, order: value});})
+      .catch((reason) => {if(active) setExtraError(reason instanceof Error ? reason.message : String(reason));})
+      .finally(() => {if(active) setExtraLoading(false);});
+    return () => {active = false;};
+  }, [open, token, order?.id, tab]);
+  const visibleExtra = extra?.id === order?.id && extra?.tab === tab ? extra.order : null;
   const remaining =
     order && order.remaining !== undefined
       ? order.remaining
@@ -161,7 +183,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
               ? formatNumber(order.price, 4)
               : order.stopPrice !== null && order.stopPrice !== undefined
               ? formatNumber(order.stopPrice, 4)
-              : t('modals.order_detail.market_label'),
+              : order.type === 'market' ? t('modals.order_detail.market_label') : '—',
           muted: order.limitPrice == null && order.price == null && order.stopPrice == null
         },
         {
@@ -252,8 +274,8 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
     : [];
 
   const rawEntries =
-    order && order.raw
-      ? Object.entries(order.raw)
+    visibleExtra?.raw
+      ? Object.entries(visibleExtra.raw)
           .filter(([key]) => key !== 'pricing_trace_json' && key !== 'pricingTraceJson')
           .sort(([a], [b]) => a.localeCompare(b))
       : [];
@@ -265,6 +287,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
       title={order ? t('modals.order_detail.title_with_id', { id: order.id }) : t('modals.order_detail.title')}
       subtitle={t('modals.order_detail.subtitle')}
       size="md"
+      headerActions={order && onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)} title={wt("撤销当前仍在等待成交的委托；已成交部分不会撤回")}>{wt("撤单")}</button> : undefined}
     >
       {loading ? (
         <div className={styles.container}>
@@ -276,7 +299,8 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
         </div>
       ) : order ? (
         <div className={styles.container}>
-          <section className={styles.overview} aria-label={t('modals.order_detail.overview_title')}>
+          <div className={styles.tabs} role="tablist" aria-label={wt("订单详情栏目")}>{(['overview', 'execution', 'pricing', 'links', 'raw'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("总览"), wt("成交与费用"), wt("定价追踪"), wt("执行关联"), wt("原始字段")][index]}</button>)}</div>
+          {tab === 'overview' || tab === 'execution' ? <section className={styles.overview} aria-label={t('modals.order_detail.overview_title')}>
             <div className={styles.identityRow}>
               <div className={styles.identity}>
                 <strong className={styles.symbol}>
@@ -291,16 +315,16 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
             </div>
 
             <dl className={styles.primaryGrid}>
-              {primaryFields.map(({ label, value, muted, valueClass }) => (
+              {primaryFields.filter((_, index) => tab === 'execution' || index < 6).map(({ label, value, muted, valueClass }) => (
                 <div key={label} className={styles.primaryField}>
                   <dt className={styles.label}>{label}</dt>
                   <dd className={clsx(styles.primaryValue, muted && styles.valueMuted, valueClass)}>{value}</dd>
                 </div>
               ))}
             </dl>
-          </section>
+          </section> : null}
 
-          {narrativeFields.length ? (
+          {tab === 'overview' && narrativeFields.length ? (
             <section className={styles.narrativeSection} aria-label={t('modals.order_detail.important_title')}>
               {narrativeFields.map(({ label, value, valueClass }) => (
                 <div key={label} className={styles.narrativeItem}>
@@ -311,14 +335,15 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
             </section>
           ) : null}
 
-          {order.pricingTraceJson ? (
+          {tab === 'pricing' || tab === 'raw' ? <div role="status">{extraLoading ? wt("正在读取当前页签…") : extraError ?? ''}</div> : null}
+          {tab === 'pricing' && visibleExtra?.pricingTraceJson ? (
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}>{t('modals.order_detail.pricing_trace_title')}</h3>
-              <pre className={styles.jsonBlock}>{formatJsonBlock(order.pricingTraceJson)}</pre>
+              <pre className={styles.jsonBlock}>{formatJsonBlock(visibleExtra.pricingTraceJson)}</pre>
             </section>
           ) : null}
 
-          <section className={styles.section}>
+          {tab === 'links' ? <section className={styles.section}>
             <h3 className={styles.sectionTitle}>{t('modals.order_detail.details_title')}</h3>
             <dl className={styles.detailList}>
               {detailFields.map(({ label, value, muted }) => (
@@ -328,9 +353,9 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
                 </div>
               ))}
             </dl>
-          </section>
+          </section> : null}
 
-          {rawEntries.length ? (
+          {tab === 'raw' && rawEntries.length ? (
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}>{t('modals.order_detail.raw_section_title')}</h3>
               <dl className={styles.detailList}>
@@ -349,6 +374,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose 
               </dl>
             </section>
           ) : null}
+          {tab === 'pricing' && !extraLoading && !extraError && !visibleExtra?.pricingTraceJson ? <p>{wt("当前订单没有定价追踪记录。")}</p> : null}
         </div>
       ) : null}
     </Modal>

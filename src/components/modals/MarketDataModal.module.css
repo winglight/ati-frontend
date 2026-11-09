@@ -1364,3 +1364,15 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+.tabs{gap:5px;border:0;margin-bottom:16px}.tabButton,.tabButtonActive{border:0;padding:7px 11px;border-radius:4px;font-size:12px}.tabButton{background:transparent;color:var(--color-text-secondary)}.tabButtonActive{background:var(--color-primary-soft);color:var(--color-primary)}.table{font-size:11px}.table th,.table td{padding:11px 10px}.field{font-size:11px}.toolbar{gap:10px}.panel{border:0;border-bottom:1px solid var(--color-border-subtle);padding:14px 0;border-radius:0;box-shadow:none}
+@media(max-width:760px){.tabButton,.tabButtonActive{min-height:44px;font-size:13px}.table{font-size:13px}}
+
+@media (max-width: 760px) {
+  .coverageLayout, .cacheLayout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .coverageTree, .cacheSymbolList { max-height: 200px; overflow: auto; }
+  .tabs { overflow-x: auto; flex-wrap: nowrap; min-width: 0; }
+  .tabButton, .tabButtonActive { flex: none; }
+  .field, .controls, .toolbar { min-width: 0; }
+  .field input, .field select { min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
+  .subsHeaderSimple, .subsRowSimple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

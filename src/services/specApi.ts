@@ -584,6 +584,7 @@ export interface SpecRiskEESummaryResponse {
   display: Record<string, SpecRuntimeRuleDisplaySection>;
   editable: SpecRiskEEEditablePayload;
   validation: SpecRiskEEValidationResponse;
+  upgradeGuidance?: SpecUpgradeGuidance | null;
 }
 
 export interface SpecRiskEEApplyResponse {
@@ -1241,6 +1242,21 @@ export const sealMlSpecPaperReport = async (
     { method: 'POST', body: JSON.stringify({ researchRunId }) }
   );
   return payload.envelope;
+};
+
+export type DeploymentViewSection = 'overview' | 'trades' | 'performance' | 'events' | 'configuration';
+export const fetchSpecDeploymentView = async (token: string, deploymentId: number,
+  section: DeploymentViewSection,
+  options: {startTime?: string | null; endTime?: string | null; ordersPage?: number} = {}
+): Promise<Pick<SpecDeploymentDetailResponse, 'deployment'> & Partial<Omit<SpecDeploymentDetailResponse, 'deployment'>>> => {
+  const params = new URLSearchParams({section, orders_page_size: '10'});
+  if (options.startTime) params.set('start_time', options.startTime);
+  if (options.endTime) params.set('end_time', options.endTime);
+  if (options.ordersPage) params.set('orders_page', String(options.ordersPage));
+  const value = await requestJson<Pick<SpecDeploymentDetailResponse, 'deployment'> & Partial<Omit<SpecDeploymentDetailResponse, 'deployment'>>>(
+    `/specs/deployments/${deploymentId}/view?${params}`, token, {method: 'GET'});
+  if (value.performance) value.performance = {...value.performance, byDay: value.performance.byDay ?? [], recentOrders: value.performance.recentOrders ?? [], positionGroups: value.performance.positionGroups ?? []};
+  return value;
 };
 
 export const fetchSpecDeploymentDetail = async (

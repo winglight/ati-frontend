@@ -2,7 +2,6 @@ import { Suspense, useEffect, useMemo } from 'react';
 import { useAppRoutes } from '@router';
 import AppShell from '@components/layout/AppShell';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
-import ToastCenter from '@components/ToastCenter';
 import { useTranslation } from 'react-i18next';
 import AnalyticsTracker from '@components/AnalyticsTracker';
 import AppRealtimeBootstrap from '@components/AppRealtimeBootstrap';
@@ -66,25 +65,6 @@ function App() {
       document.title = pageTitle;
     }
   }, [pageTitle]);
-
-  const isMobileRoute = location.pathname === '/mobile' || location.pathname.startsWith('/mobile/');
-
-  if (isMobileRoute) {
-    return (
-      <>
-        <SessionRecoveryNotice />
-        <MembershipPurchasePrompt />
-        <AnalyticsTracker />
-        <AppRealtimeBootstrap />
-        <AppErrorBoundary resetKeys={[location.pathname]}>
-          <Suspense fallback={<LoadingIndicator message={t('common.loading_app')} />}>
-            {element}
-          </Suspense>
-        </AppErrorBoundary>
-        <ToastCenter position="top-right" />
-      </>
-    );
-  }
 
   return (
     <AppShell>

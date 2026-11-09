@@ -94,6 +94,37 @@ const flushMicrotasks = async () => {
   await Promise.resolve();
 };
 
+// Summary-only surfaces neither subscribe to nor consume position streams.
+{
+  const { actions, dispatch } = createDispatch();
+  const messages: unknown[] = [];
+  let deliver: (data: string) => void = () => {};
+  let client: AccountRealtimeClient | null = null;
+  try {
+    accountRealtimeDependencies.subscribeWebSocket = options => {
+      deliver = options.onMessage ?? (() => {});
+      queueMicrotask(() => options.onOpen?.(new Event('open')));
+      return { send: message => { messages.push(message); return true; }, isOpen: () => true, dispose: () => {} };
+    };
+    client = new AccountRealtimeClient({dispatch, tokenProvider: () => 'token', summaryOnly: true});
+    await client.connect();
+    await flushMicrotasks();
+    deliver(JSON.stringify({type: 'event', event: 'positions.update', payload: {account: 'QA', positions: []}}));
+    deliver(JSON.stringify({type: 'event', event: 'account.snapshot', payload: {account: 'QA', fields: {}, metrics: {NetLiquidation: 1000}}}));
+    await client.disconnect();
+    client = null;
+    assert(JSON.stringify(messages) === JSON.stringify([
+      {action: 'subscribe', topics: ['account.snapshot']},
+      {action: 'unsubscribe', topics: ['account.snapshot']}
+    ]), 'Ribbon must request only its visible summary topic');
+    assert(actions.some(action => action.type === 'account/setAccountSummary'), 'Summary must remain live');
+    assert(!actions.some(action => action.type === 'account/setAccountPositions'), 'Hidden positions must not update');
+  } finally {
+    if (client) await client.disconnect();
+    restoreDependencies();
+  }
+}
+
 // Test: websocket connection sends account topic subscription
 {
   const { actions, dispatch } = createDispatch();

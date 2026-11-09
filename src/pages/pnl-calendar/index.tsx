@@ -1,3 +1,4 @@
+import PageHeader from '../components/PageHeader';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 import clsx from 'clsx';
@@ -1217,6 +1218,7 @@ function PnLCalendarPage() {
 
   return (
     <div className={clsx(layoutStyles.page, styles.page)}>
+      <PageHeader title={l("PnL Calendar", "盈亏日历")} description={l("Trading days, account results and journals.", "按交易日查看账户结果与复盘日志。")}/>
       <section className={styles.filterToolbar}>
         <div className={styles.filterToolbarHeader}>
           <button
