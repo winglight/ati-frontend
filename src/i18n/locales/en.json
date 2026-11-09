@@ -365,6 +365,10 @@
     "default_message": "Page failed to load, please try again later."
   },
   "settings": {
+    "account": {
+      "adapter_unavailable": "Adapter unavailable",
+      "name_unavailable": "Account name unavailable"
+    },
     "refresh": "Refresh",
     "loading_info": "Loading system configuration...",
     "error_load_info": "Failed to load system information",

@@ -16,15 +16,16 @@ interface PageHeaderProps {
   description?: string;
   actions?: HeaderAction[];
   headerMeta?: ReactNode;
+  toolbar?: ReactNode;
 }
 
-function PageHeader({ title, description, actions, headerMeta }: PageHeaderProps) {
+function PageHeader({ title, description, actions, headerMeta, toolbar }: PageHeaderProps) {
   useWorkbenchLocale();
   const {i18n}=useTranslation();
   const en=(i18n.resolvedLanguage??i18n.language).startsWith('en');
   const inRouter=useInRouterContext();
   return (
-    <div className={styles.header}>
+    <div className={`${styles.header} ${toolbar ? styles.withToolbar : ''}`}>
       <div>
         {inRouter ? <Link to="/" className={styles.backLink}>← {en?'Trading workspace':wt("交易工作台")}</Link> : <a href="/" className={styles.backLink}>← {en?'Trading workspace':wt("交易工作台")}</a>}
         <div className={styles.titleRow}>
@@ -33,9 +34,10 @@ function PageHeader({ title, description, actions, headerMeta }: PageHeaderProps
         </div>
         {description ? <p className={styles.description}>{description}</p> : null}
       </div>
-      {actions && actions.length > 0 ? (
+      {toolbar || (actions && actions.length > 0) ? (
         <div className={styles.actions}>
-          {actions.map((action) => (
+          {toolbar}
+          {actions?.map((action) => (
             <button
               key={action.label}
               type="button"

@@ -37,6 +37,22 @@
   flex-wrap: wrap;
 }
 
+.withToolbar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.withToolbar > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.withToolbar .actions {
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .tag {
   border: 1px solid var(--color-border-subtle);
   background: var(--color-surface);
@@ -95,6 +111,9 @@
   .header {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .withToolbar {
+    flex-direction: row;
   }
 }
 

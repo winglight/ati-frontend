@@ -15,6 +15,9 @@ const paths: Record<string,string> = {
   account:'m3 8 9-6 9 6M4 9h16v12H4zM8 12v5M12 12v5M16 12v5',
   warning:'m12 3 10 18H2zM12 9v5M12 17h.01',
   activity:'M2 12h5l3-8 4 16 3-8h5',
+  ai:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4M10 10h4v4h-4z',
+  market:'M5 3v18M2 7h6v8H2zM17 3v18M14 9h6v8h-6z',
+  notifications:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 21h4M12 2v2',
 };
 
 export default function WorkspaceIcon({name,size=18,style}:{name:string;size?:number;style?:CSSProperties}) {

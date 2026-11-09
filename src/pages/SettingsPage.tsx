@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
 import { Link } from 'react-router-dom';
 import { useWorkspaceTools } from '../features/workbench/WorkspaceToolsContext';
+import WorkspaceIcon from '../features/workbench/WorkspaceIcon';
 const formatTimestamp = (value: string | null | undefined): string => {
   if (!value) {
     return '—';
@@ -69,10 +70,16 @@ function SettingsPage() {
   useWorkbenchLocale();
   const dispatch = useAppDispatch();
   const { openTool } = useWorkspaceTools();
-  const account = useAppSelector(state => state.account.summary);
+  const brokerRuntime = useAppSelector(state => state.brokerRuntime);
   const { info, services, infoStatus, servicesStatus, infoError, servicesError, infoUpdatedAt, servicesUpdatedAt } =
     useAppSelector((state) => state.system);
   const { t } = useTranslation();
+  const activeProfile = brokerRuntime.profiles.find(profile => profile.profileId === brokerRuntime.activeProfileId)
+    ?? brokerRuntime.profiles.find(profile => profile.active);
+  const adapterName = info?.brokerAdapter?.label || t('settings.account.adapter_unavailable');
+  const accountName = activeProfile?.accountDisplayName?.trim()
+    || (activeProfile?.displayName !== activeProfile?.profileId ? activeProfile?.displayName?.trim() : '')
+    || t('settings.account.name_unavailable');
   const getKindLabel = (kind: 'application' | 'gateway' | 'service'): string => {
     if (kind === 'application') return t('settings.kind.application');
     if (kind === 'gateway') return t('settings.kind.gateway');
@@ -160,10 +167,21 @@ function SettingsPage() {
         title={t('settings.page.title')}
         description={t('settings.page.description')}
         actions={headerActions}
+        toolbar={<nav className={styles.managementLinks} aria-label={wt("管理入口")}>
+          {([
+            ['accounts', 'account', wt("账户管理")], ['ai', 'ai', 'AI Provider'],
+            ['market', 'market', wt("行情与数据")], ['configuration', 'settings', wt("运行配置")],
+            ['notifications', 'notifications', wt("通知中心")], ['logs', 'orders', wt("系统日志")]
+          ] as const).map(([tool, icon, label]) => <button type="button" key={tool} onClick={() => openTool(tool)}>
+            <WorkspaceIcon name={icon} size={30}/><span>{label}</span>
+          </button>)}
+          <Link to="/docs"><WorkspaceIcon name="help" size={30}/><span>{wt("使用帮助")}</span></Link>
+          <Link to="/audit"><WorkspaceIcon name="activity" size={30}/><span>{wt("执行审计")}</span></Link>
+        </nav>}
       />
-      <div className={styles.overviewStrip}><div><span>{wt("运行版本")}</span><strong>{info?.version ?? '—'}</strong></div><div><span>{wt("服务在线")}</span><strong>{services.filter(service => service.status === 'online').length}/{services.length}</strong></div><div><span>{wt("当前账户")}</span><strong>{account?.accountId ?? '—'}</strong></div><div><span>{wt("更新时间")}</span><strong>{formatTimestamp(infoUpdatedAt ?? info?.timestamp)}</strong></div></div>
+      <div className={styles.overviewStrip}><div><span>{wt("运行版本")}</span><strong>{info?.version ?? '—'}</strong></div><div><span>{wt("服务在线")}</span><strong>{services.filter(service => service.status === 'online').length}/{services.length}</strong></div><div><span>{wt("当前账户")}</span><strong className={styles.currentAccount}><span>{adapterName}</span><span>{accountName}</span></strong></div><div><span>{wt("更新时间")}</span><strong>{formatTimestamp(infoUpdatedAt ?? info?.timestamp)}</strong></div></div>
       <div className={styles.pageContent}>
-        <div className={styles.infoColumns}><section className={styles.systemSection}><h2>{wt("系统信息")}</h2>
+        <section className={styles.systemSection}><h2>{wt("系统信息")}</h2>
           {infoStatus === 'failed' && info ? <div className={styles.errorBanner}>{infoError}</div> : null}
           <div className={styles.infoGrid}>
             {infoItems.map((item) => (
@@ -173,7 +191,7 @@ function SettingsPage() {
               </div>
             ))}
           </div>
-        </section><section className={styles.systemSection}><h2>{wt("管理入口")}</h2><div className={styles.managementLinks}>{([['accounts',wt("账户管理")],['ai','AI Provider'],['market',wt("行情与数据")],['configuration',wt("运行配置")],['notifications',wt("通知中心")],['logs',wt("系统日志")]] as const).map(([tool,label]) => <button type="button" key={tool} onClick={() => openTool(tool)}>{label} ›</button>)}<Link to="/docs">{wt("使用帮助 ›")}</Link><Link to="/audit">{wt("执行审计 ›")}</Link></div></section></div>
+        </section>
 
         <section className={styles.servicesSection}>
           <div className={styles.servicesHeader}>

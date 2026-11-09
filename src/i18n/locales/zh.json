@@ -365,6 +365,10 @@
     "default_message": "页面加载失败，请稍后再试。"
   },
   "settings": {
+    "account": {
+      "adapter_unavailable": "适配器名称暂不可用",
+      "name_unavailable": "账户名称暂不可用"
+    },
     "refresh": "刷新",
     "loading_info": "正在加载系统配置...",
     "error_load_info": "无法加载系统信息",

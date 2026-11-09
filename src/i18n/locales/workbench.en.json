@@ -233,6 +233,7 @@
   "停用": "Disabled",
   "资产应用": "Asset applications",
   "当前未返回资产规则；账户与策略规则通过各自设置入口查看。": "No asset rules were returned. Review account and strategy rules in their settings.",
+  "执行审计": "Execution audit",
   "执行审计 ›": "Execution audit ›",
   "资产": "Asset",
   "级别": "Severity",
