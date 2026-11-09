@@ -273,6 +273,7 @@ export default function PineEnabledMarketChart({
   const edgeRequestAtRef = useRef(0);
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const locale = toLocale(i18n.language || 'en-US');
+  const initialChartOptions = useRef({height, locale});
   const normalizedBars = useMemo(() => normalizeBars(bars), [bars]);
   const normalizedBarsByTime = useMemo(
     () => new Map(normalizedBars.map((bar) => [bar.time, bar])),
@@ -336,6 +337,8 @@ export default function PineEnabledMarketChart({
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    const {height, locale} = initialChartOptions.current;
+    const indicatorHandles = indicatorHandlesRef.current;
 
     const chart = createChart(container, {
       width: Math.max(1, container.clientWidth),
@@ -428,7 +431,7 @@ export default function PineEnabledMarketChart({
       markerPluginRef.current = null;
       priceLinesRef.current = [];
       overlaySignatureRef.current = '';
-      indicatorHandlesRef.current.clear();
+      indicatorHandles.clear();
       dataIdentityRef.current = null;
       candleDataRef.current = null;
       volumeDataRef.current = null;

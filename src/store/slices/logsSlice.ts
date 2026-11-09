@@ -207,7 +207,8 @@ const logsSlice = createSlice({
         if (state.activeRequestId !== action.meta.requestId) return;
         state.activeRequestId = undefined;
         state.status = 'failed';
-        state.error = (action.payload as string) ?? action.error.message ?? '加载日志失败';
+        state.error = (typeof action.payload === 'object' ? action.payload.message : action.payload) ?? action.error.message ?? '加载日志失败';
+        if (typeof action.payload === 'object' && action.payload.availableModules.length) state.availableModules = action.payload.availableModules;
         state.streamStatus = 'failed';
         state.streamError = state.error;
         state.sourcePaths = [];

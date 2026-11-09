@@ -13,6 +13,7 @@ import type { ServiceDocEntry } from '@services/documentationApi';
 import DocsAuthSettings from './components/DocsAuthSettings';
 import ApiOperationExplorer from './components/ApiOperationExplorer';
 import WebSocketTester from './components/WebSocketTester';
+import { Link } from 'react-router-dom';
 
 const AUTH_HEADER_NAME_KEY = 'docs.auth.headerName';
 const AUTH_HEADER_VALUE_KEY = 'docs.auth.headerValue';
@@ -85,7 +86,7 @@ type HeaderAction = {
 function DocumentationPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const { status, summary, services, generatedAt, raw, error } = useAppSelector(
+  const { status, summary, services, generatedAt, raw, error, errorStatus } = useAppSelector(
     (state) => state.documentation
   );
   const [authHeaderName, setAuthHeaderName] = useState<string>(() => {
@@ -158,7 +159,20 @@ function DocumentationPage() {
   }
 
   if (status === 'failed' && services.length === 0) {
-    return <RouteError status={503} message={error ?? t('documentation.error_load_failed')} />;
+    if (errorStatus === 404) {
+      const en = (i18n.resolvedLanguage ?? i18n.language).startsWith('en');
+      const guide = [
+        ['/', 'Workspace', '工作台', 'Account, charts, positions and orders.', '账户、图表、持仓与订单。'],
+        ['/spec-runtime', 'Strategy library', '策略库', 'Import and validate packages, then configure deployments.', '导入、验证策略包，再配置部署。'],
+        ['/risk-rules', 'Risk', '风控', 'Inspect risk rules and alerts.', '查看风险规则与告警。'],
+        ['/exit-engine', 'Exit Engine', '退出引擎', 'Configure exit templates and inspect asset applications.', '配置退出模板并查看资产应用。'],
+        ['/reports', 'Reports', '报表', 'Review account and strategy performance with its data quality.', '查看账户和策略表现及数据质量。'],
+        ['/mobile', 'Mobile workspace', '移动工作台', 'Overview, trading, strategies, review and tools.', '总览、交易、策略、复盘与工具入口。']
+      ];
+      return <div className={layoutStyles.page}><PageHeader title={en ? 'Help & navigation' : '帮助与功能导航'} description={en ? 'API documentation is unavailable in this installation. Trading tools remain available below.' : '当前安装未提供 API 文档，仍可通过以下入口使用交易系统功能。'} actions={[headerActions[0]]} />
+        <section className={styles.summaryGrid}>{guide.map(([path, english, chinese, englishDescription, chineseDescription]) => <article key={path} className={styles.summaryCard}><Link to={path}>{en ? english : chinese}</Link><p>{en ? englishDescription : chineseDescription}</p></article>)}</section></div>;
+    }
+    return <RouteError status={errorStatus ?? 503} message={error ?? t('documentation.error_load_failed')} />;
   }
 
   const summaryStats = [

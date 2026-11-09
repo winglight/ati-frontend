@@ -120,9 +120,20 @@ function DashboardPage() {
   useEffect(() => {
     const node = chartWorkspaceRef.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => setWorkspaceChartHeight(Math.max(200, (entry.contentRect.height - 150) / (chartCount === 4 ? 2 : 1))));
+    const workbench = node.parentElement;
+    const measure = () => {
+      if (workbench) {
+        const top = `${Math.round(workbench.getBoundingClientRect().top + window.scrollY)}px`;
+        if (workbench.style.getPropertyValue('--workbench-top') !== top) workbench.style.setProperty('--workbench-top', top);
+      }
+      setWorkspaceChartHeight(Math.max(200, (node.getBoundingClientRect().height - 150) / (chartCount === 4 ? 2 : 1)));
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
-    return () => observer.disconnect();
+    if (workbench?.previousElementSibling) observer.observe(workbench.previousElementSibling);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {observer.disconnect(); window.removeEventListener('resize', measure);};
   }, [chartCount]);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const store = useStore<RootState>();

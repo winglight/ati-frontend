@@ -766,7 +766,7 @@ function OrderEntryModal({
                 <div>
                   <div className={styles.metaLabel}>{t('modals.order_entry.summary.security_type')}</div>
                   <div className={styles.metaValue}>
-                    {t(`modals.order_entry.security_type.${formValues.secType}`, { code: formValues.secType }) ?? formValues.secType ?? '—'}
+                    {t(`modals.order_entry.security_type.${formValues.secType}`, { code: formValues.secType, defaultValue: formValues.secType || '—' })}
                   </div>
                 </div>
                 <div>

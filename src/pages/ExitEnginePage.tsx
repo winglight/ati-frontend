@@ -2109,7 +2109,7 @@ function ExitEnginePage() {
 
             <div className={styles.wizard}>
               <div className={styles.group}>
-                <h4>{l('1. Asset and Template', '1. 资产与模板')}</h4>
+                <h4>{l('Asset and Template', '资产与模板')}</h4>
                 <div className={styles.grid3}>
                   <input
                     list="exit-engine-asset-symbols"
@@ -2186,7 +2186,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>{l('2. Asset-level Risk', '2. 资产级风控')}</h4>
+                <h4>{l('Asset-level Risk', '资产级风控')}</h4>
                 <div className={styles.grid4}>
                   <input
                     placeholder={withAssetFieldHint('maxUnrealizedLoss', l('Max unrealized loss', '最大浮亏金额'))}
@@ -2206,7 +2206,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>{l('3. Reverse Signal Exit (Asset-level)', '3. 反向信号退出（资产级）')}</h4>
+                <h4>{l('Reverse Signal Exit (Asset-level)', '反向信号退出（资产级）')}</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input
@@ -2285,7 +2285,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>{l('4. SL/TP Overrides', '4. SL/TP 覆盖')}</h4>
+                <h4>{l('SL/TP Overrides', 'SL/TP 覆盖')}</h4>
                 <div className={styles.grid4}>
                   <select
                     value={assetForm.atrTimeframe}
@@ -2374,7 +2374,7 @@ function ExitEnginePage() {
               </div>
 
               <div className={styles.group}>
-                <h4>{l('5. Trailing / Break-even / Partial Exits', '5. 追踪 / 保本 / 分批')}</h4>
+                <h4>{l('Trailing / Break-even / Partial Exits', '追踪 / 保本 / 分批')}</h4>
                 <div className={styles.grid4}>
                   <label className={styles.inlineCheckbox}>
                     <input

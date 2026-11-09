@@ -73,21 +73,24 @@ inventory 中所有生产代码定时器均逐处阅读上下文：
 
 自动化浏览器使用明确标注为“测试”的合成数据，所有交易写请求均被测试拦截器拒绝，不连接券商。生产构建下验证桌面及 390/375px 手机、4 图独立周期、弹窗 ESC/焦点恢复、原始字段/日志按需加载、120 秒空闲零业务 HTTP 读取、无横向溢出及无未捕获渲染异常。
 
-本地真实入口的会话恢复接口返回 HTTP 500，未取得可用真实登录会话；因此未做真实账户联调、下单、撤单或成交验证。代码与构建检查不代表运行部署或实际成交，本次未部署服务。
+初次重建阶段的宿主机验收代理返回 HTTP 500，未做真实账户联调。后续已按用户要求更新容器并恢复真实会话，结果见下方“容器与真实会话复验”。所有阶段均未执行下单、撤单或成交操作。
 
 可复现命令（frontend 目录）：
 
 ```sh
 npm run audit:workbench
-npm run build
+npm run lint
+VITE_OPTIONS_UI_ENABLED=true VITE_BROKER_ADAPTER_SWITCH_UI_ENABLED=true npm run build
 npm test
-npm run preview -- --host 127.0.0.1 --port 4187
-ATI_WORKBENCH_PREVIEW_URL=http://127.0.0.1:4187 npm run test:workbench
+cd ..
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.frontend-local.yml up -d --no-deps frontend
+cd frontend
+ATI_WORKBENCH_PREVIEW_URL=http://localhost:5173 npm run test:workbench
 ```
 
 浏览器检查使用已安装的 Chrome；脚本会输出 `/private/tmp/ati-workbench-browser-results.json` 以及桌面/手机截图。
 
-2026-11-09 验证结果：
+2026-11-09 初次重建验证结果（后续复验结果见下一节）：
 
 - `npm run build`：通过，包含应用/构建配置 TypeScript 检查；最大两个 chunk 为 450.16/452.66 kB。
 - `npm test`：181 个编译测试文件通过；图表生命周期、1000 次增量更新、指标渲染器、会话订阅及筛选器订阅检查通过。最后的策略重复选择修复另重新编译并运行 SpecStrategiesPanel 测试与生产构建浏览器验收。
@@ -95,3 +98,26 @@ ATI_WORKBENCH_PREVIEW_URL=http://127.0.0.1:4187 npm run test:workbench
 - 后端相关 pytest：29 项通过，覆盖订单列表投影、订单推送、命令 ID 路由、日志索引、策略分区查询、无效存储包、加密存储与表现查询兼容性。
 - 生产构建浏览器：空闲业务 HTTP 读取 0；桌面/手机横向溢出均为 false；弹窗焦点恢复 true；未捕获异常为空；重复选择策略后的日内盈亏保持一致。
 - 全仓 `npm run lint` 尚未通过，均位于未修改的旧文件：IBAccountModeSwitch 与 PineEnabledMarketChart 各 2 项 hook 警告，updateSeriesData.test 的 1 项未使用变量错误，watchlistRealtime.test 的 2 项 any 类型错误。没有将其屏蔽或宣称全仓检查通过。
+
+## 容器与真实会话复验
+
+用户要求继续修复并在容器中验证。当前运行入口为 Docker 的 `http://localhost:5173/`，辅助的 4187/4188 前端服务已关闭。前端容器通过 `docker-compose.frontend-local.yml` 只读挂载本分支的 `frontend/dist` 和 Nginx 配置；修改后重新构建即可更新容器中的页面。API 容器沿用原有 native Compose、数据目录和入场开关，仅更新已测试的查询代码；策略服务读取其既有源码挂载。券商、订单、风险执行服务未因前端验收而重建。
+
+此前 500 的直接原因是宿主机 Vite 使用 `http://backend:8000`，日志显示 `ENOTFOUND backend`；该名称仅 Docker 网络可解析。已修正宿主机配置示例，并停止这些辅助服务。容器真实会话的 `/api/auth/refresh` 已返回 200，保持用户原登录与当前绑定账户，不修改认证或交易业务逻辑。
+
+复验发现并修复的问题：
+
+- Nginx 对 `/orders`、`/screeners`、`/logs`、`/audit` 的文档导航返回 SPA，JSON 查询仍转发后端，支持直接进入及刷新。
+- 7 项历史 lint 问题全部修复，保持图表实例和请求上下文的生命周期，不通过禁用 lint 规避。
+- 聚合日志达到扫描上限时，错误响应附带真实模块目录；日志页和弹窗保留可选模块，给出可解释的上限提示。选择单个模块后真实查询返回 200，不扩大扫描预算、不返回部分结果冒充完整结果，也不自动循环重试。
+- 生产镜像按原有策略禁用 API 文档时，帮助页提供可用的功能导航；不将 404 冒充 503，也不恢复被禁用的 API 文档服务。其他错误保留实际状态。
+- 下单摘要缺少翻译时显示真实证券类型代码；退出引擎的独立配置项取消步骤编号，桌面四列、窄屏两列/一列。
+- 真实长策略列表不会撑长桌面工作台；侧栏、持仓和订单各自在区域内滚动。1000px 视口下文档高度为 1000px，侧栏 832px 内可滚动查看 1331px 内容；补充 12 策略的浏览器回归。
+
+最终验证：全仓 lint、生产构建、183 个前端编译测试文件及后续图表/会话订阅检查通过；后端相关 113 项 pytest 通过。最终少量文案/布局修正另通过生产构建、lint 与真实浏览器检查。
+
+真实浏览器覆盖 16 个生产路由入口（登录入口按已登录状态重定向），以及可达的策略详情各标签、下单表单、订单详情各标签、账户、AI、行情、配置、日志、通知与通知设置、适配器帮助、筛选器详情与向导、Spec 创建/部署、资产退出配置、策略绩效及手机更多工具。390/375px 无横向溢出；手机工具 ESC 关闭均恢复焦点；筛选器向导验证内容点击不关闭、遮罩点击关闭。机器可读摘要见 [live-verification.json](live-verification.json)。
+
+真实推送观察 45 秒：收到 services.status、account.snapshot、positions.update、positions.pricing，期间业务 HTTP 请求为 0、无整页刷新、无未捕获渲染异常。四图周期为 5m/15m/5m，互不覆盖；收起后隐藏图表卸载。订单原始字段仅主动选择对应标签后读取。
+
+当前数据与能力边界：账户没有持仓和 ML 部署，未做真实平仓、反向或 ML 执行；Alpaca 当前绑定不具备 IB Screener 创建能力，原有拒绝仍有效；当前账户标准盈亏账本不可用，日历日详情保持不可用；最新报价数据源返回 503，没有填充虚构报价。相关空态、能力门控与未执行的交易路径不应被报告为真实成交验证通过。
