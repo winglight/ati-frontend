@@ -10,7 +10,11 @@ import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
-import { useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { WorkspaceToolsContext } from '@features/workbench/WorkspaceToolsContext';
+import Modal from '@components/modals/Modal';
+import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
+import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
@@ -31,12 +35,17 @@ function AppShell({ children }: AppShellProps) {
   const [logsOpen, setLogsOpen] = useState(false);
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [brokerAccountsOpen, setBrokerAccountsOpen] = useState(false);
+  const [userToolsOpen, setUserToolsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const allowAnonymous = isAnonymousAccessAllowed();
   const isAuthenticated = allowAnonymous || (authStatus === 'authenticated' && Boolean(authToken));
   const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
+  const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
+  const isMobile = location.pathname.replace(/\/+$/, '') === '/mobile';
+  const navigation = [['/', '工作台', '▦'], ['/strategies', '策略', '▤'], ['/orders', '交易', '▧'], ['/screeners', 'Screener', '⌕'], ['/pnl-calendar', '复盘', '▦'], ['/reports', '报表', '▥'], ['/risk-rules', '风控', '◇'], ['/exit-engine', '退出引擎', '⇥'], ['/spec-runtime', '策略库', '▱'], ['/audit', '审计', '◎'], ['/settings', '设置', '⚙'], ['/docs', '帮助', '?']];
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -48,6 +57,8 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
+    setAiOpen(false);
+    setUserToolsOpen(false);
   }, [canUseBusiness]);
 
   useEffect(() => {
@@ -84,6 +95,8 @@ function AppShell({ children }: AppShellProps) {
     setConfigurationOpen(false);
     setBrokerAccountsOpen(false);
     setDataOpen(false);
+    setAiOpen(false);
+    setUserToolsOpen(false);
   };
 
   if (!canUseBusiness) {
@@ -98,8 +111,22 @@ function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <div className={styles.shell}>
-      <TopBar
+    <WorkspaceToolsContext.Provider value={{openTool: (tool) => {
+      if (tool === 'accounts') setBrokerAccountsOpen(true);
+      if (tool === 'market') setDataOpen(true);
+      if (tool === 'notifications') setNotificationsOpen(true);
+      if (tool === 'logs') setLogsOpen(true);
+      if (tool === 'configuration') setConfigurationOpen(true);
+      if (tool === 'ai') setAiOpen(true);
+      if (tool === 'user') setUserToolsOpen(true);
+    }}}>
+    <div className={`${styles.shell} ${isMobile ? styles.mobileShell : ''}`}>
+      {!isMobile ? <nav className={styles.navigation} aria-label="全局导航">
+        <Link className={styles.railBrand} to="/" aria-label="ATI交易系统工作台">ati.</Link>
+        {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive ? styles.navActive : ''}`}><span aria-hidden="true">{icon}</span><small>{label}</small></NavLink>)}
+        <Link className={styles.navItem} to="/mobile" aria-label="移动版"><span aria-hidden="true">▯</span><small>移动版</small></Link>
+      </nav> : null}
+      {!isMobile ? <TopBar
         onOpenData={() => setDataOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenLogs={() => setLogsOpen(true)}
@@ -109,13 +136,16 @@ function AppShell({ children }: AppShellProps) {
         onOpenBrokerAccounts={() => {
           if (!configurationOpen) setBrokerAccountsOpen(true);
         }}
-      />
+      /> : null}
+      {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">‹ 返回移动工作台</Link><strong>ATI交易系统</strong></div> : null}
+      {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
           <Suspense fallback={null}>
+            {userToolsOpen ? <Modal open title="用户、偏好与云端绑定" onClose={() => setUserToolsOpen(false)} size="lg"><p>用户菜单保留语言偏好、云端绑定、会员、反馈及退出登录入口。</p><TopBar onOpenData={() => setDataOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenLogs={() => setLogsOpen(true)} onOpenConfiguration={() => setConfigurationOpen(true)} onOpenBrokerAccounts={() => setBrokerAccountsOpen(true)} /></Modal> : null}
             {notificationsOpen ? (
               <NotificationCenterModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
             ) : null}
@@ -126,6 +156,7 @@ function AppShell({ children }: AppShellProps) {
             {brokerAccountsOpen ? (
               <BrokerAccountsModal open={brokerAccountsOpen} onClose={() => setBrokerAccountsOpen(false)} />
             ) : null}
+            {aiOpen ? <LocalLlmProviderModal open={aiOpen} onClose={() => setAiOpen(false)} /> : null}
             {dataOpen ? <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
           </Suspense>
         </AppErrorBoundary>
@@ -133,6 +164,7 @@ function AppShell({ children }: AppShellProps) {
       <ToastCenter position="top-right" />
       <NotificationWatcher />
     </div>
+    </WorkspaceToolsContext.Provider>
   );
 }
 

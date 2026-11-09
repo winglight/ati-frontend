@@ -40,6 +40,8 @@ globalThis.__sessionMock={
   ordersRealtime:OrdersClient,
   isCloudAdminRuntimeLease:()=>false,
   useNavigate:()=>noop,
+  Link:leaf,
+  resolveSpecStrategyAlert:()=>null,specSubscriptionHealth:()=>[],
   useTranslation:()=>translation,
   fetchSpecDeployments:async(token)=>{assert.ok(token);deploymentReads++;if(pendingDeployments)return pendingDeployments;return records;},
   fetchSpecDeploymentDailyMetrics:async(token,ids)=>{assert.ok(token);metricReads++;return ids.map(deploymentId=>({deploymentId,dailyPnl:1,dailyTrades:1}));},
@@ -81,7 +83,7 @@ async function load(entry){
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
     if(p.includes('PositionsPanel'))return {contents:'module.exports = globalThis.__sessionMock.positions;'};
-    if(p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
+    if(p.startsWith('@components/')||p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/')||p.includes('/workbench/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
     return {contents:'module.exports = globalThis.__sessionMock;'};
    });
   }}]});

@@ -449,3 +449,12 @@
 }
 .cardAlert svg { flex: none; width: 0.9rem; height: 0.9rem; }
 .cardAlert span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.search{width:100%;min-height:34px;padding:7px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);margin-bottom:10px;font:inherit;font-size:12px;background:white}
+.cardSelected{border-color:var(--color-primary);background:var(--color-primary-soft)}
+.compactPanel{border:0!important;border-radius:0!important;box-shadow:none!important;padding:12px!important;background:transparent!important}
+.compactPanel .headerControls{gap:8px}.compactPanel .actionGroup{margin:0;gap:5px;width:100%;justify-content:flex-start}.compactPanel .actionButton{font-size:11px;padding:5px 7px;border-radius:var(--radius-sm)}
+.compactPanel .grid{display:flex;flex-direction:column;gap:0}.compactPanel .card{padding:13px 8px;border:0;border-bottom:1px solid var(--color-border-subtle);border-radius:0;box-shadow:none;gap:8px;cursor:pointer}.compactPanel .cardSelected{background:var(--color-primary-soft);box-shadow:inset 3px 0 var(--color-primary)}
+.compactPanel .name{font-size:13px}.compactPanel .metrics{gap:10px}.compactPanel .metricValue{font-size:16px}.compactPanel .runtimeRow{font-size:11px}.compactPanel .actionsRow{gap:8px}.compactPanel .logSummaryLine{font-size:11px}.compactPanel .meta{font-size:11px}.compactPanel .cardAlert{font-size:12px}
+.focusSwitcher{display:flex;gap:6px;align-items:center;margin:10px 0}.focusSwitcher button{min-width:44px;min-height:44px;background:white;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);font-size:20px}.focusSwitcher select{min-width:0;flex:1;min-height:44px;font:inherit;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm)}
+.compactPanel>header{display:flex;flex-direction:column;align-items:stretch;padding:0 0 12px;background:transparent}.compactPanel>header>div:first-child{display:none}.compactPanel>header>div{width:100%}.compactPanel>div{padding:0}.compactPanel .headerControls{align-items:center}.compactPanel .filterGroup{width:100%}.compactPanel .card{padding-inline:10px}.compactPanel .name{max-width:180px}.compactPanel .metrics{grid-template-columns:1fr 1fr}

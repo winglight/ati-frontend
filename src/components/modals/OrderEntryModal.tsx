@@ -394,14 +394,7 @@ function OrderEntryModal({
   }, [symbols]);
 
   useEffect(() => {
-    if (!open) {
-      wasOpenRef.current = false;
-      setFormValues(defaultState);
-      setValidationError(null);
-      setPriceInitialized(false);
-      setPriceTouched(false);
-      return;
-    }
+    if (!open) return;
     if (wasOpenRef.current) {
       return;
     }

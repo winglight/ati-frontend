@@ -1,3 +1,5 @@
+import { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
+export { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
@@ -11,7 +13,6 @@ import type {
   PositionItem,
   RiskRuleItem,
   SymbolInfo,
-  TradeMarker,
   TimeframeOption
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
@@ -28,7 +29,7 @@ import IndicatorControls from '@features/indicators/components/IndicatorControls
 import AddToWatchlistButton from '@components/AddToWatchlistButton';
 import MarketNewsPanel from './MarketNewsPanel';
 
-import { resolveAggregationWindow, type BuiltInIndicatorSnapshot } from '@services/marketApi';
+import { type BuiltInIndicatorSnapshot } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
 import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
@@ -41,6 +42,7 @@ const l = (english: string, chinese: string) =>
 
 
 interface MarketMonitorPanelProps {
+  viewportHeight?: number;
   symbols: SymbolInfo[];
   selectedSymbol: string;
   timeframes: TimeframeOption[];
@@ -133,64 +135,6 @@ export const hasFilledOrderAfterBarRange = (
   orders: OrderItem[], bars: MarketBar[], selectedSymbol: string,
   intervalSeconds: number | null | undefined
 ): boolean => latestFilledOrderAfterBarRange(orders, bars, selectedSymbol, intervalSeconds) !== null;
-
-const resolveOrderPositionEffect = (order: OrderItem): 'open' | 'close' | null => {
-  const raw = order.raw ?? {};
-  const candidates = [order.positionEffect, raw.position_effect, raw.positionEffect];
-  for (const candidate of candidates) {
-    if (typeof candidate !== 'string') continue;
-    const normalized = candidate.trim().toLowerCase().replace(/[\s_]+/g, '-');
-    if (normalized === 'open' || normalized === 'entry' || normalized === 'o') return 'open';
-    if (
-      normalized === 'close' || normalized === 'closed' || normalized === 'exit' ||
-      normalized === 'reduce' || normalized === 'reverse' || normalized === 'c'
-    ) return 'close';
-  }
-  return null;
-};
-
-export const buildOrderTradeMarkers = (
-  orders: OrderItem[],
-  bars: MarketBar[],
-  selectedSymbol: string,
-  intervalSeconds: number | null | undefined,
-  selectedTimeframe?: string
-): TradeMarker[] => {
-  // Use the selected timeframe while the previous snapshot is still visible.
-  if (resolveAggregationWindow(selectedTimeframe).intervalSeconds >= 3600) return [];
-  if (!orders.length || !bars.length) return [];
-  const timestamps = bars
-    .map((bar) => parseUtcStoredTimestampMs(bar.timestamp))
-    .filter((value): value is number => value !== null);
-  if (!timestamps.length) return [];
-
-  const start = Math.min(...timestamps);
-  const end = Math.max(...timestamps) + Math.max(1, intervalSeconds ?? 1) * 1000;
-  const targetSymbol = extractRootSymbol(selectedSymbol);
-
-  return orders.flatMap((order): TradeMarker[] => {
-    const orderSymbol = extractRootSymbol(order.symbol);
-    if (targetSymbol && orderSymbol && orderSymbol !== targetSymbol) return [];
-    if (order.status !== 'filled' || (order.side !== 'buy' && order.side !== 'sell')) return [];
-    const timestampMs = parseUtcStoredTimestampMs(
-      order.executedAt ?? order.updatedAt ?? order.createdAt ?? null
-    );
-    if (timestampMs === null || timestampMs < start || timestampMs > end) return [];
-    const price = order.fillPrice ?? order.price ?? null;
-    if (typeof price !== 'number' || !Number.isFinite(price)) return [];
-    const quantity = Number.isFinite(order.filled) && order.filled > 0 ? order.filled : order.quantity;
-    return [{
-      id: order.id,
-      // Use the already-normalized instant. Passing a timezone-less string to
-      // Lightweight Charts would make the browser parse it as local time again.
-      timestamp: timestampMs,
-      side: order.side,
-      price,
-      quantity,
-      positionEffect: resolveOrderPositionEffect(order)
-    }];
-  });
-};
 
 const numberFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
@@ -397,6 +341,7 @@ export const resolveRiskPrice = (
 };
 
   function MarketMonitorPanel({
+  viewportHeight,
   symbols,
   selectedSymbol,
   timeframes,
@@ -462,7 +407,8 @@ export const resolveRiskPrice = (
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenPanelRef = useRef<HTMLElement>(null);
   useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
-  const [chartHeight, setChartHeight] = useState(620);
+  const [chartHeight, setChartHeight] = useState(viewportHeight ?? 620);
+  useEffect(() => {if(viewportHeight && !fullscreen) setChartHeight(viewportHeight);}, [viewportHeight, fullscreen]);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
     setIndicatorLayers(layers);
   }, []);

@@ -17,9 +17,9 @@ describe('Screeners frontend architecture contracts', () => {
     const mobile = source('src/pages/MobileMonitorPage.tsx');
     assert.match(desktop, /lazy\(\(\) => import\('@features\/screeners\/components\/ScreenersPanel'\)\)/);
     assert.match(desktop, /features\?\.screeners\?\.visible === true/);
-    assert.match(desktop, /screenersVisible \? \(/);
+    assert.match(desktop, /sidebarTab === 'strategies' \|\| !screenersVisible/);
     assert.match(mobile, /features\?\.screeners\?\.visible === true/);
-    assert.match(mobile, /screenersVisible && strategiesLoaded/);
+    assert.match(mobile, /strategyWorkspace === 'strategies' \|\| !screenersVisible/);
   });
 
   it('routes Screeners HTTP calls through the local Backend gateway', () => {

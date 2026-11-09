@@ -1,13 +1,13 @@
 :root {
-  --color-primary: #2563eb;
-  --color-primary-dark: #1d4ed8;
-  --color-primary-soft: rgba(37, 99, 235, 0.12);
-  --color-accent: #f97316;
+  --color-primary: #059669;
+  --color-primary-dark: #047857;
+  --color-primary-soft: #e7f6ef;
+  --color-accent: #c9a94f;
   --color-background: #f5f7fb;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
   --color-surface-elevated: #ffffff;
-  --color-surface-hover: #eff4ff;
+  --color-surface-hover: #f4f8f6;
   --color-border-subtle: #e2e8f0;
   --color-border-strong: #cbd5e1;
   --color-text-primary: #1f2937;
@@ -20,8 +20,8 @@
   --spacing-xl: 1.5rem;
   --spacing-xxl: 2rem;
   --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   background-color: var(--color-background);
   color: var(--color-text-primary);

@@ -891,3 +891,10 @@
   background: #047857;
   border-color: #047857;
 }
+
+/* Continuous workspace chrome; controls retain their shared behavior. */
+.topBar{background:#fff;color:#334155;border-bottom:1px solid var(--color-border-subtle);box-shadow:none;padding:8px 16px;min-height:52px;gap:14px;backdrop-filter:none}
+.title{color:#1c2939;font-size:14px;text-transform:none}.logo{box-shadow:none;background:#192536;width:30px;height:30px}.logoImage{width:30px;height:30px}.brandLockup{height:27px;max-width:185px}
+.statusIcon{background:white;border-color:var(--color-border-subtle);color:var(--color-text-secondary);box-shadow:none;border-radius:var(--radius-sm)}
+.brandLockup{filter:brightness(0);opacity:.84}
+.topBar .iconButton,.topBar .mobileMenuButton,.topBar .userMenuButton{background:#fff;color:#536274;border-color:var(--color-border-subtle);box-shadow:none;border-radius:var(--radius-sm)}.topBar .userMenuVersion,.topBar .userMenuCaret{color:#7b8798}.topBar .statusIconOk{color:#059669}

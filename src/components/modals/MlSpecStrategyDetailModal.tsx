@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import { SpecStrategyAlert } from './SpecStrategyAlert';
 import type { SpecStrategyAlert as DashboardAlert } from '@utils/specStrategyHealth';
@@ -33,6 +33,7 @@ type MlStrategySelection = {
 };
 
 interface Props {
+  strategyNavigation?: ReactNode;
   open: boolean;
   strategy: MlStrategySelection | null;
   onClose: () => void;
@@ -62,7 +63,7 @@ const formatTime = (value: string | null | undefined): string => {
 const shortHash = (value: string | null | undefined): string =>
   value ? `${value.slice(0, 12)}…${value.slice(-8)}` : '—';
 
-function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert }: Props) {
+function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert, strategyNavigation }: Props) {
   const token = useAppSelector((state) => state.auth.token);
   const deploymentId = strategy?.deployment.deploymentId ?? null;
   const [tab, setTab] = useState<MlDetailTab>('overview');
@@ -323,12 +324,13 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert }: 
       title={strategy?.displayName ?? l('ML strategy details', 'ML 策略详情')}
       subtitle={deployment ? `Deployment #${deployment.deploymentId} · ${deployment.versionLabel} · ${deployment.status}` : undefined}
       size="xl"
-      headerActions={
+      headerActions={<>
+        {strategyNavigation}
         <div className={styles.headerMeta}>
           <span className={styles.mlBadge}>ML</span>
           <span className={styles.shadowBadge}>{overview?.executionMode ?? 'ML'}</span>
         </div>
-      }
+      </>}
     >
       {dashboardAlert ? <SpecStrategyAlert alert={dashboardAlert}
         action={dashboardAlert.target === 'events' ? l('View logs', '查看日志') : l('View runtime status', '查看运行状态')}

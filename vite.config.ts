@@ -93,6 +93,8 @@ const spaNavigationRoutes = [
   /^\/audit$/,
   /^\/orders$/,
   /^\/risk-rules$/,
+  /^\/screeners\/?$/,
+  /^\/strategies\/?$/,
 ];
 
 function getManualChunk(id: string): string | undefined {

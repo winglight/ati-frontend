@@ -23,6 +23,7 @@ import {
 interface AccountRealtimeClientOptions {
   dispatch: AppDispatch;
   tokenProvider: () => string | null;
+  summaryOnly?: boolean;
 }
 
 interface WebSocketEventPayload {
@@ -49,6 +50,7 @@ const HEARTBEAT_DISPATCH_INTERVAL_MS = 1000;
 export class AccountRealtimeClient {
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
+  private readonly topics: readonly string[];
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
   private pendingPricingUpdates = new Map<
@@ -69,6 +71,7 @@ export class AccountRealtimeClient {
   constructor(options: AccountRealtimeClientOptions) {
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
+    this.topics = options.summaryOnly ? ['account.snapshot'] : ACCOUNT_TOPICS;
   }
 
   async connect() {
@@ -86,7 +89,7 @@ export class AccountRealtimeClient {
     this.lastHeartbeatDispatchedAt = 0;
     this.socketHandle?.send({
       action: 'unsubscribe',
-      topics: [...ACCOUNT_TOPICS]
+      topics: [...this.topics]
     });
     this.socketHandle?.dispose();
     this.socketHandle = null;
@@ -107,7 +110,7 @@ export class AccountRealtimeClient {
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'connected' }));
         this.send({
           action: 'subscribe',
-          topics: [...ACCOUNT_TOPICS]
+          topics: [...this.topics]
         });
       },
       onMessage: (data) => {
@@ -165,7 +168,7 @@ export class AccountRealtimeClient {
   }
 
   private handleEvent(payload: WebSocketEventPayload) {
-    if (!payload.event) {
+    if (!payload.event || !this.topics.includes(payload.event)) {
       return;
     }
 

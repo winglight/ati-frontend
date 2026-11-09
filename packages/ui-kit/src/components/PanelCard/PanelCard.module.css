@@ -119,3 +119,5 @@
   border-top: 1px solid var(--color-border-subtle);
   background: var(--color-surface-hover);
 }
+/* Shared workspaces use continuous sections; objects open in shared dialogs. */
+.card,.dense{border-radius:var(--radius-sm);box-shadow:none}.header{background:#fff;padding:10px 14px}.title{font-size:14px}.content{padding:14px;gap:12px}.actionButton,.primaryAction{border-radius:var(--radius-sm);box-shadow:none}

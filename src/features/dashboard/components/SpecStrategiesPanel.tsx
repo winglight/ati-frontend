@@ -23,19 +23,21 @@ import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { resolveSpecStrategyAlert, specSubscriptionHealth } from '@utils/specStrategyHealth';
 import { StrategyAlertIcon } from '@components/modals/SpecStrategyAlert';
 import { instrumentDisplayLabel } from '@utils/instruments';
-import { today, performanceRange } from '@features/reports/PeriodNavigator';
+import { today } from '@features/reports/PeriodNavigator';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
 const MlSpecStrategyDetailModal = lazy(() => import('@components/modals/MlSpecStrategyDetailModal'));
 const SpecPerformanceModal = lazy(() => import('./SpecPerformanceModal'));
 
-type SpecStrategyCardView = {
+export type SpecStrategyCardView = {
   deployment: SpecDeploymentSummary;
   packageSummary: null;
   displayName: string;
   symbol: string;
   status: 'running' | 'stopped' | 'starting' | 'error';
   orderKeys: string[];
+  dailyPnl?: number | null;
+  dailyTrades?: number | null;
 };
 
 type SpecRuntimeLogGroups = SpecRuntimeLogGroupsResponse;
@@ -230,13 +232,25 @@ const summarizeRuntimeEvent = (
   };
 };
 
-function SpecStrategiesPanel() {
+interface SpecStrategiesPanelProps {
+  compact?: boolean;
+  focused?: boolean;
+  selectedId?: number;
+  detailRequest?: number;
+  onSelect?: (strategy: SpecStrategyCardView) => void;
+  onSelectionUpdated?: (strategy: SpecStrategyCardView | null) => void;
+}
+
+function SpecStrategiesPanel({ compact = false, focused = false, selectedId, detailRequest = 0, onSelect, onSelectionUpdated }: SpecStrategiesPanelProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const reportsLocked = false;
   const { scopeKey, getToken } = useAuthenticatedScope();
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
-  const [statusScope, setStatusScope] = useState<'running' | 'all'>('running');
+  const [statusScope, setStatusScope] = useState<'running' | 'all'>(compact || focused ? 'all' : 'running');
+  const [search, setSearch] = useState('');
+  const [focusId, setFocusId] = useState<number | null>(null);
+  const handledDetailRequest = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [metricsError, setMetricsError] = useState<string | null>(null);
   const [metricsRevision, setMetricsRevision] = useState(0);
@@ -304,21 +318,6 @@ function SpecStrategiesPanel() {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.load'));
     });
   }, [refresh, t, scopeKey]);
-
-  useEffect(() => {
-    if (!scopeKey) return;
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    const schedule = () => {
-      const end = performanceRange({grain:'day',anchorDate:today()}).endTime;
-      timer = setTimeout(() => {
-        setDailyMetricsByDeploymentId({}); lastMetricUpdate.current = {};
-        if (!stopped) schedule();
-      }, Math.max(1000, Date.parse(end)-Date.now()+500));
-    };
-    schedule();
-    return () => { stopped=true; clearTimeout(timer); };
-  }, [scopeKey]);
 
   useEffect(() => {
     if (!scopeKey) {
@@ -456,7 +455,8 @@ function SpecStrategiesPanel() {
         .map((item) => normalizeOrderKey(item ?? null))
         .filter((item): item is string => Boolean(item));
       return {
-        deployment,
+        deployment: {...deployment, runtimeLogGroups: runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? deployment.runtimeLogGroups},
+        ...dailyMetricsByDeploymentId[deployment.deploymentId],
         displayName,
         symbol,
         status:
@@ -471,7 +471,7 @@ function SpecStrategiesPanel() {
         packageSummary: null
       };
     });
-  }, [deployments]);
+  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId]);
 
   const strategyStats = useMemo(() => {
     const stats = new Map<number, { dailyPnl: number | null; dailyTrades: number | null }>();
@@ -494,10 +494,30 @@ function SpecStrategiesPanel() {
     [selectedDeploymentId, specStrategies]
   );
 
+  useEffect(() => {
+    if (detailRequest > handledDetailRequest.current && selectedId != null) {
+      handledDetailRequest.current = detailRequest;
+      setSelectedDeploymentId(selectedId);
+      setModalOpen(true);
+    }
+  }, [detailRequest, selectedId]);
+
+  useEffect(() => {
+    if (!onSelectionUpdated || selectedId == null) return;
+    const item = specStrategies.find((row) => row.deployment.deploymentId === selectedId);
+    onSelectionUpdated(item ? {...item, ...dailyMetricsByDeploymentId[selectedId], deployment: {...item.deployment, runtimeLogGroups: runtimeLogGroupsByDeploymentId[selectedId]}} : null);
+  }, [dailyMetricsByDeploymentId, onSelectionUpdated, runtimeLogGroupsByDeploymentId, selectedId, specStrategies]);
+
+  useEffect(() => {
+    if (onSelect && selectedId == null && specStrategies[0]) onSelect(specStrategies[0]);
+  }, [onSelect, selectedId, specStrategies]);
+
   const handleOpenDetail = useCallback((deploymentId: number) => {
     setSelectedDeploymentId(deploymentId);
-    setModalOpen(true);
-  }, []);
+    const strategy = specStrategies.find((item) => item.deployment.deploymentId === deploymentId);
+    if (onSelect && strategy) onSelect(strategy);
+    else setModalOpen(true);
+  }, [onSelect, specStrategies]);
 
   const runDeploymentOperation = useCallback(async (
     id: number,
@@ -543,7 +563,14 @@ function SpecStrategiesPanel() {
   }, [specStrategies, statusScope]);
 
   // Request only the cards in the selected view, including runtime status changes.
-  const metricsIdsKey = JSON.stringify(visibleStrategies.map((item) => item.deployment.deploymentId).sort((a, b) => a - b));
+  const searchedStrategies = visibleStrategies.filter((item) => `${item.displayName} ${item.symbol}`.toLowerCase().includes(search.toLowerCase()));
+  const focusedStrategy = searchedStrategies.find((item) => item.deployment.deploymentId === focusId) ?? searchedStrategies[0];
+  const displayedStrategies = focused ? (focusedStrategy ? [focusedStrategy] : []) : searchedStrategies;
+  const strategyNavigation = <select aria-label="切换策略" value={selectedDeploymentId ?? ''} onChange={(event) => {const id = Number(event.target.value); setSelectedDeploymentId(id); const item = specStrategies.find((row) => row.deployment.deploymentId === id); if(item) onSelect?.(item);}}>
+    {specStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}
+  </select>;
+
+  const metricsIdsKey = JSON.stringify(displayedStrategies.map((item) => item.deployment.deploymentId).sort((a, b) => a - b));
   useEffect(() => {
     const accessToken = getToken();
     if (!accessToken) return;
@@ -583,6 +610,7 @@ function SpecStrategiesPanel() {
   return (
     <>
       <PanelCard
+        className={compact ? styles.compactPanel : undefined}
         title={t('spec_panel.title')}
         headerMeta={
           <div className={styles.headerControls}>
@@ -625,6 +653,12 @@ function SpecStrategiesPanel() {
           </div>
         }
       >
+        <input type="search" className={styles.search} aria-label="搜索策略名称或品种" placeholder="搜索名称 / 品种" value={search} onChange={(event) => setSearch(event.target.value)} />
+        {focused && focusedStrategy ? <div className={styles.focusSwitcher}>
+          <button type="button" aria-label="上一策略" onClick={() => setFocusId(searchedStrategies[(searchedStrategies.indexOf(focusedStrategy) - 1 + searchedStrategies.length) % searchedStrategies.length].deployment.deploymentId)}>‹</button>
+          <select aria-label="当前策略" value={focusedStrategy.deployment.deploymentId} onChange={(event) => setFocusId(Number(event.target.value))}>{searchedStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}</select>
+          <button type="button" aria-label="下一策略" onClick={() => setFocusId(searchedStrategies[(searchedStrategies.indexOf(focusedStrategy) + 1) % searchedStrategies.length].deployment.deploymentId)}>›</button>
+        </div> : null}
         {(error || metricsError) ? <div className={styles.errorBanner}>{error || metricsError}</div> : null}
         {visibleStrategies.length === 0 ? (
           <div className={styles.empty}>
@@ -632,7 +666,7 @@ function SpecStrategiesPanel() {
           </div>
         ) : (
           <div className={styles.grid}>
-            {visibleStrategies.map((item) => {
+            {displayedStrategies.map((item) => {
               const deployment = item.deployment;
               const stats = strategyStats.get(deployment.deploymentId) ?? {
                 dailyPnl: null,
@@ -726,7 +760,8 @@ function SpecStrategiesPanel() {
               return (
                 <div
                   key={deployment.deploymentId}
-                  className={styles.card}
+                  className={`${styles.card} ${selectedId === deployment.deploymentId ? styles.cardSelected : ''}`}
+                  aria-pressed={selectedId === deployment.deploymentId}
                   onClick={(event) => {
                     event.currentTarget.focus();
                     handleOpenDetail(deployment.deploymentId);
@@ -829,6 +864,7 @@ function SpecStrategiesPanel() {
               <MlSpecStrategyDetailModal
                 open={modalOpen}
                 strategy={selectedStrategy}
+                strategyNavigation={strategyNavigation}
                 onClose={() => setModalOpen(false)}
                 dashboardAlert={selectedStrategy ? resolveSpecStrategyAlert(selectedStrategy.deployment,
                   runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId]) : null}
@@ -837,6 +873,7 @@ function SpecStrategiesPanel() {
               <SpecStrategyDetailModal
                 open={modalOpen}
                 strategy={selectedStrategy}
+                strategyNavigation={strategyNavigation}
                 onClose={() => setModalOpen(false)}
                 dashboardLogGroups={selectedStrategy ? runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId] ?? null : null}
                 toggleBusy={selectedStrategy ? busyDeploymentIds.has(selectedStrategy.deployment.deploymentId) : false}
@@ -858,9 +895,9 @@ function SpecStrategiesPanel() {
   );
 }
 
-function AuthenticatedSpecStrategiesPanel() {
+function AuthenticatedSpecStrategiesPanel(props: SpecStrategiesPanelProps) {
   const { scopeKey } = useAuthenticatedScope();
-  return <SpecStrategiesPanel key={scopeKey ?? 'signed-out'} />;
+  return <SpecStrategiesPanel key={scopeKey ?? 'signed-out'} {...props} />;
 }
 
 export default AuthenticatedSpecStrategiesPanel;

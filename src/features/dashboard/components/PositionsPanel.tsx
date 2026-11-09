@@ -1,3 +1,4 @@
+import Modal from '@components/modals/Modal';
 import {
   memo,
   useCallback,
@@ -180,6 +181,7 @@ const watchlistQuoteChanged = (
 };
 
 interface PositionsPanelProps {
+  compact?: boolean;
   positions: PositionItem[];
   positionAccounts?: Array<{ accountId: string; label: string }>;
   selectedPositionAccountId?: string | null;
@@ -514,6 +516,7 @@ const PositionCard = memo(function PositionCard({
 });
 
 function PositionsPanel({
+  compact = false,
   positions,
   positionAccounts = [],
   selectedPositionAccountId,
@@ -545,6 +548,8 @@ function PositionsPanel({
   watchlistTokenProvider
 }: PositionsPanelProps) {
   const { t } = useTranslation();
+  const [detailPositionId, setDetailPositionId] = useState<string | null>(null);
+  const [showWatchlist, setShowWatchlist] = useState(false);
   const [watchlistColumns, setWatchlistColumns] = useState<WatchlistColumnKey[]>(
     loadInitialWatchlistColumns
   );
@@ -765,7 +770,7 @@ function PositionsPanel({
 
   useEffect(() => {
     watchlistDesiredSymbolsRef.current = watchlistSymbols;
-    const shouldStream =
+    const shouldStream = (!compact || showWatchlist) &&
       watchlistSymbols.length > 0 &&
       typeof watchlistTokenProvider === 'function' &&
       Boolean(watchlistTokenProvider());
@@ -821,7 +826,7 @@ function PositionsPanel({
     syncWatchlistSubscriptions,
     teardownWatchlistSocket,
     watchlistSymbols,
-    watchlistTokenProvider
+    watchlistTokenProvider, compact, showWatchlist
   ]);
 
   useEffect(() => () => {
@@ -1022,10 +1027,7 @@ function PositionsPanel({
       );
     };
 
-    return (
-      <div className={styles.cardsList}>
-        {sortedPositions.map((position, index) => {
-          return (
+    const renderCard = (position: PositionItem, index: number) => (
             <PositionCard
               key={position.id}
               position={position}
@@ -1048,10 +1050,14 @@ function PositionsPanel({
               quickReverseLabel={quickReverseLabel}
               quickReversingLabel={quickReversingLabel}
             />
-          );
-        })}
-      </div>
     );
+    const detailPosition = sortedPositions.find((position) => position.id === detailPositionId);
+    return compact ? <>
+      <table className={styles.positionTable}><thead><tr><th>品种 / 方向</th><th>数量</th><th>均价</th><th>浮盈亏</th><th>操作</th></tr></thead><tbody>
+        {sortedPositions.map((position) => <tr key={position.id}><td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button> {position.direction === 'long' ? '多' : '空'}</td><td>{Math.abs(position.quantity)}</td><td>{formatPriceWithTick(position.avgPrice, position.symbol)}</td><td className={position.pnl >= 0 ? styles.valuePositive : styles.valueNegative}>{position.pnl >= 0 ? '+' : ''}{position.pnl.toFixed(2)}</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>详情</button></td></tr>)}
+      </tbody></table>
+      {detailPosition ? <Modal open title={`${detailPosition.localSymbol ?? detailPosition.symbol} · 持仓详情`} onClose={() => setDetailPositionId(null)}>{renderCard(detailPosition, sortedPositions.indexOf(detailPosition))}</Modal> : null}
+    </> : <div className={styles.cardsList}>{sortedPositions.map(renderCard)}</div>;
   };
 
   const renderWatchlistSection = () => {
@@ -1485,9 +1491,10 @@ function PositionsPanel({
   return (
     <div className={styles.card}>
       {positionAccountTabs}
-      {renderPositionsTab()}
-      <div className={styles.watchlistDivider} />
-      {renderWatchlistSection()}
+      {compact ? <div className={styles.workspaceTabs} role="tablist" aria-label="持仓与自选"><button type="button" role="tab" aria-selected={!showWatchlist} onClick={() => setShowWatchlist(false)}>当前持仓 {positions.length}</button><button type="button" role="tab" aria-selected={showWatchlist} onClick={() => setShowWatchlist(true)}>自选列表</button></div> : null}
+      {!compact || !showWatchlist ? renderPositionsTab() : null}
+      {!compact ? <div className={styles.watchlistDivider} /> : null}
+      {!compact || showWatchlist ? renderWatchlistSection() : null}
     </div>
   );
 }

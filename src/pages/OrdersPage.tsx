@@ -239,18 +239,15 @@ function OrdersPage() {
   }, [dispatch]);
 
   const handleOpenOrderEntry = useCallback(() => {
-    dispatch(resetOrderCreation());
+    if (ordersState.submitStatus === 'succeeded') dispatch(resetOrderCreation());
     const fallbackSymbol = selectedSymbol ?? symbols[0]?.symbol ?? '';
     setOrderEntrySymbol(fallbackSymbol);
     setOrderEntryOpen(true);
-  }, [dispatch, selectedSymbol, symbols]);
+  }, [dispatch, ordersState.submitStatus, selectedSymbol, symbols]);
 
   const handleCloseOrderEntry = useCallback(() => {
     setOrderEntryOpen(false);
-    setOrderEntrySymbol('');
-    orderEntrySubmissionRef.current = false;
-    dispatch(resetOrderCreation());
-  }, [dispatch]);
+  }, []);
 
   const handleSubmitOrder = useCallback(
     (payload: CreateOrderArgs) => {

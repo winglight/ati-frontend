@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import clsx from 'clsx';
+import { Link, useNavigate } from 'react-router-dom';
+import { useWorkspaceTools } from '@features/workbench/WorkspaceToolsContext';
+import MobileOrderDetail from '@features/workbench/MobileOrderDetail';
 import { useStore } from 'react-redux';
 import type { RootState } from '@store/index';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -24,27 +27,17 @@ import {
   setStatusFilter,
   setSymbolFilter
 } from '@store/slices/ordersSlice';
-import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { addToast } from '@store/slices/toastSlice';
 import { listOrders } from '@services/ordersApi';
-import {
-  fetchSpecDeploymentPerformance,
-  fetchSpecDeploymentPerformanceList,
-  fetchSpecDeployments,
-  mapSpecDeploymentSummary,
-  type SpecDeploymentPerformanceSummary,
-  type SpecPerformanceDetailResponse,
-  type SpecDeploymentSummary
-} from '@services/specApi';
-import { subscribeWebSocket } from '@services/websocketHub';
+import { useVisibleRefresh } from '@features/workbench/useVisibleRefresh';
+import { useWatchlistRealtime } from '../hooks/useWatchlistRealtime';
+import LiveChartPane from '@features/workbench/LiveChartPane';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { AccountRealtimeClient } from '@services/accountRealtime';
-import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
 import { ModalDismissContext, useTopModalDismiss } from '@utils/modalDismiss';
 
-import CandlestickChart from '@features/dashboard/components/CandlestickChart';
 import type { PriceOverlay } from '@features/dashboard/components/CandlestickChart';
 import {
   mergeExitOverlayItems,
@@ -56,22 +49,18 @@ import {
   PnLCalendarUnavailableError,
   type PnLCalendarOverview
 } from '@services/pnlCalendarApi';
-import { listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
+import { getTradeLog, listTradeLogs, type TradeLogRecord } from '@services/tradeLogsApi';
 import PnlAvailabilityNotice from './pnl-calendar/PnlAvailabilityNotice';
 import MobileCalendarTradesDialog from './MobileCalendarTradesDialog';
 import { buildMobileMonthCells } from './mobileCalendar';
 import { generateTradeLogByAi } from '@services/llmApi';
 import { fetchWatchlist } from '@services/watchlistApi';
 import { fetchBrokerAccountEquity, type BrokerAccountEquityRow } from '@services/pnlShareApi';
-import { resolveOrderActionStatus, resolveOrderOriginLabel } from '@utils/orderLabels';
-import { buildSpecPerformanceRange } from '@utils/specPerformanceRange';
 import { formatWithTimezone, normalizeServerTimestampToUtc } from '@utils/timezone';
 import type {
   MarketBar,
   OrderItem,
   PositionItem,
-  StrategyItem,
-  StrategyPerformanceSnapshot,
   TradeMarker,
   WatchlistGroup
 } from '@features/dashboard/types';
@@ -84,42 +73,28 @@ import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 import styles from './MobileMonitorPage.module.css';
 import i18n, { useTranslation } from '@i18n';
 
-const MobileScreenersSection = lazy(() => import('@features/screeners/components/MobileScreenersSection'));
+const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
+const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
+const SpecPerformanceModal = lazy(() => import('@features/dashboard/components/SpecPerformanceModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
 type ModuleKey = 'account' | 'orders' | 'strategies' | 'charts' | 'more';
-type StrategyScope = 'running' | 'all' | 'stopped';
-type StrategyGroup = 'spec';
 type OrderScope = 'active' | 'pnl' | 'all';
 type EquityRange = 'week' | 'month' | 'year' | 'ytd';
-type StrategyPerformanceRange = 'day' | 'week' | 'month';
-type StrategyRow = {
-  strategy: StrategyItem;
-  group: StrategyGroup;
-  performance: StrategyPerformanceSnapshot | null;
-  pnl: number;
-  winRate: number;
-  drawdown: number;
-  trades: number;
-  staleness: string;
-  log: string;
-};
 type Sheet =
   | { type: 'order'; order: OrderItem; index: number; total: number }
-  | { type: 'strategy'; strategy: StrategyItem; index: number; total: number }
   | { type: 'kline'; symbol: string }
   | { type: 'orderFilters' }
-  | { type: 'equityCurve' }
-  | { type: 'strategyPerformance' };
+  | { type: 'equityCurve' };
 
 const MODULES: Array<{ key: ModuleKey; label: string }> = [
-  { key: 'account', label: l('Account', '账户') },
-  { key: 'orders', label: l('Orders', '订单') },
+  { key: 'account', label: l('Overview', '总览') },
+  { key: 'orders', label: l('Trading', '交易') },
   { key: 'strategies', label: l('Strategies', '策略') },
-  { key: 'charts', label: l('Charts', '图表') },
+  { key: 'charts', label: l('Review', '复盘') },
   { key: 'more', label: l('More', '更多') }
 ];
 
@@ -149,12 +124,13 @@ const marketDateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 const PNL_TIMEZONE = DEFAULT_MARKET_TIMEZONE;
 const KLINE_INTERVAL_MS = 5 * 60 * 1000;
-const MOBILE_ORDERS_PAGE_SIZE = 40;
+const MOBILE_ORDERS_PAGE_SIZE = 10;
 
-const formatMoney = (value?: number | null): string => currency.format(value ?? 0);
+const formatMoney = (value?: number | null): string => value == null || !Number.isFinite(value) ? '—' : currency.format(value);
 const formatNumber = (value?: number | null): string => numberFormatter.format(value ?? 0);
 const formatSignedMoney = (value?: number | null): string => {
-  const amount = value ?? 0;
+  if (value == null || !Number.isFinite(value)) return '—';
+  const amount = value;
   return `${amount >= 0 ? '+' : ''}${currency.format(amount)}`;
 };
 const formatPct = (value?: number | null): string => `${formatNumber(value ?? 0)}%`;
@@ -199,17 +175,6 @@ const resolveMonthRange = (anchor: string): { start: string; end: string } => {
   return { start, end: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` };
 };
 
-const resolveStrategyRangeDates = (range: StrategyPerformanceRange): { start: string; end: string } => {
-  const end = formatMarketDate(new Date());
-  if (range === 'day') {
-    return { start: end, end };
-  }
-  if (range === 'week') {
-    return { start: shiftDateKey(end, -6), end };
-  }
-  return { start: `${end.slice(0, 7)}-01`, end };
-};
-
 const shiftMonthAnchor = (anchor: string, offset: number): string => {
   const [year, month] = anchor.split('-').map(Number);
   const shifted = new Date(Date.UTC(year, month - 1 + offset, 1));
@@ -218,7 +183,7 @@ const shiftMonthAnchor = (anchor: string, offset: number): string => {
 
 const buildEquityPoints = (
   rows: BrokerAccountEquityRow[],
-  currentEquity: number
+  _currentEquity: number
 ): Array<{ label: string; value: number }> => {
   const points = rows
     .map((row) => ({
@@ -229,9 +194,7 @@ const buildEquityPoints = (
   if (points.length) {
     return points;
   }
-  return Number.isFinite(currentEquity) && currentEquity > 0
-    ? [{ label: '', value: currentEquity }, { label: '', value: currentEquity }]
-    : [];
+  return [];
 };
 
 const resolveOrderTimestamp = (order: OrderItem): string | null =>
@@ -314,23 +277,6 @@ function ModuleIcon({ module }: { module: ModuleKey }) {
       {module === 'charts' ? <><path d="M4 19V8M10 19V4M16 19v-7M22 19H2" /><path d="m4 11 6-4 6 7 5-6" /></> : null}
       {module === 'more' ? <><circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" /></> : null}
     </svg>
-  );
-}
-
-function DailyPnlBars({ days }: { days: Array<{ date: string; pnl: number }> }) {
-  const max = Math.max(...days.map((day) => Math.abs(day.pnl)), 1);
-  return (
-    <div className={styles.dailyBars} role="img" aria-label={l('Daily PnL for the last week', '最近一周每日盈亏')}>
-      {days.map((day) => (
-        <div key={day.date} className={styles.dailyBarColumn} title={`${day.date} ${formatSignedMoney(day.pnl)}`}>
-          <strong className={day.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(day.pnl)}</strong>
-          <div className={styles.dailyBarTrack}>
-            <span className={day.pnl >= 0 ? styles.dailyBarPositive : styles.dailyBarNegative} style={{ height: `${Math.max(8, Math.abs(day.pnl) / max * 100)}%` }} />
-          </div>
-          <small>{day.date.slice(5)}</small>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -423,69 +369,6 @@ const matchesPositionSymbol = (position: PositionItem, symbol: string): boolean 
   );
 };
 
-
-const readMetric = (
-  source: Record<string, number | string | null> | undefined | null,
-  keys: string[]
-): number | null => {
-  if (!source) {
-    return null;
-  }
-  for (const key of keys) {
-    const value = source[key];
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
-    if (typeof value === 'string') {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) {
-        return parsed;
-      }
-    }
-  }
-  return null;
-};
-
-const resolveStrategyPnl = (
-  strategy: StrategyItem,
-  performance: StrategyPerformanceSnapshot | null
-): number =>
-  readMetric(performance?.summary, ['pnl', 'net_pnl', 'daily_pnl', 'realized_pnl']) ??
-  readMetric(strategy.metricsSnapshot?.metrics, ['pnl', 'daily_pnl', 'net_pnl']) ??
-  0;
-
-const resolveStrategyWinRate = (
-  strategy: StrategyItem,
-  performance: StrategyPerformanceSnapshot | null
-): number =>
-  readMetric(performance?.summary, ['win_rate', 'winRate']) ??
-  readMetric(strategy.metricsSnapshot?.metrics, ['win_rate', 'winRate']) ??
-  0;
-
-const resolveStrategyDrawdown = (
-  strategy: StrategyItem,
-  performance: StrategyPerformanceSnapshot | null
-): number =>
-  readMetric(performance?.summary, ['max_drawdown', 'drawdown', 'maxDrawdown']) ??
-  readMetric(strategy.metricsSnapshot?.metrics, ['max_drawdown', 'drawdown']) ??
-  0;
-
-const resolveStrategyTrades = (
-  strategy: StrategyItem,
-  performance: StrategyPerformanceSnapshot | null
-): number =>
-  readMetric(performance?.summary, ['trades', 'trade_count', 'total_trades']) ??
-  readMetric(strategy.metricsSnapshot?.metrics, ['trades', 'trade_count']) ??
-  strategy.triggerCount ??
-  0;
-
-const resolveStaleness = (_state: RootState, strategy: StrategyItem): string => {
- const parsed = parseTimestampMs(strategy.lastUpdatedAt) ?? NaN;
- if (!Number.isFinite(parsed)) return '--';
- return Math.round(Math.max(0, Date.now() - parsed) / 1000) + 's';
-};
-
-const resolveRuntimeLog = (_state: RootState, _strategy: StrategyItem): string => l('See SPEC Runtime logs', '查看 SPEC Runtime 日志');
 
 const inferOpenClose = (order: OrderItem): 'O' | 'C' | '' => {
   const positionEffect = String(order.positionEffect ?? order.raw?.position_effect ?? order.raw?.positionEffect ?? '')
@@ -580,74 +463,6 @@ const createEmptyOverview = (): PnLCalendarOverview => ({
 });
 
 
-const resolveSpecSymbol = (deployment: SpecDeploymentSummary): string => {
-  const validation = deployment.deploymentValidation;
-  const runtime = deployment.runtimeOverride ?? {};
-  const bindings = deployment.subscriptionBindings ?? [];
-  const candidates = [
-    deployment.symbol,
-    deployment.symbolOverride,
-    typeof validation.symbolOverride === 'string' ? validation.symbolOverride : null,
-    typeof runtime.symbol === 'string' ? runtime.symbol : null,
-    typeof runtime.primary_symbol === 'string' ? runtime.primary_symbol : null,
-    ...bindings.map((item) => {
-      const symbol = item.symbol ?? item.Symbol;
-      return typeof symbol === 'string' ? symbol : null;
-    })
-  ];
-  return candidates.find((value): value is string => Boolean(value && value.trim()))?.trim() ?? '--';
-};
-
-const mapSpecStatus = (status: string): StrategyItem['status'] => {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'running' || normalized === 'starting') {
-    return 'running';
-  }
-  if (normalized === 'failed' || normalized === 'error') {
-    return 'error';
-  }
-  return 'stopped';
-};
-
-const buildSpecStrategyRows = (
-  deployments: SpecDeploymentSummary[],
-  rootState: RootState
-): StrategyRow[] =>
-  deployments.filter((deployment): deployment is SpecDeploymentSummary => Boolean(deployment)).map((deployment) => {
-    const name =
-      deployment.packageName?.trim() ||
-      deployment.packageKey?.trim() ||
-      `SPEC #${deployment.deploymentId}`;
-    const symbol = resolveSpecSymbol(deployment);
-    const status = mapSpecStatus(deployment.status);
-    const strategy: StrategyItem = {
-      id: `spec-${deployment.deploymentId}`,
-      name,
-      symbol,
-      status,
-      mode: 'live',
-      returnRate: 0,
-      templateId: deployment.runtimeProfileKey || 'spec-runtime',
-      strategyOrigin: 'spec',
-      specDeploymentId: deployment.deploymentId,
-      specPackageKey: deployment.packageKey,
-      specVersionLabel: deployment.versionLabel,
-      lastUpdatedAt: deployment.lastHeartbeatAt ?? deployment.updatedAt ?? null,
-      triggerCount: null
-    };
-    return {
-      strategy,
-      group: 'spec',
-      performance: null,
-      pnl: 0,
-      winRate: 0,
-      drawdown: 0,
-      trades: 0,
-      staleness: resolveStaleness(rootState, strategy),
-      log: deployment.runId ? `run ${deployment.runId}` : l('No data-processing logs', '暂无数据处理日志')
-    };
-  });
-
 function MobileMonitorPage() {
   useTranslation();
   const dispatch = useAppDispatch();
@@ -657,6 +472,7 @@ function MobileMonitorPage() {
   const screenersVisible = useAppSelector(
     (state) => state.license.snapshot?.features?.screeners?.visible === true
   );
+  const systemInfoStatus = useAppSelector((state) => state.system.infoStatus);
   const account = useAppSelector((state) => state.account.summary);
   const positions = useAppSelector((state) => state.account.positions);
   const accountStatus = useAppSelector((state) => state.account.status);
@@ -667,17 +483,27 @@ function MobileMonitorPage() {
   const notificationsState = useAppSelector((state) => state.notifications);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
   const kline = useAppSelector((state) => state.market.kline);
-  const marketStatus = useAppSelector((state) => state.market.status);
-  const riskMetrics = useAppSelector((state) => state.risk.metrics);
   const activeBrokerProfile = useAppSelector((state) =>
     state.brokerRuntime.profiles.find(
       (profile) => profile.profileId === state.brokerRuntime.activeProfileId
     ) ?? null
   );
   const brokerAccountId = activeBrokerProfile?.brokerAccountId ?? null;
-  const [activeModule, setActiveModule] = useState<ModuleKey>('account');
+  const navigate = useNavigate();
+  const { openTool } = useWorkspaceTools();
+  const [activeModule, setActiveModule] = useState<ModuleKey>(() => {
+    const value = new URLSearchParams(window.location.search).get('module');
+    return MODULES.some((item) => item.key === value) ? value as ModuleKey : 'account';
+  });
+  const [positionIndex, setPositionIndex] = useState(0);
+  const [showAllPositions, setShowAllPositions] = useState(false);
+  const [reviewWorkspace, setReviewWorkspace] = useState<'calendar' | 'journals'>('calendar');
+  const [performanceOpen, setPerformanceOpen] = useState(false);
+  const [journalId, setJournalId] = useState<number | null>(null);
+  const [journal, setJournal] = useState<TradeLogRecord | null>(null);
+  const [journalError, setJournalError] = useState<string | null>(null);
+  const [strategyWorkspace, setStrategyWorkspace] = useState<'strategies' | 'screeners'>('strategies');
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [loadedModules, setLoadedModules] = useState<Set<ModuleKey>>(() => new Set(['account']));
   const [orderFilterDraft, setOrderFilterDraft] = useState(() => ({
     symbol: ordersState.filters.symbol,
     source: ordersState.filters.source,
@@ -685,9 +511,6 @@ function MobileMonitorPage() {
   }));
   const orderScope: OrderScope = ordersState.filters.scope;
   const orderQueryRef = useRef('');
-  const [strategyScope, setStrategyScope] = useState<StrategyScope>('running');
-  const [specDeployments, setSpecDeployments] = useState<SpecDeploymentSummary[]>([]);
-  const [specStatus, setSpecStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overview, setOverview] = useState<PnLCalendarOverview>(() => createEmptyOverview());
   const [overviewStatus, setOverviewStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
   const [overviewError, setOverviewError] = useState<Error | null>(null);
@@ -705,20 +528,18 @@ function MobileMonitorPage() {
   const [aiResult, setAiResult] = useState<string>('');
   const [watchlistGroups, setWatchlistGroups] = useState<WatchlistGroup[]>([]);
   const [watchlistStatus, setWatchlistStatus] = useState<'idle' | 'loading' | 'succeeded' | 'failed'>('idle');
-  const [clockMs, setClockMs] = useState(() => Date.now());
+  const clockMs = Date.now();
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const calendarTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const accountRealtimeRef = useRef<AccountRealtimeClient | null>(null);
-  const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
-  const specStatusRef = useRef(specStatus);
-  const specLoadRequestRef = useRef(0);
-
-  const accountLoaded = loadedModules.has('account');
-  const ordersLoaded = loadedModules.has('orders');
-  const strategiesLoaded = loadedModules.has('strategies');
-  const chartsLoaded = loadedModules.has('charts');
-  const moreLoaded = loadedModules.has('more');
+  const accountLoaded = activeModule === 'account';
+  const ordersLoaded = activeModule === 'orders';
+  const chartsLoaded = activeModule === 'charts' && reviewWorkspace === 'calendar';
+  const journalsLoaded = activeModule === 'charts' && reviewWorkspace === 'journals';
+  const moreLoaded = activeModule === 'more';
+  const ledgerRevision = useVisibleRefresh(accountLoaded || chartsLoaded || sheet?.type === 'equityCurve', ['orders.fill', 'orders.sync']);
+  const applyWatchlist = useWatchlistRealtime({scopeKey: accountLoaded ? scopeKey : null, getToken, onSnapshot: (groups) => {setWatchlistGroups(groups); setWatchlistStatus('succeeded');}});
 
 
   const handleExitItemsChange = useCallback(
@@ -730,17 +551,6 @@ function MobileMonitorPage() {
     },
     []
   );
-
-  useEffect(() => {
-    setLoadedModules((previous) => {
-      if (previous.has(activeModule)) {
-        return previous;
-      }
-      const next = new Set(previous);
-      next.add(activeModule);
-      return next;
-    });
-  }, [activeModule]);
 
   const accountBootstrapScope = useRef<string | null>(null);
 
@@ -797,99 +607,6 @@ function MobileMonitorPage() {
   }, [dispatch, ordersLoaded, ordersState.filters, ordersState.page, scopeKey, getToken]);
 
   useEffect(() => {
-    specStatusRef.current = specStatus;
-  }, [specStatus]);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token || !strategiesLoaded || specStatusRef.current !== 'idle') {
-      return;
-    }
-    const requestId = specLoadRequestRef.current + 1;
-    specLoadRequestRef.current = requestId;
-    const loadSpecStrategies = async () => {
-      setSpecStatus('loading');
-      try {
-        const deployments = await fetchSpecDeployments(token);
-        if (specLoadRequestRef.current !== requestId) {
-          return;
-        }
-        setSpecDeployments(deployments);
-        setSpecStatus('succeeded');
-      } catch (error) {
-        if (specLoadRequestRef.current === requestId) {
-          setSpecStatus('failed');
-          dispatch(addToast({ message: error instanceof Error ? error.message : l('Failed to load Spec strategies', '加载 Spec 策略失败'), variant: 'error' }));
-        }
-      }
-    };
-    void loadSpecStrategies();
-    return () => {
-      if (specLoadRequestRef.current === requestId) {
-        specLoadRequestRef.current += 1;
-      }
-    };
-  }, [dispatch, strategiesLoaded, scopeKey, getToken]);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token || !strategiesLoaded) {
-      return;
-    }
-    const topic = 'strategy_spec.runtime';
-    let active = true;
-    let subscribed = false;
-    const subscription = subscribeWebSocket({
-      name: 'mobile-spec-runtime',
-      path: '/ws/events',
-      tokenProvider: getToken,
-      onOpen: () => {
-        subscribed = subscription.send({ action: 'subscribe', topics: [topic] });
-      },
-      onMessage: (raw) => {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          return;
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          return;
-        }
-        const envelope = parsed as Record<string, unknown>;
-        if (envelope.type !== 'event' || envelope.event !== topic) {
-          return;
-        }
-        const payload =
-          envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload)
-            ? (envelope.payload as Record<string, unknown>)
-            : null;
-        const updated = mapSpecDeploymentSummary(payload?.deployment);
-        if (!active || !updated) {
-          return;
-        }
-        setSpecDeployments((current) => {
-          const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
-          if (index < 0) {
-            return [...current, updated];
-          }
-          const next = [...current];
-          next[index] = updated;
-          return next;
-        });
-        setSpecStatus((current) => (current === 'idle' || current === 'loading' ? 'succeeded' : current));
-      }
-    });
-    return () => {
-      active = false;
-      if (subscribed) {
-        subscription.send({ action: 'unsubscribe', topics: [topic] });
-      }
-      subscription.dispose();
-    };
-  }, [strategiesLoaded, scopeKey, getToken]);
-
-  useEffect(() => {
     const token = getToken();
     if (!token || !accountLoaded) {
       return;
@@ -902,21 +619,6 @@ function MobileMonitorPage() {
       void accountClient.disconnect();
     };
   }, [accountLoaded, dispatch, store, scopeKey, getToken]);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token || !moreLoaded || notificationsState.status === 'idle') {
-      return;
-    }
-    const notificationsClient = new NotificationsRealtimeClient({ dispatch, tokenProvider: () => store.getState().auth.token });
-    notificationsRealtimeRef.current = notificationsClient;
-    void notificationsClient.connect();
-    return () => {
-      notificationsRealtimeRef.current = null;
-      void notificationsClient.disconnect();
-    };
-  }, [dispatch, moreLoaded, notificationsState.status, store, scopeKey, getToken]);
-
 
   useEffect(() => {
     const token = getToken();
@@ -935,7 +637,7 @@ function MobileMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [accountLoaded, brokerAccountId, scopeKey, getToken]);
+  }, [accountLoaded, brokerAccountId, ledgerRevision, scopeKey, getToken]);
 
   useEffect(() => {
     const token = getToken();
@@ -947,7 +649,7 @@ function MobileMonitorPage() {
     void fetchWatchlist(token)
       .then((groups) => {
         if (!cancelled) {
-          setWatchlistGroups(groups);
+          applyWatchlist(groups);
           setWatchlistStatus('succeeded');
         }
       })
@@ -958,12 +660,7 @@ function MobileMonitorPage() {
         }
       });
     return () => { cancelled = true; };
-  }, [accountLoaded, scopeKey, getToken]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setClockMs(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  }, [accountLoaded, applyWatchlist, scopeKey, getToken]);
 
   useEffect(() => {
     const token = getToken();
@@ -972,11 +669,8 @@ function MobileMonitorPage() {
     }
     let cancelled = false;
     const load = async () => {
-      setOverviewStatus('loading');
+      setOverviewStatus((status) => status === 'succeeded' ? status : 'loading');
       setOverviewError(null);
-      setTradeLogsStatus('loading');
-      setOverview(createEmptyOverview());
-      setTradeLogs([]);
       const { start: monthAnchor, end: monthEnd } = resolveMonthRange(calendarAnchor);
       try {
         const calendar = await getPnLCalendarOverview(token, {
@@ -1002,8 +696,22 @@ function MobileMonitorPage() {
           }
         }
       }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [calendarAnchor, calendarScope, chartsLoaded, dispatch, ledgerRevision, scopeKey, getToken]);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !journalsLoaded) return;
+    let cancelled = false;
+    setTradeLogsStatus('loading'); setTradeLogs([]); setJournal(null); setJournalError(null);
+    const {start: monthAnchor, end: monthEnd} = resolveMonthRange(calendarAnchor);
+    void (async () => {
       try {
-        const logs = await listTradeLogs(token, { start: monthAnchor, end: monthEnd });
+        const logs = await listTradeLogs(token, { start: monthAnchor, end: monthEnd, view: 'index' });
         if (!cancelled) {
           setTradeLogs(logs);
           setTradeLogsStatus('succeeded');
@@ -1014,12 +722,20 @@ function MobileMonitorPage() {
           dispatch(addToast({ message: error instanceof Error ? error.message : l('Failed to load trade logs', '加载交易日志失败'), variant: 'error' }));
         }
       }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [calendarAnchor, calendarScope, chartsLoaded, dispatch, scopeKey, getToken]);
+    })();
+    return () => {cancelled = true;};
+  }, [calendarAnchor, journalsLoaded, dispatch, scopeKey, getToken]);
+
+  const focusedJournal = tradeLogs.find((log) => log.id === journalId) ?? tradeLogs[0];
+  useEffect(() => {
+    const token = getToken();
+    if (!token || !journalsLoaded || focusedJournal?.id == null) return;
+    let active = true;
+    setJournal(null); setJournalError(null);
+    void getTradeLog(token, focusedJournal.id).then((value) => {if(active) setJournal(value);})
+      .catch((reason) => {if(active) setJournalError(reason instanceof Error ? reason.message : String(reason));});
+    return () => {active = false;};
+  }, [journalsLoaded, focusedJournal?.id, scopeKey, getToken]);
 
   const currentModuleIndex = MODULES.findIndex((module) => module.key === activeModule);
   const todayKey = formatMarketDate(new Date());
@@ -1038,41 +754,6 @@ function MobileMonitorPage() {
   const displayedOrders = orders;
 
 
-  const specStrategyRows = useMemo(() => buildSpecStrategyRows(specDeployments, store.getState()), [specDeployments, store]);
-
-
-  const visibleStrategyRows = useMemo(
-    () =>
-      specStrategyRows.filter((row) => {
-        if (strategyScope === 'running') {
-          return row.strategy.status === 'running';
-        }
-        if (strategyScope === 'stopped') {
-          return row.strategy.status === 'stopped';
-        }
-        return true;
-      }),
-    [specStrategyRows, strategyScope]
-  );
-  const activeStrategies = useMemo(
-    () => specStrategyRows.filter((row) => row.strategy.status === 'running'),
-    [specStrategyRows]
-  );
-
-  const strategyTotals = useMemo(
-    () =>
-      specStrategyRows.reduce(
-        (acc, row) => ({
-          pnl: acc.pnl + row.pnl,
-          trades: acc.trades + row.trades,
-          winRate: acc.winRate + row.winRate,
-          count: acc.count + 1
-        }),
-        { pnl: 0, trades: 0, winRate: 0, count: 0 }
-      ),
-    [specStrategyRows]
-  );
-
   const selectedKlineSymbol = sheet?.type === 'kline' ? sheet.symbol : (selectedSymbol ?? positions[0]?.symbol ?? orders[0]?.symbol ?? '');
   const symbolOrders = klineOrdersBySymbol[selectedKlineSymbol] ?? orders.filter((order) => order.symbol === selectedKlineSymbol);
   const activeOrderFilterCount =
@@ -1086,16 +767,6 @@ function MobileMonitorPage() {
       return;
     }
     let cancelled = false;
-    void dispatch(
-      fetchMarketSnapshot({
-        symbol: sheet.symbol,
-        timeframe: '5m',
-        durationSeconds: 24 * 60 * 60,
-        refreshAvailability: true,
-        requireRealtime: true,
-        force: true
-      })
-    );
     void listOrders(token, { symbol: sheet.symbol, page: 1, pageSize: 100 })
       .then((result) => {
         if (!cancelled) {
@@ -1159,11 +830,6 @@ function MobileMonitorPage() {
     void dispatch(syncOrdersWithBroker());
   };
 
-  const handleRefreshAccount = () => {
-    void dispatch(refreshAccountSummary());
-    void dispatch(refreshAccountPositions());
-  };
-
   const handleClosePosition = (position: PositionItem) => {
     const symbol = position.symbol;
     if (!window.confirm(l(`Submit a close-position instruction for ${symbol}?`, `确认提交 ${symbol} 平仓指令？`))) {
@@ -1189,7 +855,7 @@ function MobileMonitorPage() {
   };
 
   const handleOpenRisk = (symbol: string) => {
-    window.location.assign(`/exit-engine?symbol=${encodeURIComponent(symbol)}`);
+    navigate(`/exit-engine?symbol=${encodeURIComponent(symbol)}`);
   };
 
   const handleCancelOrder = (order: OrderItem) => {
@@ -1277,36 +943,23 @@ function MobileMonitorPage() {
     setSheet({ type: 'order', order, index: index >= 0 ? index + 1 : 1, total: ordersState.total || displayedOrders.length });
   };
 
-  const openStrategySheet = (strategy: StrategyItem) => {
-    const index = visibleStrategyRows.findIndex((row) => row.strategy.id === strategy.id);
-    setSheet({ type: 'strategy', strategy, index: index >= 0 ? index + 1 : 1, total: visibleStrategyRows.length });
-  };
-
-  const handleStrategyRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, strategy: StrategyItem) => {
-    if (event.key !== 'Enter' && event.key !== ' ') {
-      return;
-    }
-    event.preventDefault();
-    openStrategySheet(strategy);
-  };
-
   return (
     <div className={styles.mobilePage}>
       <div className={styles.mobileFrame}>
         <header className={styles.topBar}>
-          <div className={styles.brand}>ATI</div>
+          <button type="button" className={styles.brand} onClick={() => openTool('accounts')}>ATI <small>交易系统</small></button>
           <div className={styles.topMeta}>
             {rejectedOrders.length > 0 ? <span className={styles.dangerPill}>{l('Issues', '异常')} {rejectedOrders.length}</span> : null}
-            <span className={styles.riskPill}>{riskMetrics?.actions?.block_order ? l('Needs Attention', '需关注') : l('Low Risk', '低风险')}</span>
+            <button type="button" className={styles.ghostButton} aria-label="打开通知中心" onClick={() => openTool('notifications')}>通知{notificationsState.unreadCount ? ` ${notificationsState.unreadCount}` : ''}</button>
           </div>
         </header>
         <main
           className={styles.pager}
-          style={{ transform: `translateX(-${currentModuleIndex * 100}%)` }}
+
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
-          <section className={styles.panel} aria-label={l('Account', '账户')}>
+          <section className={styles.panel} hidden={activeModule !== 'account'} aria-label={l('Account', '账户')}>
             <div className={styles.accountHero}>
               <div className={styles.heroTopRow}>
                 <div>
@@ -1314,13 +967,12 @@ function MobileMonitorPage() {
                   <div className={styles.heroValue}>{formatMoney(account?.equity)}</div>
                   <div className={styles.heroDelta}>
                     {account?.pnlRealizedToday != null ? formatSignedMoney(account.pnlRealizedToday) :
-                      account?.pnlRealized != null && account.pnlUnrealized != null
-                        ? formatSignedMoney(account.pnlRealized + account.pnlUnrealized) : '—'}
+                      '—'}
                   </div>
                 </div>
                 <button type="button" className={styles.equityPreview} onClick={() => setSheet({ type: 'equityCurve' })} aria-label={l('Open equity curve', '打开权益曲线')}>
                   <span>{l('Equity curve · 1W', '权益曲线 · 一周')}</span>
-                  <LineChart points={equityPoints} compact />
+                  {equityPoints.length ? <LineChart points={equityPoints} compact /> : <small>暂无历史权益序列</small>}
                 </button>
               </div>
               <div className={styles.heroMetrics}>
@@ -1331,10 +983,15 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.sectionHeader}>
               <h3>{l('Positions', '持仓')} ({positions.length})</h3>
-              <button type="button" className={styles.linkButton} onClick={handleRefreshAccount}>{l('View All', '查看全部')} ›</button>
+              <button type="button" className={styles.linkButton} onClick={() => setShowAllPositions((value) => !value)}>{showAllPositions ? '聚焦持仓' : '全部'} ›</button>
             </div>
+            {!showAllPositions && positions.length > 1 ? <div className={styles.positionSwitcher}>
+              <button type="button" aria-label="上一持仓" onClick={() => setPositionIndex((value) => (value - 1 + positions.length) % positions.length)}>‹</button>
+              {positions.map((position, index) => <button type="button" key={position.id} aria-pressed={index === positionIndex % positions.length} onClick={() => setPositionIndex(index)}>{position.localSymbol ?? position.symbol}</button>)}
+              <button type="button" aria-label="下一持仓" onClick={() => setPositionIndex((value) => (value + 1) % positions.length)}>›</button>
+            </div> : null}
             <div className={styles.positionList}>
-              {positions.length ? positions.map((position) => {
+              {positions.length ? (showAllPositions ? positions : [positions[positionIndex % positions.length]]).map((position) => {
                 const exitTarget = resolvePositionExitTarget(position, exitOverlayTargets);
                 return (
                   <article key={position.id} className={styles.positionRow}>
@@ -1357,7 +1014,7 @@ function MobileMonitorPage() {
                     <div className={styles.quickActions}>
                       <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close', '平仓')}</button>
                       <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position)}>{l('Reverse', '反手')}</button>
-                      <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}>Risk</button>
+                      <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}>{l('Risk', '风控')}</button>
                     </div>
                   </div>
                   <div className={styles.positionPnl}>
@@ -1391,7 +1048,7 @@ function MobileMonitorPage() {
             </div>
           </section>
 
-          <section className={styles.panel} aria-label={l('Orders', '订单')}>
+          <section className={styles.panel} hidden={activeModule !== 'orders'} aria-label={l('Orders', '订单')}>
             <div className={styles.pageHeader}>
               <div>
                 <h1 className={styles.pageTitle}>{l('Orders', '订单')}</h1>
@@ -1419,33 +1076,12 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.listStack}>
               {ordersState.error ? <div role="alert" className={styles.negative}>{ordersState.error}<button type="button" className={styles.ghostButton} onClick={() => void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }))}>{l('Retry', '重试')}</button></div> : null}
-              {displayedOrders.length ? displayedOrders.map((order) => (
-                <article key={order.id} className={styles.orderCard} role="button" tabIndex={0} onClick={() => openOrderSheet(order)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') openOrderSheet(order); }}>
-                  <div className={styles.orderCardTop}>
-                    <div className={styles.listTitle}>
-                      <button type="button" className={styles.symbolButton} onClick={(event) => { event.stopPropagation(); setSheet({ type: 'kline', symbol: order.symbol }); }}>{order.symbol}</button>
-                      <span className={order.side === 'sell' ? styles.sidePillSell : styles.sidePill}>{order.side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入')}</span>
-                      <span>{order.filled} / {order.quantity}</span>
-                    </div>
-                    <span className={styles.orderId}>#{order.id} · {normalizeStatusLabel(order.status)}</span>
-                  </div>
-                  <div className={styles.orderCardMiddle}>
-                    <div className={styles.listSub}>@{resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} · {formatTime(resolveOrderTime(order))}</div>
-                    <div className={clsx(styles.metricValue, (resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative)}>
-                      {resolveOrderPnl(order) == null ? '--' : formatSignedMoney(resolveOrderPnl(order))}
-                    </div>
-                  </div>
-                  <div className={styles.orderCardFooter}>
-                    <span>{resolveOrderOriginLabel(order) ?? '--'}</span>
-                    <div className={styles.orderFooterRight}>
-                      {(order.status === 'working' || order.status === 'pending') ? (
-                        <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, `撤销订单 #${order.id}`)} disabled={ordersState.cancellingIds.includes(order.id)} onClick={(event) => { event.stopPropagation(); handleCancelOrder(order); }}>{l('Cancel Order', '撤单')}</button>
-                      ) : null}
-                      <strong>{resolveOrderActionStatus(order)}</strong>
-                    </div>
-                  </div>
-                </article>
-              )) : <div className={styles.emptyState}>{ordersState.status === 'loading' ? l('Loading orders…', '正在加载订单…') : l('No order records.', '暂无订单记录。')}</div>}
+              {displayedOrders.length ? <table className={styles.mobileOrderTable}><thead><tr><th>品种 / 状态</th><th>数量 / 价格</th><th>损益 / 操作</th></tr></thead><tbody>{displayedOrders.map((order) => <tr key={order.id}>
+                <td><button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline',symbol:order.symbol})}>{order.symbol}</button><small>{order.side === 'buy' ? '买入' : '卖出'} · {normalizeStatusLabel(order.status)}</small><span className={styles.orderId}>#{order.id}</span></td>
+                <td><strong>{order.filled} / {order.quantity}</strong><small>@ {resolveOrderPrice(order) == null ? '—' : formatNumber(resolveOrderPrice(order))}</small><small>{formatTime(resolveOrderTime(order))}</small></td>
+                <td><strong className={(resolveOrderPnl(order) ?? 0) >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(resolveOrderPnl(order))}</strong><button type="button" className={styles.linkButton} onClick={() => openOrderSheet(order)}>详情</button>{order.status === 'working' || order.status === 'pending' ? <button type="button" className={styles.textActionDanger} aria-label={l(`Cancel order #${order.id}`, `撤销订单 #${order.id}`)} disabled={ordersState.cancellingIds.includes(order.id)} onClick={() => handleCancelOrder(order)}>撤单</button> : null}</td>
+              </tr>)}</tbody></table> : <div className={styles.emptyState}>{ordersState.status === 'loading' ? '订单加载中…' : '当前范围暂无订单。'}</div>}
+
             </div>
             <div className={styles.headerActions} aria-label={l('Order pagination', '订单分页')}>
               <button type="button" className={styles.ghostButton} disabled={ordersState.page <= 1 || ordersState.status === 'loading'} onClick={() => dispatch(setPage(ordersState.page - 1))}>{l('Previous', '上一页')}</button>
@@ -1454,85 +1090,31 @@ function MobileMonitorPage() {
             </div>
           </section>
 
-          <section className={styles.panel} aria-label={l('Strategies', '策略')}>
-            <div className={styles.pageHeader}>
-              <div>
-                <h1 className={styles.pageTitle}>{l('Strategies', '策略')}</h1>
-                <div className={styles.pageSub}>{l('Runtime status, performance, staleness, and latest processing logs', '运行态、绩效、staleness 与最新处理日志')}</div>
-              </div>
-              <div className={styles.headerActions}>
-                <button type="button" className={styles.primaryButton} onClick={() => setSheet({ type: 'strategyPerformance' })}>{l('Performance', '绩效')}</button>
-                <button
-                  type="button"
-                  className={styles.iconButton}
-                  onClick={() => {
-                    setSpecStatus('idle');
-
-                  }}
-                >
-                  ↻
-                </button>
-              </div>
+          <section className={styles.panel} hidden={activeModule !== 'strategies'} aria-label="策略">
+            <div className={styles.tabs} role="tablist" aria-label="策略工作区">
+              <button type="button" role="tab" aria-selected={strategyWorkspace === 'strategies'} className={styles.tabButton} onClick={() => setStrategyWorkspace('strategies')}>策略</button>
+              {screenersVisible ? <button type="button" role="tab" aria-selected={strategyWorkspace === 'screeners'} className={styles.tabButton} onClick={() => setStrategyWorkspace('screeners')}>Screener</button> : null}
             </div>
-            <div className={styles.tabs}>
-              <button type="button" className={clsx(styles.tabButton, strategyScope === 'running' && styles.tabButtonActive)} onClick={() => setStrategyScope('running')}>{l('Running', '运行中')}</button>
-              <button type="button" className={clsx(styles.tabButton, strategyScope === 'all' && styles.tabButtonActive)} onClick={() => setStrategyScope('all')}>{l('All', '全部')}</button>
-              <button type="button" className={clsx(styles.tabButton, strategyScope === 'stopped' && styles.tabButtonActive)} onClick={() => setStrategyScope('stopped')}>{l('Stopped', '已停止')}</button>
-            </div>
-            <div className={clsx(styles.card, styles.strategyPerfStrip)}>
-              <div className={styles.perfRows}>
-                <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Running Strategies', '运行中策略')}</span><strong>{activeStrategies.length}</strong></div>
-                <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Daily PnL', '当日盈亏')}</span><strong className={strategyTotals.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(strategyTotals.pnl)}</strong></div>
-                <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Average Win Rate', '平均胜率')}</span><strong>{formatPct(strategyTotals.count ? strategyTotals.winRate / strategyTotals.count : 0)}</strong></div>
-                <div className={styles.perfCell}><span className={styles.metricLabel}>{l('Trades', '成交')}</span><strong>{compactNumber.format(strategyTotals.trades)}</strong></div>
-              </div>
-            </div>
-            <div className={styles.tableHeader}>
-              <span>{l('Strategy / Symbol', '策略 / 合约')}</span>
-              <span>{l('Status', '状态')}</span>
-              <span>{l('PnL (Today)', 'PnL (今日)')}</span>
-              <span>{l('Win Rate', '胜率')}</span>
-            </div>
-            <div className={styles.listStack}>
-              {visibleStrategyRows.length ? visibleStrategyRows.map((row) => (
-                <div
-                  key={row.strategy.id}
-                  role="button"
-                  tabIndex={0}
-                  className={styles.strategyRow}
-                  onClick={() => openStrategySheet(row.strategy)}
-                  onKeyDown={(event) => handleStrategyRowKeyDown(event, row.strategy)}
-                >
-                  <span>
-                    <strong>{row.strategy.name}</strong>
-                    <button type="button" className={styles.symbolButton} onClick={(event) => { event.stopPropagation(); setSheet({ type: 'kline', symbol: row.strategy.symbol }); }}>{row.strategy.symbol}</button>
-                  </span>
-                  <span className={row.strategy.status === 'error' ? styles.statusDotDanger : row.strategy.status === 'running' ? styles.statusDot : styles.statusDotMuted}>
-                    {row.strategy.status === 'running' ? l('Running', '运行中') : row.strategy.status === 'stopped' ? l('Stopped', '已停止') : row.strategy.status}
-                  </span>
-                  <span className={row.pnl >= 0 ? styles.positive : styles.negative}>
-                    <strong>{formatSignedMoney(row.pnl)}</strong>
-                    <small>{formatPct(row.drawdown)}</small>
-                  </span>
-                  <span>{formatPct(row.winRate)} ›</span>
-                </div>
-              )) : <div className={styles.emptyState}>{specStatus === 'loading' ? l('Loading Spec strategies.', 'Spec 策略加载中。') : l('No strategy records.', '暂无策略记录。')}</div>}
-            </div>
-            {screenersVisible && strategiesLoaded ? (
-              <Suspense fallback={null}><MobileScreenersSection onOpenSymbol={(symbol) => setSheet({ type: 'kline', symbol })} /></Suspense>
-            ) : null}
+            {activeModule === 'strategies' ? <Suspense fallback={<p role="status">正在加载当前工作区…</p>}>{strategyWorkspace === 'strategies' || !screenersVisible ? <SpecStrategiesPanel focused /> : <ScreenersPanel />}</Suspense> : null}
           </section>
 
-          <section className={styles.panel} aria-label={l('Charts', '图表')}>
+          <section className={styles.panel} hidden={activeModule !== 'charts'} aria-label={l('Charts', '图表')}>
             <div className={styles.pageHeader}>
               <div>
-                <h1 className={styles.pageTitle}>PnL Calendar</h1>
-                <div className={styles.pageSub}>{l('Charts tab · New York trading day', '图表标签页 · 纽约交易日')}</div>
+                <h1 className={styles.pageTitle}>复盘</h1>
+                <div className={styles.pageSub}>{l('New York trading day', '纽约交易日')}</div>
               </div>
               {calendarAvailable ? <span className={overview.monthSummary.netPnl >= 0 ? styles.riskPill : styles.dangerPill}>
                 {overview.monthSummary.netPnl >= 0 ? l('Profitable This Month', '本月盈利') : l('Loss This Month', '本月亏损')}
               </span> : null}
             </div>
+            <div className={styles.tabs} role="tablist" aria-label="复盘工作区">
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'calendar'} onClick={() => setReviewWorkspace('calendar')}>盈亏日历</button>
+              <button type="button" className={styles.tabButton} onClick={() => setSheet({type:'equityCurve'})}>权益曲线</button>
+              <button type="button" className={styles.tabButton} onClick={() => setPerformanceOpen(true)}>策略比较</button>
+              <button type="button" className={styles.tabButton} role="tab" aria-selected={reviewWorkspace === 'journals'} onClick={() => setReviewWorkspace('journals')}>交易日志</button>
+            </div>
+            {reviewWorkspace === 'calendar' ? <>
             {calendarAvailable ? <div className={styles.summaryCard}>
               <div className={styles.metricGrid}>
                 <div><div className={styles.metricLabel}>{l('Monthly PnL', '本月 PnL')}</div><div className={clsx(styles.metricValue, overview.monthSummary.netPnl >= 0 ? styles.positive : styles.negative)}>{formatSignedMoney(overview.monthSummary.netPnl)}</div></div>
@@ -1575,6 +1157,8 @@ function MobileMonitorPage() {
               <div className={styles.swipeHint}>{l('Swipe to change month', '左右滑动切换月份')}</div>
             </div>
             {calendarDay && calendarDay.scope === calendarScope && activeModule === 'charts' && calendarAvailable && token ? <MobileCalendarTradesDialog key={`${calendarScope}:${calendarDay.date}`} date={calendarDay.date} day={overview.days.find(day => day.date === calendarDay.date)} token={token} onClose={() => setCalendarDay(null)} /> : null}
+            </> : null}
+            {reviewWorkspace === 'journals' ? <>
             <div className={styles.sectionHeader}>
               <h3>{l('Trade Logs', '交易日志')}</h3>
               <button type="button" className={styles.primaryButton} onClick={handleGenerateReview} disabled={aiStatus === 'loading' || !activeDay}>
@@ -1582,7 +1166,10 @@ function MobileMonitorPage() {
               </button>
             </div>
             <div className={styles.listStack}>
-              {tradeLogs.length ? tradeLogs.slice(0, 5).map((log) => (
+              {tradeLogs.length ? <select aria-label="选择交易日志" value={focusedJournal?.id ?? ''} onChange={(event) => setJournalId(Number(event.target.value))}>{tradeLogs.map((log) => <option key={log.id} value={log.id}>{log.date} · {log.type}</option>)}</select> : null}
+              {journalError ? <p role="alert">{journalError}</p> : null}
+              {focusedJournal && !journal && !journalError ? <p role="status">正在读取当前日志…</p> : null}
+              {journal ? [journal].map((log) => (
                 <article key={log.id ?? `${log.date}-${log.type}`} className={styles.logCard}>
                   <div>
                     <div className={styles.listTitle}>
@@ -1605,21 +1192,22 @@ function MobileMonitorPage() {
               ) : null}
               {aiResult ? <div className={styles.aiResult}>{aiResult}</div> : null}
             </div>
+            </> : null}
           </section>
 
-          <section className={styles.panel} aria-label={l('More', '更多')}>
+          <section className={styles.panel} hidden={activeModule !== 'more'} aria-label={l('More', '更多')}>
             <div className={styles.pageHeader}>
               <div>
                 <h1 className={styles.pageTitle}>{l('More', '更多')}</h1>
-                <div className={styles.pageSub}>{l('System and notifications; PnL Calendar is under Charts', '系统与通知，不承载 PnL Calendar')}</div>
+                <div className={styles.pageSub}>{l('Service tools and preferences', '服务工具与管理设置')}</div>
               </div>
               <span className={unreadNotifications.length ? styles.dangerPill : styles.statusPill}>{l('Unread', '未读')} {unreadNotifications.length}</span>
             </div>
             <div className={styles.summaryCard}>
               <div className={styles.metricGridThree}>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>API</div><div className={styles.positive}>{l('Normal', '正常')}</div></div>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>Orders</div><div className={ordersState.status === 'failed' ? styles.negative : styles.positive}>{ordersState.status === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</div></div>
-                <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div className={specStatus === 'failed' ? styles.negative : styles.positive}>{specStatus === 'failed' ? l('Issue', '异常') : l('Normal', '正常')}</div></div>
+                <div className={styles.serviceCell}><div className={styles.metricLabel}>API</div><div>{systemInfoStatus === 'succeeded' ? l('Received', '已接收') : l('Unavailable', '未就绪')}</div></div>
+                <div className={styles.serviceCell}><div className={styles.metricLabel}>Orders</div><div className={ordersState.status === 'failed' ? styles.negative : styles.positive}>{ordersState.status === 'failed' ? l('Issue', '异常') : ordersState.status === 'succeeded' ? l('Loaded', '已载入') : l('Not loaded', '未载入')}</div></div>
+                <div className={styles.serviceCell}><div className={styles.metricLabel}>Strategy</div><div>{l('View status in Strategies', '进入策略查看状态')}</div></div>
               </div>
             </div>
             <div className={styles.sectionHeader}>
@@ -1649,16 +1237,26 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.sectionHeader}>
               <h3>{l('Quick Links', '快捷入口')}</h3>
-              <span className={styles.smallText}>{l('Monitoring first', '监控优先')}</span>
+              <span className={styles.smallText}>{l('Operations', '运行管理')}</span>
             </div>
             <div className={styles.serviceGrid}>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/')}><div className={styles.metricLabel}>{l('Notifications', '通知')}</div><strong>Center</strong></button>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/exit-engine')}><div className={styles.metricLabel}>{l('Risk', '风控')}</div><strong>Exit</strong></button>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/logs')}><div className={styles.metricLabel}>{l('Logs', '日志')}</div><strong>Logs</strong></button>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/settings')}><div className={styles.metricLabel}>{l('System', '系统')}</div><strong>Health</strong></button>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/settings')}><div className={styles.metricLabel}>{l('Settings', '设置')}</div><strong>Settings</strong></button>
-              <button type="button" className={styles.serviceCell} onClick={() => window.location.assign('/')}><div className={styles.metricLabel}>{l('Mode', '模式')}</div><strong>{l('Desktop', '桌面版')}</strong></button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/settings')}>服务诊断</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('notifications')}>通知中心</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/risk-rules')}>风险概览</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/exit-engine')}>退出引擎</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/spec-runtime')}>策略库</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/reports')}>绩效报表</button>
             </div>
+            <div className={styles.sectionHeader}><h3>管理与设置</h3></div>
+            <div className={styles.serviceGrid}>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('accounts')}>账户管理</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('market')}>行情与订阅</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('ai')}>AI / MCP</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('configuration')}>运行配置</button>
+              <button type="button" className={styles.serviceCell} onClick={() => openTool('logs')}>系统日志</button>
+              <button type="button" className={styles.serviceCell} onClick={() => navigate('/audit')}>订单审计</button>
+            </div>
+            <div className={styles.headerActions}><button type="button" className={styles.ghostButton} onClick={() => openTool('user')}>用户与偏好</button><Link to="/docs">使用帮助</Link><Link to="/">桌面工作台</Link><Link to="/screeners">完整 Screener</Link></div>
           </section>
         </main>
 
@@ -1668,7 +1266,7 @@ function MobileMonitorPage() {
               key={module.key}
               type="button"
               className={clsx(styles.navButton, { [styles.navButtonActive]: activeModule === module.key })}
-              onClick={() => setActiveModule(module.key)}
+              onClick={() => { setActiveModule(module.key); window.history.replaceState(null, '', `/mobile?module=${module.key}`); }}
             >
               <span className={styles.navIcon}><ModuleIcon module={module.key} /></span>
               <span>{module.label}</span>
@@ -1682,27 +1280,24 @@ function MobileMonitorPage() {
             onClose={() => setSheet(null)}
             brokerAccountId={brokerAccountId}
             orders={symbolOrders}
-            rootState={store.getState()}
             klineBars={sheet.type === 'kline' ? (kline?.bars ?? []) : []}
-            klineStatus={marketStatus}
             positions={positions}
             exitTargets={exitOverlayTargets}
-            strategyRows={specStrategyRows}
             orderFilterDraft={orderFilterDraft}
             setOrderFilterDraft={setOrderFilterDraft}
             applyOrderFilters={applyOrderFilters}
             clearOrderFilters={clearOrderFilters}
-            onCancelOrder={handleCancelOrder}
           />
         ) : null}
-        {token ? (
+        {performanceOpen ? <Suspense fallback={null}><SpecPerformanceModal open onClose={() => setPerformanceOpen(false)} /></Suspense> : null}
+        {token && accountLoaded ? (
           <Suspense fallback={null}>
             <ExitEngineCompactPanel
               hidden
               token={token}
               sessionScope={scopeKey}
               tokenProvider={getToken}
-              onOpenDetails={() => window.location.assign('/exit-engine')}
+              onOpenDetails={() => navigate('/exit-engine')}
               onItemsChange={handleExitItemsChange}
             />
           </Suspense>
@@ -1716,8 +1311,10 @@ export function MobileMonitorSheet({
   title,
   closeLabel,
   onClose,
-  children
+  children,
+  fullscreen = false
 }: {
+  fullscreen?: boolean;
   title: string;
   closeLabel: string;
   onClose: () => void;
@@ -1728,8 +1325,8 @@ export function MobileMonitorSheet({
   return (
     <>
       <button type="button" className={styles.sheetBackdrop} aria-label={closeLabel} onClick={handleBackdropClick} />
-      <aside ref={dialogRef} className={styles.bottomSheet} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-        <ModalDismissContext.Provider value={layer}>{children}</ModalDismissContext.Provider>
+      <aside ref={dialogRef} className={`${styles.bottomSheet} ${fullscreen ? styles.fullscreenSheet : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <ModalDismissContext.Provider value={layer}><div className={styles.sheetNavigation}><button type="button" onClick={onClose}>‹ 返回</button><strong>{title}</strong></div>{children}</ModalDismissContext.Provider>
       </aside>
     </>
   );
@@ -1740,37 +1337,21 @@ function SheetView({
   onClose,
   brokerAccountId,
   orders,
-  rootState,
   klineBars,
-  klineStatus,
   positions,
   exitTargets,
-  strategyRows,
   orderFilterDraft,
   setOrderFilterDraft,
   applyOrderFilters,
-  clearOrderFilters,
-  onCancelOrder
+  clearOrderFilters
 }: {
   sheet: Sheet;
   onClose: () => void;
   brokerAccountId: string | null;
   orders: OrderItem[];
-  rootState: RootState;
   klineBars: MarketBar[];
-  klineStatus: RootState['market']['status'];
   positions: PositionItem[];
   exitTargets: Record<string, ExitOverlayTarget>;
-  strategyRows: Array<{
-    strategy: StrategyItem;
-    group: StrategyGroup;
-    pnl: number;
-    winRate: number;
-    drawdown: number;
-    trades: number;
-    staleness: string;
-    log: string;
-  }>;
   orderFilterDraft: {
     symbol: string;
     source: string;
@@ -1783,48 +1364,12 @@ function SheetView({
   }>>;
   applyOrderFilters: () => void;
   clearOrderFilters: () => void;
-  onCancelOrder: (order: OrderItem) => void;
 }) {
   if (sheet.type === 'equityCurve') {
     return <EquityCurveSheet onClose={onClose} brokerAccountId={brokerAccountId} />;
   }
 
-  if (sheet.type === 'order') {
-    const order = sheet.order;
-    const executionBarAudit = findExecutionBarAudit(order, klineBars);
-    const notesText = [order.notes, executionBarAudit?.note].filter(Boolean).join('\n') || '--';
-    return (
-      <MobileMonitorSheet title={l('Order Details', '订单详情')} closeLabel={l('Close details', '关闭详情')} onClose={onClose}>
-          <div className={styles.sheetGrabber} />
-          <div className={styles.sheetHeader}>
-            <h2 className={styles.sheetTitle}>{l('Order Details', '订单详情')}</h2>
-            <span className={styles.smallText}>{sheet.index} / {sheet.total}</span>
-          </div>
-          <div className={styles.sheetGrid}>
-            <Field label={l('Symbol', '合约')} value={order.symbol} />
-            <Field label={l('Side', '方向')} value={order.side === 'sell' ? l('Sell', '卖出') : l('Buy', '买入')} tone={order.side === 'sell' ? 'negative' : 'positive'} />
-            <Field label="状态" value={normalizeStatusLabel(order.status)} tone={order.status === 'rejected' ? 'negative' : 'positive'} />
-            <Field label={l('Quantity', '数量')} value={`${order.filled} / ${order.quantity}`} />
-            <Field label={l('Average Fill Price', '成交均价')} value={resolveOrderPrice(order) == null ? '--' : formatNumber(resolveOrderPrice(order))} />
-            <Field label="PnL" value={resolveOrderPnl(order) == null ? '--' : formatSignedMoney(resolveOrderPnl(order))} tone={(resolveOrderPnl(order) ?? 0) >= 0 ? 'positive' : 'negative'} />
-            <Field label={l('Commission', '佣金')} value={order.commission == null ? '--' : formatMoney(order.commission)} />
-            <Field label={l('Order Time', '订单时间')} value={formatTime(resolveOrderTime(order))} />
-            <Field label="Trace" value={[order.decisionTraceId, order.simRunId, order.execPlanId].filter(Boolean).join(' · ') || '--'} />
-          </div>
-          <div className={styles.notesBox}>
-            <div className={styles.metricLabel}>{l('Strategy / Rule', '策略 / 规则')}</div>
-            <strong>{order.strategyName ?? order.strategy ?? order.source ?? '--'}</strong>
-            <div className={styles.metricLabel} style={{ marginTop: 10 }}>notes</div>
-            <div className={styles.noteText}>{notesText}</div>
-          </div>
-          {(order.status === 'working' || order.status === 'pending') ? (
-            <div className={styles.sheetActions}>
-              <button type="button" className={styles.dangerButton} onClick={() => onCancelOrder(order)}>{l('Cancel Order', '撤单')}</button>
-            </div>
-          ) : null}
-      </MobileMonitorSheet>
-    );
-  }
+  if (sheet.type === 'order') return <MobileOrderDetail orderId={sheet.order.id} onClose={onClose} />;
 
   if (sheet.type === 'orderFilters') {
     return (
@@ -1853,14 +1398,6 @@ function SheetView({
     );
   }
 
-  if (sheet.type === 'strategy') {
-    return <StrategyDetailSheet strategy={sheet.strategy} rootState={rootState} onClose={onClose} />;
-  }
-
-  if (sheet.type === 'strategyPerformance') {
-    return <StrategyPerformanceSheet rows={strategyRows} onClose={onClose} />;
-  }
-
   const markers = buildOrderTradeMarkers(orders, formatMarketDate(new Date()), klineBars);
   const position = positions.find((item) => matchesPositionSymbol(item, sheet.symbol)) ?? null;
   const exitTarget = position ? resolvePositionExitTarget(position, exitTargets) : null;
@@ -1885,19 +1422,13 @@ function SheetView({
       ].filter((item): item is PriceOverlay => item !== null)
     : [];
   return (
-    <MobileMonitorSheet title={`${sheet.symbol} · ${l('5m Candles', '5m K 线')}`} closeLabel={l('Close candles', '关闭 K 线')} onClose={onClose}>
+    <MobileMonitorSheet fullscreen title={`${sheet.symbol} · ${l('Candles', 'K 线')}`} closeLabel={l('Close candles', '关闭 K 线')} onClose={onClose}>
         <div className={styles.sheetGrabber} />
         <div className={styles.sheetHeader}>
-          <h2 className={styles.sheetTitle}>{sheet.symbol} · {l('5m Candles', '5m K 线')}</h2>
+          <h2 className={styles.sheetTitle}>{sheet.symbol} · {l('Candles', 'K 线')}</h2>
           <span className={styles.smallText}>{l('Order markers for the day', '当天订单标记')}</span>
         </div>
-        <div className={styles.klineShell}>
-          {klineBars.length ? (
-            <CandlestickChart bars={klineBars} height={360} tradeMarkers={markers} overlays={overlays} intervalSeconds={300} />
-          ) : (
-            <div className={styles.emptyState}>{klineStatus === 'loading' ? l('Loading candles.', 'K 线加载中。') : l('No candle data.', '暂无 K 线数据。')}</div>
-          )}
-        </div>
+        <div className={styles.klineShell}><LiveChartPane key={sheet.symbol} initialSymbol={sheet.symbol} overlays={overlays} tradeMarkers={markers} orders={orders} height={400} /></div>
         <div className={styles.smallText} style={{ marginTop: 10 }}>
           {l('Triangle direction and color indicate trade side, vertical position indicates fill price, O means entry, C means close, and a yellow ? means the fill price is outside the corresponding candle high/low.', '三角形方向和颜色表示交易方向，垂直高度对应成交价格，O 表示开仓，C 表示平仓，黄色 ? 表示成交价超出对应 K 线 high/low。')}
         </div>
@@ -1969,183 +1500,6 @@ function EquityCurveSheet({ onClose, brokerAccountId }: { onClose: () => void; b
           <span>{points[points.length - 1]?.label || resolveRangeDates(range).end}</span>
         </div>
     </MobileMonitorSheet>
-  );
-}
-
-function StrategyDetailSheet({
-  strategy,
-  rootState,
-  onClose
-}: {
-  strategy: StrategyItem;
-  rootState: RootState;
-  onClose: () => void;
-}) {
-
-  const { scopeKey, getToken } = useAuthenticatedScope();
-
-  const isLegacy = !strategy.id.startsWith('spec-');
-  const performance = strategy.performanceSnapshot ?? null;
-
-  const [specPerformance, setSpecPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
-
-
-  useEffect(() => {
-    const token = getToken();
-    if (isLegacy || !token || strategy.specDeploymentId == null) {
-      return;
-    }
-    let active = true;
-    const range = resolveRangeDates('week');
-    const specRange = buildSpecPerformanceRange(range.start, range.end, PNL_TIMEZONE);
-    void fetchSpecDeploymentPerformance(token, strategy.specDeploymentId, {
-      ...specRange,
-      ordersPageSize: 1
-    }).then((result) => {
-      if (active) {
-        setSpecPerformance(result);
-      }
-    }).catch(() => {
-      if (active) {
-        setSpecPerformance(null);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [isLegacy, strategy.specDeploymentId, scopeKey, getToken]);
-
-  const dayValues = useMemo(() => {
-    const pnlByDate = new Map<string, number>();
-    (specPerformance?.byDay ?? []).forEach((day) => { if (day.netPnl != null) pnlByDate.set(day.date, day.netPnl); });
-    const today = formatMarketDate(new Date());
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = shiftDateKey(today, index - 6);
-      return { date, pnl: pnlByDate.get(date) ?? 0 };
-    });
-  }, [specPerformance?.byDay]);
-
-  const todayPnl = specPerformance?.byDay.find((day) => day.date === formatMarketDate(new Date()))?.netPnl;
-  const detailPnl = todayPnl ?? resolveStrategyPnl(strategy, performance);
-  const detailWinRate = specPerformance?.winRate ?? resolveStrategyWinRate(strategy, performance);
-  const detailDrawdown = specPerformance?.maxDrawdown ?? resolveStrategyDrawdown(strategy, performance);
-  const detailTrades = specPerformance?.tradeCount ?? resolveStrategyTrades(strategy, performance);
-
-  return (
-    <MobileMonitorSheet title={strategy.name} closeLabel={l('Close details', '关闭详情')} onClose={onClose}>
-        <div className={styles.sheetGrabber} />
-        <div className={styles.sheetHeader}>
-          <h2 className={styles.sheetTitle}>{strategy.name}</h2>
-          <span className={strategy.status === 'error' ? styles.dangerPill : styles.riskPill}>{strategy.status === 'running' ? l('Running', '运行中') : strategy.status}</span>
-        </div>
-        <div className={styles.sheetGrid}>
-          <Field label={l('Symbol', '合约')} value={strategy.symbol} />
-          <Field label={l('Today PnL', '今日 PnL')} value={formatSignedMoney(detailPnl)} tone={detailPnl >= 0 ? 'positive' : 'negative'} />
-          <Field label={l('Win Rate', '胜率')} value={formatPct(detailWinRate)} />
-          <Field label={l('Drawdown', '回撤')} value={formatPct(detailDrawdown)} tone="negative" />
-          <Field label={l('Positions / Triggers', '持仓/触发')} value={String(strategy.triggerCount ?? '--')} />
-          <Field label={l('Trades', '成交')} value={String(detailTrades)} />
-        </div>
-        <div className={styles.chartSectionHeader}>
-          <strong>{l('Daily PnL', '每日 PnL')}</strong>
-          <span>{l('Last 7 days', '最近 7 天')}</span>
-        </div>
-        <DailyPnlBars days={dayValues} />
-        <div className={styles.notesBox}>
-          <div className={styles.metricLabel}>{l('Subscription Status', '订阅状态')}</div>
-          <strong>market.bar-{strategy.symbol}-5m · staleness {resolveStaleness(rootState, strategy)}</strong>
-          <div className={styles.metricLabel} style={{ marginTop: 10 }}>{l('Processing Logs', '处理日志')}</div>
-          <div>{resolveRuntimeLog(rootState, strategy)}</div>
-        </div>
-    </MobileMonitorSheet>
-  );
-}
-
-function StrategyPerformanceSheet({
-  rows,
-  onClose
-}: {
-  rows: Array<Pick<StrategyRow, 'strategy' | 'group' | 'pnl' | 'winRate' | 'drawdown' | 'trades'>>;
-  onClose: () => void;
-}) {
-
-  const { scopeKey, getToken } = useAuthenticatedScope();
-
-  const [range, setRange] = useState<StrategyPerformanceRange>('day');
-  const [specPerformanceMap, setSpecPerformanceMap] = useState<Record<number, SpecDeploymentPerformanceSummary>>({});
-
-  const specIds = useMemo(
-    () => rows.filter((row) => row.group === 'spec').map((row) => row.strategy.specDeploymentId).filter((id): id is number => id != null).join(','),
-    [rows]
-  );
-
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token || !specIds) {
-      return;
-    }
-    let active = true;
-    const dates = resolveStrategyRangeDates(range);
-    const specRange = buildSpecPerformanceRange(dates.start, dates.end, PNL_TIMEZONE);
-    void fetchSpecDeploymentPerformanceList(token, specRange).then((result) => {
-      if (active) {
-        setSpecPerformanceMap(Object.fromEntries(result.items.map((item) => [item.deploymentId, item])));
-      }
-    }).catch(() => {
-      if (active) {
-        setSpecPerformanceMap({});
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [range, specIds, scopeKey, getToken]);
-
-  return (
-    <MobileMonitorSheet title={l('Strategy performance', '策略绩效')} closeLabel={l('Close strategy performance', '关闭策略绩效')} onClose={onClose}>
-        <div className={styles.sheetGrabber} />
-        <div className={styles.sheetHeader}>
-          <h2 className={styles.sheetTitle}>Performance</h2>
-          <span className={styles.smallText}>{rows.length} {l('strategies', '个策略')}</span>
-        </div>
-        <div className={styles.rangeSwitch}>
-          {([
-            ['day', l('Today', '今天')],
-            ['week', l('This week', '本周')],
-            ['month', l('This month', '本月')]
-          ] as Array<[StrategyPerformanceRange, string]>).map(([key, label]) => (
-            <button key={key} type="button" className={clsx(range === key && styles.rangeSwitchActive)} onClick={() => setRange(key)}>{label}</button>
-          ))}
-        </div>
-        <div className={styles.performanceList}>
-          {rows.map((row) => {
-            const snapshot = row.strategy.performanceSnapshot ?? null;
-            const specSnapshot = row.strategy.specDeploymentId == null ? null : specPerformanceMap[row.strategy.specDeploymentId] ?? null;
-            const pnl = specSnapshot?.netPnl ?? (snapshot ? resolveStrategyPnl(row.strategy, snapshot) : row.pnl);
-            const drawdown = specSnapshot?.maxDrawdown ?? (snapshot ? resolveStrategyDrawdown(row.strategy, snapshot) : row.drawdown);
-            const winRate = specSnapshot?.winRate ?? (snapshot ? resolveStrategyWinRate(row.strategy, snapshot) : row.winRate);
-            const trades = specSnapshot?.tradeCount ?? (snapshot ? resolveStrategyTrades(row.strategy, snapshot) : row.trades);
-            return (
-              <div key={row.strategy.id} className={styles.performanceRow}>
-                <span><strong>{row.strategy.name}</strong><small>{row.group === 'spec' ? 'Spec' : 'Legacy'} · {row.strategy.symbol}</small></span>
-                <span className={pnl >= 0 ? styles.positive : styles.negative}><strong>{formatSignedMoney(pnl)}</strong><small>DD {formatPct(drawdown)}</small></span>
-                <span><strong>{formatPct(winRate)}</strong><small>{trades} {l('trades', '笔')}</small></span>
-              </div>
-            );
-          })}
-          {!rows.length ? <div className={styles.emptyState}>{l('No strategy performance data.', '暂无策略绩效。')}</div> : null}
-        </div>
-    </MobileMonitorSheet>
-  );
-}
-
-function Field({ label, value, tone }: { label: string; value: string; tone?: 'positive' | 'negative' }) {
-  return (
-    <div className={styles.sheetField}>
-      <div className={styles.metricLabel}>{label}</div>
-      <strong className={tone === 'positive' ? styles.positive : tone === 'negative' ? styles.negative : undefined}>{value}</strong>
-    </div>
   );
 }
 

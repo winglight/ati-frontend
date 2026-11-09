@@ -42,6 +42,7 @@ try {
   const ui = render(<Provider store={store}><Harness /></Provider>);
   await waitFor(() => assert(store.getState().orders.items.length === 2, 'Initial server query completes'));
   assert(requests[0].searchParams.get('scope') === 'active', 'Active goes to backend before pagination');
+  await waitFor(() => assert(ui.getAllByRole('button', {name:'QQQ'}).length > 1, 'Wait for the filter catalog, separately from the store response'));
   fireEvent.click(ui.getAllByRole('button', { name: 'QQQ' })[0]);
   await waitFor(() => assert(store.getState().orders.items.some(item => item.id === '533'), 'QQQ server page includes opening 533'));
   const qqq = requests[requests.length - 1]!;

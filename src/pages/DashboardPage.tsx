@@ -1,6 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
-import clsx from 'clsx';
+import { Link } from 'react-router-dom';
+import LiveChartPane from '@features/workbench/LiveChartPane';
+import StrategyInspector from '@features/workbench/StrategyInspector';
+import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import type {
   PositionItem,
@@ -78,6 +81,8 @@ import { resetRiskRuleSave } from '@store/slices/riskSlice';
 
 import { addToast } from '@store/slices/toastSlice';
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
+import { fetchRiskRules, mapRiskRules } from '@services/riskApi';
+import { setRiskRules } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
@@ -102,51 +107,23 @@ const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/Sp
 const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
 
 
-function LazyOnVisible({
-  children,
-  minHeight = 240
-}: {
-  children: ReactNode;
-  minHeight?: number;
-}) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (visible) {
-      return;
-    }
-    const node = rootRef.current;
-    if (!node) {
-      return;
-    }
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '160px 0px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [visible]);
-
-  return (
-    <div ref={rootRef} style={visible ? undefined : { minHeight }}>
-      {visible ? children : null}
-    </div>
-  );
-}
-
 function DashboardPage() {
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
+  const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
+  const [strategyDetailRequest, setStrategyDetailRequest] = useState(0);
+  const chartWorkspaceRef = useRef<HTMLElement>(null);
+  const [workspaceChartHeight, setWorkspaceChartHeight] = useState(360);
+  const [chartCount, setChartCount] = useState<1 | 2 | 4>(1);
+  const [chartLocked, setChartLocked] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'strategies' | 'screeners'>('strategies');
+  useEffect(() => {
+    const node = chartWorkspaceRef.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWorkspaceChartHeight(Math.max(200, (entry.contentRect.height - 150) / (chartCount === 4 ? 2 : 1))));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [chartCount]);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const store = useStore<RootState>();
   const requestedChartSymbol = useMemo(() => {
@@ -1063,17 +1040,14 @@ function DashboardPage() {
   }, [dispatch]);
 
   const handleOpenOrderEntry = useCallback(() => {
-    dispatch(resetOrderCreation());
+    if (ordersState.submitStatus === 'succeeded') dispatch(resetOrderCreation());
     setOrderEntrySymbol(selectedSymbol ?? symbols[0]?.symbol ?? '');
     setOrderEntryOpen(true);
-  }, [dispatch, selectedSymbol, symbols]);
+  }, [dispatch, ordersState.submitStatus, selectedSymbol, symbols]);
 
   const handleCloseOrderEntry = useCallback(() => {
     setOrderEntryOpen(false);
-    setOrderEntrySymbol('');
-    orderEntrySubmissionRef.current = false;
-    dispatch(resetOrderCreation());
-  }, [dispatch]);
+  }, []);
 
   const handleSubmitOrder = useCallback(
     (payload: CreateOrderArgs) => {
@@ -1138,11 +1112,25 @@ function DashboardPage() {
     setSelectedOrder(null);
   }, []);
 
+  const riskEditorRequest = useRef(0);
   const handleConfigureRiskRule = useCallback(
-    (position: typeof positions[number]) => {
+    async (position: typeof positions[number]) => {
       const latestPosition = positions.find((item) => item.symbol === position.symbol) ?? position;
       dispatch(resetRiskRuleSave());
-      const existingRule = riskRules.find((rule) => rule.symbol === latestPosition.symbol) ?? null;
+      const request = ++riskEditorRequest.current;
+      const accessToken = getToken();
+      if (!accessToken) return;
+      let loadedRules: RiskRuleItem[];
+      try {
+        const response = await fetchRiskRules(accessToken);
+        if (request !== riskEditorRequest.current || !getToken()) return;
+        loadedRules = mapRiskRules(response.items ?? [], undefined);
+        dispatch(setRiskRules(loadedRules));
+      } catch (reason) {
+        dispatch(addToast({message: reason instanceof Error ? reason.message : '无法读取当前风控配置', variant:'error'}));
+        return;
+      }
+      const existingRule = loadedRules.find((rule) => rule.symbol === latestPosition.symbol) ?? null;
       const computed = computeRiskTargets({
         symbol: latestPosition.symbol,
         avgPrice: latestPosition.avgPrice,
@@ -1187,10 +1175,11 @@ function DashboardPage() {
       }
       setRiskRuleEditorOpen(true);
     },
-    [dispatch, positions, riskRules]
+    [dispatch, getToken, positions]
   );
 
   const handleCloseRiskRuleEditor = useCallback(() => {
+    riskEditorRequest.current += 1;
     setRiskRuleEditorOpen(false);
     setEditingRiskRule(null);
     setRiskRuleDraft(null);
@@ -1286,47 +1275,14 @@ function DashboardPage() {
           {t('dashboard.account_warning_prefix')}{accountWarning}
         </div>
       ) : null}
-      <div className={styles.layout}>
-        <section className={clsx(styles.panelSlide, styles.leftColumn)}>
-          <div className={styles.panelSlot}>
-            {accountSummary ? <AccountSummaryCard
+      <section className={styles.accountStrip} aria-label={t('dashboard.account.title')}>
+        {accountSummary ? <AccountSummaryCard
               account={accountSummary}
               activeAdapterId={activeBrokerAdapterId}
               accounts={supportsMultiAccount ? accountOptions : undefined}
               selectedAccountId={selectedAccountId}
               onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
             >
-              <PositionsPanel
-                positions={displayedPositions}
-                positionAccounts={positionAccountOptions}
-                selectedPositionAccountId={selectedPositionAccountId}
-                onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
-                symbols={symbols}
-                exitTargets={exitOverlayTargets}
-                exitAtrValues={exitAtrValues}
-                onSelectSymbol={handleSelectSymbol}
-                onConfigureRiskRule={handleConfigureRiskRule}
-                onQuickClosePosition={handleQuickClosePosition}
-                onQuickReversePosition={handleQuickReversePosition}
-                onRefresh={handleRefreshPositions}
-                quickCloseStatus={positionCloseStatus}
-                quickCloseError={positionCloseError}
-                quickReverseStatus={positionReverseStatus}
-                quickReverseError={positionReverseError}
-                watchlistGroups={watchlistGroups}
-                watchlistStatus={watchlistStatus}
-                watchlistError={watchlistError}
-                watchlistSaving={watchlistSaving}
-                onCreateWatchlistGroup={handleCreateWatchlistGroup}
-                onRenameWatchlistGroup={handleRenameWatchlistGroup}
-                onDeleteWatchlistGroup={handleDeleteWatchlistGroup}
-                onReorderWatchlistGroups={handleReorderWatchlistGroups}
-                onAddWatchlistItem={handleAddWatchlistItem}
-                onUpdateWatchlistItem={handleUpdateWatchlistItem}
-                onDeleteWatchlistItem={handleDeleteWatchlistItem}
-                onMoveWatchlistItem={handleMoveWatchlistItem}
-                watchlistTokenProvider={provideWatchlistToken}
-              />
             </AccountSummaryCard> : (
               <div role="status">
                 {accountStatus === 'loading' || accountStatus === 'idle' ? (
@@ -1341,14 +1297,44 @@ function DashboardPage() {
                 )}
               </div>
             )}
+      </section>
+      <div className={styles.workbench}>
+        <aside className={styles.strategyRail} aria-label="策略与扫描器">
+          <div className={styles.workspaceTabs} role="tablist" aria-label="策略工作区">
+            <button type="button" role="tab" aria-selected={sidebarTab === 'strategies'} onClick={() => setSidebarTab('strategies')}>策略</button>
+            {screenersVisible ? <button type="button" role="tab" aria-selected={sidebarTab === 'screeners'} onClick={() => setSidebarTab('screeners')}>Screener</button> : null}
           </div>
-        </section>
-        <section className={clsx(styles.panelSlide, styles.rightColumn)}>
+          <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
+            {sidebarTab === 'strategies' || !screenersVisible ? <SpecStrategiesPanel
+              compact selectedId={currentStrategy?.deployment.deploymentId}
+              detailRequest={strategyDetailRequest}
+              onSelect={(strategy) => {
+                setCurrentStrategy(strategy);
+                if (!chartLocked && strategy.symbol !== '—') {
+                  handleSelectSymbol(strategy.symbol);
+                  const timeframe = strategy.deployment.subscriptionBindings.find((binding) => binding.timeframe)?.timeframe;
+                  if (typeof timeframe === 'string') handleTimeframeChange(timeframe);
+                }
+              }}
+              onSelectionUpdated={setCurrentStrategy}
+            /> : <ScreenersPanel />}
+          </Suspense>
+        </aside>
+        <section ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label="行情工作区">
+          <div className={styles.workspaceBar}>
+            <span><strong>{effectiveSymbol || '选择品种'}</strong> · {chartTimeframe}</span>
+            <div className={styles.toolbar}>
+              <div role="group" aria-label="图表布局">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={styles.secondaryButton} aria-pressed={chartCount === count} onClick={() => setChartCount(count)}>{count} 图</button>)}</div>
+              <button type="button" className={styles.secondaryButton} aria-pressed={chartLocked} onClick={() => setChartLocked((value) => !value)} title="锁定后切换策略不改变当前图表">{chartLocked ? '已锁定图表' : '跟随当前策略'}</button>
+              <button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{monitorActive ? '收起行情' : '打开行情'}</button>
+            </div>
+          </div>
+          <div className={styles.chartGrid} data-count={chartCount}>
           {monitorActive ? (
             <div id="market-monitor" className={styles.panelSlot}>
-              <LazyOnVisible minHeight={360}>
+
                 <Suspense fallback={null}>
-                  <MarketMonitorPanel
+                  <MarketMonitorPanel viewportHeight={workspaceChartHeight}
                     symbols={symbols}
                     selectedSymbol={effectiveSymbol}
                     timeframes={timeframes}
@@ -1389,11 +1375,54 @@ function DashboardPage() {
                     exitTarget={selectedExitTarget}
                   />
                 </Suspense>
-              </LazyOnVisible>
+
             </div>
           ) : null}
-          <div className={styles.panelSlot}>
-            <OrdersPanel
+
+          {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
+          </div>
+          {!monitorActive ? <div className={styles.empty}>行情已收起。打开后读取当前品种并订阅实时推送。</div> : null}
+        </section>
+        <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
+          onOpenDetail={() => setStrategyDetailRequest((value) => value + 1)} />
+        <section className={styles.tradingDesk} aria-label="全账户持仓与订单">
+          <div className={styles.deskHeading}><strong>持仓与订单</strong><span>全账户范围 · 选择策略不改变账户口径</span><Link to="/orders">全部交易记录 →</Link></div>
+          <div className={styles.deskPanels}>
+            <div className={styles.positionWorkspace}>
+              <PositionsPanel compact
+                positions={displayedPositions}
+                positionAccounts={positionAccountOptions}
+                selectedPositionAccountId={selectedPositionAccountId}
+                onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
+                symbols={symbols}
+                exitTargets={exitOverlayTargets}
+                exitAtrValues={exitAtrValues}
+                onSelectSymbol={handleSelectSymbol}
+                onConfigureRiskRule={handleConfigureRiskRule}
+                onQuickClosePosition={handleQuickClosePosition}
+                onQuickReversePosition={handleQuickReversePosition}
+                onRefresh={handleRefreshPositions}
+                quickCloseStatus={positionCloseStatus}
+                quickCloseError={positionCloseError}
+                quickReverseStatus={positionReverseStatus}
+                quickReverseError={positionReverseError}
+                watchlistGroups={watchlistGroups}
+                watchlistStatus={watchlistStatus}
+                watchlistError={watchlistError}
+                watchlistSaving={watchlistSaving}
+                onCreateWatchlistGroup={handleCreateWatchlistGroup}
+                onRenameWatchlistGroup={handleRenameWatchlistGroup}
+                onDeleteWatchlistGroup={handleDeleteWatchlistGroup}
+                onReorderWatchlistGroups={handleReorderWatchlistGroups}
+                onAddWatchlistItem={handleAddWatchlistItem}
+                onUpdateWatchlistItem={handleUpdateWatchlistItem}
+                onDeleteWatchlistItem={handleDeleteWatchlistItem}
+                onMoveWatchlistItem={handleMoveWatchlistItem}
+                watchlistTokenProvider={provideWatchlistToken}
+              />
+            </div>
+            <div className={styles.orderWorkspace}>
+            <OrdersPanel compact
               orders={orders}
               onFilterChange={handleOrderFiltersChange}
               onSelectSymbol={handleSelectSymbol}
@@ -1404,24 +1433,8 @@ function DashboardPage() {
               syncInProgress={ordersState.syncStatus === 'loading'}
               onCreateOrder={handleOpenOrderEntry}
             />
-          </div>
-          <div className={styles.panelSlot}>
-            <LazyOnVisible minHeight={260}>
-              <Suspense fallback={null}>
-                <SpecStrategiesPanel />
-              </Suspense>
-            </LazyOnVisible>
-          </div>
-
-          {screenersVisible ? (
-            <div className={styles.panelSlot}>
-              <LazyOnVisible minHeight={280}>
-                <Suspense fallback={null}>
-                  <ScreenersPanel />
-                </Suspense>
-              </LazyOnVisible>
             </div>
-          ) : null}
+          </div>
         </section>
       </div>
       {/* Asset exit prices come from the SPEC runtime. */}
@@ -1439,8 +1452,7 @@ function DashboardPage() {
         </Suspense>
       ) : null}
       <Suspense fallback={null}>
-        {orderEntryOpen ? (
-          <OrderEntryModal
+        <OrderEntryModal
             open={orderEntryOpen}
             symbols={orderEntrySymbols}
             defaultSymbol={orderEntrySymbol || selectedSymbol || orderEntrySymbols[0]?.symbol}
@@ -1449,7 +1461,6 @@ function DashboardPage() {
             onSubmit={handleSubmitOrder}
             onClose={handleCloseOrderEntry}
           />
-        ) : null}
         {orderDetailOpen ? (
           <OrderDetailModal
             open={orderDetailOpen}
