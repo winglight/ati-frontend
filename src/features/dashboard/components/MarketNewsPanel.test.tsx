@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import i18n from '@i18n';
-import MarketNewsPanel from './MarketNewsPanel';
+import MarketNewsPanel, { formatNewsAge } from './MarketNewsPanel';
 
 const originalFetch = globalThis.fetch;
 const requests: Array<{ url: URL; signal?: AbortSignal | null; finish: (response: Response) => void }> = [];
@@ -11,6 +11,11 @@ globalThis.fetch = (input, init) => new Promise(resolve => {
 });
 
 try {
+  assert.equal(formatNewsAge(1000, 4000, 'en'), '3 sec. ago');
+  assert.equal(formatNewsAge(1000, 61000, 'en'), '1 min. ago');
+  assert.equal(formatNewsAge(1000, 7201000, 'en'), '2 hr. ago');
+  assert.equal(formatNewsAge(1000, 1000, 'zh-CN'), '0秒前');
+  assert.equal(formatNewsAge(10000, 1000, 'en'), '0 sec. ago');
   await i18n.changeLanguage('en');
   const view = render(<MarketNewsPanel key="MNQ" token="synthetic-news-token" symbol="MNQ" />);
   assert.equal(requests.length, 1);
@@ -30,8 +35,8 @@ try {
   });
   const panel = view.getByRole('complementary', { name: 'Recent news' });
   assert.ok(within(panel).getByText('Current symbol headline'));
-  assert.ok(within(panel).getByText('FinancialJuice'));
-  assert.ok(within(panel).getByText('AAPL · FinancialJuice headlines from the last 24 hours'));
+  assert.equal(within(panel).queryByText('FinancialJuice'), null);
+  assert.equal(within(panel).queryByText('AAPL · FinancialJuice headlines from the last 24 hours'), null);
   assert.equal(within(panel).queryByText('Stale symbol headline'), null);
   assert.equal(requests.length, 2);
 
@@ -43,7 +48,7 @@ try {
       source: 'FinancialJuice', published_at: '2026-11-05T17:00:00Z'
     }] })));
   });
-  assert.ok(within(panel).getByText('Market headlines · FinancialJuice · Last 24 hours'));
+  assert.equal(within(panel).queryByText('Market headlines · FinancialJuice · Last 24 hours'), null);
   assert.ok(within(panel).getByText('Treasury yields rise'));
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Refresh news' }));
@@ -88,6 +93,10 @@ try {
   assert.ok(details.getByRole('dialog'), 'clicking content keeps the modal open');
   fireEvent.click(dialog.parentElement!);
   assert.equal(details.queryByRole('dialog'), null, 'backdrop closes details');
+  fireEvent.click(trigger);
+  await act(async () => requests[4].finish(new Response(JSON.stringify({ ...article, content: article.title, source_url: 'https://www.financialjuice.com/news/fixture' }))));
+  assert.ok(details.getByText(i18n.t('dashboard.news.headlineOnly')));
+  assert.ok(details.getByRole('link', {name: 'Read the original article'}));
 } finally {
   cleanup();
   globalThis.fetch = originalFetch;
