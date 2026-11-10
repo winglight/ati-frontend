@@ -41,6 +41,7 @@ globalThis.__sessionMock={
   fetchSpecDeployments:async(token)=>{assert.ok(token);deploymentReads++;if(pendingDeployments)return pendingDeployments;return records;},
   fetchSpecDeploymentDailyMetrics:async(token,ids)=>{assert.ok(token);metricReads++;return ids.map(deploymentId=>({deploymentId,dailyPnl:1,dailyTrades:1}));},
   mapSpecDeploymentSummary:x=>x,
+  dailyMetricsIssueCodes:quality=>(quality?.issues??[]).map(issue=>issue.code),
   startSpecDeployment:()=>{throw Error('no mutations');}, stopSpecDeployment:()=>{throw Error('no mutations');},
   SpecApiError:class extends Error {},
   subscribeWebSocket:options=>{const subscription={options,send:()=>true,dispose:()=>{subscription.disposed=true;}};sockets.push(subscription);return subscription;},

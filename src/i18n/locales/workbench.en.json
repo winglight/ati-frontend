@@ -361,5 +361,7 @@
   "成交时间": "Filled at",
   "委托时间": "Placed at",
   "订单策略": "Strategy",
-  "未知策略": "Unknown strategy"
+  "未知策略": "Unknown strategy",
+  "本页活动订单": "Active orders on page",
+  "盈亏数据不可用，请查看策略详情中的账本质量；不以零代替缺失数据。": "PnL unavailable. Check ledger quality in strategy details; missing data is not zero."
 }

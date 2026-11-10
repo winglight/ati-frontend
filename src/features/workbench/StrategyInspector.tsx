@@ -16,9 +16,10 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   const deployment = strategy?.deployment;
   const alert = deployment ? resolveSpecStrategyAlert(deployment, deployment.runtimeLogGroups) : null;
   const linkedOrders = orders.filter((order) => order.deploymentId === deployment?.deploymentId);
-  const working = linkedOrders.filter((order) => order.status === 'working' || order.status === 'pending');
+  // Match the orders API's active scope, which includes filled orders.
+  const activeOrders = linkedOrders.filter((order) => !['cancelled', 'inactive', 'rejected'].includes(order.status));
   // Account net positions alone cannot prove strategy ownership.
-  const symbolPositions = positions.filter((position) => position.symbol === strategy?.symbol);
+  const symbolPositions = positions.filter((position) => position.symbol === strategy?.symbol && Number.isFinite(position.quantity) && position.quantity !== 0);
   return <aside className={styles.inspector} aria-label={wt("当前策略摘要")}>
     <header className={styles.header}>{wt("当前策略")}<span>{deployment?.status ?? wt("未选择")}</span></header>
     {!strategy || !deployment ? <div className={styles.empty}>{wt("从左侧选择策略，查看当前状态、待处理问题与执行上下文。")}</div> : <>
@@ -29,7 +30,11 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
       <div className={styles.body}>
         {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={()=>onOpenDetail(alert.target==='events'?'events':'configuration')}>{wt("查看影响与处理入口 →")}</button></div> : <p className={styles.status}>{deployment.status === 'running' ? wt("策略运行中，等待或处理下一次决策。") : wt("策略当前未运行。")}</p>}
         {tab === 'overview' ? <>
-          <dl className={styles.metrics}><div><dt>{wt("策略日内盈亏")}</dt><dd data-tone={strategy.dailyPnl==null||strategy.dailyPnl===0?'neutral':strategy.dailyPnl>0?'positive':'negative'}>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>{wt("本页在途委托")}</dt><dd>{working.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
+          <dl className={styles.metrics}><div><dt>{wt("策略日内盈亏")}</dt><dd data-tone={strategy.dailyPnl==null||strategy.dailyPnl===0?'neutral':strategy.dailyPnl>0?'positive':'negative'}>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>{wt("本页活动订单")}</dt><dd>{activeOrders.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
+          {strategy.dailyPnl == null && <p className={styles.hint} role="status">
+            {strategy.metricsError || wt("盈亏数据不可用，请查看策略详情中的账本质量；不以零代替缺失数据。")}
+            {strategy.qualityIssueCodes?.length ? ` (${strategy.qualityIssueCodes.join(', ')})` : ''}
+          </p>}
           <p className={styles.hint}>{wt("委托数量限当前已载入页；同品种账户净持仓不代表策略归属。完整持仓、盈亏与账本质量见策略详情。")}</p>
         </> : null}
         {tab === 'events' ? <div className={styles.events}>{Object.values(deployment.runtimeLogGroups ?? {}).flat().slice(0, 3).map((event, index) => <article key={event.id ?? index}><strong>{event.eventName}</strong><p>{event.occurredAt ?? '—'}</p></article>)}<button type="button" onClick={()=>onOpenDetail('events')}>{wt("完整运行事件 →")}</button></div> : null}

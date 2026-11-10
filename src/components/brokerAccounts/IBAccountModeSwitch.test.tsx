@@ -43,6 +43,7 @@ try {
   const ui = render(<IBAccountModeSwitch token="fixture" profileId="ibkr_paper" readOnly={false} />);
   await waitFor(() => assert.equal((ui.getByRole('button', { name: 'Switch to LIVE' }) as HTMLButtonElement).disabled, false));
   assert((ui.getByRole('button', { name: 'Switch to PAPER' }) as HTMLButtonElement).disabled);
+  assert.equal(ui.getByRole('button', { name: 'Refresh switch status' }).className, ui.getByRole('button', { name: 'Switch to PAPER' }).className, 'refresh uses the shared secondary button style');
   fireEvent.click(ui.getByRole('button', { name: 'Switch to LIVE' }));
   fireEvent.click(ui.getByRole('button', { name: 'Cancel' }));
   assert.equal(writes.length, 0);
