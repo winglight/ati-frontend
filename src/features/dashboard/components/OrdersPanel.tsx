@@ -7,9 +7,11 @@ import styles from './OrdersPanel.module.css';
 import OrderSummaryCard from '@components/OrderSummaryCard';
 import type { OrderItem } from '../types';
 import WorkspaceOrdersTable from '@features/workbench/WorkspaceOrdersTable';
+import type {OrderDeploymentNames} from '@features/workbench/orderTablePresentation';
 
 interface OrdersPanelProps {
   compact?: boolean;
+  deploymentNames?: OrderDeploymentNames;
   orders: OrderItem[];
   onSelectSymbol: (symbol: string) => void;
   onViewDetail: (order: OrderItem) => void;
@@ -56,6 +58,7 @@ const compareStrategyCandidate = (left: { priority: number; label: string }, rig
 
 function OrdersPanel({
   compact = false,
+  deploymentNames,
   orders,
   onSelectSymbol,
   onViewDetail,
@@ -182,7 +185,7 @@ function OrdersPanel({
     setSelectedStrategy(strategy);
   };
 
-  if(compact)return <WorkspaceOrdersTable orders={visibleOrders} onSelectSymbol={onSelectSymbol} onViewDetail={onViewDetail} onCancel={onCancel}/>;
+  if(compact)return <WorkspaceOrdersTable orders={visibleOrders} deploymentNames={deploymentNames} onSelectSymbol={onSelectSymbol} onViewDetail={onViewDetail} onCancel={onCancel}/>;
 
   return (
     <PanelCard
@@ -289,3 +292,4 @@ function OrdersPanel({
 }
 
 export default OrdersPanel;
+

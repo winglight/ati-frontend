@@ -90,6 +90,7 @@ import { setRiskRules } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
+import {useOrderDeploymentNames} from '../hooks/useOrderDeploymentNames';
 import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { useWatchlistRealtime } from '../hooks/useWatchlistRealtime';
 import { useTranslation } from 'react-i18next';
@@ -169,6 +170,7 @@ function DashboardPage() {
   );
   const ordersState = useAppSelector((state) => state.orders);
   const orders = useMemo(() => ordersState.items, [ordersState.items]);
+  const orderDeploymentNames = useOrderDeploymentNames(orders);
   const riskState = useAppSelector((state) => state.risk);
   const riskRules = riskState.rules;
 
@@ -1441,7 +1443,7 @@ function DashboardPage() {
                 quickReverseError={positionReverseError}
               />
           }
-          orders={<OrdersPanel compact orders={orders} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}
+          orders={<OrdersPanel compact orders={orders} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}
         />
       </div>
       <Modal open={watchlistOpen} onClose={()=>setWatchlistOpen(false)} title={wt('管理自选列表')} size="lg">
@@ -1519,4 +1521,5 @@ function AuthenticatedDashboardPage() {
 }
 
 export default AuthenticatedDashboardPage;
+
 

@@ -30,6 +30,7 @@ import {
 } from '@store/slices/ordersSlice';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
+import {useOrderDeploymentNames} from '../hooks/useOrderDeploymentNames';
 
 const ExecutionPerformance=lazy(()=>import('@features/reports/ReportsPage'));
 
@@ -65,6 +66,7 @@ function OrdersPage() {
   const [filtersOpen,setFiltersOpen]=useState(false);
   const positions=useAppSelector(state=>state.account.positions);
   const ordersState = useAppSelector((state) => state.orders);
+  const orderDeploymentNames = useOrderDeploymentNames(ordersState.items);
   const authToken = useAppSelector((state) => state.auth.token);
   const symbols = useAppSelector((state) => state.market.symbols);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
@@ -406,7 +408,7 @@ function OrdersPage() {
           ) : null}
           {ordersState.items.length > 0 ? (
             <div className={styles.cardsScroll}>
-              <WorkspaceOrdersTable orders={ordersState.items} onSelectSymbol={handleSelectSymbolFilter} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder}/>
+              <WorkspaceOrdersTable orders={ordersState.items} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbolFilter} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder}/>
 
             </div>
           ) : null}
@@ -468,3 +470,4 @@ function OrdersPage() {
 }
 
 export default OrdersPage;
+

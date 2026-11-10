@@ -17,7 +17,8 @@
     "test:screeners-feed": "node tests/session-subscription-feed-dom.cjs",
     "audit:workbench": "node scripts/audit-workbench.mjs",
     "test:workbench": "node tests/workbench/browser-check.cjs",
-    "test:workbench:live": "node tests/workbench/live-parity-check.cjs"
+    "test:workbench:live": "node tests/workbench/live-parity-check.cjs",
+    "test:order-table": "rm -rf .tests-dist && tsc -p tsconfig.order-table-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist"
   },
   "dependencies": {
     "@nullarch/resin": "0.2.2",

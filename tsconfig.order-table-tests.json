@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.tests.json",
+  "compilerOptions": {
+    "outDir": "./.tests-dist",
+    "types": [
+      "vite/client",
+      "node"
+    ]
+  },
+  "include": [
+    "src/features/workbench/WorkspaceOrdersTable.test.tsx",
+    "src/hooks/useOrderDeploymentNames.test.tsx",
+    "src/features/dashboard/components/OrdersPanel*.test.tsx",
+    "src/types/**/*.d.ts",
+    "types/**/*.d.ts",
+    "packages/ui-kit/src/**/*.ts",
+    "packages/ui-kit/src/**/*.tsx"
+  ]
+}

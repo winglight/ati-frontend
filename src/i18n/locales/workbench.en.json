@@ -353,5 +353,13 @@
   "筛选与管理": "Filters & management",
   "策略与风控": "Strategy & risk tools",
   "持仓 {{quantity}}": "Position {{quantity}}",
-  "策略日内盈亏（已实现 + 持仓浮盈亏）": "Strategy daily PnL (realized + unrealized)"
+  "策略日内盈亏（已实现 + 持仓浮盈亏）": "Strategy daily PnL (realized + unrealized)",
+  "品种/方向": "Symbol/side",
+  "成交/数量": "Fill/Qty",
+  "费用": "Fees",
+  "动作/原因": "Action/reason",
+  "成交时间": "Filled at",
+  "委托时间": "Placed at",
+  "订单策略": "Strategy",
+  "未知策略": "Unknown strategy"
 }
