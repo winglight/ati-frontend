@@ -7,7 +7,8 @@ data owners stay native. */
   background:var(--color-background,#f4f6f9);
   color:var(--color-text-primary,#263248);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
-  font-size:14px
+  font-size:16px;
+  line-height:1.5
 }
 .mobileFrame {
   position:relative;
@@ -53,18 +54,18 @@ data owners stay native. */
   background:transparent;
   padding:0;
   letter-spacing:-.5px;
-  font-size:20px!important;
+  font-size:22px!important;
   font-weight:700;
   color:#364b6b!important;
   white-space:nowrap
 }
 .brand small {
-  font-size:12px;
+  font-size:15px;
   font-weight:600;
   letter-spacing:0
 }
 .environmentBadge {
-  font-size:11px;
+  font-size:14px;
   color:#937946;
   background:#f8f2e5;
   padding:3px 5px;
@@ -97,7 +98,7 @@ data owners stay native. */
   padding:0 4px;
   background:#c65b66;
   color:white;
-  font-size:10px
+  font-size:13px
 }
 .pager {
   height:100%;
@@ -124,14 +125,14 @@ data owners stay native. */
 }
 .pageTitle {
   margin:0;
-  font-size:23px;
+  font-size:25px;
   font-weight:650;
   line-height:1.2;
   letter-spacing:-.5px
 }
 .pageSub {
   margin:8px 0 0;
-  font-size:12px;
+  font-size:15px;
   line-height:1.5;
   color:var(--color-text-secondary)
 }
@@ -149,7 +150,7 @@ data owners stay native. */
   align-items:center;
   gap:8px;
   margin:0 0 15px;
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .accountHeading button {
@@ -167,7 +168,7 @@ data owners stay native. */
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-  font-size:12px;
+  font-size:15px;
   font-weight:550
 }
 .accountHeading>span {
@@ -175,7 +176,7 @@ data owners stay native. */
   align-items:center;
   gap:5px;
   white-space:nowrap;
-  font-size:11px
+  font-size:14px
 }
 .accountHeading i {
   width:5px;
@@ -192,16 +193,17 @@ data owners stay native. */
 }
 .heroTopRow {
   display:flex;
+  flex-wrap:wrap;
   justify-content:space-between;
   align-items:flex-end;
   gap:8px
 }
 .heroLabel,.todayMetric>span {
-  font-size:13px;
+  font-size:16px;
   color:var(--color-text-secondary)
 }
 .heroValue {
-  font-size:32px;
+  font-size:36px;
   font-weight:650;
   letter-spacing:-.8px;
   margin-top:6px;
@@ -209,13 +211,14 @@ data owners stay native. */
   font-variant-numeric:tabular-nums
 }
 .todayMetric {
+  margin-left:auto;
   display:flex;
   flex-direction:column;
   align-items:flex-end;
   gap:6px
 }
 .heroDelta {
-  font-size:23px;
+  font-size:25px;
   font-weight:650;
   letter-spacing:-.5px;
   font-variant-numeric:tabular-nums
@@ -232,7 +235,7 @@ data owners stay native. */
   color:var(--color-primary)!important
 }
 .equityPreview small {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .equitySparkline {
@@ -272,7 +275,7 @@ data owners stay native. */
   border:0;
   border-bottom:3px solid transparent;
   background:transparent;
-  font-size:12px;
+  font-size:15px;
   font-weight:600;
   color:var(--color-text-secondary)
 }
@@ -296,10 +299,10 @@ data owners stay native. */
 }
 .heroMetrics span {
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .heroMetrics strong {
-  font-size:17px;
+  font-size:19px;
   font-weight:600;
   overflow-wrap:anywhere
 }
@@ -312,7 +315,7 @@ data owners stay native. */
 }
 .sectionHeader h3 {
   margin:0;
-  font-size:15px;
+  font-size:17px;
   font-weight:600
 }
 .linkButton {
@@ -320,7 +323,7 @@ data owners stay native. */
   background:transparent;
   color:var(--color-primary)!important;
   padding:4px 2px;
-  font-size:12px!important;
+  font-size:15px!important;
   min-height:28px;
   cursor:pointer
 }
@@ -339,19 +342,19 @@ data owners stay native. */
   min-height:44px;
   min-width:42px;
   padding:7px 14px;
-  font-size:13px;
+  font-size:16px;
   font-weight:600;
   border-radius:5px;
   flex-shrink:0
 }
 .positionSwitcher button:first-child {
   margin-right:auto;
-  font-size:22px;
+  font-size:24px;
   font-weight:400
 }
 .positionSwitcher button:last-child {
   margin-left:auto;
-  font-size:22px;
+  font-size:24px;
   font-weight:400
 }
 .positionSwitcher button[aria-pressed=true] {
@@ -386,12 +389,12 @@ data owners stay native. */
   border:0;
   background:transparent;
   padding:0;
-  font-size:16px!important;
+  font-size:18px!important;
   font-weight:650
 }
 .sidePill,.sidePillSell {
   color:#23856e;
-  font-size:11px;
+  font-size:14px;
   font-weight:600
 }
 .sidePillSell {
@@ -403,14 +406,14 @@ data owners stay native. */
 }
 .positionPnl strong {
   display:block;
-  font-size:23px;
+  font-size:25px;
   font-weight:650;
   letter-spacing:-.5px
 }
 .positionPnl small {
   display:block;
   margin-top:4px;
-  font-size:11px;
+  font-size:14px;
   color:var(--color-text-secondary)
 }
 .positionPrices {
@@ -425,11 +428,11 @@ data owners stay native. */
   gap:6px
 }
 .positionPrices span {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .positionPrices strong {
-  font-size:13px;
+  font-size:16px;
   font-weight:600;
   overflow-wrap:anywhere
 }
@@ -447,7 +450,7 @@ data owners stay native. */
   border:1px solid var(--color-border-subtle);
   border-radius:5px;
   background:#fff;
-  font-size:13px;
+  font-size:16px;
   font-weight:550
 }
 .quickAction:last-child {
@@ -470,7 +473,7 @@ data owners stay native. */
   gap:6px
 }
 .watchlistLabel h3 {
-  font-size:13px;
+  font-size:16px;
   font-weight:550;
   color:var(--color-text-secondary);
   margin:0
@@ -503,16 +506,16 @@ data owners stay native. */
   scroll-snap-align:start
 }
 .watchQuote strong {
-  font-size:12px;
+  font-size:15px;
   font-weight:600
 }
 .watchQuote span {
-  font-size:16px;
+  font-size:18px;
   font-weight:600;
   font-variant-numeric:tabular-nums
 }
 .watchQuote small {
-  font-size:11px
+  font-size:14px
 }
 .issueStrip {
   display:flex;
@@ -529,11 +532,11 @@ data owners stay native. */
   text-align:left
 }
 .issueStrip strong {
-  font-size:12px;
+  font-size:15px;
   white-space:nowrap
 }
 .issueStrip>span {
-  font-size:11px
+  font-size:14px
 }
 .issueStrip b {
   margin-left:auto;
@@ -559,7 +562,7 @@ data owners stay native. */
   border-radius:4px;
   background:transparent;
   color:var(--color-text-secondary)!important;
-  font-size:13px;
+  font-size:16px;
   font-weight:600;
   padding:6px 4px
 }
@@ -574,7 +577,7 @@ data owners stay native. */
   align-items:center;
   gap:6px;
   padding:4px 0 15px;
-  font-size:11px;
+  font-size:14px;
   color:var(--color-text-secondary)
 }
 .compactStats strong {
@@ -591,11 +594,11 @@ data owners stay native. */
   width:100%;
   border-collapse:collapse;
   table-layout:fixed;
-  font-size:13px
+  font-size:16px
 }
 .mobileOrderTable th {
   color:var(--color-text-secondary);
-  font-size:11px;
+  font-size:14px;
   font-weight:500;
   text-align:left;
   padding:10px 2px;
@@ -623,30 +626,30 @@ data owners stay native. */
   text-align:right
 }
 .mobileOrderTable .symbolButton {
-  font-size:14px!important
+  font-size:16px!important
 }
 .mobileOrderTable td>b {
-  font-size:10px
+  font-size:13px
 }
 .mobileOrderTable td>strong {
-  font-size:15px;
+  font-size:17px;
   font-weight:600
 }
 .mobileOrderTable small {
   display:block;
   color:var(--color-text-secondary);
-  font-size:11px;
+  font-size:14px;
   line-height:1.5;
   margin-top:5px
 }
 .mobileOrderTable .linkButton,.textActionDanger {
-  font-size:11px!important;
+  font-size:14px!important;
   min-height:28px;
   padding:3px 4px
 }
 .orderId {
   display:block;
-  font-size:10px;
+  font-size:13px;
   color:var(--color-text-secondary);
   white-space:nowrap;
   text-overflow:ellipsis;
@@ -660,7 +663,7 @@ data owners stay native. */
   border-radius:3px;
   background:#edf0f4;
   color:#738095;
-  font-size:11px;
+  font-size:14px;
   white-space:nowrap
 }
 .orderStatus[data-status=working],.orderStatus[data-status=pending] {
@@ -684,11 +687,11 @@ data owners stay native. */
   justify-content:space-between;
   margin:15px 0;
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .orderHint {
   margin:18px 0 12px;
-  font-size:12px;
+  font-size:15px;
   line-height:1.7;
   color:var(--color-text-secondary)
 }
@@ -702,7 +705,7 @@ data owners stay native. */
   border:1px solid var(--color-border-subtle);
   border-radius:5px;
   background:#f6f8fc;
-  font-size:13px;
+  font-size:16px;
   font-weight:550
 }
 .ghostButton,.primaryButton {
@@ -711,7 +714,7 @@ data owners stay native. */
   border-radius:5px;
   padding:8px 12px;
   background:#fff;
-  font-size:13px;
+  font-size:16px;
   font-weight:550
 }
 .primaryButton {
@@ -739,14 +742,14 @@ data owners stay native. */
 }
 .calendarSummary span {
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .calendarSummary strong {
-  font-size:26px;
+  font-size:28px;
   font-weight:650
 }
 .calendarSummary>div:last-child strong {
-  font-size:17px;
+  font-size:19px;
   margin-bottom:7px
 }
 .monthNavButton {
@@ -755,7 +758,7 @@ data owners stay native. */
   border:0;
   background:transparent;
   color:var(--color-text-secondary)!important;
-  font-size:26px!important
+  font-size:28px!important
 }
 .calendarSwipeArea {
   touch-action:pan-y
@@ -767,7 +770,7 @@ data owners stay native. */
   text-align:center;
   margin:10px 0;
   color:#8a9bb5;
-  font-size:12px
+  font-size:15px
 }
 .calendarGrid {
   display:grid;
@@ -785,7 +788,7 @@ data owners stay native. */
   border-radius:5px;
   background:#f5f7fa;
   color:#9daac0!important;
-  font-size:12px
+  font-size:15px
 }
 .calendarDay:disabled {
   opacity:1!important
@@ -811,7 +814,7 @@ data owners stay native. */
   color:var(--color-primary)!important
 }
 .dayPnl {
-  font-size:14px;
+  font-size:16px;
   font-weight:550
 }
 .swipeHint {
@@ -819,7 +822,7 @@ data owners stay native. */
   justify-content:space-between;
   margin:11px 0;
   color:var(--color-text-secondary);
-  font-size:11px
+  font-size:14px
 }
 .selectedDay {
   display:flex;
@@ -836,11 +839,11 @@ data owners stay native. */
   gap:6px
 }
 .selectedDay span {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .selectedDay strong {
-  font-size:19px
+  font-size:21px
 }
 .reviewActions {
   display:grid;
@@ -857,6 +860,7 @@ data owners stay native. */
 }
 .serviceSummary {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
   gap:10px;
@@ -868,7 +872,7 @@ data owners stay native. */
   border-radius:5px;
   background:#f7f9fc;
   color:var(--color-text-secondary)!important;
-  font-size:11px
+  font-size:14px
 }
 .serviceSummary>span {
   display:flex;
@@ -887,7 +891,8 @@ data owners stay native. */
   background:#51a78f
 }
 .serviceSummary strong {
-  font-size:11px;
+  margin-left:auto;
+  font-size:14px;
   font-weight:500;
   white-space:nowrap
 }
@@ -917,12 +922,12 @@ data owners stay native. */
   color:#8298d8
 }
 .serviceGrid strong {
-  font-size:14px;
+  font-size:16px;
   font-weight:600
 }
 .serviceGrid small {
   color:var(--color-text-secondary);
-  font-size:12px;
+  font-size:15px;
   max-width:100%;
   overflow:hidden;
   text-overflow:ellipsis;
@@ -933,7 +938,7 @@ data owners stay native. */
   justify-content:space-between;
   gap:10px;
   margin-top:29px;
-  font-size:11px;
+  font-size:14px;
   color:var(--color-text-secondary)
 }
 .moreFooter a,.moreLinks a {
@@ -946,7 +951,7 @@ data owners stay native. */
   justify-content:space-between;
   gap:12px;
   margin-top:18px;
-  font-size:11px
+  font-size:14px
 }
 .bottomNav {
   position:absolute;
@@ -961,6 +966,7 @@ data owners stay native. */
 }
 .navButton {
   position:relative;
+  min-width:0;
   flex:1;
   display:flex;
   flex-direction:column;
@@ -971,7 +977,7 @@ data owners stay native. */
   border:0;
   background:transparent;
   color:#8090a8!important;
-  font-size:11px!important;
+  font-size:14px!important;
   font-weight:500
 }
 .navIcon {
@@ -1000,7 +1006,7 @@ data owners stay native. */
   color:#c65b66!important
 }
 .smallText,.metricLabel,.listSub {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary);
   line-height:1.5
 }
@@ -1008,7 +1014,7 @@ data owners stay native. */
   padding:20px 8px;
   min-height:60px;
   color:var(--color-text-secondary);
-  font-size:13px;
+  font-size:16px;
   text-align:center;
   border-bottom:1px solid var(--color-border-subtle);
   background:#fafbfd;
@@ -1022,7 +1028,7 @@ data owners stay native. */
   border-radius:4px;
   background:#f0f2f5;
   color:var(--color-text-secondary);
-  font-size:11px
+  font-size:14px
 }
 .logCard {
   padding:13px 0;
@@ -1033,7 +1039,7 @@ data owners stay native. */
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  font-size:13px;
+  font-size:16px;
   font-weight:600
 }
 .listSub {
@@ -1053,7 +1059,7 @@ data owners stay native. */
   border:1px solid var(--color-border-subtle);
   border-radius:4px;
   background:#f6f8fc;
-  font-size:12px
+  font-size:15px
 }
 .aiResult {
   padding:12px;
@@ -1061,7 +1067,7 @@ data owners stay native. */
   background:#f6f8fc;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
-  font-size:13px;
+  font-size:16px;
   line-height:1.6
 }
 .sheetBackdrop {
@@ -1085,7 +1091,7 @@ data owners stay native. */
   background:white;
   border-radius:10px 10px 0 0;
   color:var(--color-text-primary);
-  font-size:13px
+  font-size:16px
 }
 .fullscreenSheet {
   inset:0 auto 0 50%;
@@ -1112,7 +1118,7 @@ data owners stay native. */
   color:var(--color-primary)
 }
 .sheetNavigation strong {
-  font-size:15px;
+  font-size:17px;
   font-weight:600
 }
 .sheetGrabber {
@@ -1130,7 +1136,7 @@ data owners stay native. */
   margin:15px 0
 }
 .sheetTitle {
-  font-size:19px;
+  font-size:21px;
   font-weight:600;
   margin:0
 }
@@ -1146,7 +1152,7 @@ data owners stay native. */
   gap:6px;
   max-width:100%;
   margin:15px 0;
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .filterLabel input,.filterLabel select,.bottomSheet .listStack>select {
@@ -1165,7 +1171,7 @@ data owners stay native. */
   margin:15px 0
 }
 .equitySheetValue {
-  font-size:29px;
+  font-size:32px;
   font-weight:650;
   margin:17px 0
 }
@@ -1183,7 +1189,7 @@ data owners stay native. */
   justify-content:space-between;
   gap:8px;
   color:var(--color-text-secondary);
-  font-size:11px
+  font-size:14px
 }
 .chartLoading {
   display:flex;
@@ -1191,7 +1197,7 @@ data owners stay native. */
   justify-content:center;
   min-height:180px;
   color:var(--color-text-secondary);
-  font-size:13px
+  font-size:16px
 }
 .klineShell {
   overflow:hidden;
@@ -1212,29 +1218,30 @@ data owners stay native. */
   }
 }
 @media(max-width:360px) {
+  .navButton {font-size:13px!important}
   .panel {
     padding-inline:12px
   }
   .heroValue {
-    font-size:29px
+    font-size:32px
   }
   .heroDelta {
-    font-size:20px
+    font-size:22px
   }
   .brand {
-    font-size:18px!important
+    font-size:20px!important
   }
   .brand small {
-    font-size:11px
+    font-size:14px
   }
   .heroMetrics strong {
-    font-size:16px
+    font-size:18px
   }
   .issueStrip {
     gap:5px
   }
   .issueStrip>span {
-    font-size:10px
+    font-size:13px
   }
   .serviceSummary {
     gap:6px

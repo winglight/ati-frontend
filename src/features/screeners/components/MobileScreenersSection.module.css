@@ -1,6 +1,7 @@
 .section {
+  line-height:1.5;
   color:var(--color-text-primary);
-  font-size:13px
+  font-size:16px
 }
 .section>header,.sheet header {
   display:flex;
@@ -10,12 +11,12 @@
   margin:16px 0
 }
 .section h2,.sheet h2 {
-  font-size:16px;
+  font-size:18px;
   margin:0;
   font-weight:600
 }
 .section>header>span {
-  font-size:11px;
+  font-size:14px;
   color:var(--color-text-secondary)
 }
 .section>header>span[data-connected=true] {
@@ -26,7 +27,7 @@
   flex-direction:column;
   gap:7px;
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .selector select {
   width:100%;
@@ -38,7 +39,7 @@
   background:white;
   color:var(--color-text-primary);
   font:inherit;
-  font-size:13px
+  font-size:16px
 }
 .row {
   display:flex;
@@ -63,19 +64,19 @@
   min-width:0
 }
 .row strong {
-  font-size:14px;
+  font-size:16px;
   font-weight:600;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap
 }
 .row small {
-  font-size:11px;
+  font-size:14px;
   color:var(--color-text-secondary)
 }
 .state {
   flex-shrink:0;
-  font-size:10px;
+  font-size:13px;
   padding:3px 5px;
   border-radius:4px;
   color:var(--color-text-secondary);
@@ -96,15 +97,15 @@
   text-align:right
 }
 .metrics small {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .metrics strong {
-  font-size:24px;
+  font-size:26px;
   font-weight:650
 }
 .metrics .time {
-  font-size:16px
+  font-size:18px
 }
 .tabs {
   display:flex;
@@ -119,7 +120,7 @@
   background:transparent;
   color:var(--color-text-secondary);
   font:inherit;
-  font-size:13px;
+  font-size:16px;
   padding:7px 0;
   cursor:pointer
 }
@@ -148,10 +149,10 @@
   cursor:pointer
 }
 .candidateSymbol strong {
-  font-size:14px
+  font-size:16px
 }
 .candidateSymbol>span {
-  font-size:14px;
+  font-size:16px;
   text-align:right;
   font-variant-numeric:tabular-nums
 }
@@ -163,7 +164,7 @@
 }
 .candidateSymbol small {
   text-align:right;
-  font-size:10px;
+  font-size:13px;
   color:var(--color-text-secondary);
   overflow-wrap:anywhere
 }
@@ -189,12 +190,12 @@
   background:white;
   color:var(--color-text-primary);
   font:inherit;
-  font-size:12px;
+  font-size:15px;
   cursor:pointer
 }
 .actions a,.empty a,.sheet a {
   color:var(--color-primary);
-  font-size:12px;
+  font-size:15px;
   text-decoration:none
 }
 .runtimeSummary,.conditions {
@@ -209,7 +210,7 @@
   gap:10px;
   padding:12px 0;
   border-bottom:1px solid var(--color-border-subtle);
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary)
 }
 .runtimeSummary strong,.conditions strong {
@@ -219,20 +220,20 @@
 .empty {
   padding:20px 0;
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .empty a {
   display:block;
   margin-top:12px
 }
 .hint {
-  font-size:11px;
+  font-size:14px;
   line-height:1.7;
   color:var(--color-text-secondary);
   margin:10px 0
 }
 .error {
-  font-size:12px;
+  font-size:15px;
   line-height:1.5;
   color:#c65b66;
   overflow-wrap:anywhere
@@ -257,11 +258,11 @@
   box-sizing:border-box;
   border-radius:10px 10px 0 0;
   background:white;
-  font-size:13px
+  font-size:16px
 }
 .sheet>p {
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .sheet header button {
   min-width:35px;
@@ -269,7 +270,7 @@
   background:transparent;
   border:0;
   font:inherit;
-  font-size:22px;
+  font-size:24px;
   cursor:pointer
 }
 .grabber {
