@@ -22,6 +22,7 @@ import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
 import { useAuthenticatedScope } from '../../hooks/useAuthenticatedScope';
 import { buildDemoModeToast } from '@utils/demoMode';
 import { logoutSession } from '@store/thunks/auth';
+import { userInitials } from '@utils/userInitials';
 
 import { CLOUD_PLATFORM_URL, CLOUD_STUDIO_URL } from '../../config/cloudEndpoints';
 
@@ -756,9 +757,11 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
             onClick={() => setUserMenuOpen((previous) => !previous)}
             aria-expanded={userMenuOpen}
             aria-haspopup="menu"
+            title={user?.username ?? t('topbar.user.guest')}
+            aria-label={user?.username ?? t('topbar.user.guest')}
           >
             <span className={styles.userMenuInfo}>
-              <span className={styles.userMenuName}>{user?.username ?? t('topbar.user.guest')}</span>
+              <span className={styles.userMenuName}>{userInitials(user?.username ?? t('topbar.user.guest'))}</span>
               <span className={styles.userMenuVersion}>{versionLabel || '—'}</span>
             </span>
             <span className={styles.userMenuCaret}>▾</span>

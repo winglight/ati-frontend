@@ -350,4 +350,19 @@ assert(selectedQueryState.items.length === 1, 'Newest QQQ query is accepted');
 selectedQueryState = reducer(selectedQueryState, setOrdersSnapshot({ ...responseForQuery, items: [], total: 0, authoritativeQuery: true }));
 assert(selectedQueryState.items.length === 0 && selectedQueryState.total === 0, 'Authoritative empty filtered result clears old rows');
 
+// Entering the default workspace must discard hidden advanced-page filters.
+const inheritedFilters = {
+  ...createBaseState(),
+  filters: { ...createBaseState().filters, status: ['filled' as const], source: 'manual',
+    symbol: 'QQQ', strategy: 'old-strategy', includeDeleted: true, deploymentId: 99 },
+  page: 3
+};
+const activeWorkspace = reducer(inheritedFilters, setOrderPanelFilters({scope:'active',symbol:'',strategy:'',deploymentId:25}));
+assert(activeWorkspace.filters.scope === 'active' && activeWorkspace.filters.status.length === 0,
+  'Active workspace uses the native valid-order scope, including fills without a working-only restriction');
+assert(activeWorkspace.filters.source === '' && activeWorkspace.filters.includeDeleted === false,
+  'Hidden advanced filters must not suppress valid workspace orders');
+assert(activeWorkspace.page === 1 && activeWorkspace.filters.deploymentId === 25,
+  'Changing workspace scope resets pagination and retains exact deployment attribution');
+
 console.log('ordersSlice reducer tests passed');

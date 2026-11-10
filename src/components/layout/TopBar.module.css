@@ -319,6 +319,8 @@
 
 .userMenuName {
   font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
 }
 
 .userMenuVersion {
