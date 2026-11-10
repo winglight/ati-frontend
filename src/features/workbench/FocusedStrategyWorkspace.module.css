@@ -1,10 +1,11 @@
 .workspace {
+  line-height:1.5;
   display:flex;
   flex-direction:column;
   gap:14px;
   min-width:0;
   color:var(--color-text-primary);
-  font-size:13px
+  font-size:16px
 }
 .decision {
   display:flex;
@@ -16,7 +17,7 @@
   flex-shrink:0;
   border-radius:4px;
   padding:3px 7px;
-  font-size:11px;
+  font-size:14px;
   background:#f0f2f5;
   color:var(--color-text-secondary)
 }
@@ -30,7 +31,7 @@
   padding:0;
   color:var(--color-text-secondary);
   font:inherit;
-  font-size:12px;
+  font-size:15px;
   text-align:left;
   overflow:hidden;
   text-overflow:ellipsis;
@@ -43,7 +44,7 @@
   justify-content:space-between;
   gap:8px;
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .period>div {
   display:flex;
@@ -75,15 +76,15 @@
 }
 .metrics span {
   color:var(--color-text-secondary);
-  font-size:12px
+  font-size:15px
 }
 .metrics strong {
-  font-size:27px;
+  font-size:29px;
   font-weight:650;
   letter-spacing:-.5px
 }
 .metrics small {
-  font-size:12px;
+  font-size:15px;
   letter-spacing:0;
   margin-left:2px
 }
@@ -102,15 +103,15 @@
   justify-content:space-between;
   gap:8px;
   color:var(--color-text-secondary);
-  font-size:11px
+  font-size:14px
 }
 .history h3 {
-  font-size:12px;
+  font-size:15px;
   font-weight:500;
   margin:0
 }
 .history p {
-  font-size:12px;
+  font-size:15px;
   color:var(--color-text-secondary);
   margin:15px 0;
   overflow-wrap:anywhere
@@ -131,7 +132,7 @@
   align-items:center;
   justify-content:end;
   gap:6px;
-  font-size:10px
+  font-size:13px
 }
 .bars i {
   display:block;
@@ -145,7 +146,7 @@
 }
 .bars small {
   color:var(--color-text-secondary);
-  font-size:10px
+  font-size:13px
 }
 .dataStatus {
   display:flex;
@@ -155,14 +156,14 @@
   padding-bottom:10px;
   border-bottom:1px solid var(--color-border-subtle);
   color:var(--color-text-secondary);
-  font-size:11px
+  font-size:14px
 }
 .dataStatus button,.links button {
   border:0;
   background:transparent;
   color:var(--color-primary);
   font:inherit;
-  font-size:11px;
+  font-size:14px;
   min-height:32px;
   padding:0
 }
@@ -182,7 +183,7 @@
   background:white;
   color:var(--color-text-primary);
   font:inherit;
-  font-size:13px;
+  font-size:16px;
   font-weight:600
 }
 .workspace footer button:nth-child(2) {
