@@ -22,7 +22,8 @@ const payload: SummaryPayload = {
     AssetClass: { value: 'CRYPTO_SPOT', currency: null },
     RealizedPnL: { value: '12,345.67', currency: 'USD' },
     UnrealizedPnL: { value: '(1,234.56)', currency: 'USD' },
-    DailyPnL: { value: '845.12', currency: 'USD' }
+    DailyPnL: { value: '999.99', currency: 'USD' },
+    RealizedPnLToday: {value: '845.12',currency:'USD'}
   }
 };
 
@@ -344,3 +345,14 @@ try {
 }
 
 console.log('accountApi refresh request tests passed');
+
+const ibMargin = mapAccountSummary({...payload,fields:{},metrics:{NetLiquidation:100000,AvailableFunds:99000,InitMarginReq:1200,FullInitMarginReq:0,MaintMarginReq:800}});
+assert(ibMargin.marginUsed === 1200 && ibMargin.marginRatio === .012,'Current IB initial margin wins over full-scope defaults and balance differences');
+const maintenance = mapAccountSummary({...payload,fields:{},metrics:{NetLiquidation:100000,MaintMarginReq:800}});
+assert(maintenance.marginUsed === 800,'IB maintenance margin remains usable when initial margin is unavailable');
+const noMargin = mapAccountSummary({...payload,fields:{},metrics:{NetLiquidation:100000,AvailableFunds:90000}});
+assert(noMargin.marginUsed === null && noMargin.marginRatio === null,'Missing margin must not be fabricated from equity minus available funds');
+const zeroMargin = mapAccountSummary({...payload,fields:{},metrics:{NetLiquidation:100000,InitMarginReq:0}});
+assert(zeroMargin.marginUsed === 0 && zeroMargin.marginRatio === 0,'Explicit zero margin is valid');
+const dailyTotalOnly = mapAccountSummary({...payload,fields:{},metrics:{DailyPnL:999}});
+assert(dailyTotalOnly.pnlRealizedToday === null,'Total day PnL includes unrealized PnL and cannot be called realized');

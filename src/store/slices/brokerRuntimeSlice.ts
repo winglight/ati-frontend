@@ -16,6 +16,7 @@ export interface BrokerRuntimeState {
   gateActive: boolean;
   availability: BrokerRuntimeAvailability;
   loadStatus: RequestStatus;
+  loadRequestId?: string;
   activateStatus: RequestStatus;
   pendingTargetId: string | null;
   pendingIdempotencyKey: string | null;
@@ -132,13 +133,18 @@ const brokerRuntimeSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(loadBrokerRuntime.pending, (state) => {
+      .addCase(loadBrokerRuntime.pending, (state, action) => {
         state.loadStatus = 'loading';
+        state.loadRequestId = action.meta.requestId;
       })
       .addCase(loadBrokerRuntime.fulfilled, (state, action) => {
+        if (state.loadRequestId !== action.meta.requestId) return;
+        state.loadRequestId = undefined;
         applySnapshot(state, action.payload);
       })
       .addCase(loadBrokerRuntime.rejected, (state, action) => {
+        if (state.loadRequestId !== action.meta.requestId) return;
+        state.loadRequestId = undefined;
         const error = action.payload;
         state.loadStatus = 'failed';
         state.availability = error?.status === 404 ? 'disabled' : 'unavailable';

@@ -34,11 +34,11 @@
 }
 
 .ohlcvUp strong {
-  color: #16a34a;
+  color: var(--color-positive);
 }
 
 .ohlcvDown strong {
-  color: #dc2626;
+  color: var(--color-negative);
 }
 
 .indicatorTableLayer {
@@ -108,3 +108,4 @@
   pointer-events: none;
 }
 
+.ohlcvLegend{top:5px;left:12px;padding:3px 0;border:0;border-radius:0;gap:4px 10px;background:rgba(255,255,255,.9);font-size:10px;color:var(--color-text-secondary);backdrop-filter:none}.ohlcvLegend strong{font-weight:450;color:var(--color-text-secondary)}

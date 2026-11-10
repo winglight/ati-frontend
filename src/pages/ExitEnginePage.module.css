@@ -26,7 +26,7 @@
 .card h3 {
   margin: 0;
   font-size: 13px;
-  color: #2b5f4b;
+  color: var(--color-text-secondary);
 }
 
 .card strong {
@@ -143,17 +143,17 @@
   background: #fff;
 }
 
-button {
+:where(.page, .modal) button {
   min-height: 34px;
   border-radius: 8px;
-  border: 1px solid #0f4d3f;
-  background: #0f4d3f;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
   color: #fff;
   cursor: pointer;
   padding: 6px 10px;
 }
 
-button:disabled {
+:where(.page, .modal) button:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }

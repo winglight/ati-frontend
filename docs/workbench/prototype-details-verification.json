@@ -1,0 +1,410 @@
+{
+  "date": "2026-11-10",
+  "prototypeHtmlSha256": "b4892bf7e69f45a45eee0646c90b8d349e2e923e1e564568a201595e245b0bcb",
+  "environment": "existing local containers; public hostname returned 403",
+  "writesDuringAcceptance": "native login/session refresh only; no trading or configuration writes",
+  "checks": {
+    "frontendCompiledTestFiles": 190,
+    "frontendChartLifecycleAndIncrementalSuites": "passed",
+    "frontendSessionAndScreenerFeedSuites": "passed",
+    "eslint": "passed",
+    "productionBuild": "passed",
+    "backendQueryProxyTestsPassed": 70,
+    "backendMarketTestsPassed": 72,
+    "preservedRouteCount": 17,
+    "preservedDialogModuleCount": 25
+  },
+  "realContainer": {
+    "loginStatus": 200,
+    "brokerAdapterReadCount": 1,
+    "navigatedPages": [
+      {
+        "path": "strategies",
+        "adapterRequests": 1,
+        "headings": [
+          "Strategy management"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "orders",
+        "adapterRequests": 1,
+        "headings": [
+          "Order Management"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "screeners",
+        "adapterRequests": 1,
+        "headings": [
+          "Screener"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "spec-runtime",
+        "adapterRequests": 1,
+        "headings": [
+          "SPEC Management"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "reports",
+        "adapterRequests": 1,
+        "headings": [
+          "Research & performance reports"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "pnl-calendar",
+        "adapterRequests": 1,
+        "headings": [
+          "PnL Calendar"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "risk-rules",
+        "adapterRequests": 1,
+        "headings": [
+          "Risk Rules"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "exit-engine",
+        "adapterRequests": 1,
+        "headings": [
+          "Exit Engine"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "audit",
+        "adapterRequests": 1,
+        "headings": [
+          "Audit Analysis"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "docs",
+        "adapterRequests": 1,
+        "headings": [
+          "Help & development documentation"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "settings",
+        "adapterRequests": 1,
+        "headings": [
+          "System Configuration"
+        ],
+        "alerts": []
+      },
+      {
+        "path": "logs",
+        "adapterRequests": 1,
+        "headings": [
+          "System Logs"
+        ],
+        "alerts": []
+      }
+    ],
+    "dialogs": [
+      {
+        "name": "/Manual order/",
+        "inside": true,
+        "fields": 8,
+        "focusRestored": true
+      },
+      {
+        "name": "Manage watchlist",
+        "inside": true,
+        "fields": 0,
+        "focusRestored": true
+      },
+      {
+        "name": "Config",
+        "inside": true,
+        "fields": 0,
+        "focusRestored": true
+      },
+      {
+        "name": "Notifications",
+        "inside": true,
+        "fields": 1,
+        "focusRestored": true
+      },
+      {
+        "name": "Logs",
+        "inside": true,
+        "fields": 6,
+        "focusRestored": true
+      },
+      {
+        "name": "AI",
+        "inside": true,
+        "fields": 5,
+        "focusRestored": true
+      },
+      {
+        "name": "New SPEC",
+        "inside": true,
+        "fields": 7,
+        "focusRestored": true
+      },
+      {
+        "name": "Create Deployment",
+        "inside": true,
+        "fields": 2,
+        "focusRestored": true
+      },
+      {
+        "name": "Edit Risk",
+        "inside": true,
+        "fields": 3,
+        "focusRestored": true
+      },
+      {
+        "name": "Edit EE",
+        "inside": true,
+        "fields": 11,
+        "focusRestored": true
+      },
+      {
+        "name": "Edit runtime baseline",
+        "inside": true,
+        "fields": 1,
+        "focusRestored": true
+      },
+      {
+        "name": "Add",
+        "inside": true,
+        "fields": 0,
+        "focusRestored": true
+      },
+      {
+        "name": "New Asset Application",
+        "inside": true,
+        "fields": 30,
+        "focusRestored": true
+      },
+      {
+        "name": "Create Template",
+        "inside": true,
+        "fields": 17,
+        "focusRestored": true
+      },
+      {
+        "name": "Filters & management",
+        "inside": true,
+        "fields": 4,
+        "focusRestored": true
+      },
+      {
+        "name": "/Manage broker accounts/",
+        "inside": true,
+        "fields": 0,
+        "focusRestored": true
+      }
+    ],
+    "canonicalWorkingAndFillMembership": "passed",
+    "eventListFields": [
+      "id",
+      "deploymentId",
+      "eventName",
+      "severity",
+      "occurredAt"
+    ],
+    "errors": [],
+    "latestPrice": [
+      {
+        "symbol": "MNQ",
+        "status": 409,
+        "detail": "Alpaca Paper adapter does not support asset_class",
+        "pricePresent": false
+      },
+      {
+        "symbol": "TSLA",
+        "status": 200,
+        "detail": null,
+        "pricePresent": true
+      }
+    ]
+  },
+  "fixtureBrowser": {
+    "chartChecks": [
+      {
+        "scrollHeight": 635,
+        "clientHeight": 635,
+        "frames": [
+          {
+            "top": 163,
+            "bottom": 719,
+            "height": 556,
+            "chartHeight": 556,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 585,
+        "clientHeight": 585,
+        "frames": [
+          {
+            "top": 163,
+            "bottom": 668.609375,
+            "height": 505.609375,
+            "chartHeight": 505,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 477,
+        "clientHeight": 477,
+        "frames": [
+          {
+            "top": 163,
+            "bottom": 561,
+            "height": 398,
+            "chartHeight": 398,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 635,
+        "clientHeight": 635,
+        "frames": [
+          {
+            "top": 163,
+            "bottom": 719,
+            "height": 556,
+            "chartHeight": 556,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 635,
+        "clientHeight": 635,
+        "frames": [
+          {
+            "top": 207,
+            "bottom": 420.5,
+            "height": 213.5,
+            "chartHeight": 213,
+            "inside": true
+          },
+          {
+            "top": 167,
+            "bottom": 420.5,
+            "height": 253.5,
+            "chartHeight": 253,
+            "inside": true
+          },
+          {
+            "top": 465.5,
+            "bottom": 719,
+            "height": 253.5,
+            "chartHeight": 253,
+            "inside": true
+          },
+          {
+            "top": 465.5,
+            "bottom": 719,
+            "height": 253.5,
+            "chartHeight": 253,
+            "inside": true
+          }
+        ]
+      }
+    ],
+    "idleSeconds": 120,
+    "idleBusinessHttpReads": 0,
+    "horizontalOverflow": false,
+    "mobile": {
+      "horizontalOverflow": false,
+      "fontSize": "20px"
+    },
+    "focusRestored": true,
+    "phoneDialogs": {
+      "phoneDialogs": [
+        {
+          "name": "/^Broker accounts/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Market data & subscriptions/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^AI \\/ MCP/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Runtime settings/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^Notification center/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        },
+        {
+          "name": "/^System logs/",
+          "x": 0,
+          "width": 375,
+          "height": 812,
+          "viewport": 375,
+          "viewportHeight": 812,
+          "scroll": 375,
+          "client": 375
+        }
+      ],
+      "localeHydration": true,
+      "crossTabLocale": true
+    },
+    "errors": []
+  },
+  "evidenceNotes": [
+    "Real financial values, account identifiers, credentials and real account screenshots are excluded.",
+    "Browser fixtures use synthetic data and block writes.",
+    "Conditional states without available real data remain unverified; missing financial facts stay unavailable."
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "branch": "codex/desktop-workbench-parity-20261109",
+  "date": "2026-11-09",
+  "reference": {
+    "file": "ati-trading-system-prototype.html",
+    "sha256": "b4892bf7e69f45a45eee0646c90b8d349e2e923e1e564568a201595e245b0bcb"
+  },
+  "runtime": {
+    "url": "http://127.0.0.1:5173",
+    "frontendContainer": "algo-trader-frontend",
+    "mount": "frontend/dist -> /usr/share/nginx/html",
+    "hostFrontendServerStarted": false,
+    "tradingServicesStarted": false,
+    "realAccountVerification": "pending target address: pre-existing trading stack stopped before task"
+  },
+  "browser": {
+    "desktopChartChecks": [
+      {
+        "scrollHeight": 615,
+        "clientHeight": 615,
+        "frames": [
+          {
+            "top": 175,
+            "bottom": 691,
+            "height": 516,
+            "chartHeight": 516,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 566,
+        "clientHeight": 566,
+        "frames": [
+          {
+            "top": 175,
+            "bottom": 642,
+            "height": 467,
+            "chartHeight": 467,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 475,
+        "clientHeight": 475,
+        "frames": [
+          {
+            "top": 175,
+            "bottom": 551,
+            "height": 376,
+            "chartHeight": 376,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 615,
+        "clientHeight": 615,
+        "frames": [
+          {
+            "top": 175,
+            "bottom": 691,
+            "height": 516,
+            "chartHeight": 516,
+            "inside": true
+          }
+        ]
+      },
+      {
+        "scrollHeight": 615,
+        "clientHeight": 615,
+        "frames": [
+          {
+            "top": 243,
+            "bottom": 403,
+            "height": 160,
+            "chartHeight": 160,
+            "inside": true
+          },
+          {
+            "top": 168,
+            "bottom": 411,
+            "height": 243,
+            "chartHeight": 243,
+            "inside": true
+          },
+          {
+            "top": 456,
+            "bottom": 699,
+            "height": 243,
+            "chartHeight": 243,
+            "inside": true
+          },
+          {
+            "top": 456,
+            "bottom": 699,
+            "height": 243,
+            "chartHeight": 243,
+            "inside": true
+          }
+        ]
+      }
+    ],
+    "accountMenu": {
+      "x": 98,
+      "y": 86.6875,
+      "width": 352,
+      "height": 156.265625
+    },
+    "idleReads": 0,
+    "horizontalOverflow": false,
+    "requests": 37
+  },
+  "mobile": {
+    "horizontalOverflow": false,
+    "fontSize": "20px"
+  },
+  "uncaughtRenderErrors": [],
+  "focusRestored": true,
+  "data": "Explicit synthetic fixtures; no broker orders or strategy controls executed. No file body requests added.",
+  "tests": {
+    "lint": "passed",
+    "productionBuild": "passed",
+    "fullFrontend": "passed: 189 compiled test files, chart lifecycle/incremental and session/push suites",
+    "financialMappings": "passed",
+    "positionIsolationAndFullFields": "passed",
+    "orderFacts": "passed",
+    "pushRendering": "passed: positive, negative, zero and missing PnL; unavailable margin remains unknown",
+    "finalTargeted": "passed: 2 order fact tests and 1 pushed account ribbon test after final order evidence guard",
+    "entrypointInventory": "passed: 17 legacy routes and 25 dialog modules retained"
+  },
+  "screenshots": [
+    "/private/tmp/ati-desktop-prototype-reference.png",
+    "/private/tmp/ati-desktop-account-menu.png",
+    "/private/tmp/ati-workbench-desktop.png",
+    "/private/tmp/ati-workbench-four-charts.png",
+    "/private/tmp/ati-desktop-parity-after-en.png"
+  ]
+}

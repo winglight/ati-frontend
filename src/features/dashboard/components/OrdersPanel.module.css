@@ -201,3 +201,18 @@
   background: rgba(255, 255, 255, 0.6);
 }
 .table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}.table th{font-weight:500;font-size:11px;color:var(--color-text-tertiary);text-align:left;background:#f9fafc}.table th,.table td{padding:11px 8px;border-bottom:1px solid var(--color-border-subtle);white-space:nowrap}.table button{border:0;background:transparent;color:var(--color-primary);font:inherit;cursor:pointer;padding:3px 6px}.compactPanel{border:0;border-radius:0;box-shadow:none}.compactPanel>header{background:white;padding:0 0 8px;align-items:flex-start;flex-direction:column}.compactPanel>header h3{font-size:13px}.compactPanel>header>div{width:100%}.compactPanel>div{padding:0}.compactPanel .headerControls{gap:6px}.compactPanel .filterGroup{gap:5px}.compactPanel .actionGroup{gap:5px;margin:0}.compactPanel .tag{border-radius:var(--radius-sm);font-size:11px;padding:3px 6px}.compactPanel .actionButton{font-size:11px;padding:5px 9px;border-radius:var(--radius-sm)}
+
+.compactPanel .scrollArea { overflow: visible; max-height: none; padding: 0; }
+.compactPanel .headerControls { align-items: center; padding: 8px 10px; }
+.table { table-layout: fixed; }
+.table th, .table td { vertical-align: middle; white-space: normal; }
+.table th:nth-child(1) { width: 19%; }
+.table th:nth-child(2) { width: 18%; }
+.table th:nth-child(3) { width: 18%; }
+.table th:nth-child(4) { width: 25%; }
+.table th:nth-child(5) { width: 20%; }
+.table small { display: block; margin-top: 4px; color: var(--color-text-secondary); font-size: 10px; line-height: 1.4; }
+.table time { font-size: 10px; line-height: 1.5; }
+.orderOrigin { overflow-wrap: anywhere; }
+.valuePositive { color: var(--color-positive); }
+.valueNegative { color: var(--color-negative); }

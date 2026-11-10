@@ -1,0 +1,7 @@
+.bar{display:flex;align-items:stretch;min-width:0;flex:1;align-self:stretch}
+.tabs{display:flex;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.tab{display:inline-flex;align-items:center;gap:7px;flex:none;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--color-text-secondary);padding:9px 12px;font-size:11px;white-space:nowrap;cursor:pointer}
+.tab strong{font-weight:600}.tab span{font-size:10px;font-variant-numeric:tabular-nums;color:var(--color-text-tertiary)}
+.tab[aria-selected=true]{color:var(--color-primary);border-bottom-color:var(--color-primary);background:var(--color-primary-soft)}
+.tab span[data-tone=positive]{color:var(--color-positive)}.tab span[data-tone=negative]{color:var(--color-negative)}
+.manage{flex:none;border:0;background:transparent;color:var(--color-text-secondary);font-size:17px;padding:0 8px;cursor:pointer}

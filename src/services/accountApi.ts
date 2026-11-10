@@ -290,15 +290,17 @@ export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummar
       [`TotalCashValue${suffix}`, `CashBalance${suffix}`],
       equity
     );
-    const marginUsed = metric(
+    const marginUsed = optionalMetric(
       metrics,
       fields,
       [
+        `InitMarginReq${suffix}`,
         `InitialMarginRequirement${suffix}`,
         `FullInitMarginReq${suffix}`,
+        `MaintMarginReq${suffix}`,
+        `FullMaintMarginReq${suffix}`,
         `MaintenanceMargin${suffix}`
-      ],
-      Math.max(equity - available, 0)
+      ]
     );
     const pnlRealized = optionalMetric(metrics, fields, [
       `RealizedPnL${suffix}`,
@@ -344,8 +346,8 @@ export const mapAccountSummary = (payload: AccountSummaryPayload): AccountSummar
       valuations[currency] = valuation(currency, suffix);
     }
   }
-  const realizedToday = optionalMetric(metrics, fields, ['DailyPnL', 'RealizedPnLToday', 'PnLDay']);
-  const marginRatio = base.equity > 0 ? base.marginUsed / base.equity : 0;
+  const realizedToday = optionalMetric(metrics, fields, ['RealizedPnLToday', 'DailyRealizedPnL', 'realized_pnl_today']);
+  const marginRatio = base.equity > 0 && base.marginUsed != null ? base.marginUsed / base.equity : null;
 
   return {
     accountId: payload.account,

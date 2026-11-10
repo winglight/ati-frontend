@@ -428,7 +428,7 @@ function PnLCalendarPage() {
   const logSidebarRef = useRef<HTMLDivElement>(null);
   const logSidebarDismiss = useTopModalDismiss(showLogSidebar, () => setShowLogSidebar(false), { dialogRef: logSidebarRef });
   const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [logAiGenerating, setLogAiGenerating] = useState(false);
   const [logAiMessage, setLogAiMessage] = useState<string | null>(null);
   const [logAiMessageLevel, setLogAiMessageLevel] = useState<'info' | 'error' | 'success'>('info');

@@ -1,12 +1,16 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
-import { Link } from 'react-router-dom';
 import LiveChartPane from '@features/workbench/LiveChartPane';
 import StrategyInspector from '@features/workbench/StrategyInspector';
 import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
+import WatchlistChartTabs from '@features/workbench/WatchlistChartTabs';
+import WorkbenchBlotter, {type BlotterTab,type BlotterScope} from '@features/workbench/WorkbenchBlotter';
+import Modal from '@components/modals/Modal';
+import SymbolCombobox from '@features/dashboard/components/SymbolCombobox';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import type {
   PositionItem,
   RiskRuleItem,
@@ -66,8 +70,7 @@ import {
   closePosition,
   fetchOrders,
   reversePosition,
-  submitOrder,
-  syncOrdersWithBroker
+  submitOrder
 } from '@store/thunks/orders';
 import { DASHBOARD_ORDERS_PAGE_SIZE } from '@utils/constants';
 import type { CreateOrderArgs } from '@store/thunks/orders';
@@ -78,7 +81,6 @@ import {
 
 import styles from './DashboardPage.module.css';
 import { resetOrderCreation, setOrderPanelFilters } from '@store/slices/ordersSlice';
-import type { OrderPanelFilters } from '@store/thunks/orders';
 import { resetRiskRuleSave } from '@store/slices/riskSlice';
 
 import { addToast } from '@store/slices/toastSlice';
@@ -95,7 +97,8 @@ import { buildDemoModeToast } from '@utils/demoMode';
 import {
   mergeExitOverlayItems,
   sameExitAtrValues,
-  sameExitOverlayTargets
+  sameExitOverlayTargets,
+  type ExitOverlayTarget
 } from './dashboardExitTargets';
 
 
@@ -119,6 +122,10 @@ function DashboardPage() {
   const [workspaceChartHeight, setWorkspaceChartHeight] = useState(360);
   const [chartCount, setChartCount] = useState<1 | 2 | 4>(1);
   const [chartLocked, setChartLocked] = useState(false);
+  const [inspectorOpen,setInspectorOpen]=useState(true);
+  const [watchlistOpen,setWatchlistOpen]=useState(false);
+  const [blotterTab,setBlotterTab]=useState<BlotterTab>('overview');
+  const [blotterScope,setBlotterScope]=useState<BlotterScope>('account');
   useEffect(() => {
     const node = chartWorkspaceRef.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
@@ -133,6 +140,7 @@ function DashboardPage() {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     if (workbench?.previousElementSibling) observer.observe(workbench.previousElementSibling);
+    if (workbench?.parentElement) observer.observe(workbench.parentElement);
     window.addEventListener('resize', measure);
     measure();
     return () => {observer.disconnect(); window.removeEventListener('resize', measure);};
@@ -210,7 +218,7 @@ function DashboardPage() {
     }
   });
   const [exitOverlayTargets, setExitOverlayTargets] = useState<
-    Record<string, { sl: number | null; tp: number | null }>
+    Record<string, ExitOverlayTarget>
   >({});
   const [exitAtrValues, setExitAtrValues] = useState<Record<string, number | null>>({});
 
@@ -1044,18 +1052,16 @@ function DashboardPage() {
     []
   );
 
-  const handleRefreshOrders = useCallback(() => {
-    void dispatch(fetchOrders({ page: ordersState.page, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
-  }, [dispatch, ordersState.page]);
-  const handleOrderFiltersChange = useCallback((filters: OrderPanelFilters) => {
-    if (accountStatus !== 'succeeded' || !scopeKey) return;
-    dispatch(setOrderPanelFilters(filters));
-    void dispatch(fetchOrders({ page: 1, pageSize: DASHBOARD_ORDERS_PAGE_SIZE }));
-  }, [accountStatus, dispatch, scopeKey]);
-
-  const handleSyncOrders = useCallback(() => {
-    void dispatch(syncOrdersWithBroker());
-  }, [dispatch]);
+  const blotterDeploymentId=blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null;
+  useEffect(()=>{
+    if(accountStatus!=='succeeded'||!scopeKey||!['overview','orders','fills'].includes(blotterTab))return;
+    const deploymentId=blotterDeploymentId;
+    if(blotterScope==='strategy'&&deploymentId==null)return;
+    dispatch(setOrderPanelFilters({scope:'all',symbol:'',strategy:'',status:blotterTab==='fills'?['filled']:['working','pending'],deploymentId}));
+    void dispatch(fetchOrders({page:1,pageSize:DASHBOARD_ORDERS_PAGE_SIZE}));
+  },[accountStatus,blotterTab,blotterScope,blotterDeploymentId,dispatch,scopeKey]);
+  const scopedPositionCount=blotterScope==='account'?displayedPositions.filter(p=>p.quantity!==0).length:
+    new Set(Object.values(exitOverlayTargets).flatMap(target=>target.strategyPositions??[]).filter(row=>row.deployment_id===currentStrategy?.deployment.deploymentId&&row.position_qty!==0).map(row=>row.position_id)).size;
 
   const handleOpenOrderEntry = useCallback(() => {
     if (ordersState.submitStatus === 'succeeded') dispatch(resetOrderCreation());
@@ -1316,7 +1322,7 @@ function DashboardPage() {
               </div>
             )}
       </section>
-      <div className={styles.workbench}>
+      <div className={styles.workbench} data-inspector={inspectorOpen}>
         <aside className={styles.strategyRail} aria-label={wt("策略与扫描器")}>
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
             <SpecStrategiesPanel
@@ -1335,21 +1341,26 @@ function DashboardPage() {
             {screenersVisible ? <ScreenersPanel compact/> : null}
           </Suspense>
         </aside>
-        <section ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
+        <section data-chart-workspace ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
           <div className={styles.workspaceBar}>
-            <span><strong>{effectiveSymbol || wt("选择品种")}</strong> · {chartTimeframe}</span>
+            <WatchlistChartTabs groups={watchlistGroups} selectedSymbol={effectiveSymbol} onSelect={handleSelectSymbol} onManage={()=>setWatchlistOpen(true)}/>
             <div className={styles.toolbar}>
-              <div role="group" aria-label={wt("图表布局")}>{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={styles.secondaryButton} aria-pressed={chartCount === count} onClick={() => setChartCount(count)}>{wt('图表数量',{count})}</button>)}</div>
-              <button type="button" className={styles.secondaryButton} aria-pressed={chartLocked} onClick={() => setChartLocked((value) => !value)} title={wt("锁定后切换策略不改变当前图表")}>{chartLocked ? wt("已锁定图表") : wt("跟随当前策略")}</button>
-              <button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{monitorActive ? wt("收起行情") : wt("打开行情")}</button>
+              <div className={styles.symbolPicker}><SymbolCombobox value={effectiveSymbol} symbols={symbols} onChange={handleSelectSymbol}/></div>
+              <button type="button" className={styles.iconButton} aria-label={inspectorOpen?wt('收起详情栏'):wt('显示详情栏')} aria-pressed={inspectorOpen} onClick={()=>setInspectorOpen(value=>!value)}><WorkspaceIcon name="eye" size={15}/></button>
+              {!monitorActive?<button type="button" className={styles.secondaryButton} onClick={handleToggleMonitor}>{wt('打开行情')}</button>:null}
             </div>
           </div>
-          <div className={styles.chartGrid} data-count={chartCount}>
+          <div data-chart-grid className={styles.chartGrid} data-count={chartCount}>
           {monitorActive ? (
             <div id="market-monitor" className={styles.panelSlot}>
 
                 <Suspense fallback={null}>
                   <MarketMonitorPanel viewportHeight={workspaceChartHeight}
+                    workspaceControls={<div className={styles.chartTools}>
+                      <button type="button" className={styles.followButton} aria-pressed={chartLocked} onClick={()=>setChartLocked(value=>!value)} title={wt('锁定后切换策略不改变当前图表')}>{chartLocked?wt('已锁定图表'):wt('跟随当前策略')}</button>
+                      <div className={styles.layoutButtons} role="group" aria-label={wt('图表布局')}>{([1,2,4] as const).map(count=><button key={count} type="button" aria-label={wt('图表数量',{count})} title={wt('图表数量',{count})} aria-pressed={chartCount===count} onClick={()=>setChartCount(count)}><span className={styles.layoutIcon} data-count={count}>{Array.from({length:count},(_,i)=><i key={i}/>)}</span></button>)}</div>
+                    </div>}
+
                     symbols={symbols}
                     selectedSymbol={effectiveSymbol}
                     timeframes={timeframes}
@@ -1394,18 +1405,22 @@ function DashboardPage() {
             </div>
           ) : null}
 
-          {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
+          {monitorActive && chartCount > 1 ? Array.from({length: chartCount - 1}, (_, index) => <LiveChartPane fitViewport key={index} initialSymbol={effectiveSymbol} symbols={symbols} height={workspaceChartHeight} />) : null}
           </div>
           {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>
         <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
           onOpenDetail={() => setStrategyDetailRequest((value) => value + 1)} />
-        <section className={styles.tradingDesk} aria-label={wt("全账户持仓与订单")}>
-          <div className={styles.deskHeading}><strong>{wt("持仓与订单")}</strong><span>{wt("全账户范围 · 选择策略不改变账户口径")}</span><Link to="/orders">{wt("全部交易记录 →")}</Link></div>
-          <div className={styles.deskPanels}>
-            <div className={styles.positionWorkspace}>
+        <WorkbenchBlotter tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
+          deploymentId={currentStrategy?.deployment.deploymentId} strategyName={currentStrategy?.displayName}
+          positionsCount={scopedPositionCount} ordersCount={ordersState.total} ordersPage={ordersState.page} ordersHasNext={ordersState.hasNext}
+          onOrdersPage={page=>void dispatch(fetchOrders({page,pageSize:DASHBOARD_ORDERS_PAGE_SIZE}))}
+          ordersLoading={ordersState.status==='loading'} ordersError={ordersState.error}
+          onCreateOrder={handleOpenOrderEntry}
+          positions={
               <PositionsPanel compact
-                positions={displayedPositions}
+                positions={displayedPositions.filter(position=>position.quantity!==0)}
+                deploymentId={blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null}
                 positionAccounts={positionAccountOptions}
                 selectedPositionAccountId={selectedPositionAccountId}
                 onSelectPositionAccount={supportsMultiAccount ? setSelectedPositionAccountId : undefined}
@@ -1421,6 +1436,13 @@ function DashboardPage() {
                 quickCloseError={positionCloseError}
                 quickReverseStatus={positionReverseStatus}
                 quickReverseError={positionReverseError}
+              />
+          }
+          orders={<OrdersPanel compact orders={orders} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}
+        />
+      </div>
+      <Modal open={watchlistOpen} onClose={()=>setWatchlistOpen(false)} title={wt('管理自选列表')} size="lg">
+        {watchlistOpen?<PositionsPanel watchlistOnly positions={[]} symbols={symbols} onSelectSymbol={symbol=>{handleSelectSymbol(symbol);setWatchlistOpen(false);}} onConfigureRiskRule={handleConfigureRiskRule}
                 watchlistGroups={watchlistGroups}
                 watchlistStatus={watchlistStatus}
                 watchlistError={watchlistError}
@@ -1434,24 +1456,8 @@ function DashboardPage() {
                 onDeleteWatchlistItem={handleDeleteWatchlistItem}
                 onMoveWatchlistItem={handleMoveWatchlistItem}
                 watchlistTokenProvider={provideWatchlistToken}
-              />
-            </div>
-            <div className={styles.orderWorkspace}>
-            <OrdersPanel compact
-              orders={orders}
-              onFilterChange={handleOrderFiltersChange}
-              onSelectSymbol={handleSelectSymbol}
-              onViewDetail={handleViewOrderDetail}
-              onCancel={handleCancelOrder}
-              onRefresh={handleRefreshOrders}
-              onSync={handleSyncOrders}
-              syncInProgress={ordersState.syncStatus === 'loading'}
-              onCreateOrder={handleOpenOrderEntry}
-            />
-            </div>
-          </div>
-        </section>
-      </div>
+        />:null}
+      </Modal>
       {/* Asset exit prices come from the SPEC runtime. */}
       {token ? (
         <Suspense fallback={null}>

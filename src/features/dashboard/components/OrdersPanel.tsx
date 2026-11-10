@@ -1,4 +1,4 @@
-import {wt, useWorkbenchLocale} from '@i18n/workbench';
+import {useWorkbenchLocale} from '@i18n/workbench';
 import PanelCard from './PanelCard';
 import { useTranslation } from '@i18n';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,6 +6,7 @@ import type { OrderPanelFilters } from '@store/thunks/orders';
 import styles from './OrdersPanel.module.css';
 import OrderSummaryCard from '@components/OrderSummaryCard';
 import type { OrderItem } from '../types';
+import WorkspaceOrdersTable from '@features/workbench/WorkspaceOrdersTable';
 
 interface OrdersPanelProps {
   compact?: boolean;
@@ -83,9 +84,10 @@ function OrdersPanel({
     });
   }, [orders]);
   useEffect(() => {
+    if(compact)return;
     onFilterChange?.({ scope, symbol: selectedSymbol === '__ALL__' ? '' : selectedSymbol,
       strategy: selectedStrategy === '__ALL__' ? '' : selectedStrategy });
-  }, [onFilterChange, scope, selectedSymbol, selectedStrategy]);
+  }, [compact, onFilterChange, scope, selectedSymbol, selectedStrategy]);
   const scopeOptions: Array<{ key: ScopeFilter; label: string }> = [
     { key: 'active', label: t('dashboard.orders.filter_active') },
     { key: 'pnl', label: t('dashboard.orders.filter_pnl') },
@@ -180,10 +182,12 @@ function OrdersPanel({
     setSelectedStrategy(strategy);
   };
 
+  if(compact)return <WorkspaceOrdersTable orders={visibleOrders} onSelectSymbol={onSelectSymbol} onViewDetail={onViewDetail} onCancel={onCancel}/>;
+
   return (
     <PanelCard
-      title={t('dashboard.orders.title')}
-      subtitle={<span className={styles.count}>{visibleOrders.length}</span>}
+      title={compact ? undefined : t('dashboard.orders.title')}
+      subtitle={compact ? undefined : <span className={styles.count}>{visibleOrders.length}</span>}
       className={`${styles.card} ${compact ? styles.compactPanel : ''}`}
       headerMeta={
         <div className={styles.headerControls}>
@@ -267,9 +271,7 @@ function OrdersPanel({
         <div className={styles.empty}>{t('dashboard.orders.empty')}</div>
       ) : (
         <div className={styles.scrollArea}>
-          {compact ? <table className={styles.table}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("状态")}</th><th>{wt("成交 / 委托")}</th><th>{wt("价格")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-            {visibleOrders.map((order) => <tr key={order.id}><td><button type="button" onClick={() => onSelectSymbol(order.symbol)}>{order.symbol}</button> <span>{order.side === 'buy' ? wt("买") : wt("卖")}</span></td><td>{t(`orders.status.${order.status}`)}</td><td>{order.filled} / {order.quantity}</td><td>{order.fillPrice ?? order.limitPrice ?? order.stopPrice ?? order.price ?? '—'}</td><td><button type="button" onClick={() => onViewDetail(order)}>{wt("详情")}</button>{onCancel && (order.status === 'working' || order.status === 'pending') ? <button type="button" onClick={() => onCancel(order)}>{wt("撤单")}</button> : null}</td></tr>)}
-            </tbody></table> : <div className={styles.grid}>
+          <div className={styles.grid}>
             {visibleOrders.map((order) => (
               <OrderSummaryCard
                 key={order.id}
@@ -279,7 +281,7 @@ function OrdersPanel({
                 onCancel={onCancel}
               />
             ))}
-          </div>}
+          </div>
         </div>
       )}
     </PanelCard>

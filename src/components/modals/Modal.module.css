@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  color: #111827;
+  color: var(--color-text-primary);
 }
 
 .frameless {
@@ -47,7 +47,7 @@
   padding: 20px 24px;
   border-bottom: 1px solid #e5e7eb;
   background: #ffffff;
-  color: #111827;
+  color: var(--color-text-primary);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -124,7 +124,7 @@
 
 .closeButton:hover {
   background: #f8fafc;
-  color: #111827;
+  color: var(--color-text-primary);
   transform: scale(1.05);
 }
 
@@ -145,7 +145,7 @@
 
 .framelessCloseButton:hover {
   background: rgba(255, 255, 255, 0.2);
-  color: #111827;
+  color: var(--color-text-primary);
   border: none;
 }
 
@@ -174,8 +174,8 @@
 .actionButton {
   padding: 0.5rem 1rem;
   border-radius: 8px;
-  border: 1px solid #059669;
-  background: #059669;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
   color: #ffffff;
   cursor: pointer;
   font-size: 0.9rem;
@@ -183,8 +183,8 @@
 }
 
 .actionButton:hover {
-  background: #047857;
-  border-color: #047857;
+  background: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
 }
 
 @media (max-width: 720px) {

@@ -20,6 +20,7 @@ import BrokerAdapterHelpModal from '@components/modals/BrokerAdapterHelpModal';
 import styles from './BrokerAdapterSelector.module.css';
 
 interface BrokerAdapterSelectorProps {
+  align?: 'start' | 'end';
   fallback: BrokerAdapterInfo | null;
   onManageAccounts?: () => void;
 }
@@ -75,7 +76,7 @@ const environmentClass = (environment: string): string => {
   return styles.environmentUnknown;
 };
 
-function BrokerAdapterSelector({ fallback, onManageAccounts }: BrokerAdapterSelectorProps) {
+function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: BrokerAdapterSelectorProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const runtime = useAppSelector((state) => state.brokerRuntime);
@@ -233,7 +234,7 @@ function BrokerAdapterSelector({ fallback, onManageAccounts }: BrokerAdapterSele
     setModeChanging(true);
     try {
       const result = await changeBrokerExecutionMode(activeProfile.profileId, targetMode);
-      await dispatch(loadBrokerRuntime()).unwrap();
+      await dispatch(loadBrokerRuntime({ refresh: true })).unwrap();
       dispatch(addToast({
         message: t('topbar.broker_switch.execution_mode.completed', {
           mode: result.executionMode
@@ -307,7 +308,7 @@ function BrokerAdapterSelector({ fallback, onManageAccounts }: BrokerAdapterSele
       ) : null}
       {open ? (
         <div
-          className={styles.menu}
+          className={clsx(styles.menu, align === 'start' && styles.menuStart)}
           role="listbox"
           aria-label={t('topbar.broker_switch.menu_label')}
           onKeyDown={handleMenuKeyDown}

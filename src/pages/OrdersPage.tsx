@@ -1,7 +1,13 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
+import {useNavigate} from 'react-router-dom';
+import Modal from '@components/modals/Modal';
+import WorkspaceOrdersTable from '@features/workbench/WorkspaceOrdersTable';
+import PositionsPanel from '@features/dashboard/components/PositionsPanel';
+import {refreshAccountPositions} from '@store/thunks/account';
+import {useAuthenticatedScope} from '../hooks/useAuthenticatedScope';
 import type { OrderItem } from '@features/dashboard/types';
 import OrderDetailModal from '@components/modals/OrderDetailModal';
 import OrderEntryModal from '@components/modals/OrderEntryModal';
@@ -24,6 +30,8 @@ import {
 } from '@store/slices/ordersSlice';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
+
+const ExecutionPerformance=lazy(()=>import('@features/reports/ReportsPage'));
 
 const getLocale = (): string => (i18n.language === 'zh' ? 'zh-CN' : 'en-US');
 const statusValues: Array<{ value: 'all' | OrderItem['status'] }> = [
@@ -52,6 +60,10 @@ function OrdersPage() {
   useWorkbenchLocale();
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const navigate=useNavigate();const {scopeKey}=useAuthenticatedScope();
+  const [recordsTab,setRecordsTab]=useState<'positions'|'orders'|'fills'|'performance'>('orders');
+  const [filtersOpen,setFiltersOpen]=useState(false);
+  const positions=useAppSelector(state=>state.account.positions);
   const ordersState = useAppSelector((state) => state.orders);
   const authToken = useAppSelector((state) => state.auth.token);
   const symbols = useAppSelector((state) => state.market.symbols);
@@ -71,12 +83,14 @@ function OrdersPage() {
 
   useOrdersRealtime({ enabled: ordersReady });
 
-  useEffect(() => {
-    if (ordersState.status === 'idle') {
-      dispatch(setPageSize(10));
-      void dispatch(fetchOrders({page:1,pageSize:10}));
-    }
-  }, [dispatch, ordersState.status]);
+  useEffect(()=>{
+    if(!scopeKey)return;
+    if(recordsTab==='positions'){void dispatch(refreshAccountPositions());return;}
+    if(recordsTab==='performance')return;
+    dispatch(resetFilters());
+    if(recordsTab==='fills')dispatch(setStatusFilter(['filled']));
+    dispatch(setPageSize(10));void dispatch(fetchOrders({page:1,pageSize:10}));
+  },[dispatch,recordsTab,scopeKey]);
 
   useEffect(() => {
     setSymbolInput(ordersState.filters.symbol);
@@ -269,28 +283,17 @@ function OrdersPage() {
       <PageHeader
         title={t('orders.page.title')}
         description={t('orders.page.description')}
-        actions={[
-          {
-            label: t('orders.actions.new_order'),
-            variant: 'primary',
-            onClick: handleOpenOrderEntry
-          },
-          {
-            label: t('orders.actions.refresh'),
-            variant: 'outline',
-            onClick: handleRefresh,
-            disabled: isLoading
-          },
-          {
-            label: ordersState.bulkCancelStatus === 'loading' ? t('orders.actions.bulk_cancelling') : t('orders.actions.bulk_cancel'),
-            variant: 'primary',
-            onClick: handleCancelAll,
-            disabled: isLoading || ordersState.bulkCancelStatus === 'loading'
-          }
-        ]}
+        actions={[{label:wt('手动委托'),variant:'primary',onClick:handleOpenOrderEntry}]}
+
       />
 
       <div className={styles.pageContent}>
+        <div className={styles.executionToolbar}>
+          <nav className={styles.recordTabs} role="tablist" aria-label={wt('交易记录标签')}>{([['positions',wt('当前持仓')],['orders',wt('全部订单')],['fills',wt('成交记录')],['performance',wt('今日绩效')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={recordsTab===key} onClick={()=>setRecordsTab(key)}>{label}</button>)}</nav>
+          {recordsTab==='orders'?<select aria-label={t('orders.filters.status')} className={styles.select} value={appliedStatus} onChange={handleStatusChange}>{statusValues.map(({value})=><option key={value} value={value}>{value==='all'?t('orders.status.all'):t(`orders.status.${value}`)}</option>)}</select>:null}
+          {recordsTab==='orders'||recordsTab==='fills'?<button type="button" className={styles.button} onClick={()=>setFiltersOpen(true)}>{wt('筛选与管理')}</button>:null}
+        </div>
+        <Modal open={filtersOpen} onClose={()=>setFiltersOpen(false)} title={wt('筛选与管理')} size="lg">
         <div className={styles.toolbar}>
           <div className={styles.filters}>
             <div className={styles.filterField}>
@@ -383,6 +386,10 @@ function OrdersPage() {
             ) : null}
           </div>
         </div>
+          <div className={styles.filterActions}><button type="button" className={styles.button} onClick={handleRefresh} disabled={isLoading}>{t('orders.actions.refresh')}</button><button type="button" className={styles.button} onClick={handleCancelAll} disabled={isLoading||ordersState.bulkCancelStatus==='loading'}>{t('orders.actions.bulk_cancel')}</button></div>
+        </Modal>
+        {recordsTab==='positions'?<div className={styles.cardsContainer}><PositionsPanel compact positions={positions.filter(p=>p.quantity!==0)} symbols={symbols} onSelectSymbol={symbol=>navigate(`/?symbol=${encodeURIComponent(symbol)}`)} onConfigureRiskRule={position=>navigate(`/risk-rules?symbol=${encodeURIComponent(position.symbol)}`)}/></div>:recordsTab==='performance'?<Suspense fallback={<p role="status">{wt('加载中…')}</p>}><ExecutionPerformance embeddedToday/></Suspense>:<>
+
 
         {ordersState.error ? <div className={styles.errorBanner}>{ordersState.error}</div> : null}
         {ordersState.bulkCancelStatus === 'failed' && ordersState.bulkCancelError ? (
@@ -399,15 +406,8 @@ function OrdersPage() {
           ) : null}
           {ordersState.items.length > 0 ? (
             <div className={styles.cardsScroll}>
-              <table className={styles.orderTable}><thead><tr><th>{wt("时间")}</th><th>{wt("合约 / 方向")}</th><th>{wt("策略 / 来源")}</th><th>{wt("类型")}</th><th>{wt("数量 / 成交")}</th><th>{wt("价格")}</th><th>{wt("净损益")}</th><th>{wt("状态")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-                {ordersState.items.map(order=><tr key={order.id}>
-                  <td>{formatTimestamp(order.createdAt??order.updatedAt)}</td>
-                  <td><button type="button" onClick={()=>handleSelectSymbolFilter(order.symbol)}><strong>{order.symbol}</strong></button><small>{order.side==='buy'?wt("买入"):wt("卖出")}</small></td>
-                  <td>{order.strategyName??order.strategy??order.orderSource??order.source??'—'}</td><td>{order.type==='market'?wt("市价"):order.type==='stop'?wt("止损"):wt("限价")}</td><td>{order.filled} / {order.quantity}</td><td>{order.limitPrice??order.stopPrice??order.price??'—'}</td>
-                  <td data-tone={(order.pnl??0)>=0?'positive':'negative'}>{order.pnl==null?'—':order.pnl.toFixed(2)}</td><td><span className={styles.orderStatus} data-status={order.status}>{t(`orders.status.${order.status}`)}</span></td>
-                  <td><button type="button" onClick={()=>handleViewOrderDetail(order)}>{wt("详情")}</button>{order.status==='working'||order.status==='pending'?<button type="button" disabled={ordersState.cancellingIds.includes(order.id)} onClick={()=>handleCancelOrder(order)}>{wt("撤单")}</button>:null}</td>
-                </tr>)}
-              </tbody></table>
+              <WorkspaceOrdersTable orders={ordersState.items} onSelectSymbol={handleSelectSymbolFilter} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder}/>
+
             </div>
           ) : null}
         </div>
@@ -445,6 +445,7 @@ function OrdersPage() {
             </select>
           </div>
         </div>
+        </>}
       </div>
       <OrderEntryModal
         open={orderEntryOpen}

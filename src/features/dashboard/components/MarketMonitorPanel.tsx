@@ -42,6 +42,7 @@ const l = (english: string, chinese: string) =>
 
 
 interface MarketMonitorPanelProps {
+  workspaceControls?: import('react').ReactNode;
   viewportHeight?: number;
   symbols: SymbolInfo[];
   selectedSymbol: string;
@@ -343,6 +344,7 @@ export const resolveRiskPrice = (
   function MarketMonitorPanel({
   viewportHeight,
   symbols,
+  workspaceControls,
   selectedSymbol,
   timeframes,
   selectedTimeframe,
@@ -408,7 +410,7 @@ export const resolveRiskPrice = (
   const fullscreenPanelRef = useRef<HTMLElement>(null);
   useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
   const [chartHeight, setChartHeight] = useState(viewportHeight ?? 620);
-  useEffect(() => {if(viewportHeight && !fullscreen) setChartHeight(viewportHeight);}, [viewportHeight, fullscreen]);
+  const chartFrameRef = useRef<HTMLDivElement>(null);
   const handleIndicatorLayersChange = useCallback((layers: ResinIndicatorLayer[]) => {
     setIndicatorLayers(layers);
   }, []);
@@ -573,6 +575,13 @@ export const resolveRiskPrice = (
   ]);
 
   useEffect(() => {
+    if (viewportHeight != null && chartFrameRef.current) {
+      const frame = chartFrameRef.current;
+      const resize = () => setChartHeight(Math.max(1, Math.floor(frame.getBoundingClientRect().height)));
+      const observer = new ResizeObserver(resize);
+      observer.observe(frame); resize();
+      return () => observer.disconnect();
+    }
     if (!fullscreen) {
       setChartHeight(620);
       return;
@@ -586,7 +595,7 @@ export const resolveRiskPrice = (
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('resize', resize);
     };
-  }, [fullscreen]);
+  }, [fullscreen, viewportHeight]);
 
   const connectionVisualStatus =
     realtimeConnectionStatus === 'failed' || subscriptionStatus === 'failed'
@@ -605,13 +614,13 @@ export const resolveRiskPrice = (
   // 删除 DOM 与信号摘要逻辑
 
   return (
-    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''}`.trim()}>
+    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''} ${viewportHeight != null ? styles.panelFitted : ''}`.trim()}>
       <div className={styles.body}>
         <div className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
-              <div className={styles.marketSummary}>
+              {viewportHeight == null ? <div className={styles.marketSummary}>
                 <div className={styles.symbolControl}>
                   <SymbolCombobox value={selectedSymbol} symbols={symbols} onChange={onSymbolChange} />
                 </div>
@@ -645,7 +654,7 @@ export const resolveRiskPrice = (
                     title={connectionStatusLabel}
                   />
                 )}
-              </div>
+              </div> : null}
               <div className={styles.chartControls}>
                 <div className={styles.chartControlGroup}>
                   {timeframes.map((timeframe) => (
@@ -661,6 +670,7 @@ export const resolveRiskPrice = (
                     </button>
                   ))}
                 </div>
+                {workspaceControls}
                 <IndicatorControls
                   token={authToken}
                   bars={renderableBars}
@@ -709,6 +719,7 @@ export const resolveRiskPrice = (
               </div>
             </div>
           </div>
+          <div data-chart-frame ref={chartFrameRef} className={styles.chartFrame}>
           <PineEnabledMarketChart
             dataKey={selectedSymbol + ":" + selectedTimeframe}
             bars={renderableBars}
@@ -725,6 +736,7 @@ export const resolveRiskPrice = (
             builtinIndicatorVisibility={builtinIndicatorVisibility}
             builtinIndicatorSettings={builtinIndicatorSettings}
           />
+          </div>
           {historyEarlierStatus === 'failed' ? (
             <div className={styles.historyFeedback} role="status" aria-live="polite">
               <span>{t('dashboard.kline.chart.history_failed', 'Failed to load earlier bars')}</span>

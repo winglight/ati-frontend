@@ -289,6 +289,7 @@ function SpecRuntimePage() {
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestedRiskEEPanel=searchParams.get('panel')==='risk-ee';
   const [loading, setLoading] = useState(true);
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
@@ -625,11 +626,7 @@ function SpecRuntimePage() {
         else reportSpecError(detail.reason, l('Failed to load deployment', '无法加载部署'));
         if (runtimeRules.status === 'fulfilled') setRiskEESummary(runtimeRules.value);
         else reportSpecError(runtimeRules.reason, l('Risk / Exit configuration is unavailable for this package', '当前策略包的风控与退出配置暂不可用'));
-        if (searchParams.get('panel') === 'risk-ee' && runtimeRules.status === 'fulfilled') {
-          setRiskEEEditorDraft(JSON.parse(JSON.stringify(runtimeRules.value.editable)) as SpecRiskEEEditablePayload);
-          setRiskEEValidation(runtimeRules.value.validation);
-          setActiveModal('risk-ee');
-        }
+
       })
       .catch((nextError) => {
         if (!active) {
@@ -640,7 +637,14 @@ function SpecRuntimePage() {
     return () => {
       active = false;
     };
-  }, [searchParams, selectedDeploymentId, token, reportSpecError]);
+  }, [selectedDeploymentId, token, reportSpecError]);
+
+  useEffect(()=>{
+    if(!requestedRiskEEPanel||!riskEESummary?.validation.ok)return;
+    setRiskEEEditorDraft(JSON.parse(JSON.stringify(riskEESummary.editable)) as SpecRiskEEEditablePayload);
+    setRiskEEValidation(riskEESummary.validation);
+    setActiveModal('risk-ee');
+  },[requestedRiskEEPanel,riskEESummary]);
 
   const packageDeployments = useMemo(
     () => deployments.filter((item) => item.packageId === selectedPackageId),
@@ -713,6 +717,7 @@ function SpecRuntimePage() {
 
   const closeModal = () => {
     setActiveModal(null);
+    if(requestedRiskEEPanel){const next=new URLSearchParams(searchParams);next.delete('panel');setSearchParams(next,{replace:true});}
   };
 
   const blockDemoOperation = () => {
@@ -1457,7 +1462,7 @@ function SpecRuntimePage() {
                         <div className={styles.cloudCardBody}>
                           <div className={styles.cloudTitleRow}>
                             <span className={styles.listTitle}>{item.name}</span>
-                            <span className={styles.statusPill}>{item.status ?? 'draft'}</span>
+                            <span className={styles.statusPill} data-status={item.status??'draft'}>{item.status ?? 'draft'}</span>
                           </div>
                           {item.description ? <div className={styles.listDescription}>{item.description}</div> : null}
                           <div className={styles.listMeta}>
@@ -1551,7 +1556,7 @@ function SpecRuntimePage() {
                       {selectedPackage.packageType === 'ML_STRATEGY_PACKAGE' ? (
                         <span className={styles.statusPill}>ML Strategy</span>
                       ) : null}
-                      <span className={styles.statusPill}>{selectedPackage.lifecycleStatus}</span>
+                      <span className={styles.statusPill} data-status={selectedPackage.lifecycleStatus}>{selectedPackage.lifecycleStatus}</span>
                       <span className={styles.inlineMeta}>{l('Current version', '当前版本')} {formatPackageCurrentVersionLabel(packageDetail.package)}</span>
                     </div>
                   </div>
@@ -1810,7 +1815,7 @@ function SpecRuntimePage() {
                             <div className={styles.metaRow}><span className={styles.metaKey}>Deployment Version</span><span>{formatObjectVersion(deploymentDetail.deploymentVersion)}</span></div>
                             <div className={styles.metaRow}><span className={styles.metaKey}>Package Version</span><span>{formatSpecVersionLabel(deploymentDetail)}</span></div>
                             <div className={styles.metaRow}><span className={styles.metaKey}>Runtime</span><span>{formatRuntimeProfileLabel(deploymentDetail.runtimeProfileKey)}</span></div>
-                            <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill}>{deploymentDetail.status}</span></span></div>
+                            <div className={styles.metaRow}><span className={styles.metaKey}>Status</span><span><span className={styles.statusPill} data-status={deploymentDetail.status}>{deploymentDetail.status}</span></span></div>
                             <div className={styles.metaRow}><span className={styles.metaKey}>Created</span><span>{formatDateTime(deploymentDetail.createdAt)}</span></div>
                             <div className={styles.metaRow}><span className={styles.metaKey}>Started</span><span>{formatDateTime(deploymentDetail.startedAt)}</span></div>
                             <div className={styles.metaRow}><span className={styles.metaKey}>Stopped</span><span>{formatDateTime(deploymentDetail.stoppedAt)}</span></div>

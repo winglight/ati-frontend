@@ -373,8 +373,8 @@ export default function PineEnabledMarketChart({
       }
     });
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: '#4ade80', downColor: '#f87171', borderUpColor: '#16a34a', borderDownColor: '#dc2626',
-      wickUpColor: '#16a34a', wickDownColor: '#dc2626'
+      upColor: '#23856e', downColor: '#c65b66', borderUpColor: '#23856e', borderDownColor: '#c65b66',
+      wickUpColor: '#23856e', wickDownColor: '#c65b66'
     });
     const volumeSeries = chart.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
@@ -486,7 +486,7 @@ export default function PineEnabledMarketChart({
     volumeDataRef.current = syncSeriesData<HistogramData>(volumeSeries, normalizedBars.map(({ time, volume, close, open }) => ({
       time,
       value: volume,
-      color: close >= open ? 'rgba(22, 163, 74, 0.45)' : 'rgba(220, 38, 38, 0.45)'
+      color: close >= open ? '#c1ded4' : '#ebcbd0'
     } satisfies HistogramData)), volumeDataRef.current);
 
     if (!previous || replacedDataset) chart.timeScale().scrollToRealTime();
@@ -585,7 +585,7 @@ export default function PineEnabledMarketChart({
         time,
         position: side === 'buy' ? 'belowBar' : 'aboveBar',
         shape: side === 'buy' ? 'arrowUp' : 'arrowDown',
-        color: marker.warning ? '#f59e0b' : side === 'buy' ? '#16a34a' : '#dc2626',
+        color: marker.warning ? '#f59e0b' : side === 'buy' ? '#23856e' : '#c65b66',
         text: markerLabel(marker)
       };
     }).filter((marker): marker is SeriesMarker<Time> => marker !== null).sort((left, right) => Number(left.time) - Number(right.time));

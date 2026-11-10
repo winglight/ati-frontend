@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from '@i18n';
 import styles from './PositionsPanel.module.css';
+import tableStyles from '@features/workbench/WorkspaceTable.module.css';
 import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { normalizeTickerPayload } from '@services/marketNormalization';
 import type {
@@ -182,6 +183,8 @@ const watchlistQuoteChanged = (
 };
 
 interface PositionsPanelProps {
+  watchlistOnly?: boolean;
+  deploymentId?: number | null;
   compact?: boolean;
   positions: PositionItem[];
   positionAccounts?: Array<{ accountId: string; label: string }>;
@@ -518,6 +521,8 @@ const PositionCard = memo(function PositionCard({
 
 function PositionsPanel({
   compact = false,
+  watchlistOnly = false,
+  deploymentId,
   positions,
   positionAccounts = [],
   selectedPositionAccountId,
@@ -551,7 +556,7 @@ function PositionsPanel({
   useWorkbenchLocale();
   const { t } = useTranslation();
   const [detailPositionId, setDetailPositionId] = useState<string | null>(null);
-  const [showWatchlist, setShowWatchlist] = useState(false);
+
   const [watchlistColumns, setWatchlistColumns] = useState<WatchlistColumnKey[]>(
     loadInitialWatchlistColumns
   );
@@ -772,7 +777,7 @@ function PositionsPanel({
 
   useEffect(() => {
     watchlistDesiredSymbolsRef.current = watchlistSymbols;
-    const shouldStream = (!compact || showWatchlist) &&
+    const shouldStream = (!compact || watchlistOnly) &&
       watchlistSymbols.length > 0 &&
       typeof watchlistTokenProvider === 'function' &&
       Boolean(watchlistTokenProvider());
@@ -828,7 +833,7 @@ function PositionsPanel({
     syncWatchlistSubscriptions,
     teardownWatchlistSocket,
     watchlistSymbols,
-    watchlistTokenProvider, compact, showWatchlist
+    watchlistTokenProvider, compact, watchlistOnly
   ]);
 
   useEffect(() => () => {
@@ -1055,8 +1060,23 @@ function PositionsPanel({
     );
     const detailPosition = sortedPositions.find((position) => position.id === detailPositionId);
     return compact ? <>
-      <table className={styles.positionTable}><thead><tr><th>{wt("品种 / 方向")}</th><th>{wt("数量")}</th><th>{wt("均价")}</th><th>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-        {sortedPositions.map((position) => <tr key={position.id}><td><button type="button" onClick={() => onSelectSymbol(position.symbol)}>{position.symbol}</button> {position.direction === 'long' ? wt("多") : wt("空")}</td><td>{Math.abs(position.quantity)}</td><td>{formatPriceWithTick(position.avgPrice, position.symbol)}</td><td className={position.pnl >= 0 ? styles.valuePositive : styles.valueNegative}>{position.pnl >= 0 ? '+' : ''}{position.pnl.toFixed(2)}</td><td><button type="button" onClick={() => setDetailPositionId(position.id)}>{wt("详情")}</button></td></tr>)}
+      <table className={tableStyles.table} aria-label={wt("当前持仓")}><thead><tr><th>{wt("品种 / 方向")}</th><th className={tableStyles.numeric}>{wt("数量")}</th><th className={tableStyles.numeric}>{wt("平均成本")}</th><th className={tableStyles.numeric}>{wt("最新价格")}</th><th className={tableStyles.numeric}>ATR</th><th className={tableStyles.numeric}>SL</th><th className={tableStyles.numeric}>TP</th><th className={tableStyles.numeric}>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
+        {sortedPositions.flatMap(position => {
+          const target = resolvePositionTarget(position);
+          const strategyRows = target?.strategyPositions ?? [];
+          const owner = Math.abs(position.quantity)>0 && strategyRows.length===1 && strategyRows[0].position_qty===position.quantity ? strategyRows[0] : null;
+          const rows = deploymentId != null
+            ? strategyRows.filter(row=>row.deployment_id===deploymentId).map(row=>({key:row.position_id,qty:row.position_qty,cost:row.avg_cost,atr:row.atr_value,atrTimeframe:row.atr_timeframe,sl:row.stop_loss_price,tp:row.take_profit_price,pnl:null,name:row.strategy_name}))
+            : [{key:position.id,qty:position.quantity,cost:position.avgPrice,atr:owner?owner.atr_value:resolvePositionAtr(position),atrTimeframe:owner?.atr_timeframe,sl:owner?owner.stop_loss_price:target?.sl,tp:owner?owner.take_profit_price:target?.tp,pnl:position.pnl,name:position.localSymbol}];
+          const price = (value:number|null|undefined) => formatPriceWithTick(value??null,position.symbol,{tickSize:resolveTickSize(position.symbol,symbols)});
+          return rows.map(row=><tr key={row.key} title={row.name??undefined}>
+            <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
+            <td className={tableStyles.numeric}>{Math.abs(row.qty)}</td><td className={tableStyles.numeric}>{price(row.cost)}</td><td className={tableStyles.numeric}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
+            <td className={tableStyles.numeric}>{row.qty!==0?price(row.sl):'—'}</td><td className={tableStyles.numeric}>{row.qty!==0?price(row.tp):'—'}</td>
+            <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
+            <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
+          </tr>);
+        })}
       </tbody></table>
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={resolvePositionTarget(detailPosition)} atr={resolvePositionAtr(detailPosition)} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition))}/> : null}
     </> : <div className={styles.cardsList}>{sortedPositions.map(renderCard)}</div>;
@@ -1493,10 +1513,9 @@ function PositionsPanel({
   return (
     <div className={styles.card}>
       {positionAccountTabs}
-      {compact ? <div className={styles.workspaceTabs} role="tablist" aria-label={wt("持仓与自选")}><button type="button" role="tab" aria-selected={!showWatchlist} onClick={() => setShowWatchlist(false)}>{wt("当前持仓")}{positions.length}</button><button type="button" role="tab" aria-selected={showWatchlist} onClick={() => setShowWatchlist(true)}>{wt("自选列表")}</button></div> : null}
-      {!compact || !showWatchlist ? renderPositionsTab() : null}
-      {!compact ? <div className={styles.watchlistDivider} /> : null}
-      {!compact || showWatchlist ? renderWatchlistSection() : null}
+      {!watchlistOnly ? renderPositionsTab() : null}
+      {!compact && !watchlistOnly ? <div className={styles.watchlistDivider} /> : null}
+      {!compact || watchlistOnly ? renderWatchlistSection() : null}
     </div>
   );
 }
