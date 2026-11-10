@@ -97,7 +97,7 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
       {(['paper', 'live'] as const).map(mode => <button key={mode} type="button" disabled={blocked || state?.mode === mode}
         className={styles.secondaryButton} onClick={() => { setTarget(mode); setConfirmLive(false); }}>
         {l('Switch to', '切换到')} {mode.toUpperCase()}</button>)}
-      <button type="button" disabled={busy} onClick={() => void refresh.current()}>{l('Refresh switch status', '刷新切换状态')}</button>
+      <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void refresh.current()}>{l('Refresh switch status', '刷新切换状态')}</button>
       {state?.recovery_required ? <button type="button" disabled={busy} onClick={() => void submit(true)}>{l('Restore previous connection', '恢复原连接')}</button> : null}
     </div>
     {state?.operation ? <p role="status">{l('Switch status', '切换状态')}：{state.operation.status}

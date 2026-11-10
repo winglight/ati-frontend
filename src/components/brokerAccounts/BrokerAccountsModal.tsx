@@ -125,6 +125,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [riskDraftVersion, setRiskDraftVersion] = useState(0);
   const [settingsTab, setSettingsTab] = useState<'basic' | 'risk' | 'orders'>('basic');
   const demoMode = useAppSelector((state) => state.system.info?.demoMode ?? false);
 
@@ -391,14 +392,18 @@ function BrokerAccountsModal({ open, onClose }: Props) {
                 {([['basic', l('Basic settings', '基础设置')], ['risk', l('Risk settings', '风控设置')], ['orders', l('Order settings', '订单设置')]] as const).map(([tab, label]) => <button key={tab} type="button" aria-pressed={settingsTab === tab} className={settingsTab === tab ? styles.primaryButton : styles.secondaryButton} onClick={() => {
                   if (tab === settingsTab) return;
                   if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
+                  if (dirty && settingsTab === 'risk') setRiskDraftVersion(value => value + 1);
                   setDirty(false); setSettingsTab(tab);
                 }}>{label}</button>)}
               </div>
+              {/* Load the selected account policy alongside basic details, and retain it
+                  while switching tabs. No timers, account mutation or default fallback. */}
+              {open && selectedBrokerAccountId ? <div hidden={settingsTab !== 'risk'}>
+                <BrokerAccountRiskSettings key={`${selected.profile_id}:${selectedBrokerAccountId}:${riskDraftVersion}`} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} />
+              </div> : null}
               {settingsTab === 'orders' ? selectedBrokerAccountId && !viewingExecutionAccount ? <p>{l('This is not the execution target. Viewing an account does not change execution settings for the active target.', '此账户不是执行目标。查看账户不会修改当前执行目标的订单设置。')}</p> : selectedBrokerAccountId ? (
                 open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>{l('Account settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置订单。')}</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? (
-                open ? <BrokerAccountRiskSettings key={selectedBrokerAccountId} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null
-              ) : <p className={styles.empty}>{l('Risk settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置风控。')}</p> : <>
+              ) : <p className={styles.empty}>{l('Account settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置订单。')}</p> : settingsTab === 'risk' ? selectedBrokerAccountId ? null : <p className={styles.empty}>{l('Risk settings become available after the broker reports its account identity.', '经纪商返回账户身份后才可设置风控。')}</p> : <>
               <dl>
                 <div><dt>{l('Adapter', '适配器')}</dt><dd>{selected.adapter_type}</dd></div>
                 <div><dt>{l('Account', '账户')}</dt><dd>{viewingAccount?.masked ?? l('Awaiting account data', '等待账户数据')}</dd></div>
