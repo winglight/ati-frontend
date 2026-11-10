@@ -1058,7 +1058,7 @@ function DashboardPage() {
     if(accountStatus!=='succeeded'||!scopeKey||!['overview','orders','fills'].includes(blotterTab))return;
     const deploymentId=blotterDeploymentId;
     if(blotterScope==='strategy'&&deploymentId==null)return;
-    dispatch(setOrderPanelFilters({scope:'all',symbol:'',strategy:'',status:blotterTab==='fills'?['filled']:['working','pending'],deploymentId}));
+    dispatch(setOrderPanelFilters({scope:blotterTab==='fills'?'all':'active',symbol:'',strategy:'',status:blotterTab==='fills'?['filled']:[],deploymentId}));
     void dispatch(fetchOrders({page:1,pageSize:DASHBOARD_ORDERS_PAGE_SIZE}));
   },[accountStatus,blotterTab,blotterScope,blotterDeploymentId,dispatch,scopeKey]);
   const scopedPositionCount=blotterScope==='account'?displayedPositions.filter(p=>p.quantity!==0).length:
