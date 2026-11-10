@@ -1328,6 +1328,7 @@ function DashboardPage() {
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
             <SpecStrategiesPanel
               compact selectedId={currentStrategy?.deployment.deploymentId}
+              positions={displayedPositions} exitTargets={exitOverlayTargets}
               detailRequest={strategyDetailRequest}
               detailTab={strategyDetailTab}
               onSelect={(strategy) => {

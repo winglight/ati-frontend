@@ -27,6 +27,9 @@ import { resolveSpecStrategyAlert, specSubscriptionHealth } from '@utils/specStr
 import { StrategyAlertIcon } from '@components/modals/SpecStrategyAlert';
 import { instrumentDisplayLabel } from '@utils/instruments';
 import { today } from '@features/reports/PeriodNavigator';
+import {strategyCardPosition, strategyCardSymbol} from '../strategyCardMetrics';
+import type {PositionItem} from '../types';
+import type {ExitOverlayTarget} from '@pages/dashboardExitTargets';
 
 const SpecStrategyDetailModal = lazy(() => import('@components/modals/SpecStrategyDetailModal'));
 const MlSpecStrategyDetailModal = lazy(() => import('@components/modals/MlSpecStrategyDetailModal'));
@@ -238,6 +241,8 @@ const summarizeRuntimeEvent = (
 export type StrategyDetailTarget = 'overview' | 'events' | 'configuration';
 
 interface SpecStrategiesPanelProps {
+  positions?: PositionItem[];
+  exitTargets?: Record<string, ExitOverlayTarget>;
   reloadRequest?: number;
   onChart?: (symbol: string) => void;
   compact?: boolean;
@@ -250,7 +255,10 @@ interface SpecStrategiesPanelProps {
   onSelectionUpdated?: (strategy: SpecStrategyCardView | null) => void;
 }
 
-function SpecStrategiesPanel({ compact = false, focused = false, table = false, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
+const noPositions: PositionItem[] = [];
+const noExitTargets: Record<string, ExitOverlayTarget> = {};
+
+function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTargets, compact = false, focused = false, table = false, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
   useWorkbenchLocale();
   const [initialDetailTab, setInitialDetailTab] = useState<StrategyDetailTarget>('overview');
   const { t, i18n } = useTranslation();
@@ -453,13 +461,9 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
     return deployments.map((deployment) => {
       const displayName =
         deployment.packageName?.trim() || deployment.packageKey || `SPEC #${deployment.deploymentId}`;
-      const symbol =
-        deployment.symbol?.trim() ||
-        deployment.symbolOverride?.trim() ||
-        (typeof deployment.deploymentValidation?.symbolOverride === 'string'
-          ? deployment.deploymentValidation.symbolOverride.trim()
-          : '') ||
-        '—';
+      const symbol = strategyCardSymbol(deployment) === '—'
+        ? strategyCardPosition(deployment.deploymentId, positions, exitTargets).symbol ?? '—'
+        : strategyCardSymbol(deployment);
       const orderKeys = [
         displayName,
         deployment.packageKey
@@ -483,7 +487,7 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
         packageSummary: null
       };
     });
-  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId]);
+  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId, positions, exitTargets]);
 
   const strategyStats = useMemo(() => {
     const stats = new Map<number, { dailyPnl: number | null; dailyTrades: number | null }>();
@@ -792,9 +796,16 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
                 void handleToggle(deployment).catch(() => undefined);
               };
 
+              const holding = strategyCardPosition(deployment.deploymentId, positions, exitTargets);
+              const cardPnl = holding.quantity > 0
+                ? holding.unrealizedPnl == null ? null : holding.unrealizedPnl + (stats.dailyPnl ?? 0)
+                : stats.dailyPnl;
+              const cardPnlClass = cardPnl == null || cardPnl === 0 ? styles.valueNeutral : cardPnl > 0 ? styles.valuePositive : styles.valueNegative;
+              const cardPnlTitle = holding.quantity > 0 && stats.dailyPnl == null ? wt('持仓浮盈亏') : wt('策略日内盈亏（已实现 + 持仓浮盈亏）');
+
               if(compact) return <div key={deployment.deploymentId} role="button" tabIndex={0} aria-pressed={selectedId===deployment.deploymentId} className={`${styles.compactRow} ${selectedId===deployment.deploymentId?styles.compactRowSelected:''}`} onClick={()=>handleOpenDetail(deployment.deploymentId)} onKeyDown={handleCardKeyDown}>
                 <div className={styles.compactRowTitle}><strong title={item.displayName}>{item.displayName}</strong><span data-status={item.status}>{statusLabel}</span></div>
-                <div className={styles.compactRowNumbers}><span><b>{item.symbol}</b> <small>{String(subscriptionBindings.find(b=>b.timeframe)?.timeframe??'—')}</small></span><strong className={pnlClass}>{formatDailyPnl(stats.dailyPnl)}</strong></div>
+                <div className={styles.compactRowNumbers}><span><b>{item.symbol}</b> <small>{String(subscriptionBindings.find(b=>b.timeframe)?.timeframe??'—')}{holding.quantity > 0 ? ` · ${wt('持仓 {{quantity}}', {quantity: holding.quantity})}` : ''}</small></span><strong className={cardPnlClass} title={cardPnlTitle}>{cardPnl != null && cardPnl > 0 ? '+' : ''}{formatDailyPnl(cardPnl)}</strong></div>
                 <div className={styles.compactDecision} data-tone={alert?.tone}><span title={alert?.detail??signalLogTitle}>{alert?`△ ${alert.title}`:signalLogSummary?.label??(deployment.status==='running'?wt("等待信号"):wt("未运行"))}</span><button type="button" onClick={handleToggleClick} disabled={isBusy||deployment.status==='starting'} aria-label={`${deployment.status==='running'?wt("停止"):wt("启动")} ${item.displayName}`}>{deployment.status==='running'?wt("停止"):wt("启动")}</button></div>
               </div>;
 

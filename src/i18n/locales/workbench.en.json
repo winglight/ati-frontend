@@ -351,5 +351,7 @@
   "成交记录": "Fills",
   "今日绩效": "Today’s performance",
   "筛选与管理": "Filters & management",
-  "策略与风控": "Strategy & risk tools"
+  "策略与风控": "Strategy & risk tools",
+  "持仓 {{quantity}}": "Position {{quantity}}",
+  "策略日内盈亏（已实现 + 持仓浮盈亏）": "Strategy daily PnL (realized + unrealized)"
 }
