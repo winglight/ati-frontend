@@ -168,10 +168,10 @@ const OVERLAY_PRICE_DOMAIN_MARGIN_RATIO = 0.35;
 const INITIAL_VIEWPORT_MEASURE_FRAMES = 12;
 const OVERLAY_LABEL_HEIGHT = 32;
 const OVERLAY_LABEL_VERTICAL_GAP = 4;
-const POSITIVE_CANDLE_COLOR = '#16a34a';
-const NEGATIVE_CANDLE_COLOR = '#dc2626';
-const POSITIVE_CANDLE_WICK = '#4ade80';
-const NEGATIVE_CANDLE_WICK = '#f87171';
+const POSITIVE_CANDLE_COLOR = '#23856e';
+const NEGATIVE_CANDLE_COLOR = '#c65b66';
+const POSITIVE_CANDLE_WICK = '#23856e';
+const NEGATIVE_CANDLE_WICK = '#c65b66';
 const POSITIVE_CANDLE_FILL = 'rgba(74, 222, 128, 0.8)';
 const NEGATIVE_CANDLE_FILL = 'rgba(248, 113, 113, 0.8)';
 
@@ -1370,7 +1370,7 @@ function CandlestickChart({
           const size = clamp(candleWidth * 0.6, 5, 12);
           const isBuy = marker.side === 'buy';
           const hasBarRangeWarning = marker.warning === 'execution_outside_bar_range';
-          const markerColor = hasBarRangeWarning ? '#f59e0b' : isBuy ? '#16a34a' : '#dc2626';
+          const markerColor = hasBarRangeWarning ? '#f59e0b' : isBuy ? '#23856e' : '#c65b66';
           const markerStroke = hasBarRangeWarning ? '#92400e' : isBuy ? '#064e3b' : '#7f1d1d';
           const anchorY = yForPrice(marker.price);
           const points = isBuy

@@ -12,7 +12,7 @@ it('compact orders preserve card facts and native actions without an Orders/coun
     assert.equal(view.queryAllByRole('heading').length,0);
     const table=view.getByRole('table',{name:'Account orders'});
     assert(within(table).getByText('-34.75'));
-    assert(within(table).getByText(/Commission 1.22/));
+    assert(within(table).getByText('1.22',{exact:true}));
     assert(within(table).getByText('Verified Alpha'));
     assert(within(table).getByText(/(?:Exit|Close).*Stop Loss/i));
     assert.equal(table.querySelector('time')?.dateTime,order.executedAt);
@@ -26,6 +26,6 @@ it('does not invent an opening action or stop-loss reason when list evidence is 
   const language=i18n.language;await i18n.changeLanguage('en');
   const order:OrderItem={id:'missing-evidence',adapterId:'fixture',symbol:'TEST',side:'sell',type:'market',quantity:1,filled:0,status:'pending',source:'risk',updatedAt:'2026-11-09T12:00:00Z'};
   const view=render(<OrdersPanel compact orders={[order]} onSelectSymbol={()=>{}} onViewDetail={()=>{}} onCreateOrder={()=>{}}/>);
-  try {const table=view.getByRole('table',{name:'Account orders'});assert(!/Stop Loss|Entry/.test(table.textContent??''));assert(table.textContent?.includes('—'));}
+  try {const table=view.getByRole('table',{name:'Account orders'});assert(!/Stop Loss|Entry/.test(table.querySelector('tbody')?.textContent??''));assert(table.textContent?.includes('—'));}
   finally {cleanup();await i18n.changeLanguage(language);}
 });

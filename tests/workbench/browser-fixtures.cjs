@@ -24,12 +24,13 @@ function response(path, query){
  if(p.startsWith('/account/summary'))return account;
  if(p.startsWith('/account/positions'))return positions;
  if(p.startsWith('/account/')&&!p.includes('watchlist'))return {items:[],status:'subscribed'};
+ if(p==='/specs/runtime/events')return {items:[{id:1,deploymentId:1,eventName:'HOLD',severity:'info',occurredAt:now}]};
  if(p==='/specs/deployments')return {items:deployments};
  if(/\/specs\/deployments\/\d+\/performance$/.test(p))return {...performance,winRate:.667,maxDrawdown:0,byDay:Array.from({length:7},(_,i)=>({date:`2026-11-${String(i+1).padStart(2,'0')}`,netPnl:[99,46,702,311,340,58,84.5][i],tradeCount:2}))};
  if(/\/specs\/deployments\/\d+\/view/.test(p)){const d=deployments.find(x=>x.deploymentId===Number(p.split('/')[3]))??deployments[0];return {deployment:d,runtimeLogGroups:groups,performance,riskEESummary:{display:{}},bundle:{normalizedSpec:{},manifest:{},compiledSpec:{},releaseMetadata:{}}};}
  if(p.includes('/spec-daily-metrics'))return {items:query.getAll('deployment_ids').map(id=>({deploymentId:Number(id),dailyPnl:Number(id)===1?136:148,dailyTrades:2}))};
  if(p==='/orders/pnl-calendar/overview')return require('../../src/pages/pnl-calendar/fixtures/matched-report.json').partial;
- if(p==='/orders')return {items:orders,total:orders.length,page:1,page_size:10,has_next:false};
+ if(p==='/orders'){const statuses=query.getAll('status');const rows=orders.filter(order=>(!statuses.length||statuses.includes(order.status))&&(!query.get('deployment_id')||order.deployment_id===Number(query.get('deployment_id'))));return {items:rows,total:rows.length,page:1,page_size:10,has_next:false};}
  if(/^\/orders\/\d+$/.test(p))return {order:{...orders[0],pricing_trace_json:query.get('view')==='pricing'?{fixture:true}:undefined}};
  if(p==='/spec/llm/provider')return {providerType:'local_agent',name:'Fixture agent',baseUrl:'local-agent://installed',model:'codex',enabled:true,timeoutSeconds:60,apiKeyConfigured:false,configured:true};
  if(p==='/risk/rules')return {items:[]};

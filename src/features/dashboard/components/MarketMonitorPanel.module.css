@@ -1134,3 +1134,5 @@ button.connectionStatusIcon {
 .panelFitted.panelFullscreen { inset: 0; height: 100dvh; }
 .panelFitted.panelFullscreen .body { min-height: 0; }
 @container (max-width: 720px) { .panelFitted .chartHeaderTop { flex-wrap: wrap; } .panelFitted .chartControls { flex-wrap: wrap; justify-content: flex-start; } }
+.panelFitted .chartStack{padding:0;gap:0;border:0}.panelFitted .chartHeader{padding:0;border-bottom:1px solid var(--color-border-subtle)}.panelFitted .chartHeaderTop{height:38px;padding:0 10px;gap:0}.panelFitted .chartControls{display:flex;width:100%;flex:1;gap:6px}.panelFitted .chartControlGroup{flex:none}.panelFitted .chartControlGroup button{font-size:10px;min-height:24px;padding:3px 6px;color:var(--color-text-secondary)}.panelFitted .chartControlGroup .compactButtonActive{background:var(--color-primary-soft);color:var(--color-primary)}.panelFitted .chartFrame{padding:0 10px;box-sizing:border-box}
+@container(max-width:720px){.panelFitted .chartHeaderTop{height:auto;min-height:38px}.panelFitted .chartControls{flex-wrap:wrap;padding-block:4px}}

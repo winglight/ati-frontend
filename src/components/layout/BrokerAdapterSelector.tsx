@@ -234,7 +234,7 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
     setModeChanging(true);
     try {
       const result = await changeBrokerExecutionMode(activeProfile.profileId, targetMode);
-      await dispatch(loadBrokerRuntime()).unwrap();
+      await dispatch(loadBrokerRuntime({ refresh: true })).unwrap();
       dispatch(addToast({
         message: t('topbar.broker_switch.execution_mode.completed', {
           mode: result.executionMode

@@ -241,7 +241,7 @@ const assert = (condition: unknown, message: string): void => {
 
     const widthBeforeWheel = Number.parseFloat(plotSvg.style.width);
     const initialCandle = Array.from(plotSvg.querySelectorAll('rect')).find((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     const initialCandleWidth = Number.parseFloat(initialCandle?.getAttribute('width') ?? '0');
     if (!chartViewport) {
@@ -286,7 +286,7 @@ const assert = (condition: unknown, message: string): void => {
       })
     });
     const sparseCandles = Array.from(sparsePlotSvg.querySelectorAll('rect')).filter((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     const sparseCandleX = sparseCandles.map((node) => Number.parseFloat(node.getAttribute('x') ?? '0'));
     assert(
@@ -329,7 +329,7 @@ const assert = (condition: unknown, message: string): void => {
     const nextViewport = nextPlotSvg.parentElement as HTMLDivElement | null;
     assert(nextViewport, 'rerendered plot svg should have a scroll viewport');
     const initialClusteredCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     const initialClusteredVolumes = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) => {
       const fill = node.getAttribute('fill') ?? '';
@@ -350,7 +350,7 @@ const assert = (condition: unknown, message: string): void => {
     fireEvent.scroll(initialViewport);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const postInitialScrollCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     const postInitialScrollCandleX = postInitialScrollCandles.map((node) =>
       Number.parseFloat(node.getAttribute('x') ?? '0')
@@ -365,7 +365,7 @@ const assert = (condition: unknown, message: string): void => {
     fireEvent.scroll(rerenderedViewport);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const renderedClusteredCandles = Array.from(nextPlotSvg.querySelectorAll('rect')).filter((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     assert(
       renderedClusteredCandles.every((node) => Number.parseFloat(node.getAttribute('y') ?? 'NaN') >= 0),
@@ -410,7 +410,7 @@ const assert = (condition: unknown, message: string): void => {
     );
     const markerCompressedPlotSvg = view.container.querySelectorAll('svg')[1];
     const markerCompressedCandles = Array.from(markerCompressedPlotSvg.querySelectorAll('rect')).filter((node) =>
-      node.getAttribute('stroke') === '#16a34a' || node.getAttribute('stroke') === '#dc2626'
+      node.getAttribute('stroke') === '#23856e' || node.getAttribute('stroke') === '#c65b66'
     );
     const markerCompressedHeights = markerCompressedCandles.map((node) =>
       Number.parseFloat(node.getAttribute('height') ?? '0')

@@ -163,7 +163,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
           const message = JSON.parse(raw) as { type?: string; event?: string };
           if (message.type === 'event' && message.event === 'broker.profile.operation') {
             void load();
-            void dispatch(loadBrokerRuntime());
+            void dispatch(loadBrokerRuntime({ refresh: true }));
           }
         } catch {
           // The shared socket also carries non-JSON control frames in tests/proxies.
@@ -273,7 +273,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
       setForm({});
       setDirty(false);
       await load();
-      await dispatch(loadBrokerRuntime());
+      await dispatch(loadBrokerRuntime({ refresh: true }));
     } catch (reason) {
       // Refresh after a failed edit in case another request won the
       // optimistic lock. Keep the form so the user's input is not lost.
@@ -302,7 +302,7 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     try {
       await action();
       await load();
-      await dispatch(loadBrokerRuntime());
+      await dispatch(loadBrokerRuntime({ refresh: true }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : l('Broker account operation failed', '经纪商账户操作失败'));
     } finally {

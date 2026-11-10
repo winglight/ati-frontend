@@ -56,12 +56,24 @@ const assert=require('node:assert/strict');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
  assert(await accountTrigger.evaluate(n=>document.activeElement===n));
  const positionsTable=page.getByRole('region',{name:'全账户持仓与订单'}).getByRole('table').first();
- for(const heading of ['平均成本','最新价格','ATR','SL / TP'])assert(await positionsTable.getByRole('columnheader',{name:heading,exact:true}).count());
- for(const value of ['34.50','SL 28,400.00','TP 28,485.00'])await positionsTable.getByText(value,{exact:true}).waitFor();
+ for(const heading of ['平均成本','最新价格','ATR','SL','TP'])assert(await positionsTable.getByRole('columnheader',{name:heading,exact:true}).count());
+ for(const value of ['34.50','28,400.00','28,485.00'])await positionsTable.getByText(value,{exact:true}).waitFor();
+ const blotter=page.getByRole('region',{name:'全账户持仓与订单'});
+ const tabs=blotter.getByRole('tablist',{name:'持仓与订单标签'});
+ assert.equal(await tabs.getByRole('tab').count(),5);
+ assert.equal(await blotter.getByRole('button',{name:/^(刷新|同步|New Order|Sync|Refresh)$/}).count(),0);
+ assert((await page.getByRole('tablist',{name:'自选行情'}).boundingBox()).y<(await page.locator('[data-chart-frame]').first().boundingBox()).y);
+ await tabs.getByRole('tab',{name:/^成交/}).click();
  const ordersTable=page.getByRole('table',{name:'账户订单'});
- await ordersTable.getByText(/手续费 -?1\.22/).waitFor();
+ await ordersTable.getByRole('cell',{name:'-1.22',exact:true}).waitFor();
  assert(await ordersTable.getByText(/退出.*止盈/).count());
  assert.equal(await ordersTable.locator('time').first().getAttribute('datetime'),'2026-11-06T15:12:00Z');
+ const rowShape=await ordersTable.locator('tbody tr').first().evaluate(n=>{const r=n.getBoundingClientRect();return {height:r.height,cellHeights:[...n.cells].map(c=>c.getBoundingClientRect().height)};});
+ assert(rowShape.height<=38,`one order is one visual line: ${JSON.stringify(rowShape)}`);
+ assert(!requests.some(r=>r.path==='/specs/runtime/events'),'events must not be prefetched');
+ await tabs.getByRole('tab',{name:/^事件/}).click();await blotter.getByRole('cell',{name:'HOLD',exact:true}).waitFor();
+ assert(requests.some(r=>r.path==='/specs/runtime/events'&&r.query.includes('view=workspace')));
+ await tabs.getByRole('tab',{name:/^持仓与订单/}).click();await blotter.getByRole('table',{name:'账户订单'}).waitFor();
  const chartFits=async()=>{
    await page.waitForTimeout(100);
    return page.locator('[data-chart-workspace]').evaluate(n=>{const r=n.getBoundingClientRect();return {scrollHeight:n.scrollHeight,clientHeight:n.clientHeight,frames:[...n.querySelectorAll('[data-chart-frame]')].map(f=>{const b=f.getBoundingClientRect(),c=f.firstElementChild?.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,chartHeight:c?.height,inside:b.top>=r.top-1&&b.bottom<=r.bottom+1};})};});
@@ -218,5 +230,5 @@ const assert=require('node:assert/strict');
  assert.deepEqual(errors,[],'browser must not contain uncaught render errors');
  fs.writeFileSync('/private/tmp/ati-workbench-browser-results.json',JSON.stringify({desktop,mobile,focusRestored,errors,requests},null,2));
  console.log(JSON.stringify({desktop,mobile,focusRestored,errors}));
- } catch(error) {if(page){console.error('BROWSER_STATE',page.url(),(await page.locator('body').innerText()).slice(0,2500));console.error('BOUNDARY',await page.locator('[role=alert] pre').allTextContents());await page.screenshot({path:'/private/tmp/ati-desktop-browser-failure.png',fullPage:true});}throw error;} finally {await browser.close();}
+ } catch(error) {console.error('BROWSER_FAILURE',error.stack??String(error));if(page){console.error('BROWSER_STATE',page.url(),(await page.locator('body').innerText()).slice(0,2500));console.error('BOUNDARY',await page.locator('[role=alert] pre').allTextContents());await page.screenshot({path:'/private/tmp/ati-desktop-browser-failure.png',fullPage:true});}throw error;} finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

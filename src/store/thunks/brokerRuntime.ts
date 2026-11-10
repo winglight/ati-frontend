@@ -28,8 +28,8 @@ const rejectValueFromError = (error: BrokerRuntimeApiError): BrokerRuntimeReject
 
 export const loadBrokerRuntime = createAsyncThunk<
   BrokerRuntimeSnapshot,
-  void,
-  { rejectValue: BrokerRuntimeRejectedValue }
+  { refresh: true } | void,
+  { state: RootState; rejectValue: BrokerRuntimeRejectedValue }
 >(
   'brokerRuntime/load',
   async (_, thunkAPI) => {
@@ -44,6 +44,15 @@ export const loadBrokerRuntime = createAsyncThunk<
               { system: true }
             );
       return thunkAPI.rejectWithValue(rejectValueFromError(apiError));
+    }
+  },
+  {
+    // The app shell, dialogs and reconnected sockets share this session cache.
+    // Failure also counts as an attempt; only a user action or a changed profile
+    // may explicitly refresh it, never a route mount or an automatic retry.
+    condition: (args, { getState }) => {
+      const status = getState().brokerRuntime.loadStatus;
+      return status !== 'loading' && (args?.refresh === true || status === 'idle');
     }
   }
 );

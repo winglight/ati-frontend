@@ -148,11 +148,13 @@ export class OrdersRealtimeClient {
       action: 'subscribe',
       topics: ['orders.status', 'orders.fill', 'orders.sync', 'orders.snapshot'],
       orders_query: {
+        view: 'workspace',
         page: selected?.page ?? 1, page_size: selected?.pageSize ?? 50,
         scope: filters?.scope ?? 'all',
         status: [...new Set((filters?.status ?? []).flatMap(mapStatusFilterToBackend))],
         symbol: filters?.symbol.trim() || undefined, source: filters?.source.trim() || undefined,
         strategy: filters?.strategy?.trim() || undefined,
+        deployment_id: filters?.deploymentId ?? undefined,
         include_deleted: filters?.includeDeleted ?? false,
         query_id: key ?? ''
       }
@@ -507,7 +509,7 @@ export class OrdersRealtimeClient {
   private hasQueryFilters(): boolean {
     const filters = this.stateProvider?.().orders.filters;
     return Boolean(filters && (filters.status.length || filters.symbol.trim() || filters.source.trim()
-      || filters.strategy?.trim() || (filters.scope && filters.scope !== 'all')));
+      || filters.strategy?.trim() || filters.deploymentId != null || (filters.scope && filters.scope !== 'all')));
   }
 
   private handleEvent(envelope: WebSocketEnvelope) {
@@ -601,6 +603,7 @@ export class OrdersRealtimeClient {
         && !selected.filters.status.length && !selected.filters.symbol.trim()
         && !selected.filters.source.trim()
         && !selected.filters.strategy?.trim()
+        && selected.filters.deploymentId == null
         && (!selected.filters.scope || selected.filters.scope === 'all')
         && selected.filters.includeDeleted === Boolean(filters.include_deleted)
         && Object.entries(filters).every(([key, value]) =>

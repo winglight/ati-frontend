@@ -16,7 +16,8 @@
     "test:session-subscriptions": "node tests/session-subscription-dom.cjs",
     "test:screeners-feed": "node tests/session-subscription-feed-dom.cjs",
     "audit:workbench": "node scripts/audit-workbench.mjs",
-    "test:workbench": "node tests/workbench/browser-check.cjs"
+    "test:workbench": "node tests/workbench/browser-check.cjs",
+    "test:workbench:live": "node tests/workbench/live-parity-check.cjs"
   },
   "dependencies": {
     "@nullarch/resin": "0.2.2",

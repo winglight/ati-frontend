@@ -1,0 +1,11 @@
+.table{width:100%;border-collapse:collapse;table-layout:auto;color:var(--color-text-primary);font-size:11px;font-variant-numeric:tabular-nums}
+.table th,.table td{padding:9px 10px;border-bottom:1px solid var(--color-border-subtle);white-space:nowrap;vertical-align:middle;text-align:left;height:34px;box-sizing:border-box}
+.table th{background:#fafbfd;color:var(--color-text-secondary);font-size:10px;font-weight:500}
+.table td{line-height:16px}.table th.numeric,.table td.numeric{text-align:right}
+.table button{border:0;background:none;color:var(--color-primary);font:inherit;cursor:pointer;padding:0 3px}
+.table button.symbol{font-weight:600;color:var(--color-text-primary);padding-left:0}
+.table .positive{color:var(--color-positive)}.table .negative{color:var(--color-negative)}.muted{color:var(--color-text-tertiary)}
+.badge{display:inline-flex;align-items:center;font-size:10px;line-height:17px;padding:0 5px;border-radius:3px;background:var(--color-primary-soft);color:var(--color-primary);margin-left:6px}
+.badge[data-tone=positive]{background:#eaf6f1;color:var(--color-positive)}.badge[data-tone=negative]{background:#fbefef;color:var(--color-negative)}
+.strategy{max-width:180px;overflow:hidden;text-overflow:ellipsis}.linked{background:#f6f8ff}
+.allocation{background:#fafbfd}.empty{padding:24px;color:var(--color-text-secondary);font-size:12px;text-align:center}

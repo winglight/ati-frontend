@@ -42,6 +42,8 @@ export interface OrderPanelFilters {
   scope: 'active' | 'pnl' | 'all';
   symbol: string;
   strategy: string;
+  status?: OrderItem['status'][];
+  deploymentId?: number | null;
 }
 
 export interface CreateOrderArgs extends CreateOrderRequest {}
@@ -77,7 +79,8 @@ export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs |
         source: ordersState.filters.source.trim() ? ordersState.filters.source.trim() : undefined,
         includeDeleted: ordersState.filters.includeDeleted,
         scope: ordersState.filters.scope,
-        strategy: ordersState.filters.strategy || undefined
+        strategy: ordersState.filters.strategy || undefined,
+        deploymentId: ordersState.filters.deploymentId ?? undefined
       });
 
       return {

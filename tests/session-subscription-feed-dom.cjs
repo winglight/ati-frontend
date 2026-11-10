@@ -56,7 +56,7 @@ globalThis.__sessionMock={
   buildGlobalHaltLocalizedContent:()=>null,
   getWatchlistVersion:groups=>versions.get(groups),
   mapWatchlistGroups:payload=>{const groups=payload.groups;versions.set(groups,payload.watchlistVersion);return groups;},
-  positions:props=>{visibleGroups=props.watchlistGroups;return null;},
+  positions:()=>null,chartWatchlist:props=>{visibleGroups=props.groups;return null;},
   leaf,
   AccountRealtimeClient:class extends ReadClient {connect(){accountConnections++;}},
   RiskRealtimeClient:class extends ReadClient {connect(){riskConnections++;}},
@@ -64,6 +64,7 @@ globalThis.__sessionMock={
   resolveAggregationWindow:()=>({intervalSeconds:60}),resolveInitialBarLoadPlan:()=>({durationSeconds:3600,targetBars:60,visibleBars:40}),
   fetchBuiltInIndicators:async()=>{builtInReads++;return {};},fetchWatchlist:async()=>{watchlistReads++;if(watchlistFailure)throw Error('offline');if(watchlistPending)return watchlistPending;return [];},
   WatchlistApiError:class extends Error {},setBuiltinIndicatorSnapshot:()=>({type:'noop'}),
+  setOrderPanelFilters:()=>({type:'noop'}),fetchOrders:()=>({type:'noop'}),
   resetMarketHistory:()=>({type:'noop'}),fetchMarketSnapshot:()=>({type:'noop'})
 };
 async function load(entry){
@@ -83,6 +84,7 @@ async function load(entry){
    build.onLoad({filter:/.*/,namespace:'mock'},({path:p})=>{
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
+    if(p.includes('WatchlistChartTabs'))return {contents:'module.exports = globalThis.__sessionMock.chartWatchlist;'};
     if(p.includes('PositionsPanel'))return {contents:'module.exports = globalThis.__sessionMock.positions;'};
     if(p.startsWith('@components/')||p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/')||p.includes('/workbench/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
     return {contents:'module.exports = globalThis.__sessionMock;'};

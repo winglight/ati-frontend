@@ -42,6 +42,7 @@ const l = (english: string, chinese: string) =>
 
 
 interface MarketMonitorPanelProps {
+  workspaceControls?: import('react').ReactNode;
   viewportHeight?: number;
   symbols: SymbolInfo[];
   selectedSymbol: string;
@@ -343,6 +344,7 @@ export const resolveRiskPrice = (
   function MarketMonitorPanel({
   viewportHeight,
   symbols,
+  workspaceControls,
   selectedSymbol,
   timeframes,
   selectedTimeframe,
@@ -618,7 +620,7 @@ export const resolveRiskPrice = (
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
-              <div className={styles.marketSummary}>
+              {viewportHeight == null ? <div className={styles.marketSummary}>
                 <div className={styles.symbolControl}>
                   <SymbolCombobox value={selectedSymbol} symbols={symbols} onChange={onSymbolChange} />
                 </div>
@@ -652,7 +654,7 @@ export const resolveRiskPrice = (
                     title={connectionStatusLabel}
                   />
                 )}
-              </div>
+              </div> : null}
               <div className={styles.chartControls}>
                 <div className={styles.chartControlGroup}>
                   {timeframes.map((timeframe) => (
@@ -668,6 +670,7 @@ export const resolveRiskPrice = (
                     </button>
                   ))}
                 </div>
+                {workspaceControls}
                 <IndicatorControls
                   token={authToken}
                   bars={renderableBars}

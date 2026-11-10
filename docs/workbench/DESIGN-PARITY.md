@@ -59,3 +59,5 @@ Prototype checks are recorded in `prototype-verification.json`; the resolved SPE
 The dedicated mobile prototype was rechecked separately; the corrected page, dialog and request mapping is recorded in [MOBILE-PARITY.md](MOBILE-PARITY.md).
 
 Desktop chart sizing, the compact financial ribbon, account chooser boundaries and full position/order facts were reviewed again in [DESKTOP-PARITY-FOLLOWUP.md](DESKTOP-PARITY-FOLLOWUP.md).
+
+The subsequent watchlist/tab/table detail corrections, session adapter cache and cross-page/dialog verification are recorded in [PROTOTYPE-DETAILS-20261110.md](PROTOTYPE-DETAILS-20261110.md).

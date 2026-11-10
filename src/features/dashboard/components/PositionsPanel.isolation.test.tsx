@@ -68,10 +68,16 @@ test('compact positions retain costs, quote, ATR and verified protection without
   const html = renderToStaticMarkup(<PositionsPanel compact positions={[{...position,quantity:1}]}
     exitTargets={{'CONTRACT:815824267':{sl:null,tp:null,strategyPositions:[allocations[0]]}}}
     onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);
-  for(const value of ['28,000.00','28,100.00','35.75','27,828.50','28,329.00','SL / TP'])assert(html.includes(value),value);
+  for(const value of ['28,000.00','28,100.00','35.75','27,828.50','28,329.00','>SL<','>TP<'])assert(html.includes(value),value);
   const wrongContract = renderToStaticMarkup(<PositionsPanel compact positions={[{...position,contractId:999}]}
     exitTargets={{'CONTRACT:815824267':{sl:123,tp:456,strategyPositions:allocations}}}
     onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);
   assert(!wrongContract.includes('35.75'));
   assert(!wrongContract.includes('27,828.50'));
+});
+
+
+test('strategy scope uses verified allocations and never borrows the account net PnL or another deployment',()=>{
+  const html=renderToStaticMarkup(<PositionsPanel compact deploymentId={6} positions={[position]} exitTargets={{'CONTRACT:815824267':{sl:null,tp:null,strategyPositions:allocations}}} onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);
+  assert(html.includes('27,900.00'));assert(html.includes('27,828.50'));assert(!html.includes('28,010.00'));assert(!html.includes('+600.00'));
 });

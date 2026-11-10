@@ -1408,6 +1408,14 @@ export const fetchSpecRuntimeEvents = async (
   return payload.items;
 };
 
+export type SpecWorkspaceEvent = Pick<SpecRuntimeEventSummary,'id'|'deploymentId'|'eventName'|'severity'|'occurredAt'>;
+export const fetchSpecWorkspaceEvents = async (token:string, deploymentId?:number, limit=20):Promise<SpecWorkspaceEvent[]> => {
+  const params=new URLSearchParams({view:'workspace',limit:String(limit)});
+  if(deploymentId!=null)params.set('deployment_id',String(deploymentId));
+  const response=await requestJson<{items:SpecWorkspaceEvent[]}>(`/specs/runtime/events?${params}`,token,{method:'GET'});
+  return response.items;
+};
+
 export const fetchSpecRuntimeLogGroups = async (
   token: string,
   deploymentId: number,

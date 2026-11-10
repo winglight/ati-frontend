@@ -18,7 +18,7 @@ describe('Account, positions, and Watchlist layout contracts', () => {
   });
 
   it('keeps account scope above parallel position and order workspaces', () => {
-    assert.match(dashboardSource, /<AccountSummaryCard[\s\S]*<\/AccountSummaryCard>[\s\S]*全账户持仓与订单[\s\S]*<PositionsPanel compact[\s\S]*<OrdersPanel compact/);
+    assert.match(dashboardSource, /<AccountSummaryCard[\s\S]*<\/AccountSummaryCard>[\s\S]*<WorkbenchBlotter[\s\S]*positions=\{[\s\S]*<PositionsPanel compact[\s\S]*orders=\{<OrdersPanel compact/);
     assert.doesNotMatch(positionsSource, /<PanelCard|label:\s*['"]EE['"]/);
   });
 

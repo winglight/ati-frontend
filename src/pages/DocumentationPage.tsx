@@ -194,8 +194,8 @@ function DocumentationPage() {
   return (
     <div className={layoutStyles.page}>
       <PageHeader
-        title={t('documentation.page.title')}
-        description={t('documentation.page.description')}
+        title={(i18n.resolvedLanguage??i18n.language).startsWith('en') ? 'Help & development documentation' : wt('帮助与开发文档')}
+        description={(i18n.resolvedLanguage??i18n.language).startsWith('en') ? 'Usage guidance and local service tools.' : wt('使用说明、本地 API 与实时通信工具。')}
         actions={headerActions}
       />
       <div className={styles.helpLayout}>{navigation}<div className={styles.pageContent}>

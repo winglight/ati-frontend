@@ -419,7 +419,7 @@
 }
 
 .runtimeEditorTooltip strong {
-  color: #111827;
+  color: var(--color-text-primary);
 }
 
 .runtimeEditorField:hover .runtimeEditorTooltip,
@@ -697,20 +697,7 @@
 
 /* ATI clean system skin for the SPEC Runtime console. */
 .runtimeRoot {
-  --color-primary: #059669;
-  --color-primary-dark: #047857;
-  --color-primary-soft: #e7f6ef;
-  --color-background: #f6f8fb;
-  --color-surface: #ffffff;
-  --color-surface-raised: #ffffff;
-  --color-surface-elevated: #ffffff;
-  --color-surface-hover: #f4f8f6;
-  --color-border: #dce4ee;
-  --color-border-subtle: #dce4ee;
-  --color-text-primary: #111827;
-  --color-text-secondary: #5f6f84;
-  --color-text-tertiary: #8492a6;
-  color: #111827;
+  color: var(--color-text-primary);
   gap: 18px;
 }
 
@@ -720,7 +707,7 @@
 }
 
 .runtimeRoot :global(h1) {
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 28px;
   font-weight: 800;
   letter-spacing: 0;
@@ -753,7 +740,7 @@
   border: 1px solid #dce4ee;
   border-radius: 8px;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
-  color: #111827;
+  color: var(--color-text-primary);
   padding: 18px;
 }
 
@@ -782,7 +769,7 @@
   border: 1px solid #dce4ee;
   border-radius: 8px;
   box-shadow: none;
-  color: #111827;
+  color: var(--color-text-primary);
 }
 
 .subPanel {
@@ -818,7 +805,7 @@
 }
 
 .statValue {
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
@@ -830,7 +817,7 @@
 }
 
 .sectionTitle {
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0;
@@ -910,7 +897,7 @@
   background: #ffffff;
   border: 1px solid #dce4ee;
   border-radius: 8px;
-  color: #111827;
+  color: var(--color-text-primary);
   min-width: 0;
   padding: 16px;
 }
@@ -929,7 +916,7 @@
 
 .listTitle,
 .detailTitle {
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 15px;
   font-weight: 800;
   overflow-wrap: anywhere;
@@ -961,7 +948,7 @@
 }
 
 .metaRow {
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 13px;
   grid-template-columns: 128px minmax(0, 1fr);
   overflow-wrap: anywhere;
@@ -1101,7 +1088,7 @@
   background: #ffffff;
   border: 1px solid #cfd8e6;
   border-radius: 8px;
-  color: #111827;
+  color: var(--color-text-primary);
   font-size: 13px;
   max-width: 100%;
   min-width: 0;
@@ -1133,7 +1120,7 @@
 }
 
 .diagnosticsDetails summary {
-  color: #111827;
+  color: var(--color-text-primary);
 }
 
 .pre {
@@ -1191,3 +1178,6 @@
 .layout{grid-template-columns:260px minmax(0,1fr);gap:18px}.panel{padding:18px;border-radius:7px;box-shadow:none}.specListPanel{padding:0}.sectionTitle{font-size:13px}.sectionHint{font-size:11px;line-height:1.5}.statsRow{gap:0}.statItem{padding:0 18px;border-right:1px solid var(--color-border-subtle)}.statLabel{font-size:11px}.statValue{font-size:22px}.deploymentTable{overflow:auto}.table{width:100%;border-collapse:collapse;font-size:11px}.table th,.table td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--color-border-subtle)}.table th{font-weight:500;color:var(--color-text-secondary);background:var(--color-background)}.table tr[data-selected=true]{background:var(--color-primary-soft)}.linkButton{border:0;background:transparent;color:var(--color-primary);font:inherit;cursor:pointer;padding:0}.runtimeRulesGrid{gap:12px}.runtimeRuleCard{padding:12px;border-radius:5px}.baselineGrid{grid-template-columns:minmax(0,1fr) auto;align-items:start}.metaRow{padding:7px 0;font-size:11px}.specCard{padding:12px 14px;border-radius:0;border-width:0 0 1px}.specCardActive{border-left:2px solid var(--color-primary);background:var(--color-primary-soft)}
 @media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.table{font-size:13px}.baselineGrid{grid-template-columns:1fr}.metaRow{font-size:13px}}
 .listButton{border:0;border-bottom:1px solid var(--color-border-subtle);border-left:2px solid transparent;border-radius:0;padding:13px 12px;gap:5px}.listButtonActive{background:var(--color-primary-soft);border-left-color:var(--color-primary);box-shadow:none}.listTitle{font-size:12px;font-weight:600}.listDescription{font-size:10px;line-height:1.5;-webkit-line-clamp:2;line-clamp:2}.listMeta{font-size:10px}.detailDescription{font-size:11px;line-height:1.6}.detailTitle{font-size:15px;font-weight:650}.toolbar .primaryButton,.toolbar .secondaryButton{font-size:11px;min-height:28px;padding:5px 9px;border-radius:4px}.toolbar .primaryButton{background:var(--color-primary);border-color:var(--color-primary)}.segmentedButton{font-size:11px;padding:7px 10px;border-radius:4px}.segmentedButtonActive{background:var(--color-primary-soft);color:var(--color-primary)}
+/* Share the workspace accent and compact read-only facts; statuses keep semantic tones. */
+.statsRow{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}.statItem{min-height:52px;border-bottom:0;padding:0 18px}.statItem:last-child{border-right:0}.statItem::after{display:none}.statusPill{background:var(--color-primary-soft);color:var(--color-primary);font-size:10px;font-weight:500;border-radius:4px;padding:2px 6px}.statusPill[data-status=error],.statusPill[data-status=failed]{color:var(--color-negative);background:#fceef0}.statusPill[data-status=running],.statusPill[data-status=published]{color:var(--color-positive);background:#eaf6f0}.statusPill[data-status=stopped],.statusPill[data-status=draft]{color:var(--color-text-secondary);background:#f0f2f5}.detailGrid{grid-template-columns:1fr}.detailColumn>.metaList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.metaRow{border-bottom:1px solid var(--color-border-subtle)}.input:focus,.select:focus,.textarea:focus,.modalTextarea:focus{border-color:var(--color-primary);box-shadow:0 0 0 2px var(--color-primary-soft)}
+@media(max-width:760px){.detailColumn>.metaList{grid-template-columns:1fr}.statItem{padding-inline:10px}}

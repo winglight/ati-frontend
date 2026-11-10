@@ -21,6 +21,7 @@ const paths: Record<string,string> = {
   refresh:'M20 8a8 8 0 1 0 0 8M20 3v5h-5',
   filter:'M4 4h16l-6 7v7l-4 2v-9z',
   plus:'M12 5v14M5 12h14',
+  eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   more:'M4 12h.01M12 12h.01M20 12h.01',
 };
 

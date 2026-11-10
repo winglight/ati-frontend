@@ -22,6 +22,7 @@ interface OrdersFilters {
   includeDeleted: boolean;
   scope: OrderPanelFilters['scope'];
   strategy: string;
+  deploymentId?: number | null;
 }
 
 interface OrdersState {
@@ -295,7 +296,7 @@ const ordersSlice = createSlice({
       state.page = 1;
     },
     setOrderPanelFilters(state, action: PayloadAction<OrderPanelFilters>) {
-      state.filters = { ...state.filters, ...action.payload };
+      state.filters = { ...state.filters, ...action.payload, status: action.payload.status ?? [], deploymentId: action.payload.deploymentId ?? null };
       state.page = 1;
       state.activeFetchRequestId = undefined;
       state.items = [];

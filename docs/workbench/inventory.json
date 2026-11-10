@@ -107,7 +107,7 @@
     },
     {
       "file": "src/features/dashboard/components/PositionsPanel.tsx",
-      "line": 753,
+      "line": 757,
       "code": "watchlistQuoteFlushTimerRef.current = window.setTimeout(flushWatchlistQuotes, WATCHLIST_QUOTE_FLUSH_INTERVAL_MS);"
     },
     {
@@ -156,6 +156,11 @@
       "code": "debounceRef.current = setTimeout(() => {"
     },
     {
+      "file": "src/features/workbench/WorkbenchBlotter.tsx",
+      "line": 37,
+      "code": "pending=setTimeout(()=>setEventRevision(v=>v+1),250);"
+    },
+    {
       "file": "src/hooks/useThrottledValue.ts",
       "line": 19,
       "code": "timeoutRef.current = window.setTimeout(() => {"
@@ -197,7 +202,7 @@
     },
     {
       "file": "src/services/ordersRealtime.ts",
-      "line": 329,
+      "line": 331,
       "code": "const timer = window.setTimeout(() => {"
     },
     {
