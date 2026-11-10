@@ -166,14 +166,20 @@ const stripApiSuffix = (pathname: string): string => {
   return `/${segments.join('/')}`;
 };
 
+const applyWsPath = (url: URL, basePath: string, path: string): void => {
+  const requested = new URL(path.trim(), 'http://websocket-path.local');
+  url.pathname = combineUrlPaths(basePath, requested.pathname) || '/';
+  requested.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+  url.hash = requested.hash;
+};
+
 const buildWsUrlFromHttpBase = (value: string, path: string): string | null => {
   try {
     const url = new URL(value);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     if (path && path.trim()) {
       const basePath = stripApiSuffix(url.pathname ?? '');
-      const combinedPath = combineUrlPaths(basePath, path);
-      url.pathname = combinedPath || '/';
+      applyWsPath(url, basePath, path);
     }
     return url.toString();
   } catch (error) {
@@ -186,8 +192,7 @@ const buildWsUrlFromWsBase = (value: string, path: string): string | null => {
   try {
     const url = new URL(value);
     if (path && path.trim()) {
-      const combinedPath = combineUrlPaths(url.pathname ?? '', path);
-      url.pathname = combinedPath || '/';
+      applyWsPath(url, url.pathname ?? '', path);
     }
     return url.toString();
   } catch (error) {

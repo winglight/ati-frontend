@@ -61,3 +61,5 @@ The dedicated mobile prototype was rechecked separately; the corrected page, dia
 Desktop chart sizing, the compact financial ribbon, account chooser boundaries and full position/order facts were reviewed again in [DESKTOP-PARITY-FOLLOWUP.md](DESKTOP-PARITY-FOLLOWUP.md).
 
 The subsequent watchlist/tab/table detail corrections, session adapter cache and cross-page/dialog verification are recorded in [PROTOTYPE-DETAILS-20261110.md](PROTOTYPE-DETAILS-20261110.md).
+
+The compact strategy rail, inspector detail-tab targets and independent chart WebSocket path repair are recorded in [PANE-SUBSCRIPTIONS-20261110.md](PANE-SUBSCRIPTIONS-20261110.md).

@@ -51,7 +51,9 @@ function AppShell({ children }: AppShellProps) {
   const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
   const isMobile = location.pathname.replace(/\/+$/, '') === '/mobile';
-  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/risk-rules', wt('风控'), 'risk'], ['/exit-engine', wt('退出引擎'), 'activity'], ['/spec-runtime', wt('策略库'), 'strategies'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings'], ['/docs', wt('帮助'), 'help']];
+  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings']];
+  const navigationGroup = location.pathname === '/spec-runtime' ? '/strategies'
+    : ['/risk-rules', '/exit-engine'].includes(location.pathname) ? '/settings' : null;
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -128,9 +130,17 @@ function AppShell({ children }: AppShellProps) {
     }}}>
     <div className={`${styles.shell} ${isMobile ? styles.mobileShell : ''}`}>
       {!isMobile ? <nav className={styles.navigation} aria-label={wt("全局导航")}>
-        <Link className={styles.railBrand} to="/" aria-label={wt("ATI交易系统工作台")}>ati.</Link>
-        {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive ? styles.navActive : ''}`}><WorkspaceIcon name={icon}/><small>{label}</small></NavLink>)}
-        <Link className={styles.navItem} to="/mobile" aria-label={wt("移动版")} title={wt("移动版")}><WorkspaceIcon name="mobile"/><small>{wt("移动版")}</small></Link>
+        <Link className={styles.railBrand} to="/" aria-label={wt("ATI交易系统工作台")}>
+          <img className={styles.railLogo} src="/brand/ATI_primary_horizontal_mono_white.svg" alt={wt('ATI交易系统')} />
+        </Link>
+        <div className={styles.primaryNav}>
+          {navigation.filter(([path]) => path !== '/screeners' || screenersVisible).map(([path, label, icon]) => <NavLink end={path === '/'} key={path} to={path} title={label} aria-label={label} className={({isActive}) => `${styles.navItem} ${isActive || navigationGroup === path ? styles.navActive : ''}`}><WorkspaceIcon name={icon} size={19}/></NavLink>)}
+        </div>
+        <div className={styles.railUtilities}>
+          <Link className={styles.navItem} to="/mobile" aria-label={wt("移动版")} title={wt("移动版")}><WorkspaceIcon name="mobile" size={19}/></Link>
+          <NavLink className={({isActive})=>`${styles.navItem} ${isActive?styles.navActive:''}`} to="/docs" aria-label={wt("帮助")} title={wt("帮助")}><WorkspaceIcon name="help" size={19}/></NavLink>
+          <button type="button" className={styles.railProfile} onClick={()=>setUserToolsOpen(true)} aria-label={wt('用户、偏好与云端绑定')} title={wt('用户、偏好与云端绑定')}>{(user?.username||'ATI').slice(0,2).toUpperCase()}</button>
+        </div>
       </nav> : null}
       {!isMobile ? <TopBar
         onOpenData={() => setDataOpen(true)}

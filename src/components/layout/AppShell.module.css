@@ -1,6 +1,15 @@
 .shell{min-height:100dvh;display:flex;flex-direction:column;background:var(--color-background);color:var(--color-text-primary);padding-left:58px}
-.navigation{position:fixed;inset:0 auto 0 0;width:58px;background:#182337;color:#b9c5d3;display:flex;flex-direction:column;align-items:center;z-index:210;overflow-y:auto;padding:10px 4px;gap:3px;scrollbar-width:thin}
-.railBrand{font-size:24px;font-weight:750;color:#fff;padding:8px 0 16px}.navItem{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;width:40px;min-height:40px;border-radius:5px;color:inherit}.navItem>span{font-size:20px;line-height:1}.navItem small{display:none}.navItem:hover,.navActive{background:#30415b;color:white}
+/* Match the prototype rail: fixed brand, scrollable primary routes, bottom utilities. */
+.navigation{position:fixed;inset:0 auto 0 0;width:58px;height:100dvh;background:#182337;color:#7d8da6;display:flex;flex-direction:column;align-items:center;z-index:210;padding:15px 0 9px;gap:8px;overflow:hidden}
+.railBrand{display:grid;place-items:center;width:34px;height:32px;flex:none;margin-bottom:23px}
+/* Crop the existing official white lockup to its square geometric mark. */
+.railLogo{display:block;width:32px;height:32px;object-fit:cover;object-position:left}
+.primaryNav{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;min-height:0;flex:0 1 auto;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.railUtilities{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none;margin-top:auto;width:100%}
+.navItem{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border:0;padding:0;border-radius:6px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}
+.navItem:hover{background:#25334a;color:#dbe4f3}.navActive{background:#2b3b59;color:#c2ceff}.navActive::before{content:'';position:absolute;left:-9px;width:2px;height:17px;border-radius:2px;background:#9baff5}
+.railProfile{display:grid;place-items:center;flex:none;width:28px;height:28px;margin-top:7px;border:0;padding:0;border-radius:50%;background:#2e3c52;color:#aebed4;font:inherit;font-size:9px;cursor:pointer}
+.railProfile:hover{background:#3a4d6a;color:white}
 .main{flex:1;min-width:0;padding:0;display:flex;background:var(--color-background)}.mainInner{width:100%;min-width:0;display:flex;flex-direction:column;gap:0}.mainInner>section,.specRuntimeMain{min-width:0}.modalLayer{position:relative;z-index:10}.mobileReturn{display:none}
 .mobileShell{padding:0}.mobileShell .main{padding:0}.mobileShell .mainInner{display:block}
 @media(max-width:760px){.shell{padding:0}.navigation{display:none}.shell:not(.mobileShell)>header{display:none}.mobileReturn{display:flex;position:sticky;top:0;z-index:200;gap:16px;align-items:center;justify-content:space-between;padding:14px;background:white;border-bottom:1px solid var(--color-border-subtle);font-size:13px}.mobileReturn a{min-height:32px;display:flex;align-items:center;color:var(--color-primary)}.mainInner{overflow-x:clip}}

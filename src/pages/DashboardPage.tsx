@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useStore } from 'react-redux';
 import LiveChartPane from '@features/workbench/LiveChartPane';
 import StrategyInspector from '@features/workbench/StrategyInspector';
-import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
+import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
 import WatchlistChartTabs from '@features/workbench/WatchlistChartTabs';
@@ -118,6 +118,7 @@ function DashboardPage() {
   const dispatch = useAppDispatch();
   const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
   const [strategyDetailRequest, setStrategyDetailRequest] = useState(0);
+  const [strategyDetailTab,setStrategyDetailTab]=useState<StrategyDetailTarget>('overview');
   const chartWorkspaceRef = useRef<HTMLElement>(null);
   const [workspaceChartHeight, setWorkspaceChartHeight] = useState(360);
   const [chartCount, setChartCount] = useState<1 | 2 | 4>(1);
@@ -1328,6 +1329,7 @@ function DashboardPage() {
             <SpecStrategiesPanel
               compact selectedId={currentStrategy?.deployment.deploymentId}
               detailRequest={strategyDetailRequest}
+              detailTab={strategyDetailTab}
               onSelect={(strategy) => {
                 setCurrentStrategy(strategy);
                 if (!chartLocked && strategy.symbol !== '—') {
@@ -1410,7 +1412,7 @@ function DashboardPage() {
           {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>
         <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
-          onOpenDetail={() => setStrategyDetailRequest((value) => value + 1)} />
+          onOpenDetail={(target='overview') => {setStrategyDetailTab(target);setStrategyDetailRequest(value=>value+1);}} />
         <WorkbenchBlotter tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
           deploymentId={currentStrategy?.deployment.deploymentId} strategyName={currentStrategy?.displayName}
           positionsCount={scopedPositionCount} ordersCount={ordersState.total} ordersPage={ordersState.page} ordersHasNext={ordersState.hasNext}

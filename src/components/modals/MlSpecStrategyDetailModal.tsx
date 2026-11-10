@@ -33,6 +33,7 @@ type MlStrategySelection = {
 };
 
 interface Props {
+  initialTab?: MlDetailTab;
   strategyNavigation?: ReactNode;
   open: boolean;
   strategy: MlStrategySelection | null;
@@ -63,10 +64,10 @@ const formatTime = (value: string | null | undefined): string => {
 const shortHash = (value: string | null | undefined): string =>
   value ? `${value.slice(0, 12)}…${value.slice(-8)}` : '—';
 
-function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert, strategyNavigation }: Props) {
+function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert, strategyNavigation, initialTab = 'overview' }: Props) {
   const token = useAppSelector((state) => state.auth.token);
   const deploymentId = strategy?.deployment.deploymentId ?? null;
-  const [tab, setTab] = useState<MlDetailTab>('overview');
+  const [tab, setTab] = useState<MlDetailTab>(initialTab);
   const [overview, setOverview] = useState<MlStrategyDeploymentOverview | null>(null);
   const [performance, setPerformance] = useState<SpecPerformanceDetailResponse | null>(null);
   const [decisions, setDecisions] = useState<SpecRuntimeEventSummary[] | null>(null);
@@ -83,14 +84,14 @@ function MlSpecStrategyDetailModal({ open, strategy, onClose, dashboardAlert, st
   }, [tab]);
 
   useEffect(() => {
-    setTab('overview');
+    setTab(initialTab);
     setOverview(null);
     setPerformance(null);
     setDecisions(null);
     setLogs(null);
     setSealedReportId(null);
     setError(null);
-  }, [deploymentId]);
+  }, [deploymentId, initialTab]);
 
   useEffect(() => {
     if (!open || !token || deploymentId == null) return;
