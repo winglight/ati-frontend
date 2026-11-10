@@ -9,7 +9,7 @@ const paths: Record<string,string> = {
   reports:'M3 3v18h18M6 15l5-6 4 3 6-7',
   risk:'m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6zM8 12l3 3 5-6',
   settings:'M3 6h18M3 12h18M3 18h18M7 3v6M16 9v6M10 15v6',
-  help:'M12 9v5M12 17h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+  help:'M12 11v6M12 7h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   mobile:'M7 2h10v20H7zM11 18h2',
   arrow:'M19 12H5m6-6-6 6 6 6',
   account:'m3 8 9-6 9 6M4 9h16v12H4zM8 12v5M12 12v5M16 12v5',
