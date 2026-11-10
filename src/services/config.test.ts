@@ -44,6 +44,22 @@ import { getApiBaseUrl, resolveRequestUrl, resolveWsUrl } from './config.js';
 
 resetRuntimeConfig();
 
+withWindowLocation({protocol:'http:',host:'localhost:5173',origin:'http://localhost:5173'},()=>{
+  assertEqual(resolveWsUrl('/ws/events?chart=%3Ar1%3A'),
+    'ws://localhost:5173/ws/events?chart=%3Ar1%3A',
+    'independent chart connections must keep query parameters outside the handshake path');
+});
+for(const wsBaseUrl of ['ws://localhost:8000/ws/events','http://localhost:8000/api']){
+  withRuntimeConfig({wsBaseUrl},()=>assertEqual(resolveWsUrl('/ws/events?chart=pane-2'),
+    'ws://localhost:8000/ws/events?chart=pane-2',
+    'configured websocket endpoints must not duplicate paths or encode their query delimiter'));
+}
+withRuntimeConfig({wsBaseUrl:'wss://example.test/custom?tenant=test'},()=>{
+  assertEqual(resolveWsUrl('/ws/events?chart=pane-3'),
+    'wss://example.test/custom/ws/events?tenant=test&chart=pane-3',
+    'chart identity must retain the configured websocket base query');
+});
+
 withWindowLocation(
   {
     protocol: 'http:',

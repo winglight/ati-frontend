@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-10",
+  "checks": {
+    "lint": "passed",
+    "productionBuild": "passed",
+    "compiledFrontendTestFiles": 190,
+    "chartAndSessionSuites": "passed",
+    "workspaceRailSearchAbsent": true,
+    "filterRowMaxHeightPx": 36,
+    "inspectorEventAndConfigurationInitialTabs": "passed",
+    "modalFocusRestoration": "passed",
+    "extraChartHandshakePath": "/ws/events",
+    "independentPaneTimeframe": "passed",
+    "idleSeconds": 120,
+    "idleBusinessHttpReads": 0,
+    "browserErrors": []
+  },
+  "nativeAcceptance": {
+    "status": "unverified",
+    "reason": "Original API startup remained blocked in Linux disk sleep after user-authorized existing-container start; native login form was unavailable.",
+    "strategyRuntime": "kept stopped",
+    "tradingOrConfigurationWrites": false
+  },
+  "screenshot": "Synthetic data only: /private/tmp/ati-desktop-parity-after-en.png"
+}

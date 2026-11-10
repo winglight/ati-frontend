@@ -1,6 +1,6 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useState } from 'react';
-import type { SpecStrategyCardView } from '@features/dashboard/components/SpecStrategiesPanel';
+import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
 import type { OrderItem, PositionItem } from '@features/dashboard/types';
 import { resolveSpecStrategyAlert } from '@utils/specStrategyHealth';
 import styles from './StrategyInspector.module.css';
@@ -9,7 +9,7 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   strategy: SpecStrategyCardView | null;
   positions: PositionItem[];
   orders: OrderItem[];
-  onOpenDetail: () => void;
+  onOpenDetail: (target?: StrategyDetailTarget) => void;
 }) {
   useWorkbenchLocale();
   const [tab, setTab] = useState<'overview' | 'events' | 'configuration'>('overview');
@@ -27,15 +27,15 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
         {(['overview', 'events', 'configuration'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("概览"), wt("最近事件"), wt("配置")][index]}</button>)}
       </div>
       <div className={styles.body}>
-        {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={onOpenDetail}>{wt("查看影响与处理入口 →")}</button></div> : <p className={styles.status}>{deployment.status === 'running' ? wt("策略运行中，等待或处理下一次决策。") : wt("策略当前未运行。")}</p>}
+        {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={()=>onOpenDetail(alert.target==='events'?'events':'configuration')}>{wt("查看影响与处理入口 →")}</button></div> : <p className={styles.status}>{deployment.status === 'running' ? wt("策略运行中，等待或处理下一次决策。") : wt("策略当前未运行。")}</p>}
         {tab === 'overview' ? <>
           <dl className={styles.metrics}><div><dt>{wt("策略日内盈亏")}</dt><dd data-tone={strategy.dailyPnl==null||strategy.dailyPnl===0?'neutral':strategy.dailyPnl>0?'positive':'negative'}>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>{wt("本页在途委托")}</dt><dd>{working.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
           <p className={styles.hint}>{wt("委托数量限当前已载入页；同品种账户净持仓不代表策略归属。完整持仓、盈亏与账本质量见策略详情。")}</p>
         </> : null}
-        {tab === 'events' ? <div className={styles.events}>{Object.values(deployment.runtimeLogGroups ?? {}).flat().slice(0, 3).map((event, index) => <article key={event.id ?? index}><strong>{event.eventName}</strong><p>{event.occurredAt ?? '—'}</p></article>)}<button type="button" onClick={onOpenDetail}>{wt("完整运行事件 →")}</button></div> : null}
-        {tab === 'configuration' ? <dl className={styles.config}><dt>{wt("策略包")}</dt><dd>{deployment.packageKey}</dd><dt>{wt("版本")}</dt><dd>{deployment.versionLabel}</dd><dt>{wt("订阅")}</dt><dd>{deployment.subscriptionBindings.map((binding) => `${binding.symbol ?? strategy.symbol} ${binding.timeframe ?? binding.stream}`).join(' / ') || wt("暂无订阅")}</dd><dt>{wt("参数编辑")}</dt><dd><button type="button" onClick={onOpenDetail}>{wt("打开运行配置")}</button></dd></dl> : null}
+        {tab === 'events' ? <div className={styles.events}>{Object.values(deployment.runtimeLogGroups ?? {}).flat().slice(0, 3).map((event, index) => <article key={event.id ?? index}><strong>{event.eventName}</strong><p>{event.occurredAt ?? '—'}</p></article>)}<button type="button" onClick={()=>onOpenDetail('events')}>{wt("完整运行事件 →")}</button></div> : null}
+        {tab === 'configuration' ? <dl className={styles.config}><dt>{wt("策略包")}</dt><dd>{deployment.packageKey}</dd><dt>{wt("版本")}</dt><dd>{deployment.versionLabel}</dd><dt>{wt("订阅")}</dt><dd>{deployment.subscriptionBindings.map((binding) => `${binding.symbol ?? strategy.symbol} ${binding.timeframe ?? binding.stream}`).join(' / ') || wt("暂无订阅")}</dd>{deployment.packageType!=='ML_STRATEGY_PACKAGE'?<><dt>{wt("参数编辑")}</dt><dd><button type="button" onClick={()=>onOpenDetail('configuration')}>{wt("打开运行配置")}</button></dd></>:null}</dl> : null}
       </div>
-      <footer className={styles.footer}><button type="button" onClick={onOpenDetail}>{wt("完整详情 ↗")}</button></footer>
+      <footer className={styles.footer}><button type="button" onClick={()=>onOpenDetail('overview')}>{wt("完整详情 ↗")}</button></footer>
     </>}
   </aside>;
 }

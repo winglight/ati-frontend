@@ -14,10 +14,11 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>{
    if(!localStorage.getItem('algotrader.language'))localStorage.setItem('algotrader.language','zh');
    if(!localStorage.getItem('algotrader.language.user:workbench-test'))localStorage.setItem('algotrader.language.user:workbench-test','zh');
+   window.__workbenchSocketUrls=[];window.__workbenchChartSubscriptions=[];
    class Socket extends EventTarget {
      static OPEN=1;static CONNECTING=0;static CLOSED=3;readyState=0;
-     constructor(url){super();this.url=url;queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
-     send(raw){const msg=JSON.parse(raw);if(msg.action==='ping')queueMicrotask(()=>this.emit({type:'pong'}));if(msg.action==='subscribe')for(const topic of msg.topics??[]){
+     constructor(url){super();this.url=url;window.__workbenchSocketUrls.push(url);queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
+     send(raw){const msg=JSON.parse(raw);if(msg.action==='subscribe'&&new URL(this.url).searchParams.has('chart'))window.__workbenchChartSubscriptions.push({chart:new URL(this.url).searchParams.get('chart'),symbol:msg.symbol,timeframe:msg.timeframe});if(msg.action==='ping')queueMicrotask(()=>this.emit({type:'pong'}));if(msg.action==='subscribe')for(const topic of msg.topics??[]){
        if(topic==='system.info')queueMicrotask(()=>this.emit({type:'event',event:topic,payload:{version:'QA',demoMode:true}}));
        if(topic==='license.snapshot')queueMicrotask(()=>this.emit({type:'event',event:topic,payload:{status:'active',features:{screeners:{visible:true}}}}));
        if(topic==='market.price.latest')queueMicrotask(()=>this.emit({type:'event',event:`market.price.latest-${msg.symbol}`,payload:{symbol:msg.symbol,last:28443.25,close:28352.52}}));
@@ -40,6 +41,20 @@ const assert=require('node:assert/strict');
  await page.getByRole('region',{name:'全账户持仓与订单'}).waitFor({timeout:20000});
  await page.getByText('TrendTracker · 测试',{exact:true}).first().click();
  await page.getByRole('complementary',{name:'当前策略摘要'}).getByText('+136.00',{exact:true}).waitFor();
+ const rail=page.getByRole('complementary',{name:'策略与扫描器'});
+ assert.equal(await rail.getByRole('searchbox').count(),0,'workspace strategy rail omits search');
+ const filters=rail.getByRole('button',{name:'全部',exact:true}).locator('..');
+ assert((await filters.boundingBox()).height<=36,'strategy filters fit one compact row');
+ const inspector=page.getByRole('complementary',{name:'当前策略摘要'});
+ for(const [summaryTab,button,target] of [['最近事件','完整运行事件 →','运行事件'],['配置','打开运行配置','运行配置']]){
+   await inspector.getByRole('tab',{name:summaryTab,exact:true}).click();
+   const trigger=inspector.getByRole('button',{name:button,exact:true});await trigger.click();
+   const dialog=page.getByRole('dialog');await dialog.getByRole('tab',{name:target,exact:true,selected:true}).waitFor();
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   assert(await trigger.evaluate(n=>document.activeElement===n),'targeted detail restores trigger focus');
+ }
+ await inspector.getByRole('tab',{name:'概览',exact:true}).click();
+
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight>innerHeight+2),false,'desktop workbench must fit the viewport with a long strategy list');
  assert(await page.getByRole('complementary',{name:'策略与扫描器'}).evaluate(el=>el.scrollHeight>el.clientHeight),'strategy rail must own its scrolling');
  const ribbon=page.locator('[aria-label="全账户摘要"]');
@@ -107,6 +122,13 @@ const assert=require('node:assert/strict');
  await page.getByRole('combobox',{name:'K线周期'}).nth(2).waitFor();
  await page.getByRole('combobox',{name:'K线周期'}).nth(1).selectOption('15m');
  assert.deepEqual(await page.getByRole('combobox',{name:'K线周期'}).evaluateAll(nodes=>nodes.map(node=>node.value)),['5m','15m','5m']);
+ const chartSockets=await page.evaluate(()=>window.__workbenchSocketUrls.filter(url=>new URL(url).searchParams.has('chart')));
+ assert(chartSockets.length>=3,'all additional panes open independent connections');
+ assert(chartSockets.every(url=>new URL(url).pathname==='/ws/events'),'chart query must not become part of the WebSocket handshake path');
+ const paneSubscriptions=await page.evaluate(()=>window.__workbenchChartSubscriptions);
+ assert(new Set(paneSubscriptions.map(row=>row.chart)).size>=3,'each pane subscribes independently');
+ assert(paneSubscriptions.some(row=>row.timeframe==='15m'),'changed pane subscribes to its new timeframe');
+
  await assertChartFits();
  await page.screenshot({path:'/private/tmp/ati-workbench-four-charts.png',fullPage:true});
  await page.getByRole('button',{name:'1 图',exact:true}).click();

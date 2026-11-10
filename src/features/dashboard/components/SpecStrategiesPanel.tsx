@@ -235,6 +235,8 @@ const summarizeRuntimeEvent = (
   };
 };
 
+export type StrategyDetailTarget = 'overview' | 'events' | 'configuration';
+
 interface SpecStrategiesPanelProps {
   reloadRequest?: number;
   onChart?: (symbol: string) => void;
@@ -243,13 +245,14 @@ interface SpecStrategiesPanelProps {
   table?: boolean;
   selectedId?: number;
   detailRequest?: number;
+  detailTab?: StrategyDetailTarget;
   onSelect?: (strategy: SpecStrategyCardView) => void;
   onSelectionUpdated?: (strategy: SpecStrategyCardView | null) => void;
 }
 
-function SpecStrategiesPanel({ compact = false, focused = false, table = false, selectedId, detailRequest = 0, onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
+function SpecStrategiesPanel({ compact = false, focused = false, table = false, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
   useWorkbenchLocale();
-  const [initialDetailTab, setInitialDetailTab] = useState<'overview' | 'events'>('overview');
+  const [initialDetailTab, setInitialDetailTab] = useState<StrategyDetailTarget>('overview');
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const reportsLocked = false;
@@ -506,10 +509,11 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
   useEffect(() => {
     if (detailRequest > handledDetailRequest.current && selectedId != null) {
       handledDetailRequest.current = detailRequest;
+      setInitialDetailTab(detailTab);
       setSelectedDeploymentId(selectedId);
       setModalOpen(true);
     }
-  }, [detailRequest, selectedId]);
+  }, [detailRequest, detailTab, selectedId]);
 
   useEffect(() => {
     if (!onSelectionUpdated || selectedId == null) return;
@@ -678,7 +682,7 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
         }
       >
         {compact?<nav className={styles.compactLinks} aria-label={wt('策略管理')}><button type="button" onClick={()=>navigate('/exit-engine')}>EE</button><button type="button" onClick={()=>navigate('/spec-runtime')}>Specs</button><button type="button" onClick={()=>navigate('/reports')}>Reports</button><button type="button" onClick={()=>setPerformanceOpen(true)}>Performance</button></nav>:null}
-        <input type="search" className={styles.search} aria-label={wt("搜索策略名称或品种")} placeholder={wt("搜索名称 / 品种")} value={search} onChange={(event) => setSearch(event.target.value)} />
+        {!compact?<input type="search" className={styles.search} aria-label={wt("搜索策略名称或品种")} placeholder={wt("搜索名称 / 品种")} value={search} onChange={(event) => setSearch(event.target.value)} />:null}
         {compact?<div className={styles.compactFilters}>{([{key:'all',label:t('spec_panel.filters.all')},{key:'running',label:t('spec_panel.filters.running')},{key:'attention',label:wt('需关注')},{key:'stopped',label:wt('已停止')}] as const).map(item=><button key={item.key} type="button" aria-pressed={statusScope===item.key} onClick={()=>setStatusScope(item.key)}>{item.label}</button>)}</div>:null}
         {focused && focusedStrategy ? <div className={styles.focusSwitcher}>
           <button type="button" aria-label={wt("上一策略")} onClick={() => setFocusId(searchedStrategies[(searchedStrategies.indexOf(focusedStrategy) - 1 + searchedStrategies.length) % searchedStrategies.length].deployment.deploymentId)}>‹</button>
@@ -899,6 +903,7 @@ function SpecStrategiesPanel({ compact = false, focused = false, table = false, 
           <AppErrorBoundary compact onDismiss={() => setModalOpen(false)} resetKeys={[selectedStrategy?.deployment.deploymentId]}>
             {selectedStrategy?.deployment.packageType === 'ML_STRATEGY_PACKAGE' ? (
               <MlSpecStrategyDetailModal
+                initialTab={initialDetailTab==='events'?'logs':initialDetailTab==='configuration'?'runtime':'overview'}
                 open={modalOpen}
                 strategy={selectedStrategy}
                 strategyNavigation={strategyNavigation}
