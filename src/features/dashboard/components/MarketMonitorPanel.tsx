@@ -1,3 +1,4 @@
+import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
 import { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 export { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -535,7 +536,7 @@ export const resolveRiskPrice = (
         id: 'last-price',
         price: effectiveLastPrice,
         label: `${t('dashboard.kline.overlay.latest')} ${formatNumber(effectiveLastPrice)}`,
-        color: '#f59e0b'
+        color: POSITION_PRICE_COLORS.latest
       });
     }
     if (hasPosition && position?.avgPrice != null && Number.isFinite(position.avgPrice)) {
@@ -543,7 +544,7 @@ export const resolveRiskPrice = (
         id: 'avg-price',
         price: position.avgPrice,
         label: `${t('dashboard.kline.overlay.cost')} ${formatNumber(position.avgPrice)}`,
-        color: '#c084fc'
+        color: POSITION_PRICE_COLORS.cost
       });
     }
     if (overlayStopLossPrice != null) {
@@ -551,7 +552,7 @@ export const resolveRiskPrice = (
         id: 'stop-loss',
         price: overlayStopLossPrice,
         label: `SL ${formatNumber(overlayStopLossPrice)}`,
-        color: '#f87171',
+        color: POSITION_PRICE_COLORS.stopLoss,
         dashed: true
       });
     }
@@ -560,7 +561,7 @@ export const resolveRiskPrice = (
         id: 'take-profit',
         price: overlayTakeProfitPrice,
         label: `TP ${formatNumber(overlayTakeProfitPrice)}`,
-        color: '#22c55e',
+        color: POSITION_PRICE_COLORS.takeProfit,
         dashed: true
       });
     }

@@ -1,3 +1,4 @@
+import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
@@ -1381,16 +1382,16 @@ function SheetView({
   const overlays: PriceOverlay[] = position
     ? [
         latestPrice != null && Number.isFinite(latestPrice)
-          ? { id: 'last-price', price: latestPrice, label: `${l('Latest', '最新价')} ${formatNumber(latestPrice)}`, color: '#f59e0b' }
+          ? { id: 'last-price', price: latestPrice, label: `${l('Latest', '最新价')} ${formatNumber(latestPrice)}`, color: POSITION_PRICE_COLORS.latest }
           : null,
         Number.isFinite(position.avgPrice)
-          ? { id: 'avg-price', price: position.avgPrice, label: `${l('Cost', '成本价')} ${formatNumber(position.avgPrice)}`, color: '#c084fc' }
+          ? { id: 'avg-price', price: position.avgPrice, label: `${l('Cost', '成本价')} ${formatNumber(position.avgPrice)}`, color: POSITION_PRICE_COLORS.cost }
           : null,
         exitTarget?.sl != null && Number.isFinite(exitTarget.sl)
-          ? { id: 'stop-loss', price: exitTarget.sl, label: `SL ${formatNumber(exitTarget.sl)}`, color: '#f87171', dashed: true }
+          ? { id: 'stop-loss', price: exitTarget.sl, label: `SL ${formatNumber(exitTarget.sl)}`, color: POSITION_PRICE_COLORS.stopLoss, dashed: true }
           : null,
         exitTarget?.tp != null && Number.isFinite(exitTarget.tp)
-          ? { id: 'take-profit', price: exitTarget.tp, label: `TP ${formatNumber(exitTarget.tp)}`, color: '#22c55e', dashed: true }
+          ? { id: 'take-profit', price: exitTarget.tp, label: `TP ${formatNumber(exitTarget.tp)}`, color: POSITION_PRICE_COLORS.takeProfit, dashed: true }
           : null
       ].filter((item): item is PriceOverlay => item !== null)
     : [];
