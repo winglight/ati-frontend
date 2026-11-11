@@ -170,6 +170,7 @@ const MARKET_EVENT_TOPIC_BASES = new Set<string>(KNOWN_TOPIC_BASES.map((topic) =
 
 const TICKER_DISPATCH_INTERVAL_MS = 500;
 const BAR_DISPATCH_INTERVAL_MS = 500;
+const SYMBOL_MISMATCH_DIAGNOSTIC_INTERVAL_MS = 5000;
 const LOG_PREFIX = '[MarketRealtime]';
 const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_MARKET_REALTIME === 'true';
 const TICKER_BAR_ROLLOVER_ENABLED = import.meta.env?.VITE_KLINE_TICKER_BAR_ROLLOVER_ENABLED !== 'false';
@@ -189,6 +190,7 @@ export class MarketRealtimeClient {
   private readonly symbolMetadataProvider?: (symbol: string | null) => SymbolInfo | null;
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
+  private lastSymbolMismatchReportedAt: number | null = null;
   private lastSubscribedSymbol: string | null = null;
   private lastSubscribedTimeframe: string | null = null;
   private lastRequestedSymbol: string | null = null;
@@ -1387,43 +1389,32 @@ export class MarketRealtimeClient {
       return root ? root.toLowerCase() : null;
     })();
 
-    const hasSymbolMismatch = (() => {
-      const matchesExpected = (normalizedSymbol: string | null, root: string | null) => {
-        if (!normalizedSelectedSymbol) {
-          return true;
-        }
-        if (normalizedSymbol === normalizedSelectedSymbol) {
-          return true;
-        }
-        if (selectedRoot && root && root === selectedRoot) {
-          return true;
-        }
-        return false;
-      };
-
-      if (
-        normalizedTopicSymbol &&
-        normalizedPayloadSymbol &&
-        normalizedTopicSymbol !== normalizedPayloadSymbol
-      ) {
-        if (topicRoot && payloadRoot && topicRoot === payloadRoot) {
-          return false;
-        }
-        if (selectedRoot && topicRoot === selectedRoot && payloadRoot === selectedRoot) {
-          return false;
-        }
-        return true;
-      }
-      if (!matchesExpected(normalizedTopicSymbol, topicRoot)) {
-        return true;
-      }
-      if (!matchesExpected(normalizedPayloadSymbol, payloadRoot)) {
-        return true;
-      }
-      return false;
-    })();
+    // A base topic carries identity in its payload; a suffixed topic can carry
+    // identity on its own. Missing one source is not a conflict, but an event
+    // with no identity must never update the selected instrument.
+    const matchesExpected = (symbol: string | null, root: string | null) =>
+      !symbol || !normalizedSelectedSymbol || symbol === normalizedSelectedSymbol ||
+      Boolean(selectedRoot && root === selectedRoot);
+    const sourcesConflict = Boolean(
+      normalizedTopicSymbol && normalizedPayloadSymbol &&
+      normalizedTopicSymbol !== normalizedPayloadSymbol &&
+      !(topicRoot && payloadRoot && topicRoot === payloadRoot)
+    );
+    const hasSymbolMismatch =
+      (!normalizedTopicSymbol && !normalizedPayloadSymbol) || sourcesConflict ||
+      !matchesExpected(normalizedTopicSymbol, topicRoot) ||
+      !matchesExpected(normalizedPayloadSymbol, payloadRoot);
 
     if (hasSymbolMismatch) {
+      // Shared sockets can broadcast other symbols at tick frequency. Bound
+      // both console output and telemetry without weakening symbol filtering.
+      const now = Date.now();
+      if (this.lastSymbolMismatchReportedAt !== null &&
+          now >= this.lastSymbolMismatchReportedAt &&
+          now - this.lastSymbolMismatchReportedAt < SYMBOL_MISMATCH_DIAGNOSTIC_INTERVAL_MS) {
+        return;
+      }
+      this.lastSymbolMismatchReportedAt = now;
       const observedSymbols = new Set<string>();
       if (topicSymbol) {
         observedSymbols.add(topicSymbol);
