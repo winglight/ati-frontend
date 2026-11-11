@@ -4,10 +4,24 @@ import Modal from '@components/modals/Modal';
 import { fetchMarketNews, fetchMarketNewsArticle, type MarketNewsResponse, type MarketNewsHeadline, type MarketNewsArticle } from '@services/marketApi';
 import styles from './MarketNewsPanel.module.css';
 
+export function formatNewsAge(timestamp: number, now: number, locale?: string): string {
+  const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
+  const [value, unit] = seconds < 60 ? [seconds, 'second'] as const
+    : seconds < 3600 ? [Math.floor(seconds / 60), 'minute'] as const
+    : seconds < 86400 ? [Math.floor(seconds / 3600), 'hour'] as const
+    : [Math.floor(seconds / 86400), 'day'] as const;
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'always', style: 'short' }).format(-value, unit);
+}
+
 type NewsResult = MarketNewsResponse | { error: true };
 
 export default function MarketNewsPanel({ token, symbol }: { token: string; symbol: string }) {
   const { t, i18n } = useTranslation();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [request, setRequest] = useState(0);
   const [response, setResponse] = useState<{ request: number; result: NewsResult }>();
   const [selected, setSelected] = useState<MarketNewsHeadline | null>(null);
@@ -31,11 +45,7 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
 
   return <aside className={styles.panel} aria-label={t('dashboard.news.title')}>
     <header className={styles.header}>
-      <div>
-        <h3>{t('dashboard.news.title')}</h3>
-        <span>{result && 'scope' in result && result.scope === 'market' && result.items.length
-          ? t('dashboard.news.marketSubtitle') : t('dashboard.news.subtitle', { symbol })}</span>
-      </div>
+      <h3>{t('dashboard.news.title')}</h3>
       <button
         type="button" className={styles.refreshButton}
         onClick={() => setRequest(value => value + 1)} disabled={!result}
@@ -51,12 +61,11 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
         {result.items.map(item => {
           const timestamp = Date.parse(item.published_at);
           return <li key={item.article_id} className={styles.item}>
-            {Number.isFinite(timestamp) && <time dateTime={item.published_at}>{formatter.format(timestamp)}</time>}
+            {Number.isFinite(timestamp) && <time dateTime={item.published_at} title={formatter.format(timestamp)}>{formatNewsAge(timestamp, now, i18n.resolvedLanguage)}</time>}
             <button type="button" className={styles.headlineButton} onClick={() => setSelected(item)}
               aria-haspopup="dialog" title={t('dashboard.news.openDetails')}>
               {item.title}
             </button>
-            <span>{item.source}</span>
           </li>;
         })}
       </ul>}
@@ -98,7 +107,7 @@ function NewsArticleDialog({ token, article, onClose }: {
           {t('dashboard.news.retry')}
         </button>
       </div> : !detail ? <p role="status">{t('common.loading')}</p> : <>
-        <p className={styles.articleContent}>{detail.content || t('dashboard.news.headlineOnly')}</p>
+        <p className={styles.articleContent}>{detail.content?.trim() && detail.content.trim() !== article.title.trim() ? detail.content : t('dashboard.news.headlineOnly')}</p>
         {detail.source_url && <a href={detail.source_url} target="_blank" rel="noopener noreferrer">
           {t('dashboard.news.readOriginal')}
         </a>}

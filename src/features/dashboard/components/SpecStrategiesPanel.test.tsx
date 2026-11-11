@@ -4,7 +4,9 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { setLanguage } from '@i18n';
-import SpecStrategiesPanel from './SpecStrategiesPanel';
+import SpecStrategiesPanel, {type SpecStrategyCardView} from './SpecStrategiesPanel';
+import {useState} from 'react';
+import StrategyInspector from '@features/workbench/StrategyInspector';
 
 class FakeWebSocket extends EventTarget {
   static OPEN = 1;
@@ -97,6 +99,31 @@ try {
   assert.equal(pending.length, 4, 'empty visible set makes no metrics request');
   await act(async () => pending[3].finish({detail:{code:'STALE_ERROR'}},409));
   assert.equal(view.queryByText('STALE_ERROR'), null, 'old error cannot poison empty current view');
+  cleanup();
+  pending.length = 0;
+  function SelectedInspector() {
+    const [selected, setSelected] = useState<SpecStrategyCardView | null>(null);
+    return <><SpecStrategiesPanel selectedId={selected?.deployment.deploymentId} onSelect={setSelected} onSelectionUpdated={setSelected}/><StrategyInspector strategy={selected} positions={[]} orders={[]} onOpenDetail={()=>{}}/></>;
+  }
+  const connected = render(<Provider store={store}><MemoryRouter><SelectedInspector/></MemoryRouter></Provider>);
+  await waitFor(() => assert.equal(pending.length, 1));
+  await act(async () => pending[0].finish(result(42.25)));
+  const inspector = connected.getByRole('complementary', {name:'Current strategy summary'});
+  await waitFor(() => assert(inspector.textContent?.includes('+42.25'), 'REST metrics reach selected inspector without another click'));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:null,dailyTrades:null,quality:{status:'INCOMPLETE',issues:[{code:'MISSING_OPENING_LOT',account:'not-for-display'}]}}}));
+  await waitFor(() => assert(inspector.textContent?.includes('MISSING_OPENING_LOT')));
+  assert(!inspector.textContent?.includes('not-for-display'));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:-12,dailyTrades:2}}));
+  await waitFor(() => assert(inspector.textContent?.includes('-12.00')));
+  assert(!inspector.textContent?.includes('MISSING_OPENING_LOT'), 'recovered metrics clear stale issues');
+  fireEvent.change(connected.getByRole('searchbox'), {target:{value:'no matching strategy'}});
+  assert.equal(pending.length, 1, 'selected inspector retains its metrics subscription when its card is filtered out');
+  fireEvent.change(connected.getByRole('searchbox'), {target:{value:''}});
+  fireEvent.click(connected.getByRole('button', {name:/^All$/}));
+  await waitFor(() => assert.equal(pending.length, 2));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:55,dailyTrades:3}}));
+  await act(async () => pending[1].finish({items:[{deploymentId:1,dailyPnl:null,dailyTrades:null}]}));
+  assert(inspector.textContent?.includes('+55.00'), 'late REST null cannot erase a newer WS value without updatedAt');
 } finally {
   cleanup(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket;
 }

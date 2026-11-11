@@ -243,6 +243,7 @@ export interface SpecDeploymentDailyMetrics {
   dailyPnl: number | null;
   dailyTrades: number | null;
   tradingDate?: string;
+  qualityIssueCodes?: string[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -1169,6 +1170,14 @@ export const fetchSpecDeployments = async (token: string): Promise<SpecDeploymen
     .filter((item): item is SpecDeploymentSummary => item !== null);
 };
 
+// Carry only diagnostic codes into summaries, never raw ledger/account details.
+export function dailyMetricsIssueCodes(quality: unknown): string[] {
+  if (!isRecord(quality) || !Array.isArray(quality.issues)) return [];
+  return [...new Set(quality.issues.flatMap(issue =>
+    isRecord(issue) && typeof issue.code === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(issue.code)
+      ? [issue.code] : []))];
+}
+
 export const fetchSpecDeploymentDailyMetrics = async (
   token: string,
   deploymentIds: number[]
@@ -1197,7 +1206,7 @@ export const fetchSpecDeploymentDailyMetrics = async (
     const quality = record.quality as {status?: string} | undefined;
     const dailyTrades = record.dailyTrades == null || quality?.status === 'INCOMPLETE' ? null : Number(record.dailyTrades);
     return Number.isInteger(deploymentId) && deploymentId > 0 && (dailyPnl === null || Number.isFinite(dailyPnl)) && (dailyTrades === null || Number.isFinite(dailyTrades))
-      ? [{ deploymentId, dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), ...(payload.tradingDate ? {tradingDate:payload.tradingDate} : {}) }]
+      ? [{ deploymentId, dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), qualityIssueCodes: dailyMetricsIssueCodes(record.quality), ...(payload.tradingDate ? {tradingDate:payload.tradingDate} : {}) }]
       : [];
   });
 };

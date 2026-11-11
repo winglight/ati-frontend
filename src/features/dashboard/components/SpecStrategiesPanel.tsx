@@ -1,3 +1,4 @@
+import { dailyMetricsIssueCodes } from '@services/specApi';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
@@ -44,6 +45,8 @@ export type SpecStrategyCardView = {
   orderKeys: string[];
   dailyPnl?: number | null;
   dailyTrades?: number | null;
+  metricsError?: string | null;
+  qualityIssueCodes?: string[];
 };
 
 type SpecRuntimeLogGroups = SpecRuntimeLogGroupsResponse;
@@ -60,6 +63,7 @@ type CardLogSummary = {
 type SpecDailyMetrics = {
   dailyPnl: number | null;
   dailyTrades: number | null;
+  qualityIssueCodes?: string[];
 };
 
 const ProLockIcon = () => {
@@ -281,6 +285,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [runtimeLogGroupsByDeploymentId, setRuntimeLogGroupsByDeploymentId] = useState<Record<number, SpecRuntimeLogGroups | null>>({});
   const lastMetricUpdate = useRef<Record<number,string>>({});
+  const metricRevisions = useRef<Record<number, number>>({});
   const runtimeRevisions = useRef<Record<number, number>>({});
   const logRevisions = useRef<Record<number, number>>({});
   const refreshRequest = useRef(0);
@@ -398,10 +403,11 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
             const updatedAt = String(payload.updatedAt ?? '');
             if (updatedAt && updatedAt < (lastMetricUpdate.current[deploymentId] ?? '')) return;
             if (updatedAt) lastMetricUpdate.current[deploymentId] = updatedAt;
+            metricRevisions.current[deploymentId] = (metricRevisions.current[deploymentId] ?? 0) + 1;
             setMetricsError(null);
             setDailyMetricsByDeploymentId((current) => ({
               ...current,
-              [deploymentId]: { dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades) }
+              [deploymentId]: { dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), qualityIssueCodes: dailyMetricsIssueCodes(payload.quality) }
             }));
           }
           return;
@@ -473,6 +479,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       return {
         deployment: {...deployment, runtimeLogGroups: runtimeLogGroupsByDeploymentId[deployment.deploymentId] ?? deployment.runtimeLogGroups},
         ...dailyMetricsByDeploymentId[deployment.deploymentId],
+        metricsError,
         displayName,
         symbol,
         status:
@@ -487,7 +494,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
         packageSummary: null
       };
     });
-  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId, positions, exitTargets]);
+  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId, positions, exitTargets, metricsError]);
 
   const strategyStats = useMemo(() => {
     const stats = new Map<number, { dailyPnl: number | null; dailyTrades: number | null }>();
@@ -591,13 +598,13 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
     {specStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}
   </select>;
 
-  const metricsIdsKey = JSON.stringify(displayedStrategies.map((item) => item.deployment.deploymentId).sort((a, b) => a - b));
+  const metricsIdsKey = JSON.stringify([...new Set([...displayedStrategies.map((item) => item.deployment.deploymentId), ...(selectedId != null && specStrategies.some(item => item.deployment.deploymentId === selectedId) ? [selectedId] : [])])].sort((a, b) => a - b));
   useEffect(() => {
     const accessToken = getToken();
     if (!accessToken) return;
     let active = true;
     const ids = JSON.parse(metricsIdsKey) as number[];
-    const metricUpdatesAtStart = { ...lastMetricUpdate.current };
+    const metricUpdatesAtStart = { ...metricRevisions.current };
     setMetricsError(null);
     if (ids.length === 0) return;
     void fetchSpecDeploymentDailyMetrics(accessToken, ids).then((metrics) => {
@@ -607,8 +614,8 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
         metrics.forEach((item) => {
           if (!ids.includes(item.deploymentId)) return;
           if (item.tradingDate && item.tradingDate !== today()) return;
-          if (lastMetricUpdate.current[item.deploymentId] !== metricUpdatesAtStart[item.deploymentId]) return;
-          next[item.deploymentId] = { dailyPnl: item.dailyPnl, dailyTrades: item.dailyTrades };
+          if (metricRevisions.current[item.deploymentId] !== metricUpdatesAtStart[item.deploymentId]) return;
+          next[item.deploymentId] = { dailyPnl: item.dailyPnl, dailyTrades: item.dailyTrades, qualityIssueCodes: item.qualityIssueCodes };
         });
         return next;
       });

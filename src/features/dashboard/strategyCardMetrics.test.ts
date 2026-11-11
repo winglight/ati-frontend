@@ -4,7 +4,7 @@ import type {SpecDeploymentSummary} from '@services/specApi';
 import type {StrategyPositionExitSummary} from '@services/riskApi';
 import {strategyCardPosition, strategyCardSymbol} from './strategyCardMetrics';
 
-const deployment = {subscriptionBindings: [{symbol: 'MNQ', timeframe: '5m'}]} as SpecDeploymentSummary;
+const deployment = {subscriptionBindings: [{symbol: 'MNQ', timeframe: '5m'}]} as unknown as SpecDeploymentSummary;
 assert.equal(strategyCardSymbol(deployment), 'MNQ', 'runtime push without a top-level symbol retains the bound symbol');
 assert.equal(strategyCardSymbol({...deployment, assignedSymbol: 'QQQ'}), 'QQQ');
 const position = {id:'MNQ',symbol:'MNQ',localSymbol:'MNQZ6',contractId:1,secType:'FUT',quantity:3,avgPrice:28000,markPrice:28050,multiplier:2,pnl:300} as PositionItem;
