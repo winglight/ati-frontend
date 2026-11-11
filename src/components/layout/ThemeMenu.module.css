@@ -1,0 +1,7 @@
+.trigger{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.trigger:hover,.trigger[aria-expanded=true]{background:#25334a;color:#dbe4f3}
+.menu{position:fixed;left:66px;z-index:500;min-width:175px;padding:8px;background:var(--color-surface);color:var(--color-text-primary);border:1px solid var(--color-border-subtle);border-radius:var(--radius-lg);box-shadow:0 8px 24px #18233726}
+.menu strong{display:block;padding:4px 8px 8px;color:var(--color-text-secondary);font-size:12px}
+.menu button{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.menu button:hover,.menu button:focus-visible,.menu button[aria-checked=true]{background:var(--color-primary-soft);color:var(--color-primary)}
+.menu button span:last-child{margin-left:auto}.swatch{width:14px;height:14px;border-radius:50%;flex:none}

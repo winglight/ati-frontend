@@ -12,12 +12,14 @@ const files = (root: string): string[] => readdirSync(root).flatMap((name) => {
 });
 
 describe('Screeners frontend architecture contracts', () => {
-  it('keeps the feature hidden and lazy until the server projection is visible', () => {
+  it('removes the desktop embedded feed while keeping licensed dedicated and mobile views', () => {
     const desktop = source('src/pages/DashboardPage.tsx');
     const mobile = source('src/pages/MobileMonitorPage.tsx');
-    assert.match(desktop, /lazy\(\(\) => import\('@features\/screeners\/components\/ScreenersPanel'\)\)/);
-    assert.match(desktop, /features\?\.screeners\?\.visible === true/);
-    assert.match(desktop, /screenersVisible \? <ScreenersPanel compact/);
+    assert.doesNotMatch(desktop, /ScreenersPanel|useScreenersFeed|loadScreener/);
+    const dedicated = source('src/features/workbench/ScreenersPage.tsx');
+    assert.match(dedicated, /features\?\.screeners\?\.visible === true/);
+    assert.match(dedicated, /<ScreenersPanel workspace/);
+    assert.match(source('src/components/layout/TopBar.tsx'), /'\/screeners','Screener','Screener'/);
     assert.match(mobile, /features\?\.screeners\?\.visible === true/);
     assert.match(mobile, /strategyWorkspace === 'strategies' \|\| !screenersVisible/);
   });
@@ -153,10 +155,10 @@ describe('Screeners frontend architecture contracts', () => {
   it('does not cancel summary requests when their Redux status changes', () => {
     const hook = source('src/features/screeners/hooks/useScreenersFeed.ts');
     assert.match(hook, /task\.abort\(\);/);
-    assert.match(hook, /}, \[dispatch, scopeKey, summaryOnly\]\);/);
+    assert.match(hook, /}, \[dispatch, scopeKey, summaryOnly, definitionsOnly\]\);/);
     assert.match(hook, /useAuthenticatedScope\(\)/);
     assert.doesNotMatch(hook, /\[dispatch, token\]/);
-    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*const task = dispatch\(loadScreenerSummaries\(summaryOnly \? \{summaryOnly:true\} : undefined\)\);/);
+    assert.match(hook, /dispatch\(screenersSnapshotRequested\(\)\);\n\s*const task = definitionsOnly && activeId\n\s*\? dispatch\(loadScreenerDashboard\(activeId\)\)/);
     assert.match(hook, /gapRequest\.current\?\.abort\(\)/);
     assert.doesNotMatch(hook, /const task = dispatch\(loadScreenerSummaries\(\)\);\n\s*return \(\) => task\.abort\(\);\n\s*}, \[dispatch, state\./);
   });

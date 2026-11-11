@@ -44,8 +44,14 @@ const unwrapDefinition = (value: unknown): ScreenerDefinition => {
 
 export const fetchScreenerSummaries = async (
   signal?: AbortSignal,
-  options?: {summaryOnly?: boolean}
+  options?: {summaryOnly?: boolean; definitionsOnly?: boolean}
 ): Promise<{ items: ScreenerSummaryItem[] }> => {
+  // The gateway summary aggregates runtime reads sequentially. The workspace
+  // needs only the selector first; fetch the selected atomic dashboard separately.
+  if (options?.definitionsOnly) {
+    const definitions = await request<{ items: ScreenerDefinition[] }>('/screeners/definitions', { signal });
+    return { items: definitions.items.map(definition => ({ definition, runtime: null })) };
+  }
   const snapshot = await request<{ items: ScreenerSummaryItem[] }>('/screeners/summary' + (options?.summaryOnly ? '?view=mobile' : ''), { signal });
   if (options?.summaryOnly) return snapshot;
   const items = await Promise.all(snapshot.items.map(async (item) => {

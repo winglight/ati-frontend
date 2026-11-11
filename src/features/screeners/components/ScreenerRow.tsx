@@ -40,7 +40,8 @@ interface Props {
 
 export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, onWatch, onTrade, busy }: Props) {
   const { t } = useTranslation();
-  const state = String(item.runtime?.state ?? 'STOPPED').toUpperCase();
+  const runtimeKnown = item.runtime !== null && item.runtime !== undefined;
+  const state = String(item.runtime?.state ?? '—').toUpperCase();
   const summary = item.runtime?.summary ?? {};
   const lastCycle = record(summary.lastCycleResult);
   const recent = item.recentCandidates;
@@ -100,14 +101,14 @@ export default function ScreenerRow({ item, onOpen, onOpenLogs, onControl, onWat
           ><i />{state}</button>
         ) : <span className={`${styles.statePill} ${styles[`state${state}`] ?? ''}`}><i />{state}</span>}
         <span className={styles.rowMetrics}>
-          <span><b>{number(candidateCount)}</b><small title="Latest candidate batch">Candidates</small></span>
-          <span><b>{number(qualifiedCount)}</b><small>Qualified</small></span>
-          <span><b>{number(watchingCount)}</b><small>Watching</small></span>
-          <span><b>{number(eventCount)}</b><small>Events</small></span>
+          <span><b>{runtimeKnown ? number(candidateCount) : '—'}</b><small title="Latest candidate batch">Candidates</small></span>
+          <span><b>{runtimeKnown ? number(qualifiedCount) : '—'}</b><small>Qualified</small></span>
+          <span><b>{runtimeKnown ? number(watchingCount) : '—'}</b><small>Watching</small></span>
+          <span><b>{runtimeKnown ? number(eventCount) : '—'}</b><small>Events</small></span>
         </span>
       </div>
       <div className={styles.rowActions}>
-        {!active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>{t('screeners.detail.start')}</button> : null}
+        {runtimeKnown && !active && !paused ? <button type="button" disabled={busy} onClick={() => onControl('start')}>{t('screeners.detail.start')}</button> : null}
         {pausable ? <button type="button" disabled={busy} onClick={() => onControl('pause')}>{t('screeners.detail.pause')}</button> : null}
         {paused ? <button type="button" disabled={busy} onClick={() => onControl('resume')}>{t('screeners.detail.resume')}</button> : null}
         {active || paused ? <button type="button" disabled={busy} onClick={() => onControl('stop')}>{t('screeners.detail.stop')}</button> : null}

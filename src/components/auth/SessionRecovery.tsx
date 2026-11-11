@@ -1,3 +1,4 @@
+import { localizeAuthError } from '@utils/localizeAuthError';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { useRef, useState } from 'react';
 import i18n, { useTranslation } from '@i18n';
@@ -28,7 +29,7 @@ export function SessionRecoveryScreen() {
         </div>
         <h1 id="recovery-title" className={styles.title}>{l('Let’s reconnect', '恢复您的会话')}</h1>
         <p className={styles.description}>{l('We couldn’t restore your session. Try again, or sign in to continue.', '暂时无法恢复会话。请重试，或重新登录以继续。')}</p>
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        {error ? <p className={styles.error} role="alert">{localizeAuthError(error)}</p> : null}
         <div className={`${actions.actions} ${styles.cardActions}`}>
           <button type="button" className={actions.primary} disabled={loading} aria-busy={loading} onClick={() => void dispatch(loadStoredSession())}>
             {loading ? l('Reconnecting…', '正在恢复…') : l('Retry session', '重试恢复会话')}
@@ -62,7 +63,7 @@ export function SessionRecoveryNotice() {
   return <section className={styles.notice} aria-label={l('Session status', '会话状态')}>
     <p role={pendingLogout ? 'alert' : 'status'}>{pendingLogout
       ? l('Signed out on this device. Server sign-out is not yet confirmed; this browser will not restore the session automatically.', '本机已退出，服务器注销尚未确认。此浏览器不会自动恢复登录。')
-      : error}</p>
+      : localizeAuthError(error)}</p>
     <button type="button" className={actions.secondary} disabled={busy} aria-busy={busy} onClick={() => void retry(pendingLogout)}>
       {busy ? l('Retrying…', '正在重试…') : pendingLogout ? l('Retry logout', '重试退出') : l('Retry session', '重试恢复会话')}
     </button>

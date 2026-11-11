@@ -14,7 +14,7 @@
     "check": "npm run lint && npm run build && npm run test",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test:session-subscriptions": "node tests/session-subscription-dom.cjs",
-    "test:screeners-feed": "node tests/session-subscription-feed-dom.cjs",
+    "test:screeners-feed": "node tests/session-subscription-feed-dom.cjs && node tests/screener-workspace-feed-dom.cjs",
     "audit:workbench": "node scripts/audit-workbench.mjs",
     "test:workbench": "node tests/workbench/browser-check.cjs",
     "test:workbench:live": "node tests/workbench/live-parity-check.cjs",

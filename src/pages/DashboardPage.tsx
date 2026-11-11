@@ -110,7 +110,6 @@ const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
 
-const ScreenersPanel = lazy(() => import('@features/screeners/components/ScreenersPanel'));
 
 
 function DashboardPage() {
@@ -192,9 +191,6 @@ function DashboardPage() {
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const token = useAppSelector((state) => state.auth.token);
   const { scopeKey, getToken } = useAuthenticatedScope();
-  const screenersVisible = useAppSelector(
-    (state) => state.license.snapshot?.features?.screeners?.visible === true
-  );
 
   const fallbackTimeframe = useMemo(
     () => selectedTimeframe ?? timeframes[0]?.value ?? '5m',
@@ -1343,7 +1339,6 @@ function DashboardPage() {
               }}
               onSelectionUpdated={setCurrentStrategy}
             />
-            {screenersVisible ? <ScreenersPanel compact/> : null}
           </Suspense>
         </aside>
         <section data-chart-workspace ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>

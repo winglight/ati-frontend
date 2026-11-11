@@ -3,6 +3,7 @@ import { store } from '@store/index';
 import { addToast } from '@store/slices/toastSlice';
 import i18n from '@i18n';
 import styles from './AppErrorBoundary.module.css';
+import { scheduleAutomaticRecovery } from './automaticRecovery';
 
 interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -78,6 +79,8 @@ export async function copyTextToClipboard(text: string) {
 }
 
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
+  private cancelAutomaticRecovery: (() => void) | null = null;
+
   state: AppErrorBoundaryState = {
     error: null,
     errorInfo: null,
@@ -94,6 +97,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   componentWillUnmount() {
     i18n.off('languageChanged', this.handleLanguageChanged);
+    this.cancelAutomaticRecovery?.();
   }
 
   handleLanguageChanged = () => {
@@ -101,6 +105,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    if (!this.props.compact && typeof window !== 'undefined') {
+      this.cancelAutomaticRecovery?.();
+      try { this.cancelAutomaticRecovery = scheduleAutomaticRecovery(window.sessionStorage, this.handleReload); }
+      catch { this.cancelAutomaticRecovery = null; }
+    }
     this.setState({ errorInfo });
     console.error(i18n.t('system_error.console_render_failed'), error, errorInfo);
     const debugText = buildDebugText(error, errorInfo, Boolean(this.props.compact));
@@ -129,6 +138,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   handleRetry = () => {
+    this.cancelAutomaticRecovery?.();
+    this.cancelAutomaticRecovery = null;
     this.setState({ error: null, errorInfo: null, copied: false });
   };
 
@@ -177,6 +188,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               ? i18n.t('system_error.boundary.compact_message')
               : i18n.t('system_error.boundary.message')}
           </p>
+          {this.cancelAutomaticRecovery ? <p className={styles.message} role="status">
+            {(i18n.resolvedLanguage ?? i18n.language).startsWith('en')
+              ? 'Refreshing once in 3 seconds to recover the page. If the problem persists, use Retry or copy the debug information.'
+              : '将在 3 秒后自动刷新一次以恢复页面。如问题仍存在，请重试或复制调试信息。'}
+          </p> : null}
           <div className={styles.actions}>
             <button type="button" className={`${styles.button} ${styles.primaryButton}`} onClick={this.handleRetry}>
               {i18n.t('system_error.boundary.retry')}

@@ -4,7 +4,7 @@ import type { ScreenerSummaryItem } from '@features/screeners/types';
 
 export const loadScreenerSummaries = createAsyncThunk<
   { items: ScreenerSummaryItem[] },
-  void | {summaryOnly?: boolean},
+  void | {summaryOnly?: boolean; definitionsOnly?: boolean},
   { rejectValue: string }
 >('screeners/loadSummaries', async (options, { rejectWithValue, signal }) => {
   try {
