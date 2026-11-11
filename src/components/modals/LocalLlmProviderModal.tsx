@@ -29,6 +29,7 @@ const emptyDraft = (): LocalLlmProviderWrite => ({
 });
 
 const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
+  expectedRevision: value.revision ?? 0,
   providerType: value.providerType === 'web_ai' ? 'local_agent' : value.providerType,
   name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
   baseUrl: value.providerType === 'web_ai' || !value.baseUrl ? emptyDraft().baseUrl : value.baseUrl,

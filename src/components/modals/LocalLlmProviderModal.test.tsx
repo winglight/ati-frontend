@@ -54,7 +54,7 @@ try {
  assert.equal((view.getByLabelText('Model') as HTMLSelectElement).value,'claude');
  const test=view.getByRole('button',{name:'Test connection'});fireEvent.click(test);fireEvent.click(test);
  await waitFor(()=>assert.equal(providerRequests().length,2));
- assert.deepEqual(providerRequests()[1].body,{providerType:'local_agent',name:'Local Agent',baseUrl:'local-agent://installed',model:'claude',enabled:true,timeoutSeconds:120});
+ assert.deepEqual(providerRequests()[1].body,{expectedRevision:0,providerType:'local_agent',name:'Local Agent',baseUrl:'local-agent://installed',model:'claude',enabled:true,timeoutSeconds:120});
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(view.queryByRole('dialog'),null);
  fireEvent.click(trigger);assert.equal(providerRequests().length,2,'Closing/reopening a pending call starts no duplicate read or inference');
  assert.equal(view.getByRole('button',{name:'How to connect'}).getAttribute('aria-expanded'),'false');
