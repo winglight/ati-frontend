@@ -107,6 +107,10 @@ class ManagedWebSocket {
   private shouldReconnect = true;
 
   private recovering = false;
+  private recoveryRequired = false;
+  private recoveryAttempts = 0;
+  private authPaused = false;
+  private lifecycle = 0;
 
   constructor(name: string, path: string) {
     this.name = name;
@@ -156,6 +160,11 @@ class ManagedWebSocket {
   }
 
   private open() {
+    if (this.authPaused || !this.subscribers.size) return;
+    if (this.recoveryRequired) {
+      this.recoverSession();
+      return;
+    }
     if (this.socket) {
       this.log('open called but socket already exists, aborting');
       return;
@@ -232,7 +241,11 @@ class ManagedWebSocket {
     this.log('received message event');
     const data = typeof event.data === 'string' ? event.data : String(event.data ?? '');
     try {
-      if ((JSON.parse(data) as WebSocketEnvelope)?.type === 'pong') {
+      const envelope = JSON.parse(data) as WebSocketEnvelope;
+      // The backend sends welcome only after access/session/EULA validation.
+      // A TCP upgrade alone must not forgive repeated authentication rejection.
+      if (envelope?.type === 'welcome') this.recoveryAttempts = 0;
+      if (envelope?.type === 'pong') {
         this.clearPongTimer();
       }
     } catch {
@@ -267,6 +280,7 @@ class ManagedWebSocket {
     const closedBeforeOpen = !this.hadSuccessfulOpen;
     this.hadSuccessfulOpen = false;
     if (fatal) {
+      this.recoveryRequired = true;
       this.shouldReconnect = false;
       if (this.reconnectTimer !== null) {
         window.clearTimeout(this.reconnectTimer);
@@ -276,10 +290,10 @@ class ManagedWebSocket {
       this.consecutiveFailures = 0;
       this.reconnectDelayMs = this.baseReconnectDelay;
     }
-    if (fatal) this.recoverSession();
     this.subscribers.forEach((subscriber) => {
       subscriber.onClose?.(event);
     });
+    if (fatal && this.subscribers.size) this.recoverSession();
     if (this.subscribers.size && !fatal) {
       if (closedBeforeOpen) {
         this.handleEarlyFailure();
@@ -331,19 +345,42 @@ class ManagedWebSocket {
   }
 
   private recoverSession() {
-    if (this.recovering) return;
+    if (this.recovering || this.authPaused || !this.subscribers.size) return;
+    this.recoveryRequired = true;
+    if (this.recoveryAttempts >= 3) {
+      this.authPaused = true;
+      this.shouldReconnect = false;
+      browserSession.requireRecovery('实时连接认证暂时无法恢复。自动重试已暂停，请重试恢复会话。');
+      return;
+    }
+    const lifecycle = this.lifecycle;
+    this.recoveryAttempts += 1;
     this.recovering = true;
     void browserSession.recover(this.lastResolvedToken).then(() => {
+      if (lifecycle !== this.lifecycle) return;
+      this.recoveryRequired = false;
       this.shouldReconnect = true;
-      this.reconnectDelayMs = this.baseReconnectDelay;
     }).catch(() => {
-      // Network/503 is retryable. A definitive refresh 401 clears the in-memory token.
+      if (lifecycle !== this.lifecycle) return;
+      // Do not reconnect using the rejected token after a transient refresh error.
+      // Only the refresh endpoint's definitive 401 ends the session.
       this.shouldReconnect = Boolean(browserSession.getToken());
-      this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, this.maxReconnectDelay);
     }).finally(() => {
+      if (lifecycle !== this.lifecycle) return;
       this.recovering = false;
+      this.reconnectDelayMs = Math.min(this.baseReconnectDelay * 2 ** (this.recoveryAttempts - 1), this.maxReconnectDelay);
       if (this.subscribers.size) this.scheduleReconnect();
     });
+  }
+
+  resumeRecoveredSession() {
+    if (!this.authPaused) return;
+    this.authPaused = false;
+    this.recoveryAttempts = 0;
+    this.recoveryRequired = false;
+    this.shouldReconnect = true;
+    this.reconnectDelayMs = this.baseReconnectDelay;
+    if (this.subscribers.size) this.scheduleReconnect();
   }
 
   private resolveSocketUrl(): string {
@@ -369,6 +406,11 @@ class ManagedWebSocket {
 
   private teardown() {
     this.log('teardown called');
+    this.lifecycle += 1;
+    this.recovering = false;
+    this.recoveryRequired = false;
+    this.recoveryAttempts = 0;
+    this.authPaused = false;
     this.stopHeartbeat();
     this.clearConnectionTimer();
     if (this.reconnectTimer !== null) {
@@ -747,6 +789,10 @@ class WebSocketHub {
     };
   }
 
+  resumeRecoveredSession(): void {
+    for (const connection of this.connections.values()) connection.resumeRecoveredSession();
+  }
+
   disposeAll(): void {
     for (const connection of this.connections.values()) {
       connection.disposeAll();
@@ -756,7 +802,10 @@ class WebSocketHub {
 }
 
 const hub = new WebSocketHub();
-browserSession.subscribe((event) => { if (event.type === 'ended') hub.disposeAll(); });
+browserSession.subscribe((event) => {
+  if (event.type === 'ended') hub.disposeAll();
+  else if (event.type === 'session' && event.explicitRecovery) hub.resumeRecoveredSession();
+});
 
 export const subscribeWebSocket = (options: SubscribeOptions): WebSocketSubscription => hub.subscribe(options);
 

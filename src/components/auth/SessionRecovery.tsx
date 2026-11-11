@@ -1,6 +1,6 @@
 import { localizeAuthError } from '@utils/localizeAuthError';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import i18n, { useTranslation } from '@i18n';
 import LoginDialog from './LoginDialog';
 import { loadStoredSession, logoutSession, loginWithCredentials } from '@store/thunks/auth';
@@ -31,7 +31,7 @@ export function SessionRecoveryScreen() {
         <p className={styles.description}>{l('We couldn’t restore your session. Try again, or sign in to continue.', '暂时无法恢复会话。请重试，或重新登录以继续。')}</p>
         {error ? <p className={styles.error} role="alert">{localizeAuthError(error)}</p> : null}
         <div className={`${actions.actions} ${styles.cardActions}`}>
-          <button type="button" className={actions.primary} disabled={loading} aria-busy={loading} onClick={() => void dispatch(loadStoredSession())}>
+          <button type="button" className={actions.primary} disabled={loading} aria-busy={loading} onClick={() => void dispatch(loadStoredSession({ explicitRecovery: true }))}>
             {loading ? l('Reconnecting…', '正在恢复…') : l('Retry session', '重试恢复会话')}
           </button>
           <button ref={signInRef} type="button" className={actions.secondary} disabled={loading} onClick={() => setShowLogin(true)}>{l('Sign in again', '重新登录')}</button>
@@ -55,15 +55,17 @@ export function SessionRecoveryNotice() {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    try { if (logout) await dispatch(logoutSession()); else await dispatch(loadStoredSession()); }
+    try { if (logout) await dispatch(logoutSession()); else await dispatch(loadStoredSession({ explicitRecovery: true })); }
     finally { pending.current = false; setBusy(false); }
   };
+  const recoveryNotice = useSyncExternalStore(browserSession.subscribe, browserSession.getRecoveryNotice, () => null);
+  const notice = recoveryNotice ?? error;
   const pendingLogout = browserSession.isLogoutPending();
-  if (!pendingLogout && (!error || !token || status !== 'authenticated')) return null;
+  if (!pendingLogout && (!notice || !token || status !== 'authenticated')) return null;
   return <section className={styles.notice} aria-label={l('Session status', '会话状态')}>
     <p role={pendingLogout ? 'alert' : 'status'}>{pendingLogout
       ? l('Signed out on this device. Server sign-out is not yet confirmed; this browser will not restore the session automatically.', '本机已退出，服务器注销尚未确认。此浏览器不会自动恢复登录。')
-      : localizeAuthError(error)}</p>
+      : localizeAuthError(notice)}</p>
     <button type="button" className={actions.secondary} disabled={busy} aria-busy={busy} onClick={() => void retry(pendingLogout)}>
       {busy ? l('Retrying…', '正在重试…') : pendingLogout ? l('Retry logout', '重试退出') : l('Retry session', '重试恢复会话')}
     </button>

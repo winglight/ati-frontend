@@ -8,7 +8,7 @@ export class AuthApiError extends Error {
 }
 
 export type SessionEvent =
-  | { type: 'session'; token: string }
+  | { type: 'session'; token: string; explicitRecovery?: boolean }
   | { type: 'ended' }
   | { type: 'unavailable'; message: string };
 export class SessionSupersededError extends Error {
@@ -51,6 +51,7 @@ export class BrowserSession {
   private generation = 0;
   private disabled = false;
   private needsRecovery = true;
+  private recoveryNotice: string | null = null;
   private inFlight: { generation: number; promise: Promise<string> } | null = null;
   private listeners = new Set<(event: SessionEvent) => void>();
   private order = 0;
@@ -65,13 +66,14 @@ export class BrowserSession {
   }
   isLogoutPending = (): boolean => this.logoutPending;
   getToken = (): string | null => this.token;
+  getRecoveryNotice = (): string | null => this.recoveryNotice;
   getGeneration = (): number => this.generation;
   subscribe = (listener: (event: SessionEvent) => void): (() => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
   private emit(event: SessionEvent) {
-    if (event.type === 'ended') this.dependencies.clearCaches?.();
+    if (event.type === 'ended') { this.recoveryNotice = null; this.dependencies.clearCaches?.(); }
     this.listeners.forEach((listener) => listener(event));
   }
   private syncIntent() {
@@ -102,6 +104,20 @@ export class BrowserSession {
     this.emit({ type: 'ended' });
     if (event.type === 'login') void this.recover().catch(() => undefined);
   }
+  async recoverExplicitly(): Promise<string> {
+    const generation = this.generation;
+    const token = await this.recover();
+    this.current(generation);
+    this.recoveryNotice = null;
+    this.emit({ type: 'session', token, explicitRecovery: true });
+    return token;
+  }
+  requireRecovery(message: string): void {
+    if (this.disabled) return;
+    this.needsRecovery = true;
+    this.recoveryNotice = message;
+    this.emit({ type: 'unavailable', message });
+  }
   recover(failedToken?: string | null): Promise<string> {
     clearLegacyBrowserCredentials();
     if (this.disabled) return Promise.reject(new AuthApiError('登录已结束，请重新登录', 401));
@@ -124,6 +140,8 @@ export class BrowserSession {
         this.token = result.accessToken;
         this.needsRecovery = false;
         this.emit({ type: 'session', token: result.accessToken });
+        // Background HTTP/other-chart renewal must not hide a paused realtime retry.
+        if (this.recoveryNotice) this.emit({ type: 'unavailable', message: this.recoveryNotice });
         return result.accessToken;
       } catch (error) {
         this.current(generation);
@@ -166,6 +184,7 @@ export class BrowserSession {
         this.current(generation);
         this.disabled = false;
         this.logoutPending = false;
+        this.recoveryNotice = null;
         this.token = result.accessToken;
         this.needsRecovery = false;
         this.dependencies.clearCaches?.();

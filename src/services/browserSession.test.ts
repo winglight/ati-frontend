@@ -113,3 +113,22 @@ console.log('Browser session concurrency, migration, cross-tab and recovery test
   await Promise.resolve();
   assert(session.getToken() === null && session.isLogoutPending(), 'Logout must win an equal timestamp collision');
 }
+
+// Paused realtime remains actionable after another channel renews access.
+{
+  let calls = 0;
+  const events: SessionEvent[] = [];
+  const session = new BrowserSession({ lock, refresh: async () => { calls++; return { accessToken: a }; }, login: async () => ({ accessToken: a }), logout: async () => undefined });
+  session.subscribe(event => events.push(event));
+  await session.recover();
+  session.requireRecovery('Realtime recovery paused');
+  await session.recover(a);
+  assert(events[events.length - 1].type === 'unavailable', 'Automatic refresh must preserve paused realtime notice');
+  assert(!events.some(event => event.type === 'session' && event.explicitRecovery), 'Automatic refresh never grants a fresh retry budget');
+  await session.recoverExplicitly();
+  const resumed = events[events.length - 1];
+  assert(resumed.type === 'session' && resumed.explicitRecovery, 'Explicit retry enables realtime reconnect');
+  await session.recover(a);
+  assert(events[events.length - 1].type === 'session', 'Successful explicit recovery clears the paused notice');
+  assert(calls === 3, 'Manual retry can reuse a token already renewed by another channel');
+}

@@ -15,7 +15,6 @@ import {
 import { subscribeWebSocket, isAuthenticationFailureCloseEvent, type WebSocketSubscription } from '@services/websocketHub';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { addToast } from '@store/slices/toastSlice';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import i18n, { useTranslation } from '@i18n';
 
 const l = (english: string, chinese: string): string =>
@@ -214,7 +213,6 @@ function ServiceStatusPanel() {
       },
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          recoverStoredSessionOrLogout(dispatch);
           return;
         }
         if (!disposed) {

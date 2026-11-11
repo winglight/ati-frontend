@@ -6,7 +6,6 @@ import {
   setAccountPositions,
   updatePositionPricingBatch
 } from '@store/slices/accountSlice';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import {
   mapAccountSummary,
   mapAccountPositions,
@@ -15,7 +14,6 @@ import {
   type AccountPositionsPayload
 } from './accountApi';
 import {
-  isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
   type WebSocketSubscription
 } from './websocketHub';
@@ -119,11 +117,7 @@ export class AccountRealtimeClient {
       onError: () => {
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'connecting' }));
       },
-      onClose: (event) => {
-        if (isAuthenticationFailureCloseEvent(event)) {
-          recoverStoredSessionOrLogout(this.dispatch);
-          return;
-        }
+      onClose: () => {
         this.dispatch(setConnectionStatus({ channel: 'account', status: 'disconnected' }));
       }
     });
