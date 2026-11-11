@@ -732,9 +732,29 @@ export class MarketRealtimeClient {
     const topics = this.normalizeTopics(payload.topics);
     const symbol = this.normalizeOptionalString(payload.symbol);
     const timeframe = this.normalizeOptionalString(payload.timeframe);
+    const errorMessage = this.extractAckError(payload);
+    // Control frames are broadcast on the shared transport too. In particular,
+    // a late rejection for the previous selection must not stop the new chart.
+    const selectedSymbol = this.normalizeOptionalString(this.symbolProvider());
+    const selectedTimeframe = this.normalizeOptionalString(this.timeframeProvider());
+    const canonicalTimeframe = (value: string) => value.toLowerCase().replace(/^bar_/, '');
+    if ((symbol && selectedSymbol && symbol.toUpperCase() !== selectedSymbol.toUpperCase()) ||
+        (timeframe && selectedTimeframe && canonicalTimeframe(timeframe) !== canonicalTimeframe(selectedTimeframe))) {
+      return;
+    }
+    const marketTopics = topics.map(topic => this.parseTopicDescriptor(topic))
+      .filter(descriptor => MARKET_EVENT_TOPIC_BASES.has(descriptor.normalizedBaseTopic));
+    if ((topics.length && !marketTopics.length) || marketTopics.some(descriptor =>
+      descriptor.topicSymbol && selectedSymbol && descriptor.topicSymbol.toUpperCase() !== selectedSymbol.toUpperCase())) {
+      return;
+    }
+    // Older servers omitted identity on errors. Only attribute such a reply
+    // while our own request is pending; anonymous success ACKs are unrelated.
+    if (!symbol && !topics.length && (!errorMessage || this.lastSubscriptionRequestedAt === null)) {
+      return;
+    }
     const subscriptionId = this.extractSubscriptionId(payload);
     const capabilities = this.extractCapabilities(payload);
-    const errorMessage = this.extractAckError(payload);
     if (errorMessage) {
       this.warn('subscription ACK contained error', errorMessage);
       this.dispatch(
@@ -745,9 +765,8 @@ export class MarketRealtimeClient {
         })
       );
       this.updateConnectionStatus('failed', errorMessage);
-      this.socketHandle?.dispose();
-      this.socketHandle = null;
-      this.started = false;
+      // A rejected instrument does not invalidate the transport. Keep it alive
+      // so selecting another instrument, retrying, or reconnecting can recover.
       this.lastSubscribedSymbol = null;
       this.lastSubscribedTimeframe = null;
       this.lastRequestedSymbol = null;
@@ -766,6 +785,7 @@ export class MarketRealtimeClient {
 
     const effectiveSymbol = symbol ?? this.lastSubscribedSymbol;
     const effectiveTimeframe = timeframe ?? this.lastSubscribedTimeframe;
+    this.updateConnectionStatus('connected');
 
     if (symbol) {
       this.lastSubscribedSymbol = symbol;
@@ -1433,14 +1453,19 @@ export class MarketRealtimeClient {
         observedSymbol: observedSymbolText,
         expectedSymbol: expectedSymbolText
       });
-      this.warn('ignoring event due to symbol mismatch', {
+      const diagnostic = {
         event: eventName,
         topicSymbol: topicSymbolRaw,
         payloadSymbol: payloadSymbolRaw,
         normalizedTopicSymbol: topicSymbol,
         normalizedPayloadSymbol: payloadSymbol,
         expectedSymbol: expectedSymbolText
-      });
+      };
+      if (sourcesConflict || (!normalizedTopicSymbol && !normalizedPayloadSymbol)) {
+        this.warn('ignoring event due to symbol mismatch', diagnostic);
+      } else {
+        this.log('ignoring event for another symbol', diagnostic);
+      }
       return;
     }
 

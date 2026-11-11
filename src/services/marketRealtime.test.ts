@@ -743,8 +743,8 @@ void (async () => {
   if (!failureAction) {
     throw new Error('subscription failure action should be dispatched');
   }
-  assert(disposeCount === 1, 'socket handle should be disposed after subscription failure');
-  assert(internal['started'] === false, 'client should stop after subscription failure');
+  assert(disposeCount === 0, 'subscription rejection must preserve transport recovery');
+  assert(internal['started'] === true, 'client must remain available after subscription failure');
   const failureEvent = events.find((event) => event.type === 'market.realtime.subscribe.failed');
   if (!failureEvent) {
     throw new Error('subscription failure should emit telemetry event');
@@ -813,7 +813,7 @@ void (async () => {
   }
   assert(failureAction.payload?.symbol === 'MNQ', 'failure payload should retain symbol context');
   assert(failureAction.payload?.timeframe === '5m', 'failure payload should retain timeframe context');
-  assert(disposeCount === 1, 'socket should be disposed after WebSocket subscribe error');
+  assert(disposeCount === 0, 'subscribe error must not dispose the shared transport subscriber');
   const failureEvent = events.find((event) => event.type === 'market.realtime.subscribe.failed');
   if (!failureEvent) {
     throw new Error('WebSocket subscribe error payload should emit telemetry failure event');

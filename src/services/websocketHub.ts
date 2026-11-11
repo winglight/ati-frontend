@@ -3,6 +3,8 @@ import { resolveWsUrl } from './config.js';
 import { isJwtExpired } from '@utils/authToken';
 
 export const MANAGED_WS_HEARTBEAT_INTERVAL_MS = 30000;
+export const MANAGED_WS_HEARTBEAT_TIMEOUT_MS = 60000;
+const CONNECTION_TIMEOUT_MS = 30000;
 const DEBUG_LOGGING_ENABLED = import.meta.env?.VITE_DEBUG_WEBSOCKET === 'true';
 
 const AUTH_FAILURE_CLOSE_CODES = new Set([4401]);
@@ -97,6 +99,8 @@ class ManagedWebSocket {
   private inFailureCooldown = false;
 
   private heartbeatTimer: number | null = null;
+  private pongTimer: number | null = null;
+  private connectionTimer: number | null = null;
 
   private readonly heartbeatInterval = MANAGED_WS_HEARTBEAT_INTERVAL_MS;
 
@@ -202,12 +206,16 @@ class ManagedWebSocket {
     socket.addEventListener('message', this.handleMessage);
     socket.addEventListener('error', this.handleError);
     socket.addEventListener('close', this.handleClose);
+    this.connectionTimer = window.setTimeout(() => {
+      this.restartTransport('connection timeout');
+    }, CONNECTION_TIMEOUT_MS);
   }
 
   private handleOpen = (event: Event) => {
     this.log('received open event');
     const token = this.lastResolvedToken;
     if (!token || !this.socket) return;
+    this.clearConnectionTimer();
     this.socket.send(JSON.stringify({ type: 'auth', token }));
     this.hadSuccessfulOpen = true;
     this.consecutiveFailures = 0;
@@ -223,6 +231,13 @@ class ManagedWebSocket {
   private handleMessage = (event: MessageEvent<string>) => {
     this.log('received message event');
     const data = typeof event.data === 'string' ? event.data : String(event.data ?? '');
+    try {
+      if ((JSON.parse(data) as WebSocketEnvelope)?.type === 'pong') {
+        this.clearPongTimer();
+      }
+    } catch {
+      // Malformed frames are left to subscribers; they cannot satisfy a ping.
+    }
     const route = this.resolveMessageRoute(data);
     this.subscribers.forEach((subscriber) => {
       if (this.shouldDeliverToSubscriber(route, subscriber)) {
@@ -240,7 +255,9 @@ class ManagedWebSocket {
 
   private handleClose = (event: CloseEvent) => {
     this.log('received close event', { code: event.code, reason: event.reason, wasClean: event.wasClean });
+    if (this.socket) this.detachSocket(this.socket);
     this.socket = null;
+    this.clearConnectionTimer();
     this.stopHeartbeat();
     if (event.code === 4403 && event.reason === 'eula_acceptance_required') {
       this.shouldReconnect = false;
@@ -353,6 +370,7 @@ class ManagedWebSocket {
   private teardown() {
     this.log('teardown called');
     this.stopHeartbeat();
+    this.clearConnectionTimer();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -365,10 +383,7 @@ class ManagedWebSocket {
       const socket = this.socket;
       const { readyState } = socket;
 
-      socket.removeEventListener('open', this.handleOpen);
-      socket.removeEventListener('message', this.handleMessage);
-      socket.removeEventListener('error', this.handleError);
-      socket.removeEventListener('close', this.handleClose);
+      this.detachSocket(socket);
 
       if (
         readyState === WebSocket.CONNECTING ||
@@ -547,11 +562,19 @@ class ManagedWebSocket {
         this.log('heartbeat ping skipped due to socket state', this.socket?.readyState);
         return;
       }
-      try {
-        this.socket.send(JSON.stringify({ action: 'ping' }));
-      } catch (error) {
-        this.log('failed to send websocket heartbeat', error);
-        return;
+      // Check protocol replies, never business-data activity: a closed market
+      // can stay silent indefinitely while a half-open socket must recover.
+      if (this.pongTimer === null) {
+        this.pongTimer = window.setTimeout(() => {
+          this.restartTransport('heartbeat pong timeout');
+        }, MANAGED_WS_HEARTBEAT_TIMEOUT_MS);
+        try {
+          this.socket.send(JSON.stringify({ action: 'ping' }));
+        } catch (error) {
+          this.log('failed to send websocket heartbeat', error);
+          this.restartTransport('heartbeat send failed');
+          return;
+        }
       }
       this.log('heartbeat ping sent');
       this.heartbeatTimer = window.setTimeout(sendPing, this.heartbeatInterval);
@@ -564,6 +587,44 @@ class ManagedWebSocket {
     if (this.heartbeatTimer !== null) {
       window.clearTimeout(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    this.clearPongTimer();
+  }
+
+  private clearPongTimer() {
+    if (this.pongTimer !== null) {
+      window.clearTimeout(this.pongTimer);
+      this.pongTimer = null;
+    }
+  }
+
+  private clearConnectionTimer() {
+    if (this.connectionTimer !== null) {
+      window.clearTimeout(this.connectionTimer);
+      this.connectionTimer = null;
+    }
+  }
+
+  private detachSocket(socket: WebSocket) {
+    socket.removeEventListener('open', this.handleOpen);
+    socket.removeEventListener('message', this.handleMessage);
+    socket.removeEventListener('error', this.handleError);
+    socket.removeEventListener('close', this.handleClose);
+  }
+
+  private restartTransport(reason: string) {
+    const socket = this.socket;
+    if (!socket) return;
+    this.log('restarting unresponsive transport', reason);
+    this.detachSocket(socket);
+    // Do not wait for a native close event: a blackholed connection may never
+    // deliver one. Detaching also prevents its late close from killing a retry.
+    try {
+      socket.close(4000, reason);
+    } catch (error) {
+      this.log('failed to close unresponsive transport', error);
+    } finally {
+      this.handleClose({ code: 4000, reason, wasClean: false } as CloseEvent);
     }
   }
 

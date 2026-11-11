@@ -26,7 +26,7 @@ const noop=()=>{};
 const t=(key)=>key;
 const translation={t,i18n:{language:'en'}};
 const leaf=({children})=>React.createElement('div',null,children);
-const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example'}];
+const records=[{deploymentId:1,status:'running',packageName:'example',symbol:'TEST',name:'example',subscriptionBindings:[]}];
 class OrdersClient { constructor(options){this.options=options;} connect(){connections++;} disconnect(){disposals++;} updateQuery(){} }
 globalThis.__sessionMock={
   wt:key=>require('../src/i18n/locales/workbench.en.json')[key]??key,useWorkbenchLocale:()=>{},
@@ -38,6 +38,7 @@ globalThis.__sessionMock={
   isAnonymousAccessAllowed:()=>false,licenseRealtimeRequested:()=>({type:'noop'}),
   BROKER_SWITCH_TOPICS:[],loadBrokerRuntime:()=>{brokerReads++;return {type:'noop'};},
   browserSession:{getGeneration:()=>generation},
+  useOrderDeploymentNames:()=>({}),
   ordersRealtime:OrdersClient,
   isCloudAdminRuntimeLease:()=>false,
   useNavigate:()=>noop,
@@ -47,6 +48,7 @@ globalThis.__sessionMock={
   fetchSpecDeployments:async(token)=>{assert.ok(token);deploymentReads++;if(pendingDeployments)return pendingDeployments;return records;},
   fetchSpecDeploymentDailyMetrics:async(token,ids)=>{assert.ok(token);metricReads++;return ids.map(deploymentId=>({deploymentId,dailyPnl:1,dailyTrades:1}));},
   mapSpecDeploymentSummary:x=>x,
+  dailyMetricsIssueCodes:quality=>(quality?.issues??[]).map(issue=>issue.code),
   startSpecDeployment:()=>{throw Error('no mutations');}, stopSpecDeployment:()=>{throw Error('no mutations');},
   SpecApiError:class extends Error {},
   subscribeWebSocket:options=>{const subscription={options,send:()=>true,dispose:()=>{subscription.disposed=true;}};sockets.push(subscription);return subscription;},
@@ -74,6 +76,7 @@ async function load(entry){
     if(['react','react/jsx-runtime','react-redux','clsx'].includes(args.path))return {path:args.path,external:true};
     if(args.kind==='entry-point')return;
     if(args.path==='@utils/timezone')return {path:path.join(rootDir,'src/utils/timezone.ts')};
+    if(args.path.includes('strategyCardMetrics'))return {path:path.join(rootDir,'src/features/dashboard/strategyCardMetrics.ts')};
     if(args.path.includes('useAuthenticatedScope'))return {path:path.join(rootDir,'src/hooks/useAuthenticatedScope.ts')};
     if(args.path.endsWith('/useWatchlistRealtime'))return {path:path.join(rootDir,'src/hooks/useWatchlistRealtime.ts')};
     if(args.path==='@services/watchlistRealtime')return {path:path.join(rootDir,'src/services/watchlistRealtime.ts')};

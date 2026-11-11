@@ -54,11 +54,11 @@ try {
     burst.send('market.price.latest', { symbol: i % 2 ? 'BTC' : 'ES', price: 100 + i });
   }
   assert.equal(burst.actions.length, 0, 'unrelated tick bursts must not dispatch or resubscribe');
-  assert.equal(warnings.length - beforeWarnings, 1, 'bound warning rate across interleaved symbols');
+  assert.equal(warnings.length - beforeWarnings, 0, 'ordinary broadcasts for other symbols must not warn');
   assert.equal(metrics.length - beforeMetrics, 1, 'bound telemetry rate as well as logging');
   now += 5000;
   burst.send('market.price.latest', { symbol: 'BTC', price: 123 });
-  assert.equal(warnings.length - beforeWarnings, 2, 'diagnostics resume after the throttle window');
+  assert.equal(warnings.length - beforeWarnings, 0, 'ordinary broadcasts remain quiet after the throttle window');
   burst.send('market.price.latest', { symbol: 'MNQ', price: 24501.25 });
   assert(burst.actions.some(a => a.type === 'market/setTickerSnapshot'), 'ignored events do not block valid ticks');
   burst.actions.length = 0;

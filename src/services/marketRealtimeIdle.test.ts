@@ -2,6 +2,7 @@ import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
 import { MarketRealtimeClient } from './marketRealtime.js';
 import { subscribeWebSocket } from './websocketHub.js';
+import { MANAGED_WS_HEARTBEAT_TIMEOUT_MS } from './websocketHub.js';
 
 const assert = (value: unknown, message: string) => {
   if (!value) throw new Error(message);
@@ -70,6 +71,7 @@ try {
   assert(socket, 'connect should create the native WebSocket');
   socket.readyState = Socket.OPEN;
   socket.emit('open');
+  socket.emit('message', { data: JSON.stringify({ type: 'pong' }) });
   const subscriptions = () => socket.messages.filter((message) => message.action === 'subscribe');
   assert(subscriptions().length === 1, 'open should subscribe once');
   assert(intervals === 0, 'market silence must not install an interval that resubscribes');
@@ -113,6 +115,29 @@ try {
     replacement.emit('open');
     assert(replacement.messages.filter((message) => message.action === 'subscribe').length === 1,
       'market subscription is restored once on the shared socket');
+    const deadline = [...timers.entries()].find(([, timer]) => timer.delay === MANAGED_WS_HEARTBEAT_TIMEOUT_MS);
+    assert(deadline, 'protocol ping installs a pong deadline');
+    const beforeBlackhole = Socket.instances.length;
+    timers.delete(deadline![0]);
+    deadline![1].callback();
+    assert(replacement.readyState === Socket.CLOSED, 'missing pong closes a half-open socket without a native close event');
+    const blackholeRetry = [...timers.entries()];
+    assert(blackholeRetry.length === 1 && blackholeRetry[0][1].delay === 5000,
+      'a blackholed connection schedules exactly one retry and clears heartbeat timers');
+    replacement.emit('close', { code: 1006 });
+    assert(timers.size === 1, 'a late close from the old socket cannot duplicate recovery');
+    timers.delete(blackholeRetry[0][0]);
+    blackholeRetry[0][1].callback();
+    assert(Socket.instances.length === beforeBlackhole + 1, 'missing pong creates a replacement transport');
+    const active = Socket.instances[Socket.instances.length - 1];
+    active.readyState = Socket.OPEN;
+    active.emit('open');
+    assert(active.messages.filter(message => message.action === 'subscribe').length === 1,
+      'half-open recovery restores the market subscription once');
+    active.emit('message', { data: JSON.stringify({ type: 'event', event: 'market.price.latest',
+      payload: { symbol: 'ES', price: 6000, observed_at: '2026-11-11T01:00:00Z' } }) });
+    assert(actions.some(action => action.type === 'market/setTickerSnapshot' && action.payload?.last === 6000),
+      'market data resumes on the replacement socket');
     await client.disconnect();
   } finally {
     other.dispose();
@@ -120,6 +145,29 @@ try {
   assert(!recovered.messages.some(message => message.action === 'unsubscribe'), 'closed transport does not send unsubscribe');
   assert(!warnings.some(args => String(args[0]).includes('failed to send unsubscribe')), 'closed cleanup must not log false unsubscribe failure');
   assert(warnings.some(args => String(args[0]).includes('WebSocket closed')), 'actual unexpected close remains observable');
+  await client.connect();
+  const stalled = Socket.instances[Socket.instances.length - 1];
+  const connectDeadline = [...timers.entries()];
+  assert(connectDeadline.length === 1 && connectDeadline[0][1].delay === 30000,
+    'a connection stuck in CONNECTING has a bounded handshake deadline');
+  timers.delete(connectDeadline[0][0]);
+  connectDeadline[0][1].callback();
+  assert(stalled.readyState === Socket.CLOSED, 'a stuck handshake does not wait forever for a close event');
+  const handshakeRetry = [...timers.entries()];
+  assert(handshakeRetry.length === 1, 'handshake timeout schedules one transport retry');
+  timers.delete(handshakeRetry[0][0]);
+  handshakeRetry[0][1].callback();
+  const brokenSend = Socket.instances[Socket.instances.length - 1];
+  const originalSend = brokenSend.send.bind(brokenSend);
+  brokenSend.send = value => {
+    if (JSON.parse(value).action === 'ping') throw new Error('network unavailable');
+    originalSend(value);
+  };
+  brokenSend.readyState = Socket.OPEN;
+  brokenSend.emit('open');
+  assert(brokenSend.readyState === Socket.CLOSED, 'a failed protocol send triggers recovery');
+  assert(timers.size === 1 && [...timers.values()][0].delay === 5000,
+    'a failed ping leaves one retry instead of silently stopping the heartbeat');
 } finally {
   await client.disconnect();
   globalThis.WebSocket = previousSocket;
