@@ -5,7 +5,6 @@ import { useAppSelector } from '@store/hooks';
 import { resolvePublicAccessToken } from '@store/publicSession';
 import { fetchAutomationEndpoint, fetchAutomationGrants, revokeAutomationGrant, type AutomationGrant } from '@services/automationApi';
 import {
-  clearLocalLlmProvider,
   fetchLocalLlmProvider,
   saveLocalLlmProvider,
   testLocalLlmProvider,
@@ -34,7 +33,7 @@ const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
   name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
   baseUrl: value.providerType === 'web_ai' || value.providerType === 'local_agent' ? emptyDraft().baseUrl : value.baseUrl,
   model: value.providerType === 'web_ai' ? 'codex' : value.model,
-  enabled: value.enabled,
+  enabled: true,
   timeoutSeconds: value.timeoutSeconds
 });
 
@@ -59,7 +58,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const [status, setStatus] = useState<LocalLlmProviderStatus | null>(null);
   const [draft, setDraft] = useState<LocalLlmProviderWrite>(emptyDraft);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
-  const [busy, setBusy] = useState<'load' | 'save' | 'test' | 'clear' | null>(null);
+  const [busy, setBusy] = useState<'load' | 'save' | 'test' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [mcpEndpoint, setMcpEndpoint] = useState<string | null>(null);
@@ -228,25 +227,6 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
     }
   };
 
-  const handleClear = async () => {
-    if (!token || inFlight.current || !window.confirm(t('spec_panel.provider.clear_confirm'))) return;
-    inFlight.current = true;
-    setBusy('clear');
-    setError(null);
-    setTestResult(null);
-    try {
-      await clearLocalLlmProvider(token);
-      setStatus(null);
-      setDraft(emptyDraft());
-      setApiKeyDraft('');
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.clear'));
-    } finally {
-      inFlight.current = false;
-      setBusy(null);
-    }
-  };
-
   const isLocalAgent = draft.providerType === 'local_agent';
   const helpVisible = isLocalAgent && showHelp;
   const configured = status?.configured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl;
@@ -337,15 +317,6 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
               />
             </label>}
 
-            <label className={`${styles.toggle} ${styles.wide}`}>
-              <input
-                type="checkbox"
-                checked={draft.enabled}
-                onChange={(event) => setDraft((current) => ({ ...current, enabled: event.target.checked }))}
-                disabled={Boolean(busy)}
-              />
-              <span>{t('spec_panel.provider.enabled')}</span>
-            </label>
           </div>
 
           {testResult ? (
@@ -354,9 +325,6 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
             </div>
           ) : null}
           <div className={styles.actions}>
-            <button type="button" className={styles.dangerButton} onClick={() => void handleClear()} disabled={Boolean(busy)}>
-              {t('spec_panel.provider.clear')}
-            </button>
             <span className={styles.actionSpacer} />
             <button type="button" className={styles.secondaryButton} onClick={() => void handleTest()} disabled={Boolean(busy)}>
               {busy === 'test' ? t('spec_panel.provider.testing') : t('spec_panel.provider.test')}

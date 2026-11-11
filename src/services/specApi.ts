@@ -1744,13 +1744,13 @@ export const previewSpecRuntimePeriodReport = async (
 };
 
 export const fetchLocalLlmProvider = async (token: string): Promise<LocalLlmProviderStatus> =>
-  requestJson<LocalLlmProviderStatus>('/spec/llm/provider', token, { method: 'GET' });
+  requestJson<LocalLlmProviderStatus>('/ai/provider', token, { method: 'GET' });
 
 export const saveLocalLlmProvider = async (
   token: string,
   payload: LocalLlmProviderWrite
 ): Promise<LocalLlmProviderStatus> =>
-  requestJson<LocalLlmProviderStatus>('/spec/llm/provider', token, {
+  requestJson<LocalLlmProviderStatus>('/ai/provider', token, {
     method: 'PUT',
     body: JSON.stringify(payload)
   });
@@ -1759,10 +1759,10 @@ export const testLocalLlmProvider = async (
   token: string,
   payload: LocalLlmProviderWrite
 ): Promise<LocalLlmProviderTestResult> =>
-  requestJson<LocalLlmProviderTestResult>('/spec/llm/provider/test', token, {
+  requestJson<LocalLlmProviderTestResult>('/ai/provider/test', token, {
     method: 'POST',
     body: JSON.stringify(payload)
   });
 
 export const clearLocalLlmProvider = async (token: string): Promise<void> =>
-  requestJson<void>('/spec/llm/provider', token, { method: 'DELETE' });
+  requestJson<void>('/ai/provider', token, { method: 'DELETE' });

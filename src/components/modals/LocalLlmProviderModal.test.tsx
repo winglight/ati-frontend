@@ -32,6 +32,9 @@ try {
  const trigger=view.getByRole('button',{name:'Open provider'});trigger.focus();fireEvent.click(trigger);
  await waitFor(()=>assert(!(view.getByLabelText('Provider type') as HTMLSelectElement).disabled));
  assert.equal(view.queryByRole('option',{name:'Web-to-AI'}),null);
+ assert.equal(view.queryByRole('button',{name:'Clear configuration'}),null);
+ assert(providerRequests()[0].url.endsWith('/ai/provider'));
+ assert.equal(view.queryByRole('checkbox'),null);
  assert.equal((view.getByLabelText('Provider type') as HTMLSelectElement).value,'local_agent');
  assert.equal(view.queryByLabelText('Base URL'),null);
  assert.equal(view.queryByLabelText('API key'),null);
