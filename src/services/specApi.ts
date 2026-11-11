@@ -89,6 +89,8 @@ export interface SpecBundle {
 export type LocalLlmProviderType = 'local_agent' | 'openai' | 'openai_compatible';
 
 export interface LocalLlmProviderStatus {
+  configState?: 'configured' | 'setup_required';
+  healthState?: 'unknown' | 'unavailable';
   providerType: LocalLlmProviderType | 'web_ai';
   name: string;
   baseUrl: string;

@@ -31,7 +31,7 @@ const emptyDraft = (): LocalLlmProviderWrite => ({
 const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
   providerType: value.providerType === 'web_ai' ? 'local_agent' : value.providerType,
   name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
-  baseUrl: value.providerType === 'web_ai' || value.providerType === 'local_agent' ? emptyDraft().baseUrl : value.baseUrl,
+  baseUrl: value.providerType === 'web_ai' || !value.baseUrl ? emptyDraft().baseUrl : value.baseUrl,
   model: value.providerType === 'web_ai' ? 'codex' : value.model,
   enabled: true,
   timeoutSeconds: value.timeoutSeconds
@@ -229,7 +229,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
 
   const isLocalAgent = draft.providerType === 'local_agent';
   const helpVisible = isLocalAgent && showHelp;
-  const configured = status?.configured && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl;
+  const configured = (status?.configState === 'configured' || status?.configured) && status.providerType === draft.providerType && status.baseUrl === draft.baseUrl;
 
   return (
     <Modal
@@ -255,6 +255,9 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
             <span>{t('spec_panel.provider.single_hint')}</span>
           </div>
 
+          {status?.healthState === 'unavailable' && (
+            <p className={styles.error} role="status">{t('spec_panel.provider.installed_unavailable')}</p>
+          )}
           <div className={styles.formGrid} aria-busy={busy === 'load'}>
             <label className={styles.field}>
               <span>{t('spec_panel.provider.type')}</span>
