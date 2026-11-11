@@ -1,3 +1,4 @@
+import { positionPriceStyle } from '@utils/positionPriceColors';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
 import {
@@ -426,11 +427,11 @@ const PositionCard = memo(function PositionCard({
       {!soleStrategy && <div className={styles.positionDetails}>
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>{markPriceLabel}</span>
-          <span className={styles.detailValue}>{markPrice}</span>
+          <span className={styles.detailValue} style={positionPriceStyle('latest', position.markPrice)}>{markPrice}</span>
         </div>
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>{avgPriceLabel}</span>
-          <span className={styles.detailValue}>
+          <span className={styles.detailValue} style={positionPriceStyle('cost', position.avgPrice)}>
             {formatPriceWithTick(position.avgPrice, position.symbol, {
               tickSize: resolveTickSize(position.symbol, symbols),
               reference: position.markPrice ?? undefined,
@@ -442,7 +443,7 @@ const PositionCard = memo(function PositionCard({
           <>
             <div className={styles.detailItem}>
               <span className={styles.detailLabel}>{t('dashboard.positions.labels.sl_price')}</span>
-              <span className={`${styles.detailValue} ${styles.slPriceValue}`}>
+              <span className={styles.detailValue} style={positionPriceStyle('stopLoss', target?.sl)}>
                 {formatPriceWithTick(target?.sl ?? null, position.symbol, {
                   tickSize: resolveTickSize(position.symbol, symbols)
                 })}
@@ -450,7 +451,7 @@ const PositionCard = memo(function PositionCard({
             </div>
             <div className={styles.detailItem}>
               <span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_price')}</span>
-              <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>
+              <span className={styles.detailValue} style={positionPriceStyle('takeProfit', target?.tp)}>
                 {formatPriceWithTick(target?.tp ?? null, position.symbol, {
                   tickSize: resolveTickSize(position.symbol, symbols)
                 })}
@@ -466,15 +467,15 @@ const PositionCard = memo(function PositionCard({
               <span className={styles.detailLabel}>{row.strategy_name} · #{row.deployment_id} · {row.position_qty}</span>
               <div className={styles.positionDetails}>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{markPriceLabel}</span>
-                  <span className={styles.detailValue}>{markPrice}</span></div>
+                  <span className={styles.detailValue} style={positionPriceStyle('latest', position.markPrice)}>{markPrice}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{avgPriceLabel}</span>
-                  <span className={styles.detailValue}>{formatPriceWithTick(row.avg_cost, position.symbol)}</span></div>
+                  <span className={styles.detailValue} style={positionPriceStyle('cost', row.avg_cost)}>{formatPriceWithTick(row.avg_cost, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.initial_sl_price')}</span>
-                  <span className={styles.detailValue}>{formatPriceWithTick(row.initial_stop_loss_price ?? null, position.symbol)}</span></div>
+                  <span className={styles.detailValue} style={positionPriceStyle('stopLoss', row.initial_stop_loss_price ?? null)}>{formatPriceWithTick(row.initial_stop_loss_price ?? null, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.current_sl_price')}</span>
-                  <span className={`${styles.detailValue} ${styles.slPriceValue}`}>{formatPriceWithTick(row.stop_loss_price, position.symbol)}</span></div>
+                  <span className={styles.detailValue} style={positionPriceStyle('stopLoss', row.stop_loss_price)}>{formatPriceWithTick(row.stop_loss_price, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.tp_trigger_price')}</span>
-                  <span className={`${styles.detailValue} ${styles.tpPriceValue}`}>{formatPriceWithTick(row.take_profit_price, position.symbol)}</span></div>
+                  <span className={styles.detailValue} style={positionPriceStyle('takeProfit', row.take_profit_price)}>{formatPriceWithTick(row.take_profit_price, position.symbol)}</span></div>
                 <div className={styles.detailItem}><span className={styles.detailLabel}>{t('dashboard.positions.labels.entry_atr')}</span>
                   <span className={styles.detailValue}>{row.entry_atr_value == null ? '—' : row.entry_atr_value.toFixed(2)}</span></div>
               </div>
@@ -1071,8 +1072,8 @@ function PositionsPanel({
           const price = (value:number|null|undefined) => formatPriceWithTick(value??null,position.symbol,{tickSize:resolveTickSize(position.symbol,symbols)});
           return rows.map(row=><tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
-            <td className={tableStyles.numeric}>{Math.abs(row.qty)}</td><td className={tableStyles.numeric}>{price(row.cost)}</td><td className={tableStyles.numeric}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
-            <td className={tableStyles.numeric}>{row.qty!==0?price(row.sl):'—'}</td><td className={tableStyles.numeric}>{row.qty!==0?price(row.tp):'—'}</td>
+            <td className={tableStyles.numeric}>{Math.abs(row.qty)}</td><td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td><td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
+            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', row.qty !== 0 ? row.sl : null)}>{row.qty!==0?price(row.sl):'—'}</td><td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
             <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
           </tr>);
