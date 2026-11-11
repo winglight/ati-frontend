@@ -6,7 +6,6 @@ import {
   setRiskRealtimeError,
   setRiskMetrics
 } from '@store/slices/riskSlice';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import type { RiskEventItem } from '@features/risk/types';
 import { mapRiskMetrics } from './riskApi';
 import type { RiskMetricsPayload } from './riskApi';
@@ -144,7 +143,6 @@ export class RiskRealtimeClient {
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
           this.clearPendingPushFailure();
-          recoverStoredSessionOrLogout(this.dispatch);
           return;
         }
         this.deferPushFailure('风控实时推送已断开，正在尝试自动重连。');

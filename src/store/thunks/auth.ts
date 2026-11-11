@@ -12,10 +12,10 @@ const failure = (error: unknown): AuthFailure => ({
   superseded: error instanceof SessionSupersededError
 });
 
-export const loadStoredSession = createAsyncThunk<AuthPayload, void, { rejectValue: AuthFailure }>(
-  'auth/loadStoredSession', async (_, thunkAPI) => {
+export const loadStoredSession = createAsyncThunk<AuthPayload, void | { explicitRecovery: true }, { rejectValue: AuthFailure }>(
+  'auth/loadStoredSession', async (options, thunkAPI) => {
     try {
-      const token = await browserSession.recover();
+      const token = await (options?.explicitRecovery ? browserSession.recoverExplicitly() : browserSession.recover());
       return { token, user: sessionUserFromToken(token), generation: browserSession.getGeneration() };
     } catch (error) { return thunkAPI.rejectWithValue(failure(error)); }
   }

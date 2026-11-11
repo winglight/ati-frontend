@@ -3,6 +3,7 @@ import i18n from '@i18n';
 // Translate at render time, not when a request fails: a saved Redux error must
 // also change language when the user switches their preference afterwards.
 const messages: Record<string, string> = {
+  '实时连接认证暂时无法恢复。自动重试已暂停，请重试恢复会话。': 'Realtime authentication could not be restored. Automatic retries are paused. Retry session to reconnect.',
   '暂时无法恢复会话，请检查网络后重试。': 'We couldn’t restore your session. Check your connection and try again.',
   '认证服务暂时不可用，请重试。': 'The authentication service is temporarily unavailable. Please try again.',
   '登录已结束，请重新登录': 'Your session has ended. Please sign in again.',

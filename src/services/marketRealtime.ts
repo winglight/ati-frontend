@@ -26,7 +26,6 @@ import {
   upsertMarketBar
 } from '@store/slices/marketSlice';
 import { updatePositionPricingBatch } from '@store/slices/accountSlice';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { normalizeTimestampToUtc } from '@utils/timezone';
 import {
   normalizeBarEventPayload,
@@ -642,9 +641,7 @@ export class MarketRealtimeClient {
           reason: isAuthenticationFailureCloseEvent(event) ? 'authentication-failure' : 'socket-close',
           code: typeof event?.code === 'number' ? event.code : null
         });
-        if (isAuthenticationFailureCloseEvent(event)) {
-          recoverStoredSessionOrLogout(this.dispatch);
-        }
+        this.updateConnectionStatus('failed');
       }
     });
   }

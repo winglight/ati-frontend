@@ -1,6 +1,5 @@
 import type { AppDispatch, RootState } from '@store/index';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import { setOrdersSnapshot, upsertOrder, updateOrder } from '@store/slices/ordersSlice';
 import {
   mapStatusFilterToBackend,
@@ -9,7 +8,6 @@ import {
   type OrderEventPayload
 } from './ordersApi';
 import {
-  isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
   type WebSocketSubscription
 } from './websocketHub';
@@ -123,11 +121,7 @@ export class OrdersRealtimeClient {
       onError: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connecting' }));
       },
-      onClose: (event) => {
-        if (isAuthenticationFailureCloseEvent(event)) {
-          recoverStoredSessionOrLogout(this.dispatch);
-          return;
-        }
+      onClose: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'disconnected' }));
       }
     });

@@ -2,7 +2,6 @@ import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
 import { useEffect, useRef } from 'react';
 import type { ManagedServiceStatusListResponse, SystemInfoResponse } from '@services/systemApi';
 import { isAuthenticationFailureCloseEvent, subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
-import { recoverStoredSessionOrLogout } from '@store/authRecovery';
 import {
   hydrateManagedServiceStatuses,
   hydrateSystemInfo
@@ -165,7 +164,6 @@ function AppRealtimeBootstrap() {
       onMessage: handleMessage,
       onClose: (event) => {
         if (isAuthenticationFailureCloseEvent(event)) {
-          recoverStoredSessionOrLogout(dispatch);
           return;
         }
         dispatch(licenseRealtimeFailed('授权状态实时连接已断开，正在重连'));
