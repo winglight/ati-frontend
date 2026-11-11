@@ -253,7 +253,9 @@ const screenersSlice = createSlice({
         state.status = 'succeeded';
         state.error = null;
         const itemsById = Object.fromEntries(
-          action.payload.items.map((item) => [item.definition.id, item])
+          action.payload.items.map((item) => [item.definition.id, action.meta.arg?.definitionsOnly
+            ? { ...state.itemsById[item.definition.id], ...item, runtime: state.itemsById[item.definition.id]?.runtime ?? null }
+            : item])
         );
         // A slow bootstrap/reconnect response may predate a pushed change.
         // Retain only entries changed after that request began.
@@ -278,7 +280,7 @@ const screenersSlice = createSlice({
         state.error = action.payload ?? 'screeners_request_failed';
       })
       .addCase(loadScreenerDashboard.pending, (state, action) => {
-        const pending = state.dashboardRecovery[action.meta.arg];
+        const pending = state.dashboardRecovery[action.meta.arg] ??= { key: 'selection', status: 'pending' };
         if (pending) {
           pending.status = 'loading';
           pending.requestId = action.meta.requestId;
@@ -288,6 +290,11 @@ const screenersSlice = createSlice({
         const id = action.meta.arg;
         const pending = state.dashboardRecovery[id];
         if (!pending || pending.requestId !== action.meta.requestId) return;
+        const snapshot = parseDashboardSnapshot(action.payload);
+        if (snapshot?.screenerId === id && !newerDashboardSnapshot(snapshot, state.dashboardVersions[id])) {
+          delete state.dashboardRecovery[id];
+          return;
+        }
         if (readId(action.payload) !== id || !applyDashboardSnapshot(state, action.payload)) {
           const current = state.dashboardRecovery[id];
           if (current) current.status = 'failed';
@@ -296,6 +303,7 @@ const screenersSlice = createSlice({
       .addCase(loadScreenerDashboard.rejected, (state, action) => {
         const pending = state.dashboardRecovery[action.meta.arg];
         if (pending?.requestId !== action.meta.requestId) return;
+        if (action.meta.aborted) { delete state.dashboardRecovery[action.meta.arg]; return; }
         pending.status = 'failed';
       });
   }

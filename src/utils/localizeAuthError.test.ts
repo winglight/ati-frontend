@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import i18n from '../i18n/index.js';
+import { localizeAuthError } from './localizeAuthError.js';
+const saved = '暂时无法恢复会话，请检查网络后重试。';
+await i18n.changeLanguage('zh');
+assert.equal(localizeAuthError(saved), saved);
+await i18n.changeLanguage('en');
+assert.match(localizeAuthError(saved)!, /restore your session/);
+assert.match(localizeAuthError('登录服务暂时不可用（HTTP 503），会话未被主动注销，请稍后重试')!, /HTTP 503.*session is retained/);
+assert.equal(localizeAuthError(undefined), undefined);
+assert.equal(localizeAuthError('Network request failed'), 'Network request failed');
+await i18n.changeLanguage('zh');
+assert.equal(localizeAuthError(saved), saved);
+await i18n.changeLanguage('en');
+assert.equal(localizeAuthError('协议确认未完成。请重试，或刷新查看最新版本。'), 'Agreement confirmation is incomplete. Retry or refresh to view the latest version.');

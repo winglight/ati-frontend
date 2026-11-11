@@ -75,3 +75,18 @@ it('keeps mobile summaries metadata-only and reads four candidates for the selec
     assert.equal(urls[2].searchParams.get('view'),'conditions');
   } finally {globalThis.fetch=originalFetch;}
 });
+
+it('BUG646 selector bootstrap bypasses the sequential summary and does not prefetch hidden runtimes', async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async (input) => {
+    urls.push(new URL(String(input), 'http://localhost').pathname);
+    return new Response(JSON.stringify({ items: [{ id: 'first', name: 'First' }, { id: 'hidden', name: 'Hidden' }] }), { status: 200 });
+  };
+  try {
+    const result = await fetchScreenerSummaries(undefined, { definitionsOnly: true });
+    assert.deepEqual(urls, ['/screeners/definitions']);
+    assert.equal(result.items.length, 2);
+    assert.equal(result.items[0].runtime, null, 'unknown runtime is not fabricated as stopped or zero');
+  } finally { globalThis.fetch = originalFetch; }
+});

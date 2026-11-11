@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
+import ThemeMenu from './ThemeMenu';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
 import { Link, NavLink, useLocation } from 'react-router-dom';
@@ -139,7 +140,7 @@ function AppShell({ children }: AppShellProps) {
         <div className={styles.railUtilities}>
           <Link className={styles.navItem} to="/mobile" aria-label={wt("移动版")} title={wt("移动版")}><WorkspaceIcon name="mobile" size={19}/></Link>
           <NavLink className={({isActive})=>`${styles.navItem} ${isActive?styles.navActive:''}`} to="/docs" aria-label={wt("帮助")} title={wt("帮助")}><WorkspaceIcon name="help" size={19}/></NavLink>
-          <button type="button" className={styles.railProfile} onClick={()=>setUserToolsOpen(true)} aria-label={wt('用户、偏好与云端绑定')} title={wt('用户、偏好与云端绑定')}>{(user?.username||'ATI').slice(0,2).toUpperCase()}</button>
+          <ThemeMenu />
         </div>
       </nav> : null}
       {!isMobile ? <TopBar

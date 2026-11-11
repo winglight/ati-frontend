@@ -1,3 +1,4 @@
+import { localizeAuthError } from '@utils/localizeAuthError';
 import { useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { acceptSessionEula, checkCurrentEula, logoutSession } from '@store/thunks/auth';
@@ -50,7 +51,7 @@ export default function EulaConsent() {
           <div style={{ whiteSpace: 'pre-wrap', maxHeight: '35vh', overflow: 'auto' }}>{eula.content}</div>
         </details>
       </> : null}
-      {consentError ? <p className={styles.error} role="alert">{consentError}</p> : null}
+      {consentError ? <p className={styles.error} role="alert">{localizeAuthError(consentError)}</p> : null}
       <div className={actions.actions}>
         <button className={actions.secondary} onClick={() => void dispatch(logoutSession())}>{l('Sign out', '退出')}</button>
         <button className={actions.primary} disabled={!eula || !agreed}

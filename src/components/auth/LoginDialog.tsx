@@ -1,3 +1,4 @@
+import { localizeAuthError } from '@utils/localizeAuthError';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './LoginDialog.module.css';
@@ -113,7 +114,7 @@ function LoginDialog({ open, loading = false, error, onSubmit, onCancel }: Login
           {l('Welcome Back', '欢迎登录')}
         </h2>
         <p className={styles.subtitle}>{l('Enter your username and password to continue.', '请输入您的账号密码以继续使用控制台功能。')}</p>
-        {error ? <div className={styles.error} role="alert">{error}</div> : null}
+        {error ? <div className={styles.error} role="alert">{localizeAuthError(error)}</div> : null}
         <form className={styles.form} onSubmit={handleSubmit} autoComplete="off">
           <label className={styles.field}>
             <span className={styles.label}>{l('Username', '用户名')}</span>

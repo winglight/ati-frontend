@@ -353,3 +353,20 @@ it('BUG514 rejects stale bootstrap fulfilled/rejected after logout or a complete
   assert.equal(state.status, 'succeeded');
   assert.equal(state.error, null);
 });
+
+it('BUG646 selected dashboards load without repair flags and reject old/cancelled responses', () => {
+  let state = reducer(initialScreenersState, loadScreenerDashboard.pending('first', 'a'));
+  state = reducer(state, loadScreenerDashboard.pending('second', 'a'));
+  state = reducer(state, loadScreenerDashboard.fulfilled(dashboard('a', 2, 'NEW'), 'second', 'a'));
+  state = reducer(state, loadScreenerDashboard.fulfilled(dashboard('a', 1, 'OLD'), 'first', 'a'));
+  assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'NEW');
+  state = reducer(state, loadScreenerDashboard.pending('cancelled', 'b'));
+  state = reducer(state, loadScreenerDashboard.rejected({name:'AbortError',message:'Aborted'}, 'cancelled', 'b'));
+  state = reducer(state, loadScreenerDashboard.fulfilled(dashboard('b', 1), 'cancelled', 'b'));
+  assert.equal(state.itemsById.b, undefined);
+  state = reducer(state, loadScreenerDashboard.pending('late', 'a'));
+  state = reducer(state, pushed(dashboard('a', 3, 'PUSHED')));
+  state = reducer(state, loadScreenerDashboard.fulfilled(dashboard('a', 2, 'OLD'), 'late', 'a'));
+  assert.equal(state.itemsById.a.recentCandidates?.items[0].symbol, 'PUSHED');
+  assert.equal(state.dashboardRecovery.a, undefined);
+});

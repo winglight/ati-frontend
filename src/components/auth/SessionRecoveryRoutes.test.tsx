@@ -38,7 +38,7 @@ for (const nextStatus of [503, 401, 200]) {
   release!(); release = undefined;
   if (nextStatus !== 200) {
     await view.findByPlaceholderText(/请输入用户名|Enter username/);
-    if (store.getState().auth.status !== 'unauthenticated' || !view.getByText(nextStatus === 503 ? '登录服务暂时不可用（HTTP 503），请稍后重试' : '登录失败，请检查账号密码')) throw new Error('Login failure must remain visible and retryable');
+    if (store.getState().auth.status !== 'unauthenticated' || !view.getByText(nextStatus === 503 ? 'The sign-in service is temporarily unavailable (HTTP 503). Please try again later.' : 'Sign-in failed. Check your username and password.')) throw new Error('Login failure must remain visible and retryable');
   }
 }
 await view.findByRole('dialog', { name: 'EULA agreement' });
