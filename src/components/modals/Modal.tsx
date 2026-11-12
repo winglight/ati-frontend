@@ -14,7 +14,7 @@ interface ModalAction {
 export interface ModalProps {
   open: boolean;
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   actions?: ModalAction[];
@@ -180,3 +180,4 @@ function Modal({
 }
 
 export default Modal;
+
