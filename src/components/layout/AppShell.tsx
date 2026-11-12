@@ -51,7 +51,7 @@ function AppShell({ children }: AppShellProps) {
   const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
   const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
-  const isMobile = location.pathname.replace(/\/+$/, '') === '/mobile';
+  const isMobile = ['/mobile','/m/copilot'].includes(location.pathname.replace(/\/+$/, ''));
   const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings']];
   const navigationGroup = location.pathname === '/spec-runtime' ? '/strategies'
     : ['/risk-rules', '/exit-engine'].includes(location.pathname) ? '/settings' : null;

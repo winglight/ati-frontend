@@ -2193,5 +2193,55 @@
       "title": "Research & performance reports",
       "description": "Account results, combination research and optimization assessments."
     }
+  },
+  "copilot": {
+    "title": "Trade Copilot",
+    "connected": "Live connection",
+    "disconnected": "Reconnecting",
+    "reload": "Reconnect",
+    "context": "Current context",
+    "generate": "Generate strategy candidate",
+    "mode": "AI question and answer",
+    "flow": "Choose a feature → enter a question or strategy requirements → review evidence and results. Candidates require separate adoption and never start automatically.",
+    "unavailable": "Copilot is unavailable. Check the service and cloud authorization, then retry.",
+    "authorizationRequired": "Bind a cloud account and obtain Copilot authorization in account settings. Existing history remains readable.",
+    "earlier": "Load earlier messages",
+    "empty": "No conversation in this context yet. Start with the suggested question.",
+    "missingInputs": "Missing inputs",
+    "validCandidate": "Candidate passed schema validation",
+    "invalidCandidate": "Candidate needs corrections",
+    "candidateHint": "Schema validation does not establish returns or trading readiness. Review the strategy and risks before adopting it.",
+    "preview": "View strategy and validation records",
+    "download": "Download candidate",
+    "pending": "The request receipt is unconfirmed. Recover history first; a retry uses the same request ID.",
+    "interrupt": "Stop generation",
+    "recover": "Recover request history",
+    "retrySame": "Retry the same request",
+    "suggestion": "Analyze the current context, explain the available evidence and missing information, and suggest verifiable next steps.",
+    "question": "Question",
+    "questionHint": "Submits your question and references to the current context. Answers do not execute trades.",
+    "sending": "Submitting…",
+    "send": "Send",
+    "goal": "Strategy requirements",
+    "goalHint": "Describe the asset, timeframe, entry and exit logic, and risk constraints. Copilot generates and validates the draft internally, with at most two repairs.",
+    "generateDraft": "Generate candidate draft",
+    "defaultGoal": "Draft an explainable strategy for the current asset and timeframe with entry, exit, and risk constraints. List missing information for confirmation.",
+    "back": "Back to mobile workspace",
+    "states": {
+      "queued": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "interrupted": "Stopped",
+      "outcome_unknown": "Outcome unconfirmed"
+    },
+    "errors": {
+      "COPILOT_DISABLED": "Copilot is disabled in this deployment.",
+      "COPILOT_SESSION_BUSY": "This conversation still has a request in progress.",
+      "COPILOT_REQUEST_OUTCOME_UNKNOWN": "The request outcome is unconfirmed. Recover history or retry the same request.",
+      "COPILOT_OUTCOME_UNKNOWN": "The connection was interrupted and the result is unconfirmed. The request will not be replayed automatically.",
+      "COPILOT_AUTHORIZATION_CHANGED": "Cloud binding or authorization changed. Reopen this conversation.",
+      "COPILOT_STREAM_UNAVAILABLE": "Live connection interrupted. Reconnecting."
+    }
   }
 }

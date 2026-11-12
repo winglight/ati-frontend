@@ -2193,5 +2193,55 @@
       "title": "研究与绩效报告",
       "description": "账户结果、组合研究与优化评估。"
     }
+  },
+  "copilot": {
+    "title": "交易 Copilot",
+    "connected": "实时连接",
+    "disconnected": "连接恢复中",
+    "reload": "重新连接",
+    "context": "当前上下文",
+    "generate": "生成策略候选",
+    "mode": "AI 问答模式",
+    "flow": "选择当前功能 → 输入问题或策略要求 → 查看证据与结果。策略候选需要另行采用，不会自动运行。",
+    "unavailable": "Copilot 暂不可用，请检查服务与云端授权后重试。",
+    "authorizationRequired": "请在账户设置中绑定云端并获得 Copilot 授权。已有历史仍可查看。",
+    "earlier": "加载更早记录",
+    "empty": "当前界面尚无对话。可以使用推荐问题开始。",
+    "missingInputs": "缺少输入",
+    "validCandidate": "策略候选已通过规范校验",
+    "invalidCandidate": "候选仍有规范问题",
+    "candidateHint": "规范校验不代表策略收益或交易就绪。采用候选前请检查内容与风险。",
+    "preview": "查看策略与校验记录",
+    "download": "下载候选",
+    "pending": "请求回执尚待确认。请先恢复记录；重试将沿用相同请求编号。",
+    "interrupt": "停止生成",
+    "recover": "恢复请求记录",
+    "retrySame": "重试同一请求",
+    "suggestion": "分析当前上下文，说明已有证据、缺失信息和下一步可验证的建议。",
+    "question": "问题",
+    "questionHint": "仅提交本次问题与当前界面的上下文引用。回答不会直接执行交易。",
+    "sending": "提交中…",
+    "send": "发送",
+    "goal": "策略要求",
+    "goalHint": "说明资产、周期、入场与退出逻辑及风险约束。生成在 Copilot 内完成，最多进行两次规范修复。",
+    "generateDraft": "生成候选草稿",
+    "defaultGoal": "根据当前资产与周期生成一个可解释的策略草稿，明确入场、退出与风险约束；缺少信息时列出待确认项。",
+    "back": "返回移动工作台",
+    "states": {
+      "queued": "等待处理",
+      "running": "处理中",
+      "completed": "已完成",
+      "failed": "失败",
+      "interrupted": "已停止",
+      "outcome_unknown": "结果待确认"
+    },
+    "errors": {
+      "COPILOT_DISABLED": "本次部署未启用 Copilot。",
+      "COPILOT_SESSION_BUSY": "当前会话仍有请求处理中。",
+      "COPILOT_REQUEST_OUTCOME_UNKNOWN": "请求结果尚未确认，请恢复记录或重试同一请求。",
+      "COPILOT_OUTCOME_UNKNOWN": "执行过程中连接中断，结果尚未确认；系统不会自动重放。",
+      "COPILOT_AUTHORIZATION_CHANGED": "云端绑定或授权已变更，请重新打开当前会话。",
+      "COPILOT_STREAM_UNAVAILABLE": "实时连接中断，正在恢复。"
+    }
   }
 }

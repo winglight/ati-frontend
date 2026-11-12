@@ -1,3 +1,4 @@
+import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -500,6 +501,7 @@ function MobileMonitorPage() {
   });
   const [positionIndex, setPositionIndex] = useState(0);
   const [manualRevision, setManualRevision] = useState(0);
+  const copilotEnabled=useCopilotAvailability();
   const [moreTab, setMoreTab] = useState<'common' | 'management'>('common');
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [showAllPositions, setShowAllPositions] = useState(false);
@@ -1214,6 +1216,7 @@ function MobileMonitorPage() {
             </div>
             <div className={styles.serviceGrid}>
               {moreTab === 'common' ? <>
+                {copilotEnabled&&<button type="button" onClick={()=>navigate('/m/copilot')}><WorkspaceIcon name="ai"/><strong>Copilot</strong><small>{l('Conversation & strategy drafts','对话与策略草稿')}</small></button>}
                 <button type="button" onClick={() => openTool('notifications')}><WorkspaceIcon name="notifications"/><strong>{wt('通知中心')}</strong><small>{notificationsState.unreadCount} {l('unread','未读')}</small></button>
                 <button type="button" onClick={() => navigate('/risk-rules')}><WorkspaceIcon name="risk"/><strong>{l('Risk rules','风控规则')}</strong><small>{l('Protection & limits','保护与限额')}</small></button>
                 <button type="button" onClick={() => navigate('/exit-engine')}><WorkspaceIcon name="activity"/><strong>{wt('退出引擎')}</strong><small>{l('Stop loss / take profit','止损 / 止盈')}</small></button>

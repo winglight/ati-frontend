@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {useState} from 'react';
+import {configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
+import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
+import {setLanguage} from '@i18n';
+import CopilotPanel from './CopilotPanel';
+import {pendingRequests,composerDrafts} from './api';
+
+const originalFetch=globalThis.fetch;
+const reads:string[]=[],writes:Array<Record<string,unknown>>=[];
+let complete:((response:Response)=>void)|undefined;
+let turns:Array<Record<string,unknown>>=[];
+let stream:ReadableStreamDefaultController<Uint8Array>|undefined;
+const state={auth:{token:'fixture-token',user:{username:'local-user'}},license:{snapshot:{install_id:'fixture-install',environment_id:'fixture-environment',runtime_lease:{user_id:'cloud-user',tenant_id:'tenant'}}}};
+const store=configureStore({reducer:()=>state});
+globalThis.fetch=async(input,init)=>{
+ const url=String(input);
+ if(url.endsWith('/turns')){writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
+ reads.push(url);
+ if(url.endsWith('/sessions/resolve'))return new Response(JSON.stringify({id:'synthetic-session',cursor:0}));
+ if(url.endsWith('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
+ if(url.includes('/messages'))return new Response(JSON.stringify({items:turns,nextCursor:null}));
+ if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
+ throw new Error('Unexpected URL '+url);
+};
+function Harness(){const [open,setOpen]=useState(false);return <Provider store={store}><button onClick={()=>setOpen(true)}>Open Copilot</button><CopilotPanel open={open} onClose={()=>setOpen(false)} scope={{domain:'chart',instrument:'synthetic'}}/></Provider>;}
+try{
+ setLanguage('en');const view=render(<Harness/>);const trigger=view.getByRole('button',{name:'Open Copilot'});trigger.focus();fireEvent.click(trigger);
+ await waitFor(()=>assert(!(view.getByLabelText('Question') as HTMLTextAreaElement).disabled));
+ const question=view.getByLabelText('Question');
+ fireEvent.change(question,{target:{value:'Synthetic question'}});fireEvent.click(view.getByRole('button',{name:'Send'}));
+ assert.equal(writes.length,1);const requestId=writes[0].requestId;assert.equal(typeof requestId,'string');
+ fireEvent.keyDown(document,{key:'Escape'});assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
+ fireEvent.click(trigger);await waitFor(()=>assert(view.getByText(/request receipt is unconfirmed/i)));
+ assert.equal(writes.length,1,'Reopening does not replay a pending request');
+ await act(async()=>{complete!(new Response(JSON.stringify({detail:{code:'COPILOT_UNAVAILABLE'}}),{status:503}));});
+ await waitFor(()=>assert(!(view.getByRole('button',{name:'Retry the same request'}) as HTMLButtonElement).disabled));
+ fireEvent.click(view.getByRole('button',{name:'Retry the same request'}));
+ assert.equal(writes.length,2);assert.deepEqual(writes[1],writes[0],'Uncertain write retries with identical payload and idempotency key');
+ turns=[{id:'synthetic-turn',requestId,feature:'chat',state:'completed',createdAt:1700000000,input:{text:'Synthetic question'},result:{answer:'Synthetic answer',missingInputs:[]},errorCode:null}];
+ await act(async()=>{complete!(new Response(JSON.stringify({id:'synthetic-turn'})));stream!.enqueue(new TextEncoder().encode('id: 1\nevent: copilot\ndata: {"sequence":1,"type":"turn.completed","payload":{}}\n\n'));});
+ await waitFor(()=>assert(view.getByText('Synthetic answer')));assert.equal(pendingRequests.size,0);
+ const readCount=reads.length;await act(async()=>{setLanguage('zh');setLanguage('en');});assert.equal(reads.length,readCount,'Language changes never reset or refetch conversation');
+ fireEvent.click(view.getByRole('dialog').parentElement!);assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
+}finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

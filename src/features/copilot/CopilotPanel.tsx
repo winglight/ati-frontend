@@ -1,0 +1,154 @@
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
+import Modal from '@components/modals/Modal';
+import {useAppSelector} from '@store/hooks';
+import {useTranslation} from '@i18n';
+import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotApiError,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
+import buttons from '@components/modals/LocalLlmProviderModal.module.css';
+import styles from './CopilotPanel.module.css';
+
+export function CopilotConversation({scope,active=true,mobile=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean}){
+  const {t}=useTranslation();
+  const token=useAppSelector(state=>state.auth.token);
+  const username=useAppSelector(state=>state.auth.user?.username);
+  const binding=useAppSelector(state=>state.license.snapshot);
+  const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
+  const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
+  const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
+  const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
+  const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
+  const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
+  const [nextCursor,setNextCursor]=useState<string|null>(null),[generationOpen,setGenerationOpen]=useState(false),[goal,setGoal]=useState('');
+  const pending=safePending(),composerId=useId(),goalId=useId();
+  function safePending(){void pendingVersion;return pendingRequests.get(key);}
+  const requestRead=useRef<()=>Promise<void>>(async()=>undefined);
+  const inFlight=useRef(false);
+
+  useEffect(()=>{
+    if(!active||!token)return;
+    let current=true,stop:undefined|(()=>void),reading=false,readAgain=false;
+    const controller=new AbortController();
+    setSession(null);setRows([]);setError(null);setConnected(false);setLoading(true);setCapabilities(null);
+    setDraft(composerDrafts.get(key)||'');
+    const read=async(id:string)=>{
+      if(reading){readAgain=true;return;}
+      reading=true;
+      try{
+        const value=await copilotRequest<{items:CopilotTurn[];nextCursor:string|null}>(`sessions/${id}/messages`,token,{signal:controller.signal});
+        if(!current)return;
+        setRows(value.items);setNextCursor(value.nextCursor);
+        const queued=pendingRequests.get(key);
+        if(queued&&value.items.some(row=>row.requestId===queued.requestId)){
+          pendingRequests.delete(key);setPendingVersion(value=>value+1);
+        }
+      }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
+      finally{reading=false;if(readAgain&&current){readAgain=false;void read(id);}}
+    };
+    void(async()=>{
+      try{
+        const [resolved,cap]=await Promise.all([
+          copilotRequest<{id:string;cursor:number}>('sessions/resolve',token,{method:'POST',body:JSON.stringify({scope:JSON.parse(scopeKey)}),signal:controller.signal}),
+          copilotRequest<Capabilities>('capabilities',token,{signal:controller.signal})
+        ]);
+        if(!current)return;
+        setSession(resolved.id);setCapabilities(cap);requestRead.current=()=>read(resolved.id);
+        await read(resolved.id);
+        if(!current)return;
+        stop=subscribeCopilot(resolved.id,()=>tokenRef.current,resolved.cursor,{
+          event:()=>{void read(resolved.id);},
+          connected:reconnected=>{if(current){setConnected(true);if(reconnected)void read(resolved.id);}},
+          error:code=>{if(current){setConnected(false);setError(code);}}
+        });
+      }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
+      finally{if(current)setLoading(false);}
+    })();
+    return()=>{current=false;controller.abort();stop?.();requestRead.current=async()=>undefined;};
+  // scopeKey and ownerKey are stable serialized identities, not presentation labels.
+  },[active,token,key,scopeKey,refreshVersion]);
+
+  const submit=useCallback(async(text:string,feature='chat')=>{
+    if(!token||!session||inFlight.current||!text.trim())return;
+    const atKey=key;
+    let queued=pendingRequests.get(atKey);
+    if(!queued){
+      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey)}}};
+      pendingRequests.set(atKey,queued);
+    }
+    inFlight.current=true;setSending(true);setError(null);setPendingVersion(value=>value+1);
+    try{
+      const result=await copilotRequest<{id:string}>(`sessions/${queued.session}/turns`,token,{method:'POST',body:JSON.stringify({requestId:queued.requestId,...queued.payload})});
+      queued.acceptedId=result.id;
+      if(liveKey.current!==atKey)return;
+      if(feature==='chat'){setDraft('');composerDrafts.delete(atKey);}
+      setGenerationOpen(false);await requestRead.current();
+    }catch(error){
+      if(error instanceof CopilotApiError&&error.status<500)pendingRequests.delete(atKey);
+      if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
+    }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
+  },[token,session,key,scopeKey]);
+
+  const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
+  const unavailable=!capabilities?.authorized||!session||loading||sending||Boolean(activeTurn)||Boolean(pending);
+  const timeline=useMemo(()=>[...rows].sort((a,b)=>a.createdAt-b.createdAt||a.id.localeCompare(b.id)),[rows]);
+  const loadEarlier=async()=>{
+    if(!token||!session||!nextCursor)return;
+    const value=await copilotRequest<{items:CopilotTurn[];nextCursor:string|null}>(`sessions/${session}/messages?before=${encodeURIComponent(nextCursor)}`,token);
+    setRows(current=>[...current,...value.items.filter(row=>!current.some(item=>item.id===row.id))]);setNextCursor(value.nextCursor);
+  };
+  const interrupt=async()=>{
+    if(!token||!activeTurn)return;
+    try{await copilotRequest(`turns/${activeTurn.id}/interrupt`,token,{method:'POST'});await requestRead.current();}
+    catch(error){setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
+  };
+  const exportCandidate=(row:CopilotTurn)=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(row.result,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download=`ati-copilot-${row.id}.json`;link.click();URL.revokeObjectURL(url);
+  };
+  return <section className={`${styles.panel} ${mobile?styles.mobile:''}`} aria-label={t('copilot.title')}>
+    <header className={styles.header}><strong>{t('copilot.title')}</strong><span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
+      <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
+    <div className={styles.context}>{t('copilot.context')}: {String(scope.instrument||scope.domain||'')}</div>
+    <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);}}>{t('copilot.generate')}</button>
+      <span className={styles.notice}>{t('copilot.mode')}</span></div>
+    <p className={styles.notice}>{t('copilot.flow')}</p>
+    {error&&<div role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</div>}
+    {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
+    <div className={styles.timeline} role="log" aria-live="polite">
+      {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
+      {!rows.length&&!loading&&<p className={styles.notice}>{t('copilot.empty')}</p>}
+      {timeline.map(row=><article key={row.id} className={styles.turn}>
+        <div className={styles.meta}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
+        <div className={styles.question}>{row.input.text}</div>
+        {row.result&&row.feature==='chat'&&<><div className={styles.answer}>{String(row.result.answer||'')}</div>{Array.isArray(row.result.missingInputs)&&row.result.missingInputs.length>0&&<p className={styles.notice}>{t('copilot.missingInputs')}: {row.result.missingInputs.map(String).join(', ')}</p>}</>}
+        {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
+          <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
+          <p className={styles.notice}>{t('copilot.candidateHint')}</p>
+          <details><summary>{t('copilot.preview')}</summary><pre className={styles.preview}>{JSON.stringify(row.result.workflow,null,2)}</pre><pre className={styles.preview}>{JSON.stringify(row.result.attempts,null,2)}</pre></details>
+          <button type="button" className={buttons.secondaryButton} onClick={()=>exportCandidate(row)}>{t('copilot.download')}</button>
+        </div>}
+        {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
+      </article>)}
+      {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
+    </div>
+    {activeTurn&&<button type="button" className={buttons.secondaryButton} onClick={()=>void interrupt()}>{t('copilot.interrupt')}</button>}
+    {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
+      <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
+    <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{const text=t('copilot.suggestion');setDraft(text);composerDrafts.set(key,text);}}>{t('copilot.suggestion')}</button></div>
+    <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(draft);}}>
+      <label htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} value={draft} disabled={unavailable} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+      <small id={composerId+'-help'} className={styles.notice}>{t('copilot.questionHint')}</small>
+      <div className={styles.actions}><button type="submit" className={buttons.primaryButton} disabled={unavailable||!draft.trim()}>{sending?t('copilot.sending'):t('copilot.send')}</button></div>
+    </form>
+    <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
+      <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(goal,'strategy.generate');}}>
+        <label htmlFor={goalId}>{t('copilot.goal')}</label><textarea className={styles.goal} id={goalId} value={goal} maxLength={20000} onChange={event=>setGoal(event.target.value)} aria-describedby={goalId+'-help'} required/>
+        <p id={goalId+'-help'} className={styles.notice}>{t('copilot.goalHint')}</p>
+        <button type="submit" className={buttons.primaryButton} disabled={sending||!goal.trim()}>{t('copilot.generateDraft')}</button>
+      </form>
+    </Modal>
+  </section>;
+}
+
+export default function CopilotPanel({open,onClose,scope}:{open:boolean;onClose:()=>void;scope:CopilotScope}){
+  const {t}=useTranslation();
+  return <Modal open={open} onClose={onClose} title={t('copilot.title')} size="xl"><CopilotConversation active={open} scope={scope}/></Modal>;
+}
