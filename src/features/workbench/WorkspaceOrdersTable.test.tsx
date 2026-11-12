@@ -3,7 +3,7 @@ import {it} from 'node:test';
 import {cleanup, fireEvent, render, within} from '@testing-library/react';
 import i18n from '@i18n';
 import type {OrderItem} from '@features/dashboard/types';
-import WorkspaceOrdersTable from './WorkspaceOrdersTable';
+import WorkspaceOrdersTable, {orderActionLabel} from './WorkspaceOrdersTable';
 import {formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName} from './orderTablePresentation';
 
 const order: OrderItem = {
@@ -81,4 +81,46 @@ it('keeps the deployment visible when metadata is missing and localizes the new 
     assert(view.getByText('#43'));
     assert.equal(view.container.querySelector('time')?.textContent, '—');
   } finally {cleanup(); await i18n.changeLanguage(language);}
+});
+
+
+it('shows specific exit evidence ahead of generic CLOSE and exit tags in both languages', async () => {
+  const language = i18n.language;
+  try {
+    for (const [locale, takeProfit, stopLoss, reversal] of [['en', 'Take Profit', 'Stop Loss', 'Strategy reversal signal'], ['zh', '止盈', '止损', '策略反向信号']]) {
+      await i18n.changeLanguage(locale);
+      const cases: [Partial<OrderItem>, string][] = [
+        [{positionEffect: 'CLOSE', source: 'risk', ruleId: 'TP'}, takeProfit],
+        [{positionEffect: 'CLOSE', source: 'risk', ruleId: 'SL'}, stopLoss],
+        [{executionKind: 'exit', notes: 'strategy_exit_take_profit'}, takeProfit],
+        [{positionEffect: 'CLOSE', notes: 'strategy_exit_stop_loss'}, stopLoss],
+        [{positionEffect: 'CLOSE', notes: 'strategy_reverse_signal'}, reversal],
+        [{positionEffect: 'CLOSE', exitReasonSemantic: 'strategy_reversal'}, reversal],
+        [{positionEffect: 'CLOSE', raw: {raw_payload: {metadata: {exit_reason_semantic: 'stop_loss'}}}}, stopLoss],
+        [{positionEffect: 'CLOSE', source: 'risk', ruleId: 'Exit Rule: Custom', notes: 'strategy_exit_custom_tp'}, takeProfit],
+        [{positionEffect: 'CLOSE', exitReasonSemantic: 'custom_exit_reason'}, 'custom_exit_reason'],
+      ];
+      for (const [fields, expected] of cases) {
+        const view = render(<WorkspaceOrdersTable orders={[{...order, ...fields}]} onSelectSymbol={() => {}} onViewDetail={() => {}}/>);
+        assert(view.container.querySelector('tbody tr')?.children[7].textContent?.includes(expected), JSON.stringify(fields));
+        cleanup();
+      }
+      const view = render(<WorkspaceOrdersTable orders={[{...order, positionEffect: 'CLOSE', source: 'risk'}]} onSelectSymbol={() => {}} onViewDetail={() => {}}/>);
+      assert(!view.container.querySelector('tbody tr')?.children[7].textContent?.includes(stopLoss), 'Unknown exits must not invent a stop loss');
+      cleanup();
+    }
+  } finally {cleanup(); await i18n.changeLanguage(language);}
+});
+
+it('does not invent action or strategy reversal evidence', async () => {
+  const language = i18n.language;
+  try {
+    await i18n.changeLanguage('en');
+    assert.equal(orderActionLabel({...order, raw: {}}), '—');
+    assert.equal(orderActionLabel({...order, notes: 'broker order synced'}), '—');
+    assert.equal(orderActionLabel({...order, positionEffect: 'UNKNOWN'}), 'UNKNOWN');
+    assert.equal(orderActionLabel({...order, positionEffect: 'OPEN', source: 'risk'}), 'Entry');
+    assert.equal(orderActionLabel({...order, executionKind: 'intent', source: 'risk'}), 'Entry');
+    assert(!orderActionLabel({...order, positionEffect: 'reverse', source: 'manual'}).includes('Strategy reversal'));
+  } finally {await i18n.changeLanguage(language);}
 });

@@ -195,7 +195,7 @@ export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
   return autoStopReasonLabel;
 };
 
-export const resolveOrderActionStatus = (order: OrderItem): string => {
+export const resolveOrderActionStatus = (order: OrderItem, fallback?: string): string => {
   const normalizeTag = (value: unknown): string | null => {
     if (typeof value !== 'string') {
       return null;
@@ -247,7 +247,10 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   const labelTimeout = i18n.t('dashboard.orders.card.position_effect.timeout', 'Timeout');
   const labelRiskPrefix = i18n.t('dashboard.orders.card.origin.risk_prefix');
   const executionKind = (order.executionKind ?? '').trim().toLowerCase();
-  const exitReasonSemantic = normalizeTag(order.exitReasonSemantic);
+  const reasonValue = [order.exitReasonSemantic, raw?.exit_reason_semantic, rawPayload?.exit_reason_semantic,
+    rawMetadata?.exit_reason_semantic, rawPayloadMetadata?.exit_reason_semantic]
+    .find(value => typeof value === 'string' && value.trim());
+  const exitReasonSemantic = normalizeTag(typeof reasonValue === 'string' ? reasonValue : null);
 
   if (exitReasonSemantic === 'session_close') {
     return `${labelExit}-${i18n.t('dashboard.orders.card.position_effect.session_close')}`;
@@ -261,20 +264,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   }
   if (exitReasonSemantic === 'timeout' || exitReasonSemantic === 'time') {
     return `${labelExit}-${labelTimeout}`;
-  }
-
-  const explicitEffect = normalizeTag(order.positionEffect);
-  if (explicitEffect === 'open' || explicitEffect === 'entry') {
-    return labelOpen;
-  }
-  if (explicitEffect === 'close' || explicitEffect === 'reduce' || explicitEffect === 'reverse' || explicitEffect === 'exit') {
-    return labelClose;
-  }
-  if (executionKind === 'exit') {
-    return labelClose;
-  }
-  if (executionKind === 'intent') {
-    return labelOpen;
   }
 
   const effectTags = [
@@ -314,10 +303,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     );
   };
 
-  if (effectTags.some(isExplicitExitTag)) {
-    return labelClose;
-  }
-
   if (notes.includes('strategy_exit_take_profit')) {
     return `${labelExit}-${labelTakeProfit}`;
   }
@@ -328,12 +313,25 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     return `${labelExit}-${labelTimeout}`;
   }
 
+  // Specific persisted exit evidence must win over generic CLOSE/exit tags.
+  const reverseReason = [exitReasonSemantic, ...sources, ...effectTags].some(
+    value => ['reverse-signal', 'reverse_signal', 'strategy_reversal', 'strategy_reverse_signal'].includes(value ?? '')
+  ) || /\b(?:reverse_signal|strategy_reversal|strategy_reverse_signal)\b/.test(notes);
+  if (reverseReason) {
+    return `${labelExit}-${i18n.t('dashboard.orders.card.position_effect.strategy_reversal', 'Strategy reversal signal')}`;
+  }
+  if (exitReasonSemantic) {
+    return `${labelExit}-${String(reasonValue).trim()}`;
+  }
+  // An explicitly opening order is not an exit merely because its source is Risk.
+  if (['open', 'entry'].includes(normalizeTag(order.positionEffect) ?? '')) return labelOpen;
+  const riskRule = (order.ruleId ?? '').trim().toUpperCase();
+  if (sources.includes('risk') && RISK_RULE_LABEL_KEYS[riskRule]) {
+    return `${labelRiskPrefix}-${i18n.t(RISK_RULE_LABEL_KEYS[riskRule])}`;
+  }
+
   const isExitEngineOrder =
     ruleId.includes('exit rule:') || notes.includes('exit rule:') || notes.includes('exit_config:');
-
-  if (sources.includes('risk') && (isExitEngineOrder || notes.includes('strategy_exit'))) {
-    return labelClose;
-  }
 
   // Handle custom strategy stop loss notes (e.g. buy_the_dip_exit_sl)
   if (notes.includes('strategy_exit') && notes.includes('_sl')) {
@@ -345,6 +343,14 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     return `${labelClose}-${labelTakeProfit}`;
   }
 
+  if (sources.includes('risk') && (isExitEngineOrder || notes.includes('strategy_exit'))) {
+    return labelClose;
+  }
+
+  if (executionKind === 'intent' && !effectTags.some(tag => isExplicitExitTag(tag) || ['reduce', 'reverse'].includes(tag))) {
+    return labelOpen;
+  }
+
   const isRiskByNotes =
     notes.includes('risk.') ||
     notes.includes('loss_breach') ||
@@ -354,7 +360,7 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
 
   if (sources.includes('risk') || isRiskByNotes) {
     const ruleCode = (order.ruleId ?? '').trim().toUpperCase();
-    let ruleLabelKey = RISK_RULE_LABEL_KEYS.SL;
+    let ruleLabelKey: string | undefined;
     if (ruleCode && RISK_RULE_LABEL_KEYS[ruleCode]) {
       ruleLabelKey = RISK_RULE_LABEL_KEYS[ruleCode];
     } else if (notes.includes('loss_duration_breach') || notes.includes('unrealized_loss_duration_threshold')) {
@@ -362,8 +368,27 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
     } else if (notes.includes('loss_breach') || notes.includes('unrealized_loss_threshold')) {
       ruleLabelKey = RISK_RULE_LABEL_KEYS.SL;
     }
+    if (!ruleLabelKey) return labelClose;
     const ruleLabel = i18n.t(ruleLabelKey);
     return `${labelRiskPrefix}-${ruleLabel}`;
+  }
+
+  const explicitEffect = normalizeTag(order.positionEffect);
+  if (explicitEffect === 'open' || explicitEffect === 'entry') {
+    return labelOpen;
+  }
+  if (explicitEffect === 'close' || explicitEffect === 'reduce' || explicitEffect === 'reverse' || explicitEffect === 'exit') {
+    return labelClose;
+  }
+  if (executionKind === 'exit') {
+    return labelClose;
+  }
+  if (executionKind === 'intent') {
+    return labelOpen;
+  }
+
+  if (effectTags.some(isExplicitExitTag)) {
+    return labelClose;
   }
 
   if (notes.includes('strategy_exit')) {
@@ -404,5 +429,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   if (sources.some((source) => isCloseTag(source) || isReverseTag(source))) {
     return labelClose;
   }
-  return labelOpen;
+  return order.positionEffect || fallback || labelOpen;
 };
+
