@@ -2256,7 +2256,9 @@
       "AGENT_WRITER_OWNED_ELSEWHERE": "Another window owns writing. Take over explicitly before sending.",
       "AGENT_OUTCOME_UNKNOWN": "The native outcome is unknown. Recover the original request before starting another.",
       "AGENT_LOCAL_ADMIN_REQUIRED": "Native Agent control requires local administrator access.",
-      "AGENT_SESSION_UNAVAILABLE": "Native session connection unavailable. Check the selected Agent container and Cloud binding."
+      "AGENT_SESSION_UNAVAILABLE": "Native session connection unavailable. Check the selected Agent container and Cloud binding.",
+      "COPILOT_OUTPUT_NUMERIC_EVIDENCE_REQUIRED": "The numeric assertion lacked a reference to this evidence and was rejected.",
+      "COPILOT_OUTPUT_FACT_INVALID": "The fact reference or calculation was invalid and was rejected."
     },
     "reviewCandidate": "Review candidate",
     "version": "Candidate version",
@@ -2304,6 +2306,7 @@
       "planMode": "Planning and clarification",
       "modeHint": "Saving affects the next message only and executes nothing. Planning allows native structured user input and uses the actual model returned by the runtime.",
       "saveMode": "Save next turn draft"
-    }
+    },
+    "numericFacts": "Values resolved from this evidence"
   }
 }

@@ -2256,7 +2256,9 @@
       "AGENT_WRITER_OWNED_ELSEWHERE": "另一窗口持有写入权，请显式接管后再发送。",
       "AGENT_OUTCOME_UNKNOWN": "原生操作结果待恢复，请使用同一请求恢复，勿重复提交。",
       "AGENT_LOCAL_ADMIN_REQUIRED": "原生 Agent 操作需要本地管理员权限。",
-      "AGENT_SESSION_UNAVAILABLE": "原生会话连接不可用，请检查所选 Agent 容器与云端绑定。"
+      "AGENT_SESSION_UNAVAILABLE": "原生会话连接不可用，请检查所选 Agent 容器与云端绑定。",
+      "COPILOT_OUTPUT_NUMERIC_EVIDENCE_REQUIRED": "模型数值缺少本次证据引用，已拒绝该结果。",
+      "COPILOT_OUTPUT_FACT_INVALID": "模型事实引用或计算无效，已拒绝该结果。"
     },
     "reviewCandidate": "查看与修改候选",
     "version": "候选版本",
@@ -2304,6 +2306,7 @@
       "planMode": "规划与澄清",
       "modeHint": "保存仅影响下一次发送，不会执行操作。规划模式允许原生 Agent 请求结构化用户输入；仅使用原生返回的真实模型名称。",
       "saveMode": "保存下一轮草稿"
-    }
+    },
+    "numericFacts": "本次证据中的数值"
   }
 }
