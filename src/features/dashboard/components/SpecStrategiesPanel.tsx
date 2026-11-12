@@ -1,3 +1,4 @@
+import StrategyIdentity from '@components/strategy/StrategyIdentity';
 import { dailyMetricsIssueCodes } from '@services/specApi';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
@@ -26,7 +27,6 @@ import styles from './SpecStrategiesPanel.module.css';
 import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { resolveSpecStrategyAlert, specSubscriptionHealth } from '@utils/specStrategyHealth';
 import { StrategyAlertIcon } from '@components/modals/SpecStrategyAlert';
-import { instrumentDisplayLabel } from '@utils/instruments';
 import { today } from '@features/reports/PeriodNavigator';
 import {strategyCardPosition, strategyCardSymbol} from '../strategyCardMetrics';
 import type {PositionItem} from '../types';
@@ -267,7 +267,7 @@ const noExitTargets: Record<string, ExitOverlayTarget> = {};
 function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTargets, compact = false, focused = false, table = false, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
   useWorkbenchLocale();
   const [initialDetailTab, setInitialDetailTab] = useState<StrategyDetailTarget>('overview');
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const reportsLocked = false;
   const { scopeKey, getToken } = useAuthenticatedScope();
@@ -699,7 +699,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
         {compact?<div className={styles.compactFilters}>{([{key:'all',label:t('spec_panel.filters.all')},{key:'running',label:t('spec_panel.filters.running')},{key:'attention',label:wt('需关注')},{key:'stopped',label:wt('已停止')}] as const).map(item=><button key={item.key} type="button" aria-pressed={statusScope===item.key} onClick={()=>setStatusScope(item.key)}>{item.label}</button>)}</div>:null}
         {focused && focusedStrategy ? <div className={styles.focusSwitcher}>
           <button type="button" aria-label={wt("上一策略")} onClick={() => setFocusId(searchedStrategies[(searchedStrategies.indexOf(focusedStrategy) - 1 + searchedStrategies.length) % searchedStrategies.length].deployment.deploymentId)}>‹</button>
-          <div><strong>{focusedStrategy.displayName}</strong><div className={styles.focusSelection}><span aria-hidden="true">{focusedStrategy.symbol} · {Array.from(new Set(focusedStrategy.deployment.subscriptionBindings?.map(binding => binding.timeframe).filter(Boolean))).join(' / ') || '—'} ⌄</span><select aria-label={wt("当前策略")} value={focusedStrategy.deployment.deploymentId} onChange={(event) => setFocusId(Number(event.target.value))}>{searchedStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}</select></div></div>
+          <div><strong>{focusedStrategy.displayName}</strong><div className={styles.focusSelection}><StrategyIdentity deployment={focusedStrategy.deployment} symbol={focusedStrategy.symbol}/><select aria-label={wt("当前策略")} value={focusedStrategy.deployment.deploymentId} onChange={(event) => setFocusId(Number(event.target.value))}>{searchedStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}</select></div></div>
           <button type="button" aria-label={wt("下一策略")} onClick={() => setFocusId(searchedStrategies[(searchedStrategies.indexOf(focusedStrategy) + 1) % searchedStrategies.length].deployment.deploymentId)}>›</button>
         </div> : null}
         {(error || metricsError) ? <div className={styles.errorBanner}>{error || metricsError}</div> : null}
@@ -709,7 +709,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
           </div>
         ) : focused && focusedStrategy ? <FocusedStrategyWorkspace dailyMetric={{deploymentId: focusedStrategy.deployment.deploymentId, dailyPnl: strategyStats.get(focusedStrategy.deployment.deploymentId)?.dailyPnl ?? null, tradingDate: strategyStats.get(focusedStrategy.deployment.deploymentId)?.tradingDate}} key={focusedStrategy.deployment.deploymentId} strategy={focusedStrategy} revision={metricsRevision} onChart={() => onChart?.(focusedStrategy.symbol)} onPerformance={() => setPerformanceOpen(true)} onLogs={() => {handleOpenDetail(focusedStrategy.deployment.deploymentId);setInitialDetailTab('events');}} onOpen={() => handleOpenDetail(focusedStrategy.deployment.deploymentId)} onToggle={() => void handleToggle(focusedStrategy.deployment).catch(() => undefined)} busy={busyDeploymentIds.has(focusedStrategy.deployment.deploymentId)}/> : table ? <>
           <div className={styles.tableScroll}><table className={styles.strategyTable}><thead><tr><th>{wt("策略 / 合约")}</th><th>{wt("运行状态")}</th><th>{wt("当前执行决定")}</th><th>{wt("持仓浮盈亏")}</th><th>{wt("交易轮次")}</th><th>{wt("待处理")}</th><th>{wt("操作")}</th></tr></thead><tbody>
-            {displayedStrategies.map(item=>{const d=item.deployment,stats=strategyStats.get(d.deploymentId),pnl=strategyCardPosition(d.deploymentId,positions,exitTargets).unrealizedPnl,logs=runtimeLogGroupsByDeploymentId[d.deploymentId],alert=resolveSpecStrategyAlert(d,logs),decision=summarizeRuntimeEvent(logs?.signal?.[0],'signal');return <tr key={d.deploymentId}><td><button type="button" onClick={()=>handleOpenDetail(d.deploymentId)}>{item.displayName}</button><small>{item.symbol} · {String(d.subscriptionBindings?.find(b=>b.timeframe)?.timeframe??'—')} · {d.versionLabel}</small></td><td><span data-status={item.status}>{t(item.status==='running'?'spec_panel.status.running':item.status==='error'?'spec_panel.status.error':'spec_panel.status.stopped')}</span></td><td>{decision?.label??(d.status==='running'?wt("等待信号"):wt("未运行"))}</td><td className={pnl==null||pnl===0?styles.valueNeutral:pnl>0?styles.valuePositive:styles.valueNegative}>{formatDailyPnl(pnl)}</td><td>{formatDailyTrades(stats?.dailyTrades??null)}</td><td>{alert?<button type="button" title={alert.detail} onClick={()=>handleOpenDetail(d.deploymentId)}>{alert.title}</button>:'—'}</td><td><button type="button" onClick={()=>handleOpenDetail(d.deploymentId)}>{wt("详情")}</button><button type="button" disabled={busyDeploymentIds.has(d.deploymentId)} onClick={()=>void handleToggle(d).catch(()=>undefined)}>{t(d.status==='running'?'spec_panel.actions.stop':'spec_panel.actions.start')}</button></td></tr>;})}
+            {displayedStrategies.map(item=>{const d=item.deployment,stats=strategyStats.get(d.deploymentId),pnl=strategyCardPosition(d.deploymentId,positions,exitTargets).unrealizedPnl,logs=runtimeLogGroupsByDeploymentId[d.deploymentId],alert=resolveSpecStrategyAlert(d,logs),decision=summarizeRuntimeEvent(logs?.signal?.[0],'signal');return <tr key={d.deploymentId}><td><button type="button" onClick={()=>handleOpenDetail(d.deploymentId)}>{item.displayName}</button><StrategyIdentity deployment={d} symbol={item.symbol}/></td><td><span data-status={item.status}>{t(item.status==='running'?'spec_panel.status.running':item.status==='error'?'spec_panel.status.error':'spec_panel.status.stopped')}</span></td><td>{decision?.label??(d.status==='running'?wt("等待信号"):wt("未运行"))}</td><td className={pnl==null||pnl===0?styles.valueNeutral:pnl>0?styles.valuePositive:styles.valueNegative}>{formatDailyPnl(pnl)}</td><td>{formatDailyTrades(stats?.dailyTrades??null)}</td><td>{alert?<button type="button" title={alert.detail} onClick={()=>handleOpenDetail(d.deploymentId)}>{alert.title}</button>:'—'}</td><td><button type="button" onClick={()=>handleOpenDetail(d.deploymentId)}>{wt("详情")}</button><button type="button" disabled={busyDeploymentIds.has(d.deploymentId)} onClick={()=>void handleToggle(d).catch(()=>undefined)}>{t(d.status==='running'?'spec_panel.actions.stop':'spec_panel.actions.start')}</button></td></tr>;})}
           </tbody></table></div>
           <div className={styles.tablePagination}><span>{searchedStrategies.length} {wt("个策略 ·")}{effectiveTablePage} / {Math.max(1,Math.ceil(searchedStrategies.length/10))}</span><div><button type="button" disabled={effectiveTablePage<=1} onClick={()=>setTablePage(effectiveTablePage-1)}>{wt("上一页")}</button><button type="button" disabled={effectiveTablePage*10>=searchedStrategies.length} onClick={()=>setTablePage(effectiveTablePage+1)}>{wt("下一页")}</button></div></div>
         </> : (
@@ -806,7 +806,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
 
               if(compact) return <div key={deployment.deploymentId} role="button" tabIndex={0} aria-pressed={selectedId===deployment.deploymentId} className={`${styles.compactRow} ${selectedId===deployment.deploymentId?styles.compactRowSelected:''}`} onClick={()=>handleOpenDetail(deployment.deploymentId)} onKeyDown={handleCardKeyDown}>
                 <div className={styles.compactRowTitle}><strong title={item.displayName}>{item.displayName}</strong><span data-status={item.status}>{statusLabel}</span></div>
-                <div className={styles.compactRowNumbers}><span><b>{item.symbol}</b> <small>{String(subscriptionBindings.find(b=>b.timeframe)?.timeframe??'—')}{holding.quantity > 0 ? ` · ${wt('持仓 {{quantity}}', {quantity: holding.quantity})}` : ''}</small></span><strong className={cardPnlClass} title={cardPnlTitle}>{cardPnl != null && cardPnl > 0 ? '+' : ''}{formatDailyPnl(cardPnl)}</strong></div>
+                <StrategyIdentity deployment={deployment} symbol={item.symbol}/><div className={styles.compactRowNumbers}><span>{holding.quantity > 0 ? wt('持仓 {{quantity}}', {quantity: holding.quantity}) : '—'}</span><strong className={cardPnlClass} title={cardPnlTitle}>{cardPnl != null && cardPnl > 0 ? '+' : ''}{formatDailyPnl(cardPnl)}</strong></div>
                 <div className={styles.compactDecision} data-tone={alert?.tone}><span title={alert?.detail??signalLogTitle}>{alert?`△ ${alert.title}`:signalLogSummary?.label??(deployment.status==='running'?wt("等待信号"):wt("未运行"))}</span><button type="button" onClick={handleToggleClick} disabled={isBusy||deployment.status==='starting'} aria-label={`${deployment.status==='running'?wt("停止"):wt("启动")} ${item.displayName}`}>{deployment.status==='running'?wt("停止"):wt("启动")}</button></div>
               </div>;
 
@@ -827,8 +827,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
                     <div className={styles.titleGroup}>
                       <span className={styles.name} title={item.displayName}>{item.displayName}</span>
                       <div className={styles.meta}>
-                        <span className={styles.symbol}>{instrumentDisplayLabel(item.symbol, deployment.instrumentType, i18n.language)}</span>
-                        <span className={styles.versionBadge}>{deployment.versionLabel}</span>
+                        <StrategyIdentity deployment={deployment} symbol={item.symbol}/>
                       </div>
                     </div>
                     <span className={`${styles.statusBadge} ${statusClass}`}>{statusLabel}</span>

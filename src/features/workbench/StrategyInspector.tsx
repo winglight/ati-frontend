@@ -1,3 +1,4 @@
+import StrategyIdentity from '@components/strategy/StrategyIdentity';
 import {useTranslation} from '@i18n';
 import {todayRealizedPnl} from '@utils/strategyDailyMetric';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
@@ -37,7 +38,7 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
       {!showingCopilot && <span>{deployment?.status ?? wt("未选择")}</span>}
     </header>
     {showingCopilot ? <div className={styles.conversation}>{copilot}</div> : !strategy || !deployment ? <div className={styles.empty}>{wt("从左侧选择策略，查看当前状态、待处理问题与执行上下文。")}</div> : <>
-      <div className={styles.identity}><h2>{strategy.displayName}</h2><p>{strategy.symbol} · {deployment.versionLabel}</p></div>
+      <div className={styles.identity}><h2>{strategy.displayName}</h2><StrategyIdentity deployment={deployment} symbol={strategy.symbol}/></div>
       <div className={styles.tabs} role="tablist" aria-label={wt("策略摘要")}>
         {(['overview', 'events', 'configuration'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("概览"), wt("最近事件"), wt("配置")][index]}</button>)}
       </div>

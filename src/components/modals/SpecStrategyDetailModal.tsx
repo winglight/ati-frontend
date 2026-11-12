@@ -1,3 +1,5 @@
+import {strategyCardSymbol} from '@features/dashboard/strategyCardMetrics';
+import StrategyIdentity from '@components/strategy/StrategyIdentity';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
@@ -1312,12 +1314,7 @@ function SpecStrategyDetailModal({
         open={open}
         onClose={onClose}
         title={strategy?.displayName ?? l('Strategy details', '策略详情')}
-        subtitle={liveDeployment ? [
-          instrumentDisplayLabel(liveDeployment.symbolOverride || strategy?.symbol || '—', liveDeployment.instrumentType, i18n.language),
-          [...new Set(liveDeployment.subscriptionBindings.map((binding) => binding.timeframe).filter(Boolean))].join(' / '),
-          liveDeployment.versionLabel,
-          l(`Heartbeat ${formatTimestamp(liveDeployment.lastHeartbeatAt)}`, `最近心跳 ${formatTimestamp(liveDeployment.lastHeartbeatAt)}`)
-        ].filter(Boolean).join(' · ') : undefined}
+        subtitle={liveDeployment ? <StrategyIdentity deployment={liveDeployment} symbol={strategyCardSymbol(liveDeployment) !== '—' ? strategyCardSymbol(liveDeployment) : strategy?.symbol}/> : undefined}
         size="lg"
         headerActions={liveDeployment ? (
           <div className={styles.headerActions}>
