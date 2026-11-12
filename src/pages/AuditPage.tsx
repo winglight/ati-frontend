@@ -330,6 +330,7 @@ function AuditPage() {
     if (!token) {
       setError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       setLoading(false);
+      setRefreshing(false);
       return;
     }
     setRefreshing(true);
