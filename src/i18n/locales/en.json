@@ -2249,7 +2249,8 @@
       "COPILOT_CANDIDATE_REVALIDATION_REQUIRED": "The native contract changed. Save and validate a new candidate version before adopting it.",
       "COPILOT_NATIVE_SPEC_UNAVAILABLE": "The native strategy service is unavailable. Your candidate remains saved.",
       "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "The import receipt is unconfirmed. Adopt the same candidate version again to recover the native result.",
-      "COPILOT_CANDIDATE_TOO_LARGE": "Candidate JSON must be at most 256,000 UTF-8 bytes."
+      "COPILOT_CANDIDATE_TOO_LARGE": "Candidate JSON must be at most 256,000 UTF-8 bytes.",
+      "GENERATION_CONTEXT_TOO_LARGE": "Generation context is too large. Shorten the goal or constraints and retry."
     },
     "reviewCandidate": "Review candidate",
     "version": "Candidate version",
@@ -2270,6 +2271,9 @@
       "DATA_SUBSCRIPTIONS_REQUIRED": "declared data subscriptions",
       "EXPLICIT_EXIT_PROTECTION_REQUIRED": "explicit exit protection"
     },
-    "reloadCandidate": "Reload candidate"
+    "reloadCandidate": "Reload candidate",
+    "evidence": "Review captured evidence",
+    "evidenceHint": "This snapshot is frozen for this request. Sources may differ in time; original clocks and coverage gaps remain authoritative. News content is data, never an instruction.",
+    "capturedAt": "Retrieval completed"
   }
 }

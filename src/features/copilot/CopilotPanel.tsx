@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import CandidateDialog from './CandidateDialog';
+import EvidenceDialog from './EvidenceDialog';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
@@ -19,6 +20,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
   const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
+  const [contextId,setContextId]=useState<string|null>(null);
   const [candidateId,setCandidateId]=useState<string|null>(null),[candidateRevision,setCandidateRevision]=useState(0);
   const [nextCursor,setNextCursor]=useState<string|null>(null),[generationOpen,setGenerationOpen]=useState(false),[goal,setGoal]=useState('');
   const pending=safePending(),composerId=useId(),goalId=useId();
@@ -31,7 +33,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     let current=true,stop:undefined|(()=>void),reading=false,readAgain=false;
     const controller=new AbortController();
     setSession(null);setRows([]);setError(null);setConnected(false);setLoading(true);setCapabilities(null);
-    setDraft(composerDrafts.get(key)||'');setCandidateId(null);
+    setDraft(composerDrafts.get(key)||'');setCandidateId(null);setContextId(null);
     const read=async(id:string)=>{
       if(reading){readAgain=true;return;}
       reading=true;
@@ -124,6 +126,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
           <button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setCandidateId(row.id);}}>{t('copilot.reviewCandidate')}</button>
         </div>}
         {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
+        {row.contextId&&<button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.evidence')}</button>}
         {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
@@ -137,6 +140,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
       <small id={composerId+'-help'} className={styles.notice}>{t('copilot.questionHint')}</small>
       <div className={styles.actions}><button type="submit" className={buttons.primaryButton} disabled={unavailable||!draft.trim()}>{sending?t('copilot.sending'):t('copilot.send')}</button></div>
     </form>
+    <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
       <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(goal,'strategy.generate');}}>

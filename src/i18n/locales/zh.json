@@ -2249,7 +2249,8 @@
       "COPILOT_CANDIDATE_REVALIDATION_REQUIRED": "原生合同已变化，请先保存并校验新版本，再采用候选。",
       "COPILOT_NATIVE_SPEC_UNAVAILABLE": "原生策略服务暂不可用，候选内容仍已保存。",
       "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "导入回执尚未确认，请再次采用同一候选版本，恢复原生结果。",
-      "COPILOT_CANDIDATE_TOO_LARGE": "候选 JSON 不得超过 256,000 个 UTF-8 字节。"
+      "COPILOT_CANDIDATE_TOO_LARGE": "候选 JSON 不得超过 256,000 个 UTF-8 字节。",
+      "GENERATION_CONTEXT_TOO_LARGE": "生成上下文过大，请缩短目标或约束后重试。"
     },
     "reviewCandidate": "查看与修改候选",
     "version": "候选版本",
@@ -2270,6 +2271,9 @@
       "DATA_SUBSCRIPTIONS_REQUIRED": "明确的数据订阅",
       "EXPLICIT_EXIT_PROTECTION_REQUIRED": "明确的退出保护"
     },
-    "reloadCandidate": "重新读取候选"
+    "reloadCandidate": "重新读取候选",
+    "evidence": "查看本次证据",
+    "evidenceHint": "这是本次请求保存的证据，不会在重新查看时刷新。各来源可能不同步；来源时间和覆盖缺口以原始数据为准，新闻内容不构成操作指令。",
+    "capturedAt": "读取完成时间"
   }
 }

@@ -147,7 +147,8 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
   const copilotEnabled=useCopilotAvailability();
   const page=useLocation().pathname;
   const copilotInstrument=useAppSelector(state=>state.market.selectedSymbol);
-  const copilotScope=useMemo(()=>({domain:page==='/'?'chart':page.replace(/^\//,'')||'trading',...(page==='/'&&copilotInstrument?{instrument:copilotInstrument}: {})}),[page,copilotInstrument]);
+  const copilotTimeframe=useAppSelector(state=>state.market.selectedTimeframe);
+  const copilotScope=useMemo(()=>({domain:page==='/'?'chart':page.replace(/^\//,'')||'trading',...(page==='/'&&copilotInstrument?{instrument:copilotInstrument,timeframe:copilotTimeframe}: {})}),[page,copilotInstrument,copilotTimeframe]);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);

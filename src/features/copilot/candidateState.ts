@@ -1,10 +1,18 @@
+import {CopilotSessionMap} from './sessionMap';
 import {useSyncExternalStore} from 'react';
 import {registerSessionCache} from '@services/sessionCache';
 import {copilotRequest,CopilotApiError} from './api';
 
 export interface CandidateMutation {kind:'edit'|'adopt';path:string;body:Record<string,unknown>;sending:boolean;error?:string}
-const pending=new Map<string,CandidateMutation>(),listeners=new Set<()=>void>();
-export const candidateDrafts=new Map<string,{version:number;text:string}>();
+const pending=new CopilotSessionMap<CandidateMutation>('ati.copilot.candidate-writes.v1',(value):value is CandidateMutation=>{
+  if(!value||typeof value!=='object')return false;
+  const item=value as CandidateMutation;
+  return ['edit','adopt'].includes(item.kind)&&typeof item.path==='string'&&/^artifacts\/[A-Za-z0-9_-]{1,64}\/(versions|adopt)$/.test(item.path)&&Boolean(item.body)&&typeof item.body==='object'&&typeof item.body.requestId==='string';
+},value=>({...value,sending:false,error:'COPILOT_REQUEST_OUTCOME_UNKNOWN'})),listeners=new Set<()=>void>();
+export const candidateDrafts=new CopilotSessionMap<{version:number;text:string}>('ati.copilot.candidate-drafts.v1',(value):value is {version:number;text:string}=>{
+  if(!value||typeof value!=='object')return false;const item=value as {version:number;text:string};
+  return Number.isSafeInteger(item.version)&&item.version>=1&&typeof item.text==='string'&&item.text.length<=240000;
+});
 const emit=()=>listeners.forEach(listener=>listener());
 export function useCandidateMutation(key:string){return useSyncExternalStore(listener=>{listeners.add(listener);return()=>listeners.delete(listener);},()=>pending.get(key));}
 export function acknowledgeCandidateMutation(key:string){pending.delete(key);emit();}

@@ -1,9 +1,10 @@
+import {CopilotSessionMap} from './sessionMap';
 import { resolveRequestUrl } from '@services/config';
 import { registerSessionCache } from '@services/sessionCache';
 
 export type CopilotScope = Record<string,string|number|null>;
 export interface CopilotTurn {
-  id:string; requestId:string; feature:string; state:string; createdAt:number;
+  id:string; contextId?:string|null; requestId:string; feature:string; state:string; createdAt:number;
   input:{text:string;feature:string;constraints?:Record<string,unknown>};
   result:Record<string,unknown>|null; errorCode:string|null;
 }
@@ -18,8 +19,12 @@ export async function copilotRequest<T>(path:string,token:string,options:Request
   return result as T;
 }
 export interface PendingRequest {session:string;requestId:string;payload:{text:string;feature:string;constraints:Record<string,unknown>};acceptedId?:string}
-export const pendingRequests=new Map<string,PendingRequest>();
-export const composerDrafts=new Map<string,string>();
+export const pendingRequests=new CopilotSessionMap<PendingRequest>('ati.copilot.pending.v1',(value):value is PendingRequest=>{
+  if(!value||typeof value!=='object')return false;
+  const item=value as PendingRequest;
+  return typeof item.session==='string'&&item.session.length<=64&&typeof item.requestId==='string'&&item.requestId.length<=128&&Boolean(item.payload)&&typeof item.payload.text==='string'&&item.payload.text.length<=20000&&['chat','strategy.generate'].includes(item.payload.feature)&&Boolean(item.payload.constraints)&&typeof item.payload.constraints==='object';
+});
+export const composerDrafts=new CopilotSessionMap<string>('ati.copilot.drafts.v1',(value):value is string=>typeof value==='string'&&value.length<=20000);
 registerSessionCache(()=>{pendingRequests.clear();composerDrafts.clear();});
 
 /** Authenticated SSE. Timers retry a broken push connection, never poll status. */
