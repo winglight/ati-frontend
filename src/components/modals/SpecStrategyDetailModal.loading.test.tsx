@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { setLanguage } from '@i18n';
 import type { SpecDeploymentSummary } from '@services/specApi';
 import SpecStrategyDetailModal from './SpecStrategyDetailModal';
+import {today} from '../../features/reports/period';
 
 class TestSocket extends EventTarget {
   static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
@@ -33,7 +34,7 @@ async function harness(run: (context:{pending:Pending[]; view:ReturnType<typeof 
     return new Promise<Response>(resolve=>pending.push({id:Number(match[1]),section:url.searchParams.get('section')??'',respond:(body,status=200)=>resolve(new Response(JSON.stringify(body),{status}))}));
   };
   const store=configureStore({reducer:()=>({auth:{token:'test-token'}})});
-  const modal=(id:number,open=true,version=3)=><Provider store={store}><SpecStrategyDetailModal open={open} strategy={{deployment:summary(id,version),packageSummary:null,displayName:`Deployment ${id}`,symbol:'MNQ',orderKeys:[]}} onClose={()=>undefined} onRefresh={async()=>undefined} onDeploymentUpdated={()=>undefined} /></Provider>;
+  const modal=(id:number,open=true,version=3)=><Provider store={store}><SpecStrategyDetailModal dailyMetric={{deploymentId:44,tradingDate:today(),dailyPnl:-12}} open={open} strategy={{deployment:summary(id,version),packageSummary:null,displayName:`Deployment ${id}`,symbol:'MNQ',orderKeys:[]}} onClose={()=>undefined} onRefresh={async()=>undefined} onDeploymentUpdated={()=>undefined} /></Provider>;
   try {
     await setLanguage('en');
     const view=render(modal(44));
@@ -147,5 +148,29 @@ it('uses only current native lots and never retains another deployment position 
     assert.equal(view.queryByText('Short 3'),null);
     await act(async()=>pending[1].respond(withPositions(45,[],{status:'AVAILABLE'})));
     await waitFor(()=>assert(view.getAllByText('Flat').length>0));
+  });
+});
+
+it('overview uses fixed current-day net realized, never the selected historical range',async()=>{
+  await harness(async({pending,view,show})=>{
+    await act(async()=>pending[0].respond(detail(44)));
+    await waitFor(()=>assert(view.getByText('-12.00')));
+    assert(view.getByText('Today’s net realized PnL'));
+    assert.equal(view.queryByText('+42.00'),null,'all-range netPnl is not today');
+    fireEvent.click(view.getByRole('tab',{name:'Performance'}));
+    await waitFor(()=>assert.equal(pending.length,2));
+    await act(async()=>pending[1].respond(detail(44)));
+    fireEvent.change(view.getByLabelText('Reporting period'),{target:{value:'week'}});
+    await waitFor(()=>assert.equal(pending.length,3));
+    await act(async()=>pending[2].respond(detail(44)));
+    fireEvent.click(view.getByRole('tab',{name:'Overview'}));
+    await waitFor(()=>assert.equal(pending.length,4));
+    await act(async()=>pending[3].respond(detail(44)));
+    assert(view.getByText('-12.00'));
+    await act(async()=>{await setLanguage('zh');});
+    assert(view.getByText('今日净已实现盈亏'));
+    show(45);await waitFor(()=>assert.equal(pending.length,5));
+    await act(async()=>pending[4].respond(detail(45)));
+    assert.equal(view.queryByText('-12.00'),null,'old owner daily metric cannot leak');
   });
 });

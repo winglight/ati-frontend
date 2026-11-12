@@ -1,3 +1,5 @@
+import {useTranslation} from '@i18n';
+import {todayRealizedPnl} from '@utils/strategyDailyMetric';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { useState, type ReactNode } from 'react';
 import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
@@ -13,10 +15,13 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   copilot?: ReactNode;
 }) {
   useWorkbenchLocale();
+  const {i18n} = useTranslation();
+  const en = (i18n.resolvedLanguage ?? i18n.language).startsWith('en');
   const [tab, setTab] = useState<'overview' | 'events' | 'configuration'>('overview');
   const [copilotOpen, setCopilotOpen] = useState(false);
   const showingCopilot = Boolean(copilot) && copilotOpen;
   const deployment = strategy?.deployment;
+  const realizedToday = strategy && deployment ? todayRealizedPnl({deploymentId:deployment.deploymentId,tradingDate:strategy.tradingDate,dailyPnl:strategy.dailyPnl ?? null},deployment.deploymentId) : null;
   const alert = deployment ? resolveSpecStrategyAlert(deployment, deployment.runtimeLogGroups) : null;
   const linkedOrders = orders.filter((order) => order.deploymentId === deployment?.deploymentId);
   // Match the orders API's active scope, which includes filled orders.
@@ -39,8 +44,9 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
       <div className={styles.body}>
         {alert ? <div className={styles.alert}><strong>{alert.title}</strong><p>{alert.detail}</p><button type="button" onClick={()=>onOpenDetail(alert.target==='events'?'events':'configuration')}>{wt("查看影响与处理入口 →")}</button></div> : <p className={styles.status}>{deployment.status === 'running' ? wt("策略运行中，等待或处理下一次决策。") : wt("策略当前未运行。")}</p>}
         {tab === 'overview' ? <>
-          <dl className={styles.metrics}><div><dt>{wt("策略日内盈亏")}</dt><dd data-tone={strategy.dailyPnl==null||strategy.dailyPnl===0?'neutral':strategy.dailyPnl>0?'positive':'negative'}>{strategy.dailyPnl == null ? '—' : `${strategy.dailyPnl >= 0 ? '+' : ''}${strategy.dailyPnl.toFixed(2)}`}</dd></div><div><dt>{wt("本页活动订单")}</dt><dd>{activeOrders.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
-          {strategy.dailyPnl == null && <p className={styles.hint} role="status">
+          <dl className={styles.metrics}><div><dt>{en ? 'Today’s net realized PnL' : '今日净已实现盈亏'}</dt><dd data-tone={realizedToday==null||realizedToday===0?'neutral':realizedToday>0?'positive':'negative'}>{realizedToday == null ? '—' : `${realizedToday >= 0 ? '+' : ''}${realizedToday.toFixed(2)}`}</dd></div><div><dt>{wt("本页活动订单")}</dt><dd>{activeOrders.length}</dd></div><div><dt>{wt("同品种账户持仓")}</dt><dd>{symbolPositions.length}</dd></div><div><dt>{wt("最近心跳")}</dt><dd className={styles.timestamp}>{deployment.lastHeartbeatAt ? new Date(deployment.lastHeartbeatAt).toLocaleTimeString() : '—'}</dd></div></dl>
+          <p className={styles.hint}>{strategy.tradingDate ?? '—'} · {en ? 'New York market day · includes fees' : '纽约市场日 · 含手续费'}</p>
+          {realizedToday == null && <p className={styles.hint} role="status">
             {strategy.metricsError || wt("盈亏数据不可用，请查看策略详情中的账本质量；不以零代替缺失数据。")}
             {strategy.qualityIssueCodes?.length ? ` (${strategy.qualityIssueCodes.join(', ')})` : ''}
           </p>}
@@ -53,3 +59,4 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
     </>}
   </aside>;
 }
+

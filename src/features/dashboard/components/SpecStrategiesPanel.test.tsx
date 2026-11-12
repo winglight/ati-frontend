@@ -3,6 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import {today} from '@features/reports/period';
 import { setLanguage } from '@i18n';
 import SpecStrategiesPanel, {type SpecStrategyCardView} from './SpecStrategiesPanel';
 import {useState} from 'react';
@@ -47,7 +48,7 @@ globalThis.fetch = async input => {
   }));
 };
 const store = configureStore({reducer: () => ({auth:{token:'test'},license:{snapshot:null}})});
-const result = (value:number) => ({items:[{deploymentId:1,dailyPnl:value,dailyTrades:3}]});
+const result = (value:number) => ({tradingDate:today(),items:[{deploymentId:1,dailyPnl:value,dailyTrades:3}]});
 try {
   await setLanguage('en');
   const view = render(<Provider store={store}><MemoryRouter><SpecStrategiesPanel/></MemoryRouter></Provider>);
@@ -76,7 +77,8 @@ try {
   await waitFor(() => assert.equal(pending.length, 2));
   assert.equal(pending[1].ids.length, 27);
   await act(async () => pending[1].finish(result(222)));
-  await waitFor(() => assert(view.queryByText('222.00')));
+  await waitFor(() => assert(view.queryByText('3')));
+  assert.equal(view.queryByText('222.00'),null,'left list never shows daily realized PnL');
   await act(async () => pending[0].finish(result(111)));
   assert.equal(view.queryByText('111.00'), null, 'late previous-view response must not overwrite');
   fireEvent.click(view.getByRole('button', {name:/^Running$/}));
@@ -85,8 +87,9 @@ try {
   await act(async () => pending[2].finish({detail:{code:'ACCOUNT_SCOPE_UNAVAILABLE',reason:'ACCOUNT_UNBOUND'}}, 503));
   await waitFor(() => assert(view.queryByText(/Daily statistics unavailable. Check the broker service and account configuration./)));
   assert.equal(view.queryByText('222.00'), null, 'unavailable account scope must clear previously displayed totals');
-  await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:333,dailyTrades:1}}));
-  await waitFor(() => assert(view.queryByText('333.00')));
+  await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.metrics',payload:{tradingDate:today(),deploymentId:1,dailyPnl:333,dailyTrades:1}}));
+  await waitFor(() => assert(view.queryByText('1')));
+  assert.equal(view.queryByText('333.00'),null);
   assert.equal(view.queryByText(/Daily statistics unavailable. Check the broker service and account configuration./), null, 'metric event clears unavailable guidance');
   await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2,'starting')}}));
   await waitFor(() => assert.equal(pending.length, 4));
@@ -110,10 +113,10 @@ try {
   await act(async () => pending[0].finish(result(42.25)));
   const inspector = connected.getByRole('complementary', {name:'Current strategy summary'});
   await waitFor(() => assert(inspector.textContent?.includes('+42.25'), 'REST metrics reach selected inspector without another click'));
-  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:null,dailyTrades:null,quality:{status:'INCOMPLETE',issues:[{code:'MISSING_OPENING_LOT',account:'not-for-display'}]}}}));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{tradingDate:today(),deploymentId:1,dailyPnl:null,dailyTrades:null,quality:{status:'INCOMPLETE',issues:[{code:'MISSING_OPENING_LOT',account:'not-for-display'}]}}}));
   await waitFor(() => assert(inspector.textContent?.includes('MISSING_OPENING_LOT')));
   assert(!inspector.textContent?.includes('not-for-display'));
-  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:-12,dailyTrades:2}}));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{tradingDate:today(),deploymentId:1,dailyPnl:-12,dailyTrades:2}}));
   await waitFor(() => assert(inspector.textContent?.includes('-12.00')));
   assert(!inspector.textContent?.includes('MISSING_OPENING_LOT'), 'recovered metrics clear stale issues');
   fireEvent.change(connected.getByRole('searchbox'), {target:{value:'no matching strategy'}});
@@ -121,9 +124,10 @@ try {
   fireEvent.change(connected.getByRole('searchbox'), {target:{value:''}});
   fireEvent.click(connected.getByRole('button', {name:/^All$/}));
   await waitFor(() => assert.equal(pending.length, 2));
-  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,dailyPnl:55,dailyTrades:3}}));
+  await act(async () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1].message({type:'event',event:'strategy_spec.metrics',payload:{tradingDate:today(),deploymentId:1,dailyPnl:55,dailyTrades:3}}));
   await act(async () => pending[1].finish({items:[{deploymentId:1,dailyPnl:null,dailyTrades:null}]}));
   assert(inspector.textContent?.includes('+55.00'), 'late REST null cannot erase a newer WS value without updatedAt');
 } finally {
   cleanup(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket;
 }
+
