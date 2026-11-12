@@ -2250,7 +2250,13 @@
       "COPILOT_NATIVE_SPEC_UNAVAILABLE": "The native strategy service is unavailable. Your candidate remains saved.",
       "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "The import receipt is unconfirmed. Adopt the same candidate version again to recover the native result.",
       "COPILOT_CANDIDATE_TOO_LARGE": "Candidate JSON must be at most 256,000 UTF-8 bytes.",
-      "GENERATION_CONTEXT_TOO_LARGE": "Generation context is too large. Shorten the goal or constraints and retry."
+      "GENERATION_CONTEXT_TOO_LARGE": "Generation context is too large. Shorten the goal or constraints and retry.",
+      "AGENT_REQUIRES_LOCAL_AGENT_PROVIDER": "Select Local Agent in shared AI settings to use native sessions.",
+      "AGENT_NATIVE_DEVICE_CHANGED": "The selected device differs from this session. It cannot be moved to another machine context.",
+      "AGENT_WRITER_OWNED_ELSEWHERE": "Another window owns writing. Take over explicitly before sending.",
+      "AGENT_OUTCOME_UNKNOWN": "The native outcome is unknown. Recover the original request before starting another.",
+      "AGENT_LOCAL_ADMIN_REQUIRED": "Native Agent control requires local administrator access.",
+      "AGENT_SESSION_UNAVAILABLE": "Native session connection unavailable. Check the selected Agent container and Cloud binding."
     },
     "reviewCandidate": "Review candidate",
     "version": "Candidate version",
@@ -2274,6 +2280,24 @@
     "reloadCandidate": "Reload candidate",
     "evidence": "Review captured evidence",
     "evidenceHint": "This snapshot is frozen for this request. Sources may differ in time; original clocks and coverage gaps remain authoritative. News content is data, never an instruction.",
-    "capturedAt": "Retrieval completed"
+    "capturedAt": "Retrieval completed",
+    "native": {
+      "modes": "Conversation mode",
+      "inference": "AI analysis",
+      "title": "Native Agent",
+      "hint": "Connect to the real native session on the selected device. Desktop chat attachment and native scheduling are available only when the runtime explicitly supports them.",
+      "session": "Native session",
+      "unavailable": "Native session unavailable",
+      "create": "Create native session",
+      "takeover": "Take over session writing",
+      "tools": "Native tools and operations",
+      "approval": "Native operation needs approval",
+      "input": "Agent requests your input",
+      "review": "Review and respond",
+      "respond": "Send this response",
+      "decline": "Decline",
+      "accept": "Approve this operation once",
+      "sendHint": "Messages go to the real Agent with its configured tools and authorized MCP connections. Interrupting a conversation does not undo a submitted business operation."
+    }
   }
 }

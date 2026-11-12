@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import CandidateDialog from './CandidateDialog';
 import EvidenceDialog from './EvidenceDialog';
+import NativeAgentConversation from './NativeAgentConversation';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
@@ -17,6 +18,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
   const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at,binding?.runtime_lease?.license_status,binding?.runtime_lease?.binding_generation,binding?.runtime_lease?.product_grant?.signature]);
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
+  const [mode,setMode]=useState<'inference'|'agent'>('inference');
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
   const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
@@ -52,7 +54,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
       try{
         const [resolved,cap]=await Promise.all([
           copilotRequest<{id:string;cursor:number}>('sessions/resolve',token,{method:'POST',body:JSON.stringify({scope:JSON.parse(scopeKey)}),signal:controller.signal}),
-          copilotRequest<Capabilities>('capabilities',token,{signal:controller.signal})
+          copilotRequest<Capabilities>('capabilities?scope='+encodeURIComponent(scopeKey),token,{signal:controller.signal})
         ]);
         if(!current)return;
         setSession(resolved.id);setCapabilities(cap);requestRead.current=()=>read(resolved.id);
@@ -108,6 +110,8 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     <header className={styles.header}><strong>{t('copilot.title')}</strong><span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
       <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
     <div className={styles.context}>{t('copilot.context')}: {String(scope.instrument||scope.domain||'')}</div>
+    <div className={styles.actions} role="group" aria-label={t('copilot.native.modes')}><button type="button" className={mode==='inference'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='inference'} onClick={()=>setMode('inference')}>{t('copilot.native.inference')}</button><button type="button" className={mode==='agent'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='agent'} onClick={()=>setMode('agent')}>{t('copilot.native.title')}</button></div>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>:<p role="status" className={styles.notice}>{t('copilot.unavailable')}</p>):<>
     <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);}}>{t('copilot.generate')}</button>
       <span className={styles.notice}>{t('copilot.mode')}</span></div>
     <p className={styles.notice}>{t('copilot.flow')}</p>
@@ -140,6 +144,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
       <small id={composerId+'-help'} className={styles.notice}>{t('copilot.questionHint')}</small>
       <div className={styles.actions}><button type="submit" className={buttons.primaryButton} disabled={unavailable||!draft.trim()}>{sending?t('copilot.sending'):t('copilot.send')}</button></div>
     </form>
+    </>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">

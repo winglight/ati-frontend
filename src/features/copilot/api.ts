@@ -28,13 +28,18 @@ export const composerDrafts=new CopilotSessionMap<string>('ati.copilot.drafts.v1
 registerSessionCache(()=>{pendingRequests.clear();composerDrafts.clear();});
 
 /** Authenticated SSE. Timers retry a broken push connection, never poll status. */
+export interface PushEvent {sequence:number;type?:string;payload:Record<string,unknown>}
+export interface PushHandlers {event:(event:PushEvent)=>void;hint?:()=>void;connected:(reconnected:boolean)=>void;error:(code:string)=>void}
 export function subscribeCopilot(session:string,token:()=>string|null,cursor:number,handlers:{event:(event:{sequence:number;type:string;payload:Record<string,unknown>})=>void;connected:(reconnected:boolean)=>void;error:(code:string)=>void}){
+ return subscribePush(`/copilot/sessions/${encodeURIComponent(session)}/events`,token,cursor,{...handlers,event:event=>{if(typeof event.type==='string')handlers.event({...event,type:event.type});}});
+}
+export function subscribePush(path:string,token:()=>string|null,cursor:number,handlers:PushHandlers){
   let closed=false,controller:AbortController|undefined,timer:ReturnType<typeof setTimeout>|undefined,attempt=0,opened=false;
   const connect=async()=>{
     controller=new AbortController();
     try{
       const credential=token();if(!credential)return;
-      const response=await fetch(resolveRequestUrl(`/copilot/sessions/${encodeURIComponent(session)}/events`),{headers:{Accept:'text/event-stream',Authorization:'Bearer '+credential,'Last-Event-ID':String(cursor)},credentials:'include',signal:controller.signal});
+      const response=await fetch(resolveRequestUrl(path),{headers:{Accept:'text/event-stream',Authorization:'Bearer '+credential,'Last-Event-ID':String(cursor)},credentials:'include',signal:controller.signal});
       if(!response.ok){
         if([401,403,404,410].includes(response.status))closed=true;
         throw new CopilotApiError('COPILOT_STREAM_UNAVAILABLE',response.status);
@@ -52,8 +57,9 @@ export function subscribeCopilot(session:string,token:()=>string|null,cursor:num
             const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);
             const data=frame.split('\n').filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n');
             if(!data)continue;
-            const event=JSON.parse(data) as {sequence:number;type:string;payload:Record<string,unknown>};
-            if(Number.isSafeInteger(event.sequence)&&event.sequence>cursor&&typeof event.type==='string'){
+            const event=JSON.parse(data) as PushEvent;
+            if(!Number.isSafeInteger(event.sequence)&&typeof event.type==='string'){handlers.hint?.();continue;}
+            if(Number.isSafeInteger(event.sequence)&&event.sequence>cursor&&Boolean(event.payload)&&typeof event.payload==='object'){
               cursor=event.sequence;handlers.event(event);
             }
           }

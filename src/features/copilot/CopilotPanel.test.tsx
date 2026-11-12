@@ -19,7 +19,7 @@ globalThis.fetch=async(input,init)=>{
  if(url.endsWith('/turns')){writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
  reads.push(url);
  if(url.endsWith('/sessions/resolve'))return new Response(JSON.stringify({id:'synthetic-session',cursor:0}));
- if(url.endsWith('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
+ if(url.includes('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
  if(url.includes('/messages'))return new Response(JSON.stringify({items:turns,nextCursor:null}));
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
  throw new Error('Unexpected URL '+url);

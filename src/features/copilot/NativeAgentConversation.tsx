@@ -1,0 +1,116 @@
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import Modal from '@components/modals/Modal';
+import {useTranslation} from '@i18n';
+import {CopilotApiError,composerDrafts,subscribePush,type PushEvent} from './api';
+import {nativeRequest,nativeWriters,nativePending,mergeNativeEvents,nativePresentation,type NativeSession,type NativeCapabilities,type NativeReceipt,type NativePacket} from './nativeAgent';
+import buttons from '@components/modals/LocalLlmProviderModal.module.css';
+import styles from './CopilotPanel.module.css';
+
+export default function NativeAgentConversation({contextKey,ownerKey,token,authorized}:{contextKey:string;ownerKey:string;token:string;authorized:boolean}){
+ const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
+ const [session,setSession]=useState<NativeSession|null>(null),[caps,setCaps]=useState<NativeCapabilities|null>(null),[rows,setRows]=useState<PushEvent[]>([]);
+ const [error,setError]=useState<string|null>(null),[sending,setSending]=useState(false),[revision,setRevision]=useState(0),[connected,setConnected]=useState(false);
+ const [liveRequests,setLiveRequests]=useState<NativePacket[]>([]),[draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[review,setReview]=useState<NativePacket|null>(null),[answers,setAnswers]=useState<Record<string,string>>({});
+ const [nativeActive,setNativeActive]=useState<string|null>(null);
+ const [older,setOlder]=useState<number|null>(null),[reload,setReload]=useState(0);
+ const live=useRef({key,token,authorized});live.current={key,token,authorized};
+ const rowRef=useRef<NativeSession|null>(null),refresh=useRef<()=>Promise<void>>(async()=>undefined),lock=useRef(false),id=useId();
+ const writer=nativeWriters.get(key)||crypto.randomUUID();if(!nativeWriters.has(key))nativeWriters.set(key,writer);
+ void revision;const pending=nativePending.get(key),view=useMemo(()=>nativePresentation(rows),[rows]);
+ const replace=(value:NativeSession)=>{rowRef.current=value;setSession(value);};
+ useEffect(()=>{
+  let current=true,stop:undefined|(()=>void),reading=false,dirty=false;const controller=new AbortController();
+  rowRef.current=null;setSession(null);setRows([]);setError(null);setCaps(null);setLiveRequests([]);setReview(null);setDraft(composerDrafts.get(key)||'');
+  const state=async()=>{
+   if(reading){dirty=true;return;}reading=true;
+   try{
+    const capability=await nativeRequest<NativeCapabilities>('capabilities',token,{signal:controller.signal});if(!current)return;setCaps(capability);
+    const row=rowRef.current;
+    if(row?.nativeSessionId&&row.writerOwned&&capability.available&&authorized){
+     const result=await nativeRequest<NativeReceipt>(`sessions/${row.id}/commands`,token,{method:'POST',signal:controller.signal,body:JSON.stringify({requestId:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method:'session.read',params:{}})});
+     if(current&&result.state==='completed'){setLiveRequests(result.result?.pendingRequests||[]);setNativeActive(result.result?.turns?.find((turn:{id:string;status:string})=>turn.status==='inProgress')?.id||null);replace(result.session);}
+    }else setLiveRequests([]);
+   }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
+   finally{reading=false;if(dirty&&current){dirty=false;void state();}}
+  };
+  refresh.current=state;
+  void(async()=>{
+   try{
+    const resolved=await nativeRequest<NativeSession>('sessions/resolve',token,{method:'POST',signal:controller.signal,body:JSON.stringify({contextKey,writerId:writer})});
+    if(!current)return;replace(resolved);
+    const history=await nativeRequest<{items:PushEvent[];nextCursor:number|null}>(`sessions/${resolved.id}/history`,token,{signal:controller.signal});
+    if(!current)return;setRows(history.items);setOlder(history.nextCursor);await state();if(!current)return;
+    stop=subscribePush(`/agent/sessions/${resolved.id}/events`,()=>live.current.token,history.items[history.items.length-1]?.sequence||0,{
+     event:event=>{if(!current)return;setRows(previous=>mergeNativeEvents(previous,[event]));const method=(event.payload as unknown as NativePacket).method;if(method?.endsWith('requestApproval')||method==='item/tool/requestUserInput'||method==='serverRequest/resolved'||method==='turn/completed')void state();},
+     hint:()=>{if(current)void state();},connected:reconnected=>{if(current){setConnected(true);if(reconnected)void state();}},error:code=>{if(current){setConnected(false);setError(code);}}
+    });
+   }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
+  })();
+  return()=>{current=false;controller.abort();stop?.();refresh.current=async()=>undefined;};
+ },[key,token,contextKey,authorized,reload]);
+ const execute=async(method:string,params:Record<string,unknown>={})=>{
+  const row=rowRef.current;if(!row||lock.current||!authorized||!caps?.available)return;
+  const atKey=key;
+  const mutation=nativePending.get(atKey)||{path:`sessions/${row.id}/commands`,body:{requestId:method==='session.create'?'create:'+row.id:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method,params}};
+  nativePending.set(atKey,mutation);lock.current=true;setSending(true);setError(null);setRevision(value=>value+1);
+  try{
+   const result=await nativeRequest<NativeReceipt>(mutation.path,token,{method:'POST',body:JSON.stringify(mutation.body)});
+   if(['completed','rejected'].includes(result.state))nativePending.delete(atKey);
+   if(live.current.key!==atKey)return;
+   replace(result.session);
+   if(result.state==='completed'){
+    if(mutation.body.method==='turn.start'){setDraft('');composerDrafts.delete(atKey);}
+    setReview(null);await refresh.current();
+   }else setError(result.result?.code||'AGENT_OUTCOME_UNKNOWN');
+  }catch(error){
+   if(error instanceof CopilotApiError&&error.status<500)nativePending.delete(atKey);
+   if(live.current.key===atKey)setError(error instanceof CopilotApiError?error.code:'AGENT_OUTCOME_UNKNOWN');
+  }finally{lock.current=false;if(live.current.key===atKey){setSending(false);setRevision(value=>value+1);}}
+ };
+ const activeTurn=view.activeTurn||nativeActive;
+ const allowed=Boolean(authorized&&caps?.available&&session?.writerOwned&&!sending&&!pending),requests=liveRequests;
+ const reviewToken=review?.atiRequestToken;
+ const validReview=Boolean(reviewToken&&requests.some(packet=>packet.atiRequestToken===reviewToken));
+ const inputRequest=review?.method==='item/tool/requestUserInput';
+ const questions: Array<{id:string;question:string;header?:string;options?:Array<{label:string;description:string}>}>=inputRequest?review!.params.questions||[]:[];
+ const earlier=async()=>{
+  if(!session||!older)return;
+  const history=await nativeRequest<{items:PushEvent[];nextCursor:number|null}>(`sessions/${session.id}/history?before=${older}`,token);
+  setRows(previous=>mergeNativeEvents(previous,history.items));setOlder(history.nextCursor);
+ };
+ return <section className={styles.panel} aria-label={t('copilot.native.title')}>
+  <div className={styles.meta}><span>{caps?.provider||'Agent'} · {caps?.deviceId||t('copilot.native.unavailable')}</span><span>{connected?t('copilot.connected'):t('copilot.disconnected')}</span></div>
+  <p className={styles.notice}>{t('copilot.native.hint')}</p>
+  {session?.nativeSessionId&&<p className={styles.notice}>{t('copilot.native.session')}: <code>{session.nativeSessionId}</code></p>}
+  {caps&&!caps.available&&<p role="status" className={styles.notice}>{t(`copilot.errors.${caps.reasonCode}`,{defaultValue:caps.reasonCode||t('copilot.native.unavailable')})}</p>}
+  {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:error})}</p>}
+  <div className={styles.actions}>
+   <button type="button" className={buttons.secondaryButton} onClick={()=>setReload(value=>value+1)}>{t('copilot.reload')}</button>
+   {session&&!session.nativeSessionId&&<button type="button" className={buttons.primaryButton} disabled={!allowed} onClick={()=>void execute('session.create')}>{t('copilot.native.create')}</button>}
+   {session&&!session.writerOwned&&session.nativeSessionId&&<button type="button" className={buttons.secondaryButton} disabled={!authorized||!caps?.available||sending||Boolean(pending)} onClick={()=>void execute('writer.takeover',{nextEpoch:session.writerEpoch+1})}>{t('copilot.native.takeover')}</button>}
+   {activeTurn&&<button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={()=>void execute('turn.interrupt',{turnId:activeTurn})}>{t('copilot.interrupt')}</button>}
+  </div>
+  {pending&&<div className={styles.actions}><p className={styles.notice}>{t('copilot.pending')}</p><button type="button" className={buttons.secondaryButton} disabled={sending||!authorized||!caps?.available} onClick={()=>void execute(pending.body.method,pending.body.params)}>{t('copilot.retrySame')}</button></div>}
+  <div className={styles.timeline} role="log" aria-live="polite">
+   {older&&<button type="button" className={buttons.secondaryButton} onClick={()=>void earlier().catch(()=>setError('AGENT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
+   {view.messages.map(([identity,message])=><article key={identity} className={styles.turn}><small>{message.role==='user'?t('copilot.question'):'Agent'}</small><div className={styles.answer}>{message.text}</div></article>)}
+   {view.tools.length>0&&<details><summary>{t('copilot.native.tools')} ({view.tools.length})</summary>{view.tools.map((packet,index)=><pre key={index} className={styles.preview}>{JSON.stringify(packet,null,2)}</pre>)}</details>}
+   {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
+  </div>
+  <form className={styles.composer} onSubmit={event=>{event.preventDefault();void execute('turn.start',{text:draft});}}>
+   <label htmlFor={id}>{t('copilot.question')}</label><textarea id={id} maxLength={20000} value={draft} disabled={!allowed||!session?.nativeSessionId||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
+   <small id={id+'-help'} className={styles.notice}>{t('copilot.native.sendHint')}</small>
+   <button type="submit" className={buttons.primaryButton} disabled={!allowed||!session?.nativeSessionId||Boolean(activeTurn)||!draft.trim()}>{t('copilot.send')}</button>
+  </form>
+  <Modal open={Boolean(review)} onClose={()=>setReview(null)} title={t(inputRequest?'copilot.native.input':'copilot.native.approval')} size="lg">
+   <pre className={styles.preview}>{JSON.stringify(review?.params,null,2)}</pre>
+   {inputRequest?<form onSubmit={event=>{event.preventDefault();if(validReview)void execute('request.reply',{requestToken:reviewToken,result:{answers:Object.fromEntries(questions.map(question=>[question.id,{answers:[answers[question.id]]}]))}});}}>
+    <div className={buttons.formGrid}>{questions.map(question=><label key={question.id} className={buttons.field}>{question.question}<input value={answers[question.id]||''} required maxLength={4000} onChange={event=>setAnswers(previous=>({...previous,[question.id]:event.target.value}))} aria-describedby={id+'-'+question.id}/><small id={id+'-'+question.id}>{question.options?.map(option=>option.label+': '+option.description).join(' / ')}</small></label>)}</div>
+    <button type="submit" className={buttons.primaryButton} disabled={!allowed||!validReview||questions.some(question=>!answers[question.id]?.trim())}>{t('copilot.native.respond')}</button>
+   </form>:<div className={styles.actions}>
+    <button type="button" className={buttons.secondaryButton} disabled={!allowed||!validReview} onClick={()=>void execute('request.reply',{requestToken:reviewToken,result:{decision:'decline'}})}>{t('copilot.native.decline')}</button>
+    <button type="button" className={buttons.primaryButton} disabled={!allowed||!validReview} onClick={()=>void execute('request.reply',{requestToken:reviewToken,result:{decision:'accept'}})}>{t('copilot.native.accept')}</button>
+   </div>}
+  </Modal>
+ </section>;
+}

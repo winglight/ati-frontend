@@ -2250,7 +2250,13 @@
       "COPILOT_NATIVE_SPEC_UNAVAILABLE": "原生策略服务暂不可用，候选内容仍已保存。",
       "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "导入回执尚未确认，请再次采用同一候选版本，恢复原生结果。",
       "COPILOT_CANDIDATE_TOO_LARGE": "候选 JSON 不得超过 256,000 个 UTF-8 字节。",
-      "GENERATION_CONTEXT_TOO_LARGE": "生成上下文过大，请缩短目标或约束后重试。"
+      "GENERATION_CONTEXT_TOO_LARGE": "生成上下文过大，请缩短目标或约束后重试。",
+      "AGENT_REQUIRES_LOCAL_AGENT_PROVIDER": "请在统一 AI 设置中选择 Local Agent，才能使用原生会话。",
+      "AGENT_NATIVE_DEVICE_CHANGED": "当前设备与会话绑定的设备不同，不能切换到另一台机器的上下文。",
+      "AGENT_WRITER_OWNED_ELSEWHERE": "另一窗口持有写入权，请显式接管后再发送。",
+      "AGENT_OUTCOME_UNKNOWN": "原生操作结果待恢复，请使用同一请求恢复，勿重复提交。",
+      "AGENT_LOCAL_ADMIN_REQUIRED": "原生 Agent 操作需要本地管理员权限。",
+      "AGENT_SESSION_UNAVAILABLE": "原生会话连接不可用，请检查所选 Agent 容器与云端绑定。"
     },
     "reviewCandidate": "查看与修改候选",
     "version": "候选版本",
@@ -2274,6 +2280,24 @@
     "reloadCandidate": "重新读取候选",
     "evidence": "查看本次证据",
     "evidenceHint": "这是本次请求保存的证据，不会在重新查看时刷新。各来源可能不同步；来源时间和覆盖缺口以原始数据为准，新闻内容不构成操作指令。",
-    "capturedAt": "读取完成时间"
+    "capturedAt": "读取完成时间",
+    "native": {
+      "modes": "对话模式",
+      "inference": "AI 分析",
+      "title": "原生 Agent",
+      "hint": "连接所选设备上的真实原生会话。已有桌面对话附着和原生定时调度仅在运行时明确支持时开放。",
+      "session": "原生会话",
+      "unavailable": "原生会话暂不可用",
+      "create": "新建原生会话",
+      "takeover": "接管此会话写入",
+      "tools": "原生工具与操作过程",
+      "approval": "原生操作等待审批",
+      "input": "Agent 请求用户输入",
+      "review": "查看并答复",
+      "respond": "提交本次答复",
+      "decline": "拒绝",
+      "accept": "仅批准本次操作",
+      "sendHint": "消息将交给真实 Agent；它可使用已配置工具和已授权 MCP。中断对话不会撤销已经提交的业务操作。"
+    }
   }
 }
