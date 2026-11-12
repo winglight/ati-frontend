@@ -699,6 +699,18 @@ export interface SpecPositionGroupSummary {
   metadata: Record<string, unknown>;
 }
 
+export interface SpecCurrentPosition {
+  positionId: string;
+  ownerId: string;
+  deploymentId: number;
+  symbol: string;
+  side: 'LONG' | 'SHORT';
+  quantity: string;
+  avgCost: string;
+  openedAt: string;
+  issues: string[];
+}
+
 export interface SpecPerformanceDetailResponse {
   scope: string;
   packageId?: number | null;
@@ -722,7 +734,10 @@ export interface SpecPerformanceDetailResponse {
   closedPositionGroupCount: number;
   byDay: SpecPerformanceDayPoint[];
   recentOrders: SpecPerformanceOrderSummary[];
+  /** Historical groups, never the current inventory projection. */
   positionGroups: SpecPositionGroupSummary[];
+  currentPositions?: SpecCurrentPosition[] | null;
+  currentPositionsQuality?: { status: 'AVAILABLE' | 'UNAVAILABLE'; code?: string };
   rangeStart?: string | null;
   rangeEnd?: string | null;
   ordersPage: number;
@@ -1775,3 +1790,4 @@ export const testLocalLlmProvider = async (
 
 export const clearLocalLlmProvider = async (token: string): Promise<void> =>
   requestJson<void>('/ai/provider', token, { method: 'DELETE' });
+

@@ -18,6 +18,7 @@ import {
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { currentStrategyPositions } from '@utils/specCurrentPositions';
 import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { formatTimestamp } from '@utils/formatTimestamp';
 import { resolveRuntimeOverrideDefaults } from '@utils/specRuntimeDefaults';
@@ -1250,20 +1251,19 @@ function SpecStrategyDetailModal({
   const decisionBadge = latestSignal ? buildEventBadge(latestSignal).label : '—';
   const selectedRangeLabel = RANGE_OPTIONS.find((item) => item.value === selectedRange)!;
   const visiblePerformance = performance?.selectionKey === performanceSelectionKey ? performance.data : null;
-  const positionData = performance?.data;
-  const openPositions = (positionData?.positionGroups ?? []).filter((group) =>
-    group.status.toLowerCase() === 'open' && group.netQuantity != null && group.netQuantity !== 0);
-  const openCount = positionData ? openPositions.length : null;
-  const positionDirection = (group: typeof openPositions[number]) => {
-    const side = readString(group.metadata?.entrySide)?.toLowerCase();
-    if (side === 'sell' || side === 'short' || (group.netQuantity ?? 0) < 0) return l('Short', '空头');
-    if (side === 'buy' || side === 'long') return l('Long', '多头');
-    return l('Quantity', '数量');
-  };
-  const currentPosition = openPositions.length === 1 && openPositions[0].netQuantity
-    ? `${positionDirection(openPositions[0])} ${Math.abs(openPositions[0].netQuantity)}`
-    : openCount == null ? '—' : openCount === 0 ? l('Flat', '空仓') : l(`${openCount} groups`, `${openCount} 个持仓组`);
-  const unrealized = positionData?.unrealizedPnl;
+  const positionData = visiblePerformance;
+  const currentPositions = currentStrategyPositions(positionData, deploymentId);
+  const openPositions = currentPositions ?? [];
+  const openCount = currentPositions === null ? null : currentPositions.length;
+  const positionDirection = (position: typeof openPositions[number]) =>
+    position.side === 'SHORT' ? l('Short', '空头') : l('Long', '多头');
+  const unavailablePosition = l('Current positions unavailable', '当前持仓数据不可用');
+  const currentPosition = openPositions.length === 1
+    ? `${positionDirection(openPositions[0])} ${openPositions[0].quantity}`
+    : openCount == null ? unavailablePosition : openCount === 0 ? l('Flat', '空仓') : l(`${openCount} positions`, `${openCount} 个持仓`);
+  // The native lot projection has no reliable current valuation yet. Do not
+  // borrow a historical group's unrealized PnL for the current inventory.
+  const unrealized = null;
   const ordersTotalPages = Math.max(1, Math.ceil((visiblePerformance?.ordersTotal ?? 0) / ORDER_ROW_LIMIT));
 
   const openTab = (next: DetailTab, eventId?: number) => {
@@ -1391,7 +1391,7 @@ function SpecStrategyDetailModal({
                         <button type="button" className={styles.headerButton} onClick={() => openTab('trades')}>{l('View details', '查看明细')}</button>
                       </div>
                       {openPositions.length > 0 ? openPositions.slice(0, 3).map((group) => (
-                        <p key={group.positionGroupId} className={styles.tradingState}>{group.symbol} · {positionDirection(group)} {Math.abs(group.netQuantity ?? 0)}</p>
+                        <p key={group.positionId} className={styles.tradingState}>{group.symbol} · {positionDirection(group)} {group.quantity}</p>
                       )) : <p className={styles.tradingState}>{currentPosition}</p>}
                       {visiblePerformance?.recentOrders[0] ? <p className={styles.secondaryLine}>{l('Latest fill', '最近成交')} · {
                         [visiblePerformance.recentOrders[0].symbol, visiblePerformance.recentOrders[0].side, formatTimestamp(visiblePerformance.recentOrders[0].executedAt)].filter(Boolean).join(' · ')
@@ -1438,12 +1438,12 @@ function SpecStrategyDetailModal({
                     {openPositions.length ? <div className={styles.tableWrapper}><table className={styles.table}>
                       <thead><tr><th>{l('Symbol', '标的')}</th><th>{l('Side', '方向')}</th><th>{l('Quantity', '数量')}</th>
                         <th>{l('Unrealized PnL', '未实现盈亏')}</th><th>{l('Opened at', '开仓时间')}</th></tr></thead>
-                      <tbody>{openPositions.map((group) => <tr key={group.positionGroupId}>
+                      <tbody>{openPositions.map((group) => <tr key={group.positionId}>
                         <td>{instrumentDisplayLabel(group.symbol, deployment?.instrumentType, i18n.language)}</td>
-                        <td>{positionDirection(group)}</td><td>{Math.abs(group.netQuantity ?? 0)}</td><td>{formatSignedNumber(group.unrealizedPnl)}</td>
+                        <td>{positionDirection(group)}</td><td>{group.quantity}</td><td>{'—'}</td>
                         <td>{formatTimestamp(group.openedAt)}</td>
                       </tr>)}</tbody>
-                    </table></div> : <div className={styles.emptyCompact}>{positionData ? l('No open positions.', '当前无持仓。') : '—'}</div>}
+                    </table></div> : <div className={styles.emptyCompact}>{currentPositions === null ? unavailablePosition : l('No open positions.', '当前无持仓。')}</div>}
                   </section>
                   {token && deploymentId !== null && <SpecStrategyWorkingOrders key={deploymentId} token={token} deploymentId={deploymentId} />}
                   <section className={styles.section}>
@@ -1777,3 +1777,4 @@ function StrategyPerformance({ performance }: { performance: SpecPerformanceDeta
 }
 
 export default SpecStrategyDetailModal;
+

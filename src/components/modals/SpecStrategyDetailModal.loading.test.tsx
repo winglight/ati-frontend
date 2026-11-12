@@ -112,3 +112,40 @@ it('retains a compatible tab when switching strategies and ignores responses aft
     await waitFor(()=>assert(view.queryByText('REOPENED')));
   });
 });
+
+const historicalOpen = {positionGroupId:10,symbol:'QQQ',status:'open',netQuantity:40,metadata:{entrySide:'buy'}};
+const withPositions = (id:number,currentPositions:unknown,currentPositionsQuality:unknown) => {
+  const value=detail(id);
+  return {...value,performance:{...value.performance,positionGroups:[historicalOpen],currentPositions,currentPositionsQuality}};
+};
+it('shows proven flat despite stale historical open groups, without extra reads',async()=>{
+  await harness(async({pending,view})=>{
+    await act(async()=>pending[0].respond(withPositions(44,[],{status:'AVAILABLE'})));
+    await waitFor(()=>assert(view.getAllByText('Flat').length>0));
+    assert.equal(view.queryByText('Long 40'),null);
+    assert.equal(pending.length,1);
+  });
+});
+it('keeps unavailable native positions distinct from flat and localizes the warning',async()=>{
+  await harness(async({pending,view})=>{
+    await act(async()=>pending[0].respond(withPositions(44,null,{status:'UNAVAILABLE'})));
+    await waitFor(()=>assert(view.getAllByText('Current positions unavailable').length>0));
+    assert.equal(view.queryByText('Flat'),null);
+    assert.equal(view.queryByText('Long 40'),null);
+    await act(async()=>{await setLanguage('zh');});
+    await waitFor(()=>assert(view.getAllByText('当前持仓数据不可用').length>0));
+  });
+});
+it('uses only current native lots and never retains another deployment position after switching',async()=>{
+  await harness(async({pending,view,show})=>{
+    const row={positionId:'native-1',ownerId:'spec-deployment:44',deploymentId:44,symbol:'QQQ',side:'SHORT',quantity:'3',avgCost:'10',openedAt:'2026-11-12T10:00:00Z',issues:[]};
+    await act(async()=>pending[0].respond(withPositions(44,[row],{status:'AVAILABLE'})));
+    await waitFor(()=>assert(view.getByText('Short 3')));
+    assert.equal(view.queryByText('Long 40'),null);
+    show(45);
+    await waitFor(()=>assert.equal(pending.length,2));
+    assert.equal(view.queryByText('Short 3'),null);
+    await act(async()=>pending[1].respond(withPositions(45,[],{status:'AVAILABLE'})));
+    await waitFor(()=>assert(view.getAllByText('Flat').length>0));
+  });
+});
