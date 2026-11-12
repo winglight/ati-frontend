@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useEffect,useMemo} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {useTranslation} from '@i18n';
 import {CopilotConversation} from './CopilotPanel';
@@ -6,6 +6,12 @@ import type {CopilotScope} from './api';
 
 export default function MobileCopilotPage(){
   const {t}=useTranslation(),location=useLocation();
+  const embedded=new URLSearchParams(location.search).get('embed')==='options'&&window.parent!==window;
+  useEffect(()=>{
+    if(!embedded)return;
+    const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!document.querySelector('[role=dialog]'))window.parent.postMessage({type:'ati.copilot.close'},window.location.origin);};
+    window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);
+  },[embedded]);
   const scope=useMemo<CopilotScope>(()=>{
     try{
       const raw=new URLSearchParams(location.search).get('scope');
@@ -15,5 +21,5 @@ export default function MobileCopilotPage(){
     }catch{/* Invalid links use a real generic context, without fabricated business IDs. */}
     return {domain:'trading'};
   },[location.search]);
-  return <div><Link to="/mobile?module=more">‹ {t('copilot.back')}</Link><CopilotConversation scope={scope} mobile/></div>;
+  return <div>{!embedded&&<Link to="/mobile?module=more">‹ {t('copilot.back')}</Link>}<CopilotConversation scope={scope} mobile/></div>;
 }
