@@ -1816,6 +1816,9 @@
       "metrics_unavailable": "今日统计暂不可用，请检查券商服务和账户配置。"
     },
     "provider": {
+      "setupRequired": "请完成必需的共享 AI Provider 配置。期权交易和 Copilot 共用此配置；Agent 对话需要选择 Local Agent。",
+      "setupUnknown": "暂时无法读取 AI Provider 配置，请打开共享设置查看或完成配置。",
+      "setupAction": "配置 AI Provider",
       "title": "本地 AI Provider",
       "ready": "已配置",
       "not_configured": "未配置",

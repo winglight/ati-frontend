@@ -1816,6 +1816,9 @@
       "metrics_unavailable": "Daily statistics unavailable. Check the broker service and account configuration."
     },
     "provider": {
+      "setupRequired": "Complete the required shared AI Provider setup. Options and Copilot use this configuration; Agent conversations require Local Agent.",
+      "setupUnknown": "AI Provider configuration could not be read. Open shared settings to inspect or complete setup.",
+      "setupAction": "Configure AI Provider",
       "title": "Local AI Provider",
       "ready": "CONFIGURED",
       "not_configured": "NOT CONFIGURED",
